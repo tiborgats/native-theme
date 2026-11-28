@@ -4088,8 +4088,10 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 
 /// adwaita's segmented control is drawn 34 px tall, its 28 px segments in
 /// the track's 3 px padding with no outline (docs/platform-facts.md
-/// §2.25), its first segment's outer corners 6, the track's 9 less that
-/// padding; each item of its framed expander is filled with
+/// §2.25), its first and last segment painted with every corner 6, the
+/// track's 9 less that padding, as libadwaita rounds every toggle
+/// (`_toggle-group.scss:29` at libadwaita 1.10.0), read from the scene's
+/// quads; each item of its framed expander is filled with
 /// `expander.container(NONE).fill` and casts both layers of
 /// `expander.container(NONE).shadows` (§2.27), gpui's `BoxShadow` holding
 /// all of a layer: in both schemes. The painted shadows are read on GPUI
@@ -4123,10 +4125,52 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             faults.push(format!("{mode:?}: no 0.8.0 theme is installed"));
             continue;
         };
-        let corners = segmented.segment_corners(segmented.radius.unwrap_or_default(), 0, 3);
-        if corners != [6.0, 0.0, 0.0, 6.0] {
-            faults.push(format!("{mode:?}: the first segment's corners {corners:?}"));
+        if segmented.segment_radius != Some(6.0) {
+            faults.push(format!(
+                "{mode:?}: adwaita's segment corners are {:?}, not 6",
+                segmented.segment_radius
+            ));
         }
+        // The first and the last segment as painted under the pointer, in
+        // `segment(HOVER).fill`: every corner 6, libadwaita's toggle radius.
+        for id in ["basic.segmented.day", "basic.segmented.month"] {
+            let Some(segment) = drawn.get(id).copied() else {
+                faults.push(format!("{mode:?}: {id} is not drawn"));
+                continue;
+            };
+            hover(&mut cx, segment.center());
+            draw(&mut cx);
+            let hovered = read(&mut cx, &showcase, |this, cx| {
+                this.info_ui.read(cx).layout_drawn().get(id).copied()
+            });
+            let painted = cx.update(|window, _| {
+                let s = window.scale_factor();
+                let bounds = hovered.unwrap_or(segment).scale(s);
+                // The segment's fill: one row tall, over the listed segment,
+                // the line before a segment after the first drawn inside it.
+                let over = |q: &gpui::Quad| {
+                    q.bounds.top() == bounds.top()
+                        && q.bounds.size.height == bounds.size.height
+                        && q.bounds.left() <= bounds.left()
+                        && q.bounds.right() >= bounds.right()
+                };
+                scene_quads(window)
+                    .iter()
+                    .filter(|q| over(q) && q.background.as_solid().is_some())
+                    .map(|q| {
+                        let c = q.corner_radii;
+                        [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(|r| r.0 / s)
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let rounded = |radii: &[f32; 4]| radii.iter().all(|r| (r - 6.0).abs() < 1e-3);
+            if painted.is_empty() || !painted.iter().all(rounded) {
+                faults.push(format!(
+                    "{mode:?}: {id} is painted with corners {painted:?}, not 6 on every one"
+                ));
+            }
+        }
+        hover(&mut cx, point(px(0.), px(0.)));
         let (Some(fill), Some(2)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
             faults.push(format!(
                 "{mode:?}: adwaita states no expander fill or not its two shadow layers: {:?}, {:?}",
@@ -20292,6 +20336,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         frame: None,
         radius: None,
         track_padding: [None; 4],
+        segment_radius: None,
         segment_height: None,
         padding: [None; 4],
         selected: None,
@@ -20370,13 +20415,37 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
     };
     for (look, want) in [
         (&unstated, "top none, unstated"),
+        (
+            &unstated,
+            "left 4px, unstated: upstream's segmented TabBar's",
+        ),
         (&padded, "top 3px"),
-        (&padded, "right none, unstated"),
+        (&padded, "right 4px, unstated"),
     ] {
         let line = crate::info::layout::track_padding(look.track_padding);
         assert!(
             line.contains(want),
             "the track padding line {line:?} does not say {want:?}"
+        );
+    }
+    assert_eq!(unstated.drawn_track_padding(), [0., 4., 0., 4.]);
+    assert_eq!(padded.drawn_track_padding(), [3., 4., 3., 4.]);
+    let rounded = SegmentedLook {
+        segment_radius: Some(6.),
+        ..unstated.clone()
+    };
+    assert_eq!(rounded.segment_corners(9., 1, 3), [6.; 4]);
+    for (look, want) in [
+        (
+            &unstated,
+            "not stated: an end segment's outer corners concentric",
+        ),
+        (&rounded, "every corner of every segment: 6px"),
+    ] {
+        let line = crate::info::layout::segment_corners(look.segment_radius);
+        assert!(
+            line.contains(want),
+            "the segment corners line {line:?} does not say {want:?}"
         );
     }
 }

@@ -2802,6 +2802,12 @@ pub(crate) fn folder_tab_row(
 /// `TabBar::segmented` would give it.
 pub(crate) const SEGMENT_PADDING: Pixels = px(12.);
 
+/// The track's padding left and right of its segments where
+/// `segmented_control.track(NONE)` states none: upstream's segmented
+/// `TabBar`'s at the default Size, none above and below
+/// (gpui-component 0.10.0 tab/tab_bar.rs, `TabBar::render`).
+pub(crate) const SEGMENTED_TRACK_PADDING: f32 = 4.;
+
 /// A segment's height where `segmented_control.segment(NONE)` states no
 /// `min_size[1]`: upstream's own for a segmented tab at the default Size
 /// (tab/tab.rs, `TabVariant::height`).
@@ -2832,10 +2838,12 @@ pub(crate) struct SegmentedLook {
     pub radius: Option<f32>,
     /// `segmented_control.track(NONE)`'s padding round the segments, inside
     /// the frame, top, right, bottom, left (`next::padding_of`); a side it
-    /// leaves unstated none, the segments meeting the frame there, as the
-    /// showcase has drawn them (upstream's segmented `TabBar` pads 4px left
-    /// and right at the default Size, tab/tab_bar.rs, `TabBar::render`).
+    /// leaves unstated is upstream's ([`Self::drawn_track_padding`]).
     pub track_padding: [Option<f32>; 4],
+    /// `segmented_control.segment(NONE).corners`, every corner of every
+    /// segment; else an end segment's outer corners concentric with the
+    /// track and the others square ([`Self::segment_corners`]).
+    pub segment_radius: Option<f32>,
     /// `segmented_control.segment(NONE).min_size[1]`; else
     /// [`SEGMENT_HEIGHT`].
     pub segment_height: Option<f32>,
@@ -2887,6 +2895,7 @@ impl SegmentedLook {
             frame: next::stroke_color_of(&track).zip(next::stroke_width_of(&track)),
             radius: next::radius_of(&track),
             track_padding: next::padding_of(&track),
+            segment_radius: next::radius_of(&segment),
             segment_height: segment.min_size[1],
             padding: next::padding_of(&segment),
             selected: drawn_fill(&s.segment(WidgetState::SELECTED)),
@@ -2908,17 +2917,34 @@ impl SegmentedLook {
         self.frame.map(|(_, width)| width.max(0.0))
     }
 
+    /// The track's padding round the segments as drawn, top, right, bottom,
+    /// left: each side [`Self::track_padding`] states, an unstated left or
+    /// right [`SEGMENTED_TRACK_PADDING`] and an unstated top or bottom
+    /// none, as upstream's segmented `TabBar` pads its tabs.
+    pub(crate) fn drawn_track_padding(&self) -> [f32; 4] {
+        let [top, right, bottom, left] = self.track_padding;
+        [
+            top.unwrap_or_default(),
+            right.unwrap_or(SEGMENTED_TRACK_PADDING),
+            bottom.unwrap_or_default(),
+            left.unwrap_or(SEGMENTED_TRACK_PADDING),
+        ]
+    }
+
     /// The corners of the segment at `ix` of `count`, top left, top right,
-    /// bottom right, bottom left, on a track of corner `radius`: where an
-    /// end segment meets the frame, concentric with it -- `radius` less the
+    /// bottom right, bottom left, on a track of corner `radius`: every
+    /// corner [`Self::segment_radius`] where the theme states it (adwaita's
+    /// 6, every toggle's `calc($button_radius - var(---group-padding))`,
+    /// `_toggle-group.scss:29` at libadwaita 1.10.0); else, where an end
+    /// segment meets the frame, concentric with it -- `radius` less the
     /// frame's width and the larger of the track's two paddings that meet
-    /// there (none where unstated, [`Self::track_padding`]), never below
-    /// zero -- and square elsewhere, so a segment's fill stays inside the
-    /// rounded track. On adwaita that is 9 less 0 and 3, 6, libadwaita's
-    /// own toggle radius, `calc($button_radius - var(---group-padding))`
-    /// (`_toggle-group.scss:29` at libadwaita a5030fc).
+    /// there ([`Self::drawn_track_padding`]), never below zero -- and square
+    /// elsewhere, so a segment's fill stays inside the rounded track.
     pub(crate) fn segment_corners(&self, radius: f32, ix: usize, count: usize) -> [f32; 4] {
-        let [top, right, bottom, left] = self.track_padding.map(Option::unwrap_or_default);
+        if let Some(stated) = self.segment_radius {
+            return [stated.max(0.0); 4];
+        }
+        let [top, right, bottom, left] = self.drawn_track_padding();
         let line = self.frame_width().unwrap_or_default();
         let inner = |a: f32, b: f32| (radius - line - a.max(b)).max(0.0);
         let square = f32::default();
@@ -2969,8 +2995,9 @@ fn segment_label(
 /// 0.3.12 `src/elements/text.rs:772`), inside the segment's stated side
 /// padding ([`SEGMENT_PADDING`] on a side left unstated), the
 /// `separator_width` line before each segment after the first where one is
-/// drawn, and the frame's line width and the track's stated padding at both
-/// ends. The Basic page's column count holds it
+/// drawn, and the frame's line width and the track's padding at both ends
+/// ([`SegmentedLook::drawn_track_padding`]). The Basic page's column count
+/// holds it
 /// (M9-166): the segments stay on one row.
 pub(crate) fn segmented_width(
     window: &Window,
@@ -3035,9 +3062,8 @@ pub(crate) fn segmented_width(
     let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
     let lines = labels.len().saturating_sub(1) as f32 * line;
     let edges: f32 = look.frame_width().iter().map(|width| width + width).sum();
-    let [_, track_right, _, track_left] = look.track_padding;
-    let track: f32 = [track_left, track_right].iter().flatten().sum();
-    segments + lines + edges + track
+    let [_, track_right, _, track_left] = look.drawn_track_padding();
+    segments + lines + edges + track_left + track_right
 }
 
 /// A segmented control over `labels`, `selected` the one shown; a click
@@ -3057,10 +3083,11 @@ pub(crate) fn segmented_width(
 /// `label(SELECTED).color`; the others filled with `segment(HOVER).fill`
 /// and labelled in `label(HOVER).color` under the pointer; neighbours
 /// parted by a `separator_width` line in `separator(NONE).fill` where the
-/// theme states it, by none where it does not; an end segment's corners
-/// concentric with the track's ([`SegmentedLook::segment_corners`]); the
-/// whole padded by the sides `track(NONE)` states and framed by its stroke
-/// on its fill. A value the theme leaves unstated is
+/// theme states it, by none where it does not; each segment rounded by
+/// `segment(NONE).corners`, else an end segment's outer corners concentric
+/// with the track's ([`SegmentedLook::segment_corners`]); the whole padded
+/// by `track(NONE)`'s padding ([`SegmentedLook::drawn_track_padding`]) and
+/// framed by its stroke on its fill. A value the theme leaves unstated is
 /// upstream's own (spec §10, rule 0). Without a 0.8.0 theme it is
 /// upstream's segmented `TabBar`.
 pub(crate) fn segmented(
@@ -3154,17 +3181,23 @@ pub(crate) fn segmented(
     // segmented controls do; the Basic page's column count gives the control
     // a column it overruns by at most the section gap less
     // `layout.widget_gap` (`pages::basic::basic_column_count`, M9-166).
-    // The track pads them by the sides it states, inside its frame.
-    next_padded(h_flex(), look.track_padding, None::<Pixels>, None::<Pixels>)
-        .bg(look.track.unwrap_or(t.tab_bar_segmented))
-        .when_some(look.frame, |track, (line, width)| {
-            track.border(px(width.max(0.0))).border_color(line)
-        })
-        .rounded(radius)
-        .overflow_hidden()
-        .children(segments)
-        .info(ui, id, control_info)
-        .debug_selector(move || id.into())
+    // The track pads them inside its frame, a side it leaves unstated by
+    // upstream's padding.
+    next_padded(
+        h_flex(),
+        look.track_padding,
+        Some(px(SEGMENTED_TRACK_PADDING)),
+        Some(px(0.)),
+    )
+    .bg(look.track.unwrap_or(t.tab_bar_segmented))
+    .when_some(look.frame, |track, (line, width)| {
+        track.border(px(width.max(0.0))).border_color(line)
+    })
+    .rounded(radius)
+    .overflow_hidden()
+    .children(segments)
+    .info(ui, id, control_info)
+    .debug_selector(move || id.into())
 }
 
 /// gpui-base's `HANDLE_PADDING` (resizable/resize_handle.rs:12): the padding
@@ -8904,9 +8937,9 @@ pub(crate) struct ExpanderLook {
     /// `expander.container(NONE).corners`; else upstream's `radius_lg`.
     pub radius: Option<f32>,
     /// `expander.container(NONE).fill`, the frame's fill under its items;
-    /// else none, as the showcase has drawn it (upstream's AccordionItem
-    /// fills itself with the `accordion` colour, accordion.rs,
-    /// `RenderOnce for AccordionItem`, not reproduced here).
+    /// else each item filled with upstream's `accordion` colour, as its
+    /// AccordionItem fills itself (accordion.rs, `RenderOnce for
+    /// AccordionItem`).
     pub fill: Option<Hsla>,
     /// `expander.container(NONE).shadows`, every layer the frame casts
     /// ([`drawn_shadows`]); else none, as upstream's Accordion casts none
@@ -9021,7 +9054,8 @@ pub(crate) fn drawn_shadows(part: &native_theme::next::PartStyle) -> Option<Vec<
 /// unstated, the whole framed and the items parted by its line, as
 /// upstream's bordered `Accordion` frames them; and none of either where it
 /// is false (KDE's `KCollapsibleGroupBox` draws neither,
-/// docs/platform-facts.md §2.27); each title row
+/// docs/platform-facts.md §2.27); where the theme states no fill, each item
+/// filled with upstream's `accordion`, framed or not; each title row
 /// `expander.header(NONE).min_size[1]` tall in `expander.header_label(NONE)`,
 /// `expander.header(HOVER).fill` under the pointer; its arrow
 /// `expander.arrow(NONE)`'s size and colour, on the `arrow_side` the theme
@@ -9116,21 +9150,22 @@ fn native_expander(
     let shared_frame = framed && !own_frames;
     // A frame's fill and shadows, where the theme states them, are drawn
     // with the frame: on each item's own, or on the one all items share.
-    // The items' own frames cast their shadows past the expander's bounds,
-    // so it clips its items only round a shared frame.
+    // Where it states no fill, each item is filled as upstream's
+    // AccordionItem fills itself, with `accordion` (accordion.rs,
+    // `RenderOnce for AccordionItem`). The items' own frames cast their
+    // shadows past the expander's bounds, so it clips its items only where
+    // they have none.
     let fill = look.fill.filter(|_| framed);
+    let upstream_fill = look.fill.is_none().then_some(t.accordion);
     let shadows = look.shadows.clone().filter(|_| framed);
     with_gap(v_flex(), if shared_frame { None } else { gap })
         .w(width)
+        .when(!own_frames, |frame| frame.overflow_hidden())
         .when(shared_frame, |frame| {
             frame
                 .rounded(radius)
-                .overflow_hidden()
                 .when_some(fill, |frame, fill| frame.bg(fill))
                 .when_some(shadows.clone(), |frame, shadows| frame.shadow(shadows))
-        })
-        .when(!own_frames && !shared_frame, |frame| {
-            frame.overflow_hidden()
         })
         .children(items.into_iter().zip(open).enumerate().map(
             |(ix, ((title, body_id, body), is_open))| {
@@ -9215,6 +9250,7 @@ fn native_expander(
                 };
                 with_gap(v_flex(), spaced)
                     .w_full()
+                    .when_some(upstream_fill, |item, fill| item.bg(fill))
                     .when(own_frames, |item| {
                         item.border(line_width)
                             .border_color(line)
