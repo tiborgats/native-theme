@@ -220,7 +220,7 @@ pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use plugin::register_focus_shape;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 #[cfg(feature = "watch")]
-pub use watch::ThemeWatcher;
+pub use watch::{RebuildError, ThemeWatcher};
 #[cfg(test)]
 mod tripwires;
 

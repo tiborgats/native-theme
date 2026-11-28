@@ -52,6 +52,46 @@ impl Handoff {
     }
 }
 
+/// Why [`ThemeWatcher::system_rebuild`] built no atlas.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum RebuildError {
+    /// The desktop's theme could not be read (`native_theme::next::Theme::from_system`).
+    Theme(native_theme::next::Error),
+    /// The theme states a value egui cannot draw ([`Unmapped`](crate::next::Unmapped)).
+    Unmapped(crate::next::Unmapped),
+}
+
+impl std::fmt::Display for RebuildError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Theme(error) => error.fmt(f),
+            Self::Unmapped(unmapped) => unmapped.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for RebuildError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Theme(error) => Some(error),
+            Self::Unmapped(unmapped) => Some(unmapped),
+        }
+    }
+}
+
+impl From<native_theme::next::Error> for RebuildError {
+    fn from(error: native_theme::next::Error) -> Self {
+        Self::Theme(error)
+    }
+}
+
+impl From<crate::next::Unmapped> for RebuildError {
+    fn from(unmapped: crate::next::Unmapped) -> Self {
+        Self::Unmapped(unmapped)
+    }
+}
+
 /// Watch for OS theme changes, rebuild the atlas off the UI thread with the application's
 /// `rebuild` closure, and wake egui with `ctx.request_repaint()` (spec §10.2). Installation stays
 /// on the UI thread: [`ThemeWatcher::take`] is the hand-off.
@@ -122,10 +162,11 @@ impl ThemeWatcher {
     /// rebuild drops, adds them to that builder in its closure.
     ///
     /// # Errors
-    /// `native_theme::next::Theme::from_system`'s error, and [`NextBuilder::build`](crate::NextBuilder::build)'s
+    /// [`RebuildError::Theme`] with `native_theme::next::Theme::from_system`'s error, and
+    /// [`RebuildError::Unmapped`] with [`NextBuilder::build`](crate::NextBuilder::build)'s
     /// and [`next::font_plan_from_system`](crate::next::font_plan_from_system)'s
     /// [`Unmapped`](crate::next::Unmapped).
-    pub fn system_rebuild() -> Result<ThemeAtlas, Box<dyn std::error::Error + Send + Sync>> {
+    pub fn system_rebuild() -> Result<ThemeAtlas, RebuildError> {
         use native_theme::next::Scheme;
         native_theme::detect::invalidate_caches();
         let theme = native_theme::next::Theme::from_system()?;
@@ -286,6 +327,28 @@ mod tests {
         if let Err(e) = ThemeWatcher::start(&ctx, ThemeWatcher::system_rebuild) {
             println!("start returned an error: {e:?}");
         }
+    }
+
+    /// Point 23: each failure of `system_rebuild` keeps its own variant, its text and its source.
+    #[test]
+    fn a_rebuild_error_shows_and_sources_what_failed() {
+        use std::error::Error as _;
+        let theme = native_theme::next::Error::WatchUnavailable {
+            reason: "native-theme-egui test".to_owned(),
+        };
+        let shown = theme.to_string();
+        let error = RebuildError::from(theme);
+        assert!(matches!(error, RebuildError::Theme(_)));
+        assert_eq!(error.to_string(), shown);
+        assert_eq!(error.source().map(|s| s.to_string()), Some(shown));
+        let unmapped = crate::next::Unmapped("button.fill");
+        let error = RebuildError::from(unmapped);
+        assert!(matches!(error, RebuildError::Unmapped(u) if u == unmapped));
+        assert_eq!(error.to_string(), unmapped.to_string());
+        assert_eq!(
+            error.source().map(|s| s.to_string()),
+            Some(unmapped.to_string())
+        );
     }
 
     /// M7-05: an application struct that derives `Debug` can hold an `Option<ThemeWatcher>`,
