@@ -2888,24 +2888,64 @@ mod tests {
         );
     }
 
-    /// The resolved `defaults` of every bundled preset, light and dark.
+    /// A colour of the 0.8.0 model as an icon colour, its channels rounded to
+    /// eight bits.
+    #[cfg(any(
+        feature = "svg-rasterize",
+        all(target_os = "linux", feature = "system-icons")
+    ))]
+    fn icon_colour(c: native_theme::next::Color) -> native_theme::Rgba {
+        let [r, g, b, a] = c.to_srgb8();
+        native_theme::Rgba::new(r, g, b, a)
+    }
+
+    /// The text colour, `colors.window.foreground`, of every bundled preset
+    /// and of kde-breeze under every bundled palette, each resolved light and
+    /// dark.
     #[cfg(feature = "svg-rasterize")]
-    fn preset_defaults() -> Vec<(String, native_theme::theme::ResolvedDefaults)> {
-        use native_theme::theme::{ColorMode, Theme};
-        let mut all = Vec::new();
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let theme = Theme::preset(info.key).expect("a listed preset loads");
-                let Ok(variant) = theme.into_variant(mode) else {
+    fn text_colours() -> crate::next::Mapped<Vec<(String, native_theme::Rgba)>> {
+        use native_theme::next::{Palette, Preset, Theme, ThemeContext};
+        let ctx = |dark: bool| {
+            if dark {
+                ThemeContext::dark()
+            } else {
+                ThemeContext::light()
+            }
+        };
+        let mut themes = Vec::new();
+        let mut unknown = Vec::new();
+        for dark in [false, true] {
+            for &preset in Preset::ALL {
+                themes.push((
+                    format!("{preset:?} dark={dark}"),
+                    Theme::preset(preset).resolve(&ctx(dark)),
+                ));
+            }
+            for &name in Palette::BUNDLED_NAMES {
+                let Some(palette) = Palette::from_name(name) else {
+                    unknown.push(name);
                     continue;
                 };
-                let resolved = variant
-                    .into_resolved(&native_theme::ResolutionContext::for_tests())
-                    .expect("resolved preset must validate");
-                all.push((format!("{} {mode:?}", info.key), resolved.defaults));
+                themes.push((
+                    format!("kde-breeze under {name} dark={dark}"),
+                    Theme::preset(Preset::KdeBreeze)
+                        .with_palette(palette)
+                        .resolve(&ctx(dark)),
+                ));
             }
         }
-        all
+        assert!(
+            unknown.is_empty(),
+            "bundled palettes not found: {unknown:?}"
+        );
+        themes
+            .into_iter()
+            .map(|(name, r)| {
+                let text =
+                    crate::next::stated(r.colors.window.foreground, "colors.window.foreground")?;
+                Ok((name, icon_colour(text)))
+            })
+            .collect()
     }
 
     /// A colour as an SVG paint, `#rrggbb`.
@@ -2945,20 +2985,18 @@ mod tests {
         )
     }
 
-    /// kde-breeze's resolved light text and accent colours.
+    /// kde-breeze's resolved light text and accent colours,
+    /// `colors.window.foreground` and `colors.accent.fill`.
     #[cfg(any(
         feature = "svg-rasterize",
         all(target_os = "linux", feature = "system-icons")
     ))]
-    pub(super) fn breeze_text_and_accent() -> (native_theme::Rgba, native_theme::Rgba) {
-        let defaults = native_theme::theme::Theme::preset("kde-breeze")
-            .expect("kde-breeze loads")
-            .into_variant(native_theme::theme::ColorMode::Light)
-            .expect("kde-breeze has a light variant")
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("kde-breeze resolves")
-            .defaults;
-        (defaults.text_color, defaults.accent_color)
+    pub(super) fn breeze_light_text_and_accent()
+    -> crate::next::Mapped<(native_theme::Rgba, native_theme::Rgba)> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let text = crate::next::stated(r.colors.window.foreground, "colors.window.foreground")?;
+        Ok((icon_colour(text), icon_colour(r.colors.accent.fill)))
     }
 
     /// `ONE_COLOUR_TOLERANCE` lies above the largest deviation of the bundled
@@ -2971,12 +3009,11 @@ mod tests {
         feature = "material-icons"
     ))]
     #[test]
-    fn the_one_colour_tolerance_separates_the_bundled_sets_from_two_colours() {
+    fn the_one_colour_tolerance_separates_the_bundled_sets_from_two_colours()
+    -> crate::next::Mapped<()> {
         use native_theme::icons::{LucideLoader, MaterialLoader, colorize_monochrome_svg};
-        let colours: Vec<native_theme::Rgba> = preset_defaults()
-            .into_iter()
-            .map(|(_, defaults)| defaults.text_color)
-            .collect();
+        let colours: Vec<native_theme::Rgba> =
+            text_colours()?.into_iter().map(|(_, text)| text).collect();
         let mut largest = 0;
         let mut not_one_colour = Vec::new();
         for icon in ALL_ICON_NAMES {
@@ -3016,7 +3053,7 @@ mod tests {
                 }
             }
         }
-        let (text, accent) = breeze_text_and_accent();
+        let (text, accent) = breeze_light_text_and_accent()?;
         let two = deviation_of(two_colours(text, accent).as_bytes())
             .expect("the two-colour fixture paints");
         eprintln!(
@@ -3039,12 +3076,13 @@ mod tests {
             not_one_colour.len(),
             not_one_colour.join("\n  ")
         );
+        Ok(())
     }
 
     #[cfg(feature = "svg-rasterize")]
     #[test]
-    fn a_half_transparent_part_keeps_an_icon_one_colour() {
-        let (text, _) = breeze_text_and_accent();
+    fn a_half_transparent_part_keeps_an_icon_one_colour() -> crate::next::Mapped<()> {
+        let (text, _) = breeze_light_text_and_accent()?;
         let colour = paint(text);
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="14" fill="{colour}" fill-opacity="0.5"/><rect x="9" y="1" width="6" height="14" fill="{colour}"/></svg>"#
@@ -3053,16 +3091,17 @@ mod tests {
             mask_drawable(&IconData::Svg(Cow::Owned(svg.into_bytes()))),
             Some(true)
         );
+        Ok(())
     }
 
     /// Where no pixel is opaque, the reference pixel comes back through the
     /// rasteriser's division too, which the allowance covers.
     #[cfg(feature = "svg-rasterize")]
     #[test]
-    fn an_icon_with_no_opaque_part_is_one_colour() {
+    fn an_icon_with_no_opaque_part_is_one_colour() -> crate::next::Mapped<()> {
         let mut wrong = Vec::new();
-        for (preset, defaults) in preset_defaults() {
-            let colour = paint(defaults.text_color);
+        for (preset, text) in text_colours()? {
+            let colour = paint(text);
             let svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="5" cy="5" r="3.5" fill="{colour}" opacity="0.5"/><line x1="8" y1="15" x2="15" y2="8" stroke="{colour}" stroke-width="1.5" opacity="0.5"/></svg>"#
             );
@@ -3080,6 +3119,7 @@ mod tests {
             "an icon with no opaque part is not judged one colour (ONE_COLOUR_TOLERANCE {ONE_COLOUR_TOLERANCE}):\n  {}",
             wrong.join("\n  ")
         );
+        Ok(())
     }
 
     #[cfg(feature = "svg-rasterize")]
@@ -3788,13 +3828,13 @@ mod freedesktop_mapping_tests {
     /// The fixture's `tab-close` in kde-breeze's light text and accent
     /// colours, and its `window-close` in the text colour alone.
     #[cfg(feature = "system-icons")]
-    fn close_fixtures() -> (String, String) {
-        let (text, accent) = super::tests::breeze_text_and_accent();
+    fn close_fixtures() -> crate::next::Mapped<(String, String)> {
+        let (text, accent) = super::tests::breeze_light_text_and_accent()?;
         let one = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="{}"/></svg>"#,
             super::tests::paint(text)
         );
-        (super::tests::two_colours(text, accent), one)
+        Ok((super::tests::two_colours(text, accent), one))
     }
 
     /// `Close` is `tab-close`, then `window-close`. Under `IconUse::Any` the
@@ -3806,7 +3846,7 @@ mod freedesktop_mapping_tests {
     fn the_mask_lookup_passes_over_several_colours_and_pixels()
     -> Result<(), Box<dyn std::error::Error>> {
         const NAME: &str = "icons::freedesktop_mapping_tests::the_mask_lookup_passes_over_several_colours_and_pixels";
-        let (two, one) = close_fixtures();
+        let (two, one) = close_fixtures()?;
         if crate::icon_fixture::in_child() {
             let svg = |text: &str| IconData::Svg(Cow::Owned(text.as_bytes().to_vec()));
             let close = |theme: &str, usage: IconUse| {
