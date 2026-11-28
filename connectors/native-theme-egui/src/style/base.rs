@@ -732,59 +732,122 @@ pub(crate) fn sanitised_size(path: &'static str, s: f32, own: f32, notes: &mut V
 )]
 mod tests {
     use egui::{FontFamily, TextStyle};
-    use native_theme::theme::ColorMode;
+    use native_theme::next::{
+        ListQuery, Orientation, PartStyle, Preset, ResolvedTheme, StyleQuery, TextStated,
+        TextStyle as NextText, Theme, ThemeContext, WidgetState, WindowState,
+    };
 
     use super::*;
-    use crate::convert::{
-        clamp_length, to_button_padding, to_color32, to_corner_radius, to_margin, unit_interval,
-    };
-    use crate::install_tests::resolved;
-    use crate::{AccessibilityPreferences, LayoutTheme, Note, ResolvedTheme};
+    use crate::Note;
+    use crate::convert::{clamp_length, to_corner_radius, to_margin, unit_interval};
+    use crate::next::build::base_source;
+    use crate::next::{fill_of, padding_of, radius_of, stroke_width_of, to_color32};
 
-    fn build(
-        scheme: egui::Theme,
-        t: &ResolvedTheme,
-        layout: &LayoutTheme,
-        row_height: Option<f32>,
-    ) -> (egui::Style, Vec<Note>) {
-        let prefs = AccessibilityPreferences::default();
-        let input = BuildInput {
-            scheme,
-            theme: t,
-            prefs: &prefs,
-            layout,
-            row_height,
-            defs: None,
-            patch: None,
-        };
-        let mut notes = Vec::new();
-        (base_style(&input, &mut notes), notes)
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn resolved(preset: Preset, scheme: egui::Theme) -> ResolvedTheme {
+        Theme::preset(preset).resolve(&match scheme {
+            egui::Theme::Light => ThemeContext::light(),
+            egui::Theme::Dark => ThemeContext::dark(),
+        })
     }
 
-    /// Every non-`Widgets` sink of §5.1 and §5.9 holds its leaf through the row's conversion,
+    /// The base style of `r` on the 0.8.0 model, with every note its reads and its build made.
+    fn build(
+        scheme: egui::Theme,
+        r: &ResolvedTheme,
+        row_height: Option<f32>,
+    ) -> (egui::Style, Vec<Note>) {
+        let mut notes = Vec::new();
+        let src = base_source(r, &mut notes);
+        let s = base_style_from(scheme, row_height, &src, true, &mut notes);
+        (s, notes)
+    }
+
+    /// The base style of `src`, a source a test changed.
+    fn build_from(
+        scheme: egui::Theme,
+        src: &BaseSource,
+        row_height: Option<f32>,
+    ) -> (egui::Style, Vec<Note>) {
+        let mut notes = Vec::new();
+        let s = base_style_from(scheme, row_height, src, true, &mut notes);
+        (s, notes)
+    }
+
+    fn source(r: &ResolvedTheme) -> BaseSource {
+        base_source(r, &mut Vec::new())
+    }
+
+    /// The part's fill as egui takes it, else `own`.
+    fn fill_or(part: &PartStyle, home: &'static str, own: egui::Color32) -> egui::Color32 {
+        fill_of(part, home).ok().flatten().unwrap_or(own)
+    }
+
+    /// The text's size where stated, else `own`.
+    fn size_or(text: &NextText, own: f32) -> f32 {
+        if text.stated.contains(TextStated::SIZE_PX) {
+            text.size_px
+        } else {
+            own
+        }
+    }
+
+    /// A length where stated, clamped as the sink takes it, else `own`.
+    fn length_or(v: Option<f32>, own: f32) -> f32 {
+        v.map_or(own, clamp_length)
+    }
+
+    /// Every non-`Widgets` sink of §5.1 and §5.9 holds its home through the row's conversion,
     /// on a light and a dark theme, and every untouched field keeps egui's own value.
     #[test]
-    fn the_base_style_writes_its_rows_and_nothing_else() {
-        for (preset, mode, scheme) in [
-            ("adwaita", ColorMode::Light, egui::Theme::Light),
-            ("kde-breeze", ColorMode::Dark, egui::Theme::Dark),
+    fn the_base_style_writes_its_rows_and_nothing_else() -> TestResult {
+        for (preset, scheme) in [
+            (Preset::Adwaita, egui::Theme::Light),
+            (Preset::KdeBreeze, egui::Theme::Dark),
         ] {
-            let t = resolved(preset, mode);
-            let d = &t.defaults;
+            let r = resolved(preset, scheme);
+            let c = &r.colors;
+            let ty = &r.typography;
             let own = scheme.default_style();
-            let (s, notes) = build(scheme, &t, &LayoutTheme::default(), None);
+            let (s, notes) = build(scheme, &r, None);
             assert!(
                 notes.is_empty(),
-                "{preset}: a bundled preset needs no sanitising: {notes:?}"
+                "{preset:?}: a bundled preset needs no sanitising: {notes:?}"
             );
 
             // §8.5: the five slots, sizes only; families never written (§8.1)
             let size = |slot: TextStyle| s.text_styles.get(&slot).unwrap().size;
-            assert_eq!(size(TextStyle::Small), t.text_scale.caption.size);
-            assert_eq!(size(TextStyle::Body), d.font.size);
-            assert_eq!(size(TextStyle::Monospace), d.mono_font.size);
-            assert_eq!(size(TextStyle::Button), t.button.font.size);
-            assert_eq!(size(TextStyle::Heading), t.text_scale.section_heading.size);
+            let own_size = |slot: TextStyle| own.text_styles.get(&slot).unwrap().size;
+            assert_eq!(
+                size(TextStyle::Small),
+                size_or(
+                    &ty.over_body(ty.caption.as_ref()),
+                    own_size(TextStyle::Small)
+                )
+            );
+            assert_eq!(
+                size(TextStyle::Body),
+                size_or(&ty.body, own_size(TextStyle::Body))
+            );
+            assert_eq!(
+                size(TextStyle::Monospace),
+                size_or(&ty.monospace, own_size(TextStyle::Monospace))
+            );
+            assert_eq!(
+                size(TextStyle::Button),
+                size_or(
+                    &r.button.label(WidgetState::NONE),
+                    own_size(TextStyle::Button)
+                )
+            );
+            assert_eq!(
+                size(TextStyle::Heading),
+                size_or(
+                    &ty.over_body(ty.headline.as_ref()),
+                    own_size(TextStyle::Heading)
+                )
+            );
             assert_eq!(s.text_styles.len(), 5);
             for (slot, font) in &s.text_styles {
                 let want = if *slot == TextStyle::Monospace {
@@ -797,100 +860,182 @@ mod tests {
 
             // §5.1 foundation, §5.9 base owners
             let v = &s.visuals;
-            assert_eq!(v.panel_fill, to_color32(d.background_color));
-            assert_eq!(v.weak_text_color, Some(to_color32(d.muted_color)));
-            assert_eq!(v.window_shadow.color, to_color32(d.shadow_color));
-            assert_eq!(v.popup_shadow.color, to_color32(d.shadow_color));
+            let frame = r.window.frame(WindowState::default());
             assert_eq!(
-                (
-                    v.window_shadow.offset,
-                    v.window_shadow.blur,
-                    v.window_shadow.spread
-                ),
-                (
-                    own.visuals.window_shadow.offset,
-                    own.visuals.window_shadow.blur,
-                    own.visuals.window_shadow.spread
-                )
+                v.panel_fill,
+                c.window
+                    .background
+                    .map_or(own.visuals.panel_fill, to_color32)
             );
-            assert_eq!(v.hyperlink_color, to_color32(d.link_color));
-            assert_eq!(v.selection.bg_fill, to_color32(d.selection_background));
-            assert_eq!(v.selection.stroke.color, to_color32(d.selection_text_color));
+            assert_eq!(
+                v.weak_text_color,
+                c.window
+                    .foreground_muted
+                    .map(to_color32)
+                    .or(own.visuals.weak_text_color)
+            );
+            assert_eq!(v.window_shadow.color, to_color32(c.shadow));
+            assert_eq!(v.popup_shadow.color, to_color32(c.shadow));
+            let stated_drop = source(&r).window_drop.is_some();
+            if !stated_drop {
+                assert_eq!(
+                    (
+                        v.window_shadow.offset,
+                        v.window_shadow.blur,
+                        v.window_shadow.spread
+                    ),
+                    (
+                        own.visuals.window_shadow.offset,
+                        own.visuals.window_shadow.blur,
+                        own.visuals.window_shadow.spread
+                    ),
+                    "{preset:?}: no drop shadow stated, egui's geometry"
+                );
+            }
+            assert_eq!(v.hyperlink_color, to_color32(c.link));
+            assert_eq!(v.selection.bg_fill, to_color32(c.selection.background));
+            assert_eq!(v.selection.stroke.color, to_color32(c.selection.foreground));
             assert_eq!(v.selection.stroke.width, own.visuals.selection.stroke.width);
-            assert_eq!(v.error_fg_color, to_color32(d.danger_color));
-            assert_eq!(v.warn_fg_color, to_color32(d.warning_color));
+            assert_eq!(v.error_fg_color, to_color32(c.error.fill));
+            assert_eq!(v.warn_fg_color, to_color32(c.warning.fill));
             assert_eq!(
                 v.menu_corner_radius,
-                to_corner_radius(own.visuals.menu_corner_radius, d.border.corner_radius_lg)
+                to_corner_radius(own.visuals.menu_corner_radius, r.layout.corner_radius_lg)
             );
-            assert_eq!(v.window_stroke.color, to_color32(d.border.color));
-            assert_eq!(v.window_stroke.width, clamp_length(d.border.line_width));
-            assert_eq!(v.disabled_alpha, unit_interval(d.disabled_opacity));
-            assert_eq!(v.window_fill, to_color32(t.menu.background_color));
-            assert_eq!(v.extreme_bg_color, to_color32(t.scrollbar.track_color));
+            assert_eq!(
+                v.window_stroke.color,
+                c.window
+                    .border
+                    .map_or(own.visuals.window_stroke.color, to_color32)
+            );
+            assert_eq!(v.window_stroke.width, clamp_length(r.layout.border_width));
+            assert_eq!(v.disabled_alpha, unit_interval(c.disabled_opacity));
+            assert_eq!(
+                v.window_fill,
+                fill_or(
+                    &r.menu.panel(WidgetState::NONE),
+                    "menu.panel(NONE).fill",
+                    own.visuals.window_fill
+                )
+            );
+            assert_eq!(
+                v.extreme_bg_color,
+                fill_or(
+                    &r.scrollbar.track(WidgetState::NONE),
+                    "scrollbar.track(NONE).fill",
+                    own.visuals.extreme_bg_color
+                )
+            );
             assert_eq!(
                 v.faint_bg_color,
-                to_color32(t.list.alternate_row_background)
+                fill_or(
+                    &r.list
+                        .row(ListQuery::new(WidgetState::NONE).alternate(true)),
+                    "list.row(NONE; alternate=true).fill",
+                    own.visuals.faint_bg_color
+                )
             );
             assert_eq!(
                 v.text_edit_bg_color,
-                Some(to_color32(t.input.background_color))
+                fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?
+                    .or(own.visuals.text_edit_bg_color)
             );
-            assert_eq!(v.text_cursor.stroke.color, to_color32(t.input.caret_color));
+            assert_eq!(v.text_cursor.stroke.color, to_color32(c.caret));
             assert_eq!(
                 v.text_cursor.stroke.width,
                 own.visuals.text_cursor.stroke.width
             );
-            let blink = if preset == "adwaita" { 0.6 } else { 0.5 };
+            let oc = &own.visuals.text_cursor;
+            let blink = match (r.caret.blink_on_ms, r.caret.blink_off_ms) {
+                (on, Some(off)) => (
+                    off != 0,
+                    on.map_or(oc.on_duration, |ms| ms as f32 / 1000.0),
+                    off as f32 / 1000.0,
+                ),
+                (_, None) => (oc.blink, oc.on_duration, oc.off_duration),
+            };
             assert_eq!(
                 (
                     v.text_cursor.blink,
                     v.text_cursor.on_duration,
                     v.text_cursor.off_duration
                 ),
-                (true, blink, blink),
-                "{preset}: the caret's blink in seconds"
+                blink,
+                "{preset:?}: the caret's blink in seconds"
             );
             assert!(v.slider_trailing_fill);
             assert_eq!(v.handle_shape, egui::style::HandleShape::Circle);
             assert_eq!(
                 v.window_corner_radius,
-                to_corner_radius(
-                    own.visuals.window_corner_radius,
-                    t.window.border.corner_radius
-                )
+                radius_of(&frame).map_or(own.visuals.window_corner_radius, |radius| {
+                    to_corner_radius(own.visuals.window_corner_radius, radius)
+                })
             );
 
             let sp = &s.spacing;
-            assert_eq!(sp.interact_size.y, clamp_length(t.button.min_height));
+            let osp = &own.spacing;
+            let rest = r.button.body(WidgetState::NONE);
             assert_eq!(
-                sp.interact_size.x, own.spacing.interact_size.x,
+                sp.interact_size.y,
+                length_or(rest.min_size[1], osp.interact_size.y)
+            );
+            assert_eq!(
+                sp.interact_size.x, osp.interact_size.x,
                 "§7.5: .x stays inherited"
             );
             assert_eq!(
                 sp.button_padding,
-                to_button_padding(own.spacing.button_padding, &t.button.border)
+                button_padding_of(
+                    ["", "", "", ""],
+                    padding_of(&rest),
+                    stroke_width_of(&rest),
+                    osp.button_padding,
+                    &mut Vec::new()
+                )
             );
-            assert_eq!(sp.icon_width, clamp_length(t.checkbox.indicator_width));
-            assert_eq!(sp.icon_spacing, clamp_length(t.checkbox.label_gap));
-            assert_eq!(sp.slider_rail_height, clamp_length(t.slider.track_height));
-            assert_eq!(sp.combo_width, clamp_length(t.combo_box.min_width));
-            assert_eq!(sp.tooltip_width, clamp_length(t.tooltip.max_width));
+            assert_eq!(
+                sp.icon_width,
+                length_or(
+                    r.checkbox.indicator(WidgetState::NONE).min_size[0],
+                    osp.icon_width
+                )
+            );
+            assert_eq!(sp.icon_spacing, clamp_length(r.checkbox.label_gap));
+            let horizontal =
+                StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
+            assert_eq!(
+                sp.slider_rail_height,
+                length_or(
+                    r.slider.track(horizontal).min_size[1],
+                    osp.slider_rail_height
+                )
+            );
+            assert_eq!(
+                sp.combo_width,
+                length_or(
+                    r.combo_box.field(WidgetState::NONE).min_size[0],
+                    osp.combo_width
+                )
+            );
+            assert_eq!(
+                sp.tooltip_width,
+                length_or(r.tooltip.panel.max_size[0], osp.tooltip_width)
+            );
             assert_eq!(
                 sp.scroll.handle_min_length,
-                clamp_length(t.scrollbar.min_thumb_length)
+                clamp_length(r.scrollbar.min_thumb_length)
             );
             assert!(!sp.scroll.foreground_color);
             assert_eq!(
                 sp.window_margin,
-                to_margin(
-                    own.spacing.window_margin,
-                    crate::convert::sides_of(&t.window.border.padding)
-                )
+                to_margin(osp.window_margin, padding_of(&frame))
             );
             assert_eq!(
-                sp.item_spacing, own.spacing.item_spacing,
-                "no layout given: egui's gap"
+                sp.item_spacing,
+                r.layout
+                    .widget_gap
+                    .map_or(osp.item_spacing, |gap| egui::Vec2::splat(clamp_length(gap))),
+                "the layout's gap, else egui's"
             );
             assert_eq!(
                 sp.extra_text_line_spacing, 0.0,
@@ -901,18 +1046,18 @@ mod tests {
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
             assert_eq!(v.text_options, own.visuals.text_options);
             assert_eq!(v.code_bg_color, own.visuals.code_bg_color);
-            assert_eq!(sp.menu_margin, own.spacing.menu_margin);
-            assert_eq!(sp.combo_height, own.spacing.combo_height);
-            assert_eq!(sp.text_edit_width, own.spacing.text_edit_width);
-            assert_eq!(sp.slider_width, own.spacing.slider_width);
-            assert_eq!(sp.default_area_size, own.spacing.default_area_size);
-            assert_eq!(sp.indent, own.spacing.indent);
+            assert_eq!(sp.menu_margin, osp.menu_margin);
+            assert_eq!(sp.combo_height, osp.combo_height);
+            assert_eq!(sp.text_edit_width, osp.text_edit_width);
+            assert_eq!(sp.slider_width, osp.slider_width);
+            assert_eq!(sp.default_area_size, osp.default_area_size);
+            assert_eq!(sp.indent, osp.indent);
             assert_eq!(
                 s.interaction.tooltip_delay,
-                t.tooltip
-                    .show_delay
-                    .map_or(own.interaction.tooltip_delay, |ms| f32::from(ms) / 1000.0),
-                "{preset}: tooltip.show_delay in seconds, else egui's own"
+                r.timings
+                    .tooltip_show_ms
+                    .map_or(own.interaction.tooltip_delay, |ms| ms as f32 / 1000.0),
+                "{preset:?}: timings.tooltip_show_ms in seconds, else egui's own"
             );
             assert_eq!(
                 egui::style::Interaction {
@@ -926,6 +1071,7 @@ mod tests {
             assert_eq!(s.override_font_id, None);
             assert_eq!(v.override_text_color, None);
         }
+        Ok(())
     }
 
     /// egui paints the scroll-bar groove from `extreme_bg_color`, at the three
@@ -935,7 +1081,7 @@ mod tests {
     /// background, egui's own meaning of it (`egui/src/style.rs:1513`). A solid bar's
     /// transparent track (windows-11, kde-breeze) and an opaque one (material-3) stay in the slot.
     #[test]
-    fn a_clear_overlay_track_leaves_the_slot_to_the_input_background() {
+    fn a_clear_overlay_track_leaves_the_slot_to_the_input_background() -> TestResult {
         let opacities = |s: &egui::Style| {
             let sc = &s.spacing.scroll;
             [
@@ -944,75 +1090,81 @@ mod tests {
                 sc.interact_background_opacity,
             ]
         };
-        for (preset, mode, scheme) in [
-            ("macos-monterey", ColorMode::Light, egui::Theme::Light),
-            ("macos-monterey", ColorMode::Dark, egui::Theme::Dark),
-            ("macos-tahoe", ColorMode::Light, egui::Theme::Light),
+        let track = |r: &ResolvedTheme| {
+            fill_of(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill",
+            )
+        };
+        for (preset, scheme) in [
+            (Preset::MacosMonterey, egui::Theme::Light),
+            (Preset::MacosMonterey, egui::Theme::Dark),
+            (Preset::MacosTahoe, egui::Theme::Light),
         ] {
-            let t = resolved(preset, mode);
-            assert!(t.scrollbar.overlay_mode, "{preset}: an overlay bar");
-            assert_eq!(t.scrollbar.track_color.a, 0, "{preset}: a clear track");
-            let (s, notes) = build(scheme, &t, &LayoutTheme::default(), None);
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            let r = resolved(preset, scheme);
+            assert!(r.scrollbar.overlay_mode, "{preset:?}: an overlay bar");
             assert_eq!(
-                s.visuals.extreme_bg_color,
-                to_color32(t.input.background_color),
-                "{preset} {mode:?}"
+                track(&r)?.map(|c| c.a()),
+                Some(0),
+                "{preset:?}: a clear track"
             );
-            assert_eq!(opacities(&s), [0.0; 3], "{preset} {mode:?}");
+            let (s, notes) = build(scheme, &r, None);
+            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert_eq!(
+                Some(s.visuals.extreme_bg_color),
+                fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
+                "{preset:?} {scheme:?}"
+            );
+            assert_eq!(opacities(&s), [0.0; 3], "{preset:?} {scheme:?}");
         }
         assert_eq!(
-            resolved("material-3", ColorMode::Light)
-                .scrollbar
-                .track_color
-                .a,
-            255,
+            track(&resolved(Preset::Material3, egui::Theme::Light))?.map(|c| c.a()),
+            Some(255),
             "material-3: the opaque-track witness"
         );
-        for (preset, mode, scheme) in [
-            ("kde-breeze", ColorMode::Light, egui::Theme::Light),
-            ("windows-11", ColorMode::Light, egui::Theme::Light),
-            ("windows-11", ColorMode::Dark, egui::Theme::Dark),
-            ("material-3", ColorMode::Light, egui::Theme::Light),
+        for (preset, scheme) in [
+            (Preset::KdeBreeze, egui::Theme::Light),
+            (Preset::Windows11, egui::Theme::Light),
+            (Preset::Windows11, egui::Theme::Dark),
+            (Preset::Material3, egui::Theme::Light),
         ] {
-            let t = resolved(preset, mode);
-            let (s, _) = build(scheme, &t, &LayoutTheme::default(), None);
+            let r = resolved(preset, scheme);
+            let (s, _) = build(scheme, &r, None);
             assert_eq!(
-                s.visuals.extreme_bg_color,
-                to_color32(t.scrollbar.track_color),
-                "{preset} {mode:?}"
+                Some(s.visuals.extreme_bg_color),
+                track(&r)?,
+                "{preset:?} {scheme:?}"
             );
             assert_eq!(
                 opacities(&s),
                 opacities(&scheme.default_style()),
-                "{preset} {mode:?}: egui's own"
+                "{preset:?} {scheme:?}: egui's own"
             );
         }
-        let t = resolved("windows-11", ColorMode::Light);
+        let r = resolved(Preset::Windows11, egui::Theme::Light);
         assert!(
-            !t.scrollbar.overlay_mode && t.scrollbar.track_color.a == 0,
+            !r.scrollbar.overlay_mode && track(&r)?.is_some_and(|c| c.a() == 0),
             "windows-11 states its transparent track in solid mode"
         );
+        Ok(())
     }
 
     /// §6.16: a stated gap is `Vec2::splat`, a `None` keeps egui's asymmetric default, a
     /// non-finite gap keeps it too and is reported.
     #[test]
     fn widget_gap_is_splat_or_egui_own() {
-        let t = resolved("adwaita", ColorMode::Light);
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         let own = egui::Theme::Light.default_style();
-        let stated = LayoutTheme {
-            widget_gap: Some(11.0),
-            ..LayoutTheme::default()
-        };
-        let (s, notes) = build(egui::Theme::Light, &t, &stated, None);
+        r.layout.widget_gap = Some(11.0);
+        let (s, notes) = build(egui::Theme::Light, &r, None);
         assert_eq!(s.spacing.item_spacing, egui::Vec2::splat(11.0));
-        assert!(notes.is_empty());
-        let hostile = LayoutTheme {
-            widget_gap: Some(f32::NAN),
-            ..LayoutTheme::default()
-        };
-        let (s, notes) = build(egui::Theme::Light, &t, &hostile, None);
+        assert!(notes.is_empty(), "{notes:?}");
+        r.layout.widget_gap = None;
+        let (s, notes) = build(egui::Theme::Light, &r, None);
+        assert_eq!(s.spacing.item_spacing, own.spacing.item_spacing);
+        assert!(notes.is_empty(), "{notes:?}");
+        r.layout.widget_gap = Some(f32::NAN);
+        let (s, notes) = build(egui::Theme::Light, &r, None);
         assert_eq!(s.spacing.item_spacing, own.spacing.item_spacing);
         assert_eq!(
             notes,
@@ -1022,34 +1174,34 @@ mod tests {
         );
     }
 
-    /// `tooltip.show_delay` is milliseconds, egui's `tooltip_delay` seconds
+    /// `timings.tooltip_show_ms` is milliseconds, egui's `tooltip_delay` seconds
     /// (`egui/src/style.rs:928`); a theme that states none keeps egui's own.
     #[test]
     fn tooltip_delay_is_the_themes_in_seconds_or_egui_own() {
         let own = egui::Theme::Light.default_style();
-        for (preset, ms) in [("kde-breeze", 700_u16), ("material-3", 0)] {
-            let t = resolved(preset, ColorMode::Light);
-            assert_eq!(t.tooltip.show_delay, Some(ms), "{preset}");
-            let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        for (preset, ms) in [(Preset::KdeBreeze, 700_u16), (Preset::Material3, 0)] {
+            let r = resolved(preset, egui::Theme::Light);
+            assert_eq!(r.timings.tooltip_show_ms, Some(u32::from(ms)), "{preset:?}");
+            let (s, notes) = build(egui::Theme::Light, &r, None);
             assert_eq!(
                 s.interaction.tooltip_delay,
                 f32::from(ms) / 1000.0,
-                "{preset}"
+                "{preset:?}"
             );
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
         }
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.tooltip.show_delay = Some(u16::MAX);
-        let (s, _) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        r.timings.tooltip_show_ms = Some(u32::from(u16::MAX));
+        let (s, _) = build(egui::Theme::Light, &r, None);
         assert_eq!(s.interaction.tooltip_delay, 65.535);
-        t.tooltip.show_delay = None;
-        let (s, _) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        r.timings.tooltip_show_ms = None;
+        let (s, _) = build(egui::Theme::Light, &r, None);
         assert_eq!(s.interaction.tooltip_delay, own.interaction.tooltip_delay);
     }
 
-    /// `input.caret_blink_on` and `caret_blink_off` are milliseconds, egui's
-    /// `TextCursorStyle` durations seconds; a hidden duration of 0 is no blink, and a theme that
-    /// states no blink keeps egui's own three values.
+    /// `caret.blink_on_ms` and `blink_off_ms` are milliseconds, egui's `TextCursorStyle`
+    /// durations seconds; a hidden duration of 0 is no blink, and a theme that states no blink
+    /// keeps egui's own three values.
     #[test]
     fn caret_blink_is_the_themes_in_seconds_or_egui_own() {
         let blink_of = |s: &egui::Style| {
@@ -1058,29 +1210,36 @@ mod tests {
         };
         let own = blink_of(&egui::Theme::Light.default_style());
 
-        let t = resolved("ios-13", ColorMode::Light);
-        let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        let r = resolved(Preset::Ios13, egui::Theme::Light);
+        let (s, notes) = build(egui::Theme::Light, &r, None);
         assert_eq!(blink_of(&s), (true, 0.65, 0.35), "ios-13");
         assert!(notes.is_empty(), "ios-13: {notes:?}");
 
-        let t = resolved("catppuccin-mocha", ColorMode::Dark);
-        let (s, notes) = build(egui::Theme::Dark, &t, &LayoutTheme::default(), None);
+        // 0.7.2's catppuccin-mocha preset stated no blink; on the 0.8.0 model a palette states
+        // colours alone, and the macOS presets are the bundled themes that state none
+        let r = resolved(Preset::MacosTahoe, egui::Theme::Dark);
+        assert_eq!(
+            (r.caret.blink_on_ms, r.caret.blink_off_ms),
+            (None, None),
+            "macos-tahoe states no blink"
+        );
+        let (s, notes) = build(egui::Theme::Dark, &r, None);
         assert_eq!(
             blink_of(&s),
             blink_of(&egui::Theme::Dark.default_style()),
-            "catppuccin-mocha"
+            "macos-tahoe"
         );
-        assert!(notes.is_empty(), "catppuccin-mocha: {notes:?}");
+        assert!(notes.is_empty(), "macos-tahoe: {notes:?}");
 
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.input.caret_blink_off = Some(0);
-        let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        r.caret.blink_on_ms = Some(600);
+        r.caret.blink_off_ms = Some(0);
+        let (s, notes) = build(egui::Theme::Light, &r, None);
         assert_eq!(blink_of(&s), (false, 0.6, 0.0), "adwaita, no blink");
         assert!(notes.is_empty(), "adwaita, no blink: {notes:?}");
 
-        t.input.caret_blink_off = None;
-        assert_eq!(t.input.caret_blink_on, Some(600));
-        let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        r.caret.blink_off_ms = None;
+        let (s, notes) = build(egui::Theme::Light, &r, None);
         assert_eq!(blink_of(&s), own, "adwaita, no hidden duration");
         assert!(notes.is_empty(), "adwaita, no hidden duration: {notes:?}");
     }
@@ -1088,35 +1247,37 @@ mod tests {
     /// §6.15: the delta between the theme's line box and the row, floored at egui's 0.0.
     #[test]
     fn line_spacing_is_the_theme_line_box_less_the_row() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        let size = t.defaults.font.size;
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        assert!(r.typography.body.stated.contains(TextStated::SIZE_PX));
+        let size = r.typography.body.size_px;
         let row = 1.0 * size; // a row exactly one em tall
-        t.defaults.line_height = 1.5;
-        let (s, _) = build(egui::Theme::Light, &t, &LayoutTheme::default(), Some(row));
+        r.typography.line_height_multiplier = 1.5;
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
         assert_eq!(
             s.spacing.extra_text_line_spacing,
             clamp_length(1.5 * size - row)
         );
-        t.defaults.line_height = 0.8; // a line box below the row: the floor
-        let (s, _) = build(egui::Theme::Light, &t, &LayoutTheme::default(), Some(row));
+        r.typography.line_height_multiplier = 0.8; // a line box below the row: the floor
+        let (s, _) = build(egui::Theme::Light, &r, Some(row));
         assert_eq!(s.spacing.extra_text_line_spacing, 0.0);
-        t.defaults.line_height = f32::INFINITY;
-        let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), Some(row));
+        r.typography.line_height_multiplier = f32::INFINITY;
+        let (s, notes) = build(egui::Theme::Light, &r, Some(row));
         assert_eq!(s.spacing.extra_text_line_spacing, 0.0);
         assert!(notes.contains(&Note::ValueSanitised {
-            path: "defaults.line_height"
+            path: "typography.line_height_multiplier"
         }));
     }
 
     /// §8.5: a size that is not a positive normal `f32` keeps egui's own for the slot, once
-    /// reported per leaf.
+    /// reported per home.
     #[test]
     fn a_bad_text_size_keeps_egui_own_and_is_reported() {
         let own = egui::Theme::Light.default_style();
         for bad in [f32::NAN, f32::INFINITY, 0.0, -12.0, 1e-45] {
-            let mut t = resolved("adwaita", ColorMode::Light);
-            t.defaults.font.size = bad;
-            let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+            let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+            assert!(r.typography.body.stated.contains(TextStated::SIZE_PX));
+            r.typography.body.size_px = bad;
+            let (s, notes) = build(egui::Theme::Light, &r, None);
             assert_eq!(
                 s.text_styles.get(&TextStyle::Body).unwrap().size,
                 own.text_styles.get(&TextStyle::Body).unwrap().size,
@@ -1127,11 +1288,11 @@ mod tests {
                     .iter()
                     .filter(|n| **n
                         == Note::ValueSanitised {
-                            path: "defaults.font.size"
+                            path: "typography.body.size_px"
                         })
                     .count(),
                 1,
-                "{bad}: once per leaf"
+                "{bad}: once per home"
             );
         }
     }
@@ -1141,13 +1302,15 @@ mod tests {
     #[test]
     fn non_finite_and_saturated_values_are_reported() {
         let own = egui::Theme::Light.default_style();
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.defaults.border.corner_radius_lg = f32::NAN;
-        t.defaults.border.line_width = f32::NEG_INFINITY;
-        t.defaults.disabled_opacity = f32::INFINITY;
-        t.window.border.padding.left = Some(1000.0);
-        t.window.border.padding.top = Some(f32::NAN);
-        let (s, notes) = build(egui::Theme::Light, &t, &LayoutTheme::default(), None);
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        r.layout.corner_radius_lg = f32::NAN;
+        r.layout.border_width = f32::NEG_INFINITY;
+        r.colors.disabled_opacity = f32::INFINITY;
+        let mut src = source(&r);
+        let [top, _, _, left] = &mut src.window_padding.values;
+        *left = Some(1000.0);
+        *top = Some(f32::NAN);
+        let (s, notes) = build_from(egui::Theme::Light, &src, None);
         assert_eq!(s.visuals.menu_corner_radius, own.visuals.menu_corner_radius);
         assert_eq!(
             s.visuals.window_stroke.width,
@@ -1158,19 +1321,19 @@ mod tests {
         assert_eq!(s.spacing.window_margin.top, own.spacing.window_margin.top);
         for note in [
             Note::ValueSanitised {
-                path: "defaults.border.corner_radius_lg",
+                path: "layout.corner_radius_lg",
             },
             Note::ValueSanitised {
-                path: "defaults.border.line_width",
+                path: "layout.border_width",
             },
             Note::ValueSanitised {
-                path: "defaults.disabled_opacity",
+                path: "colors.disabled_opacity",
             },
             Note::ValueSanitised {
-                path: "window.border.padding.top",
+                path: "window.frame(normal).padding.top",
             },
             Note::ValueSaturated {
-                path: "window.border.padding.left",
+                path: "window.frame(normal).padding.left",
             },
         ] {
             assert_eq!(notes.iter().filter(|n| **n == note).count(), 1, "{note:?}");
