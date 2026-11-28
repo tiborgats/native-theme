@@ -18,7 +18,7 @@ use native_theme::next::{
 
 use super::{Installed, apply, fill, to_theme};
 use crate::{
-    AccessibilityPreferences, ActiveNativeTheme as _, NativeTheme, StoredVariant, Variant,
+    AccessibilityPreferences, ActiveNativeTheme as _, NativeTheme, StoredVariant,
     apply_accessibility, base_overrides_for, colors, repair_base_palette,
 };
 
@@ -1440,7 +1440,7 @@ fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_fro
     let nt = NativeTheme {
         dark: Some(StoredVariant {
             name: theme.theme_name().clone(),
-            variant: Variant::Next(Box::new(installed)),
+            installed: Box::new(installed),
         }),
         ..NativeTheme::default()
     };

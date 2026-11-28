@@ -15107,7 +15107,7 @@ fn the_menus_padding_line_names_what_pads_a_rows_unstated_sides() {
 
 /// Where the theme states neither a height of `menu.item(NONE)` nor a top
 /// or bottom padding (ios-13), a chrome popup row is `MENU_ROW_HEIGHT` by the
-/// connector's control-height rule (`geometry.rs`, `with_height_rule`): that
+/// connector's control-height rule (`geometry.rs`, `height_rule`): that
 /// height at text scale 1, a minimum with an automatic height above it, so a
 /// scaled font grows the row.
 #[test]

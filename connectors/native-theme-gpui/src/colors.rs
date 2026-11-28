@@ -1,16 +1,16 @@
-//! ResolvedTheme -> gpui_component::theme::ThemeColor mapping (140 fields).
+//! The colours of a 0.8.0 resolved theme -> gpui_component::theme::ThemeColor
+//! mapping (140 fields).
 //!
-//! Maps native-theme's per-widget resolved fields to gpui-component's 140-field
-//! ThemeColor struct. Direct mappings cover ~40 fields; the remaining ones are
-//! derived via shade generation, blending, or fallback logic that mirrors
-//! gpui-component's own `apply_config` derivation.
+//! The connector's `next` module reads the colours from the 0.8.0 model into
+//! [`SliceColors`] and [`WidgetColors`]; [`theme_color_of`] maps them to
+//! gpui-component's 140-field ThemeColor struct. Direct mappings cover ~40
+//! fields; the remaining ones are derived via shade generation, blending, or
+//! fallback logic that mirrors gpui-component's own `apply_config` derivation.
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
 //! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
 use gpui::Hsla;
 use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
-#[cfg(test)]
-use native_theme::theme::{ResolvedDefaults, ResolvedTheme};
 
 use crate::derive::{active_color, hover_color, light_variant};
 
@@ -145,8 +145,7 @@ struct ResolvedColors {
 /// The colours outside the first slice of the 0.8.0 work that the
 /// `ThemeColor` fields [`assign_slice`] leaves are made of, each as
 /// [`ResolvedColors`] holds it: read from the 0.8.0 model by the connector's
-/// `next` module, and, for the tests, from a 0.7.2 [`ResolvedTheme`] by
-/// [`WidgetColors::from_resolved`].
+/// `next` module.
 pub(crate) struct WidgetColors {
     pub(crate) bg: Hsla,
     pub(crate) menu_hover_bg: Hsla,
@@ -182,61 +181,10 @@ pub(crate) struct WidgetColors {
     pub(crate) status_bar_border: Hsla,
 }
 
-#[cfg(test)]
-impl WidgetColors {
-    /// The colours outside the slice of a 0.7.2 resolved theme.
-    pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
-        Self {
-            // The window's own fill, which the model states and which inherits
-            // `defaults.background_color`; upstream's `background` token is the window
-            // surface (`title_bar.rs:347`, `tab/tab.rs:301`).
-            bg: rgba_to_hsla(resolved.window.background_color),
-            menu_hover_bg: rgba_to_hsla(resolved.menu.hover_background),
-            menu_hover_fg: rgba_to_hsla(resolved.menu.hover_text_color),
-            sidebar_selection_bg: rgba_to_hsla(resolved.sidebar.selection_background),
-            sidebar_selection_fg: rgba_to_hsla(resolved.sidebar.selection_text_color),
-            // Upstream's `selection` is the *input* selection background
-            // (`theme_color.rs:230`, `input/input.rs:568`), which the model states
-            // as `input.selection_background`; `defaults.selection_background` is
-            // the row-selection colour `list_active` and `sidebar_accent` take.
-            selection: rgba_to_hsla(resolved.input.selection_background),
-            // The link's own text colour (`link.rs:76`), which inherits
-            // `defaults.link_color` rather than `defaults.font.color`.
-            link: rgba_to_hsla(resolved.link.font.color),
-            input: rgba_to_hsla(resolved.input.border.color),
-            sidebar: rgba_to_hsla(resolved.sidebar.background_color),
-            sidebar_fg: rgba_to_hsla(resolved.sidebar.font.color),
-            sidebar_border: rgba_to_hsla(resolved.sidebar.border.color),
-            popover: rgba_to_hsla(resolved.popover.background_color),
-            popover_fg: rgba_to_hsla(resolved.popover.font.color),
-            tab_bg: rgba_to_hsla(resolved.tab.background_color),
-            tab_active_bg: rgba_to_hsla(resolved.tab.active_background),
-            tab_active_fg: rgba_to_hsla(resolved.tab.active_text_color),
-            tab_bar_bg: rgba_to_hsla(resolved.tab.bar_background),
-            segmented_bg: rgba_to_hsla(resolved.segmented_control.background_color),
-            tab_fg: rgba_to_hsla(resolved.tab.font.color),
-            title_bar_bg: rgba_to_hsla(resolved.window.title_bar_background),
-            window_border: rgba_to_hsla(resolved.window.border.color),
-            slider_fill: rgba_to_hsla(resolved.slider.fill_color),
-            slider_thumb: rgba_to_hsla(resolved.slider.thumb_color),
-            switch_unchecked: rgba_to_hsla(resolved.switch.unchecked_background),
-            switch_thumb: rgba_to_hsla(resolved.switch.thumb_background),
-            progress_fill: rgba_to_hsla(resolved.progress_bar.fill_color),
-            input_caret: rgba_to_hsla(resolved.input.caret_color),
-            link_hover_fg: rgba_to_hsla(resolved.link.hover_text_color),
-            link_active_fg: rgba_to_hsla(resolved.link.active_text_color),
-            separator: rgba_to_hsla(resolved.separator.line_color),
-            status_bar: rgba_to_hsla(resolved.status_bar.background_color),
-            status_bar_border: rgba_to_hsla(resolved.status_bar.border.color),
-        }
-    }
-}
-
 /// The colours of the first slice of the 0.8.0 work (the globals and
 /// `button`, `checkbox`, `list`, `scrollbar` and `tooltip`) that the
 /// `ThemeColor` fields [`assign_slice`] writes are made of: read from the
-/// 0.8.0 model by the connector's `next` module, and, for the tests, from a
-/// 0.7.2 [`ResolvedTheme`] by [`SliceColors::from_resolved`].
+/// 0.8.0 model by the connector's `next` module.
 pub(crate) struct SliceColors {
     pub(crate) fg: Hsla,
     pub(crate) accent: Hsla,
@@ -282,46 +230,6 @@ pub(crate) struct SliceColors {
 }
 
 impl SliceColors {
-    /// The slice's colours of a 0.7.2 resolved theme.
-    #[cfg(test)]
-    pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
-        let d = &resolved.defaults;
-        Self {
-            fg: rgba_to_hsla(d.text_color),
-            accent: rgba_to_hsla(d.accent_color),
-            border: rgba_to_hsla(d.border.color),
-            // Issue 2: d.muted IS the muted foreground color (subdued text).
-            muted_fg: rgba_to_hsla(d.muted_color),
-            primary: rgba_to_hsla(resolved.button.primary_background),
-            primary_fg: rgba_to_hsla(resolved.button.primary_text_color),
-            secondary: rgba_to_hsla(resolved.button.background_color),
-            secondary_fg: rgba_to_hsla(resolved.button.font.color),
-            danger: rgba_to_hsla(d.danger_color),
-            danger_fg: rgba_to_hsla(d.danger_text_color),
-            success: rgba_to_hsla(d.success_color),
-            success_fg: rgba_to_hsla(d.success_text_color),
-            warning: rgba_to_hsla(d.warning_color),
-            warning_fg: rgba_to_hsla(d.warning_text_color),
-            info: rgba_to_hsla(d.info_color),
-            info_fg: rgba_to_hsla(d.info_text_color),
-            focus_ring: rgba_to_hsla(d.focus_ring_color),
-            focus_band: focus_band_on(d),
-            list_bg: rgba_to_hsla(resolved.list.background_color),
-            list_grid: rgba_to_hsla(resolved.list.grid_color),
-            list_header_bg: rgba_to_hsla(resolved.list.header_background),
-            list_header_fg: rgba_to_hsla(resolved.list.header_font.color),
-            alternate_row: rgba_to_hsla(resolved.list.alternate_row_background),
-            scrollbar_track: rgba_to_hsla(resolved.scrollbar.track_color),
-            scrollbar_thumb: rgba_to_hsla(resolved.scrollbar.thumb_color),
-            scrollbar_thumb_hover: rgba_to_hsla(resolved.scrollbar.thumb_hover_color),
-            button_hover_bg: rgba_to_hsla(resolved.button.hover_background),
-            button_active_bg: resolved.button.active_background.map(rgba_to_hsla),
-            list_hover_bg: rgba_to_hsla(resolved.list.hover_background),
-            list_selection_bg: rgba_to_hsla(resolved.list.selection_background),
-            shadow: rgba_to_hsla(d.shadow_color),
-        }
-    }
-
     /// The five colours the six base hues take.
     fn base_hues(&self) -> BaseHues {
         BaseHues {
@@ -334,34 +242,13 @@ impl SliceColors {
     }
 }
 
-/// Build a complete [`ThemeColor`] from a 0.7.2 [`ResolvedTheme`], for the
-/// tests.
+/// Build a complete [`ThemeColor`] from the slice's colours `slice` and the
+/// colours outside it `w`.
 ///
-/// Maps all 140 fields: ~40 directly from ResolvedTheme per-widget structs,
-/// the rest derived via shade generation following gpui-component's own
-/// fallback logic.
+/// Maps all 140 fields: ~40 directly from the colours read, the rest derived
+/// via shade generation following gpui-component's own fallback logic.
 ///
 /// The `is_dark` parameter controls the active-state darkening amounts.
-///
-/// Callers can derive `is_dark` from `resolved.defaults.background_color` lightness
-/// when the caller does not have an explicit dark-mode flag:
-/// `let is_dark = rgba_to_hsla(resolved.defaults.background_color).l < 0.5;`
-#[cfg(test)]
-pub fn to_theme_color(
-    resolved: &ResolvedTheme,
-    is_dark: bool,
-    reduce_transparency: bool,
-) -> ThemeColor {
-    theme_color_of(
-        &SliceColors::from_resolved(resolved),
-        &WidgetColors::from_resolved(resolved),
-        is_dark,
-        reduce_transparency,
-    )
-}
-
-/// [`to_theme_color`] of the slice's colours `slice` and the colours outside
-/// it `w`, the same for both models.
 pub(crate) fn theme_color_of(
     slice: &SliceColors,
     w: &WidgetColors,
@@ -428,9 +315,9 @@ pub(crate) fn theme_color_of(
     tc
 }
 
-/// Every `ThemeColor` field the slice's colours alone feed, the same for
-/// both models; [`to_theme_color`] assigns the other fields after it, some
-/// of them from fields this one wrote.
+/// Every `ThemeColor` field the slice's colours alone feed;
+/// [`theme_color_of`] assigns the other fields after it, some of them from
+/// fields this one wrote.
 fn assign_slice(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool, reduce_transparency: bool) {
     assign_slice_core(tc, c);
     assign_primary(tc, c, is_dark);
@@ -543,30 +430,16 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 /// variant used in 0.5.1 (`0.5.1 src/button/button.rs:642-647, 936-941`), so a
 /// native theme's solid button surfaces render as before (spec §6.1). Nothing
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
+/// The push button's hovered and pressed slots, `button_hover`,
+/// `button_active` and their `button_secondary_*` pair, are the connector's
+/// `next::button_states`'s, and the status buttons' hovers
+/// [`assign_hovers`]'s.
 fn assign_buttons(tc: &mut ThemeColor) {
     // Ordinary push button = secondary; native themes do not distinguish a
     // "default" from a "secondary" button, so both groups take the same values.
     tc.button = tc.secondary;
-    // A filled button paints its own fill and upstream replaces that fill per
-    // state, while the platform *layers* its hover and pressed colours over it
-    // (spec §3.2, C17). So the layer is composited over the idle fill,
-    // source-over (`over`); an opaque layer composites to itself, so there is
-    // no branch. windows-11 states its hover and pressed fills, WinUI's
-    // replacing fills, flattened over the window, so both are opaque
-    // (docs/todo.md, *Hover fills: a layer or a replacement*).
-    //
-    // Over a translucent idle fill (`TRANSLUCENT_BUTTON_FILL`: windows-11,
-    // macos-monterey dark, macos-tahoe; the reader's `COLOR_BTNFACE` is
-    // opaque) a translucent layer covers more than the fill alone,
-    // `layer.a + base.a * (1 - layer.a)`: macos-tahoe's derived pressed fill
-    // does. The widgets composite their hover states with the same `over`, so
-    // a widget's states match the button's.
-    tc.button_hover = over(tc.button, tc.secondary_hover);
-    tc.button_active = over(tc.button, tc.secondary_active);
     tc.button_foreground = tc.secondary_foreground;
     tc.button_secondary = tc.secondary;
-    tc.button_secondary_hover = over(tc.button_secondary, tc.secondary_hover);
-    tc.button_secondary_active = over(tc.button_secondary, tc.secondary_active);
     tc.button_secondary_foreground = tc.secondary_foreground;
 
     tc.button_primary = tc.primary;
@@ -886,9 +759,8 @@ pub(crate) const SELECTION_ALPHA_CAP: f32 = 0.3;
 pub(crate) const ROW_SELECTION_ALPHA_CAP: f32 = 0.2;
 
 /// The native colours of the three `ThemeColor` fields gpui-component caps, as
-/// [`to_theme_color`] assigns them: `selection` from
-/// `input.selection_background`, `list_active` and `table_active` from
-/// `list.selection_background`.
+/// [`theme_color_of`] assigns them: `selection` from the text selection's
+/// fill, `list_active` and `table_active` from the selected row's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CappedNatives {
     selection: Hsla,
@@ -896,8 +768,7 @@ pub(crate) struct CappedNatives {
     table_active: Hsla,
 }
 
-/// [`CappedNatives`] of the text selection's fill and the selected row's,
-/// read from either model.
+/// [`CappedNatives`] of the text selection's fill and the selected row's.
 pub(crate) fn capped_natives_of(selection: Hsla, row: Hsla) -> CappedNatives {
     CappedNatives {
         selection,
@@ -937,12 +808,6 @@ pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
         table_active: ROW_SELECTION_ALPHA_CAP
     );
     restored
-}
-
-/// [`focus_band`] of a 0.7.2 theme's `defaults`, for the tests.
-#[cfg(test)]
-pub(crate) fn focus_band_on(d: &ResolvedDefaults) -> bool {
-    focus_band(d.focus_ring_width, d.focus_ring_keyboard_only == Some(true))
 }
 
 /// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives

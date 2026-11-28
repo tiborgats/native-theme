@@ -14,12 +14,8 @@
 use gpui::{App, Hsla, Pixels, px};
 use gpui_base::{ResizableTheme, Theme as BaseTheme};
 use gpui_component::scroll::ScrollbarStyles;
-use native_theme::theme::ResolvedTheme;
-
-use crate::colors::rgba_to_hsla;
-
 /// The scrollbar values written onto gpui-base, computed from a
-/// [`ResolvedTheme`].
+/// [`ResolvedTheme`](native_theme::next::ResolvedTheme).
 ///
 /// Exists because gpui-base's style structs have private fields and derive
 /// only `Clone, Default` (gpui-base `src/scrollbar.rs:640, 667, 706`),
@@ -27,7 +23,8 @@ use crate::colors::rgba_to_hsla;
 /// converted with one setter per field by [`scrollbar_styles`].
 ///
 /// A geometry of its own for [`scrollbar_styles`] or [`apply_overrides`] is
-/// made by [`scrollbar_geometry`] and edited field by field.
+/// made by [`crate::next::base_layer::scrollbar_geometry`] and edited field
+/// by field.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarGeometry {
@@ -67,28 +64,9 @@ pub struct ScrollbarGeometry {
     pub thumb_active: Hsla,
 }
 
-/// Compute the scrollbar values: each a theme field, but the thumb's inset,
-/// which centres the thumb in the groove.
-#[must_use]
-pub fn scrollbar_geometry(resolved: &ResolvedTheme) -> ScrollbarGeometry {
-    let sb = &resolved.scrollbar;
-    let d = &resolved.defaults;
-    geometry_of(&ScrollbarSource {
-        groove_width: sb.groove_width,
-        thumb_width: sb.thumb_width,
-        corner_radius: d.border.corner_radius,
-        min_thumb_length: sb.min_thumb_length,
-        track: rgba_to_hsla(sb.track_color),
-        border: rgba_to_hsla(d.border.color),
-        thumb: rgba_to_hsla(sb.thumb_color),
-        thumb_hover: rgba_to_hsla(sb.thumb_hover_color),
-        thumb_active: sb.thumb_active_color.map(rgba_to_hsla),
-    })
-}
-
-/// The theme's values a [`ScrollbarGeometry`] is made of, read from a 0.7.2
-/// resolved theme by [`scrollbar_geometry`] and from the 0.8.0 model by the
-/// connector's `next` module, so both share [`geometry_of`].
+/// The theme's values a [`ScrollbarGeometry`] is made of, read from the 0.8.0
+/// model by the connector's `next` module and made into the geometry by
+/// [`geometry_of`].
 pub(crate) struct ScrollbarSource {
     pub(crate) groove_width: f32,
     pub(crate) thumb_width: f32,

@@ -730,7 +730,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     })
 }
 
-/// The `ThemeColor` fields, written by the old mapping's [`theme_color_of`],
+/// The `ThemeColor` fields, written by [`theme_color_of`],
 /// but for the push button's hovered and pressed slots ([`button_states`])
 /// and the flat button's ([`flat_button_states`]).
 pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
@@ -784,10 +784,10 @@ pub(crate) fn flat_button_states(r: &ResolvedTheme) -> Mapped<(Hsla, Hsla)> {
 /// `secondary_active` before [`flat_button_states`] replaces them. The 0.8.0
 /// model states each state's whole fill, any state layer pre-baked into it
 /// (spec §9, step 2), and gpui-component paints it in place of the rest fill,
-/// over what lies under the button as the rest fill is; the old mapping
-/// composites the 0.7.2 model's state layer over the rest fill instead
-/// (`colors::assign_buttons`, spec §3.2, C17), which drew a hovered button
-/// whose hover is its translucent rest fill darker than at rest.
+/// over what lies under the button as the rest fill is; the 0.7.2 mapping
+/// composited the 0.7.2 model's state layer over the rest fill instead
+/// (spec §3.2, C17), which drew a hovered button whose hover is its
+/// translucent rest fill darker than at rest.
 fn button_states(tc: &mut ThemeColor) {
     tc.button_hover = tc.secondary_hover;
     tc.button_active = tc.secondary_active;
@@ -1109,7 +1109,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// then.
 pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
     let theme = to_theme(r)?;
-    let installed = crate::Variant::Next(Box::new(Installed::of(r, &theme)?));
+    let installed = Box::new(Installed::of(r, &theme)?);
     let (light, dark) = if r.is_dark() {
         (None, Some(installed))
     } else {

@@ -271,7 +271,6 @@ pub use native_theme::error::Error;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
-pub use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
 pub use native_theme::{AccessibilityPreferences, Result};
@@ -508,16 +507,6 @@ pub fn font_family(family: &std::sync::Arc<str>) -> SharedString {
     }
 }
 
-/// A theme's font style as gpui's, for the `geometry` builders and the
-/// widgets' labels alike.
-pub(crate) fn font_style(style: native_theme::theme::FontStyle) -> gpui::FontStyle {
-    match style {
-        native_theme::theme::FontStyle::Normal => gpui::FontStyle::Normal,
-        native_theme::theme::FontStyle::Italic => gpui::FontStyle::Italic,
-        native_theme::theme::FontStyle::Oblique => gpui::FontStyle::Oblique,
-    }
-}
-
 /// [`font_family`]'s substitute for `family`, asked of the platform once.
 #[cfg(feature = "system-fonts")]
 fn substituted_family(family: &str) -> Option<String> {
@@ -594,80 +583,13 @@ pub struct NativeTheme {
 
 impl Global for NativeTheme {}
 
-/// A resolved variant and the display name of the theme that stored it.
+/// A resolved variant and the display name of the theme that stored it: a
+/// 0.8.0 resolved theme with what the connector installs from it, which
+/// [`next::apply`] stores.
 #[derive(Debug)]
 struct StoredVariant {
     name: SharedString,
-    variant: Variant,
-}
-
-/// A stored variant: a 0.8.0 resolved theme with what the connector installs
-/// from it, which [`next::apply`] stores.
-#[derive(Debug)]
-pub(crate) enum Variant {
-    Next(Box<next::Installed>),
-}
-
-impl Variant {
-    /// The tooltip show delay to install.
-    fn tooltip_show_delay(&self) -> Option<Duration> {
-        match self {
-            Self::Next(installed) => installed.tooltip_delay,
-        }
-    }
-
-    /// The caret's blink to install.
-    fn caret_blink(&self) -> Option<CursorBlink> {
-        match self {
-            Self::Next(installed) => installed.caret_blink,
-        }
-    }
-
-    /// The variant's `ThemeConfig`, under the display name `name` and in the
-    /// mode `mode`.
-    fn config(
-        &self,
-        name: &SharedString,
-        mode: GpuiThemeMode,
-    ) -> Rc<gpui_component::theme::ThemeConfig> {
-        match self {
-            Self::Next(installed) => {
-                let mut config = (*installed.config).clone();
-                config.name = name.clone();
-                config.mode = mode;
-                Rc::new(config)
-            }
-        }
-    }
-
-    /// The scroll bar's and the resize handles' values for gpui-base.
-    fn base_overrides(&self) -> (base_layer::ScrollbarGeometry, gpui_base::ResizableTheme) {
-        match self {
-            Self::Next(installed) => (installed.scrollbar.clone(), installed.resizable),
-        }
-    }
-
-    /// The colours whose 12 base-palette fields the observer restores.
-    fn base_palette(&self) -> gpui_component::theme::ThemeColor {
-        match self {
-            Self::Next(installed) => installed.palette,
-        }
-    }
-
-    /// The native colours of the three fields gpui-component caps.
-    fn capped_natives(&self) -> colors::CappedNatives {
-        match self {
-            Self::Next(installed) => installed.capped,
-        }
-    }
-
-    /// Whether the platform shows its focus ring for keyboard focus only,
-    /// and the ring has a width (`focus_ring.trigger`, the ring's width).
-    fn keyboard_focus_band(&self) -> bool {
-        match self {
-            Self::Next(installed) => installed.keyboard_focus_band,
-        }
-    }
+    installed: Box<next::Installed>,
 }
 
 impl NativeTheme {
@@ -685,17 +607,16 @@ impl NativeTheme {
         }
     }
 
-    fn source(&self, is_dark: bool) -> Option<&Variant> {
-        self.stored(is_dark).map(|stored| &stored.variant)
+    fn source(&self, is_dark: bool) -> Option<&next::Installed> {
+        self.stored(is_dark).map(|stored| &*stored.installed)
     }
 
     /// The 0.8.0 theme [`next::apply`] stored for the styled theme's current
     /// mode, if any.
     #[must_use]
     pub fn next_resolved(&self, cx: &App) -> Option<&native_theme::next::ResolvedTheme> {
-        match self.source(self.is_dark(cx))? {
-            Variant::Next(installed) => Some(&installed.resolved),
-        }
+        self.source(self.is_dark(cx))
+            .map(|installed| &installed.resolved)
     }
 
     /// The preferences `apply` / `apply_accessibility` last installed.
@@ -714,28 +635,6 @@ pub trait ActiveNativeTheme {
 impl ActiveNativeTheme for App {
     fn native_theme(&self) -> Option<&NativeTheme> {
         self.try_global::<NativeTheme>()
-    }
-}
-
-/// Borrowed inputs of every `geometry` builder: the resolved theme the values
-/// come from, and the accessibility preferences, whose text-scaling factor
-/// scales its text sizes.
-#[derive(Clone, Copy, Debug)]
-pub struct Native<'a> {
-    /// The resolved theme the values come from.
-    pub resolved: &'a ResolvedTheme,
-    /// Accessibility preferences; only `text_scaling_factor` affects geometry.
-    pub accessibility: &'a AccessibilityPreferences,
-}
-
-impl<'a> Native<'a> {
-    /// Unscaled, no reductions: for the preset path and tests.
-    #[must_use]
-    pub fn unscaled(resolved: &'a ResolvedTheme) -> Self {
-        Self {
-            resolved,
-            accessibility: &AccessibilityPreferences::DEFAULT,
-        }
     }
 }
 
@@ -855,14 +754,14 @@ fn install_variant_tooltip_delay(cx: &mut App) {
     let delay = cx
         .try_global::<NativeTheme>()
         .and_then(|nt| nt.source(nt.is_dark(cx)))
-        .and_then(Variant::tooltip_show_delay);
+        .and_then(|installed| installed.tooltip_delay);
     install_tooltip_delay(delay, cx);
 }
 
 pub(crate) fn apply_inner(
     mut theme: GpuiTheme,
-    light: Option<Variant>,
-    dark: Option<Variant>,
+    light: Option<Box<next::Installed>>,
+    dark: Option<Box<next::Installed>>,
     prefs: &AccessibilityPreferences,
     cx: &mut App,
 ) {
@@ -874,7 +773,7 @@ pub(crate) fn apply_inner(
     // `next::apply` hands.
     let variant_blink = if is_dark { &dark } else { &light }
         .as_ref()
-        .map(Variant::caret_blink);
+        .map(|installed| installed.caret_blink);
     {
         let nt = cx.default_global::<NativeTheme>();
         // The stored pair is the two modes of one theme: another theme's
@@ -884,13 +783,13 @@ pub(crate) fn apply_inner(
         if let Some(light) = light {
             nt.light = Some(StoredVariant {
                 name: name.clone(),
-                variant: light,
+                installed: light,
             });
         }
         if let Some(dark) = dark {
             nt.dark = Some(StoredVariant {
                 name: name.clone(),
-                variant: dark,
+                installed: dark,
             });
         }
         nt.accessibility = prefs.clone();
@@ -926,7 +825,10 @@ pub(crate) fn apply_inner(
             } else {
                 GpuiThemeMode::Dark
             };
-            other.config(&name, mode)
+            let mut config = (*other.config).clone();
+            config.name = name.clone();
+            config.mode = mode;
+            Rc::new(config)
         })
     });
     if let Some(cfg) = other_config {
@@ -966,10 +868,11 @@ fn base_overrides_for(
     is_dark: bool,
     styled: Option<&GpuiTheme>,
 ) -> Option<(base_layer::ScrollbarGeometry, gpui_base::ResizableTheme)> {
-    if let Some(variant) = nt.source(is_dark) {
-        return Some(variant.base_overrides());
+    if let Some(installed) = nt.source(is_dark) {
+        return Some((installed.scrollbar.clone(), installed.resizable));
     }
-    let (mut geometry, mut resizable) = nt.source(!is_dark)?.base_overrides();
+    let other = nt.source(!is_dark)?;
+    let (mut geometry, mut resizable) = (other.scrollbar.clone(), other.resizable);
     if let Some(styled) = styled {
         geometry.track = styled.scrollbar;
         geometry.track_active_border = styled.border;
@@ -1045,10 +948,10 @@ fn repair_base_palette(cx: &mut App) {
         return;
     };
     let is_dark = nt.is_dark(cx);
-    let Some(variant) = nt.source(is_dark) else {
+    let Some(installed) = nt.source(is_dark) else {
         return;
     };
-    let native = variant.base_palette();
+    let native = installed.palette;
     // Probe a copy first so an unchanged palette causes no notification.
     let differs = cx.try_global::<GpuiTheme>().is_some_and(|styled| {
         let mut probe = styled.clone();
@@ -1087,10 +990,10 @@ fn restore_capped_colors(cx: &mut App) -> bool {
         return false;
     };
     let is_dark = nt.is_dark(cx);
-    let Some(variant) = nt.source(is_dark) else {
+    let Some(installed) = nt.source(is_dark) else {
         return false;
     };
-    let native = variant.capped_natives();
+    let native = installed.capped;
     let capped = cx.try_global::<GpuiTheme>().is_some_and(|styled| {
         let mut probe = styled.clone();
         colors::restore_capped(&native, &mut probe)
@@ -1226,7 +1129,7 @@ impl gpui_base::RootPlugin for FocusBand {
         let keyboard_only = cx
             .native_theme()
             .and_then(|nt| nt.source(nt.is_dark(cx)))
-            .is_some_and(Variant::keyboard_focus_band);
+            .is_some_and(|installed| installed.keyboard_focus_band);
         if !keyboard_only {
             return;
         }
@@ -1423,17 +1326,6 @@ mod tests {
         let resolved: crate::native_theme::next::ResolvedTheme =
             Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
         next::to_theme(&resolved)?;
-        Ok(())
-    }
-
-    #[test]
-    fn native_unscaled_has_factor_one() -> Result<()> {
-        let resolved = Theme::preset("catppuccin-mocha")?
-            .resolve(ColorMode::Dark)?
-            .variant;
-        let n = Native::unscaled(&resolved);
-        assert_eq!(n.accessibility.text_scale_factor(), 1.0);
-        assert!(!n.accessibility.reduce_motion);
         Ok(())
     }
 }
