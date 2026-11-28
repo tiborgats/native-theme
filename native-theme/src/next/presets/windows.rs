@@ -190,9 +190,12 @@
 //! no source. The short names its citations use: an upstream file named
 //! without a repository (`Button_themeresources.xaml:36`,
 //! `Common_themeresources_any.xaml:125`) is microsoft-ui-xaml's at 8463f45
-//! (`controls/dev/`), the version the TOML's header names (the same files in
-//! WinAppSDK 2.5.1 and 1.8.12), unless the citation names microsoft-ui-xaml
-//! 2.5.1 or the Windows Community Toolkit (`Segmented.xaml` at
+//! (`controls/dev/`), the commit the TOML's header names: a `winui3/main`
+//! commit, not release 2.5.1, whose tag `winui3/release/2.5.1` is ba3a8d59
+//! (`src/controls/dev/`; the files compared at both are byte-identical), and
+//! the same files in WinAppSDK 1.8.12 as that header says, unless the
+//! citation names microsoft-ui-xaml 2.5.1 (that tag) or the Windows
+//! Community Toolkit (`Segmented.xaml` at
 //! v8.2.251219); "OS probe" and `probe.toml` are the OS-reported values on
 //! Windows 11 25H2 (26200) and Windows Server 2025 (26100),
 //! `docs/evidence/os-probe/2026-10-11-run-38129819806`; `M2b-21` is that
