@@ -9,10 +9,10 @@ publish = false
 description = "Dev-only code the gpui, iced and egui showcases share: the command line, the window capture and its check, the layout dump, the element list, the Widget Info values and rows, the side panel's picker rows, the status bar's text and the macOS menu bar's titles"
 
 [dependencies]
-# No feature: every item the crate uses is feature-free, which
-# `cargo check -p native-theme-showcase-support` proves; the connectors'
+# `toml`: the Widget Info values walk the resolved theme's JSON (`serde`) and
+# the patch rows read `ThemePatch::from_toml`; the connectors'
 # dev-dependencies turn on the OS readers.
-native-theme = { workspace = true }
+native-theme = { workspace = true, features = ["toml"] }
 # The resolved theme's JSON, which the Widget Info values walk, and the layout
 # dump. The version Cargo.lock holds for the connectors' dev-dependencies.
 serde_json = "1.0.151"

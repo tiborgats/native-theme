@@ -28,14 +28,14 @@ EGUI_FRAME_DIR="$(mktemp -d)"
 # fails or is interrupted.
 trap 'stop_showcase; rm -rf "$ICED_FRAME_DIR" "$GPUI_FRAME_DIR" "$EGUI_FRAME_DIR"' EXIT
 
-# 4 visually distinct Linux-native presets with matching icon sets
-# Format: theme:variant:icon-set:icon-theme
+# 4 visually distinct Linux-native themes with matching icon sets
+# Format: theme:variant:icon-set:icon-theme:palette (capture_showcases)
 # Icon theme must match the UI theme.
 THEMES=(
-    "kde-breeze:dark:freedesktop:breeze-dark"
-    "material-3:light:material:"
-    "catppuccin-mocha:dark:lucide:"
-    "kde-breeze:light:freedesktop:breeze"
+    "kde-breeze:dark:freedesktop:breeze-dark:"
+    "material-3:light:material::"
+    "adwaita:dark:lucide::catppuccin-mocha"
+    "kde-breeze:light:freedesktop:breeze:"
 )
 
 mkdir -p "$ICED_OUTPUT_DIR" "$GPUI_OUTPUT_DIR" "$EGUI_OUTPUT_DIR"

@@ -41,10 +41,17 @@ svg-rasterize = ["native-theme/svg-rasterize"]
 system-fonts = ["native-theme/system-fonts"]  # enables `system_font_family` and `font`
 
 # The OS readers, off by default as in native-theme: without one,
-# `from_system()` is the platform preset on Linux and an error on macOS and
-# Windows. native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
+# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native = ["native-theme/native"]
 watch = ["native-theme/watch", "dep:iced_futures"]  # enables `theme_changes`
+# native-theme's `serde` (`Serialize`/`Deserialize` on its input types,
+# `Serialize` on `ResolvedTheme`) and `toml` (`Theme::from_toml`,
+# `Palette::from_toml`, `ThemePatch::from_toml`), passed through; this crate
+# itself uses neither.
+serde = ["native-theme/serde"]
+toml = ["native-theme/toml"]
 
 [dependencies]
 native-theme.workspace = true
@@ -114,6 +121,7 @@ native-theme = { workspace = true, features = [
     "material-icons",
     "lucide-icons",
     "watch",
+    "toml",
 ] }
 # Reads back the PNG an `iced_test` snapshot writes (the Spinner's arc test).
 image = { version = "0.25.10", default-features = false, features = ["png"] }

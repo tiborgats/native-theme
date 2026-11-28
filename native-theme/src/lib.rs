@@ -57,8 +57,8 @@
 #![deny(clippy::expect_used)]
 
 /// The README's code blocks, compiled as doctests so they cannot drift from the API; the
-/// theme-change block needs feature `watch`.
-#[cfg(all(doctest, feature = "watch"))]
+/// theme-change block needs feature `watch`, the theme-file block `toml`.
+#[cfg(all(doctest, feature = "watch", feature = "toml"))]
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 

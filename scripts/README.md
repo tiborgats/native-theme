@@ -98,9 +98,10 @@ Requires: spectacle (KDE)
 Sourced by the four spectacle scripts, whose one launch-and-capture loop it
 holds: `capture_showcases KIND FEATURES OUTPUT DUMPS ENTRY...` builds the showcase
 KIND in release mode with the cargo flags FEATURES, runs it once per ENTRY
-(`theme:variant:icon-set:icon-theme`) on its Basic page with `--capture`, and
-captures its window to OUTPUT, in which `{theme}`, `{variant}` and `{index}`
-stand for the entry's; given a directory DUMPS (the screenshot scripts'
+(`theme:variant:icon-set:icon-theme:palette`, a palette laid over the theme
+with `--palette`) on its Basic page with `--capture`, and captures its window
+to OUTPUT, in which `{theme}` (the palette where the entry names one, else the
+theme), `{variant}` and `{index}` stand for the entry's; given a directory DUMPS (the screenshot scripts'
 `DUMP_DIR` argument, created if missing, a relative one taken from the
 directory the script is run from), each run also writes its layout dump there
 (`--dump-layout`, as `KIND-THEME-VARIANT.json`) and, once the dump is written,
@@ -111,8 +112,9 @@ showcase, as the screenshot workflow builds them: iced with
 `--features iced_aw`, egui with `--all-features`, gpui with its defaults. The
 three showcases take an entry's icon theme, where it has one, as their
 `--icon-set`, its icon set otherwise. `SCREENSHOT_ENTRIES` lists the six captures the three
-screenshot scripts take (kde-breeze, material-3 and catppuccin-mocha, dark and
-light).
+screenshot scripts take: kde-breeze and material-3, dark and light, and
+adwaita with the Catppuccin Mocha palette (dark) and the Catppuccin Latte
+palette (light), since a palette locks the scheme to its own.
 
 `capture_showcase KIND PID FILE` captures the window of a showcase run with
 `--capture`, whose app id is `showcase-KIND-capture-PID`:
@@ -142,8 +144,8 @@ dbus-send (D-Bus), Python 3, Pillow
 
 ## generate_gifs_theme_switching.sh
 
-Captures four preset/variant pairs (kde-breeze dark, material-3 light,
-catppuccin-mocha dark, kde-breeze light) from the iced, gpui and egui showcases, then assembles
+Captures four theme/variant pairs (kde-breeze dark, material-3 light,
+adwaita with the Catppuccin Mocha palette dark, kde-breeze light) from the iced, gpui and egui showcases, then assembles
 each set into a looping theme-switching GIF via `generate_gifs_spinners.py`.
 Each frame passes `capture_window.sh`'s check. The frames go to temporary
 directories, which the script removes when it ends, fails or is interrupted.

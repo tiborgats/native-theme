@@ -31,12 +31,18 @@ lucide-icons  = ["native-theme/lucide-icons"]
 system-icons  = ["native-theme/system-icons"]
 svg-rasterize = ["native-theme/svg-rasterize"]
 system-fonts  = ["native-theme/system-fonts"]
-# The OS readers: without one, `from_system()` is the platform preset on Linux
-# (with the light/dark preference and reduced motion still read) and an error
-# on macOS and Windows. native-theme's finer `kde`, `portal`,
-# `macos` and `windows` pick one.
+# The OS readers, off by default as in native-theme: without one,
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
+# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native        = ["native-theme/native"]
 watch         = ["native-theme/watch"]  # enables `ThemeWatcher`
+# native-theme's `serde` (`Serialize`/`Deserialize` on its input types,
+# `Serialize` on `ResolvedTheme`) and `toml` (`Theme::from_toml`,
+# `Palette::from_toml`, `ThemePatch::from_toml`), passed through; this crate
+# itself uses neither.
+serde         = ["native-theme/serde"]
+toml          = ["native-theme/toml"]
 
 [dependencies]
 egui = "0.37.0"
@@ -63,7 +69,7 @@ eframe = "0.37.0"
 # The OS readers, so the showcase, install_tests.rs and every test build read
 # the OS theme without the `native` feature named; `ThemeWatcher` and the
 # showcase's watcher still need this crate's own `watch` feature.
-native-theme = { workspace = true, features = ["native", "watch"] }
+native-theme = { workspace = true, features = ["native", "watch", "toml"] }
 # The showcase's palette is every widget egui_extras offers (§10.4): `svg` for
 # the icons, `datepicker` for `DatePickerButton`. Not `syntect`: without it
 # `code_view_ui` highlights with egui_extras's own fallback.

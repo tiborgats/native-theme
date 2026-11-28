@@ -1004,16 +1004,18 @@ if [[ $COMMIT_MODE ]]; then
 fi
 
 # native-theme's Linux feature set: every feature with code on Linux
-# (`macos` and `windows` add none there; `linux` is `kde` + `portal`).
-# native-theme has no default features, so on Linux the tests of its
+# (`macos` and `windows` add none there; `linux` is `kde` + `portal`;
+# `toml` implies `serde`, whose code holds the golden snapshot tests).
+# native-theme's default is `palettes` alone, so on Linux the tests of its
 # feature-gated modules (kde, gnome, freedesktop, rasterize, spinners, fonts,
-# the watchers) are run only by the test legs below that name this set. The
+# the watchers, the snapshots) are run only by the test legs below that name
+# this set. The
 # clippy leg below that names it is the only lint of the Linux-only ones (kde,
 # gnome, freedesktop, the KDE and GNOME watchers); the cross-target
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check
@@ -1190,7 +1192,7 @@ run_check "strict-panic (native-theme, no features)" \
 # clippy job runs the first six, and its iced and its egui job each run
 # their showcase's two, one per target, in one step. The targets are the
 # cross-target clippy section's.
-NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts"
+NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
         print_warn "skipped strict-panic ($target): target not installed (rustup target add $target)"

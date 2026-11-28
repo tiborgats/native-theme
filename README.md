@@ -156,7 +156,6 @@ The `native-theme` crate also holds two files ported from Apache-2.0 sources,
 Material's dynamic colour (`m3_role`) and Android's font-scale converter, each
 with its notice in [`native-theme/NOTICE`](native-theme/NOTICE), so its own
 licence expression adds `AND Apache-2.0`.
-<!-- open: native-theme/Cargo.toml's licence expression and NOTICE are set at the cut (plan M5 step 1.6); spec §9 names `(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND MIT`, whose MIT part is for a `platform/win_ui.rs` not in the tree on 4d1bca745. Check this paragraph and the badge against the expression the cut writes. -->
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall

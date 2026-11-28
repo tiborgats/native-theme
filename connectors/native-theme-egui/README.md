@@ -459,6 +459,7 @@ else: it sets no fonts, forgets no icon and requests no repaint.
 | `svg-rasterize` | off | native-theme's in-process SVG rasteriser, whose output `icons::to_color_image` converts |
 | `native` | off | the OS readers, so `native_theme_egui::native_theme::Theme::from_system` reads the OS theme |
 | `watch` | off | `ThemeWatcher`, which follows the OS theme's changes |
+| `serde`, `toml` | off | `Serialize`/`Deserialize` on the theme's input types and `Serialize` on `ResolvedTheme`; `toml` adds `Theme::from_toml`, `Palette::from_toml` and `ThemePatch::from_toml`. This crate uses neither itself |
 
 Each forwards to the `native-theme` feature of the same name. With
 `default-features = false` and only the features you use, the build is
@@ -470,7 +471,6 @@ macOS and Windows, and the `adwaita` preset on another Linux desktop, and
 `Theme::from_system_or_default()` gives the platform's preset where it
 fails. `watch` needs a reader feature too.
 
-<!-- open: spec §9 and the plan's step 6 have the three connectors enable native-theme's `toml` or `serde` feature where they call `Theme::from_toml` or serialise a theme; whether this crate then forwards a `toml` feature of its own is set by step 6. -->
 
 ## Accessibility
 
@@ -1074,8 +1074,6 @@ showcases' captures do.
 
 ## Gallery
 
-<!-- open: the gallery's entries follow the capture scripts' theme lists, which the cut's step 6 sets ("the theme lists of the capture scripts"); `catppuccin-mocha` is a palette in 0.8.0, dark only, so its light capture's name and caption are the asset run's to settle. -->
-
 **Theme switching**
 
 ![egui theme switching](docs/assets/theme-switching.gif "Theme switching")
@@ -1098,13 +1096,13 @@ showcases' captures do.
 
 ![Material Light](docs/assets/linux-material-3-light.png "Material, light")
 
-**Catppuccin Mocha, dark**
+**Adwaita with the Catppuccin Mocha palette, dark**
 
-![Catppuccin Mocha Dark](docs/assets/linux-catppuccin-mocha-dark.png "Catppuccin Mocha, dark")
+![Adwaita with Catppuccin Mocha, dark](docs/assets/linux-catppuccin-mocha-dark.png "Adwaita with the Catppuccin Mocha palette, dark")
 
-**Catppuccin Mocha, light**
+**Adwaita with the Catppuccin Latte palette, light**
 
-![Catppuccin Mocha Light](docs/assets/linux-catppuccin-mocha-light.png "Catppuccin Mocha, light")
+![Adwaita with Catppuccin Latte, light](docs/assets/linux-catppuccin-latte-light.png "Adwaita with the Catppuccin Latte palette, light")
 
 ### macOS
 

@@ -11,8 +11,6 @@
 use std::num::NonZeroU32;
 use std::ops::Deref;
 
-use serde::{Deserialize, Serialize};
-
 use crate::icons::IconData;
 
 /// Error returned when attempting to create a [`FrameList`] from an empty vec.
@@ -46,7 +44,8 @@ impl std::error::Error for EmptyFrameListError {}
 /// let empty = FrameList::new(vec![]);
 /// assert!(empty.is_err());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct FrameList(Vec<IconData>);
 
 impl FrameList {
@@ -94,6 +93,7 @@ impl Deref for FrameList {
 
 // Custom Deserialize that enforces the non-empty invariant at the
 // deserialization boundary (T-87-01 mitigation). Do NOT derive Deserialize.
+#[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for FrameList {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -116,7 +116,8 @@ impl<'de> serde::Deserialize<'de> for FrameList {
 ///     duration_ms: NonZeroU32::new(1000).unwrap(),
 /// };
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum TransformAnimation {
     /// Continuous 360-degree rotation.
@@ -127,7 +128,8 @@ pub enum TransformAnimation {
 }
 
 /// Data for a frame-based animation. Fields are private; use accessor methods.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FramesData {
     frames: FrameList,
     frame_duration_ms: NonZeroU32,
@@ -148,7 +150,8 @@ impl FramesData {
 }
 
 /// Data for a transform-based animation. Fields are private; use accessor methods.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TransformData {
     icon: IconData,
     animation: TransformAnimation,
@@ -216,7 +219,8 @@ impl TransformData {
 /// let first = frames_anim.first_frame();
 /// assert!(matches!(first, IconData::Svg(_)));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum AnimatedIcon {
     /// A sequence of pre-rendered frames played at a fixed interval (loops infinitely).
@@ -357,6 +361,7 @@ mod tests {
         IconData::Svg(Cow::Owned(format!("<svg>{label}</svg>").into_bytes()))
     }
 
+    #[cfg(feature = "serde")]
     fn test_icon_borrowed() -> IconData {
         IconData::Svg(Cow::Borrowed(b"<svg>test</svg>"))
     }
@@ -417,6 +422,7 @@ mod tests {
 
     // === FrameList serde tests ===
 
+    #[cfg(feature = "serde")]
     #[test]
     fn frame_list_deserialize_rejects_empty_json() {
         let json = "[]";
@@ -429,6 +435,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn frame_list_deserialize_non_empty_json_succeeds() {
         // IconData::Svg is serialized as {"Svg": [bytes...]}, so we need valid JSON
@@ -438,6 +445,7 @@ mod tests {
         assert_eq!(deserialized.len(), 1);
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn frame_list_round_trips_through_json() {
         let fl = FrameList::new(vec![test_icon("a"), test_icon("b")]).unwrap();
@@ -589,6 +597,7 @@ mod tests {
 
     // === Serde round-trip tests ===
 
+    #[cfg(feature = "serde")]
     #[test]
     fn animated_icon_frames_round_trips_json() {
         let icon = AnimatedIcon::frames(vec![test_icon("f1"), test_icon("f2")], nz(83)).unwrap();
@@ -597,6 +606,7 @@ mod tests {
         assert_eq!(icon, back);
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn animated_icon_transform_round_trips_json() {
         let icon = AnimatedIcon::transform(

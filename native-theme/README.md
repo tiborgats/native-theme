@@ -1,8 +1,6 @@
 # native-theme
 
-[![License: MIT OR Apache-2.0 OR 0BSD](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0%20%7C%200BSD-blue.svg)](#license)
-
-<!-- open: native-theme's own licence expression is set at the cut (plan M5 step 1.6); spec §9 names `(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND MIT`. Check this badge and the License section against the expression the cut writes in native-theme/Cargo.toml. -->
+[![License: (MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0](https://img.shields.io/badge/license-%28MIT%20%7C%20Apache--2.0%20%7C%200BSD%29%20AND%20Apache--2.0-blue.svg)](#license)
 
 ## What it does
 
@@ -225,7 +223,6 @@ With the `toml` feature, a standalone theme file names its base preset
 the patch sections; it reads nothing from the system, so the caller lays it
 over the live system:
 
-<!-- open: this block needs the `toml` feature; the README's doctests are gated `all(doctest, feature = "watch")` in src/lib.rs at d521e0364, so step 6 adds `toml` to that gate (or the block is marked to need it). The sample is spec §7's own join of a file and the system. -->
 ```rust,no_run
 use native_theme::Theme;
 
@@ -366,13 +363,11 @@ native-theme = { version = "0.8", features = ["native"] }
 | `svg-rasterize` | no | Rasterise SVG icons to RGBA via resvg |
 | `system-fonts` | no | The platform's own typeface for a family: `fonts::system_face` over the system font database (fontdb), and on macOS the system UI font's file through Core Text |
 
-<!-- open: the defaults are spec §9's (`default = ["palettes"]`), which the cut's step 6 sets; at d521e0364 `default` is `["palettes", "serde", "toml"]` with the comment that it returns to `["palettes"]` at the cut. -->
 
 OS-specific dependencies are target-gated — `native` on macOS only pulls in
 macOS-related deps. The default build has one unconditional dependency,
 `unicase`, and no proc-macro (spec §9).
 
-<!-- open: "one unconditional dependency, `unicase`, and no proc-macro" is spec §9's target for the cut's step 6 (pruned dependencies); confirm it against native-theme/Cargo.toml after step 6. -->
 
 The `macos` reader and the SF Symbols icons need macOS 11 or later: the
 reader reads each appearance's colours through

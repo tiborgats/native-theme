@@ -4,8 +4,6 @@
 
 use std::borrow::Cow;
 
-use serde::{Deserialize, Serialize};
-
 /// Semantic icon roles for cross-platform icon resolution.
 ///
 /// Each variant represents a conceptual icon role (not a specific icon image).
@@ -318,7 +316,8 @@ impl IconRole {
 /// // A buffer that is not `width × height × 4` bytes is refused.
 /// assert_eq!(IconData::rgba(16, 16, vec![]), None);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 #[must_use]
 pub enum IconData {
@@ -374,8 +373,12 @@ impl IconData {
 ///     assert_eq!(rgba.data().len(), 2 * 4);
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "RawRgbaData")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(try_from = "RawRgbaData")
+)]
 pub struct RgbaData {
     width: u32,
     height: u32,
@@ -421,13 +424,15 @@ impl RgbaData {
 }
 
 /// [`RgbaData`]'s serialized shape, checked by [`RgbaData::try_from`].
-#[derive(Deserialize)]
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
 struct RawRgbaData {
     width: u32,
     height: u32,
     data: Vec<u8>,
 }
 
+#[cfg(feature = "serde")]
 impl TryFrom<RawRgbaData> for RgbaData {
     type Error = String;
 
@@ -461,8 +466,12 @@ impl TryFrom<RawRgbaData> for RgbaData {
 /// // Unknown names return None
 /// assert_eq!(IconSet::from_name("unknown"), None);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
 #[non_exhaustive]
 pub enum IconSet {
     /// Apple SF Symbols (macOS, iOS).
@@ -1157,6 +1166,7 @@ mod tests {
         assert_eq!(IconData::rgba(u32::MAX, u32::MAX, vec![]), None);
     }
 
+    #[cfg(feature = "toml")]
     #[test]
     fn icon_data_rgba_serializes_as_before() {
         let icon = IconData::rgba(1, 1, vec![255, 0, 0, 255]).unwrap();
@@ -1173,6 +1183,7 @@ mod tests {
         assert_eq!(back, icon);
     }
 
+    #[cfg(feature = "toml")]
     #[test]
     fn icon_data_rgba_deserialize_rejects_a_short_buffer() {
         let json = r#"{"Rgba":{"width":16,"height":16,"data":[0,0,0,0]}}"#;
@@ -1317,6 +1328,7 @@ mod tests {
         assert!(s.contains("Freedesktop"));
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn icon_set_serde_round_trip() {
         let set = IconSet::SfSymbols;
@@ -1794,6 +1806,7 @@ mod tests {
 
     // === IconSet serde-vs-name cross-check (GAP-5) ===
 
+    #[cfg(feature = "serde")]
     #[test]
     fn icon_set_serde_matches_name() {
         let all_sets = [

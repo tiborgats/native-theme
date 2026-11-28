@@ -562,11 +562,13 @@ let font = iced::Font {
 ```
 
 iced 0.14 draws text with cosmic-text 0.15, which takes a face only where
-the family has one at exactly the weight asked for, and fontdb 0.23 files
-each face at the one weight its OS/2 table states, a variable font too. A
-weight the family has no face of, like a family the font database does not
-hold, falls through to the platform's fallback families: cosmic-text's macOS
-list has `.SF NS` first and the monospace Menlo second, so bold text asked of
+the family has one at exactly the weight asked for
+(`font/fallback/mod.rs:279-287`, `:446-456`), and fontdb 0.23 files each face
+at the one weight its OS/2 table states, a variable font too
+(`lib.rs:1034-1037`). A weight the family has no face of, like a family the
+font database does not hold, falls through to the platform's fallback
+families: cosmic-text's macOS list has `.SF NS` first and the monospace Menlo
+second (`font/fallback/macos.rs:30-38`), so bold text asked of
 the system font can be drawn in Menlo Bold. To draw a stated weight of a
 variable family, file a face for it: where the family has no face at the
 weight but a face's `wght` axis covers it, push a copy of that face's
@@ -576,21 +578,23 @@ iced's `advanced` feature); cosmic-text sets the matched face's `wght` axis
 to the weight asked for, both when it shapes the text (cosmic-text 0.15
 `font/mod.rs:139-142`) and when it rasterises the glyphs (`swash.rs:20-40`),
 so the platform's own font is drawn at the true weight. Where no face covers it, ask for the family's nearest weight. The
-showcase does both (`drawable_font` and `register_weight`); the crate docs'
-*Font Configuration* section cites the sources. cosmic-text 0.19 matches a
-variable face at any weight its axis covers, which makes filing faces
-unnecessary once iced draws with it.
+showcase does both (`drawable_font` and `register_weight` in
+`examples/showcase-iced.rs`). cosmic-text 0.19 matches a variable face at any
+weight its axis covers (`variable_weight_match`, `font/system.rs:38-44`), which
+makes filing faces unnecessary once iced draws with it.
 
 ## Kerning
 
 Qt, GTK (Pango), WinUI and AppKit kern every text. iced 0.14 does not by
 default: its default shaping, `Shaping::Auto`, shapes text that is all ASCII
-with `Shaping::Basic`, which sets each glyph at its own advance, with no
-kerning, so pairs like "AV", "To" and "Wa" stand further apart than the
-platform sets them.
+with `Shaping::Basic` (`iced_graphics` 0.14.0 `src/text.rs:325-337`), which
+sets each glyph at its own advance, with no kerning and no font fallback
+(cosmic-text 0.15.0 `shape_skip`, `src/shape.rs:475-515`), so pairs like "AV",
+"To" and "Wa" stand further apart than the platform sets them.
 
 This crate's `advanced-shaping` feature, on by default, turns on `iced_core`'s
-feature of that name, which makes `Shaping::Advanced` the default. Cargo
+feature of that name, which makes `Shaping::Advanced` the default
+(`iced_core` 0.14.0 `src/text.rs:167-177`). Cargo
 builds one `iced_core` for your application and this crate, so depending on
 this crate is enough: every text that sets no shaping of its own is kerned —
 `text`, and the labels of checkboxes, radios, togglers, pick lists and combo
@@ -598,8 +602,7 @@ boxes (text inputs and text editors shape with `Shaping::Advanced` already).
 A text stays unkerned where you set `.shaping(Shaping::Basic)` or
 `.shaping(Shaping::Auto)` on it, and everywhere with `default-features = false`
 unless you list `advanced-shaping`. iced's docs call advanced shaping the
-costlier of the two; it is what the platforms do for every text. The crate
-docs' *Kerning* section cites the sources.
+costlier of the two; it is what the platforms do for every text.
 
 ## Features
 
@@ -615,8 +618,8 @@ docs' *Kerning* section cites the sources.
 | `advanced-shaping` | yes | every text of the application kerned, as the platforms kern it (see [Kerning](#kerning)) |
 | `native` | no | the OS readers, which `Theme::from_system()` reads the OS theme with |
 | `watch` | no | `theme_changes`, the OS theme's changes as an iced `Subscription`, through `iced_futures` (see [Runtime theme change](#runtime-theme-change)) |
+| `serde`, `toml` | no | native-theme's features of those names, passed through: `Serialize`/`Deserialize` on the theme's input types and `Serialize` on `ResolvedTheme`; `toml` adds `Theme::from_toml`, `Palette::from_toml` and `ThemePatch::from_toml`. This crate uses neither itself |
 
-<!-- open: spec §9 and the plan's step 6 have the connectors enable native-theme's `toml` or `serde` feature where they call `Theme::from_toml` or serialise a theme; whether this crate forwards one of its own is set by step 6. -->
 
 Every feature adds coverage; `default-features = false` is the way to narrow:
 
@@ -1300,8 +1303,6 @@ in `docs/showcase-exceptions.toml`.
 
 ## Gallery
 
-<!-- open: the gallery's entries follow the capture scripts' theme lists, which the cut's step 6 sets; `catppuccin-mocha` is a palette in 0.8.0, dark only, so its light capture's name and caption are the asset run's to settle. -->
-
 ### Linux
 
 **KDE Breeze, dark**
@@ -1320,13 +1321,13 @@ in `docs/showcase-exceptions.toml`.
 
 ![Material Light](docs/assets/linux-material-3-light.png "Material, light")
 
-**Catppuccin Mocha, dark**
+**Adwaita with the Catppuccin Mocha palette, dark**
 
-![Catppuccin Mocha Dark](docs/assets/linux-catppuccin-mocha-dark.png "Catppuccin Mocha, dark")
+![Adwaita with Catppuccin Mocha, dark](docs/assets/linux-catppuccin-mocha-dark.png "Adwaita with the Catppuccin Mocha palette, dark")
 
-**Catppuccin Mocha, light**
+**Adwaita with the Catppuccin Latte palette, light**
 
-![Catppuccin Mocha Light](docs/assets/linux-catppuccin-mocha-light.png "Catppuccin Mocha, light")
+![Adwaita with Catppuccin Latte, light](docs/assets/linux-catppuccin-latte-light.png "Adwaita with the Catppuccin Latte palette, light")
 
 ### macOS
 

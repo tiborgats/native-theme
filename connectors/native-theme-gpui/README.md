@@ -1205,7 +1205,7 @@ application that wants another value writes it after each `apply`, as before.
 
 The first six are on by default; `default-features = false` is the way to
 narrow. `gpui-fast` is off: it changes the GPUI core rather than adding to it
-(see [Backends](#backends)). `native` and `watch` are off, as in native-theme.
+(see [Backends](#backends)). `native`, `watch`, `serde` and `toml` are off, as in native-theme.
 
 | Feature | Enables |
 |---|---|
@@ -1218,8 +1218,8 @@ narrow. `gpui-fast` is off: it changes the GPUI core rather than adding to it
 | `gpui-fast` | builds on GPUI Kit's GPUI Fast core instead of gpui-pre (`gpui-kit/gpui-fast`, `gpui-component/gpui-fast`) |
 | `native` | the OS readers (`native-theme/native`), so `Theme::from_system()` reads the OS theme |
 | `watch` | `on_theme_change`, which runs a closure on gpui's foreground, with a window, when the OS theme changes (`native-theme/watch`, `futures`; see [Runtime theme change](#runtime-theme-change)) |
+| `serde`, `toml` | native-theme's features of those names, passed through: `Serialize`/`Deserialize` on the theme's input types and `Serialize` on `ResolvedTheme`; `toml` adds `Theme::from_toml`, `Palette::from_toml` and `ThemePatch::from_toml`. This crate uses neither itself |
 
-<!-- open: spec §9 and the plan's step 6 have the connectors enable native-theme's `toml` or `serde` feature where they call `Theme::from_toml` or serialise a theme; whether this crate forwards one of its own is set by step 6. -->
 
 The OS readers are the `native` feature (or native-theme's `kde`, `portal`,
 `macos` and `windows`, one platform each), off by default as in native-theme;
@@ -1720,8 +1720,6 @@ every title is).
 
 ## Gallery
 
-<!-- open: the gallery's entries follow the capture scripts' theme lists, which the cut's step 6 sets; `catppuccin-mocha` is a palette in 0.8.0, dark only, so its light capture's name and caption are the asset run's to settle. -->
-
 ### Linux
 
 **KDE Breeze, light**
@@ -1740,13 +1738,13 @@ every title is).
 
 ![Material Dark](docs/assets/linux-material-3-dark.png "Material, dark")
 
-**Catppuccin Mocha, light**
+**Adwaita with the Catppuccin Latte palette, light**
 
-![Catppuccin Mocha Light](docs/assets/linux-catppuccin-mocha-light.png "Catppuccin Mocha, light")
+![Adwaita with Catppuccin Latte, light](docs/assets/linux-catppuccin-latte-light.png "Adwaita with the Catppuccin Latte palette, light")
 
-**Catppuccin Mocha, dark**
+**Adwaita with the Catppuccin Mocha palette, dark**
 
-![Catppuccin Mocha Dark](docs/assets/linux-catppuccin-mocha-dark.png "Catppuccin Mocha, dark")
+![Adwaita with Catppuccin Mocha, dark](docs/assets/linux-catppuccin-mocha-dark.png "Adwaita with the Catppuccin Mocha palette, dark")
 
 ### macOS
 

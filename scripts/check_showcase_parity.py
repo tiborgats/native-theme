@@ -500,9 +500,12 @@ def preset_names(source=PRESETS, palettes=PALETTES):
     """The theme names a run is keyed by: the presets native-theme ships, the
     names `Preset::as_str` gives (`Self::KdeBreeze => "kde-breeze",`, each
     arm on its line), and its bundled palettes' names
-    (`Palette::BUNDLED_NAMES`), which 0.7.2's community presets were and the
-    capture lists still run (the cut's step 6 moves those runs to a preset
-    under a palette)."""
+    (`Palette::BUNDLED_NAMES`), which 0.7.2's community presets were. The
+    capture lists run a palette over a preset since the cut's step 6, and a
+    0.8.0 dump names its preset only, so no run is keyed by a palette's name;
+    the names stay valid until the release asset run rewrites the [parity]
+    section of docs/showcase-exceptions.toml without the keys 0.7.2's runs
+    left under them, and leave this set in that commit."""
 
     def read(path):
         try:

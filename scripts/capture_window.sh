@@ -344,18 +344,21 @@ capture_showcase() {
 # showcase to lay out its page and load its fonts and icons.
 SHOWCASE_START_DELAY=3
 
-# The presets the Linux screenshots capture (generate_screenshots_*.sh), which
+# The themes the Linux screenshots capture (generate_screenshots_*.sh), which
 # the release asset run's parity step also compares at rest: three, dark and
-# light, each with its icon set, as `theme:variant:icon-set:icon-theme`.
-# kde-breeze names its freedesktop icon theme per variant, breeze and
-# breeze-dark (native-theme/src/presets/kde-breeze.toml:16, :601).
+# light, each with its icon set, as
+# `theme:variant:icon-set:icon-theme:palette` (the icon theme and the palette
+# may be empty). kde-breeze names its freedesktop icon theme per variant,
+# breeze and breeze-dark (native-theme/src/presets/kde.rs, `icon_theme`). A
+# bundled palette locks the scheme to its own, so Catppuccin is captured as
+# Mocha (dark) and Latte (light), each over adwaita.
 SCREENSHOT_ENTRIES=(
-    "kde-breeze:dark:freedesktop:breeze-dark"
-    "kde-breeze:light:freedesktop:breeze"
-    "material-3:dark:material:"
-    "material-3:light:material:"
-    "catppuccin-mocha:dark:lucide:"
-    "catppuccin-mocha:light:lucide:"
+    "kde-breeze:dark:freedesktop:breeze-dark:"
+    "kde-breeze:light:freedesktop:breeze:"
+    "material-3:dark:material::"
+    "material-3:light:material::"
+    "adwaita:dark:lucide::catppuccin-mocha"
+    "adwaita:light:lucide::catppuccin-latte"
 )
 
 # The showcase capture_showcases started, while it runs.
@@ -400,9 +403,11 @@ wait_for_dump() {
 
 # capture_showcases KIND FEATURES OUTPUT DUMPS ENTRY...: builds the showcase
 # KIND (egui, gpui or iced) in release mode with the cargo flags FEATURES, then
-# runs it once per ENTRY, `theme:variant:icon-set:icon-theme` (the icon theme
-# may be empty), on its Basic page with `--capture`, and captures its window to
-# OUTPUT (capture_showcase), in which `{theme}`, `{variant}` and `{index}` (the
+# runs it once per ENTRY, `theme:variant:icon-set:icon-theme:palette` (the
+# icon theme and the palette may be empty; a palette is laid over the theme
+# with `--palette`), on its Basic page with `--capture`, and captures its
+# window to OUTPUT (capture_showcase), in which `{theme}` (the palette where
+# the entry names one, else the theme), `{variant}` and `{index}` (the
 # entry's, from 00) stand for the entry's. The caller fails on the first
 # capture that fails. `--capture` opens the showcase at its default size
 # whatever the desktop remembers for its window, with an app id of its own.
@@ -425,7 +430,7 @@ capture_showcases() {
     local kind="$1" features="$2" output="$3" dumps="$4"
     shift 4
     local crate="native-theme-$kind" example="showcase-$kind" total=$# index=0
-    local feature_args=() args entry theme variant icon_set icon_theme file name dump report offset
+    local feature_args=() args entry theme variant icon_set icon_theme palette file name dump report offset
     read -ra feature_args <<< "$features"
     if [ -n "$dumps" ]; then
         if ! mkdir -p -- "$dumps" || [ ! -d "$dumps" ] || [ ! -w "$dumps" ]; then
@@ -447,15 +452,18 @@ capture_showcases() {
     echo "WARNING: Do not interact with the desktop during capture."
     echo ""
     for entry in "$@"; do
-        IFS=':' read -r theme variant icon_set icon_theme <<< "$entry"
-        file="${output//\{theme\}/$theme}"
+        IFS=':' read -r theme variant icon_set icon_theme palette <<< "$entry"
+        file="${output//\{theme\}/${palette:-$theme}}"
         file="${file//\{variant\}/$variant}"
         file="${file//\{index\}/$(printf '%02d' "$index")}"
         index=$((index + 1))
-        echo "[$index/$total] $theme $variant (icons: $icon_set${icon_theme:+/$icon_theme}) -> $(basename "$file")"
+        echo "[$index/$total] $theme${palette:+ + $palette} $variant (icons: $icon_set${icon_theme:+/$icon_theme}) -> $(basename "$file")"
 
         args=(--theme "$theme" --variant "$variant" --tab basic --capture \
             --icon-set "${icon_theme:-$icon_set}")
+        if [ -n "$palette" ]; then
+            args+=(--palette "$palette")
+        fi
         dump=""
         if [ -n "$dumps" ]; then
             name="$kind-$theme-$variant"

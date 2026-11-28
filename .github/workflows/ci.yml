@@ -87,7 +87,7 @@ jobs:
       - name: Strict panic lints (native-theme)
         if: matrix.package == 'native-theme'
         run: |
-          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts
+          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
           bash scripts/check_strict_panic.sh -p native-theme --lib --no-default-features
           bash scripts/check_strict_panic.sh -p native-theme-test-fixtures --lib
           bash scripts/check_strict_panic.sh -p native-theme-showcase-support --lib
@@ -99,9 +99,9 @@ jobs:
         if: matrix.package == 'native-theme'
         run: |
           rustup target add x86_64-apple-darwin x86_64-pc-windows-msvc
-          bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --features macos,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts
+          bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --features macos,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
           bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme --lib --no-default-features
-          bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --features windows,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts
+          bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --features windows,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
           bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme --lib --no-default-features
           bash scripts/check_strict_panic.sh --target x86_64-apple-darwin -p native-theme-showcase-support --lib
           bash scripts/check_strict_panic.sh --target x86_64-pc-windows-msvc -p native-theme-showcase-support --lib
@@ -214,14 +214,17 @@ jobs:
           - { name: "Linux (linux)", os: ubuntu-latest, flags: "--features linux" }
           - { name: "Linux (linux, watch)", os: ubuntu-latest, flags: "--features linux,watch" }
           - { name: "Linux (native)", os: ubuntu-latest, flags: "--features native" }
+          # The golden snapshots (feature serde, which toml implies), the presets' and the readers'.
+          - { name: "Linux (toml)", os: ubuntu-latest, flags: "--features toml" }
+          - { name: "Linux (native, toml)", os: ubuntu-latest, flags: "--features native,toml" }
           - { name: "Linux (icons)", os: ubuntu-latest, flags: "--features material-icons,lucide-icons,system-icons,svg-rasterize" }
           - { name: "Linux (icons, system-fonts)", os: ubuntu-latest, flags: "--features material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts" }
           - { name: "Windows (no features)", os: windows-latest, flags: "--no-default-features" }
           - { name: "Windows (windows)", os: windows-latest, flags: "--features windows" }
-          - { name: "Windows (windows, watch, system-icons)", os: windows-latest, flags: "--features windows,watch,system-icons" }
+          - { name: "Windows (windows, watch, system-icons, toml)", os: windows-latest, flags: "--features windows,watch,system-icons,toml" }
           - { name: "macOS (no features)", os: macos-latest, flags: "--no-default-features" }
           - { name: "macOS (macos)", os: macos-latest, flags: "--features macos" }
-          - { name: "macOS (macos, watch, system-icons)", os: macos-latest, flags: "--features macos,watch,system-icons" }
+          - { name: "macOS (macos, watch, system-icons, toml)", os: macos-latest, flags: "--features macos,watch,system-icons,toml" }
           - { name: "Linux (system-fonts)", os: ubuntu-latest, flags: "--features system-fonts" }
           - { name: "Windows (system-fonts)", os: windows-latest, flags: "--features system-fonts" }
           - { name: "macOS (system-fonts)", os: macos-latest, flags: "--features system-fonts" }

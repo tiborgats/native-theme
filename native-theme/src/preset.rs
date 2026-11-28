@@ -449,7 +449,7 @@ impl Theme {
     }
 
     /// Whether the reader of `detected`, the platform's preset, is chosen by
-    /// the desktop the asynchronous refinement gives
+    /// the desktop the refinement that asks the portal gives
     /// ([`read_adwaita_desktop`](Self::read_adwaita_desktop)): on Linux,
     /// for both desktop presets. [`Preset::detect`] refines without the
     /// portal (`refined_linux_desktop_sync`), so with `XDG_CURRENT_DESKTOP`
@@ -471,7 +471,7 @@ impl Theme {
     fn read_adwaita_desktop() -> Result<SystemRead, Error> {
         #[cfg(target_os = "linux")]
         {
-            let refined = pollster::block_on(crate::detect::system().refined_linux_desktop());
+            let refined = crate::detect::system().refined_linux_desktop();
             Self::read_linux_desktop(
                 refined.desktop,
                 Self::read_gnome,

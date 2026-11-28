@@ -136,8 +136,9 @@ site.
 
 The connector's, forwarded one to one, with the connector's default set:
 `material-icons`, `lucide-icons`, `system-icons`, `system-fonts` (default),
-and `svg-rasterize`, `native` (the OS readers) and `watch` (`ThemeWatcher`),
-off by default as there. This crate adds none of its own.
+and `svg-rasterize`, `native` (the OS readers), `watch` (`ThemeWatcher`),
+`serde` and `toml` (native-theme's, `ThemePatch::from_toml` among them), off
+by default as there. This crate adds none of its own.
 
 ## Limits
 

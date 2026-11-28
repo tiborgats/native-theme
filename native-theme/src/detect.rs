@@ -1105,12 +1105,13 @@ impl DetectionContext {
     /// The desktop the reader, the theme watcher and the icon-theme detection
     /// decide by ([`refine_linux_desktop`]), cached: on an
     /// unrecognised desktop the portal backend is asked over D-Bus (with the
-    /// `portal` feature), then `kdeglobals` is looked for. The system reads
-    /// (`Theme::from_system`, `from_system_with_preset`,
-    /// `AccessibilityPreferences::from_system`) fill the cache.
+    /// `portal` feature), blocking until it answers, then `kdeglobals` is
+    /// looked for. The system reads (`Theme::from_system`,
+    /// `from_system_with_preset`, `AccessibilityPreferences::from_system`)
+    /// fill the cache.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears it.
     #[cfg(target_os = "linux")]
-    pub(crate) async fn refined_linux_desktop(&self) -> RefinedDesktop {
+    pub(crate) fn refined_linux_desktop(&self) -> RefinedDesktop {
         let fill = self.refined_linux_desktop.begin_fill();
         if let Some(v) = fill.cached() {
             return *v;
@@ -1118,7 +1119,7 @@ impl DetectionContext {
         let raw = self.linux_desktop();
         #[cfg(feature = "portal")]
         let portal_backend = if raw == LinuxDesktop::Unknown {
-            crate::gnome::detect_portal_backend().await
+            pollster::block_on(crate::gnome::detect_portal_backend())
         } else {
             None
         };
@@ -1673,7 +1674,7 @@ mod detection_context_tests {
         let gnome = refine_desktop(LinuxDesktop::Gnome, None, || false);
         ctx.refined_linux_desktop.finish_fill(fill, gnome);
         assert_eq!(ctx.refined_linux_desktop_sync(), LinuxDesktop::Gnome);
-        assert_eq!(pollster::block_on(ctx.refined_linux_desktop()), gnome);
+        assert_eq!(ctx.refined_linux_desktop(), gnome);
         ctx.invalidate_linux_desktop();
         assert!(ctx.refined_linux_desktop.get().is_none());
     }
