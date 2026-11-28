@@ -1292,6 +1292,16 @@ sinks   = [
   { path = "visuals.selection.stroke.color", scope = "button", variant = "disabled", when = "stated: button.disabled_text_color, else button.primary_text_color, §6.3" },
 ]
 
+["button.body(DISABLED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [button] has no disabled outline; the outline a rule states for DISABLED (next::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "a rule states the stroke for DISABLED; else button.body(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
+
+["button.body(DISABLED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [button] has no disabled outline; the width a rule states for DISABLED (next::build::variant_source, state_edge) over the entry's (style::variants::stated_outline); with none, the resting width stays"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "button", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" }]
+
 ["button.body(FOCUS_VISIBLE).stroke.color"]
 leaf    = "button.focus_border_color"
 verdict = "direct"
@@ -1583,11 +1593,16 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "checkbox" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "checkbox" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "checkbox.disabled_background is None: the platform dims by opacity alone, §6.3" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes checkbox.checkmark(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes checkbox.checkmark(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
+
+["checkbox.checkmark(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered box's check mark (next::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" }]
 
 ["checkbox.checkmark(NONE).stroke_width"]
 leaf    = "checkbox.check_mark_stroke_width"
@@ -1595,10 +1610,15 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.width", scope = "checkbox" },
   { path = "visuals.widgets.inactive.fg_stroke.width", scope = "checkbox" },
-  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox" },
-  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox" },
   { path = "visuals.widgets.open.fg_stroke.width", scope = "checkbox" },
+  { path = "visuals.widgets.hovered.fg_stroke.width", scope = "checkbox", when = "on the 0.7.2 build, which copies the resting width (§6.1); the 0.8.0 build writes checkbox.checkmark(HOVER).stroke_width where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.width", scope = "checkbox", when = "on the 0.7.2 build, which copies the resting width (§6.1); the 0.8.0 build writes checkbox.checkmark(PRESSED).stroke_width where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
+
+["checkbox.checkmark(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (next::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" }]
 
 ["checkbox.disabled_opacity"]
 leaf    = "checkbox.disabled_opacity"
@@ -1635,6 +1655,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the fill for DISABLED or DISABLED|CHECKED (the two queries) and none the stroke: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the checked outline stays" },
 ]
 
 ["checkbox.indicator(CHECKED).stroke.width"]
@@ -1662,6 +1683,11 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED (next::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "a rule states the stroke for DISABLED; else checkbox.indicator(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
 
+["checkbox.indicator(DISABLED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the width a rule states for DISABLED (next::build::variant_source, state_edge) over the entry's (style::variants::stated_outline); with none, the resting width stays"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbox", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" }]
+
 ["checkbox.indicator(DISABLED|CHECKED).fill"]
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
@@ -1675,6 +1701,11 @@ sinks   = [
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED or DISABLED|CHECKED, the two queries (next::build::variant_source, stated_for), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the checked outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else checkbox.indicator(CHECKED).stroke.color, composited over a stated disabled fill where translucent and inside" }]
+
+["checkbox.indicator(DISABLED|CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the width a rule states for DISABLED or DISABLED|CHECKED, the two queries (next::build::variant_source, stated_for), over the entry's (style::variants::stated_outline); with none, the checked box's width stays"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbox", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else the checked box's width stays" }]
 
 ["checkbox.indicator(HOVER).fill"]
 leaf    = "checkbox.hover_background"
@@ -1811,6 +1842,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "checkbox.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
 ]
 
 ["checkbox.indicator(NONE).stroke.width"]
@@ -1958,15 +1990,9 @@ sinks   = [
 
 ["radio.dot(CHECKED).fill"]
 leaf    = "checkbox.indicator_color"
-verdict = "scoped"
-sinks   = [
-  { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.open.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "checkbox.disabled_background is None: the platform dims by opacity alone, §6.3" },
-]
+verdict  = "unmappable"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's checkbox.checkmark(CHECKED).color; the 0.8.0 build reads no radio home (next::build)"
 
 ["radio.dot(NONE).max_size[0]"]
 leaf    = "checkbox.radio_dot_diameter"
@@ -2018,6 +2044,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the fill for DISABLED or DISABLED|CHECKED (the two queries) and none the stroke: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the checked outline stays" },
 ]
 
 ["radio.indicator(DISABLED).fill"]
@@ -2068,19 +2095,9 @@ sinks   = [
 
 ["radio.indicator(NONE).fill"]
 leaf    = ["checkbox.background_color", "checkbox.unchecked_background"]
-verdict = "scoped"
-sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None and the hover layer is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None and the hover layer is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", leaf = "checkbox.background_color", when = "checkbox.disabled_background and checkbox.unchecked_background are None, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "checkbox.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "checkbox.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", leaf = "checkbox.unchecked_background", when = "checkbox.disabled_background is None, §6.4" },
-]
+verdict  = "unmappable"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's checkbox.indicator(NONE).fill; the 0.8.0 build reads no radio home (next::build)"
 
 ["radio.indicator(NONE).max_size[0]"]
 leaf    = "checkbox.radio_indicator_width"
@@ -2141,6 +2158,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "checkbox.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
 ]
 
 ["radio.indicator(NONE).stroke.width"]
@@ -2212,15 +2230,20 @@ leaf    = "segmented_control.disabled_opacity"
 verdict = "scoped"
 sinks   = [{ path = "visuals.disabled_alpha", scope = "segmented_control" }]
 
+["segmented_control.label(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered segment's label (next::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "segmented_control" }]
+
 ["segmented_control.label(NONE).color"]
 leaf    = "segmented_control.font.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "segmented_control" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "segmented_control" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "segmented_control" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "segmented_control" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "segmented_control" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "segmented_control", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes segmented_control.label(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "segmented_control", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes segmented_control.label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["segmented_control.label(NONE).defined_size"]
@@ -2251,6 +2274,11 @@ leaf    = "segmented_control.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["segmented_control.label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed segment's label (next::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "segmented_control" }]
 
 ["segmented_control.label(SELECTED).color"]
 leaf    = "segmented_control.active_text_color"
@@ -2783,15 +2811,20 @@ sinks   = [
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "combo_box", variant = "disabled" },
 ]
 
+["combo_box.label(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered trigger's text (next::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "combo_box" }]
+
 ["combo_box.label(NONE).color"]
 leaf    = "combo_box.font.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "combo_box" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "combo_box", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes combo_box.label(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "combo_box", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes combo_box.label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["combo_box.label(NONE).defined_size"]
@@ -2822,6 +2855,11 @@ leaf    = "combo_box.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["combo_box.label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed trigger's text (next::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "combo_box" }]
 
 ["input.disabled_opacity"]
 leaf    = "input.disabled_opacity"
@@ -3784,13 +3822,18 @@ leaf    = "splitter.hover_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.fg_stroke.color", scope = "splitter" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "splitter" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "splitter", when = "on the 0.7.2 build, which copies the hovered colour into the pressed entry (§6.1); the 0.8.0 build writes splitter.handle(PRESSED).fill where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["splitter.handle(NONE).fill"]
 leaf    = "splitter.divider_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "splitter" }]
+
+["splitter.handle(PRESSED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no pressed colour, its drag drawn in splitter.hover_color; where a rule states it for PRESSED, the dragged divider's stroke (next::build::cell_source, style::derived::splitter_strokes); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "splitter" }]
 
 # ---- §5.6 Chrome — tab, sidebar, toolbar, status bar, expander
 
@@ -3910,15 +3953,20 @@ leaf    = "expander.border.padding.top"
 verdict = "derived"
 sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no stated expander.header_height narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
 
+["expander.header_label(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered header's title (next::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "expander" }]
+
 ["expander.header_label(NONE).color"]
 leaf    = "expander.font.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "expander" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "expander" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "expander" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "expander" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "expander" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "expander", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes expander.header_label(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "expander", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes expander.header_label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["expander.header_label(NONE).defined_size"]
@@ -3952,6 +4000,11 @@ leaf    = "expander.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["expander.header_label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed header's title (next::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "expander" }]
 
 ["sidebar.container(NONE).corners"]
 leaf    = "sidebar.border.corner_radius"
@@ -4036,15 +4089,20 @@ leaf    = "sidebar.selection_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.bg_fill", scope = "sidebar" }]
 
+["sidebar.item_label(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered item's label (next::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "sidebar" }]
+
 ["sidebar.item_label(NONE).color"]
 leaf    = "sidebar.font.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "sidebar" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "sidebar" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "sidebar" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "sidebar" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "sidebar" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "sidebar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes sidebar.item_label(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "sidebar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes sidebar.item_label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["sidebar.item_label(NONE).defined_size"]
@@ -4075,6 +4133,11 @@ leaf    = "sidebar.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["sidebar.item_label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed item's label (next::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "sidebar" }]
 
 ["sidebar.item_label(SELECTED).color"]
 leaf    = "sidebar.selection_text_color"
@@ -4137,9 +4200,9 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "status_bar" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "status_bar" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "status_bar" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "status_bar" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "status_bar" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "status_bar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "status_bar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes egui's own (spec §10, rule 0)" },
 ]
 
 ["status_bar.label.defined_size"]
@@ -4211,7 +4274,7 @@ leaf    = "tab.hover_text_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.fg_stroke.color", scope = "tab" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "tab" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "tab", when = "on the 0.7.2 build, which copies the hovered colour into the pressed entry (§6.1); the 0.8.0 build writes tab.label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["tab.label(NONE).color"]
@@ -4251,6 +4314,11 @@ leaf    = "tab.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["tab.label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tab's label (next::build::cell_source, TabCell::text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "tab" }]
 
 ["tab.label(SELECTED).color"]
 leaf    = "tab.active_text_color"
@@ -4427,6 +4495,16 @@ leaf    = "toolbar.button_checked_border_color"
 verdict   = "derived"
 tested_by = "T18(a)"
 
+["toolbar.button(DISABLED).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no disabled tool button; where a rule states them for DISABLED, the disabled tool button's corners, egui rounding a Button in WidgetState::Inactive by that entry's corner_radius (next::build::variant_source, style::variants::disabled_cell)"
+sinks   = [{ path = "visuals.widgets.inactive.corner_radius", scope = "toolbar", variant = "disabled" }]
+
+["toolbar.button(DISABLED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no disabled tool button; where a rule states it for DISABLED, the disabled tool button's capsule, egui filling a Button in WidgetState::Inactive from weak_bg_fill (next::build::variant_source, style::variants::disabled_cell)"
+sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar", variant = "disabled" }]
+
 ["toolbar.button(HOVER).fill"]
 leaf    = "toolbar.button_hover_background"
 verdict = "scoped"
@@ -4489,15 +4567,20 @@ sinks   = [
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
 ]
 
+["toolbar.button_label(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered tool button's label (next::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "toolbar" }]
+
 ["toolbar.button_label(NONE).color"]
 leaf    = "toolbar.font.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "toolbar" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "toolbar" },
-  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "toolbar" },
-  { path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "toolbar" },
+  { path = "visuals.widgets.hovered.fg_stroke.color", scope = "toolbar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes toolbar.button_label(HOVER).color where a rule states it, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar", when = "on the 0.7.2 build, which copies the resting colour (§6.1); the 0.8.0 build writes toolbar.button_label(PRESSED).color where a rule states it, else egui's own (spec §10, rule 0)" },
 ]
 
 ["toolbar.button_label(NONE).defined_size"]
@@ -4528,6 +4611,11 @@ leaf    = "toolbar.font.weight"
 verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
+
+["toolbar.button_label(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (next::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" }]
 
 ["toolbar.item_gap"]
 leaf    = "toolbar.item_gap"

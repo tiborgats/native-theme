@@ -252,27 +252,8 @@ pub fn to_margin(base: egui::Margin, padding: [Option<f32>; 4]) -> egui::Margin 
 /// width. A finite side plus a finite width can only overflow upwards, and core saturates that
 /// sum at `f32::MAX`, so [`to_margin`] saturates it rather than mistaking it for a non-finite
 /// side. A `None` or non-finite side stays `None`, which every consumer resolves to egui's own
-/// value.
-#[cfg(test)]
-#[inline]
-#[must_use]
-pub(crate) fn padding_with_border(
-    border: &native_theme::theme::ResolvedWidgetBorder,
-) -> [Option<f32>; 4] {
-    padding_with_line(sides_of(&border.padding), border.line_width)
-}
-
-/// A 0.7.2 padding's sides, top, right, bottom, left, as [`to_margin`] takes them.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn sides_of(p: &native_theme::theme::ResolvedPadding) -> [Option<f32>; 4] {
-    [p.top, p.right, p.bottom, p.left]
-}
-
-/// `padding_with_border` of a padding (top, right, bottom, left, as [`to_margin`] takes it)
-/// and a line width given apart: each stated, finite side plus
-/// `clamp_length(finite_or(line_width, 0.0))`, saturated at `f32::MAX` as core's
-/// `ResolvedWidgetBorder::padding_outside` saturates it.
+/// value. The padding is given top, right, bottom, left, as [`to_margin`] takes it, and the line
+/// width apart.
 #[inline]
 #[must_use]
 pub(crate) fn padding_with_line(padding: [Option<f32>; 4], line_width: f32) -> [Option<f32>; 4] {
@@ -284,54 +265,25 @@ pub(crate) fn padding_with_line(padding: [Option<f32>; 4], line_width: f32) -> [
     })
 }
 
-/// The expander's border as its padding counts it: `expander.border` with its line width 0
-/// where `expander.frame_enabled` is not `Some(true)`. The header draws no outline of its own
-/// (ledger M9-178), so a stated padding side lies inside a border only where the companion
-/// crate's `Expander` draws its frame round header and body, as the iced connector pads the
-/// header by the stated sides alone since M9-176.
-#[cfg(test)]
-#[inline]
-#[must_use]
-pub(crate) fn expander_padding_border(
-    x: &native_theme::theme::ResolvedExpanderTheme,
-) -> native_theme::theme::ResolvedWidgetBorder {
-    let mut border = x.border.clone();
-    if x.frame_enabled != Some(true) {
-        border.line_width = 0.0;
-    }
-    border
-}
-
-/// `Spacing::button_padding` from a widget's resolved border, under spec §5's pair rule.
+/// `Spacing::button_padding` from a widget's padding (top, right, bottom, left) already
+/// measured from the outside of its border ([`padding_with_line`]), under spec §5's pair rule.
 ///
 /// `button_padding` is one `Vec2` (`egui/src/style.rs:398`) that `Button`, `ComboBox` and
 /// `CollapsingHeader` apply symmetrically, so left and right share `.x` and top and bottom
-/// share `.y`. Each component is the mean of its pair's two targets: a side of
-/// [`padding_with_border`] that is `Some` — the stated side plus the border's line width — is
-/// its own target, and a `None` side targets `base`'s component — the starting style's: egui's own default
+/// share `.y`. Each component is the mean of its pair's two targets: a side that is `Some` —
+/// the stated side plus the border's line width — is its own target, and a `None` side targets
+/// `base`'s component — the starting style's: egui's own default
 /// (`vec2(8.0, 2.0)`, `egui-0.37.0/src/style.rs:1568`) on the base style, the base style's in a role cell — exactly as [`to_margin`] keeps `base`'s side.
 /// With both sides stated the component is `(a + b) / 2 + line_width`: the one symmetric value
 /// that keeps the native outer size and moves the content off-centre by the least,
-/// `|a − b| / 2` (spec §5, §14 item 32). Filtering non-finite sides in [`padding_with_border`] is
+/// `|a − b| / 2` (spec §5, §14 item 32). Filtering non-finite sides in [`padding_with_line`] is
 /// what keeps a `NaN` out of the `Vec2` (spec §7.4). `f32::midpoint` (stable since Rust 1.85)
 /// never overflows for finite operands, returns an equal pair bit for bit, and equals
 /// `(a + b) / 2.0` wherever that is finite. `button_padding` is `f32`, so no integer
 /// saturation is needed here; [`clamp_length`] supplies the `0.0` floor (spec §6.17) and the layout
 /// cap. The expander reads `.x` on its trailing side only
 /// (`egui/src/containers/collapsing_header.rs:526`), so its call site takes `.y` from this
-/// function and writes `.x` from `padding_with_border(border).right` alone (spec §7.4).
-#[cfg(test)]
-#[inline]
-#[must_use]
-pub(crate) fn to_button_padding(
-    base: egui::Vec2,
-    border: &native_theme::theme::ResolvedWidgetBorder,
-) -> egui::Vec2 {
-    button_padding_outside(base, padding_with_border(border))
-}
-
-/// `to_button_padding` of a padding (top, right, bottom, left) already measured from the
-/// outside of its border.
+/// function and writes `.x` from the trailing side alone (spec §7.4).
 #[inline]
 #[must_use]
 pub(crate) fn button_padding_outside(base: egui::Vec2, padding: [Option<f32>; 4]) -> egui::Vec2 {

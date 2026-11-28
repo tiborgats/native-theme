@@ -201,7 +201,14 @@ impl Manifest {
                     sinks,
                     ..row.clone()
                 };
+                // a home the 0.8.0 build reads not, whose leaf another row maps (the radio's,
+                // drawn in the check box's cell): the leaf's row is the one that maps it
+                let unmapped = |r: &Row| r.verdict == Verdict::Unmappable;
                 match out.get(leaf) {
+                    Some(seen) if unmapped(&view) && !unmapped(seen) => {}
+                    Some(seen) if unmapped(seen) && !unmapped(&view) => {
+                        out.insert(leaf.clone(), view);
+                    }
                     Some(seen) => assert!(
                         *seen == view,
                         "{leaf}: the row of {home} disagrees with another row of the leaf"

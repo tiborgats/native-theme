@@ -77,8 +77,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 6, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 658, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 26, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 678, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -357,8 +357,9 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the six SCOPED rows of [`MODEL_ONLY`] (three of the checkbox, three of the toolbar), and
-/// the sub-tags (16 source-side gap, 42 widgets-crate, 62 egui-limited, 2 source-void). Read
+/// the 26 SCOPED rows of [`MODEL_ONLY`] (Buttons 11, Inputs 2, Indicators 1, Chrome 12), the
+/// radio's fill and dot, which the 0.8.0 build reads not, UNMAPPABLE (Buttons, widgets-crate),
+/// and the sub-tags (16 source-side gap, 44 widgets-crate, 62 egui-limited, 2 source-void). Read
 /// through the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
@@ -385,10 +386,10 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 43, 10],
         [8, 62, 38, 17],
-        [19, 67, 44, 47],
-        [4, 49, 43, 14],
-        [9, 18, 18, 15],
-        [0, 62, 30, 19],
+        [19, 73, 44, 49],
+        [4, 51, 43, 14],
+        [9, 19, 18, 15],
+        [0, 71, 30, 19],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -400,7 +401,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), Some(16));
-    assert_eq!(tags.get("widgets-crate").copied(), Some(42));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(44));
     assert_eq!(tags.get("egui-limited").copied(), Some(62));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -2073,13 +2074,39 @@ const HOMES: &[&str] = &[
     "window.title_bar(normal).fill",
 ];
 
-/// The homes of the 0.8.0 model alone, which no 0.7.2 field has, that the 0.8.0 build writes and
-/// T10c found moved on a bundled preset: each row has no `leaf` and notes why.
+/// The homes of the 0.8.0 model alone, which no 0.7.2 field has, that the 0.8.0 build writes:
+/// the six T10c found moved on a bundled preset (EM2); the thirteen hovered and pressed text
+/// colours it found once T10 dropped the resting text colours' hovered and pressed sinks, which
+/// rule 0 leaves to egui's own (the check mark's, the combo box's, the expander's, the segmented
+/// control's, the sidebar's and the tool button's hovered and pressed, the tab's pressed); and
+/// the seven it writes that no bundled preset states yet (the disabled push button's and check
+/// box's outline, the disabled tool button's capsule, the dragged splitter), so that a preset
+/// stating one is mapped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    "button.body(DISABLED).stroke.color",
+    "button.body(DISABLED).stroke.width",
+    "checkbox.checkmark(HOVER).color",
+    "checkbox.checkmark(PRESSED).color",
     "checkbox.indicator(CHECKED).stroke.width",
     "checkbox.indicator(DISABLED).stroke.color",
+    "checkbox.indicator(DISABLED).stroke.width",
     "checkbox.indicator(DISABLED|CHECKED).stroke.color",
+    "checkbox.indicator(DISABLED|CHECKED).stroke.width",
+    "combo_box.label(HOVER).color",
+    "combo_box.label(PRESSED).color",
+    "expander.header_label(HOVER).color",
+    "expander.header_label(PRESSED).color",
+    "segmented_control.label(HOVER).color",
+    "segmented_control.label(PRESSED).color",
+    "sidebar.item_label(HOVER).color",
+    "sidebar.item_label(PRESSED).color",
+    "splitter.handle(PRESSED).fill",
+    "tab.label(PRESSED).color",
+    "toolbar.button(DISABLED).corners",
+    "toolbar.button(DISABLED).fill",
     "toolbar.button(NONE).corners",
     "toolbar.button(NONE).fill",
     "toolbar.button_label(DISABLED).color",
+    "toolbar.button_label(HOVER).color",
+    "toolbar.button_label(PRESSED).color",
 ];
