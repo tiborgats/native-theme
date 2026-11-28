@@ -9,24 +9,11 @@
 )]
 
 use crate::{
-    AccessibilityPreferences, ColorMode, IconSet, LayoutTheme, ResolvedTheme, Role, RoleVariant,
-    Surface, ThemeAtlas,
+    AccessibilityPreferences, IconSet, LayoutTheme, Role, RoleVariant, Surface, ThemeAtlas,
 };
 use native_theme::next::{
     Preset, ResolvedTheme as NextResolved, Scheme, Theme as NextTheme, ThemeContext, ThemePatch,
 };
-use native_theme::theme::Theme;
-
-/// A bundled preset resolved for one mode, by the route the iced connector's `from_preset`
-/// takes (`connectors/native-theme-iced/src/lib.rs:566-585`).
-pub(crate) fn resolved(name: &str, mode: ColorMode) -> ResolvedTheme {
-    Theme::preset(name)
-        .unwrap()
-        .into_variant(mode)
-        .unwrap()
-        .resolve_system()
-        .unwrap()
-}
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

@@ -25,6 +25,7 @@ use crate::style_diff::{
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
 mod t2;
+mod t4;
 
 // ---- the combinations (C6), on the 0.8.0 build ----------------------------------------------
 

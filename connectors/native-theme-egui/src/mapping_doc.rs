@@ -173,63 +173,6 @@ impl Manifest {
         }
         Manifest { rows, unwritten }
     }
-
-    /// The manifest keyed by 0.7.2 leaf, for the tests that still build the 0.7.2 model: a row
-    /// per leaf with the sinks that carry it (on a row with two leaves, the sinks naming it).
-    /// A leaf two homes hold was one field on the 0.7.2 model, so it carries the sinks of both
-    /// rows, each once; each row's probe, note and exceptions are its home's. A leaf whose rows
-    /// disagree on the verdict or `tested_by` fails the calling test.
-    pub(crate) fn by_leaf(&self) -> Manifest {
-        Manifest {
-            rows: self.leaves(),
-            unwritten: self.unwritten.clone(),
-        }
-    }
-
-    fn leaves(&self) -> BTreeMap<String, Row> {
-        let mut out: BTreeMap<String, Row> = BTreeMap::new();
-        for (home, row) in &self.rows {
-            for leaf in &row.leaves {
-                let sinks = row
-                    .sinks
-                    .iter()
-                    .filter(|s| row.leaves.len() == 1 || s.leaf.as_deref() == Some(leaf))
-                    .cloned()
-                    .collect();
-                let view = Row {
-                    leaves: vec![leaf.clone()],
-                    only_on: Vec::new(),
-                    not_on: Vec::new(),
-                    sinks,
-                    ..row.clone()
-                };
-                // a home the 0.8.0 build reads not, whose leaf another row maps (the radio's,
-                // drawn in the check box's cell): the leaf's row is the one that maps it
-                let unmapped = |r: &Row| r.verdict == Verdict::Unmappable;
-                match out.get_mut(leaf) {
-                    Some(seen) if unmapped(&view) && !unmapped(seen) => {}
-                    Some(seen) if unmapped(seen) && !unmapped(&view) => {
-                        *seen = view;
-                    }
-                    Some(seen) => {
-                        assert!(
-                            seen.verdict == view.verdict && seen.tested_by == view.tested_by,
-                            "{leaf}: the row of {home} disagrees with another row of the leaf"
-                        );
-                        for sink in view.sinks {
-                            if !seen.sinks.contains(&sink) {
-                                seen.sinks.push(sink);
-                            }
-                        }
-                    }
-                    None => {
-                        out.insert(leaf.clone(), view);
-                    }
-                }
-            }
-        }
-        out
-    }
 }
 
 /// Which frame field each surface's preset reads from which base-style field (§3.2;

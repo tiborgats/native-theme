@@ -444,7 +444,7 @@ fn merged(
     Ok(out)
 }
 
-fn to_toml(v: &serde_json::Value) -> Result<toml::Value, String> {
+pub(super) fn to_toml(v: &serde_json::Value) -> Result<toml::Value, String> {
     Ok(match v {
         serde_json::Value::Null => return Err("a null has no TOML form".to_owned()),
         serde_json::Value::Bool(b) => toml::Value::Boolean(*b),

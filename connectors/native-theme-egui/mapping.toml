@@ -6,7 +6,6 @@
 # leaf: the 0.7.2 field whose row this was before the 0.8.0 cut, a label only, never the key; a
 #   list where two 0.7.2 fields share the home. An old field over two homes labels both rows.
 #   Absent on a home of the 0.8.0 model alone, which no 0.7.2 field has: its `note` says so.
-#   The tests still on the 0.7.2 build read the rows by it (`mapping_doc::Manifest::leaves`).
 # only_on / not_on: where the 0.7.2 table of homes placed the leaf at this home on some presets
 #   only (`only_on`), or elsewhere on some (`not_on`); Widget Info lists the row on the others
 #   not. Absent: on every preset.
