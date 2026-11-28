@@ -1054,7 +1054,29 @@ mod tests {
             let body = r.button.body(WidgetState::NONE);
             let label = r.button.label(WidgetState::NONE);
             let out = next::geometry::button(&r)?;
-            stated.height(&out, &r, body.min_size[1], s, "button");
+            let [top, _, bottom, _] = next::padding_of(&body);
+            let grows = body.min_size[1].is_none() && (top.is_some() || bottom.is_some());
+            *stated
+                .0
+                .entry(("button".to_owned(), "vertical padding with no height"))
+                .or_default() += usize::from(grows);
+            if grows {
+                // No stated height but a stated top or bottom padding: an
+                // automatic height, so the padding is drawn (`button_from`).
+                assert_eq!(
+                    out.text.line_height,
+                    Some(relative(r.typography.line_height_multiplier)),
+                    "{at}: the platform's line height"
+                );
+                assert_eq!(
+                    out.size.height,
+                    Some(Length::Auto),
+                    "{at}: automatic height"
+                );
+                assert_eq!(out.min_size.height, None, "{at}: no stated minimum");
+            } else {
+                stated.height(&out, &r, body.min_size[1], s, "button");
+            }
             assert_eq!(
                 out.min_size.width,
                 len(next::stated(
