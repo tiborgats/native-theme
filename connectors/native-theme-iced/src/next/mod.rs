@@ -2,7 +2,7 @@
 //! 0.7.2 one until the 0.8.0 cut removes the latter: what the connector
 //! hands to iced, computed from a [`native_theme::next::ResolvedTheme`].
 //!
-//! [`to_theme`] builds the iced theme, as [`crate::to_theme_in`] does; the
+//! [`to_theme`] builds the iced theme; the
 //! [`styles`] module holds one function for each style function of
 //! [`crate::styles`] it has ported, of the same name. Each takes the 0.8.0
 //! resolved theme, which carries its name and its scheme, so neither is
@@ -300,7 +300,11 @@ pub fn state_text_color_of(text: &TextStyle) -> Option<IcedColor> {
         .flatten()
 }
 
-/// [`crate::palette::to_palette`]: iced's six-colour palette.
+/// iced's six-colour palette: `background` and `text` the window's
+/// (`colors.window.background`, `colors.window.foreground`), `primary`,
+/// `success`, `warning` and `danger` the accent's, success's, warning's and
+/// error's fills (`colors.accent.fill`, `colors.success.fill`,
+/// `colors.warning.fill`, `colors.error.fill`), each alpha channel kept.
 ///
 /// # Errors
 ///
@@ -334,8 +338,28 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
     })
 }
 
-/// [`crate::to_theme_in`]: the iced theme, named by the theme's name, its
-/// light/dark flag (`Extended::is_dark`) the theme's scheme.
+/// The iced theme, named by the theme's name, its light/dark flag
+/// (`Extended::is_dark`, which iced uses for the window title bar) the
+/// theme's scheme.
+///
+/// Builds a custom theme using `Theme::custom_with_fn()`, which:
+/// 1. Maps the 6 Palette fields from the theme's colours ([`to_palette`])
+/// 2. Generates an Extended palette, then overrides `background.base.text`,
+///    secondary, background.weak and the status-family `.base.text` entries
+///    via `extended::apply_overrides()`
+///
+/// The resulting theme carries the mapped Palette and Extended palette. iced's
+/// built-in `Catalog` implementations for `Theme` -- one in each
+/// `iced_widget` module that has a style, among them `button`, `container`,
+/// `text_input`, `scrollable`, `checkbox`, `slider` and `progress_bar` --
+/// derive their `Style` structs from this palette, so no `Catalog`
+/// implementation of ours is needed. A `Tooltip` has no `Catalog` of its own:
+/// it is styled as a container (`Theme: container::Catalog`, iced_widget
+/// 0.14.2 `src/tooltip.rs:70`, `:139-148`).
+///
+/// Note: iced has no `info` color family in its Extended palette, so the
+/// info colours are not mapped automatically. Use [`info_color()`] and
+/// [`info_text_color()`] to access them.
 ///
 /// # Errors
 ///
