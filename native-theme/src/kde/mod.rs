@@ -52,7 +52,7 @@ mod shade;
 mod vector_tests;
 
 use crate::Rgba;
-use crate::model::IconSizes;
+use crate::next::IconSizes;
 
 /// Parse KDE kdeglobals content into a Theme without any I/O.
 ///
@@ -99,7 +99,9 @@ fn read_kde_ini(
     // KDE-05: Icon theme name from [Icons] Theme (per-variant)
     variant.defaults.icon_theme = icon_theme(ini).map(std::borrow::Cow::Owned);
 
-    caret_blink(ini, &mut variant.input);
+    let caret = caret_blink(ini);
+    variant.input.caret_blink_on = caret.caret_blink_on_ms.or(variant.input.caret_blink_on);
+    variant.input.caret_blink_off = caret.caret_blink_off_ms.or(variant.input.caret_blink_off);
 
     // KDE-06: Accessibility flags (pure -- no I/O)
     let accessibility = crate::AccessibilityPreferences {
@@ -121,7 +123,7 @@ fn from_kde_ini(ini: &configparser::ini::Ini) -> crate::ReaderResult {
 
     // I/O: icon sizes from filesystem (icon_theme is on variant defaults)
     if let Some(ref theme_name) = mode.defaults.icon_theme {
-        mode.defaults.icon_sizes = parse_icon_sizes_from_index_theme(theme_name);
+        mode.defaults.icon_sizes = parse_icon_sizes_from_index_theme(theme_name).into();
     }
 
     crate::ReaderResult {
@@ -299,23 +301,26 @@ pub(crate) fn kdeglobals_reduce_motion() -> bool {
 /// not blink (`caret_blink_off` 0 alone). Text that is not an `i32`, or no
 /// key, states nothing, and the preset's 500 / 500 applies, which is Qt's at
 /// the unset rate's default of 1000. Qt's caret never stops blinking: no
-/// time-out is written.
-pub(crate) fn caret_blink(ini: &configparser::ini::Ini, input: &mut crate::model::InputTheme) {
+/// time-out is written. The settings returned state the caret's fields
+/// (`caret_blink_on_ms`, `caret_blink_off_ms`) and nothing else.
+pub(crate) fn caret_blink(ini: &configparser::ini::Ini) -> crate::next::SystemOverrides {
+    let mut caret = crate::next::SystemOverrides::default();
     let Some(rate) = ini
         .get("KDE", "CursorBlinkRate")
         .and_then(|value| value.trim().parse::<i32>().ok())
     else {
-        return;
+        return caret;
     };
     if rate > 0 {
         let half = u32::try_from(rate.clamp(200, 2000))
             .ok()
             .and_then(|cycle| cycle.checked_div(2));
-        input.caret_blink_on = half;
-        input.caret_blink_off = half;
+        caret.caret_blink_on_ms = half;
+        caret.caret_blink_off_ms = half;
     } else {
-        input.caret_blink_off = Some(0);
+        caret.caret_blink_off_ms = Some(0);
     }
+    caret
 }
 
 /// The icon theme `ini` names: `[Icons] Theme`, `None` where it is absent or
@@ -984,7 +989,7 @@ BackgroundNormal=49,54,59
         // breeze-dark is not installed).
         assert_eq!(
             mode.defaults.icon_sizes,
-            parse_icon_sizes_from_index_theme("breeze-dark")
+            parse_icon_sizes_from_index_theme("breeze-dark").into()
         );
     }
 

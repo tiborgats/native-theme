@@ -230,8 +230,7 @@ fn malformed() {
 #[test]
 fn icon_sizes_are_dropped_without_an_icon_theme() {
     let icon_sizes = parse_icon_sizes_from_content(&parsed(BREEZE_INDEX));
-    let sized =
-        |content: &str| overrides_from_kdeglobals(&parsed(content), Some(icon_sizes.clone()), None);
+    let sized = |content: &str| overrides_from_kdeglobals(&parsed(content), Some(icon_sizes), None);
     assert_eq!(sized("").icon_theme, None);
     assert_eq!(sized("").icon_sizes, None);
     assert_eq!(sized("[Icons]\nTheme=\n").icon_sizes, None);

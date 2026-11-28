@@ -104,13 +104,11 @@ pub(crate) fn context_from_settings(
 /// except the three the 0.7.2 reader always sets: `scheme`, `theme_name`
 /// ([`THEME_NAME`]) and `font_dpi` (96, `windows::LOGICAL_DPI`). The caret
 /// times are 0.7.2's mapping of the blink time
-/// (`windows::apply_caret_blink_time`). Only under high contrast, where the
+/// (`windows::caret_blink`). Only under high contrast, where the
 /// system colours are read, the entry `(scheme, High)` of `color_schemes`
 /// holds them ([`high_contrast_colors`]).
 pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverrides {
     let scheme = scheme(settings);
-    let mut caret = crate::model::InputTheme::default();
-    crate::windows::apply_caret_blink_time(&mut caret, settings.caret_blink_time);
     let [dark1, dark2, dark3, light1, light2, light3] =
         settings.accent_shades.map(|c| c.map(color));
     let high_contrast = settings
@@ -137,12 +135,10 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
         icon_sizes: settings
             .icon_sizes
             .map(|(small, large)| IconSizes::new(None, Some(small), Some(large), None, None)),
-        caret_blink_on_ms: caret.caret_blink_on,
-        caret_blink_off_ms: caret.caret_blink_off,
         scrollbar_width_px: Some(settings.sizing.scrollbar_width),
         scrollbar_min_thumb_length_px: Some(settings.sizing.min_thumb_length),
         border_width_px: Some(settings.sizing.border_width),
-        ..SystemOverrides::default()
+        ..crate::windows::caret_blink(settings.caret_blink_time)
     }
 }
 

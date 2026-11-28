@@ -583,7 +583,12 @@ fn build_gnome_variant_pure(data: &GnomePortalData) -> crate::ThemeMode {
         variant.scrollbar.overlay_mode = Some(overlay);
     }
 
-    caret_blink(data, &mut variant.input);
+    let caret = caret_blink(data);
+    variant.input.caret_blink_on = caret.caret_blink_on_ms.or(variant.input.caret_blink_on);
+    variant.input.caret_blink_off = caret.caret_blink_off_ms.or(variant.input.caret_blink_off);
+    variant.input.caret_blink_timeout = caret
+        .caret_blink_timeout_ms
+        .or(variant.input.caret_blink_timeout);
 
     // ── Icon theme (GNOME-04) ────────────────────────────────────────────
     variant.defaults.icon_theme = data.icon_theme.clone().map(std::borrow::Cow::Owned);
@@ -607,19 +612,23 @@ fn build_gnome_variant_pure(data: &GnomePortalData) -> crate::ThemeMode {
 /// and stops the blink once the time-out has passed, which is the model's
 /// time-out. The cycle is halved into both durations; a caret that does not
 /// blink is stated whatever the cycle; a time-out past `u32::MAX`
-/// milliseconds (about 49.7 days) is stated as `u32::MAX`.
-pub(crate) fn caret_blink(data: &GnomePortalData, input: &mut crate::model::InputTheme) {
+/// milliseconds (about 49.7 days) is stated as `u32::MAX`. The settings
+/// returned state the caret's fields (`caret_blink_on_ms`,
+/// `caret_blink_off_ms`, `caret_blink_timeout_ms`) and nothing else.
+pub(crate) fn caret_blink(data: &GnomePortalData) -> crate::next::SystemOverrides {
+    let mut caret = crate::next::SystemOverrides::default();
     if let Some(time) = data.cursor_blink_time {
         let half = time.checked_div(2);
-        input.caret_blink_on = half;
-        input.caret_blink_off = half;
+        caret.caret_blink_on_ms = half;
+        caret.caret_blink_off_ms = half;
     }
     if data.cursor_blink == Some(false) {
-        input.caret_blink_off = Some(0);
+        caret.caret_blink_off_ms = Some(0);
     }
     if let Some(seconds) = data.cursor_blink_timeout {
-        input.caret_blink_timeout = Some(seconds.saturating_mul(1000));
+        caret.caret_blink_timeout_ms = Some(seconds.saturating_mul(1000));
     }
+    caret
 }
 
 /// Whether on a session of `session_type` the toolkit's own scale factor

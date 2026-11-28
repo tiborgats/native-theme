@@ -46,7 +46,7 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
     let icon_sizes = icon_theme(&ini)
         .map(|theme| parse_icon_sizes_from_index_theme(&theme))
-        .filter(|sizes| *sizes != crate::model::IconSizes::default());
+        .filter(|sizes| *sizes != IconSizes::default());
     #[cfg(feature = "portal")]
     let portal_accent = pollster::block_on(crate::gnome::portal_accent());
     #[cfg(not(feature = "portal"))]
@@ -67,7 +67,7 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
 )]
 pub(crate) fn snapshot_from_kdeglobals(
     ini: &Ini,
-    icon_sizes: Option<crate::model::IconSizes>,
+    icon_sizes: Option<IconSizes>,
     portal_accent: Option<crate::Rgba>,
 ) -> SystemSnapshot {
     SystemSnapshot::new(
@@ -124,18 +124,14 @@ pub(crate) fn context_from_kdeglobals(ini: &Ini) -> ThemeContext {
 )]
 pub(crate) fn overrides_from_kdeglobals(
     ini: &Ini,
-    icon_sizes: Option<crate::model::IconSizes>,
+    icon_sizes: Option<IconSizes>,
     portal_accent: Option<crate::Rgba>,
 ) -> SystemOverrides {
     let scheme = scheme(ini);
     let colors = os_colors(ini);
-    let mut caret = crate::model::InputTheme::default();
-    caret_blink(ini, &mut caret);
     let icon_theme = icon_theme(ini).map(Arc::from);
     // The sizes are the named theme's: without a theme they are dropped with it.
-    let icon_sizes = icon_sizes
-        .filter(|_| icon_theme.is_some())
-        .map(|s| IconSizes::new(s.toolbar, s.small, s.large, s.dialog, s.panel));
+    let icon_sizes = icon_sizes.filter(|_| icon_theme.is_some());
     SystemOverrides {
         color_schemes: stated(colors)
             .map(|colors| ((scheme, Contrast::Normal), colors))
@@ -159,9 +155,7 @@ pub(crate) fn overrides_from_kdeglobals(
         icon_sizes,
         // A non-finite factor refused.
         animation_scale: animation_duration_factor(ini).filter(|value| value.is_finite()),
-        caret_blink_on_ms: caret.caret_blink_on,
-        caret_blink_off_ms: caret.caret_blink_off,
-        ..SystemOverrides::default()
+        ..caret_blink(ini)
     }
 }
 

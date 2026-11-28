@@ -148,7 +148,7 @@ pub(crate) struct WindowsSettings {
     pub(crate) accessibility: Option<AccessibilityData>,
     /// The high-contrast colours, read only under high contrast.
     pub(crate) sys_colors: Option<SysColors>,
-    /// What `GetCaretBlinkTime` returned ([`apply_caret_blink_time`]).
+    /// What `GetCaretBlinkTime` returned ([`caret_blink`]).
     pub(crate) caret_blink_time: u32,
 }
 
@@ -740,22 +740,36 @@ pub(crate) const CARET_BLINK_FAILED: u32 = 0;
 /// (<https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretblinktime>).
 pub(crate) const CARET_BLINK_NONE: u32 = 4_294_967_295;
 
-/// Map the caret blink `time` `GetCaretBlinkTime` returned onto `input`:
+/// The caret's blink the `time` `GetCaretBlinkTime` returned states:
 /// [`CARET_BLINK_FAILED`] states nothing, and the preset's blink applies;
 /// [`CARET_BLINK_NONE`] states a caret that does not blink
-/// (`caret_blink_off` 0 alone); any other value states both durations, as
+/// (`caret_blink_off_ms` 0 alone); any other value states both durations, as
 /// WinUI shows and hides the caret one blink time each (microsoft-ui-xaml
 /// 2.5.1 `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp:55-89`). No
-/// time-out is written. The watcher is not told of a change of the blink
-/// time: it shows at the next read.
-pub(crate) fn apply_caret_blink_time(input: &mut crate::model::InputTheme, time: u32) {
+/// time-out is written. The settings returned state the caret's fields and
+/// nothing else. The watcher is not told of a change of the blink time: it
+/// shows at the next read.
+pub(crate) fn caret_blink(time: u32) -> crate::next::SystemOverrides {
+    let mut caret = crate::next::SystemOverrides::default();
     match time {
         CARET_BLINK_FAILED => {}
-        CARET_BLINK_NONE => input.caret_blink_off = Some(0),
+        CARET_BLINK_NONE => caret.caret_blink_off_ms = Some(0),
         _ => {
-            input.caret_blink_on = Some(time);
-            input.caret_blink_off = Some(time);
+            caret.caret_blink_on_ms = Some(time);
+            caret.caret_blink_off_ms = Some(time);
         }
+    }
+    caret
+}
+
+/// The caret's blink of `time` ([`caret_blink`]) on the 0.7.2 `input`.
+fn apply_caret_blink_time(input: &mut crate::model::InputTheme, time: u32) {
+    let caret = caret_blink(time);
+    if caret.caret_blink_on_ms.is_some() {
+        input.caret_blink_on = caret.caret_blink_on_ms;
+    }
+    if caret.caret_blink_off_ms.is_some() {
+        input.caret_blink_off = caret.caret_blink_off_ms;
     }
 }
 
@@ -973,11 +987,14 @@ mod tests {
         )
     }
 
-    /// `apply_caret_blink_time`'s result over an input that states no blink.
+    /// What `caret_blink` states of `time`.
     fn blink_from_time(time: u32) -> (Option<u32>, Option<u32>, Option<u32>) {
-        let mut input = crate::model::InputTheme::default();
-        apply_caret_blink_time(&mut input, time);
-        blink_of(&input)
+        let caret = caret_blink(time);
+        (
+            caret.caret_blink_on_ms,
+            caret.caret_blink_off_ms,
+            caret.caret_blink_timeout_ms,
+        )
     }
 
     #[test]

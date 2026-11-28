@@ -32,6 +32,18 @@ impl_merge!(IconSizes {
     option { toolbar, small, large, dialog, panel }
 });
 
+impl From<crate::next::IconSizes> for IconSizes {
+    fn from(sizes: crate::next::IconSizes) -> Self {
+        Self {
+            toolbar: sizes.toolbar,
+            small: sizes.small,
+            large: sizes.large,
+            dialog: sizes.dialog,
+            panel: sizes.panel,
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

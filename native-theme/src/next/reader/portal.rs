@@ -100,8 +100,6 @@ pub(crate) fn context_from_gnome_data(
 /// always sets: `scheme`, `theme_name` ([`THEME_NAME`]) and `font_dpi` (96).
 /// The reader makes no entry of `color_schemes`; `icon_sizes` stays `None`.
 pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrides {
-    let mut caret = crate::model::InputTheme::default();
-    caret_blink(data, &mut caret);
     SystemOverrides {
         scheme: Some(scheme(data)),
         theme_name: Some(Arc::from(THEME_NAME)),
@@ -111,11 +109,8 @@ pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrid
         title_bar_font: font(data.titlebar_font.as_deref()),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
         icon_theme: data.icon_theme.as_deref().map(Arc::from),
-        caret_blink_on_ms: caret.caret_blink_on,
-        caret_blink_off_ms: caret.caret_blink_off,
-        caret_blink_timeout_ms: caret.caret_blink_timeout,
         overlay_scrollbars: data.overlay_scrolling,
-        ..SystemOverrides::default()
+        ..caret_blink(data)
     }
 }
 
