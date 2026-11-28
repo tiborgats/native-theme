@@ -211,106 +211,178 @@ pub fn apply_overrides(g: &ScrollbarGeometry, r: ResizableTheme, cx: &mut App) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::colors::rgba_to_hsla;
-    use crate::{ColorMode, ResolvedTheme, Theme};
+    use crate::next::{self, Mapped, fill, fill_of, hsla, state_fill_of, stated};
+    use native_theme::next::{
+        Orientation, PartPatch, Preset, ScrollbarRule, StyleQuery, Theme, ThemeContext, ThemePatch,
+        WidgetState,
+    };
 
-    fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
-        Theme::preset(preset)
-            .expect("preset")
-            .into_variant(mode)
-            .expect("variant")
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("resolves")
+    /// The vertical bar's query at rest, where the groove's and the thumb's
+    /// widths are read.
+    fn vertical() -> StyleQuery {
+        StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical)
     }
 
-    /// §8.2: every receiver value is a theme field or the centring derivation.
+    /// The groove's and the thumb's stated widths of `r`.
+    fn widths(r: &native_theme::next::ResolvedTheme) -> Mapped<(f32, f32)> {
+        let s = &r.scrollbar;
+        Ok((
+            stated(
+                s.track(vertical()).min_size[0],
+                "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
+            )?,
+            stated(
+                s.thumb(vertical()).min_size[0],
+                "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]",
+            )?,
+        ))
+    }
+
+    /// Every bundled preset, light and dark, resolved, with its label.
+    fn every_resolved() -> Vec<(String, native_theme::next::ResolvedTheme)> {
+        let mut all = Vec::new();
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let label = format!("{preset:?}/{:?}", ctx.scheme);
+                all.push((label, Theme::preset(preset).resolve(&ctx)));
+            }
+        }
+        all
+    }
+
+    /// §8.2: every receiver value is a theme home or the centring derivation,
+    /// on every bundled preset and scheme; the thumb at rest where a preset
+    /// states its fill (one that leaves it unstated takes gpui-component's,
+    /// `next::tests::an_unstated_rest_thumb_is_gpui_components_own`).
     #[test]
-    fn scrollbar_geometry_matches_theme_fields() {
-        for (preset, mode) in [
-            ("catppuccin-mocha", ColorMode::Dark),
-            ("catppuccin-latte", ColorMode::Light),
-        ] {
-            let r = resolved(preset, mode);
-            let sb = &r.scrollbar;
-            let g = scrollbar_geometry(&r);
-            assert_eq!(g.track_width, px(sb.groove_width));
-            assert_eq!(g.thumb_width, px(sb.thumb_width));
+    fn scrollbar_geometry_matches_theme_fields() -> Mapped<()> {
+        let mut stated_thumbs = 0usize;
+        for (at, r) in every_resolved() {
+            let s = &r.scrollbar;
+            let (groove, thumb) = widths(&r)?;
+            let g = next::base_layer::scrollbar_geometry(&r)?;
+            assert_eq!(g.track_width, px(groove), "{at}");
+            assert_eq!(g.thumb_width, px(thumb), "{at}");
+            assert_eq!(g.thumb_inset, px(((groove - thumb) / 2.0).max(0.0)), "{at}");
+            assert_eq!(g.thumb_radius, px(r.layout.corner_radius.max(0.0)), "{at}");
+            assert_eq!(g.min_thumb_length, px(s.min_thumb_length), "{at}");
             assert_eq!(
-                g.thumb_inset,
-                px(((sb.groove_width - sb.thumb_width) / 2.0).max(0.0))
+                g.track,
+                fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
+                "{at}"
             );
-            assert_eq!(g.thumb_radius, px(r.defaults.border.corner_radius.max(0.0)));
-            assert_eq!(g.min_thumb_length, px(sb.min_thumb_length));
-            assert_eq!(g.track, rgba_to_hsla(sb.track_color));
-            assert_eq!(g.track_active_border, rgba_to_hsla(r.defaults.border.color));
-            assert_eq!(g.thumb, rgba_to_hsla(sb.thumb_color));
-            assert_eq!(g.thumb_hover, rgba_to_hsla(sb.thumb_hover_color));
+            assert_eq!(
+                g.track_active_border,
+                hsla(stated(r.colors.window.border, "colors.window.border")?),
+                "{at}"
+            );
+            if let Some(rest) = fill_of(
+                &s.thumb(WidgetState::UNFOCUSED_VIEW),
+                "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+            )? {
+                assert_eq!(g.thumb, rest, "{at}");
+                stated_thumbs += 1;
+            }
+            let hover = fill(&s.thumb(WidgetState::HOVER), "scrollbar.thumb(HOVER).fill")?;
+            assert_eq!(g.thumb_hover, hover, "{at}");
             assert_eq!(
                 g.thumb_active,
-                rgba_to_hsla(sb.thumb_active_color.unwrap_or(sb.thumb_hover_color))
+                state_fill_of(
+                    &s.thumb(WidgetState::PRESSED),
+                    "scrollbar.thumb(PRESSED).fill"
+                )?
+                .unwrap_or(hover),
+                "{at}"
             );
         }
+        assert!(
+            stated_thumbs > 0,
+            "no preset states the thumb's fill at rest, so the thumb is not checked"
+        );
+        Ok(())
     }
 
-    /// `thumb_active_color` is a soft option a theme may leave unset; the
-    /// active thumb then takes the hover colour, upstream's own choice for that slot.
+    /// The inset derivation clamps at zero when the thumb fills the groove:
+    /// the vertical thumb patched 4 px wider than the groove, then as wide.
     #[test]
-    fn thumb_active_falls_back_to_hover_when_unset() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.scrollbar.thumb_active_color = None;
-        let g = scrollbar_geometry(&r);
-        assert_eq!(g.thumb_active, g.thumb_hover);
+    fn thumb_inset_is_clamped_when_thumb_fills_the_groove() -> Mapped<()> {
+        let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+        let (groove, _) = widths(&r)?;
+        for wide in [groove + 4.0, groove] {
+            r.apply_patch(
+                &ThemePatch::new().scrollbar(
+                    ScrollbarRule::new()
+                        .orientation(Orientation::Vertical)
+                        .thumb(PartPatch::new().min_size([Some(wide), None])),
+                ),
+            );
+            assert_eq!(widths(&r)?, (groove, wide), "the patch did not take");
+            assert_eq!(
+                next::base_layer::scrollbar_geometry(&r)?.thumb_inset,
+                px(0.0),
+                "thumb {wide} px in a {groove} px groove"
+            );
+        }
+        Ok(())
     }
 
-    /// The inset derivation clamps at zero when the thumb fills the groove.
+    /// §8.3: upstream's two slots take the splitter's handle fills, at rest
+    /// and hovered, on every bundled preset and scheme.
     #[test]
-    fn thumb_inset_is_clamped_when_thumb_fills_the_groove() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.scrollbar.thumb_width = r.scrollbar.groove_width + 4.0;
-        assert_eq!(scrollbar_geometry(&r).thumb_inset, px(0.0));
-        r.scrollbar.thumb_width = r.scrollbar.groove_width;
-        assert_eq!(scrollbar_geometry(&r).thumb_inset, px(0.0));
-    }
-
-    /// §8.3: upstream's two slots take the splitter colours.
-    #[test]
-    fn resizable_theme_uses_splitter_colours() {
-        let r = resolved("catppuccin-mocha", ColorMode::Dark);
-        let t = resizable_theme(&r);
-        assert_eq!(t.handle, Some(rgba_to_hsla(r.splitter.divider_color)));
-        assert_eq!(t.active_handle, Some(rgba_to_hsla(r.splitter.hover_color)));
+    fn resizable_theme_uses_splitter_colours() -> Mapped<()> {
+        for (at, r) in every_resolved() {
+            let s = &r.splitter;
+            let t = next::base_layer::resizable_theme(&r)?;
+            assert_eq!(
+                t.handle,
+                Some(fill(
+                    &s.handle(WidgetState::NONE),
+                    "splitter.handle(NONE).fill"
+                )?),
+                "{at}"
+            );
+            assert_eq!(
+                t.active_handle,
+                Some(fill(
+                    &s.handle(WidgetState::HOVER),
+                    "splitter.handle(HOVER).fill"
+                )?),
+                "{at}"
+            );
+        }
+        Ok(())
     }
 
     /// gpui-base clamps the thumb's length to `min_length` and then draws it
-    /// `2 × inset` shorter (`src/scrollbar.rs:1225-1230`), so the drawn
-    /// minimum is the stated one only when `min_length` pays for both insets.
+    /// shorter by the inset at both ends (`src/scrollbar.rs:1225-1230`), so
+    /// the drawn minimum is the stated one only when `min_length` pays for
+    /// both insets: `min_thumb_length` and the groove's room beside the
+    /// thumb, of which the inset is half
+    /// (`scrollbar_geometry_matches_theme_fields`).
     #[test]
-    fn the_drawn_thumb_is_at_least_the_stated_minimum() {
-        for preset in ["kde-breeze", "windows-11"] {
-            let r = resolved(preset, ColorMode::Light);
-            let sb = &r.scrollbar;
-            let g = scrollbar_geometry(&r);
+    fn the_drawn_thumb_is_at_least_the_stated_minimum() -> Mapped<()> {
+        for preset in [Preset::KdeBreeze, Preset::Windows11] {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            let min = r.scrollbar.min_thumb_length;
+            let (groove, thumb) = widths(&r)?;
+            let g = next::base_layer::scrollbar_geometry(&r)?;
             assert_eq!(
                 thumb_min_length(&g),
-                px(sb.min_thumb_length + (sb.groove_width - sb.thumb_width)),
-                "{preset}"
-            );
-            assert_eq!(
-                thumb_min_length(&g) - g.thumb_inset * 2.0,
-                px(sb.min_thumb_length),
-                "{preset}"
+                px(min + (groove - thumb)),
+                "{preset:?}"
             );
         }
+        Ok(())
     }
 
     /// `ScrollbarStyles` is opaque (private fields, `Clone + Default` only);
     /// the conversion is one setter per field, so the test only proves it builds.
     #[test]
-    fn scrollbar_styles_builds() {
-        let r = resolved("catppuccin-mocha", ColorMode::Dark);
-        let _styles: ScrollbarStyles = scrollbar_styles(&scrollbar_geometry(&r));
+    fn scrollbar_styles_builds() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+        let _styles: ScrollbarStyles = scrollbar_styles(&next::base_layer::scrollbar_geometry(&r)?);
+        Ok(())
     }
 }

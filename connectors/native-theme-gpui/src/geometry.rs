@@ -1977,7 +1977,7 @@ pub(crate) fn button_checked_from(
 }
 
 /// The rest state of a toolbar `Button` built on
-/// [`variants::toolbar_button`](crate::variants::toolbar_button): where the
+/// [`variants::toolbar_button`](crate::next::variants::toolbar_button): where the
 /// theme states `toolbar.button_hover_border_color`, a transparent fill, a
 /// transparent border `button.border.line_width` wide, as [`button`] sets the
 /// width, and each side of `button.border.padding` the theme states less that
@@ -2026,7 +2026,7 @@ pub(crate) fn toolbar_button_rest_from(
 }
 
 /// The fill, text colour and pen of a toolbar Button that is on
-/// (`Button::selected(true)`), over [`variants::toolbar_button`](crate::variants::toolbar_button):
+/// (`Button::selected(true)`), over [`variants::toolbar_button`](crate::next::variants::toolbar_button):
 /// `toolbar.button_checked_background`, lettered `button.checked_text_color`
 /// (`button.active_text_color` where that is `None`); with no checked fill the
 /// pressed one, `toolbar.button_active_background`, else `button.active_background`,
@@ -2096,7 +2096,7 @@ pub(crate) fn toolbar_button_checked_from(t: &ToolbarChecked) -> StyleRefinement
 /// (docs/platform-facts.md §2.3). `None` where the theme states no fill: the
 /// default button is then the primary one, `.primary()`. Apply it after
 /// [`button`], which sets the border's width, over
-/// [`variants::default_button`](crate::variants::default_button): upstream applies the refinement at rest,
+/// [`variants::default_button`](crate::next::variants::default_button): upstream applies the refinement at rest,
 /// under the variant's hover and press styles. An enabled Button only: a
 /// disabled one takes [`button_disabled`] instead, since upstream replays a
 /// refinement in the disabled state too and [`button_disabled`] sets no

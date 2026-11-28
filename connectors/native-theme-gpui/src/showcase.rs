@@ -801,9 +801,9 @@ fn old_path_offsets(code: &str, module: &str, name: &str) -> Vec<usize> {
 /// [`OLD_MODEL_THEME_READS`] or [`OLD_MODEL_LITERAL_READS`], or calls or
 /// imports a 0.7.2 builder that reads the theme -- a `geometry::` builder,
 /// or a `variants::` one but `ghost_button`, which reads gpui-component's
-/// theme alone -- other than through `next::` ([`old_model_reads`]).
-/// Comments and strings are not read: a note may name what the 0.7.2 model
-/// did.
+/// theme alone (variants.rs declares no other now) -- other than through
+/// `next::` ([`old_model_reads`]). Comments and strings are not read: a note
+/// may name what the 0.7.2 model did.
 #[test]
 fn the_showcase_reads_no_0_7_2_theme() {
     let old_variants: Vec<&str> = public_fns(VARIANTS)
@@ -812,8 +812,8 @@ fn the_showcase_reads_no_0_7_2_theme() {
         .collect();
     let old_builders = public_fns(GEOMETRY);
     assert!(
-        !old_variants.is_empty() && !old_builders.is_empty(),
-        "geometry.rs or variants.rs declares no builder, so this test would pass vacuously"
+        !old_builders.is_empty(),
+        "geometry.rs declares no builder, so this test would pass vacuously"
     );
     let mut findings = Vec::new();
     for (file, raw) in SHOWCASE_FILES {

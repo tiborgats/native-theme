@@ -730,8 +730,8 @@ pub(crate) fn toolbar_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinemen
     ))
 }
 
-/// [`crate::variants::toolbar_button_states`], what
-/// [`crate::variants::toolbar_button`] gives its variant: the toolbar
+/// The toolbar button states, what [`super::variants::toolbar_button`]
+/// gives its variant: the toolbar
 /// button's hovered fill and stroke and pressed fill, soft options, each
 /// where a rule states it for its state (module doc of `next`), else `None`.
 pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonStates> {
@@ -991,7 +991,7 @@ fn toolbar_capsule(r: &ResolvedTheme, style: StyleRefinement) -> Mapped<StyleRef
 }
 
 /// The disabled state of a toolbar `Button` built on
-/// [`crate::variants::toolbar_button`], applied after
+/// [`super::variants::toolbar_button`], applied after
 /// [`toolbar_button_rest`]: `toolbar.button(DISABLED)`'s fill and corners,
 /// each where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the rest refinement upstream replays over the disabled style

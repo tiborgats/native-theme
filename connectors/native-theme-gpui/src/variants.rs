@@ -32,9 +32,6 @@ use gpui::{App, Hsla};
 use gpui_component::ActiveTheme as _;
 use gpui_component::button::ButtonCustomVariant;
 
-use crate::colors::rgba_to_hsla;
-use crate::{ActiveNativeTheme as _, Native};
-
 /// A flat button with the platform's button state colours: transparent when
 /// idle, exactly like upstream's `.ghost()`, but hovering and pressing with the
 /// colours every other button of the installed theme uses.
@@ -83,78 +80,21 @@ pub(crate) fn bordered_button_from(
 }
 
 /// The toolbar button states the theme states, each `None` where it states
-/// none: what [`toolbar_button`] gives its variant.
+/// none: what
+/// [`next::variants::toolbar_button`](crate::next::variants::toolbar_button)
+/// gives its variant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ToolbarButtonStates {
-    /// `toolbar.button_hover_background`.
+    /// `toolbar.button(HOVER).fill`.
     pub hover: Option<Hsla>,
-    /// `toolbar.button_hover_border_color`.
+    /// `toolbar.button(HOVER).stroke.color`.
     pub hover_border: Option<Hsla>,
-    /// `toolbar.button_active_background`.
+    /// `toolbar.button(PRESSED).fill`.
     pub active: Option<Hsla>,
 }
 
-/// The toolbar button states of `n`'s theme.
-pub(crate) fn toolbar_button_states(n: Native<'_>) -> ToolbarButtonStates {
-    let t = &n.resolved.toolbar;
-    ToolbarButtonStates {
-        hover: t.button_hover_background.map(rgba_to_hsla),
-        hover_border: t.button_hover_border_color.map(rgba_to_hsla),
-        active: t.button_active_background.map(rgba_to_hsla),
-    }
-}
-
-/// A toolbar's flat button: [`ghost_button`] with the platform's toolbar
-/// button states where the installed native theme states them.
-///
-/// ```no_run
-/// use gpui_kit::component::{IconName, button::{Button, ButtonVariants as _}, toolbar::Toolbar};
-/// use native_theme_gpui::variants;
-/// # fn f(cx: &gpui_kit::App) {
-/// let copy = Button::new("copy").icon(IconName::Copy).custom(variants::toolbar_button(cx));
-/// // `content`, not `child`: `child` would make it a `.ghost()` again.
-/// let toolbar = Toolbar::new("tools").content(copy);
-/// # }
-/// ```
-///
-/// A toolbar button is a variant of its own because the platform states a
-/// toolbar button's hover, pressed and checked colours apart from a flat
-/// button's (`toolbar.button_hover_background`, `button_active_background`,
-/// `button_checked_background`). Where the theme states one of the first two
-/// it replaces [`ghost_button`]'s token; with none, or no native theme
-/// installed, the variant is [`ghost_button`]'s.
-///
-/// Where the theme states the hover outline,
-/// `toolbar.button_hover_border_color`, it is the variant's `color`, which
-/// upstream draws as the border in every state. So the variant goes with its
-/// companion [`geometry::toolbar_button_rest`](crate::geometry::toolbar_button_rest):
-/// without it upstream mixes that colour toward transparent into the
-/// button's fill at rest (gpui-component 0.10.0 `button/button.rs:1044`) and
-/// lays out no border width for a custom variant (0.10.0
-/// `button/button.rs:727-732`), so the button is tinted at rest and no edge
-/// shows under the pointer. The caller pads the Button with
-/// `button.border.padding`, which that builder assumes, and then refines it
-/// with the builder.
-///
-/// A checked toolbar button (`Button::selected(true)`) takes
-/// [`geometry::toolbar_button_checked`](crate::geometry::toolbar_button_checked)
-/// after the rest refinement: a custom variant fills a selected Button with
-/// its pressed colour and has no checked colour of its own, and upstream
-/// replays every refinement over the selected state, so the rest one applied
-/// last would cover the checked fill.
-///
-/// Such a Button goes into gpui-component's `Toolbar` or `ToolbarGroup` by
-/// `content(..)`, not `child(..)`: `child` prepares a Button for the toolbar
-/// by `.ghost().compact()` (gpui-component 0.10.0 `toolbar.rs:17-22`,
-/// `:71-74`; `button/button.rs:597-599`), which replaces the custom variant
-/// (`with_variant`, 0.10.0 `button/button.rs:603-606`).
-#[must_use]
-pub fn toolbar_button(cx: &App) -> ButtonCustomVariant {
-    toolbar_button_from(cx.native().map(toolbar_button_states), cx)
-}
-
-/// [`toolbar_button`] of the toolbar button states `states`, `None` where no
-/// native theme is installed.
+/// [`next::variants::toolbar_button`](crate::next::variants::toolbar_button)
+/// of the toolbar button states `states`, [`ghost_button`] where `None`.
 pub(crate) fn toolbar_button_from(
     states: Option<ToolbarButtonStates>,
     cx: &App,
@@ -182,13 +122,12 @@ pub(crate) fn toolbar_button_from(
 /// of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DefaultButtonStates {
-    /// `button.default_button_background`: the fill under the pointer.
+    /// `button.body(DEFAULT).fill`: the fill under the pointer.
     pub hover: Hsla,
-    /// `button.default_button_text_color`, else `button.font.color`: the
-    /// label in every state.
+    /// `button.label(DEFAULT).color`: the label in every state.
     pub foreground: Hsla,
-    /// `button.hover_border_color`, else the default button's frame,
-    /// `button.default_button_border_color`, else `button.border.color`: the
+    /// `button.body(HOVER).stroke.color` where a rule states it, else the
+    /// default button's frame, `button.body(DEFAULT).stroke.color`: the
     /// border hovered and pressed.
     pub hover_frame: Hsla,
 }
@@ -210,29 +149,42 @@ pub(crate) fn default_button_from(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::next::{Mapped, state_fill_of, text_color};
     use gpui::TestAppContext;
-    use native_theme::AccessibilityPreferences;
+    use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
 
-    /// The hover is the platform's own `button.hover_background`, taken here
-    /// from the resolved theme rather than from the installed one, and it is
-    /// neither of the two tokens upstream would have painted a flat button
-    /// with. kde-breeze is the input because all three colours differ there;
-    /// if a preset change ever makes them equal, the `assert_ne!`s say so.
+    /// The hover is the platform's own flat button's,
+    /// `button.body(HOVER; variant=Flat).fill`, taken here from the resolved
+    /// theme rather than from the installed one, and it is neither of the
+    /// two tokens upstream would have painted a flat button with. kde-breeze
+    /// is the input because all three colours differ there; if a preset
+    /// change ever makes them equal, the `assert_ne!`s say so.
     #[gpui::test]
     fn ghost_button_hovers_with_the_platforms_button_hover(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) =
-            crate::from_preset("kde-breeze", false, &prefs).expect("preset should load");
-        cx.update(|cx| {
+        use native_theme::next::ButtonQuery;
+        let built = cx.update(|cx| -> Mapped<()> {
             gpui_component::init(cx);
-            crate::apply(theme, &resolved, &prefs, cx);
-
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            crate::next::apply(&r, cx)?;
+            let hover = state_fill_of(
+                &r.button.body(ButtonQuery::flat().state(WidgetState::HOVER)),
+                "button.body(HOVER; variant=Flat).fill",
+            )?;
+            assert!(
+                hover.is_some(),
+                "kde-breeze states no hovered flat button fill"
+            );
+            let Some(hover) = hover else {
+                return Ok(());
+            };
             let native = ButtonCustomVariant::new(cx)
-                .foreground(rgba_to_hsla(resolved.button.font.color))
-                .hover(rgba_to_hsla(resolved.button.hover_background))
+                .foreground(text_color(
+                    &r.button.label(WidgetState::NONE),
+                    "button.label(NONE).color",
+                )?)
+                .hover(hover)
                 .active(cx.theme().secondary_active);
             assert_eq!(ghost_button(cx), native);
 
@@ -240,24 +192,23 @@ mod tests {
             let like_upstreams_addon = native.hover(cx.theme().muted);
             assert_ne!(ghost_button(cx), like_upstreams_ghost);
             assert_ne!(ghost_button(cx), like_upstreams_addon);
+            Ok(())
         });
+        assert_eq!(built, Ok(()));
     }
 
-    /// Built in `render`, the variant follows a mode switch: the dark theme's
-    /// button hover replaces the light one's.
+    /// Built in `render`, the variant follows a scheme switch: the dark
+    /// theme's button hover replaces the light one's.
     #[gpui::test]
     fn ghost_button_follows_the_installed_theme(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        cx.update(|cx| {
+        let built = cx.update(|cx| -> Mapped<()> {
             gpui_component::init(cx);
-            let (light, resolved) =
-                crate::from_preset("kde-breeze", false, &prefs).expect("light variant");
-            crate::apply(light, &resolved, &prefs, cx);
+            let light = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            crate::next::apply(&light, cx)?;
             let in_light = ghost_button(cx);
 
-            let (dark, resolved) =
-                crate::from_preset("kde-breeze", true, &prefs).expect("dark variant");
-            crate::apply(dark, &resolved, &prefs, cx);
+            let dark = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+            crate::next::apply(&dark, cx)?;
             assert_ne!(ghost_button(cx), in_light);
             assert_eq!(
                 ghost_button(cx),
@@ -266,56 +217,8 @@ mod tests {
                     .hover(cx.theme().secondary_hover)
                     .active(cx.theme().secondary_active)
             );
+            Ok(())
         });
-    }
-
-    /// `toolbar_button` takes the toolbar's states where the installed theme
-    /// states them: kde-breeze light hovers transparent, presses in
-    /// #3daee94d and draws its outline as the variant's colour; macos-tahoe,
-    /// which states none of the three, keeps `ghost_button`'s tokens.
-    #[gpui::test]
-    fn toolbar_button_takes_the_toolbars_states(cx: &mut TestAppContext) {
-        use native_theme::color::Rgba;
-        let prefs = AccessibilityPreferences::default();
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            let loaded = crate::from_preset("kde-breeze", false, &prefs);
-            assert!(loaded.is_ok(), "kde-breeze: {:?}", loaded.as_ref().err());
-            let Ok((theme, resolved)) = loaded else {
-                return;
-            };
-            crate::apply(theme, &resolved, &prefs, cx);
-            let edge = resolved.toolbar.button_hover_border_color;
-            assert!(edge.is_some(), "kde-breeze states the toolbar's outline");
-            let Some(edge) = edge else {
-                return;
-            };
-            assert_eq!(
-                toolbar_button(cx),
-                ghost_button(cx)
-                    .hover(rgba_to_hsla(Rgba::new(0, 0, 0, 0)))
-                    .active(rgba_to_hsla(Rgba::new(0x3d, 0xae, 0xe9, 0x4d)))
-                    .color(rgba_to_hsla(edge)),
-                "kde-breeze light"
-            );
-
-            let loaded = crate::from_preset("macos-tahoe", false, &prefs);
-            assert!(loaded.is_ok(), "macos-tahoe: {:?}", loaded.as_ref().err());
-            let Ok((theme, resolved)) = loaded else {
-                return;
-            };
-            let t = &resolved.toolbar;
-            assert_eq!(
-                (
-                    t.button_hover_background,
-                    t.button_hover_border_color,
-                    t.button_active_background
-                ),
-                (None, None, None),
-                "macos-tahoe states no toolbar button state"
-            );
-            crate::apply(theme, &resolved, &prefs, cx);
-            assert_eq!(toolbar_button(cx), ghost_button(cx), "macos-tahoe");
-        });
+        assert_eq!(built, Ok(()));
     }
 }

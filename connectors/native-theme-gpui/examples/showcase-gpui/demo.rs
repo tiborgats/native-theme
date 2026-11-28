@@ -1633,7 +1633,7 @@ pub(crate) struct ToolbarButton<'a> {
     pub about: &'static str,
 }
 
-/// A flat `Button` for the toolbar, built with `variants::toolbar_button` and
+/// A flat `Button` for the toolbar, built with `next::variants::toolbar_button` and
 /// refined by `geometry::toolbar_button_rest` after its box -- dispatching
 /// its action, its icon of the chosen icon theme at
 /// `geometry::icon_size_toolbar` and its tooltip showing the action's key
