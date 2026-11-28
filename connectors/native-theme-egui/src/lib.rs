@@ -234,7 +234,7 @@ pub use native_theme;
 //                                         context.rs:252 and :2479)
 pub use native_theme::error::Error;
 pub use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, IconSet, TransformAnimation};
-pub use native_theme::theme::FontStyle;
+pub use native_theme::next::FontStyle;
 pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]

@@ -926,27 +926,16 @@ pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
 /// The face `text` asks its chain for, where it states its family, weight
 /// and style; `None` where it leaves one of them unstated, so the chain
 /// keeps egui's own face (spec §10, rule 0).
-fn face_request<'a>(
-    text: &'a TextStyle,
-    home: &'static str,
-) -> Mapped<Option<crate::fonts::FaceRequest<'a>>> {
-    use native_theme::theme::FontStyle as Slant;
-
+fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
     let asked = TextStated::FAMILY | TextStated::WEIGHT | TextStated::STYLE;
     if !text.stated.contains(asked) {
-        return Ok(None);
+        return None;
     }
-    let style = match text.style {
-        FontStyle::Normal => Slant::Normal,
-        FontStyle::Italic => Slant::Italic,
-        FontStyle::Oblique => Slant::Oblique,
-        _ => return Err(Unmapped(home)),
-    };
-    Ok(Some(crate::fonts::FaceRequest {
+    Some(crate::fonts::FaceRequest {
         family: &text.family,
         weight: text.weight,
-        style,
-    }))
+        style: text.style,
+    })
 }
 
 /// The faces the body text (`typography.body`) and the monospace text
@@ -954,8 +943,8 @@ fn face_request<'a>(
 /// chain for, as 0.7.2's `defaults.font` and `defaults.mono_font`.
 fn face_requests(r: &ResolvedTheme) -> Mapped<crate::fonts::FaceRequests<'_>> {
     Ok([
-        face_request(&r.typography.body, "typography.body.style")?,
-        face_request(&r.typography.monospace, "typography.monospace.style")?,
+        face_request(&r.typography.body),
+        face_request(&r.typography.monospace),
     ])
 }
 

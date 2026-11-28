@@ -1540,10 +1540,9 @@ impl Semibold {
         &mut self,
         ctx: &egui::Context,
         atlas: &crate::app::OldAtlas,
-        face: impl Fn(&str, u16, native_theme::theme::FontStyle) -> Option<(Vec<u8>, u32)>,
+        face: impl Fn(&str, u16, native_theme::next::FontStyle) -> Option<(Vec<u8>, u32)>,
     ) {
-        use native_theme::next::{FontStyle, TextStated, WidgetState};
-        use native_theme::theme::FontStyle as Slant;
+        use native_theme::next::{TextStated, WidgetState};
         use native_theme_egui::{TextRole, next};
 
         self.registrations = self.registrations.saturating_add(1);
@@ -1555,12 +1554,7 @@ impl Semibold {
             return;
         };
         let body = &light.typography.body;
-        let style = match body.style {
-            FontStyle::Normal => Slant::Normal,
-            FontStyle::Italic => Slant::Italic,
-            FontStyle::Oblique => Slant::Oblique,
-            _ => return,
-        };
+        let style = body.style;
         if !body.stated.contains(TextStated::FAMILY | TextStated::STYLE) {
             return;
         }

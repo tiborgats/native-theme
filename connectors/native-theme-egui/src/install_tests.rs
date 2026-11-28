@@ -1548,11 +1548,11 @@ mod t6_fonts {
     use std::sync::Arc;
 
     use egui::{FontData, FontDefinitions, FontFamily, FontId, TextStyle};
+    use native_theme::next::FontStyle;
     use native_theme::next::{
         FontStyle as NextSlant, Preset, ResolvedTheme, TextStyle as NextText, Theme, ThemeContext,
         WidgetState,
     };
-    use native_theme::theme::FontStyle;
 
     use super::{TestResult, next_schemes, pass};
     use crate::convert::clamp_length;
@@ -3737,7 +3737,7 @@ mod t13_accessibility {
     #[test]
     fn t5_line_spacing_and_slider_expansion_at_factor_two() -> TestResult {
         use native_theme::next::FontStyle as NextSlant;
-        use native_theme::theme::FontStyle;
+        use native_theme::next::FontStyle;
         let hack = epaint_default_fonts::HACK_REGULAR;
         for &preset in Preset::ALL {
             let [light, light_inactive, dark, dark_inactive] =

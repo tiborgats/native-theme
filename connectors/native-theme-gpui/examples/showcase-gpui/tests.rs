@@ -14571,7 +14571,7 @@ fn a_substituted_family_is_named_in_every_own_font_line() {
     let absent: std::sync::Arc<str> = "Native Theme Absent Sans".into();
     #[cfg(feature = "system-fonts")]
     let installed =
-        native_theme::fonts::system_face(&absent, 400, native_theme::theme::FontStyle::Normal)
+        native_theme::fonts::system_face(&absent, 400, native_theme::next::FontStyle::Normal)
             .is_some();
     #[cfg(not(feature = "system-fonts"))]
     let installed = false;

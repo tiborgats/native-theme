@@ -13,7 +13,7 @@ use std::sync::Arc;
 use egui::epaint::text::{Tag, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
 use native_theme::fonts::{FaceTraits, select_face};
-use native_theme::theme::FontStyle;
+use native_theme::next::FontStyle;
 
 use crate::Note;
 use crate::style::push_note;

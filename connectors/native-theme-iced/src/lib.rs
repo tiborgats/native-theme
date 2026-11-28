@@ -1011,7 +1011,7 @@ where
 pub(crate) fn family_drawn(
     family: &std::sync::Arc<str>,
     weight: u16,
-    style: native_theme::theme::FontStyle,
+    style: native_theme::next::FontStyle,
     substitute: impl FnOnce(&str) -> Option<String>,
 ) -> std::sync::Arc<str> {
     let face = |name: &str| native_theme::fonts::system_face(name, weight, style);
@@ -1020,16 +1020,15 @@ pub(crate) fn family_drawn(
         .map_or_else(|| family.clone(), |face| face.family)
 }
 
-/// [`next::font`] of a font of `family`, `weight` and `style`, at iced's
-/// normal stretch.
+/// [`next::font`] of a font of `family`, `weight` and `style`, drawn at
+/// iced's slant `slant`, at iced's normal stretch.
 #[cfg(feature = "system-fonts")]
 pub(crate) fn font_of(
     family: &std::sync::Arc<str>,
     weight: u16,
-    style: native_theme::theme::FontStyle,
+    style: native_theme::next::FontStyle,
+    slant: iced_core::font::Style,
 ) -> iced_core::Font {
-    use iced_core::font::Style;
-    use native_theme::theme::FontStyle;
     let drawn = family_drawn(
         family,
         weight,
@@ -1039,11 +1038,7 @@ pub(crate) fn font_of(
     iced_core::Font {
         family: iced_core::font::Family::Name(leaked_family(&drawn)),
         weight: to_iced_weight(weight),
-        style: match style {
-            FontStyle::Normal => Style::Normal,
-            FontStyle::Italic => Style::Italic,
-            FontStyle::Oblique => Style::Oblique,
-        },
+        style: slant,
         ..iced_core::Font::DEFAULT
     }
 }
@@ -1139,7 +1134,7 @@ mod tests {
     fn system_font_family_keeps_a_family_no_system_has() {
         let family = std::sync::Arc::from("native-theme-no-such-family-7f3c1a");
         let drawn = |substitute: Option<&str>| {
-            family_drawn(&family, 400, native_theme::theme::FontStyle::Normal, |_| {
+            family_drawn(&family, 400, native_theme::next::FontStyle::Normal, |_| {
                 substitute.map(str::to_owned)
             })
         };
@@ -1204,7 +1199,7 @@ mod tests {
         let r = native_theme::next::Theme::preset(native_theme::next::Preset::Windows11)
             .resolve(&native_theme::next::ThemeContext::light());
         let spec = &r.typography.body;
-        let slant = native_theme::theme::FontStyle::Normal;
+        let slant = native_theme::next::FontStyle::Normal;
         assert_eq!(spec.style, native_theme::next::FontStyle::Normal);
         if native_theme::fonts::system_face(&spec.family, spec.weight, slant).is_some() {
             eprintln!("this system has {:?}: nothing to substitute", spec.family);

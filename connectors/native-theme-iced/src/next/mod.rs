@@ -1807,13 +1807,10 @@ pub fn spinner(
     ))
 }
 
-/// A text style's slant as the 0.7.2 model's, which the font database
-/// selects a face by, where the style states its family, weight and slant.
+/// A text style's slant, which the font database selects a face by, where
+/// the style states its family, weight and slant.
 #[cfg(feature = "system-fonts")]
-fn face_style(text: &TextStyle) -> Mapped<native_theme::theme::FontStyle> {
-    use native_theme::next::FontStyle;
-    use native_theme::theme::FontStyle as Slant;
-
+fn face_style(text: &TextStyle) -> Mapped<native_theme::next::FontStyle> {
     for (bit, home) in [
         (TextStated::FAMILY, "TextStyle.family"),
         (TextStated::WEIGHT, "TextStyle.weight"),
@@ -1823,10 +1820,19 @@ fn face_style(text: &TextStyle) -> Mapped<native_theme::theme::FontStyle> {
             return Err(Unmapped(home));
         }
     }
-    match text.style {
-        FontStyle::Normal => Ok(Slant::Normal),
-        FontStyle::Italic => Ok(Slant::Italic),
-        FontStyle::Oblique => Ok(Slant::Oblique),
+    Ok(text.style)
+}
+
+/// iced's slant of a text style's slant.
+#[cfg(feature = "system-fonts")]
+fn slant(style: native_theme::next::FontStyle) -> Mapped<iced_core::font::Style> {
+    use iced_core::font::Style;
+    use native_theme::next::FontStyle;
+
+    match style {
+        FontStyle::Normal => Ok(Style::Normal),
+        FontStyle::Italic => Ok(Style::Italic),
+        FontStyle::Oblique => Ok(Style::Oblique),
         _ => Err(Unmapped("TextStyle.style")),
     }
 }
@@ -1902,7 +1908,7 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 #[cfg(feature = "system-fonts")]
 pub fn font(text: &TextStyle) -> Mapped<iced_core::Font> {
     let style = face_style(text)?;
-    let font = crate::font_of(&text.family, text.weight, style);
+    let font = crate::font_of(&text.family, text.weight, style, slant(style)?);
     if !text.stated.contains(TextStated::WIDTH) {
         return Ok(font);
     }

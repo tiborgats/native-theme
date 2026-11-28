@@ -78,7 +78,6 @@ use native_theme::next::{
     PartStyle, Preset, Scheme, Stroke, StrokeAlign, StyleQuery, TextStated, TextStyle,
     ThemeContext, Typography, WidgetState,
 };
-use native_theme::theme::FontStyle;
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::next as iced_next;
 use native_theme_iced::styles;
@@ -24182,13 +24181,22 @@ fn next_font_from_database(style: &TextStyle, mono: bool) -> Option<Drawn> {
     Some(drawn_from_database(
         key,
         || asked,
-        || native_theme::fonts::system_face(&style.family, style.weight, slant).is_some(),
+        || native_theme::fonts::system_face(&style.family, style.weight, style.style).is_some(),
         mono,
     ))
 }
 
-/// A 0.8.0 slant as the 0.7.2 model's, which the font database is asked
-/// in; `None` for one the 0.7.2 model has no value of.
+/// The slants fontdb files faces at, which the showcase names and keys the
+/// faces it draws by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FontStyle {
+    Normal,
+    Italic,
+    Oblique,
+}
+
+/// A 0.8.0 slant as the showcase's [`FontStyle`]; `None` for one fontdb
+/// files no face at.
 fn next_slant(style: native_theme::next::FontStyle) -> Option<FontStyle> {
     match style {
         native_theme::next::FontStyle::Normal => Some(FontStyle::Normal),
@@ -47691,17 +47699,14 @@ mod tests {
         for preset in presets {
             let state = page_state(preset, Tab::Basic);
             let font = &state.next_shown().typography.body;
-            let slant = match font.style {
-                native_theme::next::FontStyle::Normal => FontStyle::Normal,
-                native_theme::next::FontStyle::Italic => FontStyle::Italic,
-                native_theme::next::FontStyle::Oblique => FontStyle::Oblique,
-                other => {
-                    return Err(format!(
-                        "{preset}: a body slant iced has no face for, {other:?}"
-                    ));
-                }
-            };
-            let own = native_theme::fonts::system_face(&font.family, font.weight, slant).is_some();
+            if next_slant(font.style).is_none() {
+                return Err(format!(
+                    "{preset}: a body slant iced has no face for, {:?}",
+                    font.style
+                ));
+            }
+            let own =
+                native_theme::fonts::system_face(&font.family, font.weight, font.style).is_some();
             if own {
                 installed.push(font.family.to_string());
             }
