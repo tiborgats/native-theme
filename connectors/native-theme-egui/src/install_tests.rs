@@ -3322,28 +3322,49 @@ fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
 /// §13 T13, T16 and T5 at a factor of 2.0 (spec §4.3, §6.6, §6.15).
 mod t13_accessibility {
     use egui::{FontId, TextStyle};
-    use native_theme::theme::{ColorMode, Theme as NativeTheme};
+    use native_theme::next::{
+        MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState,
+    };
 
-    use super::{pass, resolved};
+    use super::{TestResult, pass};
     use crate::convert::clamp_length;
     use crate::fonts::{FontBytes, FontPlan};
     use crate::style_diff::{Change, Location, all_styles, atlas_diff, style_diff};
-    use crate::{
-        AccessibilityPreferences, ResolvedTheme, Role, RoleVariant, ThemeAtlas, scaled_text_size,
-    };
+    use crate::{Note, Role, RoleVariant, ThemeAtlas};
 
-    /// Every bundled preset (`native-theme/src/model/mod.rs:689`), both variants resolved.
-    fn presets() -> Vec<(&'static str, ResolvedTheme, ResolvedTheme)> {
-        NativeTheme::list_presets()
-            .iter()
-            .map(|info| {
-                (
-                    info.key,
-                    resolved(info.key, ColorMode::Light),
-                    resolved(info.key, ColorMode::Dark),
-                )
-            })
-            .collect()
+    /// The text scale the scaled atlases are built at, T13's factor.
+    const SCALE: f32 = 2.0;
+
+    /// `theme` resolved for each scheme, for an active and an inactive window, each context
+    /// the default one of its scheme and window state under `ctx`.
+    fn schemes(theme: &Theme, ctx: impl Fn(ThemeContext) -> ThemeContext) -> [ResolvedTheme; 4] {
+        [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|c| theme.resolve(&ctx(c)))
+    }
+
+    /// The atlas `ThemeAtlas::next_builder` builds from [`schemes`].
+    fn atlas(
+        theme: &Theme,
+        ctx: impl Fn(ThemeContext) -> ThemeContext,
+    ) -> Result<ThemeAtlas, crate::next::Unmapped> {
+        let [light, light_inactive, dark, dark_inactive] = schemes(theme, ctx);
+        ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()
+    }
+
+    /// The context unchanged: the text at its theme's size, full motion.
+    fn plain(ctx: ThemeContext) -> ThemeContext {
+        ctx
+    }
+
+    /// The context with the text at [`SCALE`] and reduced motion.
+    fn scaled(ctx: ThemeContext) -> ThemeContext {
+        ctx.with_text_scale(SCALE)
+            .with_motion(MotionPreference::Reduced)
     }
 
     fn scheme_of(loc: &Location) -> egui::Theme {
@@ -3352,65 +3373,73 @@ mod t13_accessibility {
         }
     }
 
-    fn scaled_prefs() -> AccessibilityPreferences {
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = 2.0;
-        prefs.reduce_motion = true;
-        prefs
-    }
-
-    /// T13 (a): every text size the atlas writes is `scaled_text_size` of the theme's size — the
-    /// unscaled atlas holds the theme's sizes, so the scaled one is its image under the factor.
+    /// T13 (a): every text size the atlas writes is scaled, and once. The core scales the
+    /// theme's text sizes (`ThemeContext::text_scale`) by each platform's own rule — KDE rounds
+    /// to whole pixels, iOS takes the nearest content size category — so the scaled atlas is not
+    /// the unscaled one's image under the factor: every size it writes is larger than the
+    /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`next::
+    /// build::base_source`: `typography.caption`, `.body`, `.monospace`, `button.label(NONE)`,
+    /// `typography.headline`, the last two over the body), so the connector scales nothing again.
     /// `all_styles` lists both atlases in one order: the base and the 25 × 3 cells per scheme.
     #[test]
-    fn t13a_every_text_size_is_scaled() {
-        let prefs = scaled_prefs();
-        for (key, light, dark) in presets() {
-            let plain = ThemeAtlas::builder(key, &light, &dark).build();
-            let scaled = ThemeAtlas::builder(key, &light, &dark)
-                .accessibility(&prefs)
-                .build();
-            for ((loc, a), (_, b)) in all_styles(&plain).into_iter().zip(all_styles(&scaled)) {
+    fn t13a_every_text_size_is_scaled() -> TestResult {
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset);
+            let unscaled = atlas(&theme, plain)?;
+            let twice = atlas(&theme, scaled)?;
+            for ((loc, a), (_, b)) in all_styles(&unscaled).into_iter().zip(all_styles(&twice)) {
                 for (slot, font) in &a.text_styles {
                     let got = b
                         .text_styles
                         .get(slot)
-                        .unwrap_or_else(|| panic!("{key} {loc:?}: {slot:?} missing"))
+                        .ok_or(format!("{preset:?} {loc:?}: {slot:?} missing"))?
                         .size;
-                    assert_eq!(
-                        got,
-                        scaled_text_size(font.size, &prefs),
-                        "{key} {loc:?} {slot:?}"
+                    assert!(
+                        got > font.size,
+                        "{preset:?} {loc:?} {slot:?}: {got} at the scale, {} at 1",
+                        font.size
                     );
                 }
                 match (&a.override_font_id, &b.override_font_id) {
-                    (Some(fa), Some(fb)) => assert_eq!(
-                        fb.size,
-                        scaled_text_size(fa.size, &prefs),
-                        "{key} {loc:?} override_font_id"
-                    ),
+                    (Some(fa), Some(fb)) => {
+                        assert!(fb.size > fa.size, "{preset:?} {loc:?} override_font_id")
+                    }
                     (None, None) => {}
-                    _ => panic!("{key} {loc:?}: scaling added or removed override_font_id"),
+                    _ => {
+                        return Err(format!(
+                            "{preset:?} {loc:?}: scaling added or removed override_font_id"
+                        )
+                        .into());
+                    }
                 }
             }
-            // And the theme's own size once, directly: Body is defaults.font.size scaled (§8.5, §8.6).
+            // And the theme's own sizes once, directly, in the base style (§8.5, §8.6).
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-                let body = scaled
-                    .scheme(scheme)
-                    .base
-                    .text_styles
-                    .get(&TextStyle::Body)
-                    .expect("Body")
-                    .size;
-                assert_eq!(
-                    Some(body),
-                    scaled
-                        .resolved_for(scheme)
-                        .map(|t| scaled_text_size(t.defaults.font.size, &prefs)),
-                    "{key} {scheme:?}"
-                );
+                let t = twice
+                    .next_resolved_for(scheme)
+                    .ok_or("an atlas of the 0.8.0 model")?;
+                assert_eq!(t.context.text_scale, SCALE);
+                let ty = &t.typography;
+                let base = &twice.scheme(scheme).base.text_styles;
+                for (slot, want) in [
+                    (TextStyle::Small, ty.over_body(ty.caption.as_ref()).size_px),
+                    (TextStyle::Body, ty.body.size_px),
+                    (TextStyle::Monospace, ty.monospace.size_px),
+                    (TextStyle::Button, t.button.label(WidgetState::NONE).size_px),
+                    (
+                        TextStyle::Heading,
+                        ty.over_body(ty.headline.as_ref()).size_px,
+                    ),
+                ] {
+                    assert_eq!(
+                        base.get(&slot).map(|f| f.size),
+                        Some(want),
+                        "{preset:?} {scheme:?} {slot:?}"
+                    );
+                }
             }
         }
+        Ok(())
     }
 
     /// T13 (b): `style_diff` between the two atlases reports the text sizes, `animation_time`,
@@ -3422,14 +3451,13 @@ mod t13_accessibility {
     /// else — in the base styles, the 75 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
-    fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() {
-        let prefs = scaled_prefs();
-        for (key, light, dark) in presets() {
-            let plain = ThemeAtlas::builder(key, &light, &dark).build();
-            let scaled = ThemeAtlas::builder(key, &light, &dark)
-                .accessibility(&prefs)
-                .build();
-            for Change { location, path } in atlas_diff(&plain, &scaled) {
+    fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset);
+            let key = format!("{preset:?}");
+            for Change { location, path } in
+                atlas_diff(&atlas(&theme, plain)?, &atlas(&theme, scaled)?)
+            {
                 let is_slider = matches!(location, Location::Cell(_, Role::Slider, _));
                 let is_row = matches!(
                     location,
@@ -3449,87 +3477,125 @@ mod t13_accessibility {
                 assert!(allowed, "{key} {location:?}: scaling moved `{path}`");
             }
         }
+        Ok(())
     }
 
-    /// T13 (c): with `reduce_motion`, every style — role styles included, because
-    /// `scroll_animation` is read from the `Ui`'s own style (`egui/src/ui.rs:1401`) — has
-    /// `animation_time == 0.0` and `scroll_animation == ScrollAnimation::none()`; without it both
-    /// keep egui's defaults (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
+    /// T13 (c): with a motion other than `Full` (`ThemeContext::motion`, 0.7.2's
+    /// `reduce_motion`), every style — role styles included, because `scroll_animation` is read
+    /// from the `Ui`'s own style (`egui/src/ui.rs:1401`) — has `animation_time == 0.0` and
+    /// `scroll_animation == ScrollAnimation::none()`; with full motion both keep egui's defaults
+    /// (`egui/src/style.rs:1440`; `ScrollAnimation::default`).
     #[test]
-    fn t13c_reduced_motion_stops_every_animation() {
-        let mut reduced = AccessibilityPreferences::default();
-        reduced.reduce_motion = true;
-        for (key, light, dark) in presets() {
-            let plain = ThemeAtlas::builder(key, &light, &dark).build();
-            let still = ThemeAtlas::builder(key, &light, &dark)
-                .accessibility(&reduced)
-                .build();
-            for (loc, s) in all_styles(&still) {
-                assert_eq!(s.animation_time, 0.0, "{key} {loc:?}");
-                assert_eq!(
-                    s.scroll_animation,
-                    egui::style::ScrollAnimation::none(),
-                    "{key} {loc:?}"
-                );
+    fn t13c_reduced_motion_stops_every_animation() -> TestResult {
+        for &preset in Preset::ALL {
+            let theme = Theme::preset(preset);
+            for motion in [MotionPreference::Reduced, MotionPreference::None] {
+                let still = atlas(&theme, |c| c.with_motion(motion))?;
+                for (loc, s) in all_styles(&still) {
+                    assert_eq!(s.animation_time, 0.0, "{preset:?} {motion:?} {loc:?}");
+                    assert_eq!(
+                        s.scroll_animation,
+                        egui::style::ScrollAnimation::none(),
+                        "{preset:?} {motion:?} {loc:?}"
+                    );
+                }
             }
-            for (loc, s) in all_styles(&plain) {
+            for (loc, s) in all_styles(&atlas(&theme, plain)?) {
                 let egui_own = scheme_of(&loc).default_style();
-                assert_eq!(s.animation_time, egui_own.animation_time, "{key} {loc:?}");
+                assert_eq!(
+                    s.animation_time, egui_own.animation_time,
+                    "{preset:?} {loc:?}"
+                );
                 assert_eq!(
                     s.scroll_animation, egui_own.scroll_animation,
-                    "{key} {loc:?}"
+                    "{preset:?} {loc:?}"
                 );
             }
         }
+        Ok(())
     }
 
-    /// T13 (d): the three connectors' `scaled_text_size` agree on a degenerate factor (§4.7);
-    /// the iced connector pins its own the same way (`connectors/native-theme-iced/src/lib.rs:3197-3209`).
+    /// `theme` resolved in the light scheme with `ThemeContext::text_scale` set to `factor`
+    /// as it is, past `with_text_scale`'s clamp.
+    fn at_raw_scale(theme: &Theme, factor: f32) -> ResolvedTheme {
+        let mut ctx = ThemeContext::light();
+        ctx.text_scale = factor;
+        theme.resolve(&ctx)
+    }
+
+    /// T13 (d): a degenerate factor is sanitised, now by the core (spec §3,
+    /// `ThemeContext::text_scale`: clamped to `0.5..=4.0`, 1.0 where it is not finite): the
+    /// theme is the one resolved at the sanitised scale, and the Body size egui gets is its
+    /// body text's; a factor of 0 or below gives the smallest scale, which moves the size, and
+    /// a factor that is not finite leaves it.
     #[test]
-    fn t13d_a_degenerate_factor_leaves_the_size() {
-        for factor in [0.0, -1.5, f32::NAN, f32::INFINITY] {
-            let mut prefs = AccessibilityPreferences::default();
-            prefs.text_scaling_factor = factor;
-            assert_eq!(scaled_text_size(13.0, &prefs), 13.0, "factor {factor}");
+    fn t13d_a_degenerate_factor_is_sanitised_by_the_core() {
+        let theme = Theme::preset(Preset::KdeBreeze);
+        let at_one = theme.resolve(&ThemeContext::light());
+        for (factor, sanitised) in [
+            (0.0, 0.5),
+            (-1.5, 0.5),
+            (f32::NAN, 1.0),
+            (f32::INFINITY, 1.0),
+            (1.5, 1.5),
+        ] {
+            let want = theme.resolve(&ThemeContext::light().with_text_scale(sanitised));
+            assert_eq!(want.context.text_scale, sanitised, "factor {factor}");
+            let t = at_raw_scale(&theme, factor);
+            assert_eq!(t, want, "factor {factor}");
+            assert_eq!(
+                crate::next::font_size(&t),
+                want.typography.body.size_px,
+                "factor {factor}"
+            );
+            assert_eq!(
+                t.typography.body.size_px == at_one.typography.body.size_px,
+                sanitised == 1.0,
+                "factor {factor}"
+            );
         }
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = 1.5;
-        assert_eq!(scaled_text_size(12.0, &prefs), 18.0);
     }
 
-    /// T13 (d), the other end: a finite factor whose product overflows `f32` is §8.6's product,
-    /// so §8.5's rule gives the slot egui's own size and reports the leaf.
+    /// T13 (d), the other end: a finite factor whose product overflows `f32` is clamped by the
+    /// core to its largest text scale, 4.0 (spec §3, `ThemeContext::text_scale`), so the Body
+    /// size is the theme's at that scale, finite, and no size is sanitised.
     #[test]
-    fn t13d_an_overflowing_factor_gives_egui_its_own_size_with_a_note() {
-        let t = resolved("kde-breeze", ColorMode::Light);
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = f32::MAX;
-        assert!((t.defaults.font.size * f32::MAX).is_infinite());
-        let atlas = ThemeAtlas::builder("t13d", &t, &t)
-            .accessibility(&prefs)
-            .build();
+    fn t13d_an_overflowing_factor_is_clamped_to_the_largest_scale() -> TestResult {
+        let theme = Theme::preset(Preset::KdeBreeze);
+        let base = theme
+            .resolve(&ThemeContext::light())
+            .typography
+            .body
+            .size_px;
+        assert!((base * f32::MAX).is_infinite());
+        let largest = 4.0_f32;
+        let want = theme.resolve(&ThemeContext::light().with_text_scale(largest));
+        assert_eq!(at_raw_scale(&theme, f32::MAX), want);
+        let atlas = atlas(&theme, |mut c| {
+            c.text_scale = f32::MAX;
+            c
+        })?;
         assert!(
-            atlas.notes().contains(&crate::Note::ValueSanitised {
-                path: "defaults.font.size"
+            !atlas.notes().contains(&Note::ValueSanitised {
+                path: "typography.body.size_px"
             }),
             "{:?}",
             atlas.notes()
         );
-        let stock = egui::Style::default()
-            .text_styles
-            .get(&TextStyle::Body)
-            .map(|f| f.size);
-        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            assert_eq!(t.context.text_scale, largest, "{scheme:?}");
             let body = atlas
-                .scheme(theme)
+                .scheme(scheme)
                 .base
                 .text_styles
                 .get(&TextStyle::Body)
                 .map(|f| f.size);
-            assert_eq!(body, stock, "{theme:?}");
+            assert_eq!(body, Some(t.typography.body.size_px), "{scheme:?}");
+            assert!(body.is_some_and(f32::is_finite), "{scheme:?}");
+            assert_eq!(Some(crate::next::font_size(t)), body, "{scheme:?}");
         }
-        assert_eq!(Some(crate::font_size(&t, &prefs)), stock);
-        assert!(scaled_text_size(t.defaults.font.size, &prefs).is_infinite());
+        Ok(())
     }
 
     /// T16: the patch is applied last, to every style (§4.3). The first half proves "every" with a
@@ -3537,68 +3603,92 @@ mod t13_accessibility {
     /// `style_diff` states (two builds' styles are never `==`: `number_formatter` compares by
     /// `Arc::ptr_eq`, `egui/src/style.rs:57-62`); the second proves "last" with one it does write.
     #[test]
-    fn t16_the_patch_is_applied_last_to_every_style() {
+    fn t16_the_patch_is_applied_last_to_every_style() -> TestResult {
         let colour = egui::Color32::from_rgb(1, 2, 3); // a datum, not a theme value
-        for (key, light, dark) in presets() {
-            let plain = ThemeAtlas::builder(key, &light, &dark).build();
-            let patched = ThemeAtlas::builder(key, &light, &dark)
+        for &preset in Preset::ALL {
+            let [light, light_inactive, dark, dark_inactive] =
+                schemes(&Theme::preset(preset), plain);
+            let builder =
+                || ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
+            let unpatched = builder().build()?;
+            let patched = builder()
                 .style_patch(|s| s.explanation_tooltips = true)
-                .build();
-            let over = ThemeAtlas::builder(key, &light, &dark)
+                .build()?;
+            let over = builder()
                 .style_patch(move |s| s.visuals.hyperlink_color = colour)
-                .build();
-            for ((loc, a), (_, b)) in all_styles(&plain).into_iter().zip(all_styles(&patched)) {
-                assert!(b.explanation_tooltips, "{key} {loc:?}");
+                .build()?;
+            for ((loc, a), (_, b)) in all_styles(&unpatched).into_iter().zip(all_styles(&patched)) {
+                assert!(b.explanation_tooltips, "{preset:?} {loc:?}");
                 assert_eq!(
                     style_diff(&a, &b),
                     vec!["explanation_tooltips".to_owned()],
-                    "{key} {loc:?}"
+                    "{preset:?} {loc:?}"
                 );
             }
             for (loc, s) in all_styles(&over) {
                 assert_eq!(
                     s.visuals.hyperlink_color, colour,
-                    "the patch runs last: {key} {loc:?}"
+                    "the patch runs last: {preset:?} {loc:?}"
                 );
             }
         }
+        Ok(())
     }
 
-    /// T5 at a text-scaling factor of `2.0`, with no plan and with a plan whose face is egui's
+    /// T5 at a text scale of [`SCALE`], with no plan and with a plan whose face is egui's
     /// bundled `Hack` (`epaint_default_fonts-0.37.0/src/lib.rs:20`): the line spacing of §6.15 and
     /// the slider `expansion` of §6.6, with the Body row height taken from egui itself
-    /// (`epaint/src/text/fonts.rs:865-875`) on a `Context` given the definitions the atlas installs.
+    /// (`epaint/src/text/fonts.rs:865-875`) on a `Context` given the definitions the atlas
+    /// installs, at the Body size the atlas writes (the core's scaled `typography.body.size_px`).
     #[test]
-    fn t5_line_spacing_and_slider_expansion_at_factor_two() -> Result<(), &'static str> {
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = 2.0;
+    fn t5_line_spacing_and_slider_expansion_at_factor_two() -> TestResult {
+        use native_theme::next::FontStyle as NextSlant;
+        use native_theme::theme::FontStyle;
         let hack = epaint_default_fonts::HACK_REGULAR;
-        for (key, light, dark) in presets() {
+        for &preset in Preset::ALL {
+            let [light, light_inactive, dark, dark_inactive] =
+                schemes(&Theme::preset(preset), |c| c.with_text_scale(SCALE));
+            let key = format!("{preset:?}");
             for with_plan in [false, true] {
-                let mut builder = ThemeAtlas::builder(key, &light, &dark).accessibility(&prefs);
+                let mut builder =
+                    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
                 if with_plan {
+                    let body = &light.typography.body;
+                    let style = match body.style {
+                        NextSlant::Normal => FontStyle::Normal,
+                        NextSlant::Italic => FontStyle::Italic,
+                        NextSlant::Oblique => FontStyle::Oblique,
+                        _ => return Err("a slant the font plan has no face for".into()),
+                    };
                     let plan = FontPlan::new().face(
-                        &light.defaults.font.family,
-                        light.defaults.font.weight,
-                        light.defaults.font.style,
+                        &body.family,
+                        body.weight,
+                        style,
                         FontBytes::Static(hack),
                     );
                     builder = builder.fonts(plan);
                 }
-                let atlas = builder.build();
+                let atlas = builder.build()?;
                 // §6.15: the plan's definitions, else egui's default.
                 let defs = atlas.fonts().cloned().unwrap_or_default();
                 for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                     let t = atlas
-                        .resolved_for(scheme)
-                        .ok_or("an atlas of the 0.7.2 model")?;
-                    let size = scaled_text_size(t.defaults.font.size, &prefs);
+                        .next_resolved_for(scheme)
+                        .ok_or("an atlas of the 0.8.0 model")?;
+                    let size = atlas
+                        .scheme(scheme)
+                        .base
+                        .text_styles
+                        .get(&TextStyle::Body)
+                        .ok_or("a Body size")?
+                        .size;
                     let ctx = egui::Context::default();
                     ctx.set_fonts(defs.clone());
                     let _ = pass(&ctx, egui::RawInput::default(), |_| {});
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size))); // egui/src/context.rs:1114
-                    let want = t.defaults.line_height * size;
-                    let expected = if t.defaults.line_height.is_finite() {
+                    let multiplier = t.typography.line_height_multiplier;
+                    let want = multiplier * size;
+                    let expected = if multiplier.is_finite() {
                         clamp_length(want - row)
                     } else {
                         0.0
@@ -3615,14 +3705,14 @@ mod t13_accessibility {
                     // §6.6 in the Role::Slider cells, with the same row height.
                     for &variant in RoleVariant::all() {
                         let cell = atlas.scheme(scheme).cell(Role::Slider, variant);
-                        let w = cell.visuals.widgets.inactive.fg_stroke.width;
-                        // `thumb_diameter` is a required size — `f32` on the resolved theme (§6.6).
-                        let d = t.slider.thumb_diameter;
+                        let d = t.slider.thumb(WidgetState::NONE).min_size[0]
+                            .ok_or("the preset states the slider thumb's diameter")?;
+                        // less each state's own outline width (`style::derived`, `slider_geometry`)
                         let expansion = if d.is_finite() {
                             let thickness = row.max(cell.spacing.interact_size.y); // egui/src/widgets/slider.rs:957-959
-                            ((clamp_length(d) - 0.8 * thickness) * 0.5).min(0.0) - w
+                            ((clamp_length(d) - 0.8 * thickness) * 0.5).min(0.0)
                         } else {
-                            -w
+                            0.0
                         };
                         let widgets = &cell.visuals.widgets;
                         for (state, entry) in [
@@ -3634,7 +3724,7 @@ mod t13_accessibility {
                         ] {
                             assert_eq!(
                                 entry.expansion,
-                                expansion,
+                                expansion - entry.fg_stroke.width,
                                 "{key} {scheme:?} plan={with_plan} slider:{} {state}",
                                 variant.key()
                             );
