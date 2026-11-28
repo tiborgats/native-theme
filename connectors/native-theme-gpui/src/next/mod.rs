@@ -31,6 +31,8 @@
 pub mod base_layer;
 pub(crate) mod builders;
 pub mod geometry;
+#[cfg(test)]
+mod observer_tests;
 pub mod variants;
 
 use std::fmt;
