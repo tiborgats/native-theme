@@ -3155,64 +3155,52 @@ mod t18_constructors {
 /// T14 (a), the raster-icon clause: an `install` after `to_image_source` stored a raster
 /// icon's `TextureHandle` leaves none in `ctx.data` (§10.3 step 5).
 #[test]
-fn install_leaves_no_stored_icon_texture_handle() {
+fn install_leaves_no_stored_icon_texture_handle() -> TestResult {
     use crate::icons::{IconKey, IconRegistry, handles_key, texture_id, to_image_source, uri};
     let ctx = egui::Context::default();
-    let (atlas, _) =
-        crate::from_preset("adwaita", false, &AccessibilityPreferences::default()).unwrap();
-    atlas.install(&ctx);
-    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).unwrap();
+    next_atlas(Preset::Adwaita)?.install(&ctx);
+    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let before = ctx.tex_manager().read().num_allocated();
-    let _ = to_image_source(&ctx, &key, &icon).unwrap();
+    let _ = to_image_source(&ctx, &key, &icon).ok_or("an image source")?;
     let handle_id = texture_id(&uri(&icon));
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_some()));
-    let (other, _) =
-        crate::from_preset("kde-breeze", false, &AccessibilityPreferences::default()).unwrap();
-    other.install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_none()));
     assert!(ctx.data(|d| d.get_temp::<IconRegistry>(handles_key()).is_none()));
     assert_eq!(ctx.tex_manager().read().num_allocated(), before);
+    Ok(())
 }
 
 /// M7-14: `clear` forgets the icons this crate cached with the atlas, so a raster icon's
 /// stored `TextureHandle` goes and its texture is freed.
 #[test]
-fn clear_leaves_no_stored_icon_texture_handle() {
+fn clear_leaves_no_stored_icon_texture_handle() -> TestResult {
     use crate::icons::{IconKey, IconRegistry, handles_key, texture_id, to_image_source, uri};
     let ctx = egui::Context::default();
-    let (atlas, _) =
-        crate::from_preset("adwaita", false, &AccessibilityPreferences::default()).unwrap();
-    atlas.install(&ctx);
-    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).unwrap();
+    next_atlas(Preset::Adwaita)?.install(&ctx);
+    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let before = ctx.tex_manager().read().num_allocated();
-    let _ = to_image_source(&ctx, &key, &icon).unwrap();
+    let _ = to_image_source(&ctx, &key, &icon).ok_or("an image source")?;
     let handle_id = texture_id(&uri(&icon));
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_some()));
     ThemeAtlas::clear(&ctx);
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_none()));
     assert!(ctx.data(|d| d.get_temp::<IconRegistry>(handles_key()).is_none()));
     assert_eq!(ctx.tex_manager().read().num_allocated(), before);
+    Ok(())
 }
 
 // ---- T8: the documented limits (spec §13 T8; T8 (c) is `icons::tests`') -------------------
-
-fn kde_breeze() -> (ResolvedTheme, ResolvedTheme) {
-    let theme = Theme::preset("kde-breeze").expect("bundled preset");
-    let light = theme.resolve(ColorMode::Light).expect("resolves").variant;
-    let dark = theme.resolve(ColorMode::Dark).expect("resolves").variant;
-    (light, dark)
-}
 
 /// T8 (a) — §7.5, §14 item 30: `TextStyle::resolve` panics on a missing key in every build
 /// (`egui/src/style.rs:112-120`), and each seam below replaces a whole style, so a seam that
 /// forgot the merge would crash an application that names its own text styles.
 #[test]
-fn t8a_named_text_styles_survive_every_seam() {
+fn t8a_named_text_styles_survive_every_seam() -> TestResult {
     use egui::{FontId, TextStyle, Theme};
-    let (light, dark) = kde_breeze();
-    let atlas = ThemeAtlas::builder("t8a", &light, &dark).build();
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     let key = TextStyle::Name("app-caption".into());
     let font = FontId::proportional(11.0);
 
@@ -3275,23 +3263,22 @@ fn t8a_named_text_styles_survive_every_seam() {
             "role_modifier lost the key (§4.2)"
         );
     });
+    Ok(())
 }
 
 /// T8 (b) — §14 item 2b: the handle a `Window` paints is the outer `Ui`'s, so a
 /// `Role::Scrollbar` scope as the first statement inside the closure does not reach it. On
-/// `kde-breeze` the scrollbar is no overlay (`native-theme/src/presets/kde-breeze.toml:238`),
-/// so egui paints the bar at full opacity (`egui/src/containers/scroll_area.rs:1483-1485`,
-/// `:1495-1497`), and only the corner radius can tell the base style from the cell (§6.8).
+/// `kde-breeze` the scrollbar is no overlay (`scrollbar.overlay_mode` false), so egui paints
+/// the bar at full opacity (`egui/src/containers/scroll_area.rs:1483-1485`, `:1495-1497`), and
+/// only the corner radius can tell the base style from the cell (§6.8).
 #[test]
-fn t8b_a_window_scrollbar_keeps_the_base_radius() {
+fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
     use egui::Shape;
-    let (mut light, mut dark) = kde_breeze();
-    assert!(!light.scrollbar.overlay_mode && !dark.scrollbar.overlay_mode);
-    for r in [&mut light, &mut dark] {
-        // The fields are public (T4): set the two radii apart first.
-        r.button.border.corner_radius = r.defaults.border.corner_radius + 4.0;
+    let atlas = next_atlas(Preset::KdeBreeze)?;
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+        assert!(!t.scrollbar.overlay_mode, "{scheme:?}");
     }
-    let atlas = ThemeAtlas::builder("t8b", &light, &dark).build();
     let ctx = egui::Context::default();
     ctx.set_fonts(egui::FontDefinitions::empty());
     atlas.install(&ctx);
@@ -3305,12 +3292,17 @@ fn t8b_a_window_scrollbar_keeps_the_base_radius() {
         base_radius, cell.visuals.widgets.inactive.corner_radius,
         "the base and the Role::Scrollbar radii must differ for this test to discriminate"
     );
-    let thumb = base.visuals.widgets.inactive.bg_fill; // scrollbar.thumb_color (§5.9)
+    let thumb = base.visuals.widgets.inactive.bg_fill; // scrollbar.thumb(UNFOCUSED_VIEW).fill
+    let home = "scrollbar.thumb(UNFOCUSED_VIEW).fill";
     assert_eq!(
-        Some(thumb),
         atlas
-            .resolved_for(scheme)
-            .map(|t| crate::convert::to_color32(t.scrollbar.thumb_color))
+            .next_resolved_for(scheme)
+            .map(|t| crate::next::fill_of(
+                &t.scrollbar
+                    .thumb(native_theme::next::WidgetState::UNFOCUSED_VIEW),
+                home
+            )),
+        Some(Ok(Some(thumb)))
     );
     assert_ne!(
         thumb, base.visuals.extreme_bg_color,
@@ -3359,6 +3351,7 @@ fn t8b_a_window_scrollbar_keeps_the_base_radius() {
         handles[0].corner_radius, base_radius,
         "the handle is painted from the outer Ui's style, the base style's (§14 item 2b)"
     );
+    Ok(())
 }
 
 /// §13 T13, T16 and T5 at a factor of 2.0 (spec §4.3, §6.6, §6.15).
@@ -3689,23 +3682,20 @@ mod t13_accessibility {
     }
 }
 
-/// M7-04: kde-breeze under a theme file stating `defaults.font.size` 30000 px in both
-/// variants, which core accepts (`native-theme/src/resolve/validate_helpers.rs:491` rejects
-/// only a size that is not finite and positive).
-fn huge_text_theme() -> ResolvedTheme {
-    let mut theme = Theme::preset("kde-breeze").unwrap();
-    let overlay = Theme::from_toml(
-        "name = \"huge\"\n\
-         [light.defaults.font]\nsize_px = 30000.0\n\
-         [dark.defaults.font]\nsize_px = 30000.0\n",
-    )
-    .unwrap();
-    theme.merge(&overlay);
-    theme
-        .into_variant(ColorMode::Light)
-        .unwrap()
-        .resolve_system()
-        .unwrap()
+/// M7-04: kde-breeze on the 0.8.0 model with its body text (`typography.body.size_px`, set on
+/// each resolved theme) and its button label (a rule's `label.size_px`) at 30000 px in both
+/// schemes, which a patch accepts (it rejects only a negative size), built with no font plan.
+fn huge_text_atlas() -> Result<ThemeAtlas, crate::next::Unmapped> {
+    use native_theme::next::{ButtonRule, TextPatch};
+    let theme = NextTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new().button(ButtonRule::new().label(TextPatch::new().size_px(30000.0))),
+    );
+    let mut schemes = next_schemes(&theme);
+    for t in &mut schemes {
+        t.typography.body.size_px = 30000.0;
+    }
+    let [light, light_inactive, dark, dark_inactive] = &schemes;
+    ThemeAtlas::next_builder(light, light_inactive, dark, dark_inactive).build()
 }
 
 /// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes. epaint rasterises a
@@ -3713,10 +3703,14 @@ fn huge_text_theme() -> ResolvedTheme {
 /// (`epaint/src/texture_atlas.rs:226-231`), which a 30000 px `W` never does; the install
 /// plugin lowers the Body size to the cap before the pass.
 #[test]
-fn a_huge_stated_text_size_draws() {
-    let t = huge_text_theme();
-    assert_eq!(t.defaults.font.size, 30000.0);
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+fn a_huge_stated_text_size_draws() -> TestResult {
+    let atlas = huge_text_atlas()?;
+    assert_eq!(
+        atlas
+            .next_resolved_for(egui::Theme::Light)
+            .map(|t| t.typography.body.size_px),
+        Some(30000.0)
+    );
     let mut harness = egui_kittest::Harness::new_ui(|ui| {
         ui.label("W");
     });
@@ -3729,16 +3723,16 @@ fn a_huge_stated_text_size_draws() {
         let body = style.text_styles.get(&egui::TextStyle::Body).unwrap();
         assert_eq!(body.size, cap, "{theme:?}");
     }
+    Ok(())
 }
 
 /// M7-04: the role styles handed over by `native_scope`, `native_set_style` and
-/// `role_modifier` are capped too — kde-breeze's button font states no size, so it inherits
-/// the 30000 px (`override_font_id`, B3), as do the cell's `text_styles`.
+/// `role_modifier` are capped too — the button label's 30000 px (`override_font_id`, B3), and
+/// the cell's `text_styles`.
 #[test]
-fn a_huge_stated_text_size_draws_in_a_role_scope() {
+fn a_huge_stated_text_size_draws_in_a_role_scope() -> TestResult {
     use crate::NativeThemeUiExt as _;
-    let t = huge_text_theme();
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+    let atlas = huge_text_atlas()?;
     let cell = atlas
         .scheme(egui::Theme::Light)
         .cell(Role::Button, RoleVariant::Normal);
@@ -3763,6 +3757,7 @@ fn a_huge_stated_text_size_draws_in_a_role_scope() {
         .apply(&mut style);
     assert_eq!(style.override_font_id.map(|f| f.size), Some(cap));
     assert!(style.text_styles.values().all(|f| f.size <= cap));
+    Ok(())
 }
 
 /// The pass's `pixels_per_point` as `RawInput` states it.
@@ -3777,9 +3772,8 @@ fn input_at(native_pixels_per_point: f32) -> egui::RawInput {
 /// M7-04: a pass whose `native_pixels_per_point` doubles re-derives the cap, which halves (to
 /// within the floor), and lowers the base styles to the new one.
 #[test]
-fn a_doubled_pixels_per_point_halves_the_cap() {
-    let t = huge_text_theme();
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+fn a_doubled_pixels_per_point_halves_the_cap() -> TestResult {
+    let atlas = huge_text_atlas()?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
     let _ = pass(&ctx, input_at(1.0), |ui| {
@@ -3799,15 +3793,15 @@ fn a_doubled_pixels_per_point_halves_the_cap() {
             .size
     };
     assert_eq!(body(&ctx), two);
+    Ok(())
 }
 
 /// M7-04: a zoom set in one pass takes effect inside the next pass's `begin_pass`
 /// (`egui/src/context.rs:438-441`), after `input_hook`; the plugin's `on_begin_pass` derives
 /// the cap again from the pass's own `pixels_per_point`, and that pass draws.
 #[test]
-fn a_zoom_change_is_capped_in_its_own_pass() {
-    let t = huge_text_theme();
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+fn a_zoom_change_is_capped_in_its_own_pass() -> TestResult {
+    let atlas = huge_text_atlas()?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
     let _ = pass(&ctx, input_at(1.0), |ui| {
@@ -3821,16 +3815,16 @@ fn a_zoom_change_is_capped_in_its_own_pass() {
     let _ = pass(&ctx, input_at(1.0), |ui| {
         ui.label("W");
     });
-    let eight = atlas.text_size_cap().expect("derived at zoom 8");
+    let eight = atlas.text_size_cap().ok_or("derived at zoom 8")?;
     assert!(eight <= one / 8.0, "{one} -> {eight}");
+    Ok(())
 }
 
 /// M7-04: an `install` inside a pass writes the new atlas's uncapped base styles; a `Window`
 /// opened later in that pass builds its `Ui` from the `Context`'s style
 /// (`egui/src/ui.rs:136`), so `install` lowers the sizes itself, from the pass's input.
 #[test]
-fn an_install_inside_a_pass_is_capped_in_that_pass() {
-    let t = huge_text_theme();
+fn an_install_inside_a_pass_is_capped_in_that_pass() -> TestResult {
     let body = |c: &egui::Context| {
         c.style_of(egui::Theme::Light)
             .text_styles
@@ -3840,7 +3834,7 @@ fn an_install_inside_a_pass_is_capped_in_that_pass() {
     };
     // The first install inside a pass, the plugin not yet registered: from the last pass's
     // input.
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+    let atlas = huge_text_atlas()?;
     let ctx = egui::Context::default();
     let _ = pass(&ctx, input_at(1.0), |_| {});
     let mut capped = None;
@@ -3855,7 +3849,7 @@ fn an_install_inside_a_pass_is_capped_in_that_pass() {
     let first = atlas.text_size_cap().expect("derived at install");
     // A re-install inside a pass the plugin saw begin: from that pass's own input, here twice
     // the last pass's pixels per point.
-    let other = ThemeAtlas::builder("huge too", &t, &t).build();
+    let other = huge_text_atlas()?;
     let mut capped = None;
     let _ = pass(&ctx, input_at(2.0), |ui| {
         other.install(ui.ctx());
@@ -3865,7 +3859,8 @@ fn an_install_inside_a_pass_is_capped_in_that_pass() {
         });
     });
     assert_eq!(capped, other.text_size_cap());
-    assert!(other.text_size_cap().expect("derived at install") < first);
+    assert!(other.text_size_cap().ok_or("derived at install")? < first);
+    Ok(())
 }
 
 /// M7-04: an install before the first pass — eframe's creation closure — lowers nothing: the
@@ -3873,9 +3868,8 @@ fn an_install_inside_a_pass_is_capped_in_that_pass() {
 /// from them would hold the sizes down on a wider GPU. The first pass's `input_hook` lowers
 /// them, from the pass's own input.
 #[test]
-fn an_install_before_the_first_pass_leaves_the_sizes_alone() {
-    let t = huge_text_theme();
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+fn an_install_before_the_first_pass_leaves_the_sizes_alone() -> TestResult {
+    let atlas = huge_text_atlas()?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
     assert_eq!(atlas.text_size_cap(), None);
@@ -3892,9 +3886,14 @@ fn an_install_before_the_first_pass_leaves_the_sizes_alone() {
     let cap = atlas.text_size_cap().expect("derived in the first pass");
     let style = ctx.style_of(egui::Theme::Light);
     assert_eq!(
-        style.text_styles.get(&egui::TextStyle::Body).unwrap().size,
+        style
+            .text_styles
+            .get(&egui::TextStyle::Body)
+            .ok_or("a Body size")?
+            .size,
         cap
     );
+    Ok(())
 }
 
 /// M7-04: an immediate viewport runs its whole pass inside its parent's
@@ -3903,10 +3902,9 @@ fn an_install_before_the_first_pass_leaves_the_sizes_alone() {
 /// at 8× the parent's density a `W` (0.849 em in egui's Ubuntu-Light, measured) drawn at the
 /// child's cap is wider than the 2048 px atlas.
 #[test]
-fn an_immediate_viewport_leaves_its_parent_the_parents_cap() {
+fn an_immediate_viewport_leaves_its_parent_the_parents_cap() -> TestResult {
     use crate::NativeThemeUiExt as _;
-    let t = huge_text_theme();
-    let atlas = ThemeAtlas::builder("huge", &t, &t).build();
+    let atlas = huge_text_atlas()?;
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
@@ -3944,9 +3942,10 @@ fn an_immediate_viewport_leaves_its_parent_the_parents_cap() {
             let _ = ui.button("W");
         });
     });
-    let child = child.expect("derived at 0.25");
+    let child = child.ok_or("derived at 0.25")?;
     assert!(child > parent, "{child} > {parent}");
     assert_eq!(after, Some(parent));
+    Ok(())
 }
 
 /// docs/archive/todo_closed.md, *Closed items from M7 close (2026-10-16): items carried to M8,
@@ -4259,13 +4258,12 @@ fn the_focus_origin_is_kept_per_viewport() -> TestResult {
 /// M7-04: a pass whose sizes all lie under the cap writes no style: both base styles are the
 /// same `Arc` before and after it.
 #[test]
-fn a_pass_under_the_cap_writes_no_style() {
-    let t = resolved("kde-breeze", ColorMode::Light);
-    let atlas = ThemeAtlas::builder("breeze", &t, &t).build();
+fn a_pass_under_the_cap_writes_no_style() -> TestResult {
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
     let _ = pass(&ctx, input_at(1.0), |_| {});
-    let cap = atlas.text_size_cap().expect("derived");
+    let cap = atlas.text_size_cap().ok_or("derived")?;
     let before = [egui::Theme::Light, egui::Theme::Dark].map(|t| ctx.style_of(t));
     for style in &before {
         assert!(style.text_styles.values().all(|f| f.size <= cap));
@@ -4282,6 +4280,7 @@ fn a_pass_under_the_cap_writes_no_style() {
             "{theme:?}"
         );
     }
+    Ok(())
 }
 
 /// The height a one-line `Button` is drawn at in `role`'s scope (`native_scope`), under
