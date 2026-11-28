@@ -416,10 +416,11 @@ fn the_showcase_exercises_every_builder() {
         .collect();
     let mut missing = Vec::new();
     let mut checked = 0usize;
-    for (module, declared) in [
-        ("geometry", public_fns(GEOMETRY)),
-        ("variants", public_fns(VARIANTS)),
-    ] {
+    let mut variants = public_fns(VARIANTS);
+    variants.extend(public_fns(NEXT_VARIANTS));
+    variants.sort_unstable();
+    variants.dedup();
+    for (module, declared) in [("geometry", public_fns(GEOMETRY)), ("variants", variants)] {
         assert!(
             !declared.is_empty(),
             "no `pub fn` found in {module}.rs, so this test would pass vacuously"

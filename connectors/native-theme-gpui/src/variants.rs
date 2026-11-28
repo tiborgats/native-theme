@@ -23,7 +23,8 @@
 //! A checked `Switch` is the same case at another seam: upstream fills its
 //! track with `tokens.primary` unless `Switch::color` hands it a colour, and
 //! `ThemeColor` has no checked-switch field the connector could fill, so
-//! [`switch_color`] reads the platform's from the model.
+//! [`next::variants::switch_color`](crate::next::variants::switch_color)
+//! reads the platform's from the model.
 //!
 //! Upstream citations are gpui-component 0.9.1's, but where one names its version.
 
@@ -64,73 +65,8 @@ pub fn ghost_button(cx: &App) -> ButtonCustomVariant {
         .active(theme.secondary_active)
 }
 
-/// The colour for gpui-component's `Switch::color`, its checked track: the
-/// platform's `switch.checked_background`.
-///
-/// Upstream fills a checked `Switch` with `tokens.primary` unless it is handed
-/// a colour (`src/switch.rs:101-106`, `:181-184`), and `ThemeColor` has only
-/// `switch` and `switch_thumb`, so no token carries this value. It is a leaf
-/// of the model, read from the [`Native`] view the
-/// [`geometry`](crate::geometry) builders take, not from the installed theme.
-///
-/// ```no_run
-/// use gpui_kit::component::switch::Switch;
-/// use native_theme_gpui::{ActiveNativeTheme as _, variants};
-/// # fn f(cx: &gpui_kit::App, on: bool) {
-/// let switch = Switch::new("wifi").checked(on);
-/// let switch = match cx.native() {
-///     Some(n) => switch.color(variants::switch_color(n)),
-///     None => switch,
-/// };
-/// # }
-/// ```
-///
-/// The connector's own `widgets::Switch` (feature `widgets`) draws the
-/// checked track from the theme itself.
-#[must_use]
-pub fn switch_color(n: Native<'_>) -> Hsla {
-    rgba_to_hsla(n.resolved.switch.checked_background)
-}
-
-/// A gpui-component `Button` with the platform's hover and press border
-/// (`button.hover_border_color`), which the stock `Default` variant cannot take: it draws
-/// the `input` token there (gpui-component 0.10.0 button/button.rs:1100-1102). `None`
-/// where the theme states no hover border; the caller then keeps the `Default` variant.
-///
-/// ```no_run
-/// use gpui_kit::Styled as _;
-/// use gpui_kit::component::button::{Button, ButtonVariants as _};
-/// use gpui_kit::component::{ActiveTheme as _, Disableable as _, Selectable as _, StyledExt as _};
-/// use native_theme_gpui::{ActiveNativeTheme as _, geometry, variants};
-/// # fn f(cx: &gpui_kit::App) {
-/// let Some(n) = cx.native() else { return };
-/// let Some(v) = variants::bordered_button(n, cx) else { return };
-/// // At rest: the Default Button's rest fill, which the variant does not give.
-/// let apply = Button::new("apply")
-///     .custom(v)
-///     .refine_style(&geometry::button(n))
-///     .bg(cx.theme().button);
-/// // Selected: no rest fill; upstream fills it with the variant's `active`.
-/// let bold = Button::new("bold")
-///     .custom(v)
-///     .refine_style(&geometry::button(n))
-///     .selected(true)
-///     .refine_style(&geometry::button_checked(n));
-/// // Disabled: `button_disabled`'s fill replaces the rest fill.
-/// let undo = Button::new("undo")
-///     .custom(v)
-///     .refine_style(&geometry::button(n))
-///     .bg(cx.theme().button)
-///     .disabled(true)
-///     .refine_style(&geometry::button_disabled(n));
-/// # }
-/// ```
-#[must_use]
-pub fn bordered_button(n: Native<'_>, cx: &App) -> Option<ButtonCustomVariant> {
-    bordered_button_from(hover_border(n), cx)
-}
-
-/// [`bordered_button`] of the hover border `hover_border`.
+/// [`next::variants::bordered_button`](crate::next::variants::bordered_button)
+/// of the hover border `hover_border`.
 pub(crate) fn bordered_button_from(
     hover_border: Option<Hsla>,
     cx: &App,
@@ -144,12 +80,6 @@ pub(crate) fn bordered_button_from(
             .active(theme.button_active)
             .shadow(false)
     })
-}
-
-/// The colour [`bordered_button`] gives its variant: `button.hover_border_color`, where
-/// the theme states one.
-pub(crate) fn hover_border(n: Native<'_>) -> Option<Hsla> {
-    n.resolved.button.hover_border_color.map(rgba_to_hsla)
 }
 
 /// The toolbar button states the theme states, each `None` where it states
@@ -247,8 +177,9 @@ pub(crate) fn toolbar_button_from(
     }
 }
 
-/// What [`default_button`] gives its variant where the theme gives a
-/// dialog's default button a look of its own.
+/// What [`next::variants::default_button`](crate::next::variants::default_button)
+/// gives its variant where the theme gives a dialog's default button a look
+/// of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DefaultButtonStates {
     /// `button.default_button_background`: the fill under the pointer.
@@ -262,85 +193,8 @@ pub(crate) struct DefaultButtonStates {
     pub hover_frame: Hsla,
 }
 
-/// The default button states of `n`'s theme: `None` where it states no
-/// `button.default_button_background`, and the default button is the
-/// primary one.
-pub(crate) fn default_button_states(n: Native<'_>) -> Option<DefaultButtonStates> {
-    let b = &n.resolved.button;
-    let fill = b.default_button_background?;
-    let frame = b.default_button_border_color.unwrap_or(b.border.color);
-    Some(DefaultButtonStates {
-        hover: rgba_to_hsla(fill),
-        foreground: rgba_to_hsla(b.default_button_text_color.unwrap_or(b.font.color)),
-        hover_frame: rgba_to_hsla(b.hover_border_color.unwrap_or(frame)),
-    })
-}
-
-/// A dialog's default button where the theme gives it a look of its own
-/// (`button.default_button_background`, KDE): `None` where it does not, and the
-/// caller builds the primary button (`.primary()`), as macOS and Windows draw it.
-///
-/// ```no_run
-/// use gpui_kit::component::button::{Button, ButtonVariants as _};
-/// use gpui_kit::component::{Disableable as _, StyledExt as _};
-/// use native_theme_gpui::{ActiveNativeTheme as _, geometry, variants};
-/// # fn f(cx: &gpui_kit::App) {
-/// let Some(n) = cx.native() else { return };
-/// let ok = match (variants::default_button(n, cx), geometry::default_button_rest(n)) {
-///     // At rest: the theme's fill and frame, which the variant does not give.
-///     (Some(v), Some(rest)) => Button::new("ok")
-///         .custom(v)
-///         .refine_style(&geometry::button(n))
-///         .refine_style(&rest),
-///     // No look of its own: the default button is the primary one.
-///     _ => Button::new("ok").primary().refine_style(&geometry::button(n)),
-/// };
-/// // Disabled: `button_disabled` in place of the rest look, whose frame it
-/// // would not replace.
-/// if let Some(v) = variants::default_button(n, cx) {
-///     let off = Button::new("ok-off")
-///         .custom(v)
-///         .refine_style(&geometry::button(n))
-///         .disabled(true)
-///         .refine_style(&geometry::button_disabled(n));
-/// }
-/// # }
-/// ```
-///
-/// The variant's `color` is the border hovered and pressed,
-/// `button.hover_border_color`, else the default button's frame
-/// (`button.default_button_border_color`, else `button.border.color`); its
-/// `hover` the default fill, which Breeze keeps under the pointer; its
-/// `active` the plain button's pressed fill, the `button_active` token that
-/// [`apply`](crate::apply) fills from `button.active_background`; and its
-/// `foreground` `button.default_button_text_color`, else `button.font.color`.
-/// A custom variant has one foreground for every state (gpui-component
-/// 0.10.0 `button/button.rs:1096`), so a pressed default button keeps that
-/// label where a plain pressed button is lettered in
-/// `button.active_text_color`: on a theme that states the two apart, the
-/// pressed label differs.
-///
-/// The variant's own rest fill is a fifth of its `color` (0.10.0
-/// `button/button.rs:1044`), so an enabled Button takes
-/// [`geometry::default_button_rest`](crate::geometry::default_button_rest),
-/// the theme's fill and frame, after
-/// [`geometry::button`](crate::geometry::button). A disabled one takes
-/// [`geometry::button_disabled`](crate::geometry::button_disabled) in its
-/// place and keeps `geometry::button`'s `button.border.color`: upstream
-/// replays a refinement in the disabled state too (0.10.0
-/// `button/button.rs:834-851`), and `button_disabled` sets no border colour,
-/// so the rest frame would stand there.
-///
-/// A plain `Dialog`'s footer is the application's (`Dialog::footer`), so
-/// such a button goes there; an `AlertDialog`'s default footer builds its OK
-/// button from a `ButtonVariant` alone (0.10.0 `dialog/dialog.rs:149-162`),
-/// so that one stays the primary button.
-#[must_use]
-pub fn default_button(n: Native<'_>, cx: &App) -> Option<ButtonCustomVariant> {
-    default_button_from(default_button_states(n), cx)
-}
-
-/// [`default_button`] of the default button states `states`.
+/// [`next::variants::default_button`](crate::next::variants::default_button)
+/// of the default button states `states`.
 pub(crate) fn default_button_from(
     states: Option<DefaultButtonStates>,
     cx: &App,
@@ -361,36 +215,6 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
     use native_theme::AccessibilityPreferences;
-
-    /// `switch_color` is the platform's `switch.checked_background` in every
-    /// preset and mode, and differs from the `primary` token upstream would
-    /// have filled the track with somewhere, or it would be a second name for
-    /// that token.
-    #[test]
-    fn switch_color_is_the_platforms_checked_track() {
-        let prefs = AccessibilityPreferences::default();
-        let mut not_primary = Vec::new();
-        for info in crate::Theme::list_presets() {
-            for is_dark in [false, true] {
-                let (theme, resolved) =
-                    crate::from_preset(info.key, is_dark, &prefs).expect("preset should load");
-                let colour = switch_color(Native::unscaled(&resolved));
-                assert_eq!(
-                    colour,
-                    rgba_to_hsla(resolved.switch.checked_background),
-                    "{}/{is_dark}",
-                    info.key
-                );
-                if colour != theme.primary {
-                    not_primary.push(info.key);
-                }
-            }
-        }
-        assert!(
-            !not_primary.is_empty(),
-            "every preset's checked switch is its primary token, so this proves nothing"
-        );
-    }
 
     /// The hover is the platform's own `button.hover_background`, taken here
     /// from the resolved theme rather than from the installed one, and it is
@@ -492,144 +316,6 @@ mod tests {
             );
             crate::apply(theme, &resolved, &prefs, cx);
             assert_eq!(toolbar_button(cx), ghost_button(cx), "macos-tahoe");
-        });
-    }
-
-    /// Where the theme states no `button.hover_border_color` (adwaita, both
-    /// modes), `bordered_button` builds no variant, so the caller keeps the
-    /// stock `Default` button; kde-breeze, which states one, gets a variant.
-    #[gpui::test]
-    fn an_unset_hover_border_builds_no_bordered_button(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            for (preset, states_one) in [("adwaita", false), ("kde-breeze", true)] {
-                for is_dark in [false, true] {
-                    let loaded = crate::from_preset(preset, is_dark, &prefs);
-                    assert!(
-                        loaded.is_ok(),
-                        "{preset}/{is_dark}: {:?}",
-                        loaded.as_ref().err()
-                    );
-                    let Ok((theme, resolved)) = loaded else {
-                        return;
-                    };
-                    assert_eq!(
-                        resolved.button.hover_border_color.is_some(),
-                        states_one,
-                        "{preset}/{is_dark}: the preset's button.hover_border_color"
-                    );
-                    crate::apply(theme, &resolved, &prefs, cx);
-                    assert_eq!(
-                        bordered_button(Native::unscaled(&resolved), cx).is_some(),
-                        states_one,
-                        "{preset}/{is_dark}: bordered_button"
-                    );
-                }
-            }
-        });
-    }
-
-    /// Where the theme states no `button.default_button_background`, every
-    /// bundled preset but kde-breeze in both modes, the default button is
-    /// the primary one: `default_button_states`,
-    /// `geometry::default_button_rest` and `default_button` are all `None`.
-    /// kde-breeze, which states the fill, gets all three.
-    #[gpui::test]
-    fn default_button_is_none_where_no_fill_is_stated(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            let mut stated = 0usize;
-            let mut unstated = 0usize;
-            for info in crate::Theme::list_presets() {
-                let states_one = info.key == "kde-breeze";
-                for is_dark in [false, true] {
-                    let loaded = crate::from_preset(info.key, is_dark, &prefs);
-                    assert!(
-                        loaded.is_ok(),
-                        "{}/{is_dark}: {:?}",
-                        info.key,
-                        loaded.as_ref().err()
-                    );
-                    let Ok((theme, resolved)) = loaded else {
-                        return;
-                    };
-                    crate::apply(theme, &resolved, &prefs, cx);
-                    let n = Native::unscaled(&resolved);
-                    let built = (
-                        default_button_states(n).is_some(),
-                        crate::geometry::default_button_rest(n).is_some(),
-                        default_button(n, cx).is_some(),
-                    );
-                    assert_eq!(
-                        built,
-                        (states_one, states_one, states_one),
-                        "{}/{is_dark}: (default_button_states, default_button_rest, default_button)",
-                        info.key
-                    );
-                    if states_one {
-                        stated += 1;
-                    } else {
-                        unstated += 1;
-                    }
-                }
-            }
-            assert!(
-                unstated > 0,
-                "every preset states a default button fill, so this proves nothing"
-            );
-            assert_eq!(stated, 2, "kde-breeze's light and dark modes, the Some side");
-        });
-    }
-
-    /// Built in `render`, the default button's variant follows a mode
-    /// switch: kde-breeze dark's fill, label and frame replace the light
-    /// ones', with the installed theme's `button_active`.
-    #[gpui::test]
-    fn default_button_follows_the_installed_theme(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            let loaded = crate::from_preset("kde-breeze", false, &prefs);
-            assert!(loaded.is_ok(), "light: {:?}", loaded.as_ref().err());
-            let Ok((light, resolved)) = loaded else {
-                return;
-            };
-            crate::apply(light, &resolved, &prefs, cx);
-            let in_light = default_button(Native::unscaled(&resolved), cx);
-            assert!(in_light.is_some(), "kde-breeze light states the fill");
-
-            let loaded = crate::from_preset("kde-breeze", true, &prefs);
-            assert!(loaded.is_ok(), "dark: {:?}", loaded.as_ref().err());
-            let Ok((dark, resolved)) = loaded else {
-                return;
-            };
-            crate::apply(dark, &resolved, &prefs, cx);
-            let in_dark = default_button(Native::unscaled(&resolved), cx);
-            assert_ne!(in_dark, in_light);
-            let b = &resolved.button;
-            let stated = (b.default_button_background, b.hover_border_color);
-            assert!(
-                stated.0.is_some() && stated.1.is_some(),
-                "kde-breeze dark states the fill and the hover border: {stated:?}"
-            );
-            let (Some(fill), Some(frame)) = stated else {
-                return;
-            };
-            assert_eq!(
-                in_dark,
-                Some(
-                    ButtonCustomVariant::new(cx)
-                        .color(rgba_to_hsla(frame))
-                        .foreground(rgba_to_hsla(
-                            b.default_button_text_color.unwrap_or(b.font.color)
-                        ))
-                        .hover(rgba_to_hsla(fill))
-                        .active(cx.theme().button_active)
-                        .shadow(false)
-                )
-            );
         });
     }
 }
