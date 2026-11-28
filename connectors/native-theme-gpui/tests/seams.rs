@@ -67,55 +67,55 @@ use gpui_component::{
     table::{Column, DataTable, TableDelegate, TableState},
     tooltip::Tooltip,
 };
-use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
-use native_theme::{AccessibilityPreferences, ResolutionContext};
-use native_theme_gpui::{ActiveNativeTheme as _, Native, apply, geometry, to_theme};
+use native_theme::next::{PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
+use native_theme_gpui::ActiveNativeTheme as _;
+use native_theme_gpui::next::{Mapped, geometry, padding_of, stroke_width_of};
 
-fn scaled_by(factor: f32) -> AccessibilityPreferences {
-    let mut prefs = AccessibilityPreferences::default();
-    prefs.text_scaling_factor = factor;
-    prefs
-}
+/// A builder of the installed theme's refinement.
+type Geom = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
 
 /// The text scale the seam tests run at.
-fn scaled() -> AccessibilityPreferences {
-    scaled_by(1.0)
-}
+const SCALE: f32 = 1.0;
 
-/// Resolve a preset without consulting the machine. `ResolutionContext::for_tests`
-/// pins the font DPI at 96, so the point sizes the presets declare convert to
-/// the same pixels everywhere; `from_preset` would resolve through
-/// `ResolutionContext::from_system`, whose DPI is the host platform's (72 on
-/// macOS, 96 elsewhere: `ResolutionContext::font_dpi`) and would make the
-/// expected height platform-dependent.
+/// `preset`'s light variant, resolved at text scale 1 without consulting the
+/// machine: the preset carries the font DPI its platform resolves at (72 on
+/// Apple's, where a point is a pixel, 96 elsewhere), so the point sizes it
+/// states convert to the same pixels everywhere.
 fn resolved(preset: &str) -> ResolvedTheme {
-    resolved_at(preset, ResolutionContext::for_tests().font_dpi)
+    resolved_at(preset, SCALE)
 }
 
-/// `preset` resolved at `dpi`: the point sizes it states become pixels at
-/// that DPI.
-fn resolved_at(preset: &str, dpi: f32) -> ResolvedTheme {
-    Theme::preset(preset)
-        .expect("preset loads")
-        .into_variant(ColorMode::Light)
-        .expect("light variant")
-        .into_resolved(&ResolutionContext {
-            font_dpi: dpi,
-            ..ResolutionContext::for_tests()
-        })
-        .expect("preset resolves")
+/// `preset`'s light variant resolved at text scale `text_scale`.
+fn resolved_at(preset: &str, text_scale: f32) -> ResolvedTheme {
+    let preset = Preset::from_name(preset).expect("a bundled preset");
+    Theme::preset(preset).resolve(&ThemeContext::light().with_text_scale(text_scale))
 }
 
-/// The native presets, each with the font DPI its platform resolves at:
-/// macOS at 72, where a point is a pixel (native-theme `detect.rs`,
-/// `detect_system_font_dpi`), the others at the 96 `for_tests` pins.
-const NATIVE: [(&str, f32); 5] = [
-    ("kde-breeze", 96.0),
-    ("adwaita", 96.0),
-    ("macos-monterey", 72.0),
-    ("macos-tahoe", 72.0),
-    ("windows-11", 96.0),
+/// The native presets, each at the font DPI its platform resolves at.
+const NATIVE: [&str; 5] = [
+    "kde-breeze",
+    "adwaita",
+    "macos-monterey",
+    "macos-tahoe",
+    "windows-11",
 ];
+
+/// `build` of `r`, which must map.
+fn built<T>(r: &ResolvedTheme, build: fn(&ResolvedTheme) -> Mapped<T>) -> T {
+    build(r).expect("the theme maps")
+}
+
+/// `build` of the theme installed in `cx`, or `None` before one is.
+fn installed<T>(cx: &App, build: fn(&ResolvedTheme) -> Mapped<T>) -> Option<T> {
+    let r = cx.native_theme()?.next_resolved(cx)?;
+    Some(built(r, build))
+}
+
+/// The left padding side and the stroke width of `part`, where stated.
+fn left_and_border(part: &PartStyle) -> (Option<f32>, f32) {
+    let [_, _, _, left] = padding_of(part);
+    (left, stroke_width_of(part).expect("a stated stroke"))
+}
 
 type Build = fn(Option<&StyleRefinement>, &mut Window, &mut Context<Harness>) -> AnyElement;
 
@@ -147,13 +147,8 @@ impl Render for Harness {
     }
 }
 
-fn native_style(preset: &str, build: fn(Native<'_>) -> StyleRefinement) -> StyleRefinement {
-    let prefs = scaled();
-    let resolved = resolved(preset);
-    build(Native {
-        resolved: &resolved,
-        accessibility: &prefs,
-    })
+fn native_style(preset: &str, build: Geom) -> StyleRefinement {
+    built(&resolved(preset), build)
 }
 
 /// Install `preset` as the native theme, lay `build` out, and report where each
@@ -165,38 +160,33 @@ fn laid_out<const N: usize>(
     build: Build,
     selectors: [&'static str; N],
 ) -> [Bounds<Pixels>; N] {
-    laid_out_as(
-        cx,
-        preset,
-        &resolved(preset),
-        &scaled(),
-        style,
-        build,
-        selectors,
-    )
+    laid_out_as(cx, &resolved(preset), style, build, selectors)
 }
 
-/// [`laid_out`] with the resolved theme and the preferences given.
+/// [`laid_out`] with the resolved theme given.
 fn laid_out_as<const N: usize>(
     cx: &mut TestAppContext,
-    preset: &str,
     resolved: &ResolvedTheme,
-    prefs: &AccessibilityPreferences,
     style: Option<StyleRefinement>,
     build: Build,
     selectors: [&'static str; N],
 ) -> [Bounds<Pixels>; N] {
-    let theme = to_theme(resolved, preset, false, prefs);
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        apply(theme, resolved, prefs, cx);
-    });
+    install(cx, resolved);
     let (_, cx) = cx.add_window_view(|_, _| Harness { style, build });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     selectors.map(|s| {
         cx.debug_bounds(s)
             .unwrap_or_else(|| panic!("{s} was not laid out"))
     })
+}
+
+/// Install `resolved` as the native theme.
+fn install(cx: &mut TestAppContext, resolved: &ResolvedTheme) {
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        native_theme_gpui::next::apply(resolved, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
 }
 
 fn measure(
@@ -373,7 +363,7 @@ fn tooltip_of(
     window: &mut Window,
     cx: &mut Context<Harness>,
 ) -> AnyElement {
-    let content = cx.native().map(geometry::tooltip_content);
+    let content = installed(cx, geometry::tooltip_content);
     let tooltip = Tooltip::element(move |_, _| {
         let body = div().debug_selector(|| TOOLTIP_TEXT.into()).child(text);
         match &content {
@@ -415,9 +405,10 @@ macro_rules! seam {
         }
     };
 }
+// kde-breeze states no button height (its buttons size to their content).
 seam!(
     button_takes_the_native_height,
-    "kde-breeze",
+    "windows-11",
     button,
     geometry::button,
     size.height
@@ -472,16 +463,19 @@ seam!(
 /// the bubble and not the text, and the text runs out of it.
 #[gpui::test]
 fn tooltip_text_keeps_inside_the_bubble(cx: &mut TestAppContext) {
-    let t = resolved(TOOLTIP_PRESET).tooltip;
-    let (Some(left), Some(right)) = (t.border.padding.left, t.border.padding.right) else {
+    let r = resolved(TOOLTIP_PRESET);
+    let panel = &r.tooltip.panel;
+    let [_, Some(right), _, Some(left)] = padding_of(panel) else {
         panic!(
             "{TOOLTIP_PRESET} no longer states both horizontal tooltip sides; pick another preset"
         );
     };
-    // The bubble's edge, `tooltip.border.line_width` on each side
+    // The bubble's edge, `tooltip.panel`'s stroke width on each side
     // (`geometry::tooltip`), which the platform's outer width pays for along
     // with the two paddings.
-    let inner = px(t.max_width - left - right - 2.0 * t.border.line_width);
+    let edge = stroke_width_of(panel).expect("a stated tooltip stroke");
+    let max = tooltip_max_width(&r);
+    let inner = max - px(left + right + 2.0 * edge);
     let style = native_style(TOOLTIP_PRESET, geometry::tooltip);
 
     let [text, probe] = laid_out(
@@ -496,7 +490,7 @@ fn tooltip_text_keeps_inside_the_bubble(cx: &mut TestAppContext) {
         "a long tooltip text laid out {:?} wide, past the {inner:?} the platform's \
          {:?} max width leaves between the paddings and the border",
         text.size.width,
-        px(t.max_width),
+        max,
     );
     assert!(
         text.right() <= probe.right(),
@@ -564,14 +558,14 @@ fn wrapped_tooltip_text_takes_the_platform_line_height(cx: &mut TestAppContext) 
         "the text is not two lines of the one-line tooltip's {:?}: pick another text",
         one.size.height
     );
-    let expected = 2.0 * r.tooltip.font.size * r.defaults.line_height;
+    let size = r.tooltip.text.size_px;
+    let line_height = r.typography.line_height_multiplier;
+    let expected = 2.0 * size * line_height;
     let drawn = f32::from(two.size.height);
     assert!(
         (drawn - expected).abs() <= 1.0,
-        "two lines of {LINE_HEIGHT_PRESET} tooltip text are {drawn} px tall, not 2 × {} px × {} \
-         = {expected} px",
-        r.tooltip.font.size,
-        r.defaults.line_height
+        "two lines of {LINE_HEIGHT_PRESET} tooltip text are {drawn} px tall, not 2 × {size} px × \
+         {line_height} = {expected} px",
     );
 }
 
@@ -683,7 +677,7 @@ fn probed_menu_row(
 /// the sweep proves nothing.
 #[gpui::test]
 fn input_select_and_combobox_draw_the_stated_padding(cx: &mut TestAppContext) {
-    type Case = (&'static str, Build, fn(Native<'_>) -> StyleRefinement);
+    type Case = (&'static str, Build, Geom);
     let cases: [Case; 3] = [
         ("input", probed_input, geometry::input),
         ("select", probed_select, geometry::select),
@@ -691,30 +685,22 @@ fn input_select_and_combobox_draw_the_stated_padding(cx: &mut TestAppContext) {
     ];
     for (widget, build, geom) in cases {
         let mut discriminated = false;
-        for (preset, dpi) in NATIVE {
-            let r = resolved_at(preset, dpi);
-            let prefs = scaled_by(1.0);
+        for preset in NATIVE {
+            let r = resolved(preset);
             let (stated, border) = match widget {
-                "input" => (r.input.border.padding.left, r.input.border.line_width),
+                "input" => left_and_border(&r.input.field(WidgetState::NONE)),
                 // `geometry::select`/`combobox` give the trigger
-                // `combo_box.border.line_width` over upstream's `border_1()`
+                // `combo_box.field`'s stroke width over upstream's `border_1()`
                 // (`select.rs:569`, `combobox.rs:1005`), which the drawn inset
                 // includes.
-                _ => (
-                    r.combo_box.border.padding.left,
-                    r.combo_box.border.line_width,
-                ),
+                _ => left_and_border(&r.combo_box.field(WidgetState::NONE)),
             };
             let Some(stated) = stated else {
                 continue;
             };
-            let style = geom(Native {
-                resolved: &r,
-                accessibility: &prefs,
-            });
+            let style = built(&r, geom);
             let inset = |style: Option<StyleRefinement>, cx: &mut TestAppContext| {
-                let [text, probe] =
-                    laid_out_as(cx, preset, &r, &prefs, style, build, [TEXT, "probe"]);
+                let [text, probe] = laid_out_as(cx, &r, style, build, [TEXT, "probe"]);
                 text.left() - probe.left()
             };
             let u = inset(None, cx);
@@ -796,12 +782,11 @@ fn filled_combobox(
 /// widget differ in it by their right padding alone.
 fn right_inset(
     cx: &mut TestAppContext,
-    preset: &str,
     r: &ResolvedTheme,
     style: Option<StyleRefinement>,
     build: Build,
 ) -> Pixels {
-    let [fill, probe] = laid_out_as(cx, preset, r, &scaled(), style, build, [FILL, "probe"]);
+    let [fill, probe] = laid_out_as(cx, r, style, build, [FILL, "probe"]);
     probe.right() - fill.right()
 }
 
@@ -817,7 +802,7 @@ fn right_inset(
 /// the same refinement with a right side of 0.
 #[gpui::test]
 fn select_and_combobox_keep_upstreams_right_side_beside_an_arrow_column(cx: &mut TestAppContext) {
-    type Case = (&'static str, Build, fn(Native<'_>) -> StyleRefinement);
+    type Case = (&'static str, Build, Geom);
     let cases: [Case; 2] = [
         ("select", filled_select, geometry::select),
         ("combobox", filled_combobox, geometry::combobox),
@@ -829,19 +814,16 @@ fn select_and_combobox_keep_upstreams_right_side_beside_an_arrow_column(cx: &mut
                 r.combo_box.arrow_area_width.is_some(),
                 "{preset} no longer states an arrow column; pick another preset"
             );
-            let style = geom(Native {
-                resolved: &r,
-                accessibility: &scaled(),
-            });
-            let own = right_inset(cx, preset, &r, None, build);
-            let drawn = right_inset(cx, preset, &r, Some(style.clone()), build);
+            let style = built(&r, geom);
+            let own = right_inset(cx, &r, None, build);
+            let drawn = right_inset(cx, &r, Some(style.clone()), build);
             assert_eq!(
                 drawn, own,
                 "{preset} {widget}: the right inset is {drawn:?}, not upstream's own {own:?}"
             );
             // The stated side, applied, would draw something else, or this
             // case proves nothing.
-            let applied = right_inset(cx, preset, &r, Some(without_right(&style)), build);
+            let applied = right_inset(cx, &r, Some(without_right(&style)), build);
             assert_ne!(
                 applied, own,
                 "{preset} {widget}: a right side of 0 draws upstream's own inset too"
@@ -851,23 +833,20 @@ fn select_and_combobox_keep_upstreams_right_side_beside_an_arrow_column(cx: &mut
         let preset = "kde-breeze";
         let mut r = resolved(preset);
         r.combo_box.arrow_area_width = None;
-        let Some(stated) = r.combo_box.border.padding.right else {
+        let [_, Some(stated), _, _] = padding_of(&r.combo_box.field(WidgetState::NONE)) else {
             panic!("{preset} no longer states a combobox right side; pick another preset");
         };
-        let style = geom(Native {
-            resolved: &r,
-            accessibility: &scaled(),
-        });
-        let drawn = right_inset(cx, preset, &r, Some(style.clone()), build)
-            - right_inset(cx, preset, &r, Some(without_right(&style)), build);
+        let style = built(&r, geom);
+        let drawn = right_inset(cx, &r, Some(style.clone()), build)
+            - right_inset(cx, &r, Some(without_right(&style)), build);
         assert_eq!(
             drawn,
             px(stated),
             "{preset} {widget} without an arrow column: the right side adds {drawn:?}, not \
              the stated {stated}px"
         );
-        let own = right_inset(cx, preset, &r, None, build);
-        let zero = right_inset(cx, preset, &r, Some(without_right(&style)), build);
+        let own = right_inset(cx, &r, None, build);
+        let zero = right_inset(cx, &r, Some(without_right(&style)), build);
         assert_ne!(
             own, zero,
             "{preset} {widget}: upstream's own right side is the stated one, so this case \
@@ -900,18 +879,14 @@ fn without_right(style: &StyleRefinement) -> StyleRefinement {
 #[gpui::test]
 fn an_input_without_a_suffix_draws_the_stated_right_padding(cx: &mut TestAppContext) {
     let mut discriminated = false;
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
-        let prefs = scaled_by(1.0);
-        let Some(stated) = r.input.border.padding.right else {
+    for preset in NATIVE {
+        let r = resolved(preset);
+        let [_, Some(stated), _, _] = padding_of(&r.input.field(WidgetState::NONE)) else {
             continue;
         };
-        let style = geometry::input(Native {
-            resolved: &r,
-            accessibility: &prefs,
-        });
+        let style = built(&r, geometry::input);
         let mut width = |style: StyleRefinement| {
-            laid_out_as(cx, preset, &r, &prefs, Some(style), input, ["probe"])[0]
+            laid_out_as(cx, &r, Some(style), input, ["probe"])[0]
                 .size
                 .width
         };
@@ -954,19 +929,14 @@ fn without_padding(style: &StyleRefinement) -> StyleRefinement {
 #[gpui::test]
 fn a_textarea_draws_no_padding(cx: &mut TestAppContext) {
     let mut discriminated = false;
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
-        let prefs = scaled_by(1.0);
-        let mut style = geometry::input(Native {
-            resolved: &r,
-            accessibility: &prefs,
-        });
+    for preset in NATIVE {
+        let r = resolved(preset);
+        let mut style = built(&r, geometry::input);
         style.size.height = None;
         let mut cleared = style.clone();
         cleared.padding = StyleRefinement::default().padding;
-        let mut size = |style: StyleRefinement| {
-            laid_out_as(cx, preset, &r, &prefs, Some(style), textarea, ["probe"])[0].size
-        };
+        let mut size =
+            |style: StyleRefinement| laid_out_as(cx, &r, Some(style), textarea, ["probe"])[0].size;
         let none = size(without_padding(&style));
         let drawn = size(cleared);
         assert_eq!(
@@ -974,8 +944,8 @@ fn a_textarea_draws_no_padding(cx: &mut TestAppContext) {
             "{preset} textarea: with the padding cleared it is {drawn:?}, not {none:?}, the \
              size with no padding, so something pads the multi-line root"
         );
-        let stated = r.input.border.padding;
-        let sides = stated.left.unwrap_or(0.0) + stated.right.unwrap_or(0.0);
+        let [_, right, _, left] = padding_of(&r.input.field(WidgetState::NONE));
+        let sides = left.unwrap_or(0.0) + right.unwrap_or(0.0);
         let reached = size(style).width - none.width;
         discriminated |= sides != 0.0 && reached == px(sides);
     }
@@ -997,45 +967,35 @@ fn a_textarea_draws_no_padding(cx: &mut TestAppContext) {
 fn single_line_controls_are_their_stated_height_and_fit_the_text_at_every_scale(
     cx: &mut TestAppContext,
 ) {
-    type Case = (
-        &'static str,
-        Build,
-        fn(Native<'_>) -> StyleRefinement,
-        fn(&ResolvedTheme) -> Option<f32>,
-    );
+    type Case = (&'static str, Build, Geom, fn(&ResolvedTheme) -> Option<f32>);
     let cases: [Case; 6] = [
         ("button", probed_button, geometry::button, |r| {
-            Some(r.button.min_height)
+            r.button.body(WidgetState::NONE).min_size[1]
         }),
         ("input", probed_input, geometry::input, |r| {
-            Some(r.input.min_height)
+            r.input.field(WidgetState::NONE).min_size[1]
         }),
         ("select", probed_select, geometry::select, |r| {
-            Some(r.combo_box.min_height)
+            r.combo_box.field(WidgetState::NONE).min_size[1]
         }),
         ("combobox", probed_combobox, geometry::combobox, |r| {
-            Some(r.combo_box.min_height)
+            r.combo_box.field(WidgetState::NONE).min_size[1]
         }),
         ("menu row", probed_menu_row, geometry::menu_item, |r| {
-            r.menu.row_height
+            r.menu.item(WidgetState::NONE).max_size[1]
         }),
         ("list item", probed_list_item, geometry::list_item, |r| {
-            r.list.row_height
+            r.list.row(WidgetState::NONE).min_size[1]
         }),
     ];
     for (widget, build, geom, stated_of) in cases {
-        for (preset, dpi) in NATIVE {
-            let r = resolved_at(preset, dpi);
-            let stated = stated_of(&r).map(px);
+        for preset in NATIVE {
+            let stated = stated_of(&resolved(preset)).map(px);
             let at = |factor: f32, cx: &mut TestAppContext| {
-                let prefs = scaled_by(factor);
-                let style = geom(Native {
-                    resolved: &r,
-                    accessibility: &prefs,
-                });
-                let [text, probe] =
-                    laid_out_as(cx, preset, &r, &prefs, Some(style), build, [TEXT, "probe"]);
-                let own = laid_out_as(cx, preset, &r, &prefs, None, build, ["probe"])[0];
+                let r = resolved_at(preset, factor);
+                let style = built(&r, geom);
+                let [text, probe] = laid_out_as(cx, &r, Some(style), build, [TEXT, "probe"]);
+                let own = laid_out_as(cx, &r, None, build, ["probe"])[0];
                 (text, probe, own)
             };
             let fits = |text: Bounds<Pixels>, control: Bounds<Pixels>| {
@@ -1120,18 +1080,12 @@ fn bare_label(s: Option<&StyleRefinement>, _: &mut Window, _: &mut Context<Harne
 /// the child takes that `text_sm`.
 #[gpui::test]
 fn a_buttons_child_label_takes_the_button_font(cx: &mut TestAppContext) {
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
+    for preset in NATIVE {
         for factor in [1.0, 1.5] {
-            let prefs = scaled_by(factor);
-            let style = geometry::button_label(Native {
-                resolved: &r,
-                accessibility: &prefs,
-            });
+            let r = resolved_at(preset, factor);
+            let style = built(&r, geometry::button_label);
             let mut width = |style: Option<StyleRefinement>, build: Build| {
-                laid_out_as(cx, preset, &r, &prefs, style, build, [TEXT])[0]
-                    .size
-                    .width
+                laid_out_as(cx, &r, style, build, [TEXT])[0].size.width
             };
             let u = width(None, labelled_button);
             let s = width(Some(style.clone()), labelled_button);
@@ -1165,18 +1119,12 @@ fn toggled_probe(
 /// unrefined, the text takes that `text_sm`.
 #[gpui::test]
 fn a_toggle_takes_the_button_font(cx: &mut TestAppContext) {
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
+    for preset in NATIVE {
         for factor in [1.0, 1.5] {
-            let prefs = scaled_by(factor);
-            let style = geometry::toggle(Native {
-                resolved: &r,
-                accessibility: &prefs,
-            });
+            let r = resolved_at(preset, factor);
+            let style = built(&r, geometry::toggle);
             let mut width = |style: Option<StyleRefinement>, build: Build| {
-                laid_out_as(cx, preset, &r, &prefs, style, build, [TEXT])[0]
-                    .size
-                    .width
+                laid_out_as(cx, &r, style, build, [TEXT])[0].size.width
             };
             let u = width(None, toggled_probe);
             let s = width(Some(style.clone()), toggled_probe);
@@ -1261,10 +1209,7 @@ fn native_table(
     window: &mut Window,
     cx: &mut Context<Harness>,
 ) -> AnyElement {
-    let size = cx
-        .native()
-        .map(geometry::data_table_size)
-        .expect("the native theme is installed");
+    let size = installed(cx, geometry::data_table_size).expect("the native theme is installed");
     one_cell_table(size, s, window, cx)
 }
 
@@ -1276,18 +1221,12 @@ fn native_table(
 /// at `Size::Medium` the cell is `text_sm` and the text takes that.
 #[gpui::test]
 fn a_data_table_cell_takes_the_list_font(cx: &mut TestAppContext) {
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
+    for preset in NATIVE {
         for factor in [1.0, 1.5] {
-            let prefs = scaled_by(factor);
-            let style = geometry::table(Native {
-                resolved: &r,
-                accessibility: &prefs,
-            });
+            let r = resolved_at(preset, factor);
+            let style = built(&r, geometry::table);
             let mut width = |style: Option<StyleRefinement>, build: Build| {
-                laid_out_as(cx, preset, &r, &prefs, style, build, [TEXT])[0]
-                    .size
-                    .width
+                laid_out_as(cx, &r, style, build, [TEXT])[0].size.width
             };
             let u = width(Some(style.clone()), medium_table);
             let s = width(Some(style.clone()), native_table);
@@ -1319,25 +1258,19 @@ const ROW_BORDER: f32 = 1.0;
 /// only the line and the padding overlaps.
 #[gpui::test]
 fn a_data_table_row_holds_its_text_at_every_scale(cx: &mut TestAppContext) {
-    for (preset, dpi) in NATIVE {
-        let r = resolved_at(preset, dpi);
+    for preset in NATIVE {
         for factor in [1.0, 1.1, 2.0] {
-            let prefs = scaled_by(factor);
-            let n = Native {
-                resolved: &r,
-                accessibility: &prefs,
-            };
+            let r = resolved_at(preset, factor);
             let [text, row] = laid_out_as(
                 cx,
-                preset,
                 &r,
-                &prefs,
-                Some(geometry::table(n)),
+                Some(built(&r, geometry::table)),
                 native_table,
                 [TEXT, ROW],
             );
             if factor <= 1.0 {
-                let gpui_component::Size::Size(stated) = geometry::data_table_size(n) else {
+                let gpui_component::Size::Size(stated) = built(&r, geometry::data_table_size)
+                else {
                     panic!("{preset}: data_table_size is not a Size::Size");
                 };
                 assert_eq!(
@@ -1351,7 +1284,8 @@ fn a_data_table_row_holds_its_text_at_every_scale(cx: &mut TestAppContext) {
                  row at {row:?}"
             );
             if factor > 1.0 {
-                let gpui_component::Size::Size(stated) = geometry::data_table_size(n) else {
+                let gpui_component::Size::Size(stated) = built(&r, geometry::data_table_size)
+                else {
                     panic!("{preset}: data_table_size is not a Size::Size");
                 };
                 let pad = gpui_component::Size::Size(stated).table_cell_padding();
@@ -1387,7 +1321,7 @@ fn content_way(
     w: &mut Window,
     cx: &mut Context<Harness>,
 ) -> AnyElement {
-    let content = cx.native().map(geometry::tooltip_content);
+    let content = installed(cx, geometry::tooltip_content);
     let tooltip = Tooltip::element(move |_, _| {
         let body = div()
             .debug_selector(|| TOOLTIP_TEXT.into())
@@ -1409,7 +1343,10 @@ fn max_width_way(
     w: &mut Window,
     cx: &mut Context<Harness>,
 ) -> AnyElement {
-    let max = cx.native().map(|n| px(n.resolved.tooltip.max_width));
+    let max = cx
+        .native_theme()
+        .and_then(|t| t.next_resolved(cx))
+        .map(tooltip_max_width);
     let tooltip = Tooltip::new(LONG_TOOLTIP);
     let tooltip = match max {
         Some(max) => tooltip.max_w(max),
@@ -1472,16 +1409,15 @@ fn max_width_way_keyed(
     max_width_way(Some(TOOLTIP_KEY), s, w, cx)
 }
 
+/// The theme's tooltip width, `tooltip.panel.max_size[0]`, the outer width.
+fn tooltip_max_width(r: &ResolvedTheme) -> Pixels {
+    px(r.tooltip.panel.max_size[0].expect("a stated tooltip width"))
+}
+
 /// The bubble `build` paints under `preset`, refined by `geometry::tooltip`:
 /// the quad filled with [`BUBBLE_MARKER`], in logical pixels.
 fn bubble(cx: &mut TestAppContext, preset: &str, build: Build) -> Option<Bounds<Pixels>> {
-    let resolved = resolved(preset);
-    let prefs = scaled();
-    let theme = to_theme(&resolved, preset, false, &prefs);
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        apply(theme, &resolved, &prefs, cx);
-    });
+    install(cx, &resolved(preset));
     let style = native_style(preset, geometry::tooltip);
     let (_, cx) = cx.add_window_view(|_, _| Harness {
         style: Some(style),
@@ -1525,7 +1461,7 @@ fn bubble(cx: &mut TestAppContext, preset: &str, build: Build) -> Option<Bounds<
 #[gpui::test]
 fn the_tooltip_bubble_keeps_to_the_themes_width(cx: &mut TestAppContext) {
     for preset in TOOLTIP_WAY_PRESETS {
-        let max = px(resolved(preset).tooltip.max_width);
+        let max = tooltip_max_width(&resolved(preset));
         let by_content = bubble(cx, preset, content_way_unkeyed);
         let by_max_width = bubble(cx, preset, max_width_way_unkeyed);
         assert_eq!(
