@@ -17,38 +17,6 @@ use std::sync::Arc;
 use crate::atlas::{Note, SchemeStyles};
 use crate::{AccessibilityPreferences, LayoutTheme, ResolvedTheme, Role, Surface};
 
-/// Everything one scheme's styles are built from, with the 0.7.2 model's theme.
-#[cfg(test)]
-pub(crate) struct BuildInput<'a> {
-    pub scheme: egui::Theme,
-    pub theme: &'a ResolvedTheme,
-    pub prefs: &'a AccessibilityPreferences,
-    pub layout: &'a LayoutTheme,
-    /// epaint's row height for the Body face at the scaled Body size (§6.15), measured by
-    /// `fonts::body_row_height`. `None` leaves egui's own `extra_text_line_spacing`.
-    pub row_height: Option<f32>,
-    /// The font definitions the atlas installs, which a role cell measures its Body row on
-    /// (`fonts::body_row_height`) to fit a stated row height (`roles::fit_row_padding`); `None`
-    /// fits nothing.
-    pub defs: Option<&'a egui::FontDefinitions>,
-    /// `Builder::style_patch`'s closure, applied last to every style (§4.3); `None` without one.
-    pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
-}
-
-#[cfg(test)]
-impl<'a> BuildInput<'a> {
-    /// What compiling the scheme takes beside the theme's sources.
-    pub(crate) fn scheme_input(&self) -> SchemeInput<'a> {
-        SchemeInput {
-            scheme: self.scheme,
-            prefs: self.prefs,
-            row_height: self.row_height,
-            defs: self.defs,
-            patch: self.patch,
-        }
-    }
-}
-
 /// What one scheme's styles are compiled with beside the [`Sources`] read from its theme.
 pub(crate) struct SchemeInput<'a> {
     pub scheme: egui::Theme,
@@ -130,18 +98,10 @@ pub(crate) fn egui_preset(surface: Surface, base: &egui::Style) -> egui::Frame {
     }
 }
 
-/// One scheme's styles: the base style, every role cell and every surface frame start from
-/// egui's own style for the scheme and egui's own preset frame, so every value the theme does
-/// not supply keeps egui's by construction (§3.4); `base_style`, `role_cell` and
-/// `surface_frame` write the theme's values.
-#[cfg(test)]
-pub(crate) fn compile(input: &BuildInput<'_>, notes: &mut Vec<Note>) -> SchemeStyles {
-    let sources = Sources::old(input.theme, input.prefs, input.layout);
-    compile_from(&input.scheme_input(), &sources, notes)
-}
-
-/// One scheme's styles (`compile`, of the 0.7.2 model, in the tests) from the sources of
-/// either model.
+/// One scheme's styles from the sources of either model: the base style, every role cell and
+/// every surface frame start from egui's own style for the scheme and egui's own preset frame,
+/// so every value the theme does not supply keeps egui's by construction (§3.4);
+/// `base_style_from`, `role_cell_from` and `surface_frame_from` write the theme's values.
 pub(crate) fn compile_from(
     input: &SchemeInput<'_>,
     src: &Sources,
