@@ -97,7 +97,7 @@ fn slug(name: &str) -> String {
 
 #[test]
 fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
-    use crate::next::parity::macos_cases;
+    use crate::next::reader::cases::macos_cases;
     use crate::next::reader::macos::snapshot_from_settings;
 
     let cases = macos_cases();
@@ -105,7 +105,7 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     assert_eq!(cases.len(), 19, "macOS' reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
-    for (case, settings, pinned, _) in &cases {
+    for (case, settings, pinned) in &cases {
         let snapshot = snapshot_from_settings(settings);
         let preset = pinned.unwrap_or(snapshot.preset);
         let name = format!("{}.reader-{}", preset.as_str(), slug(case));

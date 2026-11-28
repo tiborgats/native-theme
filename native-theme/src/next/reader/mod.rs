@@ -666,6 +666,8 @@ impl DiagnosticEntry {
     }
 }
 
+#[cfg(test)]
+pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(super) mod kde;
 /// Plasma's dark-or-light rule: the clean-room function of `v0.8.0-rc1`

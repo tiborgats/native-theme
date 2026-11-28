@@ -430,11 +430,11 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
 /// measured on the default accent ([`drop_accent_measurements`]).
 #[test]
 fn monterey_s_checked_toolbar_button_keeps_its_greys_under_a_custom_accent() -> TestResult {
-    use crate::next::parity::macos_cases;
+    use crate::next::reader::cases::macos_cases;
     use crate::next::reader::macos::snapshot_from_settings;
     let checked = WidgetState::CHECKED;
     let cases = macos_cases();
-    let (_, settings, _, _) = cases
+    let (_, settings, _) = cases
         .iter()
         .find(|(name, ..)| *name == "a custom accent, light")
         .ok_or("no reader case \"a custom accent, light\"")?;

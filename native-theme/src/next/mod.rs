@@ -113,8 +113,6 @@ mod layout;
 mod motion;
 mod paint;
 mod palette;
-#[cfg(test)]
-mod parity;
 mod patch;
 mod platform;
 mod preset;

@@ -93,7 +93,7 @@ fn slug(name: &str) -> String {
 
 #[test]
 fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
-    use crate::next::parity::windows_cases;
+    use crate::next::reader::cases::windows_cases;
     use crate::next::reader::windows::snapshot_from_settings;
 
     let cases = windows_cases();
@@ -102,7 +102,7 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     assert_eq!(cases.len(), 16, "Windows' reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
-    for (case, settings, _) in &cases {
+    for (case, settings) in &cases {
         let slug = slug(case);
         assert!(names.insert(slug.clone()), "two cases named {slug}");
         let snapshot = snapshot_from_settings(settings);

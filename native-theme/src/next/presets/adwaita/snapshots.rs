@@ -96,7 +96,7 @@ fn slug(name: &str) -> String {
 #[cfg(all(target_os = "linux", feature = "portal"))]
 #[test]
 fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
-    use crate::next::parity::gnome_cases;
+    use crate::next::reader::cases::gnome_cases;
     use crate::next::reader::portal::snapshot_from_gnome_data;
 
     let cases = gnome_cases();
@@ -104,7 +104,7 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     assert_eq!(cases.len(), 24, "GNOME's reader cases");
     let mut names = std::collections::BTreeSet::new();
     let mut differing = Vec::new();
-    for (case, data, _) in &cases {
+    for (case, data) in &cases {
         let slug = slug(case);
         assert!(names.insert(slug.clone()), "two cases named {slug}");
         let snapshot = snapshot_from_gnome_data(data);
