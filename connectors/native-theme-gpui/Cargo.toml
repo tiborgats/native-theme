@@ -24,7 +24,7 @@ description = "gpui toolkit connector for native-theme"
 # Every feature but `gpui-fast` (`all-features` would turn it on): the page
 # documents the crate on its default core, gpui-pre. src/compat.rs holds the
 # list to the [features] table.
-features = ["widgets", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts", "native", "watch"]
+features = ["widgets", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts", "native", "watch", "serde", "toml"]
 
 [features]
 default = ["widgets", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts"]
