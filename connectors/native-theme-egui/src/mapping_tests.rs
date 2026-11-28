@@ -14,33 +14,11 @@ use native_theme::theme::{ColorMode, Theme};
 
 use crate::install_tests::{pass, resolved};
 use crate::mapping_doc::{
-    Manifest, Row, Sink, Verdict, below, manifest, preset_reads, surface_by_key,
+    GROUPS, Manifest, Row, Sink, Verdict, below, group_of, manifest, preset_reads, surface_by_key,
 };
 use crate::style_diff::{Change, Location, all_frames, all_styles, atlas_diff, self_equal};
 use crate::{LayoutTheme, Note, ThemeAtlas};
 use crate::{ResolvedTheme, Role, RoleVariant, Surface};
-
-/// The 0.7.2 leaves `mapping.toml` keys its rows by: the keys of the table of homes
-/// (`native-theme/tests/next_homes.toml`), one row per 0.7.2 field as `serde_json` serialised
-/// 0.7.2's `ResolvedTheme`, checked against that serialisation by native-theme's
-/// `next::parity`, less its rows written by hand (`hand = true`, fields that did not serialise)
-/// but the four `layout.` ones, the builder's `LayoutTheme` (§13.1).
-fn leaf_paths(
-    table: &BTreeMap<String, toml::Table>,
-) -> Result<BTreeSet<String>, Box<dyn std::error::Error>> {
-    let mut out = BTreeSet::new();
-    for (key, row) in table {
-        let hand = match row.get("hand") {
-            None => false,
-            Some(toml::Value::Boolean(hand)) => *hand,
-            Some(other) => return Err(format!("next_homes.toml: {key}: hand = {other}").into()),
-        };
-        if !hand || key.starts_with("layout.") {
-            out.insert(key.clone());
-        }
-    }
-    Ok(out)
-}
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
@@ -85,18 +63,20 @@ fn rows(manifest: &toml::Table) -> impl Iterator<Item = (&String, &toml::Table)>
         .filter_map(|(key, row)| row.as_table().map(|row| (key, row)))
 }
 
-/// §13 T3: every leaf has exactly one row, every row is a leaf, and each row has the
-/// schema's shape (§13.1).
+/// §13 T3, by home (the 0.8.0 spec §11 item 4): every home of [`HOMES`] has exactly one row,
+/// every row is one of them, each lies in one of §5's groups, and each row has the schema's
+/// shape (§13.1).
 #[test]
-fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
+fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 -> Result<(), Box<dyn std::error::Error>> {
     let manifest = manifest();
-    let leaves = leaf_paths(&table_of_homes()?)?;
+    let homes: BTreeSet<&str> = HOMES.iter().copied().collect();
     assert_eq!(
-        leaves.len(),
-        555,
-        "551 ResolvedTheme leaves + 4 layout leaves (§5.7)"
+        HOMES.len(),
+        652,
+        "the homes the rows held when they were re-keyed"
     );
+    assert_eq!(homes.len(), HOMES.len(), "HOMES names a home twice");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -105,14 +85,17 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
         .map(String::as_str)
         .filter(|k| *k != "unwritten")
         .collect();
-    for leaf in &leaves {
-        if !keys.contains(leaf.as_str()) {
-            problems.push(format!("leaf with no row: {leaf}"));
+    for home in &homes {
+        if !keys.contains(home) {
+            problems.push(format!("home with no row: {home}"));
         }
     }
     for key in &keys {
-        if !leaves.contains(*key) {
-            problems.push(format!("row that is no leaf: {key}"));
+        if !homes.contains(*key) {
+            problems.push(format!("row that is no home of HOMES: {key}"));
+        }
+        if group_of(key).is_none() {
+            problems.push(format!("{key}: a home of no §5 group"));
         }
         if manifest.get(*key).and_then(toml::Value::as_table).is_none() {
             problems.push(format!("{key}: a row is a table"));
@@ -140,11 +123,12 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
         "source-side gap",
     ];
     let verdicts = ["direct", "scoped", "derived", "unmappable"];
-    let sink_keys = ["path", "scope", "variant", "surface", "when"];
+    let sink_keys = ["path", "scope", "variant", "surface", "leaf", "when"];
     let row_keys = [
+        "leaf",
+        "only_on",
+        "not_on",
         "verdict",
-        "homes",
-        "homes_by_preset",
         "sinks",
         "tested_by",
         "probe",
@@ -155,17 +139,53 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
     ];
 
     let mut declared_paths: BTreeSet<String> = BTreeSet::new();
-    for (leaf, row) in rows(&manifest) {
+    for (home, row) in rows(&manifest) {
         let Some(verdict) = row.get("verdict").and_then(toml::Value::as_str) else {
-            problems.push(format!("{leaf}: no verdict"));
+            problems.push(format!("{home}: no verdict"));
             continue;
         };
         if !verdicts.contains(&verdict) {
-            problems.push(format!("{leaf}: verdict {verdict:?}"));
+            problems.push(format!("{home}: verdict {verdict:?}"));
+        }
+        // The 0.7.2 label: one field, or a list of two or more distinct ones.
+        let leaves: Vec<&str> = match row.get("leaf") {
+            Some(toml::Value::String(one)) => vec![one.as_str()],
+            Some(toml::Value::Array(many)) => {
+                let strings: Vec<&str> = many.iter().filter_map(toml::Value::as_str).collect();
+                let distinct: BTreeSet<&str> = strings.iter().copied().collect();
+                if strings.len() >= 2 && strings.len() == many.len() && distinct.len() == many.len()
+                {
+                    strings
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        };
+        if leaves.is_empty() || leaves.iter().any(|l| l.trim().is_empty()) {
+            problems.push(format!(
+                "{home}: leaf is a 0.7.2 field, or a list of two or more distinct ones"
+            ));
+        }
+        if row.contains_key("only_on") && row.contains_key("not_on") {
+            problems.push(format!("{home}: only_on beside not_on"));
+        }
+        for key in ["only_on", "not_on"] {
+            let Some(list) = row.get(key) else { continue };
+            match list.as_array().filter(|l| !l.is_empty()) {
+                Some(list) => {
+                    for preset in list {
+                        if !preset.as_str().is_some_and(|p| presets.contains(p)) {
+                            problems.push(format!("{home}: {key} names no preset: {preset}"));
+                        }
+                    }
+                }
+                None => problems.push(format!("{home}: {key} is a non-empty list of presets")),
+            }
         }
         for key in row.keys() {
             if !row_keys.contains(&key.as_str()) {
-                problems.push(format!("{leaf}: row key {key}"));
+                problems.push(format!("{home}: row key {key}"));
             }
         }
         let has = |key: &str| row.contains_key(key);
@@ -175,12 +195,12 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
                 .and_then(toml::Value::as_str)
                 .is_some_and(|n| !n.trim().is_empty())
         {
-            problems.push(format!("{leaf}: a note is a non-empty string"));
+            problems.push(format!("{home}: a note is a non-empty string"));
         }
         if verdict == "unmappable" {
             match row.get("sub_tag").and_then(toml::Value::as_str) {
                 Some(tag) if sub_tags.contains(&tag) => {}
-                other => problems.push(format!("{leaf}: sub_tag {other:?}")),
+                other => problems.push(format!("{home}: sub_tag {other:?}")),
             }
             if !row
                 .get("upstream")
@@ -188,75 +208,82 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
                 .is_some_and(|u| !u.trim().is_empty())
             {
                 problems.push(format!(
-                    "{leaf}: an unmappable row names its upstream change"
+                    "{home}: an unmappable row names its upstream change"
                 ));
             }
             for key in ["sinks", "tested_by", "exceptions", "probe"] {
                 if has(key) {
-                    problems.push(format!("{leaf}: {key} on an unmappable row"));
+                    problems.push(format!("{home}: {key} on an unmappable row"));
                 }
             }
             continue;
         }
         for key in ["sub_tag", "upstream"] {
             if has(key) {
-                problems.push(format!("{leaf}: {key} on a {verdict} row"));
+                problems.push(format!("{home}: {key} on a {verdict} row"));
             }
         }
         if has("sinks") == has("tested_by") {
-            problems.push(format!("{leaf}: exactly one of sinks and tested_by"));
+            problems.push(format!("{home}: exactly one of sinks and tested_by"));
         }
         if let Some(t) = row.get("tested_by") {
             match t.as_str() {
                 Some(t) if is_clause(t) => {}
-                other => problems.push(format!("{leaf}: tested_by {other:?} names no clause")),
+                other => problems.push(format!("{home}: tested_by {other:?} names no clause")),
             }
         }
         if let Some(sinks) = row.get("sinks") {
             let Some(sinks) = sinks.as_array() else {
-                problems.push(format!("{leaf}: sinks is an array"));
+                problems.push(format!("{home}: sinks is an array"));
                 continue;
             };
             if sinks.is_empty() {
-                problems.push(format!("{leaf}: no sink"));
+                problems.push(format!("{home}: no sink"));
             }
             for sink in sinks {
                 let Some(sink) = sink.as_table() else {
-                    problems.push(format!("{leaf}: a sink is an inline table"));
+                    problems.push(format!("{home}: a sink is an inline table"));
                     continue;
                 };
                 match sink.get("path").and_then(toml::Value::as_str) {
                     Some(path) if !path.is_empty() => {
                         declared_paths.insert(path.to_owned());
                     }
-                    _ => problems.push(format!("{leaf}: a sink names its path")),
+                    _ => problems.push(format!("{home}: a sink names its path")),
                 }
                 for key in sink.keys() {
                     if !sink_keys.contains(&key.as_str()) {
-                        problems.push(format!("{leaf}: sink key {key}"));
+                        problems.push(format!("{home}: sink key {key}"));
                     }
                 }
                 let scope = sink.get("scope").and_then(toml::Value::as_str);
                 if let Some(scope) = scope {
                     if !role_keys.contains(scope) {
-                        problems.push(format!("{leaf}: scope {scope:?} is no Role::key()"));
+                        problems.push(format!("{home}: scope {scope:?} is no Role::key()"));
                     }
                     if sink.contains_key("surface") {
-                        problems.push(format!("{leaf}: scope beside surface"));
+                        problems.push(format!("{home}: scope beside surface"));
                     }
                 }
                 if let Some(variant) = sink.get("variant").and_then(toml::Value::as_str) {
                     if scope.is_none() {
-                        problems.push(format!("{leaf}: variant without scope"));
+                        problems.push(format!("{home}: variant without scope"));
                     }
                     if !variant_keys.contains(variant) {
-                        problems.push(format!("{leaf}: variant {variant:?}"));
+                        problems.push(format!("{home}: variant {variant:?}"));
                     }
                 }
                 if let Some(surface) = sink.get("surface").and_then(toml::Value::as_str)
                     && !surface_keys.contains(surface)
                 {
-                    problems.push(format!("{leaf}: surface {surface:?} is no Surface::key()"));
+                    problems.push(format!("{home}: surface {surface:?} is no Surface::key()"));
+                }
+                match (leaves.len() > 1, sink.get("leaf").map(toml::Value::as_str)) {
+                    (true, Some(Some(leaf))) if leaves.contains(&leaf) => {}
+                    (false, None) => {}
+                    _ => problems.push(format!(
+                        "{home}: a sink names one of its row's leaves, exactly on a row of two"
+                    )),
                 }
                 if sink.contains_key("when")
                     && !sink
@@ -264,13 +291,13 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
                         .and_then(toml::Value::as_str)
                         .is_some_and(|w| !w.trim().is_empty())
                 {
-                    problems.push(format!("{leaf}: when is a sentence"));
+                    problems.push(format!("{home}: when is a sentence"));
                 }
             }
         }
         if let Some(exceptions) = row.get("exceptions") {
             let Some(exceptions) = exceptions.as_array() else {
-                problems.push(format!("{leaf}: exceptions is an array"));
+                problems.push(format!("{home}: exceptions is an array"));
                 continue;
             };
             for pair in exceptions {
@@ -279,13 +306,13 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
                     Some((Some(preset), Some(reason), 2)) => {
                         let preset = preset.as_str().unwrap_or("");
                         if !presets.contains(preset) {
-                            problems.push(format!("{leaf}: exception names no preset: {preset:?}"));
+                            problems.push(format!("{home}: exception names no preset: {preset:?}"));
                         }
                         if !reason.as_str().is_some_and(|r| !r.trim().is_empty()) {
-                            problems.push(format!("{leaf}: an exception gives its reason"));
+                            problems.push(format!("{home}: an exception gives its reason"));
                         }
                     }
-                    _ => problems.push(format!("{leaf}: an exception is [preset, reason]")),
+                    _ => problems.push(format!("{home}: an exception is [preset, reason]")),
                 }
             }
         }
@@ -309,24 +336,12 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
     Ok(())
 }
 
-/// §5.7: the verdicts per group, the specification's table grown by the leaves added since,
-/// and the sub-tags (15 source-side gap, 26 widgets-crate, 55 egui-limited, 2 source-void).
-/// Read through the typed reader.
+/// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
+/// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, and
+/// the sub-tags (16 source-side gap, 42 widgets-crate, 62 egui-limited, 2 source-void). Read
+/// through the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
-    let group_of = |leaf: &str| -> &'static str {
-        match leaf.split('.').next().unwrap_or("") {
-            "defaults" | "text_scale" | "layout" => "foundation",
-            "window" | "dialog" | "popover" | "card" | "tooltip" | "menu" => "surfaces",
-            "button" | "link" | "switch" | "checkbox" | "segmented_control" => "buttons",
-            "input" | "text_area" | "combo_box" | "list" => "inputs",
-            "scrollbar" | "slider" | "progress_bar" | "splitter" | "separator" | "spinner" => {
-                "indicators"
-            }
-            "tab" | "sidebar" | "toolbar" | "status_bar" | "expander" => "chrome",
-            _ => "unknown",
-        }
-    };
     let column = |v: Verdict| match v {
         Verdict::Direct => 0,
         Verdict::Scoped => 1,
@@ -334,41 +349,44 @@ fn verdict_totals_match_the_specification() {
         Verdict::Unmappable => 3,
     };
     let manifest = Manifest::load();
-    let mut counts: BTreeMap<&str, [usize; 4]> = BTreeMap::new();
+    let mut counts: BTreeMap<Option<usize>, [usize; 4]> = BTreeMap::new();
     let mut tags: BTreeMap<&str, usize> = BTreeMap::new();
-    for (leaf, row) in &manifest.rows {
-        counts.entry(group_of(leaf)).or_insert([0; 4])[column(row.verdict)] += 1;
+    for (home, row) in &manifest.rows {
+        let group = counts.entry(group_of(home)).or_insert([0; 4]);
+        if let Some(n) = group.get_mut(column(row.verdict)) {
+            *n += 1;
+        }
         if let Some(tag) = &row.sub_tag {
             *tags.entry(tag.as_str()).or_default() += 1;
         }
     }
-    // [direct, scoped, derived, unmappable] per group, as `mapping.toml` holds them: §5.7's
-    // table counts the 482 leaves of the 0.6.0 design, and each leaf the model has gained since
-    // is counted in its group.
+    // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
+    // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        ("foundation", [18, 1, 39, 11]),
-        ("surfaces", [8, 59, 37, 17]),
-        ("buttons", [13, 47, 34, 25]),
-        ("inputs", [4, 42, 38, 13]),
-        ("indicators", [5, 17, 9, 13]),
-        ("chrome", [0, 57, 29, 19]),
+        [19, 3, 43, 10],
+        [8, 62, 38, 17],
+        [19, 64, 44, 47],
+        [4, 49, 43, 14],
+        [9, 18, 18, 15],
+        [0, 59, 30, 19],
     ];
-    for (group, want) in expected {
-        let got = counts.get(group).copied().unwrap_or([0; 4]);
-        assert_eq!(got, want, "{group}: [direct, scoped, derived, unmappable]");
+    assert_eq!(expected.len(), GROUPS.len());
+    for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
+        assert_eq!(
+            counts.get(&Some(group)),
+            Some(want),
+            "{title}: [direct, scoped, derived, unmappable]"
+        );
     }
-    assert!(
-        !counts.contains_key("unknown"),
-        "a leaf outside the six groups"
-    );
-    assert_eq!(tags.get("source-side gap").copied().unwrap_or_default(), 15);
-    assert_eq!(tags.get("widgets-crate").copied().unwrap_or_default(), 26);
-    assert_eq!(tags.get("egui-limited").copied().unwrap_or_default(), 55);
+    assert!(!counts.contains_key(&None), "a home outside the six groups");
+    assert_eq!(tags.get("source-side gap").copied(), Some(16));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(42));
+    assert_eq!(tags.get("egui-limited").copied(), Some(62));
     assert_eq!(
-        tags.get("source-void").copied().unwrap_or_default(),
-        2,
-        "two rows are source-void: defaults.border.opacity, already folded into every border \
-         colour, and defaults.font_whole_pixels, which the model applies to every font size"
+        tags.get("source-void").copied(),
+        Some(2),
+        "two rows are source-void: layout.border_opacity, already folded into every border \
+         colour, and typography.font_whole_pixels, which the model applies to every font size"
     );
 }
 
@@ -385,8 +403,11 @@ fn the_typed_reader_matches_the_raw_table() {
         "every key but [unwritten] is a row"
     );
     for (
-        leaf,
+        home,
         Row {
+            leaves,
+            only_on,
+            not_on,
             verdict,
             sinks,
             tested_by,
@@ -399,7 +420,7 @@ fn the_typed_reader_matches_the_raw_table() {
     ) in &typed.rows
     {
         let row = raw
-            .get(leaf)
+            .get(home)
             .and_then(toml::Value::as_table)
             .expect("a raw row");
         let text = |key: &str| row.get(key).and_then(toml::Value::as_str);
@@ -409,23 +430,35 @@ fn the_typed_reader_matches_the_raw_table() {
             Verdict::Derived => "derived",
             Verdict::Unmappable => "unmappable",
         };
-        assert_eq!(text("verdict"), Some(spelled), "{leaf}");
-        assert_eq!(text("tested_by"), tested_by.as_deref(), "{leaf}");
-        assert_eq!(text("sub_tag"), sub_tag.as_deref(), "{leaf}");
-        assert_eq!(text("upstream"), upstream.as_deref(), "{leaf}");
-        assert_eq!(text("note"), note.as_deref(), "{leaf}");
-        assert_eq!(row.get("probe"), probe.as_ref(), "{leaf}");
+        let texts = |key: &str| -> Vec<&str> {
+            match row.get(key) {
+                Some(toml::Value::String(one)) => vec![one.as_str()],
+                Some(toml::Value::Array(many)) => {
+                    many.iter().filter_map(toml::Value::as_str).collect()
+                }
+                _ => Vec::new(),
+            }
+        };
+        assert_eq!(texts("leaf"), *leaves, "{home}");
+        assert_eq!(texts("only_on"), *only_on, "{home}");
+        assert_eq!(texts("not_on"), *not_on, "{home}");
+        assert_eq!(text("verdict"), Some(spelled), "{home}");
+        assert_eq!(text("tested_by"), tested_by.as_deref(), "{home}");
+        assert_eq!(text("sub_tag"), sub_tag.as_deref(), "{home}");
+        assert_eq!(text("upstream"), upstream.as_deref(), "{home}");
+        assert_eq!(text("note"), note.as_deref(), "{home}");
+        assert_eq!(row.get("probe"), probe.as_ref(), "{home}");
         let raw_exceptions = row
             .get("exceptions")
             .and_then(toml::Value::as_array)
             .map(Vec::len)
             .unwrap_or_default();
-        assert_eq!(raw_exceptions, exceptions.len(), "{leaf}");
+        assert_eq!(raw_exceptions, exceptions.len(), "{home}");
         let raw_sinks = row
             .get("sinks")
             .and_then(toml::Value::as_array)
             .map_or(&[][..], Vec::as_slice);
-        assert_eq!(raw_sinks.len(), sinks.len(), "{leaf}");
+        assert_eq!(raw_sinks.len(), sinks.len(), "{home}");
         for (
             raw_sink,
             Sink {
@@ -433,6 +466,7 @@ fn the_typed_reader_matches_the_raw_table() {
                 scope,
                 variant,
                 surface,
+                leaf,
                 when,
             },
         ) in raw_sinks.iter().zip(sinks)
@@ -444,6 +478,7 @@ fn the_typed_reader_matches_the_raw_table() {
                     field("scope"),
                     field("variant"),
                     field("surface"),
+                    field("leaf"),
                     field("when")
                 ),
                 (
@@ -451,9 +486,10 @@ fn the_typed_reader_matches_the_raw_table() {
                     scope.as_deref(),
                     variant.as_deref(),
                     surface.as_deref(),
+                    leaf.as_deref(),
                     when.as_deref()
                 ),
-                "{leaf}"
+                "{home}"
             );
         }
     }
@@ -709,7 +745,7 @@ fn assert_nan_free(atlas: &ThemeAtlas, ctx: &str) {
 /// for the six — build, produce `NaN`-free styles and emit exactly the predicted notes.
 #[test]
 fn t4a_hostile_leaves_build_nan_free_and_report_exactly_the_predicted_notes() {
-    let m = Manifest::load();
+    let m = Manifest::load().by_leaf();
     for preset in PER_LEAF {
         for mode in MODES {
             let t = resolved(preset, mode);
@@ -1170,7 +1206,7 @@ fn check_splice(
 /// differentiating pair nor a `probe` fails by name.
 #[test]
 fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves() {
-    let m = Manifest::load();
+    let m = Manifest::load().by_leaf();
     let mut cache: Vec<((&str, ColorMode), Cached)> = Vec::new();
     for (a, b) in PAIRS {
         for name in [a, b] {
@@ -1274,99 +1310,41 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves() {
     );
 }
 
-/// The table of homes (`native-theme/tests/next_homes.toml`), its rows by key.
-fn table_of_homes() -> Result<BTreeMap<String, toml::Table>, Box<dyn std::error::Error>> {
-    let table: toml::Table =
-        toml::from_str(include_str!("../../../native-theme/tests/next_homes.toml"))?;
-    let rows = table
-        .get("row")
-        .and_then(toml::Value::as_array)
-        .ok_or("next_homes.toml has no rows")?;
-    let mut by_key = BTreeMap::new();
-    for row in rows {
-        let row = row
-            .as_table()
-            .ok_or("next_homes.toml: a row is not a table")?;
-        let key = row
-            .get("key")
-            .and_then(toml::Value::as_str)
-            .ok_or("next_homes.toml: a row names no key")?;
-        if by_key.insert(key.to_owned(), row.clone()).is_some() {
-            return Err(format!("next_homes.toml: two rows of {key}").into());
-        }
-    }
-    Ok(by_key)
-}
+/// The homes the table of homes (`native-theme/tests/next_homes.toml`, removed at the 0.8.0
+/// cut) named only in its rows written by hand (`hand = true`), which serialise no leaf of the
+/// 0.7.2 `ResolvedTheme`, so no row here holds them: each with the 0.7.2 field it stood for.
+const HAND_ONLY: [(&str, &str); 8] = [
+    ("context.scheme", "Resolved.mode"),
+    ("icons.set", "Resolved.icon_set"),
+    ("icons.theme", "Resolved.icon_theme"),
+    ("icons.theme_explicit", "Resolved.icon_theme_explicit"),
+    ("snapshot.context.contrast", "accessibility.high_contrast"),
+    ("snapshot.context.motion", "accessibility.reduce_motion"),
+    (
+        "snapshot.context.reduced_transparency",
+        "accessibility.reduce_transparency",
+    ),
+    (
+        "snapshot.context.text_scale",
+        "accessibility.text_scaling_factor",
+    ),
+];
 
-/// The homes a row's `homes_by_preset` gives, every preset's.
-fn homes_by_preset(row: &toml::Table) -> Vec<String> {
-    row.get("homes_by_preset")
-        .and_then(toml::Value::as_table)
-        .into_iter()
-        .flat_map(|by| by.values())
-        .filter_map(toml::Value::as_array)
-        .flatten()
-        .filter_map(toml::Value::as_str)
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Every row's `homes` and `homes_by_preset` are the ones the table of homes gives its leaf, and
-/// every home `docs/showcase-elements.toml` lists for Widget Info has a row holding it: the home
-/// itself, a home named whole by its fields (a text part or style: `button.label(NONE)` by
-/// `button.label(NONE).size_px`, ...), a home only rows of the table name that serialise no
-/// leaf of `ResolvedTheme` (`hand = true`: `Resolved.icon_set`'s `icons.set`), which this
-/// manifest has no row for, or a home of the 0.8.0 model alone, which no 0.7.2 leaf has (the
-/// list's `model_only_homes`, each with its reason; showcase-support's
-/// `the_model_only_homes_have_no_row_and_are_listed` holds them to the table).
+/// Every home `docs/showcase-elements.toml` lists for Widget Info has a row: the home itself, a
+/// home named whole by its fields (a text part or style: `button.label(NONE)` by
+/// `button.label(NONE).size_px`, ...), a home of [`HAND_ONLY`], which no row holds, or a home of
+/// the 0.8.0 model alone, which no 0.7.2 leaf has (the list's `model_only_homes`, each with its
+/// reason; showcase-support's `the_model_only_homes_have_no_row_and_are_listed` holds them).
 #[test]
-fn every_row_holds_its_leafs_homes_and_every_listed_home_has_a_row()
--> Result<(), Box<dyn std::error::Error>> {
-    let table = table_of_homes()?;
+fn every_listed_home_has_a_row() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = manifest();
     let mut problems = Vec::new();
-    let mut held = BTreeSet::new();
-    for (leaf, row) in rows(&manifest) {
-        let Some(expected) = table.get(leaf) else {
-            problems.push(format!("{leaf}: no row of next_homes.toml"));
-            continue;
-        };
-        for key in ["homes", "homes_by_preset"] {
-            if row.get(key) != expected.get(key) {
-                problems.push(format!(
-                    "{leaf}: {key} {:?}, the table of homes gives {:?}",
-                    row.get(key),
-                    expected.get(key)
-                ));
-            }
+    let held: BTreeSet<&str> = rows(&manifest).map(|(home, _)| home.as_str()).collect();
+    for (home, field) in HAND_ONLY {
+        if held.contains(home) {
+            problems.push(format!("{home} ({field}): a row holds a hand-only home"));
         }
-        if row.get("homes").and_then(toml::Value::as_array).is_none() {
-            problems.push(format!("{leaf}: no homes"));
-        }
-        held.extend(
-            row.get("homes")
-                .and_then(toml::Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_owned),
-        );
-        held.extend(homes_by_preset(row));
     }
-    let hand_only: BTreeSet<String> = table
-        .values()
-        .filter(|row| row.get("hand").and_then(toml::Value::as_bool) == Some(true))
-        .flat_map(|row| {
-            row.get("homes")
-                .and_then(toml::Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .filter(|home| !held.contains(home))
-        .collect();
     let elements: toml::Table =
         toml::from_str(include_str!("../../../docs/showcase-elements.toml"))?;
     let model_only: BTreeSet<&str> = elements
@@ -1396,7 +1374,7 @@ fn every_row_holds_its_leafs_homes_and_every_listed_home_has_a_row()
         let by_fields = held.iter().any(|h| h.starts_with(&whole));
         if !held.contains(home)
             && !by_fields
-            && !hand_only.contains(home)
+            && !HAND_ONLY.iter().any(|(h, _)| *h == home)
             && !model_only.contains(home)
         {
             problems.push(format!(
@@ -1412,3 +1390,662 @@ fn every_row_holds_its_leafs_homes_and_every_listed_home_has_a_row()
     );
     Ok(())
 }
+
+/// The homes T3 holds the rows to: the 652 distinct homes the 0.7.2 rows held (their `homes` and
+/// `homes_by_preset`, the table of homes' placement of each 0.7.2 leaf) when `mapping.toml` was
+/// re-keyed by home at the 0.8.0 cut, frozen here. Widening it to the golden snapshots' field
+/// list is a 0.8.x item.
+const HOMES: &[&str] = &[
+    "button.body(CHECKED).fill",
+    "button.body(DEFAULT).fill",
+    "button.body(DEFAULT).stroke.color",
+    "button.body(DISABLED).fill",
+    "button.body(FOCUS_VISIBLE).stroke.color",
+    "button.body(HOVER).fill",
+    "button.body(HOVER).stroke.color",
+    "button.body(NONE).corners",
+    "button.body(NONE).fill",
+    "button.body(NONE).min_size[0]",
+    "button.body(NONE).min_size[1]",
+    "button.body(NONE).padding.bottom",
+    "button.body(NONE).padding.left",
+    "button.body(NONE).padding.right",
+    "button.body(NONE).padding.top",
+    "button.body(NONE).shadows",
+    "button.body(NONE).stroke.color",
+    "button.body(NONE).stroke.width",
+    "button.body(NONE; variant=Primary).fill",
+    "button.body(PRESSED).fill",
+    "button.body(PRESSED).stroke.color",
+    "button.disabled_opacity",
+    "button.icon_text_gap",
+    "button.label(CHECKED).color",
+    "button.label(DEFAULT).color",
+    "button.label(DISABLED).color",
+    "button.label(HOVER).color",
+    "button.label(NONE).color",
+    "button.label(NONE).defined_size",
+    "button.label(NONE).family",
+    "button.label(NONE).size_px",
+    "button.label(NONE).style",
+    "button.label(NONE).weight",
+    "button.label(NONE; variant=Primary).color",
+    "button.label(PRESSED).color",
+    "card.container(NONE).corners",
+    "card.container(NONE).fill",
+    "card.container(NONE).padding.bottom",
+    "card.container(NONE).padding.left",
+    "card.container(NONE).padding.right",
+    "card.container(NONE).padding.top",
+    "card.container(NONE).shadows",
+    "card.container(NONE).stroke.color",
+    "card.container(NONE).stroke.width",
+    "caret.blink_off_ms",
+    "caret.blink_on_ms",
+    "caret.blink_timeout_ms",
+    "checkbox.checkmark(CHECKED).color",
+    "checkbox.checkmark(NONE).stroke_width",
+    "checkbox.disabled_opacity",
+    "checkbox.indicator(CHECKED).fill",
+    "checkbox.indicator(CHECKED).stroke.color",
+    "checkbox.indicator(DISABLED).fill",
+    "checkbox.indicator(DISABLED|CHECKED).fill",
+    "checkbox.indicator(HOVER).fill",
+    "checkbox.indicator(HOVER).stroke.color",
+    "checkbox.indicator(HOVER|CHECKED).stroke.color",
+    "checkbox.indicator(NONE).corners",
+    "checkbox.indicator(NONE).fill",
+    "checkbox.indicator(NONE).max_size[0]",
+    "checkbox.indicator(NONE).max_size[1]",
+    "checkbox.indicator(NONE).min_size[0]",
+    "checkbox.indicator(NONE).min_size[1]",
+    "checkbox.indicator(NONE).padding.bottom",
+    "checkbox.indicator(NONE).padding.left",
+    "checkbox.indicator(NONE).padding.right",
+    "checkbox.indicator(NONE).padding.top",
+    "checkbox.indicator(NONE).shadows",
+    "checkbox.indicator(NONE).stroke.color",
+    "checkbox.indicator(NONE).stroke.width",
+    "checkbox.label(DISABLED).color",
+    "checkbox.label(NONE).color",
+    "checkbox.label(NONE).defined_size",
+    "checkbox.label(NONE).family",
+    "checkbox.label(NONE).size_px",
+    "checkbox.label(NONE).style",
+    "checkbox.label(NONE).weight",
+    "checkbox.label_gap",
+    "colors.accent.fill",
+    "colors.accent.foreground",
+    "colors.caret",
+    "colors.disabled_opacity",
+    "colors.disabled_text",
+    "colors.error.fill",
+    "colors.error.foreground",
+    "colors.focus_ring",
+    "colors.info.fill",
+    "colors.info.foreground",
+    "colors.link",
+    "colors.selection.background",
+    "colors.selection.foreground",
+    "colors.selection.unfocused_background",
+    "colors.selection.unfocused_foreground",
+    "colors.shadow",
+    "colors.success.fill",
+    "colors.success.foreground",
+    "colors.text_selection.background",
+    "colors.text_selection.foreground",
+    "colors.view.background",
+    "colors.warning.fill",
+    "colors.warning.foreground",
+    "colors.window.background",
+    "colors.window.border",
+    "colors.window.foreground",
+    "colors.window.foreground_muted",
+    "combo_box.arrow_area_width",
+    "combo_box.chevron(NONE).size",
+    "combo_box.disabled_opacity",
+    "combo_box.field(DISABLED).fill",
+    "combo_box.field(HOVER).fill",
+    "combo_box.field(HOVER).stroke.color",
+    "combo_box.field(NONE).corners",
+    "combo_box.field(NONE).fill",
+    "combo_box.field(NONE).min_size[0]",
+    "combo_box.field(NONE).min_size[1]",
+    "combo_box.field(NONE).padding.bottom",
+    "combo_box.field(NONE).padding.left",
+    "combo_box.field(NONE).padding.right",
+    "combo_box.field(NONE).padding.top",
+    "combo_box.field(NONE).shadows",
+    "combo_box.field(NONE).stroke.color",
+    "combo_box.field(NONE).stroke.width",
+    "combo_box.field(OPEN).fill",
+    "combo_box.field(OPEN).stroke.color",
+    "combo_box.field(OPEN|HOVER).fill",
+    "combo_box.field(OPEN|HOVER).stroke.color",
+    "combo_box.label(DISABLED).color",
+    "combo_box.label(NONE).color",
+    "combo_box.label(NONE).defined_size",
+    "combo_box.label(NONE).family",
+    "combo_box.label(NONE).size_px",
+    "combo_box.label(NONE).style",
+    "combo_box.label(NONE).weight",
+    "dialog.body.color",
+    "dialog.body.defined_size",
+    "dialog.body.family",
+    "dialog.body.size_px",
+    "dialog.body.style",
+    "dialog.body.weight",
+    "dialog.button_gap",
+    "dialog.button_order",
+    "dialog.entrance",
+    "dialog.icon.size",
+    "dialog.panel.corners",
+    "dialog.panel.fill",
+    "dialog.panel.max_size[0]",
+    "dialog.panel.max_size[1]",
+    "dialog.panel.min_size[0]",
+    "dialog.panel.min_size[1]",
+    "dialog.panel.padding.bottom",
+    "dialog.panel.padding.left",
+    "dialog.panel.padding.right",
+    "dialog.panel.padding.top",
+    "dialog.panel.shadows",
+    "dialog.panel.stroke.color",
+    "dialog.panel.stroke.width",
+    "dialog.title.color",
+    "dialog.title.defined_size",
+    "dialog.title.family",
+    "dialog.title.size_px",
+    "dialog.title.style",
+    "dialog.title.weight",
+    "expander.arrow(NONE).color",
+    "expander.arrow(NONE).size",
+    "expander.arrow_gap",
+    "expander.arrow_side",
+    "expander.container(NONE).corners",
+    "expander.container(NONE).shadows",
+    "expander.container(NONE).stroke.color",
+    "expander.container(NONE).stroke.width",
+    "expander.content_indent",
+    "expander.frame_enabled",
+    "expander.header(HOVER).fill",
+    "expander.header(NONE).min_size[1]",
+    "expander.header(NONE).padding.bottom",
+    "expander.header(NONE).padding.left",
+    "expander.header(NONE).padding.right",
+    "expander.header(NONE).padding.top",
+    "expander.header_label(NONE).color",
+    "expander.header_label(NONE).defined_size",
+    "expander.header_label(NONE).family",
+    "expander.header_label(NONE).size_px",
+    "expander.header_label(NONE).style",
+    "expander.header_label(NONE).weight",
+    "focus_ring.offset",
+    "focus_ring.stroke.color",
+    "focus_ring.stroke.width",
+    "focus_ring.trigger",
+    "icons.sizes.dialog",
+    "icons.sizes.large",
+    "icons.sizes.panel",
+    "icons.sizes.small",
+    "icons.sizes.toolbar",
+    "input.disabled_opacity",
+    "input.field(DISABLED).fill",
+    "input.field(FOCUSED).stroke.color",
+    "input.field(HOVER).stroke.color",
+    "input.field(NONE).corners",
+    "input.field(NONE).fill",
+    "input.field(NONE).min_size[1]",
+    "input.field(NONE).padding.bottom",
+    "input.field(NONE).padding.left",
+    "input.field(NONE).padding.right",
+    "input.field(NONE).padding.top",
+    "input.field(NONE).shadows",
+    "input.field(NONE).stroke.color",
+    "input.field(NONE).stroke.width",
+    "input.placeholder(NONE).color",
+    "input.text(DISABLED).color",
+    "input.text(NONE).color",
+    "input.text(NONE).defined_size",
+    "input.text(NONE).family",
+    "input.text(NONE).size_px",
+    "input.text(NONE).style",
+    "input.text(NONE).weight",
+    "layout.border_opacity",
+    "layout.border_width",
+    "layout.container_margin",
+    "layout.corner_radius",
+    "layout.corner_radius_lg",
+    "layout.section_gap",
+    "layout.shadow_enabled",
+    "layout.widget_gap",
+    "layout.window_margin",
+    "link.container(HOVER).fill",
+    "link.container(NONE).fill",
+    "link.label(DISABLED).color",
+    "link.label(HOVER).color",
+    "link.label(NONE).color",
+    "link.label(NONE).decoration",
+    "link.label(NONE).defined_size",
+    "link.label(NONE).family",
+    "link.label(NONE).size_px",
+    "link.label(NONE).style",
+    "link.label(NONE).weight",
+    "link.label(PRESSED).color",
+    "link.label(VISITED).color",
+    "list.container(NONE).corners",
+    "list.container(NONE).fill",
+    "list.container(NONE).shadows",
+    "list.container(NONE).stroke.color",
+    "list.container(NONE).stroke.width",
+    "list.grid_color",
+    "list.header(HOVER).fill",
+    "list.header(NONE).fill",
+    "list.header(NONE).min_size[1]",
+    "list.header(PRESSED).fill",
+    "list.header_label(NONE).color",
+    "list.header_label(NONE).defined_size",
+    "list.header_label(NONE).family",
+    "list.header_label(NONE).size_px",
+    "list.header_label(NONE).style",
+    "list.header_label(NONE).weight",
+    "list.header_separator(NONE).fill",
+    "list.highlight(HOVER).fill",
+    "list.highlight(HOVER).stroke.color",
+    "list.highlight(NONE).margin.bottom",
+    "list.highlight(NONE).margin.left",
+    "list.highlight(NONE).margin.right",
+    "list.highlight(NONE).margin.top",
+    "list.highlight(SELECTED).fill",
+    "list.item_label(DISABLED).color",
+    "list.item_label(HOVER).color",
+    "list.item_label(NONE).color",
+    "list.item_label(NONE).defined_size",
+    "list.item_label(NONE).family",
+    "list.item_label(NONE).size_px",
+    "list.item_label(NONE).style",
+    "list.item_label(NONE).weight",
+    "list.item_label(SELECTED).color",
+    "list.row(NONE).min_size[1]",
+    "list.row(NONE).padding.bottom",
+    "list.row(NONE).padding.left",
+    "list.row(NONE).padding.right",
+    "list.row(NONE).padding.top",
+    "list.row(NONE; alternate=true).fill",
+    "menu.icon(NONE).size",
+    "menu.icon_text_gap",
+    "menu.item(HOVER).fill",
+    "menu.item(HOVER).stroke.color",
+    "menu.item(NONE).corners",
+    "menu.item(NONE).max_size[1]",
+    "menu.item(NONE).min_size[1]",
+    "menu.item(NONE).padding.bottom",
+    "menu.item(NONE).padding.left",
+    "menu.item(NONE).padding.right",
+    "menu.item(NONE).padding.top",
+    "menu.item(NONE).stroke.color",
+    "menu.item(NONE).stroke.width",
+    "menu.item(PRESSED).fill",
+    "menu.item_label(DISABLED).color",
+    "menu.item_label(HOVER).color",
+    "menu.item_label(NONE).color",
+    "menu.item_label(NONE).defined_size",
+    "menu.item_label(NONE).family",
+    "menu.item_label(NONE).size_px",
+    "menu.item_label(NONE).style",
+    "menu.item_label(NONE).weight",
+    "menu.item_label(PRESSED).color",
+    "menu.panel(NONE).corners",
+    "menu.panel(NONE).fill",
+    "menu.panel(NONE).padding.bottom",
+    "menu.panel(NONE).padding.left",
+    "menu.panel(NONE).padding.right",
+    "menu.panel(NONE).padding.top",
+    "menu.panel(NONE).shadows",
+    "menu.separator(NONE).fill",
+    "menu_bar.bar(NONE).fill",
+    "menu_bar.item(HOVER).fill",
+    "menu_bar.item(NONE).padding.bottom",
+    "menu_bar.item(NONE).padding.left",
+    "menu_bar.item(NONE).padding.right",
+    "menu_bar.item(NONE).padding.top",
+    "menu_bar.item(OPEN).fill",
+    "menu_bar.item_label(HOVER).color",
+    "menu_bar.item_label(OPEN).color",
+    "popover.panel.corners",
+    "popover.panel.fill",
+    "popover.panel.padding.bottom",
+    "popover.panel.padding.left",
+    "popover.panel.padding.right",
+    "popover.panel.padding.top",
+    "popover.panel.shadows",
+    "popover.panel.stroke.color",
+    "popover.panel.stroke.width",
+    "popover.text.color",
+    "popover.text.defined_size",
+    "popover.text.family",
+    "popover.text.size_px",
+    "popover.text.style",
+    "popover.text.weight",
+    "progress_bar.fill(NONE).fill",
+    "progress_bar.track(NONE).corners",
+    "progress_bar.track(NONE).fill",
+    "progress_bar.track(NONE).max_size[1]",
+    "progress_bar.track(NONE).min_size[0]",
+    "progress_bar.track(NONE).min_size[1]",
+    "progress_bar.track(NONE).padding.bottom",
+    "progress_bar.track(NONE).padding.left",
+    "progress_bar.track(NONE).padding.right",
+    "progress_bar.track(NONE).padding.top",
+    "progress_bar.track(NONE).shadows",
+    "progress_bar.track(NONE).stroke.color",
+    "progress_bar.track(NONE).stroke.width",
+    "radio.disabled_opacity",
+    "radio.dot(CHECKED).fill",
+    "radio.dot(NONE).max_size[0]",
+    "radio.dot(NONE).max_size[1]",
+    "radio.dot(NONE).min_size[0]",
+    "radio.dot(NONE).min_size[1]",
+    "radio.indicator(CHECKED).fill",
+    "radio.indicator(CHECKED).stroke.color",
+    "radio.indicator(DISABLED).fill",
+    "radio.indicator(DISABLED|CHECKED).fill",
+    "radio.indicator(HOVER).fill",
+    "radio.indicator(HOVER).stroke.color",
+    "radio.indicator(HOVER|CHECKED).stroke.color",
+    "radio.indicator(NONE).fill",
+    "radio.indicator(NONE).max_size[0]",
+    "radio.indicator(NONE).max_size[1]",
+    "radio.indicator(NONE).min_size[0]",
+    "radio.indicator(NONE).min_size[1]",
+    "radio.indicator(NONE).padding.bottom",
+    "radio.indicator(NONE).padding.left",
+    "radio.indicator(NONE).padding.right",
+    "radio.indicator(NONE).padding.top",
+    "radio.indicator(NONE).shadows",
+    "radio.indicator(NONE).stroke.color",
+    "radio.indicator(NONE).stroke.width",
+    "radio.label(DISABLED).color",
+    "radio.label(NONE).color",
+    "radio.label(NONE).defined_size",
+    "radio.label(NONE).family",
+    "radio.label(NONE).size_px",
+    "radio.label(NONE).style",
+    "radio.label(NONE).weight",
+    "radio.label_gap",
+    "scrollbar.min_thumb_length",
+    "scrollbar.overlay_mode",
+    "scrollbar.thumb(HOVER).fill",
+    "scrollbar.thumb(NONE).fill",
+    "scrollbar.thumb(NONE; orientation=Horizontal).max_size[1]",
+    "scrollbar.thumb(NONE; orientation=Horizontal).min_size[1]",
+    "scrollbar.thumb(NONE; orientation=Vertical).max_size[0]",
+    "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]",
+    "scrollbar.thumb(PRESSED).fill",
+    "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+    "scrollbar.track(NONE).fill",
+    "scrollbar.track(NONE; orientation=Horizontal).max_size[1]",
+    "scrollbar.track(NONE; orientation=Horizontal).min_size[1]",
+    "scrollbar.track(NONE; orientation=Vertical).max_size[0]",
+    "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
+    "segmented_control.disabled_opacity",
+    "segmented_control.label(NONE).color",
+    "segmented_control.label(NONE).defined_size",
+    "segmented_control.label(NONE).family",
+    "segmented_control.label(NONE).size_px",
+    "segmented_control.label(NONE).style",
+    "segmented_control.label(NONE).weight",
+    "segmented_control.label(SELECTED).color",
+    "segmented_control.segment(HOVER).fill",
+    "segmented_control.segment(NONE).min_size[1]",
+    "segmented_control.segment(NONE).padding.bottom",
+    "segmented_control.segment(NONE).padding.left",
+    "segmented_control.segment(NONE).padding.right",
+    "segmented_control.segment(NONE).padding.top",
+    "segmented_control.segment(SELECTED).fill",
+    "segmented_control.separator_width",
+    "segmented_control.track(NONE).corners",
+    "segmented_control.track(NONE).fill",
+    "segmented_control.track(NONE).shadows",
+    "segmented_control.track(NONE).stroke.color",
+    "segmented_control.track(NONE).stroke.width",
+    "separator.color",
+    "separator.thickness",
+    "sidebar.container(NONE).corners",
+    "sidebar.container(NONE).fill",
+    "sidebar.container(NONE).padding.bottom",
+    "sidebar.container(NONE).padding.left",
+    "sidebar.container(NONE).padding.right",
+    "sidebar.container(NONE).padding.top",
+    "sidebar.container(NONE).shadows",
+    "sidebar.container(NONE).stroke.color",
+    "sidebar.container(NONE).stroke.width",
+    "sidebar.item(HOVER).fill",
+    "sidebar.item(SELECTED).fill",
+    "sidebar.item_label(NONE).color",
+    "sidebar.item_label(NONE).defined_size",
+    "sidebar.item_label(NONE).family",
+    "sidebar.item_label(NONE).size_px",
+    "sidebar.item_label(NONE).style",
+    "sidebar.item_label(NONE).weight",
+    "sidebar.item_label(SELECTED).color",
+    "slider.active_track(DISABLED).fill",
+    "slider.active_track(NONE).fill",
+    "slider.disabled_opacity",
+    "slider.thumb(DISABLED).fill",
+    "slider.thumb(FOCUSED).stroke.color",
+    "slider.thumb(HOVER).fill",
+    "slider.thumb(HOVER).stroke.color",
+    "slider.thumb(HOVER|FOCUSED).stroke.color",
+    "slider.thumb(NONE).fill",
+    "slider.thumb(NONE).max_size[0]",
+    "slider.thumb(NONE).max_size[1]",
+    "slider.thumb(NONE).min_size[0]",
+    "slider.thumb(NONE).min_size[1]",
+    "slider.thumb(NONE).stroke.color",
+    "slider.thumb(NONE).stroke.width",
+    "slider.thumb(PRESSED).stroke.color",
+    "slider.tick_length",
+    "slider.track(DISABLED).fill",
+    "slider.track(NONE).fill",
+    "slider.track(NONE; orientation=Horizontal).max_size[1]",
+    "slider.track(NONE; orientation=Horizontal).min_size[1]",
+    "slider.track(NONE; orientation=Vertical).max_size[0]",
+    "slider.track(NONE; orientation=Vertical).min_size[0]",
+    "spinner.color",
+    "spinner.diameter",
+    "spinner.min_diameter",
+    "spinner.stroke_width",
+    "splitter.divider_width",
+    "splitter.handle(HOVER).fill",
+    "splitter.handle(NONE).fill",
+    "status_bar.bar.corners",
+    "status_bar.bar.fill",
+    "status_bar.bar.padding.bottom",
+    "status_bar.bar.padding.left",
+    "status_bar.bar.padding.right",
+    "status_bar.bar.padding.top",
+    "status_bar.bar.shadows",
+    "status_bar.bar.stroke.color",
+    "status_bar.bar.stroke.width",
+    "status_bar.label.color",
+    "status_bar.label.defined_size",
+    "status_bar.label.family",
+    "status_bar.label.size_px",
+    "status_bar.label.style",
+    "status_bar.label.weight",
+    "switch.disabled_opacity",
+    "switch.label(CHECKED).color",
+    "switch.label(DISABLED).color",
+    "switch.label(DISABLED|CHECKED).color",
+    "switch.label(NONE).color",
+    "switch.label(NONE).defined_size",
+    "switch.label(NONE).family",
+    "switch.label(NONE).size_px",
+    "switch.label(NONE).style",
+    "switch.label(NONE).weight",
+    "switch.thumb(CHECKED).fill",
+    "switch.thumb(CHECKED).max_size[0]",
+    "switch.thumb(CHECKED).max_size[1]",
+    "switch.thumb(CHECKED).min_size[0]",
+    "switch.thumb(CHECKED).min_size[1]",
+    "switch.thumb(CHECKED).stroke.color",
+    "switch.thumb(DISABLED).fill",
+    "switch.thumb(DISABLED|CHECKED).fill",
+    "switch.thumb(NONE).fill",
+    "switch.thumb(NONE).max_size[0]",
+    "switch.thumb(NONE).max_size[1]",
+    "switch.thumb(NONE).min_size[0]",
+    "switch.thumb(NONE).min_size[1]",
+    "switch.thumb(NONE).stroke.color",
+    "switch.thumb(NONE).stroke.width",
+    "switch.track(CHECKED).fill",
+    "switch.track(CHECKED).stroke.color",
+    "switch.track(DISABLED).fill",
+    "switch.track(DISABLED).stroke.color",
+    "switch.track(DISABLED|CHECKED).fill",
+    "switch.track(DISABLED|CHECKED).stroke.color",
+    "switch.track(HOVER).fill",
+    "switch.track(HOVER|CHECKED).fill",
+    "switch.track(NONE).corners",
+    "switch.track(NONE).fill",
+    "switch.track(NONE).max_size[0]",
+    "switch.track(NONE).max_size[1]",
+    "switch.track(NONE).min_size[0]",
+    "switch.track(NONE).min_size[1]",
+    "switch.track(NONE).stroke.color",
+    "switch.track(NONE).stroke.width",
+    "tab.active_outward_corner_radius",
+    "tab.bar(NONE).fill",
+    "tab.indicator(SELECTED).fill",
+    "tab.indicator(SELECTED).max_size[1]",
+    "tab.indicator(SELECTED).min_size[1]",
+    "tab.indicator_side",
+    "tab.item_gap",
+    "tab.label(HOVER).color",
+    "tab.label(NONE).color",
+    "tab.label(NONE).defined_size",
+    "tab.label(NONE).family",
+    "tab.label(NONE).size_px",
+    "tab.label(NONE).style",
+    "tab.label(NONE).weight",
+    "tab.label(SELECTED).color",
+    "tab.tab(HOVER).fill",
+    "tab.tab(NONE).fill",
+    "tab.tab(NONE).min_size[0]",
+    "tab.tab(NONE).min_size[1]",
+    "tab.tab(NONE).padding.bottom",
+    "tab.tab(NONE).padding.left",
+    "tab.tab(NONE).padding.right",
+    "tab.tab(NONE).padding.top",
+    "tab.tab(NONE).shadows",
+    "tab.tab(SELECTED).corners",
+    "tab.tab(SELECTED).fill",
+    "tab.tab(SELECTED).stroke.color",
+    "tab.tab(SELECTED).stroke.width",
+    "text_area.disabled_opacity",
+    "text_area.field(DISABLED).fill",
+    "text_area.field(FOCUSED).stroke.color",
+    "text_area.field(HOVER).stroke.color",
+    "text_area.field(NONE).corners",
+    "text_area.field(NONE).fill",
+    "text_area.field(NONE).padding.bottom",
+    "text_area.field(NONE).padding.left",
+    "text_area.field(NONE).padding.right",
+    "text_area.field(NONE).padding.top",
+    "text_area.field(NONE).shadows",
+    "text_area.field(NONE).stroke.color",
+    "text_area.field(NONE).stroke.width",
+    "text_area.placeholder(NONE).color",
+    "text_area.text(DISABLED).color",
+    "text_area.text(NONE).color",
+    "text_area.text(NONE).defined_size",
+    "text_area.text(NONE).family",
+    "text_area.text(NONE).size_px",
+    "text_area.text(NONE).style",
+    "text_area.text(NONE).weight",
+    "timings.tooltip_show_ms",
+    "toolbar.bar(NONE).corners",
+    "toolbar.bar(NONE).fill",
+    "toolbar.bar(NONE).min_size[1]",
+    "toolbar.bar(NONE).padding.bottom",
+    "toolbar.bar(NONE).padding.left",
+    "toolbar.bar(NONE).padding.right",
+    "toolbar.bar(NONE).padding.top",
+    "toolbar.bar(NONE).shadows",
+    "toolbar.bar(NONE).stroke.color",
+    "toolbar.bar(NONE).stroke.width",
+    "toolbar.button(CHECKED).fill",
+    "toolbar.button(CHECKED).stroke.color",
+    "toolbar.button(HOVER).fill",
+    "toolbar.button(HOVER).stroke.color",
+    "toolbar.button(HOVER|CHECKED).stroke.color",
+    "toolbar.button(PRESSED).fill",
+    "toolbar.button(PRESSED).stroke.color",
+    "toolbar.button_icon(NONE).size",
+    "toolbar.button_label(NONE).color",
+    "toolbar.button_label(NONE).defined_size",
+    "toolbar.button_label(NONE).family",
+    "toolbar.button_label(NONE).size_px",
+    "toolbar.button_label(NONE).style",
+    "toolbar.button_label(NONE).weight",
+    "toolbar.item_gap",
+    "tooltip.panel.corners",
+    "tooltip.panel.fill",
+    "tooltip.panel.max_size[0]",
+    "tooltip.panel.padding.bottom",
+    "tooltip.panel.padding.left",
+    "tooltip.panel.padding.right",
+    "tooltip.panel.padding.top",
+    "tooltip.panel.shadows",
+    "tooltip.panel.stroke.color",
+    "tooltip.panel.stroke.width",
+    "tooltip.text.color",
+    "tooltip.text.defined_size",
+    "tooltip.text.family",
+    "tooltip.text.size_px",
+    "tooltip.text.style",
+    "tooltip.text.weight",
+    "typography.body.color",
+    "typography.body.defined_size",
+    "typography.body.family",
+    "typography.body.size_px",
+    "typography.body.style",
+    "typography.body.weight",
+    "typography.caption.line_height",
+    "typography.caption.size_px",
+    "typography.caption.weight",
+    "typography.display.line_height",
+    "typography.display.size_px",
+    "typography.display.weight",
+    "typography.font_whole_pixels",
+    "typography.headline.line_height",
+    "typography.headline.size_px",
+    "typography.headline.weight",
+    "typography.line_height_multiplier",
+    "typography.monospace.color",
+    "typography.monospace.defined_size",
+    "typography.monospace.family",
+    "typography.monospace.size_px",
+    "typography.monospace.style",
+    "typography.monospace.weight",
+    "typography.title1.line_height",
+    "typography.title1.size_px",
+    "typography.title1.weight",
+    "window.frame(normal).corners",
+    "window.frame(normal).fill",
+    "window.frame(normal).padding.bottom",
+    "window.frame(normal).padding.left",
+    "window.frame(normal).padding.right",
+    "window.frame(normal).padding.top",
+    "window.frame(normal).shadows",
+    "window.frame(normal).stroke.color",
+    "window.frame(normal).stroke.width",
+    "window.title(normal).color",
+    "window.title(normal).defined_size",
+    "window.title(normal).family",
+    "window.title(normal).size_px",
+    "window.title(normal).style",
+    "window.title(normal).weight",
+    "window.title_bar(normal).fill",
+];

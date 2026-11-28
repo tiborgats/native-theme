@@ -1,6 +1,6 @@
 //! Widget Info, generated from `mapping.toml` (spec §10.4, §13.1), on the 0.8.0 model: a row
 //! per home, its value read from the installed 0.8.0 theme, its route from the `mapping.toml`
-//! row that holds the home (`homes`).
+//! row of the home (the manifest's key).
 
 use crate::app::OldAtlas;
 use native_theme::next::{Color, ResolvedTheme, WidgetState};
@@ -46,11 +46,18 @@ pub(crate) struct Sink {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Row {
-    pub leaf: String,
-    /// Where the leaf's value lives on the 0.8.0 model, the row's `homes`, in its order.
-    pub homes: Vec<String>,
-    /// The row's `homes_by_preset`: a preset and the homes that stand for [`Row::homes`] on it.
-    pub homes_by_preset: Vec<(String, Vec<String>)>,
+    /// The row's key: the 0.8.0 home.
+    pub home: String,
+    /// The row's `leaf`: the 0.7.2 field (or the two) it described before the 0.8.0 cut.
+    pub leaves: Vec<String>,
+    /// The homes of every row that shares a leaf with this one, this row's included: the 0.7.2
+    /// field's homes, by which [`Route::of`] tells the `visuals.widgets` entry of each.
+    pub leaf_homes: Vec<String>,
+    /// The row's `only_on`: the presets it holds on alone, where none it holds on every preset
+    /// but its `not_on`.
+    pub only_on: Vec<String>,
+    /// The row's `not_on`: the presets it does not hold on.
+    pub not_on: Vec<String>,
     pub verdict: Verdict,
     pub sinks: Vec<Sink>,
     pub tested_by: Option<String>,
@@ -66,36 +73,54 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    /// The row's homes on `preset`: the ones its `homes_by_preset` names for it, else
-    /// [`Row::homes`].
+    /// The row's home on `preset`, where it holds there (its `only_on` and `not_on`), else none.
     pub(crate) fn homes_on(&self, preset: &str) -> &[String] {
-        self.homes_by_preset
-            .iter()
-            .find(|(p, _)| p == preset)
-            .map_or(&self.homes, |(_, homes)| homes)
+        let on = if self.only_on.is_empty() {
+            !self.not_on.iter().any(|p| p == preset)
+        } else {
+            self.only_on.iter().any(|p| p == preset)
+        };
+        if on {
+            std::slice::from_ref(&self.home)
+        } else {
+            &[]
+        }
     }
 
-    /// Whether the row holds `home`, on any preset.
+    /// Whether the row is `home`'s, on any preset.
     fn holds(&self, home: &str) -> bool {
-        self.homes.iter().any(|h| h == home)
-            || self
-                .homes_by_preset
-                .iter()
-                .any(|(_, homes)| homes.iter().any(|h| h == home))
+        self.home == home
     }
 
-    /// Whether the row holds `home` or a field of it, a text style's (`button.label(NONE).size_px`
+    /// Whether the row is `home`'s or a field's of it, a text style's (`button.label(NONE).size_px`
     /// of `button.label(NONE)`).
     fn holds_within(&self, home: &str) -> bool {
-        let fields = format!("{home}.");
         self.holds(home)
             || self
-                .homes
-                .iter()
-                .chain(self.homes_by_preset.iter().flat_map(|(_, homes)| homes))
-                .any(|h| h.starts_with(&fields))
+                .home
+                .strip_prefix(home)
+                .is_some_and(|rest| rest.starts_with('.'))
+    }
+
+    /// The widget the row's home belongs to, its first segment (`button` of
+    /// `button.body(NONE).fill`, `colors` of `colors.window.background`).
+    pub(crate) fn widget(&self) -> &str {
+        self.home.split('.').next().unwrap_or_default()
     }
 }
+
+/// The first segments of the model's global homes (`colors.`, `typography.`, `layout.` and the
+/// other groups no widget owns), whose sinkless rows the base style lists (the foundation, the
+/// spec's §5.1).
+pub(crate) const FOUNDATION: [&str; 7] = [
+    "colors",
+    "typography",
+    "layout",
+    "focus_ring",
+    "icons",
+    "caret",
+    "timings",
+];
 
 /// The connector's test file whose `#[test]` functions hold the §13 clauses `mapping.toml`'s
 /// `tested_by` names, and its path in the connector.
@@ -261,19 +286,16 @@ impl Manifest {
                 })
                 .unwrap_or_default();
             let tested_by = string("tested_by");
-            let homes_by_preset = entry
-                .get("homes_by_preset")
-                .and_then(toml::Value::as_table)
-                .map(|by| {
-                    by.iter()
-                        .map(|(preset, homes)| (preset.clone(), strings(Some(homes))))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let leaves = match entry.get("leaf") {
+                Some(toml::Value::String(one)) => vec![one.clone()],
+                many => strings(many),
+            };
             rows.push(Row {
-                leaf: key,
-                homes: strings(entry.get("homes")),
-                homes_by_preset,
+                home: key,
+                leaves,
+                leaf_homes: Vec::new(),
+                only_on: strings(entry.get("only_on")),
+                not_on: strings(entry.get("not_on")),
                 verdict,
                 sinks,
                 checked_by: tested_by.as_deref().map(checked_by),
@@ -284,7 +306,19 @@ impl Manifest {
                 note: string("note"),
             });
         }
-        rows.sort_by(|a, b| a.leaf.cmp(&b.leaf));
+        rows.sort_by(|a, b| a.home.cmp(&b.home));
+        let leaf_homes: Vec<Vec<String>> = rows
+            .iter()
+            .map(|row| {
+                rows.iter()
+                    .filter(|other| other.leaves.iter().any(|l| row.leaves.contains(l)))
+                    .map(|other| other.home.clone())
+                    .collect()
+            })
+            .collect();
+        for (row, homes) in rows.iter_mut().zip(leaf_homes) {
+            row.leaf_homes = homes;
+        }
         Ok(Manifest { rows, unwritten })
     }
 
@@ -293,29 +327,24 @@ impl Manifest {
             r.sinks
                 .iter()
                 .any(|s| s.scope.is_none() && s.surface.is_none())
-                || (r.sinks.is_empty()
-                    && ["defaults.", "text_scale.", "layout."]
-                        .iter()
-                        .any(|p| r.leaf.starts_with(p)))
+                || (r.sinks.is_empty() && FOUNDATION.contains(&r.widget()))
         })
     }
 
-    /// §10.4's rule: a role lists its own leaves, every row scoped to it, and the
-    /// base style's rows (a cell carries what its role does not write, §3.4); a
-    /// surface lists the rows with a sink on it and every row of the native
-    /// widgets those leaves belong to; the base style lists the base owners and
-    /// the sinkless `defaults.`, `text_scale.` and `layout.` rows.
+    /// §10.4's rule, by home (a Widget Info leaf is a home): a role lists the rows of its own
+    /// widget's homes, every row scoped to it, and the base style's rows (a cell carries what
+    /// its role does not write, §3.4); a surface lists the rows with a sink on it and every row
+    /// of the widgets those homes belong to; the base style lists the base owners and the
+    /// sinkless rows of the foundation's homes ([`FOUNDATION`]).
     pub(crate) fn rows_for(&self, seam: &Seam) -> Vec<&Row> {
         let mut out: Vec<&Row> = match seam {
             Seam::Base => self.base_rows().collect(),
             Seam::Role(role, _) => {
                 let key = role.key();
-                let prefix = format!("{key}.");
                 self.rows
                     .iter()
                     .filter(|r| {
-                        r.leaf.starts_with(&prefix)
-                            || r.sinks.iter().any(|s| s.scope.as_deref() == Some(key))
+                        r.widget() == key || r.sinks.iter().any(|s| s.scope.as_deref() == Some(key))
                     })
                     .chain(self.base_rows())
                     .collect()
@@ -326,21 +355,16 @@ impl Manifest {
                     .rows
                     .iter()
                     .filter(|r| r.sinks.iter().any(|s| s.surface.as_deref() == Some(key)))
-                    .filter_map(|r| r.leaf.split('.').next())
+                    .map(Row::widget)
                     .collect();
                 self.rows
                     .iter()
-                    .filter(|r| {
-                        r.leaf
-                            .split('.')
-                            .next()
-                            .is_some_and(|w| widgets.contains(&w))
-                    })
+                    .filter(|r| widgets.contains(&r.widget()))
                     .collect()
             }
         };
-        out.sort_by(|a, b| a.leaf.cmp(&b.leaf));
-        out.dedup_by(|a, b| a.leaf == b.leaf);
+        out.sort_by(|a, b| a.home.cmp(&b.home));
+        out.dedup_by(|a, b| a.home == b.home);
         out
     }
 }
@@ -485,9 +509,10 @@ fn widget_entry(home: &str) -> Option<&'static str> {
 }
 
 impl Route {
-    /// How egui applies `row` to `home`, one of its homes, on an instance drawn with `seams`.
-    /// Where the row's homes are drawn in different `visuals.widgets` entries
-    /// ([`widget_entry`]), only the sinks of `home`'s entry are its route.
+    /// How egui applies `row` to `home`, its home or a field of it, on an instance drawn with
+    /// `seams`. Where the homes of the row's 0.7.2 leaf are drawn in different `visuals.widgets`
+    /// entries ([`Row::leaf_homes`], [`widget_entry`]), only the sinks of `home`'s entry are its
+    /// route.
     fn of(row: &Row, home: &str, seams: &[Seam]) -> Self {
         if row.verdict == Verdict::Unmappable {
             let upstream = row.upstream.as_deref().unwrap_or_default();
@@ -509,7 +534,11 @@ impl Route {
         if let Some(check) = &row.checked_by {
             return Route::PerCall(check.clone());
         }
-        let mut entries: Vec<&str> = row.homes.iter().filter_map(|h| widget_entry(h)).collect();
+        let mut entries: Vec<&str> = row
+            .leaf_homes
+            .iter()
+            .filter_map(|h| widget_entry(h))
+            .collect();
         entries.sort_unstable();
         entries.dedup();
         let sinks: Vec<&Sink> = match widget_entry(home) {
@@ -587,7 +616,7 @@ impl Route {
 }
 
 /// The line under a row: how egui applies `home` to an instance drawn with `seams`, from the
-/// first `mapping.toml` row that holds it (`homes`, in the rows' leaf order); a text style named
+/// `mapping.toml` row of the home; a text style named
 /// whole by its size's route, then the fields whose route differs; the icon homes, which no
 /// `Style` field carries, by the showcase's loader.
 pub(crate) fn how_line(manifest: &Manifest, home: &str, seams: &[Seam]) -> String {
@@ -2528,8 +2557,8 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
         )
 }
 
-/// The rows of a `mapping.toml` row for an instance drawn with `seams` under `preset`: one per
-/// home the row has on it ([`Row::homes_on`]), the home, its value in `shown` in the listed
+/// The rows of a `mapping.toml` row for an instance drawn with `seams` under `preset`: its home,
+/// where the row holds on `preset` ([`Row::homes_on`]), with its value in `shown` in the listed
 /// rows' text, a text style's family as `family` labels it, and the row's route.
 pub(crate) fn manifest_rows(
     row: &Row,
@@ -2627,8 +2656,8 @@ impl InfoView {
             ));
         }
         let mut rows: Vec<&Row> = seams.iter().flat_map(|s| manifest.rows_for(s)).collect();
-        rows.sort_by(|a, b| a.leaf.cmp(&b.leaf));
-        rows.dedup_by(|a, b| a.leaf == b.leaf);
+        rows.sort_by(|a, b| a.home.cmp(&b.home));
+        rows.dedup_by(|a, b| a.home == b.home);
         let mut shown_rows: Vec<InfoRow<Color>> = Vec::new();
         for row in rows {
             for mut home in manifest_rows(row, (info, preset), &family, seams) {
@@ -2676,8 +2705,8 @@ fn homes_text(row: &Row, (shown, preset): (&InfoTheme, &str)) -> (String, Option
     (text, colour)
 }
 
-/// The Theme Map's four cells of one row (§10.4, the Theme Map row): the leaf, the values of
-/// its homes on the 0.8.0 model now (`homes_text`), the verdict, and the sinks with their scope
+/// The Theme Map's four cells of one row (§10.4, the Theme Map row): the home, its value on the
+/// 0.8.0 model now where the row holds on `preset` (`homes_text`), the verdict, and the sinks with their scope
 /// or surface joined by "; " — for an `unmappable` row its `sub_tag` and `upstream` instead, for
 /// a `tested_by` row its route; and beside them the first colour among the homes' values on
 /// `preset` in `shown`, as egui's colour, for the row's swatch, `None` where no home holds a
@@ -2704,7 +2733,7 @@ pub(crate) fn row_cells(
     };
     (
         [
-            row.leaf.clone(),
+            row.home.clone(),
             value,
             row.verdict.name().to_string(),
             sinks,

@@ -172,9 +172,9 @@ fn next_combinations() -> Result<Vec<NextCombination>, Box<dyn std::error::Error
     Ok(out)
 }
 
-/// `json` with the four `layout.` leaves under the manifest's names, as T3's `leaf_paths` adds
-/// them: they are the builder's `LayoutTheme`, not `ResolvedTheme` fields, and `LayoutTheme`
-/// serialises them as `*_px` and skips a `None` (`native-theme/src/model/widgets/mod.rs:1088-1111`).
+/// `json` with the four `layout.` leaves under the names the rows' 0.7.2 labels give them
+/// (`Manifest::by_leaf`): they are the builder's `LayoutTheme`, not `ResolvedTheme` fields, and
+/// `LayoutTheme` serialises them as `*_px` and skips a `None` (`native-theme/src/model/widgets/mod.rs:1088-1111`).
 fn with_layout(mut json: serde_json::Value, layout: &crate::LayoutTheme) -> serde_json::Value {
     if let Some(object) = json.as_object_mut() {
         object.insert(
@@ -1256,7 +1256,7 @@ fn expected(
 /// relaxation.
 #[test]
 fn t10_every_sink_holds_the_leafs_value() {
-    let manifest = Manifest::load();
+    let manifest = Manifest::load().by_leaf();
     let combinations = combinations();
     let mut failures = Vec::new();
     let mut stale = Vec::new();
@@ -1331,7 +1331,7 @@ fn t10_every_sink_holds_the_leafs_value() {
 /// padding the theme states (10), so an arm that left the padding unfitted fails.
 #[test]
 fn t10_the_expander_arm_holds_a_fitted_header() {
-    let manifest = Manifest::load();
+    let manifest = Manifest::load().by_leaf();
     let mut low = resolved("material-3", ColorMode::Light);
     assert_eq!(
         low.expander.header_height, 48.0,
@@ -1690,7 +1690,7 @@ struct Pair {
     /// The connector's colours: text, fill, and the surface under the fill.
     emitted: fn(&NextCombination) -> (Color32, Color32, Color32),
     /// The native pair `mapping.toml` names as their sources, on the same surface: the three
-    /// leaves, each read at its row's first home on the 0.8.0 theme (`native_colour`).
+    /// homes, each a row of it, read on the 0.8.0 theme (`native_colour`).
     native: [&'static str; 3],
     /// Both colours from one native widget's pair (§13 T12): asserted; else printed.
     asserted: bool,
@@ -1703,47 +1703,28 @@ fn base(c: &NextCombination) -> &Style {
     &c.atlas.scheme(c.scheme).base
 }
 
-/// The first home `mapping.toml`'s row of `leaf` gives on `preset` (its `homes_by_preset`
-/// there, else its `homes`): where the leaf's value lives on the 0.8.0 model.
-fn first_home(raw: &toml::Table, leaf: &str, preset: &str) -> Result<String, String> {
-    let row = raw
-        .get(leaf)
-        .and_then(toml::Value::as_table)
-        .ok_or_else(|| format!("`{leaf}` has no row"))?;
-    let homes = row
-        .get("homes_by_preset")
-        .and_then(toml::Value::as_table)
-        .and_then(|by| by.get(preset))
-        .or_else(|| row.get("homes"))
-        .and_then(toml::Value::as_array)
-        .ok_or_else(|| format!("`{leaf}`'s row names no homes"))?;
-    homes
-        .first()
-        .and_then(toml::Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| format!("`{leaf}`'s row names no first home"))
-}
-
-/// The colour `leaf` has on `c`'s theme: its first home's ([`first_home`]) as Widget Info
-/// reads it (showcase-support's `home_value`, a state's colour stated at rest being the rest
-/// colour), straight, through `Color::to_srgb8` as egui receives it; an error where the home
-/// holds no colour.
+/// The colour `home` has on `c`'s theme, as Widget Info reads it (showcase-support's
+/// `home_value`, a state's colour stated at rest being the rest colour), straight, through
+/// `Color::to_srgb8` as egui receives it; an error where `mapping.toml` has no row of the home
+/// or the home holds no colour.
 fn native_colour(
     raw: &toml::Table,
     c: &NextCombination,
     json: &serde_json::Value,
-    leaf: &str,
+    home: &str,
 ) -> Result<Straight, String> {
-    let home = first_home(raw, leaf, c.key)?;
+    if raw.get(home).and_then(toml::Value::as_table).is_none() {
+        return Err(format!("`{home}` has no row"));
+    }
     let value = native_theme_showcase_support::next::values::home_value(
-        &home,
+        home,
         &c.resolved,
         json,
         &|_, font| font.family.clone(),
     )?;
     let colour = value
         .colour
-        .ok_or_else(|| format!("`{leaf}` at `{home}` holds no colour: {}", value.text))?;
+        .ok_or_else(|| format!("`{home}` holds no colour: {}", value.text))?;
     let [r, g, b, a] = colour.to_srgb8();
     Ok(Straight {
         r: f32::from(r) / 255.0,
@@ -1766,9 +1747,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "input.font.color",
-            "input.background_color",
-            "defaults.background_color",
+            "input.text(NONE).color",
+            "input.field(NONE).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[(
@@ -1789,9 +1770,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.text_color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "colors.window.foreground",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -1808,9 +1789,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "button.font.color",
-            "button.background_color",
-            "defaults.background_color",
+            "button.label(NONE).color",
+            "button.body(NONE).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[(
@@ -1831,9 +1812,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "button.hover_text_color",
-            "button.hover_background",
-            "button.background_color",
+            "button.label(HOVER).color",
+            "button.body(HOVER).fill",
+            "button.body(NONE).fill",
         ],
         asserted: true,
         exceptions: &[],
@@ -1850,9 +1831,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.text_color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "colors.window.foreground",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -1869,9 +1850,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.selection_text_color",
-            "defaults.selection_background",
-            "defaults.background_color",
+            "colors.selection.foreground",
+            "colors.selection.background",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -1888,9 +1869,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "checkbox.indicator_color",
-            "checkbox.checked_background",
-            "defaults.background_color",
+            "checkbox.checkmark(CHECKED).color",
+            "checkbox.indicator(CHECKED).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -1907,9 +1888,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.link_color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "colors.link",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -1926,9 +1907,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.warning_color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "colors.warning.fill",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -1945,9 +1926,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.danger_color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "colors.error.fill",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -1964,9 +1945,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.text_color",
-            "menu.background_color",
-            "defaults.background_color",
+            "colors.window.foreground",
+            "menu.panel(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -1983,9 +1964,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "button.font.color",
-            "menu.background_color",
-            "defaults.background_color",
+            "button.label(NONE).color",
+            "menu.panel(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2002,9 +1983,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "menu.font.color",
-            "menu.background_color",
-            "defaults.background_color",
+            "menu.item_label(NONE).color",
+            "menu.panel(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2021,9 +2002,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.selection_text_color",
-            "progress_bar.fill_color",
-            "defaults.background_color",
+            "colors.selection.foreground",
+            "progress_bar.fill(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2040,9 +2021,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.selection_text_color",
-            "progress_bar.track_color",
-            "defaults.background_color",
+            "colors.selection.foreground",
+            "progress_bar.track(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2059,9 +2040,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.text_color",
-            "window.title_bar_background",
-            "defaults.background_color",
+            "colors.window.foreground",
+            "window.title_bar(normal).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2078,9 +2059,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "checkbox.font.color",
-            "defaults.background_color",
-            "defaults.background_color",
+            "checkbox.label(NONE).color",
+            "colors.window.background",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2097,9 +2078,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "list.header_font.color",
-            "list.hover_background",
-            "defaults.background_color",
+            "list.header_label(NONE).color",
+            "list.highlight(HOVER).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2116,9 +2097,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.selection_text_color",
-            "switch.checked_background",
-            "defaults.background_color",
+            "colors.selection.foreground",
+            "switch.track(CHECKED).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2135,9 +2116,9 @@ const PAIRS: &[Pair] = &[
             )
         },
         native: [
-            "defaults.text_color",
-            "switch.unchecked_background",
-            "defaults.background_color",
+            "colors.window.foreground",
+            "switch.track(NONE).fill",
+            "colors.window.background",
         ],
         asserted: false,
         exceptions: &[],
@@ -2146,8 +2127,8 @@ const PAIRS: &[Pair] = &[
 
 const AA: f32 = 4.5;
 
-/// T12 (C8), on the 0.8.0 path (`next_combinations`, each native colour read at its leaf's
-/// home, `native_colour`; a home that holds no colour fails an asserted pair and is printed
+/// T12 (C8), on the 0.8.0 path (`next_combinations`, each native colour read at its home,
+/// `native_colour`; a home that holds no colour fails an asserted pair and is printed
 /// for another): no assembled pair reads worse than the platform's own — asserted where the
 /// connector chose both colours, printed where egui pairs a text colour with a fill from
 /// another source; every pair below AA is printed, never asserted (rationale: the platform's own
@@ -2167,7 +2148,7 @@ fn t12_no_pair_contrasts_worse_than_the_platforms_own() -> Result<(), Box<dyn st
             let (fg, bg, surface) = (pair.emitted)(c);
             let emitted = pair_ratio(straight(fg), straight(bg), straight(surface));
             let [nfg, nbg, nsurface] =
-                match pair.native.map(|leaf| native_colour(&raw, c, &json, leaf)) {
+                match pair.native.map(|home| native_colour(&raw, c, &json, home)) {
                     [Ok(fg), Ok(bg), Ok(surface)] => [fg, bg, surface],
                     unread => {
                         let why: Vec<String> = unread.into_iter().filter_map(Result::err).collect();

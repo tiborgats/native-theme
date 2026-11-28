@@ -1168,10 +1168,10 @@ fn a_flat_button_reads_none_of_the_push_buttons_states() -> Result<(), String> {
     Ok(())
 }
 
-/// A `mapping.toml` row whose homes egui draws in different `visuals.widgets` entries routes
-/// each home to its own entry's sink: `button.hover_border_color`'s pressed home to the
-/// `active` stroke, its hovered one to the `hovered` stroke, in Widget Info's listed rows as in
-/// its route line.
+/// The `mapping.toml` rows of one 0.7.2 leaf whose homes egui draws in different
+/// `visuals.widgets` entries route each home to its own entry's sink: `button.hover_border_color`'s
+/// pressed home to the `active` stroke, its hovered one to the `hovered` stroke, in Widget Info's
+/// listed rows as in its route line.
 #[test]
 fn a_rows_route_is_the_sink_of_the_home_asked() -> Result<(), String> {
     let manifest = Manifest::parse(MANIFEST)?;
@@ -1179,11 +1179,6 @@ fn a_rows_route_is_the_sink_of_the_home_asked() -> Result<(), String> {
         native_theme_egui::Role::Button,
         RoleVariant::Normal,
     )];
-    let row = manifest
-        .rows
-        .iter()
-        .find(|r| r.leaf == "button.hover_border_color")
-        .ok_or("mapping.toml has no button.hover_border_color row")?;
     for (home, sink) in [
         (
             "button.body(HOVER).stroke.color",
@@ -1194,6 +1189,16 @@ fn a_rows_route_is_the_sink_of_the_home_asked() -> Result<(), String> {
             "visuals.widgets.active.bg_stroke.color",
         ),
     ] {
+        let row = manifest
+            .rows
+            .iter()
+            .find(|r| r.home == home)
+            .ok_or(format!("mapping.toml has no {home} row"))?;
+        assert!(
+            row.leaves.iter().any(|l| l == "button.hover_border_color"),
+            "{home}: {:?}",
+            row.leaves
+        );
         let how = crate::info::how_line(&manifest, home, &seams);
         assert!(how.contains(sink), "{home}: {how}");
         let listed = crate::info::manifest_rows(
@@ -2812,25 +2817,31 @@ fn every_page_names_its_inputs() {
 /// `button.border.padding`, and whose check box radius is its `defaults.border.corner_radius`.
 #[test]
 fn widget_info_carries_the_mapping_notes() -> Result<(), String> {
-    let note = |manifest: &Manifest, leaf: &str| {
+    let note = |manifest: &Manifest, home: &str| {
         manifest
             .rows
             .iter()
-            .find(|r| r.leaf == leaf)
+            .find(|r| r.home == home)
             .and_then(|r| r.note.clone())
-            .unwrap_or_else(|| panic!("mapping.toml's {leaf} row has no note"))
+            .ok_or(format!("mapping.toml's {home} row has no note"))
     };
     let elements = crate::elements::showcase_elements().unwrap_or_default();
-    for (page, kind, leaves) in [
+    for (page, kind, homes) in [
         (
             Page::Buttons,
             "button (enabled)",
-            &["button.border.padding.left", "button.min_height"][..],
+            &[
+                "button.body(NONE).padding.left",
+                "button.body(NONE).min_size[1]",
+            ][..],
         ),
         (
             Page::Selection,
             "checkbox (checked)",
-            &["checkbox.border.corner_radius", "checkbox.indicator_width"][..],
+            &[
+                "checkbox.indicator(NONE).corners",
+                "checkbox.indicator(NONE).min_size[0]",
+            ][..],
         ),
     ] {
         let mut harness = open_page_under(page, egui::Theme::Light, UNSTATED_PRESET);
@@ -2857,20 +2868,13 @@ fn widget_info_carries_the_mapping_notes() -> Result<(), String> {
             (&json, UNSTATED_PRESET),
             (&harness.state().atlas, &harness.ctx),
         );
-        for leaf in leaves {
-            // The leaf's row by its home, the first its mapping.toml row holds.
-            let home = manifest
-                .rows
-                .iter()
-                .find(|r| r.leaf == *leaf)
-                .and_then(|r| r.homes.first())
-                .ok_or(format!("mapping.toml's {leaf} row has no home"))?;
+        for home in homes {
             let row = view
                 .rows
                 .iter()
                 .find(|r| r.leaf == *home)
                 .ok_or(format!("{kind}: no {home} row"))?;
-            let note = note(&manifest, leaf);
+            let note = note(&manifest, home)?;
             assert!(
                 row.how.ends_with(&format!("; {note}")),
                 "{kind}: {home}'s route {:?} does not end in its note {note:?}",
@@ -6516,7 +6520,7 @@ fn the_tables_keep_their_columns_under(preset: native_theme::next::Preset) -> Re
     let longest = manifest
         .rows
         .iter()
-        .max_by_key(|r| r.leaf.chars().count())
+        .max_by_key(|r| r.home.chars().count())
         .ok_or("the manifest has rows")?;
     let mut wrong = Vec::new();
     // The preset installed as the picker installs it.
@@ -6538,7 +6542,7 @@ fn the_tables_keep_their_columns_under(preset: native_theme::next::Preset) -> Re
                 .collect()
         };
         for _ in 0..80 {
-            if !painted(&map, &longest.leaf).is_empty() {
+            if !painted(&map, &longest.home).is_empty() {
                 break;
             }
             map.event(egui::Event::MouseWheel {
@@ -6550,10 +6554,10 @@ fn the_tables_keep_their_columns_under(preset: native_theme::next::Preset) -> Re
             });
             map.run_steps(2);
         }
-        if painted(&map, &longest.leaf).is_empty() {
+        if painted(&map, &longest.home).is_empty() {
             wrong.push(format!(
                 "{key} at {factor}: {} not scrolled into view",
-                longest.leaf
+                longest.home
             ));
             continue;
         }
@@ -6700,7 +6704,7 @@ fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
     let longest = manifest
         .rows
         .iter()
-        .max_by_key(|r| r.leaf.chars().count())
+        .max_by_key(|r| r.home.chars().count())
         .expect("the manifest has rows");
     let mut map = open_page_scaled(Page::ThemeMap, TEST_PRESET, crate::chrome::TEXT_SCALE_MAX);
     map.state_mut().demo_state.theme_map_filter = Some(longest.verdict);
@@ -6712,7 +6716,7 @@ fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
         map.output()
             .shapes
             .iter()
-            .any(|c| matches!(&c.shape, egui::Shape::Text(s) if s.galley.text() == longest.leaf))
+            .any(|c| matches!(&c.shape, egui::Shape::Text(s) if s.galley.text() == longest.home))
     };
     for _ in 0..80 {
         if leaf_shown(&map) {
@@ -6731,7 +6735,7 @@ fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
     assert!(
         leaf_shown(&map),
         "{} is not scrolled into view",
-        longest.leaf
+        longest.home
     );
     // The colour values' galleys painted in a body cell in view: a colour's value is its hex
     // (`Rgba`'s `Display`).
@@ -6947,17 +6951,27 @@ fn a_theme_map_cell_cut_short_shows_its_whole_text_on_hover() {
         .map(|r| r.rect)
         .collect();
     let in_a_cell = |pos: egui::Pos2| cells.iter().any(|r| r.contains(pos));
-    let cut = page
-        .output()
-        .shapes
-        .iter()
-        .find_map(|clipped| match &clipped.shape {
-            egui::Shape::Text(text) if text.galley.elided && in_a_cell(text.pos) => Some((
+    // A cell whose text no other cell in view paints: the rows of one 0.7.2 leaf's homes share
+    // their sinks' text.
+    let shapes = &page.output().shapes;
+    let painted_once = |wanted: &str| {
+        shapes
+            .iter()
+            .filter(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == wanted))
+            .count()
+            == 1
+    };
+    let cut = shapes.iter().find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text)
+            if text.galley.elided && in_a_cell(text.pos) && painted_once(text.galley.text()) =>
+        {
+            Some((
                 text.galley.text().to_string(),
                 text.galley.rect.translate(text.pos.to_vec2()),
-            )),
-            _ => None,
-        });
+            ))
+        }
+        _ => None,
+    });
     let Some((text, rect)) = cut else {
         panic!("no Theme Map cell is cut short");
     };
@@ -10925,14 +10939,14 @@ fn the_theme_map_names_the_tests_that_check_a_per_call_route() {
     for row in &manifest.rows {
         let (cells, _) = crate::info::row_cells(row, (&json, TEST_PRESET));
         if let Some(cell) = cells.iter().find(|cell| names_a_clause(cell)) {
-            wrong.push(format!("{}: {cell:?} names a clause", row.leaf));
+            wrong.push(format!("{}: {cell:?} names a clause", row.home));
         }
         if let Some(label) = &row.tested_by {
             let sinks = &cells[3];
             if !tests.iter().any(|name| sinks.contains(name.as_str())) {
                 wrong.push(format!(
                     "{} ({label}): {sinks:?} names no connector test",
-                    row.leaf
+                    row.home
                 ));
             }
             let line = crate::info::checked_by(label);
@@ -11077,13 +11091,24 @@ fn a_target_no_longer_drawn_never_wins() {
     );
 }
 
-/// §10.4's rule, restated clause by clause from the spec's wording over the parsed rows, not
-/// through `info.rs`: a misreading of the spec in either spelling makes the two differ.
+/// §10.4's rule, restated clause by clause from the spec's wording over the parsed rows, by
+/// home (the 0.8.0 spec §11 item 4: a Widget Info leaf is a home), not through `info.rs`: a
+/// misreading of the spec in either spelling makes the two differ.
 fn expected_leaves(manifest: &Manifest, seam: &Seam) -> BTreeSet<String> {
-    let widget_of = |leaf: &str| leaf.split('.').next().unwrap_or_default().to_string();
+    let widget_of = |home: &str| home.split('.').next().unwrap_or_default().to_string();
     // "every row with a sink that carries neither `scope` nor `surface` — the base-owner
-    // table — and every row under `defaults.`, `text_scale.` or `layout.` that carries no
+    // table — and every row of the foundation (the model's global homes: `colors.`,
+    // `typography.`, `layout.`, `focus_ring.`, `icons.`, `caret.`, `timings.`) that carries no
     // sink, `unmappable` or checked through `tested_by`"
+    let foundation = [
+        "colors",
+        "typography",
+        "layout",
+        "focus_ring",
+        "icons",
+        "caret",
+        "timings",
+    ];
     let base: BTreeSet<String> = manifest
         .rows
         .iter()
@@ -11093,30 +11118,30 @@ fn expected_leaves(manifest: &Manifest, seam: &Seam) -> BTreeSet<String> {
                 .iter()
                 .any(|s| s.scope.is_none() && s.surface.is_none());
             let lost_or_per_call = r.sinks.is_empty()
-                && ["defaults", "text_scale", "layout"].contains(&widget_of(&r.leaf).as_str())
+                && foundation.contains(&widget_of(&r.home).as_str())
                 && (r.verdict == Verdict::Unmappable || r.tested_by.is_some());
             owner || lost_or_per_call
         })
-        .map(|r| r.leaf.clone())
+        .map(|r| r.home.clone())
         .collect();
     match seam {
         Seam::Base => base,
-        // "every row whose leaf starts with `R.key()` and a dot, and every other row with a
+        // "every row whose home starts with `R.key()` and a dot, and every other row with a
         // sink carrying `scope = R.key()`"; "A `Role` seam lists the base style's rows too".
         Seam::Role(role, _) => {
             let key = role.key();
-            let mut leaves = base;
+            let mut homes = base;
             for row in &manifest.rows {
-                if widget_of(&row.leaf) == key
+                if row.home.starts_with(&format!("{key}."))
                     || row.sinks.iter().any(|s| s.scope.as_deref() == Some(key))
                 {
-                    leaves.insert(row.leaf.clone());
+                    homes.insert(row.home.clone());
                 }
             }
-            leaves
+            homes
         }
-        // "every row with a sink carrying `surface = S.key()`, and every row of each native
-        // widget those rows' leaves belong to".
+        // "every row with a sink carrying `surface = S.key()`, and every row of each widget
+        // those rows' homes belong to".
         Seam::Surface(surface) => {
             let key = surface.key();
             let on_surface: Vec<&crate::info::Row> = manifest
@@ -11124,16 +11149,16 @@ fn expected_leaves(manifest: &Manifest, seam: &Seam) -> BTreeSet<String> {
                 .iter()
                 .filter(|r| r.sinks.iter().any(|s| s.surface.as_deref() == Some(key)))
                 .collect();
-            let widgets: BTreeSet<String> = on_surface.iter().map(|r| widget_of(&r.leaf)).collect();
+            let widgets: BTreeSet<String> = on_surface.iter().map(|r| widget_of(&r.home)).collect();
             on_surface
                 .iter()
-                .map(|r| r.leaf.clone())
+                .map(|r| r.home.clone())
                 .chain(
                     manifest
                         .rows
                         .iter()
-                        .filter(|r| widgets.contains(&widget_of(&r.leaf)))
-                        .map(|r| r.leaf.clone()),
+                        .filter(|r| widgets.contains(&widget_of(&r.home)))
+                        .map(|r| r.home.clone()),
                 )
                 .collect()
         }
@@ -11171,7 +11196,7 @@ fn the_info_is_the_manifest() {
             let Ok(json) = json else { continue };
             for seam in &seams {
                 let rows = manifest.rows_for(seam);
-                let listed: BTreeSet<String> = rows.iter().map(|r| r.leaf.clone()).collect();
+                let listed: BTreeSet<String> = rows.iter().map(|r| r.home.clone()).collect();
                 assert_eq!(
                     listed,
                     expected_leaves(&manifest, seam),
@@ -11187,7 +11212,7 @@ fn the_info_is_the_manifest() {
                         std::slice::from_ref(seam),
                     );
                     let homes: Vec<&str> = printed.iter().map(|r| r.leaf.as_str()).collect();
-                    assert_eq!(homes, row.homes_on(key), "{key} {}", row.leaf);
+                    assert_eq!(homes, row.homes_on(key), "{key} {}", row.home);
                     let lines = printed
                         .iter()
                         .flat_map(|r| r.lines())
@@ -11197,7 +11222,7 @@ fn the_info_is_the_manifest() {
                         assert!(
                             !shown.value.starts_with("error: "),
                             "{key} {}: {}",
-                            row.leaf,
+                            row.home,
                             shown.value
                         );
                         // The first line, whole: a substring would let `#12` pass for `#1`.
@@ -11207,13 +11232,14 @@ fn the_info_is_the_manifest() {
                                 shown.lines().first(),
                                 Some(&format!("{} {value}", shown.leaf)),
                                 "{key} {seam:?} {}",
-                                row.leaf
+                                row.home
                             );
                         }
                     }
-                    // An unmappable row's route names why: its upstream line, after the name
-                    // of what lacks the route and before any note after a `;`.
-                    if row.verdict == Verdict::Unmappable {
+                    // An unmappable row's route names why, on a preset the row holds on: its
+                    // upstream line, after the name of what lacks the route and before any note
+                    // after a `;`.
+                    if row.verdict == Verdict::Unmappable && !printed.is_empty() {
                         let upstream = row.upstream.as_deref().unwrap_or_default();
                         let why = upstream
                             .split_once(": ")
@@ -11224,7 +11250,7 @@ fn the_info_is_the_manifest() {
                         assert!(
                             row.sub_tag.is_some() && !why.is_empty() && lines.contains(why),
                             "{}: {lines:?}",
-                            row.leaf
+                            row.home
                         );
                     }
                 }
@@ -11300,12 +11326,12 @@ fn the_info_is_the_manifest() {
 
     // What the spec names outright, kept by hand: `panel_left` lists every `sidebar` row
     // (§10.4, "`sidebar` for `panel_left`"), a role lists the base style's rows (§3.4), and the
-    // base style lists every sinkless `defaults.` row.
+    // base style lists every sinkless `colors.` row, the global colours'.
     let listed = |seam: &Seam| -> BTreeSet<String> {
         manifest
             .rows_for(seam)
             .iter()
-            .map(|r| r.leaf.clone())
+            .map(|r| r.home.clone())
             .collect()
     };
     let panel_left = listed(&Seam::Surface(Surface::Panel(
@@ -11314,7 +11340,7 @@ fn the_info_is_the_manifest() {
     let sidebar: Vec<&String> = manifest
         .rows
         .iter()
-        .map(|r| &r.leaf)
+        .map(|r| &r.home)
         .filter(|l| l.starts_with("sidebar."))
         .collect();
     assert!(
@@ -11334,9 +11360,9 @@ fn the_info_is_the_manifest() {
         manifest
             .rows
             .iter()
-            .filter(|r| r.sinks.is_empty() && r.leaf.starts_with("defaults."))
-            .all(|r| base.contains(&r.leaf)),
-        "the base style does not list every sinkless defaults row"
+            .filter(|r| r.sinks.is_empty() && r.home.starts_with("colors."))
+            .all(|r| base.contains(&r.home)),
+        "the base style does not list every sinkless colors row"
     );
 }
 
@@ -11424,7 +11450,7 @@ fn every_rendered_character_is_in_the_installed_fonts() {
     );
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
     for row in &manifest.rows {
-        texts.push(row.leaf.clone());
+        texts.push(row.home.clone());
         texts.extend(
             [&row.tested_by, &row.sub_tag, &row.upstream]
                 .into_iter()
@@ -12488,8 +12514,7 @@ fn style_literals(source: &str) -> Vec<String> {
 }
 
 /// A duration home reads as a length does, with its unit: `timings.tooltip_show_ms` shows the
-/// 0.8.0 theme's tooltip delay with " ms", and its route is that of the `mapping.toml` row that
-/// holds it, `tooltip.show_delay`'s.
+/// 0.8.0 theme's tooltip delay with " ms", and its route is that of its `mapping.toml` row.
 #[test]
 fn a_ms_home_reads_its_value() -> Result<(), String> {
     use native_theme::next::{Preset, Theme, ThemeContext};
@@ -12503,12 +12528,12 @@ fn a_ms_home_reads_its_value() -> Result<(), String> {
     let row = manifest
         .rows
         .iter()
-        .find(|r| r.leaf == "tooltip.show_delay")
-        .ok_or("mapping.toml has no tooltip.show_delay row")?;
+        .find(|r| r.home == "timings.tooltip_show_ms")
+        .ok_or("mapping.toml has no timings.tooltip_show_ms row")?;
     let how = crate::info::how_line(&manifest, "timings.tooltip_show_ms", &[Seam::Base]);
     assert!(
         row.sinks.iter().any(|s| how.contains(&s.path)),
-        "the route {how:?} is not the tooltip.show_delay row's"
+        "the route {how:?} is not the timings.tooltip_show_ms row's"
     );
     Ok(())
 }

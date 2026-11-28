@@ -332,7 +332,7 @@ pub(crate) fn note_text(note: &native_theme_egui::Note) -> String {
 /// What a flat button notes under *Not themeable*: egui draws a focused button, push or flat,
 /// in its one `active` entry, the pressed look (egui 0.37.0 `src/widget_style/mod.rs:212-222`,
 /// `Response::widget_state`); a push button's is `mapping.toml`'s note on
-/// `button.focus_border_color`.
+/// `button.body(FOCUS_VISIBLE).stroke.color`.
 pub(crate) const FLAT_FOCUS_NOTE: (&str, &str) = (
     "focused",
     "in the pressed look, button.body(PRESSED; variant=Flat) where stated, outlined as focused: egui draws a focused button in its one active entry (egui-0.37.0 src/widget_style/mod.rs:212-222)",

@@ -33,19 +33,29 @@ pub(crate) enum Verdict {
     Unmappable,
 }
 
-/// One sink of a row (§13.1): `{ path, scope?, variant?, surface?, when? }`.
+/// One sink of a row (§13.1): `{ path, scope?, variant?, surface?, leaf?, when? }`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Sink {
     pub(crate) path: String,
     pub(crate) scope: Option<String>,
     pub(crate) variant: Option<String>,
     pub(crate) surface: Option<String>,
+    /// On a row with two leaves: the one whose value the sink carries.
+    pub(crate) leaf: Option<String>,
     pub(crate) when: Option<String>,
 }
 
-/// One row of the manifest, keyed by its leaf path in [`Manifest::rows`].
+/// One row of the manifest, keyed by its 0.8.0 home in [`Manifest::rows`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {
+    /// The row's `leaf`: the 0.7.2 field (or the two) the row described before the 0.8.0 cut, a
+    /// label only.
+    pub(crate) leaves: Vec<String>,
+    /// The row's `only_on`: the presets the row holds on alone, where the 0.7.2 table of homes
+    /// placed its leaf at this home only there.
+    pub(crate) only_on: Vec<String>,
+    /// The row's `not_on`: the presets the row does not hold on.
+    pub(crate) not_on: Vec<String>,
     pub(crate) verdict: Verdict,
     pub(crate) sinks: Vec<Sink>,
     pub(crate) tested_by: Option<String>,
@@ -56,7 +66,7 @@ pub(crate) struct Row {
     pub(crate) note: Option<String>,
 }
 
-/// `mapping.toml`, typed: the rows by leaf path and the `[unwritten]` table (§13.1).
+/// `mapping.toml`, typed: the rows by home and the `[unwritten]` table (§13.1).
 pub(crate) struct Manifest {
     pub(crate) rows: BTreeMap<String, Row>,
     pub(crate) unwritten: BTreeMap<String, String>,
@@ -71,6 +81,18 @@ impl Manifest {
                 .get(key)
                 .and_then(toml::Value::as_str)
                 .map(str::to_owned)
+        }
+        /// A string or a list of strings, as a list; T3 rejects any other shape on the raw table.
+        fn texts(table: &toml::Table, key: &str) -> Vec<String> {
+            match table.get(key) {
+                Some(toml::Value::String(one)) => vec![one.clone()],
+                Some(toml::Value::Array(many)) => many
+                    .iter()
+                    .filter_map(toml::Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                _ => Vec::new(),
+            }
         }
         let mut rows = BTreeMap::new();
         let mut unwritten = BTreeMap::new();
@@ -105,6 +127,7 @@ impl Manifest {
                                 scope: text(sink, "scope"),
                                 variant: text(sink, "variant"),
                                 surface: text(sink, "surface"),
+                                leaf: text(sink, "leaf"),
                                 when: text(sink, "when"),
                             }
                         })
@@ -134,6 +157,9 @@ impl Manifest {
             rows.insert(
                 key.clone(),
                 Row {
+                    leaves: texts(row, "leaf"),
+                    only_on: texts(row, "only_on"),
+                    not_on: texts(row, "not_on"),
                     verdict,
                     sinks,
                     tested_by: text(row, "tested_by"),
@@ -146,6 +172,47 @@ impl Manifest {
             );
         }
         Manifest { rows, unwritten }
+    }
+
+    /// The manifest keyed by 0.7.2 leaf, for the tests that still splice the 0.7.2 model: a row
+    /// per leaf with the sinks that carry it (on a row with two leaves, the sinks naming it),
+    /// once, though two homes hold it. A leaf whose rows disagree fails the calling test.
+    pub(crate) fn by_leaf(&self) -> Manifest {
+        Manifest {
+            rows: self.leaves(),
+            unwritten: self.unwritten.clone(),
+        }
+    }
+
+    fn leaves(&self) -> BTreeMap<String, Row> {
+        let mut out: BTreeMap<String, Row> = BTreeMap::new();
+        for (home, row) in &self.rows {
+            for leaf in &row.leaves {
+                let sinks = row
+                    .sinks
+                    .iter()
+                    .filter(|s| row.leaves.len() == 1 || s.leaf.as_deref() == Some(leaf))
+                    .cloned()
+                    .collect();
+                let view = Row {
+                    leaves: vec![leaf.clone()],
+                    only_on: Vec::new(),
+                    not_on: Vec::new(),
+                    sinks,
+                    ..row.clone()
+                };
+                match out.get(leaf) {
+                    Some(seen) => assert!(
+                        *seen == view,
+                        "{leaf}: the row of {home} disagrees with another row of the leaf"
+                    ),
+                    None => {
+                        out.insert(leaf.clone(), view);
+                    }
+                }
+            }
+        }
+        out
     }
 }
 
@@ -195,19 +262,37 @@ pub(crate) fn surface_by_key(key: &str) -> Surface {
         .unwrap_or_else(|| panic!("no surface {key}"))
 }
 
-/// §5's six groups, by a leaf's first path segment (§5.1–§5.6), in §5.7's order.
-const GROUPS: &[(&str, &[&str])] = &[
+/// §5's six groups, by a home's first path segment (§5.1–§5.6; the 0.8.0 spec §11 item 4), in
+/// §5.7's order: the foundation holds the model's global groups, every other group its widgets.
+pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     (
-        "Foundation (`defaults`, `text_scale`, `layout`)",
-        &["defaults", "text_scale", "layout"],
+        "Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`)",
+        &[
+            "colors",
+            "typography",
+            "layout",
+            "focus_ring",
+            "icons",
+            "caret",
+            "timings",
+        ],
     ),
     (
-        "Surfaces (window, dialog, popover, card, tooltip, menu)",
-        &["window", "dialog", "popover", "card", "tooltip", "menu"],
+        "Surfaces (window, dialog, popover, card, tooltip, menu, menu bar)",
+        &[
+            "window", "dialog", "popover", "card", "tooltip", "menu", "menu_bar",
+        ],
     ),
     (
-        "Buttons (button, link, switch, checkbox, segmented control)",
-        &["button", "link", "switch", "checkbox", "segmented_control"],
+        "Buttons (button, link, switch, checkbox, radio, segmented control)",
+        &[
+            "button",
+            "link",
+            "switch",
+            "checkbox",
+            "radio",
+            "segmented_control",
+        ],
     ),
     (
         "Inputs (input, text area, combo box, list)",
@@ -246,12 +331,10 @@ fn verdict_name(verdict: Verdict) -> &'static str {
     }
 }
 
-fn group_of(leaf: &str) -> usize {
-    let head = leaf.split('.').next().unwrap_or("");
-    GROUPS
-        .iter()
-        .position(|(_, heads)| heads.contains(&head))
-        .unwrap_or_else(|| panic!("leaf `{leaf}` belongs to no §5 group; extend GROUPS"))
+/// The §5 group of `home` ([`GROUPS`]), by its first path segment.
+pub(crate) fn group_of(home: &str) -> Option<usize> {
+    let head = home.split('.').next().unwrap_or("");
+    GROUPS.iter().position(|(_, heads)| heads.contains(&head))
 }
 
 /// Where a sink lives (§13.1): nothing for a base-style field, «scope» or «scope:variant» for a
@@ -291,7 +374,8 @@ fn md_text(s: &str) -> String {
     out
 }
 
-/// One sink as the document spells it: its location, its path, and its `when`.
+/// One sink as the document spells it: its location, its path, the leaf it carries on a row of
+/// two, and its `when`.
 fn sink_text(sink: &Sink) -> String {
     let location = sink_location(sink);
     let mut out = if location.is_empty() {
@@ -299,6 +383,9 @@ fn sink_text(sink: &Sink) -> String {
     } else {
         format!("{location} `{}`", sink.path)
     };
+    if let Some(leaf) = &sink.leaf {
+        let _ = write!(out, " (of `{leaf}`)");
+    }
     if let Some(when) = &sink.when {
         let _ = write!(out, " (when: {})", md_text(when));
     }
@@ -320,7 +407,7 @@ enum FieldKey {
 /// `when = "never: …"`. Displaced: the scoped and frame sinks.
 #[derive(Default)]
 struct Field {
-    /// The leaf, and whether its row is DERIVED.
+    /// The home, and whether its row is DERIVED.
     owners: Vec<(String, bool)>,
     inputs: Vec<String>,
     forced: Vec<String>,
@@ -350,33 +437,32 @@ pub(crate) fn render() -> String {
     );
     let _ = writeln!(
         md,
-        "One row per native leaf (spec §5, §13.1). A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s.\n"
+        "One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; the 0.7.2 leaf the row described before the 0.8.0 cut beside it, a label. A `§N` that names no document cites the connector's design specification, `docs/archive/todo_v0.6.0_egui-connector-spec.md` in the repository. A sink is a base-style field; «scope» or «scope:variant» a role cell's field; \\[surface\\] a `Frame`'s; (of `leaf`) the leaf whose value it carries, on a row of two.\n"
     );
 
     // ---- §5.7 totals, recomputed from the rows ---------------------------------------
-    let mut totals = vec![[0usize; 5]; GROUPS.len() + 1]; // per group + TOTAL: leaves, then the four verdicts
+    let mut totals = vec![[0usize; 5]; GROUPS.len() + 1]; // per group + TOTAL: homes, then the four verdicts
     let mut tags: BTreeMap<&str, usize> = BTreeMap::new();
-    for (leaf, row) in &manifest.rows {
+    for (home, row) in &manifest.rows {
         let v = VERDICTS
             .iter()
             .position(|x| *x == row.verdict)
             .expect("one of the four verdicts");
-        let g = group_of(leaf);
+        // T3 fails on a home of no group, and on an unmappable row without its sub_tag.
+        let Some(g) = group_of(home) else { continue };
         for t in [g, GROUPS.len()] {
             totals[t][0] += 1;
             totals[t][v + 1] += 1;
         }
-        if row.verdict == Verdict::Unmappable {
-            let tag = row
-                .sub_tag
-                .as_deref()
-                .unwrap_or_else(|| panic!("row `{leaf}`: unmappable without sub_tag"));
+        if row.verdict == Verdict::Unmappable
+            && let Some(tag) = row.sub_tag.as_deref()
+        {
             *tags.entry(tag).or_default() += 1;
         }
     }
     let _ = writeln!(
         md,
-        "## Totals\n\n| group | leaves | DIRECT | SCOPED | DERIVED | UNMAPPABLE |\n|---|---:|---:|---:|---:|---:|"
+        "## Totals\n\n| group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |\n|---|---:|---:|---:|---:|---:|"
     );
     for (g, (title, _)) in GROUPS.iter().enumerate() {
         let t = totals[g];
@@ -400,20 +486,27 @@ pub(crate) fn render() -> String {
     for (g, (title, _)) in GROUPS.iter().enumerate() {
         let _ = writeln!(
             md,
-            "### {title}\n\n| leaf | verdict | sinks, or the test of its route | note |\n|---|---|---|---|"
+            "### {title}\n\n| home | 0.7.2 leaf | verdict | sinks, or the test of its route | note |\n|---|---|---|---|---|"
         );
-        for (leaf, row) in manifest.rows.iter().filter(|(leaf, _)| group_of(leaf) == g) {
+        for (home, row) in manifest
+            .rows
+            .iter()
+            .filter(|(home, _)| group_of(home) == Some(g))
+        {
             let mut route: Vec<String> = row.sinks.iter().map(sink_text).collect();
             if let Some(test) = &row.tested_by {
                 route.push(format!("→ {test}"));
             }
             let mut note = Vec::new();
-            if row.verdict == Verdict::Unmappable {
-                let tag = row.sub_tag.as_deref().expect("checked above");
-                let upstream = row
-                    .upstream
-                    .as_deref()
-                    .unwrap_or_else(|| panic!("row `{leaf}`: unmappable without upstream"));
+            if !row.only_on.is_empty() {
+                note.push(format!("only on `{}`", row.only_on.join("`, `")));
+            }
+            if !row.not_on.is_empty() {
+                note.push(format!("not on `{}`", row.not_on.join("`, `")));
+            }
+            if row.verdict == Verdict::Unmappable
+                && let (Some(tag), Some(upstream)) = (&row.sub_tag, &row.upstream)
+            {
                 note.push(format!("`{tag}`: {}", md_text(upstream)));
             }
             if let Some(text) = &row.note {
@@ -427,7 +520,8 @@ pub(crate) fn render() -> String {
             }
             let _ = writeln!(
                 md,
-                "| `{leaf}` | {} | {} | {} |",
+                "| `{home}` | `{}` | {} | {} | {} |",
+                row.leaves.join("`, `"),
                 verdict_name(row.verdict),
                 route.join("; "),
                 note.join("; ")
@@ -438,7 +532,7 @@ pub(crate) fn render() -> String {
 
     // ---- §5.9: base owners and what displaces them, from the sink locations ----------------
     let mut fields: BTreeMap<FieldKey, Field> = BTreeMap::new();
-    for (leaf, row) in &manifest.rows {
+    for (home, row) in &manifest.rows {
         for sink in &row.sinks {
             match (&sink.scope, &sink.surface) {
                 (None, None) => {
@@ -447,15 +541,15 @@ pub(crate) fn render() -> String {
                         .or_default();
                     let derived = row.verdict == Verdict::Derived;
                     match sink.when.as_deref() {
-                        None => field.owners.push((format!("`{leaf}`"), derived)),
+                        None => field.owners.push((format!("`{home}`"), derived)),
                         Some(when) if when.starts_with("stated; ") => {
-                            field.owners.push((format!("`{leaf}`"), derived));
+                            field.owners.push((format!("`{home}`"), derived));
                         }
                         Some(when) => match when.strip_prefix("never: ") {
                             Some(why) => field
                                 .forced
-                                .push(format!("`{leaf}` forces it: {}", md_text(why))),
-                            None => field.inputs.push(format!("`{leaf}`")),
+                                .push(format!("`{home}` forces it: {}", md_text(why))),
+                            None => field.inputs.push(format!("`{home}`")),
                         },
                     }
                 }
@@ -468,14 +562,14 @@ pub(crate) fn render() -> String {
                         .entry(key)
                         .or_default()
                         .displaced
-                        .push(format!("`{leaf}` {}", sink_location(sink)));
+                        .push(format!("`{home}` {}", sink_location(sink)));
                 }
             }
         }
     }
     let _ = writeln!(
         md,
-        "## Base owners (§5.9)\n\nThe leaf that wins an egui field globally; the leaves that only feed its formula (a fold, a composite, a fallback), or force it to a constant; and the leaves that displace it inside a role scope or a `Surface` frame. A frame's field is listed under the `Style` field its egui preset reads (`egui/src/containers/frame.rs:178-221`), or by itself where the preset reads none.\n\n| egui field | base owner | formula inputs and forced constants | displaced to a scope or a surface |\n|---|---|---|---|"
+        "## Base owners (§5.9)\n\nThe home that wins an egui field globally; the homes that only feed its formula (a fold, a composite, a fallback), or force it to a constant; and the homes that displace it inside a role scope or a `Surface` frame. A frame's field is listed under the `Style` field its egui preset reads (`egui/src/containers/frame.rs:178-221`), or by itself where the preset reads none.\n\n| egui field | base owner | formula inputs and forced constants | displaced to a scope or a surface |\n|---|---|---|---|"
     );
     for field in fields.values_mut() {
         if field.owners.iter().any(|(_, derived)| !derived) {
