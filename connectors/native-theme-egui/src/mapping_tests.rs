@@ -610,7 +610,7 @@ const HAND_ONLY: [(&str, &str); 8] = [
 /// home named whole by its fields (a text part or style: `button.label(NONE)` by
 /// `button.label(NONE).size_px`, ...), a home of [`HAND_ONLY`], which no row holds, or a home of
 /// the 0.8.0 model alone, which no 0.7.2 leaf has (the list's `model_only_homes`, each with its
-/// reason; showcase-support's `the_model_only_homes_have_no_row_and_are_listed` holds them).
+/// reason; showcase-support's `the_model_only_homes_are_named_once_and_listed` holds them).
 #[test]
 fn every_listed_home_has_a_row() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = manifest();

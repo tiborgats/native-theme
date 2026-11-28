@@ -31,7 +31,7 @@ use crate::Kind;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CliArgs {
     /// `--theme <name>`: `default` or a preset of this platform
-    /// ([`theme_key`]; [`next_theme_key`] in a showcase on the 0.8.0 model).
+    /// ([`next_theme_key`]).
     pub theme: Option<String>,
     /// `--variant <mode>`: `light`, `dark` or `system` ([`color_mode`]).
     pub variant: Option<String>,
@@ -340,39 +340,12 @@ pub enum ThemeKey {
     Preset(String),
 }
 
-/// The theme `--theme` names: `default`, the desktop's own, or a key of
-/// `Theme::list_presets_for_platform()`, the presets the preset picker
-/// offers. A preset of another platform is not offered, and is reported as
-/// one.
-pub fn theme_key(name: &str) -> Result<ThemeKey, String> {
-    if name == "default" {
-        return Ok(ThemeKey::Default);
-    }
-    let offered = Theme::list_presets_for_platform();
-    if offered.iter().any(|info| info.key == name) {
-        return Ok(ThemeKey::Preset(name.to_string()));
-    }
-    let names: Vec<&str> = std::iter::once("default")
-        .chain(offered.iter().map(|info| info.key))
-        .collect();
-    let names = names.join(", ");
-    if Theme::list_presets().iter().any(|info| info.key == name) {
-        Err(format!(
-            "--theme {name}: a preset of another platform; only this platform's presets run \
-             here: {names}"
-        ))
-    } else {
-        Err(format!(
-            "--theme {name}: no such preset; the presets are: {names}"
-        ))
-    }
-}
-
 /// The theme `--theme` names in a showcase on the 0.8.0 model: `default`,
 /// the desktop's own, or a key of `Theme::list_presets_for_platform()` the
-/// 0.8.0 model has a preset of (`native_theme::next::Preset`): what
-/// [`theme_key`] takes, less the community presets of the 0.7.2 model,
-/// whose colours are bundled palettes in the 0.8.0 one ([`palette_key`]).
+/// 0.8.0 model has a preset of (`native_theme::next::Preset`), the presets
+/// the preset picker offers ([`crate::rows::preset_rows`]): not the
+/// community presets of the 0.7.2 model, whose colours are bundled palettes
+/// in the 0.8.0 one ([`palette_key`]).
 /// A preset of another platform, a community preset and an unknown name
 /// each get their own text, which lists what is offered; a community
 /// preset's names the bundled palettes whose names start with its key
@@ -779,43 +752,6 @@ mod tests {
         assert_eq!(ColorModeChoice::System.label(), system);
         assert_eq!(ColorModeChoice::Light.label(), "Light");
         assert_eq!(ColorModeChoice::Dark.label(), "Dark");
-    }
-
-    /// `--theme` takes `default` and this platform's presets; a preset of
-    /// another platform and an unknown name each get their own text, which
-    /// lists what is offered.
-    #[test]
-    fn the_theme_flag_takes_this_platforms_presets() {
-        assert_eq!(theme_key("default"), Ok(ThemeKey::Default));
-        let offered = Theme::list_presets_for_platform();
-        for info in &offered {
-            assert_eq!(
-                theme_key(info.key),
-                Ok(ThemeKey::Preset(info.key.to_string()))
-            );
-        }
-        let names: Vec<&str> = std::iter::once("default")
-            .chain(offered.iter().map(|info| info.key))
-            .collect();
-        let names = names.join(", ");
-        let foreign = Theme::list_presets()
-            .iter()
-            .find(|info| !offered.iter().any(|o| o.key == info.key))
-            .expect("some bundled preset is meant for another platform");
-        assert_eq!(
-            theme_key(foreign.key),
-            Err(format!(
-                "--theme {}: a preset of another platform; only this platform's presets run \
-                 here: {names}",
-                foreign.key
-            ))
-        );
-        assert_eq!(
-            theme_key("no-such-preset"),
-            Err(format!(
-                "--theme no-such-preset: no such preset; the presets are: {names}"
-            ))
-        );
     }
 
     /// `--icon-set` takes `default`, the bundled sets, `system` and

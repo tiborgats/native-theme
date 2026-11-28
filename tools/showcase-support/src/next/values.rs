@@ -1,4 +1,4 @@
-//! [`crate::values`] for the 0.8.0 model: the value Widget Info shows for a
+//! The value Widget Info shows for a
 //! home (the header of `docs/showcase-elements.toml`, "One entry" and "The
 //! Widget Info format"), read from `native_theme::next::ResolvedTheme` and
 //! its serialised form (docs/v0.8.0-spec.md §9, "`ResolvedTheme`'s serialised
@@ -170,7 +170,7 @@ pub fn theme_json(resolved: &ResolvedTheme) -> Result<serde_json::Value, String>
 /// `family`'s label of it: `family` is called with the text style's path
 /// (`button.label(NONE)`, `typography.monospace`) and its font
 /// ([`StatedFont`]), and gives the label that says what the toolkit draws
-/// the family in. The counterpart of [`crate::values::leaf_value`].
+/// the family in.
 pub fn home_value(
     home: &str,
     theme: &ResolvedTheme,

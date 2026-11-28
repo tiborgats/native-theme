@@ -15,15 +15,18 @@
 //! - [`dump`]: the layout dump `--dump-layout` writes;
 //! - [`elements`]: the element list, parsed once, and the order the
 //!   showcases list their pages in;
-//! - [`values`]: a leaf's value in the text the three showcases agreed;
+//! - [`values`]: the text of what the theme leaves unstated, and a value
+//!   with its swatch;
 //! - [`info`]: a listed element's Widget Info rows and Copy text;
 //! - [`menu`]: the menus' titles in the macOS system menu bar, and the
 //!   check that AppKit holds them;
-//! - [`rows`]: the preset and icon-theme pickers' rows, and a table row's
-//!   height under the OS text scale;
-//! - [`status`]: the status bar's environment items;
-//! - [`next`]: the counterparts of `values`, `info`, `rows` and `status` that
-//!   read the 0.8.0 model, kept beside them until the showcases are ported.
+//! - [`rows`]: the preset and icon-theme pickers' rows;
+//! - [`status`]: the status bar's desktop item and the labels of what a
+//!   toolkit draws a theme's font family in;
+//! - [`next`]: what reads the 0.8.0 model: a home's value in the text the
+//!   three showcases agreed, a listed element's Widget Info, a table row's
+//!   height under the text scale, the status bar's items, and the patch that
+//!   states a colour at a home.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]

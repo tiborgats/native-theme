@@ -566,7 +566,7 @@ pub(crate) fn scoped(
 /// least the row's line box in `menu.item_label(NONE)` or `expander.header_label(NONE)`
 /// ([`next_line_box`]), rounded up, and its padding (`button_padding` above and below)
 /// ([`next_grown`]), as gpui's menu rows grow (`geometry::menu_item`, `with_height_rule`) and
-/// the iced showcase's (`rows::scaled_height`); an unstated height is egui's own and is not
+/// the iced showcase's (`next::rows::scaled_height`); an unstated height is egui's own and is not
 /// grown: the one rule every stated row height takes (M9-150; for the
 /// expander the controller's ruling of 2026-10-23, M9c T6b). At a factor of 1 or less the stated
 /// height stands, and the connector fits the cell's vertical padding to it

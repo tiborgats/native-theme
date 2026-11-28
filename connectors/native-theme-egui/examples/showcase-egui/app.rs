@@ -17,7 +17,7 @@ use crate::chrome::{self, Action, InspectorTab, PaletteState};
 use crate::{CliArgs, SCREENSHOT_DELAY_S, apply_cli_args, demo, elements, info, pages};
 
 /// The colour mode the Mode row, the Theme menu and `--variant` choose (`cli::color_mode`), and
-/// the theme the Theme row and `--theme` choose (`cli::theme_key`): the shared crate's, which
+/// the theme the Theme row and `--theme` choose (`cli::next_theme_key`): the shared crate's, which
 /// the gpui and iced showcases choose from too.
 pub(crate) use native_theme_showcase_support::cli::{
     ColorModeChoice as ModeChoice, ThemeKey as ThemeChoice,

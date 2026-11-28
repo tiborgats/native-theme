@@ -31,7 +31,7 @@ mod t4;
 
 /// One bundled preset in one scheme on the 0.8.0 path: the atlas `ThemeAtlas::next_builder`
 /// builds from the preset resolved in both schemes, for an active and an inactive window, with
-/// no plan; the theme the scheme draws, and its serialised form (`values::theme_json`), in which
+/// no plan; the theme the scheme draws, and its serialised form (`next::values::theme_json`), in which
 /// T10 reads every home that is no ruled or window part's ([`at_home`]).
 struct NextCombination {
     key: &'static str,

@@ -264,14 +264,14 @@ impl Expander {
 }
 
 /// The header's line box above a text scale of 1, by the rule every stated row height takes
-/// (ledger M9-150; the showcases' `rows::scaled_height`, the gpui connector's
+/// (ledger M9-150; the showcases' `next::rows::scaled_height`, the gpui connector's
 /// `geometry::with_height_rule`), of a 0.8.0 theme resolved for a text scale above 1: the
 /// title's line box, `expander.header_label(NONE)`'s own `line_height` where the theme states
 /// one, else its size times `typography.line_height_multiplier`, each of which holds the text
 /// scale already, rounded up. `None` at a text scale of 1 or less, where the stated height is
 /// the header's, and where the theme states neither the title's line height nor its size. The
 /// egui showcase's `the_expander_header_is_its_stated_height_by_the_row_rule` is its drift gate
-/// against `rows::scaled_height`: it holds the header this draws and the ones the showcase
+/// against `next::rows::scaled_height`: it holds the header this draws and the ones the showcase
 /// grows by that function to one expected height.
 fn next_line(r: &NextResolvedTheme) -> Option<f32> {
     if r.context.text_scale <= 1.0 {

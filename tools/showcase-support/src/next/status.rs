@@ -1,5 +1,5 @@
-//! [`crate::status`] for the 0.8.0 model: the status bar's font item from a
-//! `native_theme::next::TextStyle` (`typography.body`, 0.7.2's
+//! The status bar's environment text on the 0.8.0 model: its font item from
+//! a `native_theme::next::TextStyle` (`typography.body`, 0.7.2's
 //! `defaults.font`) and its accessibility items from the resolved theme's
 //! `ThemeContext`. The desktop and the family labels read no model and are
 //! [`crate::status`]'s.
@@ -11,8 +11,13 @@ use native_theme::next::{
 use crate::status::{DrawnFamily, desktop};
 
 /// A font size in the unit its source stated, never converted: `10.5pt`,
-/// `14px`, or `(size not stated)`, as [`crate::status::defined_size`] gives
-/// it, from `TextStyle::defined_size`.
+/// `14px`, or `(size not stated)`.
+///
+/// A platform that reports points (KDE, GNOME, Windows) and a preset written
+/// in pixels both resolve to logical pixels, and 10.5pt at 96 DPI is exactly
+/// 14px, so dividing the resolved size by the DPI would print "10.5pt" for a
+/// preset whose author wrote 14 px. `TextStyle::defined_size` carries what
+/// the source said, and a size it does not hold is shown as not stated.
 #[must_use]
 pub fn defined_size(font: &TextStyle) -> String {
     match font.defined_size {
@@ -22,14 +27,13 @@ pub fn defined_size(font: &TextStyle) -> String {
     }
 }
 
-/// The status bar's items, as [`crate::status::environment_drawn`]'s: the
-/// desktop, `<preset> <mode>`, the font as [`DrawnFamily::label`] of `drawn`
-/// for its family (`(family not stated)` where the style states none) and
-/// its [`defined_size`], then, where `context` is given (a native theme is
-/// installed), `text ×<text_scale>` and each of 0.7.2's accessibility
-/// preferences the context sets, by 0.7.2's field name, as the table of
-/// homes maps them (`native-theme/tests/next_homes.toml`, the
-/// `accessibility.*` rows): `reduce_motion` where `motion` is not
+/// The status bar's items: the desktop ([`desktop`]), `<preset> <mode>`
+/// (`preset_label` as the preset picker names it, `mode` `light` or `dark`),
+/// the font as [`DrawnFamily::label`] of `drawn` for its family (`(family
+/// not stated)` where the style states none) and its [`defined_size`], then,
+/// where `context` is given (a native theme is installed),
+/// `text ×<text_scale>` and each of 0.7.2's accessibility preferences the
+/// context sets, by 0.7.2's field name: `reduce_motion` where `motion` is not
 /// `MotionPreference::Full`, `high_contrast` where `contrast` is not
 /// `Contrast::Normal`, and `reduce_transparency` where
 /// `reduced_transparency` is set.
@@ -91,6 +95,28 @@ mod tests {
         assert_eq!(defined_size(&font), "14px");
         font.defined_size = None;
         assert_eq!(defined_size(&font), "(size not stated)");
+    }
+
+    /// The environment names the font by the label of what is drawn.
+    #[test]
+    fn the_environment_names_a_generic_family() {
+        let r = kde_breeze_light();
+        let font = &r.typography.body;
+        let drawn = DrawnFamily::Generic {
+            toolkit: "iced",
+            kind: "sans-serif",
+            family: None,
+            held_weights: None,
+        };
+        let items = environment_drawn("kde-breeze", "light", font, drawn, None);
+        assert_eq!(
+            items.get(2),
+            Some(&format!(
+                "{} {}",
+                drawn.label(&font.family),
+                defined_size(font)
+            ))
+        );
     }
 
     /// The desktop, the preset and mode, the font; then, with a context, its

@@ -1,7 +1,7 @@
 //! The elements the three showcases share, read from
 //! `docs/showcase-elements.toml`: the list's reader, which its header names.
 //! The three showcases read the list through it. Widget
-//! Info shows an element's name, state and leaves from it, and each
+//! Info shows an element's name, state and homes from it, and each
 //! showcase's layout dump records where it drew each of them. The list's
 //! header also records the order the three list their pages in
 //! ([`page_order`]).
@@ -22,12 +22,8 @@ pub struct ShowcaseElement {
     /// The element its position is measured against; `window` for the
     /// content area's origin. The comparator's.
     pub parent: String,
-    /// The `docs/property-registry.toml` paths it draws, in Widget Info
-    /// order.
-    pub leaves: Vec<String>,
-    /// Where those leaves live in the 0.8.0 model, in the order of
-    /// `leaves`: homes in the grammar of the list's header ("A home is one
-    /// of"), each once.
+    /// The homes of the 0.8.0 model it draws, in Widget Info order: homes in
+    /// the grammar of the list's header ("A home is one of"), each once.
     pub homes: Vec<String>,
     /// The state or variant the page shows.
     pub states: Vec<String>,
@@ -89,7 +85,6 @@ fn parse(text: &str) -> Result<Vec<ShowcaseElement>, String> {
                 id: text("id")?,
                 name: text("name")?,
                 parent: text("parent")?,
-                leaves: list("leaves")?,
                 homes: list("homes")?,
                 states: list("states")?,
                 part: row
@@ -105,11 +100,8 @@ fn parse(text: &str) -> Result<Vec<ShowcaseElement>, String> {
         .collect()
 }
 
-/// A home of the 0.8.0 model that an element of the list names with no leaf
-/// for it, and why: no 0.7.2 field was there, so no row of
-/// `native-theme/tests/next_homes.toml` names it (the list's
-/// `model_only_homes`). Scaffolding of the 0.8.0 work, deleted at the cut
-/// with `leaves` and that table.
+/// A home of the 0.8.0 model that an element of the list names where 0.7.2
+/// had no field, and why (the list's `model_only_homes`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelOnlyHome {
     /// The home, in the grammar of the list's header.
@@ -257,7 +249,6 @@ mod tests {
             id = "basic.checkboxes.checked"
             name = "Checkbox"
             parent = "basic.checkboxes.unchecked"
-            leaves = ["checkbox.font", "checkbox.checked_background"]
             homes = ["checkbox.label(NONE)", "checkbox.indicator(CHECKED).fill"]
             states = ["Checked", "Hovered"]
             part = true
@@ -268,7 +259,6 @@ mod tests {
             id = "chrome.toolbar"
             name = "Toolbar"
             parent = "window"
-            leaves = []
             homes = []
             states = []
             "#,
@@ -281,7 +271,6 @@ mod tests {
                     id: "basic.checkboxes.checked".into(),
                     name: "Checkbox".into(),
                     parent: "basic.checkboxes.unchecked".into(),
-                    leaves: vec!["checkbox.font".into(), "checkbox.checked_background".into()],
                     homes: vec![
                         "checkbox.label(NONE)".into(),
                         "checkbox.indicator(CHECKED).fill".into(),
@@ -294,7 +283,6 @@ mod tests {
                     id: "chrome.toolbar".into(),
                     name: "Toolbar".into(),
                     parent: "window".into(),
-                    leaves: Vec::new(),
                     homes: Vec::new(),
                     states: Vec::new(),
                     part: false,
@@ -335,27 +323,18 @@ mod tests {
         assert!(model_only_homes().is_ok());
     }
 
-    /// A list without elements, an element without a field, and a leaf or
-    /// a home that is no string do not parse.
+    /// A list without elements, an element without a field, and a home
+    /// that is no string do not parse.
     #[test]
     fn a_broken_list_does_not_parse() {
         assert!(parse("").is_err());
-        let missing =
-            parse("[[element]]\nid = \"a\"\nname = \"A\"\nleaves = []\nhomes = []\nstates = []\n");
+        let missing = parse("[[element]]\nid = \"a\"\nname = \"A\"\nhomes = []\nstates = []\n");
         assert_eq!(missing, Err("an element has no `parent`".to_string()));
-        let no_homes = parse(
-            "[[element]]\nid = \"a\"\nname = \"A\"\nparent = \"window\"\nleaves = []\nstates = []\n",
-        );
+        let no_homes =
+            parse("[[element]]\nid = \"a\"\nname = \"A\"\nparent = \"window\"\nstates = []\n");
         assert_eq!(no_homes, Err("an element has no `homes`".to_string()));
-        let bad = parse(
-            "[[element]]\nid = \"a\"\nname = \"A\"\nparent = \"window\"\nleaves = [1]\nhomes = []\nstates = []\n",
-        );
-        assert_eq!(
-            bad,
-            Err("`leaves` holds a value that is not a string".to_string())
-        );
         let bad_home = parse(
-            "[[element]]\nid = \"a\"\nname = \"A\"\nparent = \"window\"\nleaves = []\nhomes = [1]\nstates = []\n",
+            "[[element]]\nid = \"a\"\nname = \"A\"\nparent = \"window\"\nhomes = [1]\nstates = []\n",
         );
         assert_eq!(
             bad_home,

@@ -1169,7 +1169,7 @@ fn status_bar_padding(ui: &egui::Ui) -> (f32, f32) {
     (whole(rem / 4.0), whole(rem / 2.0))
 }
 
-/// The status bar's environment items (`status::environment_drawn`, the three showcases'
+/// The status bar's environment items (`next::status::environment_drawn`, the three showcases'
 /// text): the desktop, the preset by its key (`default` by the preset it builds on), with the
 /// palette laid over it, and the mode, then, of the installed 0.8.0 theme the window shows
 /// (`OldAtlas::next_shown`), the body text's font by the family egui draws

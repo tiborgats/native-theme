@@ -16,10 +16,8 @@
 #   name   = "Checkbox"                         what Widget Info shows as its title
 #   parent = "basic.checkboxes.unchecked"       the element its position is measured against;
 #                                               "window" for the content area's origin
-#   leaves = ["checkbox.font", ...]             docs/property-registry.toml paths, spelled as the
-#                                               registry spells them, in Widget Info order
-#   homes  = ["checkbox.label(NONE)", ...]      where those leaves live in the 0.8.0 model: homes
-#                                               in the grammar below, in the order of `leaves`
+#   homes  = ["checkbox.label(NONE)", ...]      the homes of the 0.8.0 model it draws, in the
+#                                               grammar below, in Widget Info order
 #   states = ["Checked"]                        the state or variant the page shows
 #   part   = true                               (optional) a part of a control: dumped and
 #                                               compared, never a Widget Info target of its own
@@ -29,33 +27,22 @@
 #                                               comparator samples none of theirs outside it
 #   sample = { fill = [0.5, 0.0, 0.0, 2.5] }    (optional) colour sample points, see below
 #
-# `leaves` is every leaf the element draws, the inherited defaults it draws included
-# (`defaults.line_height` for a line of text, `defaults.font` for text no widget font covers).
-# A structure-typed leaf is named whole where the element draws it whole (`button.font`: family,
-# size, weight, style), and its colour on its own line (`button.font.color`); a border is named
-# by the sub-fields the element draws (`button.border.corner_radius_px`, the four
-# `padding_*_px` sides). Order: the element's own table first, in registry order, then every
-# other table it reads, in registry order. A control's leaves are the union of its parts'.
-#
-# `homes` is `leaves` on the 0.8.0 model (`native_theme::next::ResolvedTheme`): for each leaf, the
-# homes its row of native-theme/tests/next_homes.toml gives it, in the order of `leaves`, each home
-# once. A whole font is its text part or global text style named whole (`button.font` is
-# `button.label(NONE)`, `defaults.font` is `typography.body`), a `text_scale` entry its typography
-# role named whole (`text_scale.section_heading` is `typography.headline`); `theme_variant.icon_set`
-# and `defaults.icon_theme` are `icons.set` and `icons.theme`. Where a row gives several homes, the
-# entry lists all of them where they are one part under one query (a size's `min_size` and
-# `max_size`, a padding's two sides) and where the row names homes for a preset of its own
-# (`homes_by_preset`: kde-breeze's list highlight margins, kde-breeze's thumb of a view without the
-# focus, material-3's menu panel corners); else the ones the element draws, by its widget (a check
-# box's `checkbox.*`, a radio button's `radio.*`), its state (an unchecked indicator's `HOVER`, a
-# checked one's `HOVER|CHECKED`; every state the element enters where the one leaf colours each)
-# or its axis, said in a `# homes:` comment above the entry's `homes`.
+# `homes` is every home of the 0.8.0 model (`native_theme::next::ResolvedTheme`) the element
+# draws, the global ones it draws included (`typography.line_height_multiplier` for a line of
+# text, `typography.body` for text no widget's text part covers), each home once. A text part or
+# global text style is named whole where the element draws it whole (`button.label(NONE)`: family,
+# size, weight, style), its colour on its own line (`button.label(NONE).color`). Where a part has
+# several homes under one query, the entry lists all of them (a size's `min_size` and `max_size`,
+# a padding's two sides), and where a preset places the value at a home of its own, that home too
+# (kde-breeze's list highlight margins, kde-breeze's thumb of a view without the focus,
+# material-3's menu panel corners); else the ones the element draws, by its widget (a check box's
+# `checkbox.*`, a radio button's `radio.*`), its state (an unchecked indicator's `HOVER`, a
+# checked one's `HOVER|CHECKED`) or its axis, said in a `# homes:` comment above the entry's
+# `homes`.
 #
 # A home the 0.8.0 model has where 0.7.2 had no field (a variant's outline, a metric 0.7.2 lacked)
-# has no leaf and no row of native-theme/tests/next_homes.toml. An element that draws one lists it
-# in `homes` with no leaf for it, and `model_only_homes` (below the header) names it once with the
-# reason 0.7.2 had no field there. Scaffolding of the 0.8.0 work, as `leaves` is: the cut deletes
-# both with that table.
+# is named once more in `model_only_homes` (below the header), with the reason 0.7.2 had no field
+# there.
 #
 # A home is one of:
 #
@@ -79,8 +66,7 @@
 #                                    `WindowState::default()`: `window.title_bar(normal).fill`
 #   <text part> or <global text style>, named whole
 #                                    a text part (`button.label(NONE)`) or a global text style
-#                                    (`typography.body`) whole: its family, size, weight and style,
-#                                    as a whole font leaf shows them
+#                                    (`typography.body`) whole: its family, size, weight and style
 #
 # A part's property is a field of `PartStyle` (`fill`, `stroke.color`, `stroke.width`, `corners`,
 # `shadows`, `opacity`, `padding.top` .. `padding.left`, `margin.top` .. `margin.left`,
@@ -132,11 +118,8 @@
 #   rows, `layout.section_gap` before a section. The same in all three showcases.
 # The per-toolkit "how" lines may differ; everything else must be identical for the same element and theme.
 #
-# The `<leaf path>` a row shows is the entry of `leaves` as written here. A `_px` leaf's value is
-# its number and ` px` (`12 px`), a `_ms` leaf's its number and ` ms` (`700 ms`).
-#
-# On the 0.8.0 model a row is an entry of `homes`, `<home> <value>`, the home evaluated by a typed
-# query on `native_theme::next::ResolvedTheme`. A row shows: the value where stated; "not stated"
+# The quoted brief's `E.leaves` are the entry's `homes` (a Widget Info leaf is a home): a row is
+# an entry of `homes` as written here, `<home> <value>`, the home evaluated by a typed query on `native_theme::next::ResolvedTheme`. A row shows: the value where stated; "not stated"
 # where the `stated` bit is clear or the global is `null` (the theme does not state it at all);
 # where the query has a state and the property is stated but its `from_state` bit is clear (the
 # value comes from the part's base or a rule requiring no state, not a rule for that state,
@@ -152,7 +135,7 @@
 # a part's `focus`): its `stroke.color` that colour, with its swatch, marked `<colour> (<side> side
 # <colour> not drawn)` where the fourth side's colour is another, its `stroke.width` the width,
 # unmarked; the marker before `(stated at rest)`, as `4 px (drawn circular) (stated at rest)`
-# stacks; the 0.7.2 comparison strips both. An error for an unknown name.
+# stacks. An error for an unknown name.
 # Units from the property's kind (a small table for globals and metrics).
 #
 # ---------------------------------------------------------------------------------------------
@@ -162,8 +145,8 @@
 # Through native-theme-showcase-support (tools/showcase-support, never published), the crate
 # the three showcases share, which is the list's reader: `elements::showcase_elements()` parses
 # it into `ShowcaseElement`s (every field above but `clip` and `sample`), `elements::elements()`
-# parses it once for a running showcase, and `values::leaf_value` gives a leaf's value in the
-# Widget Info format above. The crate holds the list through
+# parses it once for a running showcase, `next::values::home_value` gives a home's value in the
+# Widget Info format above and `next::info::listed_info` an element's rows. The crate holds the list through
 # `include_str!("../../../docs/showcase-elements.toml")` (in tools/showcase-support/src/) and reads
 # it with the `toml` crate into an untyped `toml::Table`, walked by hand, as the egui showcase
 # also reads its mapping.toml (showcase-egui/info.rs). That adds no crate to Cargo.lock: `toml`
@@ -231,10 +214,11 @@
 # Homes of the 0.8.0 model alone
 # =============================================================================================
 #
-# Each a home some element lists with no leaf for it, and why no 0.7.2 field is there. Read by
-# showcase-support's `the_homes_are_the_leaves_rows_homes` and
-# `the_model_only_homes_have_no_row_and_are_listed`, and by native-theme-egui's
-# `every_row_holds_its_leafs_homes_and_every_listed_home_has_a_row`.
+# Each a home some element lists where 0.7.2 had no field, and why no 0.7.2 field is there. Read by
+# showcase-support's `the_model_only_homes_are_named_once_and_listed`, and by native-theme-egui's
+# `every_listed_home_has_a_row` and the showcase's
+# `the_model_only_button_homes_name_the_call_that_draws_them`, for the homes no row of its
+# mapping.toml holds.
 
 model_only_homes = [
   { home = "button.body(NONE; variant=Primary).stroke.color", reason = "the primary button's own outline at rest (docs/v0.8.0-spec.md §3, ButtonQuery::primary()); 0.7.2's primary button has a fill and a text colour of its own and its outline is the push button's, button.border.color" },
@@ -336,7 +320,6 @@ model_only_homes = [
 id = "chrome.window"
 name = "Window"
 parent = "window"
-leaves = ["window.background_color"]
 homes = ["window.frame(normal).fill"]
 states = ["Normal"]
 
@@ -346,7 +329,6 @@ states = ["Normal"]
 id = "chrome.menu_bar"
 name = "Menu bar"
 parent = "chrome.window"
-leaves = ["toolbar.background_color", "layout.container_margin_px"]
 # homes: menu_bar.* not toolbar.*: the menu bar.
 homes = ["menu_bar.bar(NONE).fill", "layout.container_margin"]
 states = ["Normal"]
@@ -356,7 +338,6 @@ sample = { fill = [1.0, 0.5, -2.5, 0.0] }
 id = "chrome.menu_bar.file"
 name = "Menu title"
 parent = "chrome.menu_bar"
-leaves = ["menu.font", "menu.font.color", "menu.hover_background", "menu.hover_text_color", "menu.bar_hover_background", "menu.bar_open_background", "menu.bar_hover_text_color", "menu.bar_padding_horizontal_px", "menu.bar_padding_vertical_px", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height"]
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
@@ -368,7 +349,6 @@ sample = { text = "glyph" }
 id = "chrome.menu_bar.view"
 name = "Menu title"
 parent = "chrome.menu_bar.file"
-leaves = ["menu.font", "menu.font.color", "menu.hover_background", "menu.hover_text_color", "menu.bar_hover_background", "menu.bar_open_background", "menu.bar_hover_text_color", "menu.bar_padding_horizontal_px", "menu.bar_padding_vertical_px", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height"]
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
@@ -380,7 +360,6 @@ sample = { text = "glyph" }
 id = "chrome.menu_bar.theme"
 name = "Menu title"
 parent = "chrome.menu_bar.view"
-leaves = ["menu.font", "menu.font.color", "menu.hover_background", "menu.hover_text_color", "menu.bar_hover_background", "menu.bar_open_background", "menu.bar_hover_text_color", "menu.bar_padding_horizontal_px", "menu.bar_padding_vertical_px", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height"]
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
@@ -392,7 +371,6 @@ sample = { text = "glyph" }
 id = "chrome.menu_bar.help"
 name = "Menu title"
 parent = "chrome.menu_bar.theme"
-leaves = ["menu.font", "menu.font.color", "menu.hover_background", "menu.hover_text_color", "menu.bar_hover_background", "menu.bar_open_background", "menu.bar_hover_text_color", "menu.bar_padding_horizontal_px", "menu.bar_padding_vertical_px", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height"]
 # homes: menu.bar_hover_text_color: HOVER and OPEN, the title's label under the pointer and while
 #          its menu is open, both drawn.
 #        menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
@@ -408,7 +386,6 @@ sample = { text = "glyph" }
 id = "chrome.menu.theme"
 name = "Menu"
 parent = "chrome.menu_bar.theme"
-leaves = ["menu.background_color", "menu.panel_padding_horizontal_px", "menu.panel_padding_vertical_px", "popover.border.color", "popover.border.corner_radius_px", "popover.border.line_width_px", "popover.border.shadow_enabled", "popover.border.padding_top_px", "popover.border.padding_right_px", "popover.border.padding_bottom_px", "popover.border.padding_left_px"]
 homes = ["menu.panel(NONE).fill", "menu.panel(NONE).padding.left", "menu.panel(NONE).padding.right", "menu.panel(NONE).padding.top", "menu.panel(NONE).padding.bottom", "popover.panel.stroke.color", "popover.panel.corners", "popover.panel.stroke.width", "popover.panel.shadows", "popover.panel.padding.top", "popover.panel.padding.right", "popover.panel.padding.bottom", "popover.panel.padding.left"]
 states = ["Open"]
 when = "the Theme menu is open (--open-menu theme)"
@@ -418,7 +395,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "chrome.menu.theme.reload"
 name = "Menu item"
 parent = "chrome.menu.theme"
-leaves = ["menu.font", "menu.font.color", "menu.row_height_px", "menu.min_row_height_px", "menu.icon_text_gap_px", "menu.hover_background", "menu.hover_text_color", "menu.hover_border_color", "menu.active_background", "menu.active_text_color", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
 homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(NONE).max_size[1]", "menu.item(NONE).min_size[1]", "menu.icon_text_gap", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(PRESSED).color", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier", "layout.border_width"]
 states = ["Normal"]
@@ -429,7 +405,6 @@ sample = { fill = [0.95, 0.5], text = { glyph = [0.0, 0.0, 0.8, 1.0] } }
 id = "chrome.menu.theme.separator_1"
 name = "Menu separator"
 parent = "chrome.menu.theme.reload"
-leaves = ["menu.separator_color", "separator.line_width_px"]
 homes = ["menu.separator(NONE).fill", "separator.thickness"]
 states = ["Normal"]
 when = "the Theme menu is open (--open-menu theme)"
@@ -439,7 +414,6 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.menu.theme.system"
 name = "Menu item"
 parent = "chrome.menu.theme.separator_1"
-leaves = ["menu.font", "menu.font.color", "menu.row_height_px", "menu.min_row_height_px", "menu.icon_text_gap_px", "menu.hover_background", "menu.hover_text_color", "menu.hover_border_color", "menu.active_background", "menu.active_text_color", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
 homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(NONE).max_size[1]", "menu.item(NONE).min_size[1]", "menu.icon_text_gap", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(PRESSED).color", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier", "layout.border_width"]
 states = ["Normal"]
@@ -450,7 +424,6 @@ sample = { fill = [0.95, 0.5], text = { glyph = [0.0, 0.0, 0.8, 1.0] } }
 id = "chrome.menu.theme.light"
 name = "Menu item"
 parent = "chrome.menu.theme.system"
-leaves = ["menu.font", "menu.font.color", "menu.row_height_px", "menu.min_row_height_px", "menu.icon_text_gap_px", "menu.hover_background", "menu.hover_text_color", "menu.hover_border_color", "menu.active_background", "menu.active_text_color", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
 homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(NONE).max_size[1]", "menu.item(NONE).min_size[1]", "menu.icon_text_gap", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(PRESSED).color", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier", "layout.border_width"]
 states = ["Normal"]
@@ -461,7 +434,6 @@ sample = { fill = [0.95, 0.5], text = { glyph = [0.0, 0.0, 0.8, 1.0] } }
 id = "chrome.menu.theme.dark"
 name = "Menu item"
 parent = "chrome.menu.theme.light"
-leaves = ["menu.font", "menu.font.color", "menu.row_height_px", "menu.min_row_height_px", "menu.icon_text_gap_px", "menu.hover_background", "menu.hover_text_color", "menu.hover_border_color", "menu.active_background", "menu.active_text_color", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
 homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(NONE).max_size[1]", "menu.item(NONE).min_size[1]", "menu.icon_text_gap", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(PRESSED).color", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier", "layout.border_width"]
 states = ["Normal"]
@@ -472,7 +444,6 @@ sample = { fill = [0.95, 0.5], text = { glyph = [0.0, 0.0, 0.8, 1.0] } }
 id = "chrome.menu.theme.separator_2"
 name = "Menu separator"
 parent = "chrome.menu.theme.dark"
-leaves = ["menu.separator_color", "separator.line_width_px"]
 homes = ["menu.separator(NONE).fill", "separator.thickness"]
 states = ["Normal"]
 when = "the Theme menu is open (--open-menu theme)"
@@ -482,7 +453,6 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.menu.theme.preferences"
 name = "Menu item"
 parent = "chrome.menu.theme.separator_2"
-leaves = ["menu.font", "menu.font.color", "menu.row_height_px", "menu.min_row_height_px", "menu.icon_text_gap_px", "menu.hover_background", "menu.hover_text_color", "menu.hover_border_color", "menu.active_background", "menu.active_text_color", "menu.border.corner_radius_px", "menu.border.padding_top_px", "menu.border.padding_right_px", "menu.border.padding_bottom_px", "menu.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: menu.border.corner_radius_px: also material-3's menu.panel(NONE).corners (homes_by_preset).
 homes = ["menu.item_label(NONE)", "menu.item_label(NONE).color", "menu.item(NONE).max_size[1]", "menu.item(NONE).min_size[1]", "menu.icon_text_gap", "menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(PRESSED).color", "menu.item(NONE).corners", "menu.panel(NONE).corners", "menu.item(NONE).padding.top", "menu.item(NONE).padding.right", "menu.item(NONE).padding.bottom", "menu.item(NONE).padding.left", "typography.line_height_multiplier", "layout.border_width"]
 states = ["Normal"]
@@ -493,7 +463,6 @@ sample = { text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "chrome.menu.theme.preferences.shortcut"
 name = "Menu shortcut"
 parent = "chrome.menu.theme.preferences"
-leaves = ["menu.font", "defaults.line_height"]
 homes = ["menu.item_label(NONE)", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -505,7 +474,6 @@ when = "the Theme menu is open (--open-menu theme)"
 id = "chrome.toolbar"
 name = "Toolbar"
 parent = "chrome.window"
-leaves = ["toolbar.bar_height_px", "toolbar.item_gap_px", "toolbar.background_color", "toolbar.border.color", "toolbar.border.line_width_px", "toolbar.border.padding_top_px", "toolbar.border.padding_right_px", "toolbar.border.padding_bottom_px", "toolbar.border.padding_left_px"]
 # homes: toolbar.* not menu_bar.*: the toolbar.
 homes = ["toolbar.bar(NONE).min_size[1]", "toolbar.item_gap", "toolbar.bar(NONE).fill", "toolbar.bar(NONE).stroke.color", "toolbar.bar(NONE).stroke.width", "toolbar.bar(NONE).padding.top", "toolbar.bar(NONE).padding.right", "toolbar.bar(NONE).padding.bottom", "toolbar.bar(NONE).padding.left"]
 states = ["Normal"]
@@ -515,7 +483,6 @@ sample = { fill = [1.0, 0.5, -2.5, 0.0] }
 id = "chrome.toolbar.command_palette"
 name = "Tool button"
 parent = "chrome.toolbar"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -531,7 +498,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "chrome.toolbar.command_palette.icon"
 name = "Icon"
 parent = "chrome.toolbar.command_palette"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px"]
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color"]
 states = ["Normal"]
 part = true
@@ -540,7 +506,6 @@ part = true
 id = "chrome.toolbar.reload_theme"
 name = "Tool button"
 parent = "chrome.toolbar.command_palette"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -556,7 +521,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "chrome.toolbar.reload_theme.icon"
 name = "Icon"
 parent = "chrome.toolbar.reload_theme"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px"]
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color"]
 states = ["Normal"]
 part = true
@@ -565,7 +529,6 @@ part = true
 id = "chrome.toolbar.preferences"
 name = "Tool button"
 parent = "chrome.toolbar.reload_theme"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -581,7 +544,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "chrome.toolbar.preferences.icon"
 name = "Icon"
 parent = "chrome.toolbar.preferences"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px"]
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color"]
 states = ["Normal"]
 part = true
@@ -592,7 +554,6 @@ part = true
 id = "chrome.side_panel"
 name = "Side panel"
 parent = "chrome.window"
-leaves = ["sidebar.background_color", "sidebar.border.padding_top_px", "sidebar.border.padding_right_px", "sidebar.border.padding_bottom_px", "sidebar.border.padding_left_px", "layout.container_margin_px"]
 homes = ["sidebar.container(NONE).fill", "sidebar.container(NONE).padding.top", "sidebar.container(NONE).padding.right", "sidebar.container(NONE).padding.bottom", "sidebar.container(NONE).padding.left", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [0.0, 0.9, 2.5, 0.0] }
@@ -601,7 +562,6 @@ sample = { fill = [0.0, 0.9, 2.5, 0.0] }
 id = "chrome.side_panel.settings"
 name = "Theme settings"
 parent = "chrome.side_panel"
-leaves = ["layout.widget_gap_px", "layout.container_margin_px"]
 homes = ["layout.widget_gap", "layout.container_margin"]
 states = ["Normal"]
 
@@ -609,7 +569,6 @@ states = ["Normal"]
 id = "chrome.side_panel.settings.theme_label"
 name = "Side panel label"
 parent = "chrome.side_panel.settings"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -618,7 +577,6 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.theme"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.theme_label"
-leaves = ["combo_box.background_color", "combo_box.font", "combo_box.font.color", "combo_box.min_height_px", "combo_box.min_width_px", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px", "combo_box.hover_background", "combo_box.hover_border_color", "combo_box.border.color", "combo_box.border.corner_radius_px", "combo_box.border.line_width_px", "combo_box.border.shadow_enabled", "combo_box.border.padding_top_px", "combo_box.border.padding_right_px", "combo_box.border.padding_bottom_px", "combo_box.border.padding_left_px", "input.selection_background", "defaults.line_height"]
 # homes: input.selection_background: the selection of a Theme row its toolkit lets one type in
 #          (iced's ComboBox).
 homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "colors.text_selection.background", "typography.line_height_multiplier"]
@@ -629,7 +587,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = 
 id = "chrome.side_panel.settings.palette_label"
 name = "Side panel label"
 parent = "chrome.side_panel.settings.theme"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -638,7 +595,6 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.palette"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.palette_label"
-leaves = ["combo_box.background_color", "combo_box.font", "combo_box.font.color", "combo_box.min_height_px", "combo_box.min_width_px", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px", "combo_box.hover_background", "combo_box.hover_border_color", "combo_box.border.color", "combo_box.border.corner_radius_px", "combo_box.border.line_width_px", "combo_box.border.shadow_enabled", "combo_box.border.padding_top_px", "combo_box.border.padding_right_px", "combo_box.border.padding_bottom_px", "combo_box.border.padding_left_px", "defaults.line_height"]
 homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
@@ -647,7 +603,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = 
 id = "chrome.side_panel.settings.mode_label"
 name = "Side panel label"
 parent = "chrome.side_panel.settings.palette"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -656,7 +611,6 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.mode"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.mode_label"
-leaves = ["combo_box.background_color", "combo_box.font", "combo_box.font.color", "combo_box.min_height_px", "combo_box.min_width_px", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px", "combo_box.hover_background", "combo_box.hover_border_color", "combo_box.border.color", "combo_box.border.corner_radius_px", "combo_box.border.line_width_px", "combo_box.border.shadow_enabled", "combo_box.border.padding_top_px", "combo_box.border.padding_right_px", "combo_box.border.padding_bottom_px", "combo_box.border.padding_left_px", "defaults.line_height"]
 homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
@@ -665,7 +619,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = 
 id = "chrome.side_panel.settings.icon_theme_label"
 name = "Side panel label"
 parent = "chrome.side_panel.settings.mode"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -674,7 +627,6 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.icon_theme"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.icon_theme_label"
-leaves = ["combo_box.background_color", "combo_box.font", "combo_box.font.color", "combo_box.min_height_px", "combo_box.min_width_px", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px", "combo_box.hover_background", "combo_box.hover_border_color", "combo_box.border.color", "combo_box.border.corner_radius_px", "combo_box.border.line_width_px", "combo_box.border.shadow_enabled", "combo_box.border.padding_top_px", "combo_box.border.padding_right_px", "combo_box.border.padding_bottom_px", "combo_box.border.padding_left_px", "defaults.line_height"]
 homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
@@ -683,7 +635,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = 
 id = "chrome.side_panel.separator"
 name = "Separator"
 parent = "chrome.side_panel"
-leaves = ["separator.line_color", "separator.line_width_px"]
 homes = ["separator.color", "separator.thickness"]
 states = ["Normal"]
 sample = { line = [0.5, 0.5] }
@@ -692,7 +643,6 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.side_panel.inspector_tabs"
 name = "Tab bar"
 parent = "chrome.side_panel.separator"
-leaves = ["tab.bar_background", "tab.item_gap_px", "tab.active_outward_corner_radius_px", "layout.container_margin_px"]
 homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius", "layout.container_margin"]
 states = ["Normal"]
 
@@ -700,7 +650,6 @@ states = ["Normal"]
 id = "chrome.side_panel.inspector_tabs.widget"
 name = "Tab"
 parent = "chrome.side_panel.inspector_tabs"
-leaves = ["tab.active_background", "tab.active_text_color", "tab.min_width_px", "tab.min_height_px", "tab.font", "tab.border.color", "tab.border.corner_radius_px", "tab.border.line_width_px", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "tab.active_indicator_color", "tab.active_indicator_width_px", "tab.active_indicator_side", "tab.active_outward_corner_radius_px", "defaults.line_height"]
 homes = ["tab.tab(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.label(NONE)", "tab.tab(SELECTED).stroke.color", "tab.tab(SELECTED).corners", "tab.tab(SELECTED).stroke.width", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "tab.indicator(SELECTED).fill", "tab.indicator(SELECTED).min_size[1]", "tab.indicator(SELECTED).max_size[1]", "tab.indicator_side", "tab.active_outward_corner_radius", "typography.line_height_multiplier"]
 states = ["Selected"]
 sample = { fill = [0.0, 0.5, 2.5, 0.0], line_top = [0.5, 0.0, 0.0, 1.5], line_bottom = [0.5, 1.0, 0.0, -1.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -709,7 +658,6 @@ sample = { fill = [0.0, 0.5, 2.5, 0.0], line_top = [0.5, 0.0, 0.0, 1.5], line_bo
 id = "chrome.side_panel.inspector_tabs.theme"
 name = "Tab"
 parent = "chrome.side_panel.inspector_tabs.widget"
-leaves = ["tab.background_color", "tab.min_width_px", "tab.min_height_px", "tab.hover_background", "tab.hover_text_color", "tab.font", "tab.font.color", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "defaults.line_height"]
 homes = ["tab.tab(NONE).fill", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.tab(HOVER).fill", "tab.label(HOVER).color", "tab.label(NONE)", "tab.label(NONE).color", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -718,7 +666,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "chrome.side_panel.inspector"
 name = "Inspector"
 parent = "chrome.side_panel.inspector_tabs"
-leaves = ["layout.widget_gap_px", "layout.container_margin_px"]
 homes = ["layout.widget_gap", "layout.container_margin"]
 states = ["Widget"]
 
@@ -730,7 +677,6 @@ states = ["Widget"]
 id = "chrome.info.hint"
 name = "Widget Info hint"
 parent = "chrome.side_panel.inspector"
-leaves = ["sidebar.font", "defaults.line_height", "defaults.muted_color"]
 homes = ["sidebar.item_label(NONE)", "typography.line_height_multiplier", "colors.window.foreground_muted"]
 states = ["Normal"]
 when = "no widget has been hovered"
@@ -740,7 +686,6 @@ sample = { text = "glyph" }
 id = "chrome.info.title"
 name = "Widget Info title"
 parent = "chrome.side_panel.inspector"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 when = "a widget is hovered"
@@ -753,7 +698,6 @@ sample = { text = "glyph" }
 id = "chrome.info.copy"
 name = "Copy button"
 parent = "chrome.info.title"
-leaves = ["button.border.corner_radius_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height", "defaults.border.corner_radius_px", "sidebar.font", "sidebar.font.color"]
 homes = ["button.body(HOVER; variant=Flat).fill", "button.body(PRESSED; variant=Flat).fill", "button.label(HOVER; variant=Flat).color", "button.label(PRESSED; variant=Flat).color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.width", "button.body(HOVER; variant=Flat).stroke.width", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", "button.body(NONE).corners", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "button.body(NONE; variant=Flat).padding.top", "button.body(NONE; variant=Flat).padding.right", "button.body(NONE; variant=Flat).padding.bottom", "button.body(NONE; variant=Flat).padding.left", "typography.line_height_multiplier", "layout.corner_radius", "sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "button.label(NONE; variant=Flat).color", "button.body(NONE; variant=Flat).corners"]
 states = ["Normal"]
 when = "a widget is hovered"
@@ -763,7 +707,6 @@ sample = { text = { glyph = [0.1, 0.1, 0.9, 0.9] } }
 id = "chrome.info.section.theme"
 name = "Widget Info section"
 parent = "chrome.info.title"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height", "layout.section_gap_px"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier", "layout.section_gap"]
 states = ["Normal"]
 when = "a widget is hovered"
@@ -773,7 +716,6 @@ sample = { text = "glyph" }
 id = "chrome.info.row_1"
 name = "Widget Info row"
 parent = "chrome.info.section.theme"
-leaves = ["layout.widget_gap_px"]
 homes = ["layout.widget_gap"]
 states = ["Normal"]
 when = "a widget is hovered"
@@ -782,7 +724,6 @@ when = "a widget is hovered"
 id = "chrome.info.row_1.swatch"
 name = "Swatch"
 parent = "chrome.info.row_1"
-leaves = ["defaults.border.color", "defaults.border.corner_radius_px", "defaults.border.line_width_px"]
 homes = ["colors.window.border", "layout.corner_radius", "layout.border_width"]
 states = ["Normal"]
 part = true
@@ -793,7 +734,6 @@ sample = { fill = [0.5, 0.5], border = [0.0, 0.5, 0.5, 0.0] }
 id = "chrome.info.row_1.text"
 name = "Widget Info leaf"
 parent = "chrome.info.row_1"
-leaves = ["sidebar.font", "sidebar.font.color", "defaults.line_height"]
 homes = ["sidebar.item_label(NONE)", "sidebar.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -804,7 +744,6 @@ sample = { text = "glyph" }
 id = "chrome.info.row_1.how"
 name = "Widget Info route"
 parent = "chrome.info.row_1.text"
-leaves = ["sidebar.font", "defaults.line_height", "defaults.muted_color"]
 homes = ["sidebar.item_label(NONE)", "typography.line_height_multiplier", "colors.window.foreground_muted"]
 states = ["Normal"]
 part = true
@@ -817,7 +756,6 @@ sample = { text = "glyph" }
 id = "chrome.splitter"
 name = "Splitter"
 parent = "chrome.side_panel"
-leaves = ["splitter.divider_width_px", "splitter.divider_color", "splitter.hover_color"]
 homes = ["splitter.divider_width", "splitter.handle(NONE).fill", "splitter.handle(HOVER).fill"]
 states = ["Normal"]
 sample = { line = [0.5, 0.5] }
@@ -828,7 +766,6 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.content"
 name = "Page area"
 parent = "chrome.window"
-leaves = ["window.background_color", "layout.window_margin_px"]
 homes = ["window.frame(normal).fill", "layout.window_margin"]
 states = ["Normal"]
 sample = { fill = [1.0, 1.0, -3.5, -3.5] }
@@ -838,7 +775,6 @@ clip = true
 id = "chrome.page_tabs"
 name = "Tab bar"
 parent = "chrome.content"
-leaves = ["tab.bar_background", "tab.item_gap_px", "tab.active_outward_corner_radius_px", "layout.container_margin_px"]
 homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius", "layout.container_margin"]
 states = ["Normal"]
 
@@ -846,7 +782,6 @@ states = ["Normal"]
 id = "chrome.page_tabs.basic"
 name = "Tab"
 parent = "chrome.page_tabs"
-leaves = ["tab.active_background", "tab.active_text_color", "tab.min_width_px", "tab.min_height_px", "tab.font", "tab.border.color", "tab.border.corner_radius_px", "tab.border.line_width_px", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "tab.active_indicator_color", "tab.active_indicator_width_px", "tab.active_indicator_side", "tab.active_outward_corner_radius_px", "defaults.line_height"]
 homes = ["tab.tab(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.label(NONE)", "tab.tab(SELECTED).stroke.color", "tab.tab(SELECTED).corners", "tab.tab(SELECTED).stroke.width", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "tab.indicator(SELECTED).fill", "tab.indicator(SELECTED).min_size[1]", "tab.indicator(SELECTED).max_size[1]", "tab.indicator_side", "tab.active_outward_corner_radius", "typography.line_height_multiplier"]
 states = ["Selected"]
 sample = { fill = [0.0, 0.5, 2.5, 0.0], line_top = [0.5, 0.0, 0.0, 1.5], line_bottom = [0.5, 1.0, 0.0, -1.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -855,7 +790,6 @@ sample = { fill = [0.0, 0.5, 2.5, 0.0], line_top = [0.5, 0.0, 0.0, 1.5], line_bo
 id = "chrome.page_tabs.buttons"
 name = "Tab"
 parent = "chrome.page_tabs.basic"
-leaves = ["tab.background_color", "tab.min_width_px", "tab.min_height_px", "tab.hover_background", "tab.hover_text_color", "tab.font", "tab.font.color", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "defaults.line_height"]
 homes = ["tab.tab(NONE).fill", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.tab(HOVER).fill", "tab.label(HOVER).color", "tab.label(NONE)", "tab.label(NONE).color", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -868,7 +802,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "chrome.page_tabs.menu"
 name = "Pages menu button"
 parent = "chrome.page_tabs"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.border.corner_radius_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_sizes.small_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["button.label(NONE).color", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(PRESSED).fill", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(NONE).corners", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "button.body(NONE; variant=Flat).padding.top", "button.body(NONE; variant=Flat).padding.right", "button.body(NONE; variant=Flat).padding.bottom", "button.body(NONE; variant=Flat).padding.left", "icons.sizes.small", "icons.theme", "icons.set", "button.body(HOVER; variant=Flat).fill", "button.body(PRESSED; variant=Flat).fill", "button.label(HOVER; variant=Flat).color", "button.label(PRESSED; variant=Flat).color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.width", "button.body(HOVER; variant=Flat).stroke.width", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", "button.label(NONE; variant=Flat).color", "button.body(NONE; variant=Flat).corners"]
 states = ["Normal"]
 
@@ -876,7 +809,6 @@ states = ["Normal"]
 id = "chrome.page_tabs.menu.icon"
 name = "Icon"
 parent = "chrome.page_tabs.menu"
-leaves = ["defaults.icon_sizes.small_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["icons.sizes.small", "icons.theme", "icons.set", "button.icon(NONE; variant=Flat).color", "button.icon(HOVER; variant=Flat).color", "button.icon(PRESSED; variant=Flat).color", "button.label(NONE; variant=Flat).color"]
 states = ["Normal"]
 part = true
@@ -885,7 +817,6 @@ part = true
 id = "chrome.page_tabs.rule"
 name = "Separator"
 parent = "chrome.page_tabs"
-leaves = ["separator.line_color", "separator.line_width_px"]
 homes = ["separator.color", "separator.thickness"]
 states = ["Normal"]
 sample = { line = [0.5, 0.5] }
@@ -896,7 +827,6 @@ sample = { line = [0.5, 0.5] }
 id = "chrome.status_bar"
 name = "Status bar"
 parent = "chrome.window"
-leaves = ["status_bar.background_color", "status_bar.border.color", "status_bar.border.line_width_px", "status_bar.border.padding_top_px", "status_bar.border.padding_right_px", "status_bar.border.padding_bottom_px", "status_bar.border.padding_left_px", "layout.widget_gap_px", "layout.container_margin_px"]
 homes = ["status_bar.bar.fill", "status_bar.bar.stroke.color", "status_bar.bar.stroke.width", "status_bar.bar.padding.top", "status_bar.bar.padding.right", "status_bar.bar.padding.bottom", "status_bar.bar.padding.left", "layout.widget_gap", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [0.6, 0.5], border = [0.6, 0.0, 0.0, 0.5] }
@@ -919,7 +849,6 @@ sample = { fill = [0.6, 0.5], border = [0.6, 0.0, 0.0, 0.5] }
 id = "chrome.status_bar.toggle"
 name = "Side panel toggle"
 parent = "chrome.status_bar"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.checked_background", "button.checked_text_color", "button.hover_border_color", "button.border.corner_radius_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_sizes.small_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["button.label(NONE).color", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(CHECKED).fill", "button.label(CHECKED).color", "button.body(CHECKED; variant=Flat).fill", "button.label(CHECKED; variant=Flat).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(CHECKED; variant=Flat).stroke.width", "button.body(HOVER|CHECKED; variant=Flat).stroke.color", "button.body(HOVER|CHECKED; variant=Flat).stroke.width", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.width", "button.body(PRESSED|CHECKED; variant=Flat).stroke.color", "button.body(PRESSED|CHECKED; variant=Flat).stroke.width", "button.body(HOVER; variant=Flat).stroke.width", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", "button.body(HOVER|CHECKED; variant=Flat).fill", "button.body(PRESSED|CHECKED; variant=Flat).fill", "button.label(HOVER|CHECKED; variant=Flat).color", "button.label(PRESSED|CHECKED; variant=Flat).color", "button.body(NONE).corners", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "button.body(NONE; variant=Flat).padding.top", "button.body(NONE; variant=Flat).padding.right", "button.body(NONE; variant=Flat).padding.bottom", "button.body(NONE; variant=Flat).padding.left", "icons.sizes.small", "icons.theme", "icons.set", "button.icon(NONE; variant=Flat).color", "button.icon(CHECKED; variant=Flat).color", "button.icon(HOVER|CHECKED; variant=Flat).color", "button.icon(PRESSED|CHECKED; variant=Flat).color", "button.icon(HOVER; variant=Flat).color", "button.icon(PRESSED; variant=Flat).color", "button.body(HOVER; variant=Flat).fill", "button.body(PRESSED; variant=Flat).fill", "button.label(HOVER; variant=Flat).color", "button.label(PRESSED; variant=Flat).color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED; variant=Flat).stroke.width", "button.label(NONE; variant=Flat).color", "button.body(NONE; variant=Flat).corners"]
 states = ["Selected"]
 sample = { fill = [0.0, 0.5, 1.5, 0.0] }
@@ -928,7 +857,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "chrome.status_bar.toggle.icon"
 name = "Icon"
 parent = "chrome.status_bar.toggle"
-leaves = ["defaults.icon_sizes.small_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["icons.sizes.small", "icons.theme", "icons.set", "button.icon(NONE; variant=Flat).color", "button.icon(CHECKED; variant=Flat).color", "button.icon(HOVER|CHECKED; variant=Flat).color", "button.icon(PRESSED|CHECKED; variant=Flat).color", "button.icon(HOVER; variant=Flat).color", "button.icon(PRESSED; variant=Flat).color", "button.label(NONE; variant=Flat).color", "button.label(CHECKED; variant=Flat).color"]
 states = ["Normal"]
 part = true
@@ -937,7 +865,6 @@ part = true
 id = "chrome.status_bar.environment"
 name = "Status text"
 parent = "chrome.status_bar.toggle"
-leaves = ["status_bar.font", "status_bar.font.color", "defaults.line_height"]
 homes = ["status_bar.label", "status_bar.label.color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -946,7 +873,6 @@ sample = { text = "glyph" }
 id = "chrome.status_bar.shown"
 name = "Status text"
 parent = "chrome.status_bar"
-leaves = ["status_bar.font", "status_bar.font.color", "defaults.line_height"]
 homes = ["status_bar.label", "status_bar.label.color", "typography.line_height_multiplier"]
 states = ["Normal"]
 when = "a widget is hovered"
@@ -990,7 +916,6 @@ sample = { text = "glyph" }
 id = "basic.page"
 name = "Basic page"
 parent = "chrome.content"
-leaves = ["layout.window_margin_px", "layout.section_gap_px", "scrollbar.groove_width_px", "scrollbar.overlay_mode", "tab.min_width_px", "tab.item_gap_px", "tab.active_outward_corner_radius_px", "combo_box.min_width_px"]
 # homes: scrollbar.groove_width_px: orientation=Vertical, the page scrolls vertically.
 homes = ["layout.window_margin", "layout.section_gap", "scrollbar.track(NONE; orientation=Vertical).min_size[0]", "scrollbar.track(NONE; orientation=Vertical).max_size[0]", "scrollbar.overlay_mode", "tab.tab(NONE).min_size[0]", "tab.item_gap", "tab.active_outward_corner_radius", "combo_box.field(NONE).min_size[0]"]
 states = ["Normal"]
@@ -999,7 +924,6 @@ states = ["Normal"]
 id = "basic.column_1"
 name = "Column"
 parent = "basic.page"
-leaves = ["layout.widget_gap_px", "layout.section_gap_px"]
 homes = ["layout.widget_gap", "layout.section_gap"]
 states = ["Normal"]
 
@@ -1007,7 +931,6 @@ states = ["Normal"]
 id = "basic.column_2"
 name = "Column"
 parent = "basic.column_1"
-leaves = ["layout.widget_gap_px", "layout.section_gap_px"]
 homes = ["layout.widget_gap", "layout.section_gap"]
 states = ["Normal"]
 when = "the page has two columns or more"
@@ -1016,7 +939,6 @@ when = "the page has two columns or more"
 id = "basic.column_3"
 name = "Column"
 parent = "basic.column_2"
-leaves = ["layout.widget_gap_px", "layout.section_gap_px"]
 homes = ["layout.widget_gap", "layout.section_gap"]
 states = ["Normal"]
 when = "the page has three columns or more"
@@ -1025,7 +947,6 @@ when = "the page has three columns or more"
 id = "basic.column_4"
 name = "Column"
 parent = "basic.column_3"
-leaves = ["layout.widget_gap_px", "layout.section_gap_px"]
 homes = ["layout.widget_gap", "layout.section_gap"]
 states = ["Normal"]
 when = "the page has four columns or five"
@@ -1034,7 +955,6 @@ when = "the page has four columns or five"
 id = "basic.column_5"
 name = "Column"
 parent = "basic.column_4"
-leaves = ["layout.widget_gap_px", "layout.section_gap_px"]
 homes = ["layout.widget_gap", "layout.section_gap"]
 states = ["Normal"]
 when = "the page has five columns"
@@ -1045,7 +965,6 @@ when = "the page has five columns"
 id = "basic.buttons.heading"
 name = "Section heading"
 parent = "basic.column_1"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1054,7 +973,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.default"
 name = "Button"
 parent = "basic.buttons.heading"
-leaves = ["button.background_color", "button.font", "button.font.color", "button.min_width_px", "button.min_height_px", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.focus_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 homes = ["button.body(NONE).fill", "button.label(NONE)", "button.label(NONE).color", "button.body(NONE).min_size[0]", "button.body(NONE).min_size[1]", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(PRESSED).fill", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(NONE).stroke.color", "button.body(NONE).corners", "button.body(NONE).stroke.width", "button.body(NONE).shadows", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "typography.line_height_multiplier"]
@@ -1065,7 +983,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.default.label"
 name = "Button label"
 parent = "basic.buttons.default"
-leaves = ["button.font", "button.font.color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -1075,7 +992,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.primary"
 name = "Button"
 parent = "basic.buttons.default"
-leaves = ["button.font", "button.min_width_px", "button.min_height_px", "button.primary_background", "button.primary_text_color", "button.hover_border_color", "button.focus_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 #        the outline's colours, corners and width twice: at the push button's homes, which gpui's
@@ -1092,7 +1008,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.primary.label"
 name = "Button label"
 parent = "basic.buttons.primary"
-leaves = ["button.font", "button.primary_text_color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(NONE; variant=Primary).color", "typography.line_height_multiplier"]
 states = ["Primary"]
 part = true
@@ -1102,7 +1017,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.disabled"
 name = "Button"
 parent = "basic.buttons.default"
-leaves = ["button.font", "button.min_width_px", "button.min_height_px", "button.disabled_opacity", "button.disabled_background", "button.disabled_text_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.body(NONE).min_size[0]", "button.body(NONE).min_size[1]", "button.disabled_opacity", "button.body(DISABLED).fill", "button.label(DISABLED).color", "button.body(NONE).stroke.color", "button.body(NONE).corners", "button.body(NONE).stroke.width", "button.body(NONE).shadows", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Disabled"]
 sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
@@ -1111,7 +1025,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.disabled.label"
 name = "Button label"
 parent = "basic.buttons.disabled"
-leaves = ["button.font", "button.disabled_opacity", "button.disabled_text_color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.disabled_opacity", "button.label(DISABLED).color", "typography.line_height_multiplier"]
 states = ["Disabled"]
 part = true
@@ -1121,7 +1034,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.tooltip"
 name = "Button"
 parent = "basic.buttons.disabled"
-leaves = ["button.background_color", "button.font", "button.font.color", "button.min_width_px", "button.min_height_px", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.focus_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 homes = ["button.body(NONE).fill", "button.label(NONE)", "button.label(NONE).color", "button.body(NONE).min_size[0]", "button.body(NONE).min_size[1]", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(PRESSED).fill", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(NONE).stroke.color", "button.body(NONE).corners", "button.body(NONE).stroke.width", "button.body(NONE).shadows", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "typography.line_height_multiplier"]
@@ -1132,7 +1044,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.tooltip.label"
 name = "Button label"
 parent = "basic.buttons.tooltip"
-leaves = ["button.font", "button.font.color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -1142,7 +1053,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.tooltip.bubble"
 name = "Tooltip"
 parent = "basic.buttons.tooltip"
-leaves = ["tooltip.background_color", "tooltip.font", "tooltip.font.color", "tooltip.max_width_px", "tooltip.show_delay_ms", "tooltip.border.color", "tooltip.border.corner_radius_px", "tooltip.border.line_width_px", "tooltip.border.shadow_enabled", "tooltip.border.padding_top_px", "tooltip.border.padding_right_px", "tooltip.border.padding_bottom_px", "tooltip.border.padding_left_px", "defaults.line_height"]
 homes = ["tooltip.panel.fill", "tooltip.text", "tooltip.text.color", "tooltip.panel.max_size[0]", "timings.tooltip_show_ms", "tooltip.panel.stroke.color", "tooltip.panel.corners", "tooltip.panel.stroke.width", "tooltip.panel.shadows", "tooltip.panel.padding.top", "tooltip.panel.padding.right", "tooltip.panel.padding.bottom", "tooltip.panel.padding.left", "typography.line_height_multiplier"]
 states = ["Shown"]
 when = "the Tooltip button is hovered"
@@ -1152,7 +1062,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.buttons.tooltip.bubble.text"
 name = "Tooltip text"
 parent = "basic.buttons.tooltip.bubble"
-leaves = ["tooltip.font", "tooltip.font.color", "defaults.line_height"]
 homes = ["tooltip.text", "tooltip.text.color", "typography.line_height_multiplier"]
 states = ["Shown"]
 part = true
@@ -1165,7 +1074,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.toggle_off"
 name = "Toggle button"
 parent = "basic.buttons.disabled"
-leaves = ["button.background_color", "button.font", "button.font.color", "button.min_width_px", "button.min_height_px", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.focus_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 homes = ["button.body(NONE).fill", "button.label(NONE)", "button.label(NONE).color", "button.body(NONE).min_size[0]", "button.body(NONE).min_size[1]", "button.body(HOVER).fill", "button.label(HOVER).color", "button.body(PRESSED).fill", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(NONE).stroke.color", "button.body(NONE).corners", "button.body(NONE).stroke.width", "button.body(NONE).shadows", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "typography.line_height_multiplier"]
@@ -1176,7 +1084,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.toggle_off.label"
 name = "Button label"
 parent = "basic.buttons.toggle_off"
-leaves = ["button.font", "button.font.color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(NONE).color", "typography.line_height_multiplier"]
 states = ["Off"]
 part = true
@@ -1193,7 +1100,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.toggle_on"
 name = "Toggle button"
 parent = "basic.buttons.toggle_off"
-leaves = ["button.font", "button.min_width_px", "button.min_height_px", "button.checked_background", "button.checked_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.focus_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 #        the checked outline at rest, under the pointer and pressed, each colour and width
@@ -1208,7 +1114,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.toggle_on.label"
 name = "Button label"
 parent = "basic.buttons.toggle_on"
-leaves = ["button.font", "button.checked_text_color", "button.active_text_color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(CHECKED).color", "button.label(HOVER|CHECKED).color", "button.label(PRESSED|CHECKED).color", "button.label(PRESSED).color", "typography.line_height_multiplier"]
 states = ["On"]
 part = true
@@ -1220,7 +1125,6 @@ sample = { text = "glyph" }
 id = "basic.buttons.dialog_default"
 name = "Button"
 parent = "basic.buttons.toggle_on"
-leaves = ["button.font", "button.font.color", "button.min_width_px", "button.min_height_px", "button.primary_background", "button.primary_text_color", "button.active_background", "button.active_text_color", "button.hover_border_color", "button.focus_border_color", "button.default_button_background", "button.default_button_text_color", "button.default_button_border_color", "button.border.color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.shadow_enabled", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.line_height"]
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 #        the primary variant's outline in each of the three states (model_only_homes), which
@@ -1237,7 +1141,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.buttons.dialog_default.label"
 name = "Button label"
 parent = "basic.buttons.dialog_default"
-leaves = ["button.font", "button.font.color", "button.primary_text_color", "button.active_text_color", "button.default_button_text_color", "defaults.line_height"]
 homes = ["button.label(NONE)", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(DEFAULT).color", "typography.line_height_multiplier"]
 states = ["Default"]
 part = true
@@ -1249,7 +1152,6 @@ sample = { text = "glyph" }
 id = "basic.checkboxes.heading"
 name = "Section heading"
 parent = "basic.buttons.toggle_off"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1258,7 +1160,6 @@ sample = { text = "glyph" }
 id = "basic.checkboxes.unchecked"
 name = "Checkbox"
 parent = "basic.checkboxes.heading"
-leaves = ["checkbox.background_color", "checkbox.font", "checkbox.font.color", "checkbox.indicator_width_px", "checkbox.label_gap_px", "checkbox.hover_background", "checkbox.hover_border_color", "checkbox.unchecked_background", "checkbox.unchecked_border_color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.hover_border_color: HOVER, not HOVER|CHECKED: shown unchecked (Unchecked).
 homes = ["checkbox.indicator(NONE).fill", "checkbox.label(NONE)", "checkbox.label(NONE).color", "checkbox.indicator(NONE).min_size[0]", "checkbox.indicator(NONE).max_size[0]", "checkbox.indicator(NONE).min_size[1]", "checkbox.indicator(NONE).max_size[1]", "checkbox.label_gap", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER).stroke.color", "checkbox.indicator(NONE).stroke.color", "checkbox.indicator(NONE).corners", "checkbox.indicator(NONE).stroke.width", "typography.line_height_multiplier"]
@@ -1268,7 +1169,6 @@ states = ["Unchecked"]
 id = "basic.checkboxes.unchecked.indicator"
 name = "Checkbox indicator"
 parent = "basic.checkboxes.unchecked"
-leaves = ["checkbox.background_color", "checkbox.indicator_width_px", "checkbox.hover_background", "checkbox.hover_border_color", "checkbox.unchecked_background", "checkbox.unchecked_border_color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.hover_border_color: HOVER, not HOVER|CHECKED: shown unchecked (Unchecked).
 homes = ["checkbox.indicator(NONE).fill", "checkbox.indicator(NONE).min_size[0]", "checkbox.indicator(NONE).max_size[0]", "checkbox.indicator(NONE).min_size[1]", "checkbox.indicator(NONE).max_size[1]", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER).stroke.color", "checkbox.indicator(NONE).stroke.color", "checkbox.indicator(NONE).corners", "checkbox.indicator(NONE).stroke.width"]
@@ -1280,7 +1180,6 @@ sample = { fill = [0.5, 0.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.checkboxes.unchecked.label"
 name = "Checkbox label"
 parent = "basic.checkboxes.unchecked.indicator"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.label_gap_px", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 homes = ["checkbox.label(NONE)", "checkbox.label(NONE).color", "checkbox.label_gap", "typography.line_height_multiplier"]
 states = ["Unchecked"]
@@ -1291,7 +1190,6 @@ sample = { text = "glyph" }
 id = "basic.checkboxes.checked"
 name = "Checkbox"
 parent = "basic.checkboxes.unchecked"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.indicator_color", "checkbox.indicator_width_px", "checkbox.check_mark_stroke_width_px", "checkbox.label_gap_px", "checkbox.checked_background", "checkbox.hover_border_color", "checkbox.border.color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px", "checkbox.border.padding_top_px", "checkbox.border.padding_right_px", "checkbox.border.padding_bottom_px", "checkbox.border.padding_left_px", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.hover_border_color: HOVER|CHECKED, not HOVER: shown checked (Checked).
 homes = ["checkbox.label(NONE)", "checkbox.label(NONE).color", "checkbox.checkmark(CHECKED).color", "checkbox.indicator(NONE).min_size[0]", "checkbox.indicator(NONE).max_size[0]", "checkbox.indicator(NONE).min_size[1]", "checkbox.indicator(NONE).max_size[1]", "checkbox.checkmark(NONE).stroke_width", "checkbox.label_gap", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(HOVER|CHECKED).stroke.color", "checkbox.indicator(CHECKED).stroke.color", "checkbox.indicator(NONE).corners", "checkbox.indicator(NONE).stroke.width", "checkbox.indicator(NONE).padding.top", "checkbox.indicator(NONE).padding.right", "checkbox.indicator(NONE).padding.bottom", "checkbox.indicator(NONE).padding.left", "typography.line_height_multiplier"]
@@ -1301,7 +1199,6 @@ states = ["Checked"]
 id = "basic.checkboxes.checked.indicator"
 name = "Checkbox indicator"
 parent = "basic.checkboxes.checked"
-leaves = ["checkbox.indicator_width_px", "checkbox.checked_background", "checkbox.hover_border_color", "checkbox.border.color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.hover_border_color: HOVER|CHECKED, not HOVER: shown checked (Checked).
 homes = ["checkbox.indicator(NONE).min_size[0]", "checkbox.indicator(NONE).max_size[0]", "checkbox.indicator(NONE).min_size[1]", "checkbox.indicator(NONE).max_size[1]", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(HOVER|CHECKED).stroke.color", "checkbox.indicator(CHECKED).stroke.color", "checkbox.indicator(NONE).corners", "checkbox.indicator(NONE).stroke.width"]
@@ -1313,7 +1210,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.checkboxes.checked.mark"
 name = "Check mark"
 parent = "basic.checkboxes.checked.indicator"
-leaves = ["checkbox.indicator_color", "checkbox.check_mark_stroke_width_px", "checkbox.border.padding_top_px", "checkbox.border.padding_right_px", "checkbox.border.padding_bottom_px", "checkbox.border.padding_left_px"]
 # homes: checkbox.* not radio.*: a check box.
 homes = ["checkbox.checkmark(CHECKED).color", "checkbox.checkmark(NONE).stroke_width", "checkbox.indicator(NONE).padding.top", "checkbox.indicator(NONE).padding.right", "checkbox.indicator(NONE).padding.bottom", "checkbox.indicator(NONE).padding.left"]
 states = ["Checked"]
@@ -1324,7 +1220,6 @@ sample = { mark = "glyph" }
 id = "basic.checkboxes.checked.label"
 name = "Checkbox label"
 parent = "basic.checkboxes.checked.indicator"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.label_gap_px", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 homes = ["checkbox.label(NONE)", "checkbox.label(NONE).color", "checkbox.label_gap", "typography.line_height_multiplier"]
 states = ["Checked"]
@@ -1335,7 +1230,6 @@ sample = { text = "glyph" }
 id = "basic.checkboxes.disabled"
 name = "Checkbox"
 parent = "basic.checkboxes.checked"
-leaves = ["checkbox.font", "checkbox.indicator_color", "checkbox.indicator_width_px", "checkbox.check_mark_stroke_width_px", "checkbox.label_gap_px", "checkbox.checked_background", "checkbox.disabled_opacity", "checkbox.disabled_background", "checkbox.disabled_text_color", "checkbox.border.color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px", "checkbox.border.padding_top_px", "checkbox.border.padding_right_px", "checkbox.border.padding_bottom_px", "checkbox.border.padding_left_px", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.disabled_background: DISABLED|CHECKED, not DISABLED: shown checked (Checked,
 #          disabled).
@@ -1348,7 +1242,6 @@ states = ["Checked, disabled"]
 id = "basic.checkboxes.disabled.indicator"
 name = "Checkbox indicator"
 parent = "basic.checkboxes.disabled"
-leaves = ["checkbox.indicator_width_px", "checkbox.checked_background", "checkbox.disabled_opacity", "checkbox.disabled_background", "checkbox.border.color", "checkbox.border.corner_radius_px", "checkbox.border.line_width_px"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.disabled_background: DISABLED|CHECKED, not DISABLED: shown checked (Checked,
 #          disabled).
@@ -1361,7 +1254,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.checkboxes.disabled.mark"
 name = "Check mark"
 parent = "basic.checkboxes.disabled.indicator"
-leaves = ["checkbox.indicator_color", "checkbox.check_mark_stroke_width_px", "checkbox.disabled_opacity", "checkbox.disabled_text_color", "checkbox.border.padding_top_px", "checkbox.border.padding_right_px", "checkbox.border.padding_bottom_px", "checkbox.border.padding_left_px"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.label(DISABLED|CHECKED).color (model_only_homes): the checked box's disabled
 #          label, which egui's and iced's mark take on a stated disabled fill where no disabled
@@ -1375,7 +1267,6 @@ sample = { mark = "glyph" }
 id = "basic.checkboxes.disabled.label"
 name = "Checkbox label"
 parent = "basic.checkboxes.disabled.indicator"
-leaves = ["checkbox.font", "checkbox.label_gap_px", "checkbox.disabled_opacity", "checkbox.disabled_text_color", "defaults.line_height"]
 # homes: checkbox.* not radio.*: a check box.
 #        checkbox.label(DISABLED|CHECKED).color (model_only_homes): the checked box's disabled
 #          label, which the three connectors read for it by spec §2's two queries.
@@ -1390,7 +1281,6 @@ sample = { text = "glyph" }
 id = "basic.radios.heading"
 name = "Section heading"
 parent = "basic.checkboxes.disabled"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1399,7 +1289,6 @@ sample = { text = "glyph" }
 id = "basic.radios.option_a"
 name = "Radio button"
 parent = "basic.radios.heading"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.indicator_color", "checkbox.radio_indicator_width_px", "checkbox.radio_dot_diameter_px", "checkbox.label_gap_px", "checkbox.checked_background", "checkbox.hover_border_color", "checkbox.border.color", "checkbox.border.line_width_px", "defaults.line_height"]
 # homes: radio.* not checkbox.*: a radio button.
 #        checkbox.hover_border_color: HOVER|CHECKED, not HOVER: shown checked (Selected).
 homes = ["radio.label(NONE)", "radio.label(NONE).color", "radio.dot(CHECKED).fill", "radio.indicator(NONE).min_size[0]", "radio.indicator(NONE).max_size[0]", "radio.indicator(NONE).min_size[1]", "radio.indicator(NONE).max_size[1]", "radio.dot(NONE).min_size[0]", "radio.dot(NONE).max_size[0]", "radio.dot(NONE).min_size[1]", "radio.dot(NONE).max_size[1]", "radio.label_gap", "radio.indicator(CHECKED).fill", "radio.indicator(HOVER|CHECKED).stroke.color", "radio.indicator(CHECKED).stroke.color", "radio.indicator(NONE).stroke.width", "typography.line_height_multiplier"]
@@ -1409,7 +1298,6 @@ states = ["Selected"]
 id = "basic.radios.option_a.indicator"
 name = "Radio indicator"
 parent = "basic.radios.option_a"
-leaves = ["checkbox.radio_indicator_width_px", "checkbox.checked_background", "checkbox.hover_border_color", "checkbox.border.color", "checkbox.border.line_width_px"]
 # homes: radio.* not checkbox.*: a radio button.
 #        checkbox.hover_border_color: HOVER|CHECKED, not HOVER: shown checked (Selected).
 homes = ["radio.indicator(NONE).min_size[0]", "radio.indicator(NONE).max_size[0]", "radio.indicator(NONE).min_size[1]", "radio.indicator(NONE).max_size[1]", "radio.indicator(CHECKED).fill", "radio.indicator(HOVER|CHECKED).stroke.color", "radio.indicator(CHECKED).stroke.color", "radio.indicator(NONE).stroke.width"]
@@ -1421,7 +1309,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.radios.option_a.dot"
 name = "Radio dot"
 parent = "basic.radios.option_a.indicator"
-leaves = ["checkbox.indicator_color", "checkbox.radio_dot_diameter_px"]
 # homes: radio.* not checkbox.*: a radio button.
 homes = ["radio.dot(CHECKED).fill", "radio.dot(NONE).min_size[0]", "radio.dot(NONE).max_size[0]", "radio.dot(NONE).min_size[1]", "radio.dot(NONE).max_size[1]"]
 states = ["Selected"]
@@ -1432,7 +1319,6 @@ sample = { mark = [0.5, 0.5] }
 id = "basic.radios.option_a.label"
 name = "Radio label"
 parent = "basic.radios.option_a.indicator"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.label_gap_px", "defaults.line_height"]
 # homes: radio.* not checkbox.*: a radio button.
 homes = ["radio.label(NONE)", "radio.label(NONE).color", "radio.label_gap", "typography.line_height_multiplier"]
 states = ["Selected"]
@@ -1443,7 +1329,6 @@ sample = { text = "glyph" }
 id = "basic.radios.option_b"
 name = "Radio button"
 parent = "basic.radios.option_a"
-leaves = ["checkbox.background_color", "checkbox.font", "checkbox.font.color", "checkbox.radio_indicator_width_px", "checkbox.label_gap_px", "checkbox.hover_background", "checkbox.hover_border_color", "checkbox.unchecked_background", "checkbox.unchecked_border_color", "checkbox.border.line_width_px", "defaults.line_height"]
 # homes: radio.* not checkbox.*: a radio button.
 #        checkbox.hover_border_color: HOVER, not HOVER|CHECKED: shown unchecked (Normal).
 homes = ["radio.indicator(NONE).fill", "radio.label(NONE)", "radio.label(NONE).color", "radio.indicator(NONE).min_size[0]", "radio.indicator(NONE).max_size[0]", "radio.indicator(NONE).min_size[1]", "radio.indicator(NONE).max_size[1]", "radio.label_gap", "radio.indicator(HOVER).fill", "radio.indicator(HOVER).stroke.color", "radio.indicator(NONE).stroke.color", "radio.indicator(NONE).stroke.width", "typography.line_height_multiplier"]
@@ -1453,7 +1338,6 @@ states = ["Normal"]
 id = "basic.radios.option_b.indicator"
 name = "Radio indicator"
 parent = "basic.radios.option_b"
-leaves = ["checkbox.background_color", "checkbox.radio_indicator_width_px", "checkbox.hover_background", "checkbox.hover_border_color", "checkbox.unchecked_background", "checkbox.unchecked_border_color", "checkbox.border.line_width_px"]
 # homes: radio.* not checkbox.*: a radio button.
 #        checkbox.hover_border_color: HOVER, not HOVER|CHECKED: shown unchecked (Normal).
 homes = ["radio.indicator(NONE).fill", "radio.indicator(NONE).min_size[0]", "radio.indicator(NONE).max_size[0]", "radio.indicator(NONE).min_size[1]", "radio.indicator(NONE).max_size[1]", "radio.indicator(HOVER).fill", "radio.indicator(HOVER).stroke.color", "radio.indicator(NONE).stroke.color", "radio.indicator(NONE).stroke.width"]
@@ -1465,7 +1349,6 @@ sample = { fill = [0.5, 0.5], border = [0.5, 0.0, 0.0, 0.5] }
 id = "basic.radios.option_b.label"
 name = "Radio label"
 parent = "basic.radios.option_b.indicator"
-leaves = ["checkbox.font", "checkbox.font.color", "checkbox.label_gap_px", "defaults.line_height"]
 # homes: radio.* not checkbox.*: a radio button.
 homes = ["radio.label(NONE)", "radio.label(NONE).color", "radio.label_gap", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1478,7 +1361,6 @@ sample = { text = "glyph" }
 id = "basic.switches.heading"
 name = "Section heading"
 parent = "basic.column_3"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1487,7 +1369,6 @@ sample = { text = "glyph" }
 id = "basic.switches.off"
 name = "Switch"
 parent = "basic.switches.heading"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.thumb_diameter_px", "switch.unchecked_thumb_diameter_px", "switch.track_radius_px", "switch.unchecked_background", "switch.thumb_background", "switch.unchecked_thumb_background", "switch.hover_unchecked_background", "defaults.font", "defaults.font.color", "defaults.line_height", "switch.unchecked_track_border_color", "switch.track_border_line_width_px", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.thumb_border_color, switch.thumb_background: NONE, not CHECKED: shown unchecked
 #          (Off).
 homes = ["switch.track(NONE).min_size[0]", "switch.track(NONE).max_size[0]", "switch.track(NONE).min_size[1]", "switch.track(NONE).max_size[1]", "switch.thumb(CHECKED).min_size[0]", "switch.thumb(CHECKED).max_size[0]", "switch.thumb(CHECKED).min_size[1]", "switch.thumb(CHECKED).max_size[1]", "switch.thumb(NONE).min_size[0]", "switch.thumb(NONE).max_size[0]", "switch.thumb(NONE).min_size[1]", "switch.thumb(NONE).max_size[1]", "switch.track(NONE).corners", "switch.track(NONE).fill", "switch.thumb(NONE).fill", "switch.track(HOVER).fill", "switch.label(NONE)", "switch.label(NONE).color", "typography.line_height_multiplier", "switch.track(NONE).stroke.color", "switch.track(NONE).stroke.width", "switch.thumb(NONE).stroke.color", "switch.thumb(NONE).stroke.width", "switch.label_gap"]
@@ -1497,7 +1378,6 @@ states = ["Off"]
 id = "basic.switches.off.track"
 name = "Switch track"
 parent = "basic.switches.off"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.track_radius_px", "switch.unchecked_background", "switch.hover_unchecked_background", "switch.unchecked_track_border_color", "switch.track_border_line_width_px"]
 homes = ["switch.track(NONE).min_size[0]", "switch.track(NONE).max_size[0]", "switch.track(NONE).min_size[1]", "switch.track(NONE).max_size[1]", "switch.track(NONE).corners", "switch.track(NONE).fill", "switch.track(HOVER).fill", "switch.track(NONE).stroke.color", "switch.track(NONE).stroke.width"]
 states = ["Off"]
 part = true
@@ -1507,7 +1387,6 @@ sample = { fill = [0.75, 0.5] }
 id = "basic.switches.off.thumb"
 name = "Switch thumb"
 parent = "basic.switches.off.track"
-leaves = ["switch.thumb_diameter_px", "switch.unchecked_thumb_diameter_px", "switch.thumb_background", "switch.unchecked_thumb_background", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.thumb_border_color, switch.thumb_background: NONE, not CHECKED: shown unchecked
 #          (Off).
 homes = ["switch.thumb(CHECKED).min_size[0]", "switch.thumb(CHECKED).max_size[0]", "switch.thumb(CHECKED).min_size[1]", "switch.thumb(CHECKED).max_size[1]", "switch.thumb(NONE).min_size[0]", "switch.thumb(NONE).max_size[0]", "switch.thumb(NONE).min_size[1]", "switch.thumb(NONE).max_size[1]", "switch.thumb(NONE).fill", "switch.thumb(NONE).stroke.color", "switch.thumb(NONE).stroke.width"]
@@ -1519,7 +1398,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.switches.off.label"
 name = "Switch label"
 parent = "basic.switches.off.track"
-leaves = ["defaults.font", "defaults.font.color", "defaults.line_height"]
 # homes: defaults.font, defaults.font.color: switch.label(NONE),
 #        the label's text part, which the switch's label is drawn in (v0.8.0-spec.md §5, switch).
 homes = ["switch.label(NONE)", "switch.label(NONE).color", "typography.line_height_multiplier", "switch.label_gap"]
@@ -1531,7 +1409,6 @@ sample = { text = "glyph" }
 id = "basic.switches.on"
 name = "Switch"
 parent = "basic.switches.off"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.thumb_diameter_px", "switch.track_radius_px", "switch.checked_background", "switch.thumb_background", "switch.hover_checked_background", "defaults.font", "defaults.font.color", "defaults.line_height", "switch.checked_track_border_color", "switch.track_border_line_width_px", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.thumb_border_color: CHECKED, not NONE: shown checked (On).
 #        defaults.font: switch.label(NONE), not CHECKED: no rule for CHECKED states the label's font.
 homes = ["switch.track(NONE).min_size[0]", "switch.track(NONE).max_size[0]", "switch.track(NONE).min_size[1]", "switch.track(NONE).max_size[1]", "switch.thumb(CHECKED).min_size[0]", "switch.thumb(CHECKED).max_size[0]", "switch.thumb(CHECKED).min_size[1]", "switch.thumb(CHECKED).max_size[1]", "switch.track(NONE).corners", "switch.track(CHECKED).fill", "switch.thumb(CHECKED).fill", "switch.track(HOVER|CHECKED).fill", "switch.label(NONE)", "switch.label(CHECKED).color", "typography.line_height_multiplier", "switch.track(CHECKED).stroke.color", "switch.track(NONE).stroke.width", "switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.width", "switch.label_gap"]
@@ -1541,7 +1418,6 @@ states = ["On"]
 id = "basic.switches.on.track"
 name = "Switch track"
 parent = "basic.switches.on"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.track_radius_px", "switch.checked_background", "switch.hover_checked_background", "switch.checked_track_border_color", "switch.track_border_line_width_px"]
 homes = ["switch.track(NONE).min_size[0]", "switch.track(NONE).max_size[0]", "switch.track(NONE).min_size[1]", "switch.track(NONE).max_size[1]", "switch.track(NONE).corners", "switch.track(CHECKED).fill", "switch.track(HOVER|CHECKED).fill", "switch.track(CHECKED).stroke.color", "switch.track(NONE).stroke.width"]
 states = ["On"]
 part = true
@@ -1551,7 +1427,6 @@ sample = { fill = [0.25, 0.5] }
 id = "basic.switches.on.thumb"
 name = "Switch thumb"
 parent = "basic.switches.on.track"
-leaves = ["switch.thumb_diameter_px", "switch.thumb_background", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.thumb_border_color: CHECKED, not NONE: shown checked (On).
 homes = ["switch.thumb(CHECKED).min_size[0]", "switch.thumb(CHECKED).max_size[0]", "switch.thumb(CHECKED).min_size[1]", "switch.thumb(CHECKED).max_size[1]", "switch.thumb(CHECKED).fill", "switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.width"]
 states = ["On"]
@@ -1562,7 +1437,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.switches.on.label"
 name = "Switch label"
 parent = "basic.switches.on.track"
-leaves = ["defaults.font", "defaults.font.color", "defaults.line_height"]
 # homes: defaults.font: switch.label(NONE), not CHECKED: no rule for CHECKED states the label's
 #        font; defaults.font.color: switch.label(CHECKED), the label's text part, which the
 #        switch's label is drawn in (v0.8.0-spec.md §5, switch).
@@ -1575,7 +1449,6 @@ sample = { text = "glyph" }
 id = "basic.switches.disabled"
 name = "Switch"
 parent = "basic.switches.on"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.thumb_diameter_px", "switch.track_radius_px", "switch.checked_background", "switch.thumb_background", "switch.disabled_opacity", "switch.disabled_checked_background", "switch.disabled_thumb_color", "defaults.font", "defaults.line_height", "defaults.disabled_text_color", "switch.checked_track_border_color", "switch.disabled_checked_track_border_color", "switch.track_border_line_width_px", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.disabled_thumb_color: DISABLED|CHECKED, not DISABLED: shown checked (On, disabled).
 #        switch.thumb_border_color: CHECKED, not NONE: shown checked (On, disabled).
 #        defaults.font: switch.label(NONE), not DISABLED|CHECKED: no rule for either flag states the
@@ -1587,7 +1460,6 @@ states = ["On, disabled"]
 id = "basic.switches.disabled.track"
 name = "Switch track"
 parent = "basic.switches.disabled"
-leaves = ["switch.track_width_px", "switch.track_height_px", "switch.track_radius_px", "switch.checked_background", "switch.disabled_opacity", "switch.disabled_checked_background", "switch.checked_track_border_color", "switch.disabled_checked_track_border_color", "switch.track_border_line_width_px"]
 homes = ["switch.track(NONE).min_size[0]", "switch.track(NONE).max_size[0]", "switch.track(NONE).min_size[1]", "switch.track(NONE).max_size[1]", "switch.track(NONE).corners", "switch.track(CHECKED).fill", "switch.disabled_opacity", "switch.track(DISABLED|CHECKED).fill", "switch.track(CHECKED).stroke.color", "switch.track(DISABLED|CHECKED).stroke.color", "switch.track(NONE).stroke.width"]
 states = ["On, disabled"]
 part = true
@@ -1597,7 +1469,6 @@ sample = { fill = [0.25, 0.5] }
 id = "basic.switches.disabled.thumb"
 name = "Switch thumb"
 parent = "basic.switches.disabled.track"
-leaves = ["switch.thumb_diameter_px", "switch.thumb_background", "switch.disabled_opacity", "switch.disabled_thumb_color", "switch.thumb_border_color", "switch.thumb_border_line_width_px"]
 # homes: switch.disabled_thumb_color: DISABLED|CHECKED, not DISABLED: shown checked (On, disabled).
 #        switch.thumb_border_color: CHECKED, not NONE: shown checked (On, disabled).
 homes = ["switch.thumb(CHECKED).min_size[0]", "switch.thumb(CHECKED).max_size[0]", "switch.thumb(CHECKED).min_size[1]", "switch.thumb(CHECKED).max_size[1]", "switch.thumb(CHECKED).fill", "switch.disabled_opacity", "switch.thumb(DISABLED|CHECKED).fill", "switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.width"]
@@ -1609,7 +1480,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.switches.disabled.label"
 name = "Switch label"
 parent = "basic.switches.disabled.track"
-leaves = ["switch.disabled_opacity", "defaults.font", "defaults.line_height", "defaults.disabled_text_color"]
 # homes: defaults.font: switch.label(NONE), not DISABLED|CHECKED: no rule for either flag states
 #        the label's font; defaults.disabled_text_color: switch.label(DISABLED|CHECKED), the label's
 #        text part, which the switch's label is drawn in (v0.8.0-spec.md §5, switch).
@@ -1624,7 +1494,6 @@ sample = { text = "glyph" }
 id = "basic.text_inputs.heading"
 name = "Section heading"
 parent = "basic.column_2"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1633,7 +1502,6 @@ sample = { text = "glyph" }
 id = "basic.text_inputs.placeholder"
 name = "Text input"
 parent = "basic.text_inputs.heading"
-leaves = ["input.background_color", "input.placeholder_color", "input.font", "input.min_height_px", "input.hover_border_color", "input.border.color", "input.border.corner_radius_px", "input.border.line_width_px", "input.border.shadow_enabled", "input.border.padding_top_px", "input.border.padding_right_px", "input.border.padding_bottom_px", "input.border.padding_left_px", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.field(NONE).fill", "input.placeholder(NONE).color", "input.text(NONE)", "input.field(NONE).min_size[1]", "input.field(HOVER).stroke.color", "input.field(NONE).stroke.color", "input.field(NONE).corners", "input.field(NONE).stroke.width", "input.field(NONE).shadows", "input.field(NONE).padding.top", "input.field(NONE).padding.right", "input.field(NONE).padding.bottom", "input.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Placeholder"]
@@ -1643,7 +1511,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.text_inputs.placeholder.text"
 name = "Input text"
 parent = "basic.text_inputs.placeholder"
-leaves = ["input.placeholder_color", "input.font", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.placeholder(NONE).color", "input.text(NONE)", "typography.line_height_multiplier"]
 states = ["Placeholder"]
@@ -1654,7 +1521,6 @@ sample = { text = "glyph" }
 id = "basic.text_inputs.filled"
 name = "Text input"
 parent = "basic.text_inputs.placeholder"
-leaves = ["input.background_color", "input.font", "input.font.color", "input.min_height_px", "input.hover_border_color", "input.border.color", "input.border.corner_radius_px", "input.border.line_width_px", "input.border.shadow_enabled", "input.border.padding_top_px", "input.border.padding_right_px", "input.border.padding_bottom_px", "input.border.padding_left_px", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.field(NONE).fill", "input.text(NONE)", "input.text(NONE).color", "input.field(NONE).min_size[1]", "input.field(HOVER).stroke.color", "input.field(NONE).stroke.color", "input.field(NONE).corners", "input.field(NONE).stroke.width", "input.field(NONE).shadows", "input.field(NONE).padding.top", "input.field(NONE).padding.right", "input.field(NONE).padding.bottom", "input.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1664,7 +1530,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.text_inputs.filled.text"
 name = "Input text"
 parent = "basic.text_inputs.filled"
-leaves = ["input.font", "input.font.color", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.text(NONE)", "input.text(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1675,7 +1540,6 @@ sample = { text = "glyph" }
 id = "basic.text_inputs.disabled"
 name = "Text input"
 parent = "basic.text_inputs.filled"
-leaves = ["input.font", "input.min_height_px", "input.disabled_opacity", "input.disabled_background", "input.disabled_text_color", "input.border.color", "input.border.corner_radius_px", "input.border.line_width_px", "input.border.shadow_enabled", "input.border.padding_top_px", "input.border.padding_right_px", "input.border.padding_bottom_px", "input.border.padding_left_px", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.text(NONE)", "input.field(NONE).min_size[1]", "input.disabled_opacity", "input.field(DISABLED).fill", "input.text(DISABLED).color", "input.field(NONE).stroke.color", "input.field(NONE).corners", "input.field(NONE).stroke.width", "input.field(NONE).shadows", "input.field(NONE).padding.top", "input.field(NONE).padding.right", "input.field(NONE).padding.bottom", "input.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Disabled"]
@@ -1685,7 +1549,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.text_inputs.disabled.text"
 name = "Input text"
 parent = "basic.text_inputs.disabled"
-leaves = ["input.font", "input.disabled_opacity", "input.disabled_text_color", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.text(NONE)", "input.disabled_opacity", "input.text(DISABLED).color", "typography.line_height_multiplier"]
 states = ["Disabled"]
@@ -1696,7 +1559,6 @@ sample = { text = "glyph" }
 id = "basic.text_inputs.focused"
 name = "Text input"
 parent = "basic.text_inputs.disabled"
-leaves = ["input.background_color", "input.caret_color", "input.caret_blink_on_ms", "input.caret_blink_off_ms", "input.caret_blink_timeout_ms", "input.font", "input.font.color", "input.min_height_px", "input.focus_border_color", "input.border.corner_radius_px", "input.border.line_width_px", "input.border.shadow_enabled", "input.border.padding_top_px", "input.border.padding_right_px", "input.border.padding_bottom_px", "input.border.padding_left_px", "defaults.line_height", "defaults.focus_ring_color", "defaults.focus_ring_width_px", "defaults.focus_ring_offset_px", "defaults.focus_ring_keyboard_only"]
 # homes: input.* not text_area.*: a one-line text input.
 #        defaults.focus_ring_color: focus_ring.stroke.color, the focus ring's own stroke, beside its
 #          width, offset and trigger, not the role colours.focus_ring.
@@ -1708,7 +1570,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.text_inputs.focused.text"
 name = "Input text"
 parent = "basic.text_inputs.focused"
-leaves = ["input.font", "input.font.color", "defaults.line_height"]
 # homes: input.* not text_area.*: a one-line text input.
 homes = ["input.text(NONE)", "input.text(NONE).color", "typography.line_height_multiplier"]
 states = ["Focused"]
@@ -1721,7 +1582,6 @@ sample = { text = "glyph" }
 id = "basic.text_area.heading"
 name = "Section heading"
 parent = "basic.text_inputs.focused"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1730,7 +1590,6 @@ sample = { text = "glyph" }
 id = "basic.text_area.field"
 name = "Text area"
 parent = "basic.text_area.heading"
-leaves = ["input.background_color", "input.font", "input.font.color", "input.hover_border_color", "text_area.border.color", "text_area.border.corner_radius_px", "text_area.border.line_width_px", "text_area.border.shadow_enabled", "text_area.border.padding_top_px", "text_area.border.padding_right_px", "text_area.border.padding_bottom_px", "text_area.border.padding_left_px", "defaults.line_height"]
 # homes: text_area.* not input.*: a text area.
 homes = ["text_area.field(NONE).fill", "text_area.text(NONE)", "text_area.text(NONE).color", "text_area.field(HOVER).stroke.color", "text_area.field(NONE).stroke.color", "text_area.field(NONE).corners", "text_area.field(NONE).stroke.width", "text_area.field(NONE).shadows", "text_area.field(NONE).padding.top", "text_area.field(NONE).padding.right", "text_area.field(NONE).padding.bottom", "text_area.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1740,7 +1599,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.text_area.field.text"
 name = "Text area text"
 parent = "basic.text_area.field"
-leaves = ["input.font", "input.font.color", "defaults.line_height"]
 # homes: text_area.* not input.*: a text area.
 homes = ["text_area.text(NONE)", "text_area.text(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1753,7 +1611,6 @@ sample = { text = "glyph" }
 id = "basic.drop_down.heading"
 name = "Section heading"
 parent = "basic.radios.option_b"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1762,7 +1619,6 @@ sample = { text = "glyph" }
 id = "basic.drop_down.trigger"
 name = "Drop-down"
 parent = "basic.drop_down.heading"
-leaves = ["combo_box.background_color", "combo_box.font", "combo_box.font.color", "combo_box.min_height_px", "combo_box.min_width_px", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px", "combo_box.hover_background", "combo_box.hover_border_color", "combo_box.open_background", "combo_box.open_border_color", "combo_box.border.color", "combo_box.border.corner_radius_px", "combo_box.border.line_width_px", "combo_box.border.shadow_enabled", "combo_box.border.padding_top_px", "combo_box.border.padding_right_px", "combo_box.border.padding_bottom_px", "combo_box.border.padding_left_px", "defaults.line_height"]
 # homes: combo_box.open_background: OPEN and OPEN|HOVER, the open field with the pointer over it or
 #          away, both drawn.
 #        combo_box.open_border_color: OPEN and OPEN|HOVER, the open field with the pointer over it
@@ -1775,7 +1631,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.drop_down.trigger.text"
 name = "Drop-down text"
 parent = "basic.drop_down.trigger"
-leaves = ["combo_box.font", "combo_box.font.color", "defaults.line_height"]
 homes = ["combo_box.label(NONE)", "combo_box.label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -1785,7 +1640,6 @@ sample = { text = "glyph" }
 id = "basic.drop_down.trigger.arrow"
 name = "Drop-down arrow"
 parent = "basic.drop_down.trigger"
-leaves = ["combo_box.font.color", "combo_box.arrow_icon_size_px", "combo_box.arrow_area_width_px"]
 homes = ["combo_box.label(NONE).color", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width"]
 states = ["Normal"]
 part = true
@@ -1800,7 +1654,6 @@ sample = { mark = "glyph" }
 id = "basic.number_input.heading"
 name = "Section heading"
 parent = "basic.switches.disabled"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1809,7 +1662,6 @@ sample = { text = "glyph" }
 id = "basic.number_input.field"
 name = "Number input"
 parent = "basic.number_input.heading"
-leaves = ["input.background_color", "input.font", "input.font.color", "input.min_height_px", "input.hover_border_color", "input.border.color", "input.border.corner_radius_px", "input.border.line_width_px", "input.border.shadow_enabled", "input.border.padding_top_px", "input.border.padding_right_px", "input.border.padding_bottom_px", "input.border.padding_left_px", "defaults.line_height"]
 # homes: input.* not text_area.*: a number input, a one-line field.
 homes = ["input.field(NONE).fill", "input.text(NONE)", "input.text(NONE).color", "input.field(NONE).min_size[1]", "input.field(HOVER).stroke.color", "input.field(NONE).stroke.color", "input.field(NONE).corners", "input.field(NONE).stroke.width", "input.field(NONE).shadows", "input.field(NONE).padding.top", "input.field(NONE).padding.right", "input.field(NONE).padding.bottom", "input.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1819,7 +1671,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.number_input.field.text"
 name = "Input text"
 parent = "basic.number_input.field"
-leaves = ["input.font", "input.font.color", "defaults.line_height"]
 # homes: input.* not text_area.*: a number input, a one-line field.
 homes = ["input.text(NONE)", "input.text(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
@@ -1832,7 +1683,6 @@ sample = { text = "glyph" }
 id = "basic.slider.heading"
 name = "Section heading"
 parent = "basic.text_area.field"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1841,7 +1691,6 @@ sample = { text = "glyph" }
 id = "basic.slider.control"
 name = "Slider"
 parent = "basic.slider.heading"
-leaves = ["slider.fill_color", "slider.track_color", "slider.thumb_color", "slider.track_height_px", "slider.thumb_diameter_px", "slider.thumb_hover_color", "slider.thumb_border_color", "slider.thumb_border_line_width_px", "slider.thumb_hover_border_color", "slider.thumb_focus_border_color"]
 # homes: slider.track_height_px: orientation=Horizontal, the Basic page's slider is horizontal
 #          (Axis::Horizontal).
 #        slider.thumb_hover_border_color: HOVER and PRESSED and HOVER|FOCUSED, the thumb hovered,
@@ -1853,7 +1702,6 @@ states = ["40"]
 id = "basic.slider.control.track"
 name = "Slider track"
 parent = "basic.slider.control"
-leaves = ["slider.track_color", "slider.track_height_px"]
 # homes: slider.track_height_px: orientation=Horizontal, the Basic page's slider is horizontal
 #          (Axis::Horizontal).
 homes = ["slider.track(NONE).fill", "slider.track(NONE; orientation=Horizontal).min_size[1]", "slider.track(NONE; orientation=Horizontal).max_size[1]"]
@@ -1865,7 +1713,6 @@ sample = { fill = [0.9, 0.5] }
 id = "basic.slider.control.fill"
 name = "Slider fill"
 parent = "basic.slider.control.track"
-leaves = ["slider.fill_color", "slider.track_height_px"]
 # homes: slider.track_height_px: orientation=Horizontal, the Basic page's slider is horizontal
 #          (Axis::Horizontal).
 homes = ["slider.active_track(NONE).fill", "slider.track(NONE; orientation=Horizontal).min_size[1]", "slider.track(NONE; orientation=Horizontal).max_size[1]"]
@@ -1877,7 +1724,6 @@ sample = { fill = [0.25, 0.5] }
 id = "basic.slider.control.thumb"
 name = "Slider thumb"
 parent = "basic.slider.control.track"
-leaves = ["slider.thumb_color", "slider.thumb_diameter_px", "slider.thumb_hover_color", "slider.thumb_border_color", "slider.thumb_border_line_width_px", "slider.thumb_hover_border_color", "slider.thumb_focus_border_color"]
 # homes: slider.thumb_hover_border_color: HOVER and PRESSED and HOVER|FOCUSED, the thumb hovered,
 #          dragged and hovered while focused, all drawn.
 homes = ["slider.thumb(NONE).fill", "slider.thumb(NONE).min_size[0]", "slider.thumb(NONE).max_size[0]", "slider.thumb(NONE).min_size[1]", "slider.thumb(NONE).max_size[1]", "slider.thumb(HOVER).fill", "slider.thumb(NONE).stroke.color", "slider.thumb(NONE).stroke.width", "slider.thumb(HOVER).stroke.color", "slider.thumb(PRESSED).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color", "slider.thumb(FOCUSED).stroke.color"]
@@ -1891,7 +1737,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.progress_bar.heading"
 name = "Section heading"
 parent = "basic.separator.line"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1900,7 +1745,6 @@ sample = { text = "glyph" }
 id = "basic.progress_bar.bar"
 name = "Progress bar"
 parent = "basic.progress_bar.heading"
-leaves = ["progress_bar.fill_color", "progress_bar.track_color", "progress_bar.track_height_px", "progress_bar.min_width_px", "progress_bar.border.color", "progress_bar.border.corner_radius_px", "progress_bar.border.line_width_px"]
 homes = ["progress_bar.fill(NONE).fill", "progress_bar.track(NONE).fill", "progress_bar.track(NONE).min_size[1]", "progress_bar.track(NONE).max_size[1]", "progress_bar.track(NONE).min_size[0]", "progress_bar.track(NONE).stroke.color", "progress_bar.track(NONE).corners", "progress_bar.track(NONE).stroke.width"]
 states = ["40 %"]
 sample = { track = [0.9, 0.5] }
@@ -1909,7 +1753,6 @@ sample = { track = [0.9, 0.5] }
 id = "basic.progress_bar.bar.fill"
 name = "Progress fill"
 parent = "basic.progress_bar.bar"
-leaves = ["progress_bar.fill_color", "progress_bar.track_height_px"]
 homes = ["progress_bar.fill(NONE).fill", "progress_bar.track(NONE).min_size[1]", "progress_bar.track(NONE).max_size[1]"]
 states = ["40 %"]
 part = true
@@ -1921,7 +1764,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.spinner.heading"
 name = "Section heading"
 parent = "basic.number_input.field"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1930,7 +1772,6 @@ sample = { text = "glyph" }
 id = "basic.spinner.indicator"
 name = "Spinner"
 parent = "basic.spinner.heading"
-leaves = ["spinner.diameter_px", "spinner.min_diameter_px", "spinner.stroke_width_px", "spinner.fill_color", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["spinner.diameter", "spinner.min_diameter", "spinner.stroke_width", "spinner.color", "icons.theme", "icons.set"]
 states = ["Spinning"]
 sample = { arc = "glyph" }
@@ -1941,7 +1782,6 @@ sample = { arc = "glyph" }
 id = "basic.tabs.heading"
 name = "Section heading"
 parent = "basic.icons.small"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1950,7 +1790,6 @@ sample = { text = "glyph" }
 id = "basic.tabs.bar"
 name = "Tab bar"
 parent = "basic.tabs.heading"
-leaves = ["tab.bar_background", "tab.item_gap_px", "tab.active_outward_corner_radius_px"]
 homes = ["tab.bar(NONE).fill", "tab.item_gap", "tab.active_outward_corner_radius"]
 states = ["Normal"]
 
@@ -1958,7 +1797,6 @@ states = ["Normal"]
 id = "basic.tabs.one"
 name = "Tab"
 parent = "basic.tabs.bar"
-leaves = ["tab.active_background", "tab.active_text_color", "tab.min_width_px", "tab.min_height_px", "tab.font", "tab.border.color", "tab.border.corner_radius_px", "tab.border.line_width_px", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "tab.active_indicator_color", "tab.active_indicator_width_px", "tab.active_indicator_side", "tab.active_outward_corner_radius_px", "defaults.line_height"]
 homes = ["tab.tab(SELECTED).fill", "tab.label(SELECTED).color", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.label(NONE)", "tab.tab(SELECTED).stroke.color", "tab.tab(SELECTED).corners", "tab.tab(SELECTED).stroke.width", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "tab.indicator(SELECTED).fill", "tab.indicator(SELECTED).min_size[1]", "tab.indicator(SELECTED).max_size[1]", "tab.indicator_side", "tab.active_outward_corner_radius", "typography.line_height_multiplier"]
 states = ["Selected"]
 sample = { fill = [0.0, 0.5, 2.5, 0.0], border = [0.0, 0.5, 0.5, 0.0], line_top = [0.5, 0.0, 0.0, 1.5], line_bottom = [0.5, 1.0, 0.0, -1.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -1967,7 +1805,6 @@ sample = { fill = [0.0, 0.5, 2.5, 0.0], border = [0.0, 0.5, 0.5, 0.0], line_top 
 id = "basic.tabs.two"
 name = "Tab"
 parent = "basic.tabs.one"
-leaves = ["tab.background_color", "tab.min_width_px", "tab.min_height_px", "tab.hover_background", "tab.hover_text_color", "tab.font", "tab.font.color", "tab.border.padding_top_px", "tab.border.padding_right_px", "tab.border.padding_bottom_px", "tab.border.padding_left_px", "defaults.line_height"]
 homes = ["tab.tab(NONE).fill", "tab.tab(NONE).min_size[0]", "tab.tab(NONE).min_size[1]", "tab.tab(HOVER).fill", "tab.label(HOVER).color", "tab.label(NONE)", "tab.label(NONE).color", "tab.tab(NONE).padding.top", "tab.tab(NONE).padding.right", "tab.tab(NONE).padding.bottom", "tab.tab(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -1978,7 +1815,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "basic.segmented.heading"
 name = "Section heading"
 parent = "basic.spinner.indicator"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1987,7 +1823,6 @@ sample = { text = "glyph" }
 id = "basic.segmented.control"
 name = "Segmented control"
 parent = "basic.segmented.heading"
-leaves = ["segmented_control.background_color", "segmented_control.font", "segmented_control.font.color", "segmented_control.active_background", "segmented_control.active_text_color", "segmented_control.segment_height_px", "segmented_control.separator_width_px", "segmented_control.hover_background", "segmented_control.border.color", "segmented_control.border.corner_radius_px", "segmented_control.border.line_width_px", "segmented_control.border.padding_top_px", "segmented_control.border.padding_right_px", "segmented_control.border.padding_bottom_px", "segmented_control.border.padding_left_px", "defaults.line_height"]
 homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.separator_width", "segmented_control.segment(HOVER).fill", "segmented_control.track(NONE).stroke.color", "segmented_control.track(NONE).corners", "segmented_control.track(NONE).stroke.width", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Week"]
 sample = { border = [0.0, 0.5, 0.5, 0.0] }
@@ -1996,7 +1831,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.segmented.day"
 name = "Segment"
 parent = "basic.segmented.control"
-leaves = ["segmented_control.background_color", "segmented_control.font", "segmented_control.font.color", "segmented_control.segment_height_px", "segmented_control.hover_background", "segmented_control.border.padding_top_px", "segmented_control.border.padding_right_px", "segmented_control.border.padding_bottom_px", "segmented_control.border.padding_left_px", "defaults.line_height"]
 homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -2006,7 +1840,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "basic.segmented.divider_1"
 name = "Segment divider"
 parent = "basic.segmented.day"
-leaves = ["segmented_control.separator_width_px", "segmented_control.border.color"]
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
 #          separator's is unstated.
@@ -2019,7 +1852,6 @@ sample = { line = [0.5, 0.5] }
 id = "basic.segmented.week"
 name = "Segment"
 parent = "basic.segmented.day"
-leaves = ["segmented_control.font", "segmented_control.active_background", "segmented_control.active_text_color", "segmented_control.segment_height_px", "segmented_control.border.padding_top_px", "segmented_control.border.padding_right_px", "segmented_control.border.padding_bottom_px", "segmented_control.border.padding_left_px", "defaults.line_height"]
 homes = ["segmented_control.label(NONE)", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Selected"]
 part = true
@@ -2029,7 +1861,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "basic.segmented.divider_2"
 name = "Segment divider"
 parent = "basic.segmented.week"
-leaves = ["segmented_control.separator_width_px", "segmented_control.border.color"]
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
 #          separator's is unstated.
@@ -2042,7 +1873,6 @@ sample = { line = [0.5, 0.5] }
 id = "basic.segmented.month"
 name = "Segment"
 parent = "basic.segmented.week"
-leaves = ["segmented_control.background_color", "segmented_control.font", "segmented_control.font.color", "segmented_control.segment_height_px", "segmented_control.hover_background", "segmented_control.border.padding_top_px", "segmented_control.border.padding_right_px", "segmented_control.border.padding_bottom_px", "segmented_control.border.padding_left_px", "defaults.line_height"]
 homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -2054,7 +1884,6 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 id = "basic.typography.heading"
 name = "Section heading"
 parent = "basic.column_4"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2063,7 +1892,6 @@ sample = { text = "glyph" }
 id = "basic.typography.caption"
 name = "Text"
 parent = "basic.typography.heading"
-leaves = ["text_scale.caption", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.caption", "typography.body.family", "typography.body.color"]
 states = ["Caption"]
 sample = { text = "glyph" }
@@ -2072,7 +1900,6 @@ sample = { text = "glyph" }
 id = "basic.typography.body"
 name = "Text"
 parent = "basic.typography.caption"
-leaves = ["defaults.font", "defaults.font.color", "defaults.line_height"]
 homes = ["typography.body", "typography.body.color", "typography.line_height_multiplier"]
 states = ["Body"]
 sample = { text = "glyph" }
@@ -2081,7 +1908,6 @@ sample = { text = "glyph" }
 id = "basic.typography.link"
 name = "Link"
 parent = "basic.typography.body"
-leaves = ["link.font", "link.font.color", "link.underline_enabled", "link.background_color", "link.hover_background", "link.hover_text_color", "link.active_text_color", "defaults.line_height"]
 homes = ["link.label(NONE)", "link.label(NONE).color", "link.label(NONE).decoration", "link.container(NONE).fill", "link.container(HOVER).fill", "link.label(HOVER).color", "link.label(PRESSED).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2090,7 +1916,6 @@ sample = { text = "glyph" }
 id = "basic.typography.section_heading"
 name = "Text"
 parent = "basic.typography.link"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Section heading"]
 sample = { text = "glyph" }
@@ -2099,7 +1924,6 @@ sample = { text = "glyph" }
 id = "basic.typography.dialog_title"
 name = "Text"
 parent = "basic.typography.section_heading"
-leaves = ["text_scale.dialog_title", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.title1", "typography.body.family", "typography.body.color"]
 states = ["Dialog title"]
 sample = { text = "glyph" }
@@ -2108,7 +1932,6 @@ sample = { text = "glyph" }
 id = "basic.typography.monospace"
 name = "Text"
 parent = "basic.typography.dialog_title"
-leaves = ["defaults.line_height", "defaults.mono_font", "defaults.mono_font.color"]
 homes = ["typography.line_height_multiplier", "typography.monospace", "typography.monospace.color"]
 states = ["Monospace"]
 sample = { text = "glyph" }
@@ -2121,7 +1944,6 @@ sample = { text = "glyph" }
 id = "basic.icons.heading"
 name = "Section heading"
 parent = "basic.column_5"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2130,7 +1952,6 @@ sample = { text = "glyph" }
 id = "basic.icons.copy"
 name = "Tool button"
 parent = "basic.icons.heading"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font.color", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -2146,7 +1967,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "basic.icons.copy.icon"
 name = "Icon"
 parent = "basic.icons.copy"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px", "toolbar.font.color"]
 # homes: toolbar.button_label(NONE).color, the colour egui and iced load the icon in where
 #          the theme states no icon colour for the state.
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color", "toolbar.button_label(NONE).color"]
@@ -2157,7 +1977,6 @@ part = true
 id = "basic.icons.paste"
 name = "Tool button"
 parent = "basic.icons.copy"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font.color", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -2173,7 +1992,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "basic.icons.paste.icon"
 name = "Icon"
 parent = "basic.icons.paste"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px", "toolbar.font.color"]
 # homes: toolbar.button_label(NONE).color, the colour egui and iced load the icon in where
 #          the theme states no icon colour for the state.
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color", "toolbar.button_label(NONE).color"]
@@ -2184,7 +2002,6 @@ part = true
 id = "basic.icons.delete"
 name = "Tool button"
 parent = "basic.icons.paste"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font.color", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background"]
 # homes: toolbar.button_hover_border_color: HOVER and PRESSED, not HOVER|CHECKED: an unchecked tool
 #          button hovered and pressed, both drawn.
 #        the toolbar button's own outline at rest, its widths hovered and pressed and its
@@ -2200,7 +2017,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "basic.icons.delete.icon"
 name = "Icon"
 parent = "basic.icons.delete"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px", "toolbar.font.color"]
 # homes: toolbar.button_label(NONE).color, the colour egui and iced load the icon in where
 #          the theme states no icon colour for the state.
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color", "toolbar.button_label(NONE).color"]
@@ -2211,7 +2027,6 @@ part = true
 id = "basic.icons.edit"
 name = "Tool button"
 parent = "basic.icons.delete"
-leaves = ["button.font.color", "button.hover_background", "button.hover_text_color", "button.active_background", "button.active_text_color", "button.checked_text_color", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px", "toolbar.button_hover_background", "toolbar.button_hover_border_color", "toolbar.button_active_background", "toolbar.button_checked_background", "toolbar.button_checked_border_color"]
 # homes: toolbar.button_hover_border_color: HOVER|CHECKED, not HOVER, PRESSED: shown checked
 #          (Checked).
 #        button.checked_text_color and the toolbar's own checked label, toolbar.button_label(CHECKED)
@@ -2231,7 +2046,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "basic.icons.edit.icon"
 name = "Icon"
 parent = "basic.icons.edit"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px"]
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(NONE).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(PRESSED).color", "toolbar.button_icon(CHECKED).color", "toolbar.button_icon(HOVER|CHECKED).color", "toolbar.button_icon(PRESSED|CHECKED).color"]
 states = ["Checked"]
 part = true
@@ -2240,7 +2054,6 @@ part = true
 id = "basic.icons.save"
 name = "Tool button"
 parent = "basic.icons.edit"
-leaves = ["button.disabled_opacity", "button.border.corner_radius_px", "button.border.line_width_px", "button.border.padding_top_px", "button.border.padding_right_px", "button.border.padding_bottom_px", "button.border.padding_left_px", "defaults.muted_color", "defaults.disabled_opacity", "defaults.icon_theme", "theme_variant.icon_set", "toolbar.font.color", "toolbar.icon_size_px", "toolbar.button_hover_border_color"]
 # homes: a tool button that is disabled, never hovered, pressed or checked: its box, its
 #          capsule and its labels at rest and disabled (model_only_homes), and the colours each
 #          toolkit dims a disabled button by where the theme states none for the state:
@@ -2260,7 +2073,6 @@ sample = { fill = [0.0, 0.5, 1.5, 0.0] }
 id = "basic.icons.save.icon"
 name = "Icon"
 parent = "basic.icons.save"
-leaves = ["defaults.icon_theme", "theme_variant.icon_set", "toolbar.icon_size_px", "toolbar.font.color"]
 # homes: toolbar.button_label(DISABLED).color, the colour the three load the icon in where no
 #          rule states toolbar.button_icon(DISABLED).color, where a rule states it; else
 #          toolbar.button_label(NONE).color, egui's and iced's (iced through its Disabled label).
@@ -2274,7 +2086,6 @@ part = true
 id = "basic.icons.small"
 name = "Icon"
 parent = "basic.icons.copy"
-leaves = ["defaults.icon_sizes.small_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["icons.sizes.small", "icons.theme", "icons.set"]
 states = ["Small"]
 
@@ -2282,7 +2093,6 @@ states = ["Small"]
 id = "basic.icons.toolbar"
 name = "Icon"
 parent = "basic.icons.small"
-leaves = ["defaults.icon_sizes.toolbar_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["icons.sizes.toolbar", "icons.theme", "icons.set"]
 states = ["Toolbar"]
 
@@ -2290,7 +2100,6 @@ states = ["Toolbar"]
 id = "basic.icons.large"
 name = "Icon"
 parent = "basic.icons.toolbar"
-leaves = ["defaults.icon_sizes.large_px", "defaults.icon_theme", "theme_variant.icon_set"]
 homes = ["icons.sizes.large", "icons.theme", "icons.set"]
 states = ["Large"]
 
@@ -2300,7 +2109,6 @@ states = ["Large"]
 id = "basic.card.heading"
 name = "Section heading"
 parent = "basic.segmented.control"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2309,7 +2117,6 @@ sample = { text = "glyph" }
 id = "basic.card.frame"
 name = "Card"
 parent = "basic.card.heading"
-leaves = ["card.background_color", "card.border.color", "card.border.corner_radius_px", "card.border.line_width_px", "card.border.shadow_enabled", "card.border.padding_top_px", "card.border.padding_right_px", "card.border.padding_bottom_px", "card.border.padding_left_px", "layout.container_margin_px"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color", "card.container(NONE).corners", "card.container(NONE).stroke.width", "card.container(NONE).shadows", "card.container(NONE).padding.top", "card.container(NONE).padding.right", "card.container(NONE).padding.bottom", "card.container(NONE).padding.left", "layout.container_margin"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
@@ -2318,7 +2125,6 @@ sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5] }
 id = "basic.card.text"
 name = "Label"
 parent = "basic.card.frame"
-leaves = ["defaults.font", "defaults.font.color", "defaults.line_height"]
 homes = ["typography.body", "typography.body.color", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2329,7 +2135,6 @@ sample = { text = "glyph" }
 id = "basic.separator.heading"
 name = "Section heading"
 parent = "basic.typography.monospace"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2338,7 +2143,6 @@ sample = { text = "glyph" }
 id = "basic.separator.line"
 name = "Separator"
 parent = "basic.separator.heading"
-leaves = ["separator.line_color", "separator.line_width_px"]
 homes = ["separator.color", "separator.thickness"]
 states = ["Normal"]
 sample = { line = [0.5, 0.5] }
@@ -2350,7 +2154,6 @@ sample = { line = [0.5, 0.5] }
 id = "basic.list.heading"
 name = "Section heading"
 parent = "basic.progress_bar.bar"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2359,7 +2162,6 @@ sample = { text = "glyph" }
 id = "basic.list.frame"
 name = "List"
 parent = "basic.list.heading"
-leaves = ["list.background_color", "list.item_font", "list.item_font.color", "list.selection_background", "list.selection_text_color", "list.row_height_px", "list.hover_background", "list.hover_text_color", "list.hover_border_color", "list.border.color", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.selection_inactive_background", "defaults.selection_inactive_text_color", "defaults.border.line_width_px"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground", "layout.border_width"]
@@ -2370,7 +2172,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.list.row_1"
 name = "List row"
 parent = "basic.list.frame"
-leaves = ["list.background_color", "list.item_font", "list.item_font.color", "list.row_height_px", "list.hover_background", "list.hover_text_color", "list.hover_border_color", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
@@ -2382,7 +2183,6 @@ sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "basic.list.row_1.text"
 name = "Label"
 parent = "basic.list.row_1"
-leaves = ["list.item_font", "list.item_font.color", "defaults.line_height"]
 homes = ["list.item_label(NONE)", "list.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -2392,7 +2192,6 @@ sample = { text = "glyph" }
 id = "basic.list.row_2"
 name = "List row"
 parent = "basic.list.row_1"
-leaves = ["list.item_font", "list.selection_background", "list.selection_text_color", "list.row_height_px", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.selection_inactive_background", "defaults.selection_inactive_text_color"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.item_label(NONE)", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.row(NONE).min_size[1]", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground"]
@@ -2404,7 +2203,6 @@ sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "basic.list.row_2.text"
 name = "Label"
 parent = "basic.list.row_2"
-leaves = ["list.item_font", "list.selection_text_color", "defaults.line_height", "defaults.selection_inactive_text_color"]
 homes = ["list.item_label(NONE)", "list.item_label(SELECTED).color", "typography.line_height_multiplier", "colors.selection.unfocused_foreground"]
 states = ["Selected"]
 part = true
@@ -2414,7 +2212,6 @@ sample = { text = "glyph" }
 id = "basic.list.row_3"
 name = "List row"
 parent = "basic.list.row_2"
-leaves = ["list.background_color", "list.item_font", "list.item_font.color", "list.row_height_px", "list.hover_background", "list.hover_text_color", "list.hover_border_color", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
@@ -2426,7 +2223,6 @@ sample = { fill = [0.6, 0.5], text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "basic.list.row_3.text"
 name = "Label"
 parent = "basic.list.row_3"
-leaves = ["list.item_font", "list.item_font.color", "defaults.line_height"]
 homes = ["list.item_label(NONE)", "list.item_label(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
@@ -2437,7 +2233,6 @@ sample = { text = "glyph" }
 id = "basic.list.scrollbar"
 name = "Scrollbar"
 parent = "basic.list.frame"
-leaves = ["scrollbar.track_color", "scrollbar.thumb_color", "scrollbar.thumb_hover_color", "scrollbar.groove_width_px", "scrollbar.min_thumb_length_px", "scrollbar.thumb_width_px", "scrollbar.overlay_mode", "scrollbar.thumb_active_color", "defaults.border.corner_radius_px"]
 # homes: scrollbar.groove_width_px: orientation=Vertical, the list's scrollbar is vertical.
 #        scrollbar.thumb_width_px: orientation=Vertical, the list's scrollbar is vertical.
 #        scrollbar.thumb_color: also kde-breeze's scrollbar.thumb(UNFOCUSED_VIEW).fill
@@ -2455,7 +2250,6 @@ sample = { track = [0.5, 0.95] }
 id = "basic.list.scrollbar.thumb"
 name = "Scrollbar thumb"
 parent = "basic.list.scrollbar"
-leaves = ["scrollbar.thumb_color", "scrollbar.min_thumb_length_px", "scrollbar.thumb_width_px", "defaults.border.corner_radius_px"]
 # homes: scrollbar.thumb_width_px: orientation=Vertical, the list's scrollbar is vertical.
 #        scrollbar.thumb_color: also kde-breeze's scrollbar.thumb(UNFOCUSED_VIEW).fill
 #          (homes_by_preset).
@@ -2475,7 +2269,6 @@ sample = { fill = [0.5, 0.5] }
 id = "basic.expander.heading"
 name = "Section heading"
 parent = "basic.tabs.bar"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2484,7 +2277,6 @@ sample = { text = "glyph" }
 id = "basic.expander.details"
 name = "Expander"
 parent = "basic.expander.heading"
-leaves = ["expander.font", "expander.font.color", "expander.header_height_px", "expander.arrow_icon_size_px", "expander.hover_background", "expander.arrow_color", "expander.arrow_side", "expander.arrow_gap_px", "expander.content_indent_px", "expander.frame_enabled", "expander.border.color", "expander.border.corner_radius_px", "expander.border.line_width_px", "expander.border.padding_top_px", "expander.border.padding_right_px", "expander.border.padding_bottom_px", "expander.border.padding_left_px", "defaults.font", "defaults.font.color", "defaults.line_height"]
 homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.content_indent", "expander.frame_enabled", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.body", "typography.body.color", "typography.line_height_multiplier"]
 states = ["Expanded"]
 sample = { border = [0.0, 0.5, 0.5, 0.0] }
@@ -2493,7 +2285,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.expander.details.header"
 name = "Expander header"
 parent = "basic.expander.details"
-leaves = ["expander.header_height_px", "expander.hover_background", "expander.border.padding_top_px", "expander.border.padding_right_px", "expander.border.padding_bottom_px", "expander.border.padding_left_px"]
 homes = ["expander.header(NONE).min_size[1]", "expander.header(HOVER).fill", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left"]
 states = ["Expanded"]
 part = true
@@ -2502,7 +2293,6 @@ part = true
 id = "basic.expander.details.arrow"
 name = "Expander arrow"
 parent = "basic.expander.details.header"
-leaves = ["expander.arrow_icon_size_px", "expander.arrow_color", "expander.arrow_side"]
 homes = ["expander.arrow(NONE).size", "expander.arrow(NONE).color", "expander.arrow_side"]
 states = ["Expanded"]
 part = true
@@ -2512,7 +2302,6 @@ sample = { mark = "glyph" }
 id = "basic.expander.details.title"
 name = "Expander title"
 parent = "basic.expander.details.header"
-leaves = ["expander.font", "expander.font.color", "expander.arrow_gap_px", "defaults.line_height"]
 homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.arrow_gap", "typography.line_height_multiplier"]
 states = ["Expanded"]
 part = true
@@ -2522,7 +2311,6 @@ sample = { text = "glyph" }
 id = "basic.expander.details.body"
 name = "Expander body"
 parent = "basic.expander.details.header"
-leaves = ["expander.content_indent_px", "defaults.font", "defaults.font.color", "defaults.line_height"]
 homes = ["expander.content_indent", "typography.body", "typography.body.color", "typography.line_height_multiplier"]
 states = ["Expanded"]
 part = true
@@ -2532,7 +2320,6 @@ sample = { text = "glyph" }
 id = "basic.expander.more"
 name = "Expander"
 parent = "basic.expander.details"
-leaves = ["expander.font", "expander.font.color", "expander.header_height_px", "expander.arrow_icon_size_px", "expander.hover_background", "expander.arrow_color", "expander.arrow_side", "expander.arrow_gap_px", "expander.frame_enabled", "expander.border.color", "expander.border.corner_radius_px", "expander.border.line_width_px", "expander.border.padding_top_px", "expander.border.padding_right_px", "expander.border.padding_bottom_px", "expander.border.padding_left_px", "defaults.line_height"]
 homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.frame_enabled", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Collapsed"]
 
@@ -2540,7 +2327,6 @@ states = ["Collapsed"]
 id = "basic.expander.more.header"
 name = "Expander header"
 parent = "basic.expander.more"
-leaves = ["expander.header_height_px", "expander.hover_background", "expander.border.padding_top_px", "expander.border.padding_right_px", "expander.border.padding_bottom_px", "expander.border.padding_left_px"]
 homes = ["expander.header(NONE).min_size[1]", "expander.header(HOVER).fill", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left"]
 states = ["Collapsed"]
 part = true
@@ -2549,7 +2335,6 @@ part = true
 id = "basic.expander.more.arrow"
 name = "Expander arrow"
 parent = "basic.expander.more.header"
-leaves = ["expander.arrow_icon_size_px", "expander.arrow_color", "expander.arrow_side"]
 homes = ["expander.arrow(NONE).size", "expander.arrow(NONE).color", "expander.arrow_side"]
 states = ["Collapsed"]
 part = true
@@ -2559,7 +2344,6 @@ sample = { mark = "glyph" }
 id = "basic.expander.more.title"
 name = "Expander title"
 parent = "basic.expander.more.header"
-leaves = ["expander.font", "expander.font.color", "expander.arrow_gap_px", "defaults.line_height"]
 homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.arrow_gap", "typography.line_height_multiplier"]
 states = ["Collapsed"]
 part = true
@@ -2572,7 +2356,6 @@ sample = { text = "glyph" }
 id = "basic.table.heading"
 name = "Section heading"
 parent = "basic.expander.more"
-leaves = ["text_scale.section_heading", "defaults.font.family", "defaults.font.color"]
 homes = ["typography.headline", "typography.body.family", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -2581,7 +2364,6 @@ sample = { text = "glyph" }
 id = "basic.table.frame"
 name = "Table"
 parent = "basic.table.heading"
-leaves = ["list.background_color", "list.item_font", "list.item_font.color", "list.selection_background", "list.selection_text_color", "list.header_font", "list.header_font.color", "list.header_background", "list.grid_color", "separator.line_width_px", "list.row_height_px", "list.header_height_px", "list.header_hover_background", "list.header_active_background", "list.header_separator_color", "list.hover_background", "list.hover_text_color", "list.hover_border_color", "list.border.color", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.selection_inactive_background", "defaults.selection_inactive_text_color", "defaults.border.line_width_px"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.header_label(NONE)", "list.header_label(NONE).color", "list.header(NONE).fill", "list.grid_color", "separator.thickness", "list.row(NONE).min_size[1]", "list.header(NONE).min_size[1]", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_separator(NONE).fill", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.container(NONE).stroke.color", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground", "layout.border_width"]
@@ -2592,7 +2374,6 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.table.header"
 name = "Table header"
 parent = "basic.table.frame"
-leaves = ["list.header_font", "list.header_font.color", "list.header_background", "list.grid_color", "separator.line_width_px", "list.row_height_px", "list.header_height_px", "list.header_hover_background", "list.header_active_background", "list.header_separator_color", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.header_label(NONE)", "list.header_label(NONE).color", "list.header(NONE).fill", "list.grid_color", "separator.thickness", "list.row(NONE).min_size[1]", "list.header(NONE).min_size[1]", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_separator(NONE).fill", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier"]
@@ -2604,7 +2385,6 @@ sample = { fill = [0.45, 0.5] }
 id = "basic.table.header.name"
 name = "Table header cell"
 parent = "basic.table.header"
-leaves = ["list.header_font", "list.header_font.color", "list.header_hover_background", "list.header_active_background", "list.border.padding_left_px", "defaults.line_height"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.header_label(NONE)", "list.header_label(NONE).color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier"]
@@ -2616,7 +2396,6 @@ sample = { text = "glyph" }
 id = "basic.table.header.size"
 name = "Table header cell"
 parent = "basic.table.header.name"
-leaves = ["list.header_font", "list.header_font.color", "list.grid_color", "list.header_hover_background", "list.header_active_background", "list.header_separator_color", "list.border.padding_left_px", "defaults.line_height"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.header_label(NONE)", "list.header_label(NONE).color", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.header_separator(NONE).fill", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier"]
@@ -2628,7 +2407,6 @@ sample = { text = "glyph", grid = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.table.row_1"
 name = "Table row"
 parent = "basic.table.header"
-leaves = ["list.background_color", "list.item_font", "list.item_font.color", "list.grid_color", "list.row_height_px", "list.hover_background", "list.hover_text_color", "list.hover_border_color", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.border.line_width_px"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.container(NONE).fill", "list.item_label(NONE)", "list.item_label(NONE).color", "list.grid_color", "list.row(NONE).min_size[1]", "list.highlight(HOVER).fill", "list.item_label(HOVER).color", "list.highlight(HOVER).stroke.color", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "layout.border_width"]
@@ -2648,7 +2426,6 @@ sample = { fill = [0.45, 0.5], text = { glyph = [0.0, 0.0, 0.4, 1.0] } }
 id = "basic.table.row_2"
 name = "Table row"
 parent = "basic.table.row_1"
-leaves = ["list.item_font", "list.selection_background", "list.selection_text_color", "list.grid_color", "list.row_height_px", "list.border.corner_radius_px", "list.border.line_width_px", "list.border.padding_top_px", "list.border.padding_right_px", "list.border.padding_bottom_px", "list.border.padding_left_px", "defaults.line_height", "defaults.selection_inactive_background", "defaults.selection_inactive_text_color"]
 # homes: list.border.padding_*_px: also kde-breeze's list.highlight(NONE).margin.*
 #          (homes_by_preset).
 homes = ["list.item_label(NONE)", "list.highlight(SELECTED).fill", "list.item_label(SELECTED).color", "list.grid_color", "list.row(NONE).min_size[1]", "list.container(NONE).corners", "list.container(NONE).stroke.width", "list.row(NONE).padding.top", "list.highlight(NONE).margin.top", "list.row(NONE).padding.right", "list.highlight(NONE).margin.right", "list.row(NONE).padding.bottom", "list.highlight(NONE).margin.bottom", "list.row(NONE).padding.left", "list.highlight(NONE).margin.left", "typography.line_height_multiplier", "colors.selection.unfocused_background", "colors.selection.unfocused_foreground"]

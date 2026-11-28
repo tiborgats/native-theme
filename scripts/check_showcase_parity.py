@@ -310,7 +310,6 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 ELEMENTS = os.path.join(PROJECT_ROOT, "docs", "showcase-elements.toml")
 EXCEPTIONS = os.path.join(PROJECT_ROOT, "docs", "showcase-exceptions.toml")
-REGISTRY = os.path.join(PROJECT_ROOT, "docs", "property-registry.toml")
 PRESETS = os.path.join(PROJECT_ROOT, "native-theme", "src", "presets")
 
 KINDS = ("gpui", "iced", "egui")
@@ -382,7 +381,7 @@ class Failure(Exception):
 
 
 # ---------------------------------------------------------------------------
-# The registry, the element list and the exceptions
+# The element list and the exceptions
 # ---------------------------------------------------------------------------
 
 
@@ -394,34 +393,6 @@ def load_toml(path):
         raise Failure(f"could not read {path}: {err}") from err
     except tomllib.TOMLDecodeError as err:
         raise Failure(f"{path} is not valid TOML: {err}") from err
-
-
-def registry_paths(registry):
-    """Every leaf path docs/property-registry.toml names.
-
-    A field of a structure type (`font`, `border`, `icon_sizes`,
-    `text_scale_entry`) is a path itself (`button.font`) and so is each of its
-    sub-fields (`button.font.color`, `button.border.corner_radius_px`).
-    """
-    structures = {}
-    for name, fields in registry.get("_structures", {}).items():
-        structures[name] = list(fields)
-    by_type = {
-        "font": structures.get("Font", []),
-        "border": structures.get("Border", []),
-        "icon_sizes": structures.get("IconSizes", []),
-        "text_scale_entry": structures.get("TextScaleEntry", []),
-    }
-    paths = set()
-    for widget, fields in registry.items():
-        if widget.startswith("_") or not isinstance(fields, dict):
-            continue
-        for field, kind in fields.items():
-            path = f"{widget}.{field}"
-            paths.add(path)
-            for sub in by_type.get(kind, []):
-                paths.add(f"{path}.{sub}")
-    return paths
 
 
 def parse_sample(where, name, spec):
@@ -457,7 +428,7 @@ def parse_sample(where, name, spec):
     )
 
 
-def load_elements(path, leaves_known):
+def load_elements(path):
     """The element list, in file order: id -> element dict."""
     data = load_toml(path)
     rows = data.get("element")
@@ -468,7 +439,7 @@ def load_elements(path, leaves_known):
         where = f"{path}: element #{n}"
         if not isinstance(row, dict):
             raise Failure(f"{where}: not a table")
-        unknown = set(row) - {"id", "name", "parent", "leaves", "homes", "states", "sample", "part", "when", "clip"}
+        unknown = set(row) - {"id", "name", "parent", "homes", "states", "sample", "part", "when", "clip"}
         if unknown:
             raise Failure(f"{where}: unknown keys {sorted(unknown)}")
         ident = row.get("id")
@@ -480,12 +451,10 @@ def load_elements(path, leaves_known):
         for key in ("name", "parent"):
             if not isinstance(row.get(key), str) or not row[key]:
                 raise Failure(f"{where}: `{key}` must be a non-empty string")
-        for key in ("leaves", "homes", "states"):
+        for key in ("homes", "states"):
             value = row.get(key)
             if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
                 raise Failure(f"{where}: `{key}` must be a list of non-empty strings")
-        if len(set(row["leaves"])) != len(row["leaves"]):
-            raise Failure(f"{where}: a leaf is listed twice")
         if len(set(row["homes"])) != len(row["homes"]):
             raise Failure(f"{where}: a home is listed twice")
         if not row["states"]:
@@ -496,9 +465,6 @@ def load_elements(path, leaves_known):
             raise Failure(f"{where}: `clip` must be true or false")
         if "when" in row and (not isinstance(row["when"], str) or not row["when"]):
             raise Failure(f"{where}: `when` must be a non-empty string")
-        for leaf in row["leaves"]:
-            if leaf not in leaves_known:
-                raise Failure(f"{where}: `{leaf}` is not a docs/property-registry.toml path")
         samples = {}
         for name, spec in row.get("sample", {}).items():
             if not SAMPLE.match(name) or name in GEOMETRY:
@@ -508,7 +474,6 @@ def load_elements(path, leaves_known):
             "id": ident,
             "name": row["name"],
             "parent": row["parent"],
-            "leaves": row["leaves"],
             "homes": row["homes"],
             "states": row["states"],
             "samples": samples,
@@ -1307,7 +1272,6 @@ SELF_TEST_ELEMENTS = """
 id = "t.panel"
 name = "Panel"
 parent = "window"
-leaves = ["card.background_color", "card.border.color"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 states = ["Normal"]
 sample = { fill = [0.5, 0.5], border = [0.0, 0.5, 0.5, 0.0] }
@@ -1317,7 +1281,6 @@ clip = true
 id = "t.panel.label"
 name = "Label"
 parent = "t.panel"
-leaves = ["defaults.font", "defaults.font.color"]
 homes = ["typography.body", "typography.body.color"]
 states = ["Normal"]
 sample = { text = "glyph" }
@@ -1326,7 +1289,6 @@ sample = { text = "glyph" }
 id = "t.panel.tip"
 name = "Tooltip"
 parent = "t.panel"
-leaves = ["tooltip.background_color"]
 homes = ["tooltip.panel.fill"]
 states = ["Normal"]
 when = "the panel is hovered"
@@ -1369,7 +1331,6 @@ def self_test_capture(path, scale, panel, label, fill=FILL, frame=None, ink=INK)
 def self_test():
     if Image is None:
         raise Failure("Pillow is required (pip install Pillow)")
-    known = registry_paths(load_toml(REGISTRY))
     presets = {"test-preset", "other-preset"}
     panel = {"x": 20.0, "y": 30.0, "w": 200.0, "h": 60.0}
     label = {"x": 32.0, "y": 40.0, "w": 60.0, "h": 16.0}
@@ -1414,7 +1375,7 @@ def self_test():
     def load_test_elements(tmp):
         path = os.path.join(tmp, "elements.toml")
         write_file(path, SELF_TEST_ELEMENTS)
-        return load_elements(path, known)
+        return load_elements(path)
 
     def parity(*grouped):
         """A `[parity]` section of the groups (reason, [key])."""
@@ -1497,7 +1458,7 @@ def self_test():
             path = os.path.join(tmp, "elements.toml")
             write_file(path, SELF_TEST_ELEMENTS.replace(old, new, 1))
             try:
-                load_elements(path, known)
+                load_elements(path)
             except Failure:
                 report(name, True)
                 return
@@ -1858,7 +1819,12 @@ def self_test():
         exceptions=(("self-test reason", ["t.panel.w", "t.panel.fill"]),),
     )
     tip_homes = 'homes = ["tooltip.panel.fill"]\n'
-    refused_list("--check-list refuses an element with `leaves` and no `homes`", tip_homes, "")
+    refused_list("--check-list refuses an element with no `homes`", tip_homes, "")
+    refused_list(
+        "--check-list refuses the 0.7.2 `leaves` key",
+        tip_homes,
+        tip_homes + 'leaves = ["tooltip.background_color"]\n',
+    )
     refused_list("--check-list refuses an empty home", tip_homes, 'homes = [""]\n')
     refused_list("--check-list refuses a home that is no string", tip_homes, "homes = [1]\n")
     refused_list(
@@ -2060,7 +2026,7 @@ def main():
     if not kinds or any(k not in KINDS for k in kinds) or len(set(kinds)) != len(kinds):
         raise Failure(f"--kinds takes names from {', '.join(KINDS)}")
     presets = preset_names()
-    elements = load_elements(args.elements, registry_paths(load_toml(REGISTRY)))
+    elements = load_elements(args.elements)
     exceptions = load_parity_exceptions(args.exceptions, elements, presets)
     names = {element["name"] for element in elements.values()}
     stale_runs = sorted(TEXT_RUNS - names)

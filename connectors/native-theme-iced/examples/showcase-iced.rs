@@ -5633,7 +5633,7 @@ fn next_title_padding(r: &native_theme::next::ResolvedTheme, rows: Padding) -> P
 /// exact at a text scale of 1 or less (`context.text_scale`), grown above
 /// it to hold the row's line, `menu.item_label(NONE)`'s line box
 /// ([`next_line_box`]) to the next whole pixel, and its padding `pad`, as
-/// [`rows::scaled_height`] grows a stated height; else at least
+/// `next::rows::scaled_height` grows a stated height; else at least
 /// `menu.item(NONE).min_size[1]`, grown to the row's line box and padding;
 /// else none, the row its content's height. The window's menus and the page
 /// tabs' menu take it, each row's label centred in a height it returns.
