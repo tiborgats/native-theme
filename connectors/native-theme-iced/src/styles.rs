@@ -86,15 +86,9 @@
 #[cfg(feature = "iced_aw")]
 pub mod aw;
 
-use crate::palette::to_color;
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Background, Border, Color, Shadow};
-use native_theme::color::Rgba;
-use native_theme::theme::{
-    ResolvedCheckboxTheme, ResolvedDefaults, ResolvedInputTheme, ResolvedTheme,
-    ResolvedWidgetBorder,
-};
 
 // Every widget module of `iced_widget` shares its name with the helper
 // function that builds that widget, and these functions share it too, so each
@@ -230,13 +224,6 @@ impl Line {
             ),
         }
     }
-
-    /// This stroke where it lies `align`: the 0.7.2 stroke as a 0.8.0 one
-    /// that lies there, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self { align, ..self }
-    }
 }
 
 /// A border as the theme states it: the stroke, its width and its corners.
@@ -249,15 +236,6 @@ pub(crate) struct Outline {
 }
 
 impl Outline {
-    /// The 0.7.2 model's border, its stroke as given.
-    pub(crate) fn of(border: &ResolvedWidgetBorder) -> Self {
-        Self {
-            line: Line::outside(to_color(border.color)),
-            width: border.line_width,
-            radius: Radius::new(border.corner_radius),
-        }
-    }
-
     /// The border iced is handed on a widget it paints `fill` under.
     pub(crate) fn over(self, fill: Color) -> Border {
         Border {
@@ -313,15 +291,6 @@ impl Outline {
             None => self,
         }
     }
-
-    /// [`Line::aligned`] of the outline's stroke.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self {
-            line: self.line.aligned(align),
-            ..self
-        }
-    }
 }
 
 /// A border of which the theme may leave a property unstated: the stroke
@@ -344,17 +313,6 @@ impl PartOutline {
             line,
             width,
             radius: self.radius.unwrap_or(iced.radius),
-        }
-    }
-
-    /// [`Outline::aligned`] of the stroke, where stated.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self {
-            stroke: self
-                .stroke
-                .map(|(line, width)| (line.aligned(align), width)),
-            ..self
         }
     }
 }
@@ -433,13 +391,11 @@ fn disabled_button(
 }
 
 /// A state's fill as the theme states it, where the style lays it over the
-/// fill under it: a colour, the state's whole fill, or no fill (a stated
+/// fill under it: the state's whole fill, or no fill (a stated
 /// `Paint::None`), which paints nothing in that state whatever lies under
-/// it. The 0.7.2 model states every such fill as a colour; the 0.8.0 model
-/// as a whole fill or none (spec §9, step 2).
+/// it (spec §9, step 2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Layer {
-    Color(Color),
     /// The fill the part shows in the state, painted as given, as its rest
     /// fill is: a translucent one over what lies under the part.
     Whole(Color),
@@ -447,20 +403,17 @@ pub(crate) enum Layer {
 }
 
 impl Layer {
-    /// The fill painted where this layer lies over `base`: the colour
-    /// composited over it ([`composite_over`]), the whole fill, or nothing.
-    pub(crate) fn over(self, base: Color) -> Color {
-        match self {
-            Self::Color(color) => composite_over(color, base),
-            Self::Whole(color) => color,
-            Self::Nothing => Color::TRANSPARENT,
-        }
+    /// The fill painted where this layer lies over a fill under it: the
+    /// whole fill, or nothing; neither is composited over what lies under
+    /// it.
+    pub(crate) fn over(self, _base: Color) -> Color {
+        self.as_given()
     }
 
     /// The fill painted where this layer is painted as given.
     pub(crate) fn as_given(self) -> Color {
         match self {
-            Self::Color(color) | Self::Whole(color) => color,
+            Self::Whole(color) => color,
             Self::Nothing => Color::TRANSPARENT,
         }
     }
@@ -475,38 +428,10 @@ pub(crate) fn painted(background: Option<Background>) -> Color {
     }
 }
 
-/// The platform's own plain button, for `button(..).style(..)`.
-///
-/// This is the neutral class, so it replaces `iced_widget::button::secondary`,
-/// which paints the palette's `secondary` family and derives its hovered fill
-/// by strengthening that slot. It is not iced's *default* class: a `Button`
-/// with no `.style(..)` gets `button::primary` (`button.rs:588-590`), which
-/// `styles::button_primary` replaces.
-///
-/// Here every state is a native field: `button.background_color`,
-/// `.hover_background`, `.active_background`, `.disabled_background` and the
-/// matching label colors, with the button's own border.
-///
-/// Hovered and pressed, the border is `button.hover_border_color` where the
-/// theme states one (a pressed button is under the pointer); an iced button
-/// takes no keyboard focus (iced_widget 0.14.2 `src/button.rs:257-273`), so
-/// `button.focus_border_color` has no receiver.
-///
-/// `shadow` and `snap` have no native source and come from
-/// `button::Style::default()`: the model carries a shadow color but no offset
-/// or blur, and `snap` is a renderer setting (`cfg!(feature = "crisp")`).
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    button_from(&ButtonSource::of(resolved))
-}
-
-/// A checked button's fill and label under the pointer and pressed, on the
-/// 0.8.0 model the theme's answers for `CHECKED | HOVER` and
-/// `CHECKED | PRESSED`, each where the theme states the checked fill or
-/// label for `CHECKED` alone (spec §10, rule 0; spec §2, `from_state`).
-/// `None` is the checked one at rest, as on 0.7.2's, which states none.
+/// A checked button's fill and label under the pointer and pressed: the
+/// theme's answers for `CHECKED | HOVER` and `CHECKED | PRESSED`, each where
+/// the theme states the checked fill or label for `CHECKED` alone (spec §10,
+/// rule 0; spec §2, `from_state`). `None` is the checked one at rest.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct CheckedStates {
     pub hover_background: Option<Color>,
@@ -560,12 +485,11 @@ pub(crate) struct StateLine {
 }
 
 /// A checked button's stroke at rest, under the pointer, pressed and
-/// disabled, on the 0.8.0 model each the theme's answer for `CHECKED`,
-/// `CHECKED | HOVER`, `CHECKED | PRESSED` and `CHECKED | DISABLED` where it
-/// states the stroke for the state by the spec's two queries (spec §2,
-/// `from_state`; spec §10, rule 0a), at the width it states there. `None`
-/// is the unchecked button's border in that status, as on 0.7.2's, which
-/// states none.
+/// disabled: each the theme's answer for `CHECKED`, `CHECKED | HOVER`,
+/// `CHECKED | PRESSED` and `CHECKED | DISABLED` where it states the stroke
+/// for the state by the spec's two queries (spec §2, `from_state`; spec §10,
+/// rule 0a), at the width it states there. `None` is the unchecked button's
+/// border in that status.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct CheckedBorders {
     pub rest: Option<StateLine>,
@@ -587,36 +511,30 @@ impl CheckedBorders {
     }
 }
 
-/// What the button styles read from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset. A hover or
-/// pressed fill or label no rule states is `None`, and the button is then
-/// iced's own for that status (spec §2, `from_state`), never the idle fill
-/// composited over itself; the disabled look where the theme states no
-/// opacity is iced's own too (spec §10, rule 0). The 0.7.2 model states
-/// both. A fill, a label or a border property at rest the theme leaves
-/// unstated is `None`, iced's own class's at rest (spec §10, rule 0); the
-/// 0.7.2 model states each.
+/// What the button styles read from the theme. A hover or pressed fill or
+/// label no rule states is `None`, and the button is then iced's own for
+/// that status (spec §2, `from_state`), never the idle fill composited over
+/// itself; the disabled look where the theme states no opacity is iced's
+/// own too (spec §10, rule 0). A fill, a label or a border property at rest
+/// the theme leaves unstated is `None`, iced's own class's at rest (spec
+/// §10, rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ButtonSource {
     pub background: Option<Color>,
     pub hover_background: Option<Layer>,
-    /// The pressed fill: 0.7.2's `active_background`, its hover layer where
-    /// that is unset, which its connector drew as the pressed one.
+    /// The pressed fill.
     pub active_background: Option<Layer>,
     pub disabled_background: Option<Color>,
     /// The fill of a disabled checked button where the theme states the
-    /// disabled fill: on the 0.8.0 model its answer for
-    /// `DISABLED | CHECKED`, on 0.7.2's, which states one disabled fill,
-    /// `disabled_background`.
+    /// disabled fill: its answer for `DISABLED | CHECKED`.
     pub checked_disabled_background: Option<Color>,
     pub checked_background: Option<Color>,
     /// Where the theme states no checked fill, whether a checked button is
     /// drawn in the primary button's fill and label in the same status, by
-    /// which iced marks a chosen button (the 0.8.0 model: spec §10, rule
-    /// 0a), else in the pressed pair (0.7.2's chain); and whether a stated
-    /// checked fill the theme states no checked label for is lettered in
-    /// the label at rest (0.8.0: spec §10, rule 0a), else in the pressed one
-    /// (0.7.2).
+    /// which iced marks a chosen button (spec §10, rule 0a), else in the
+    /// pressed pair; and whether a stated checked fill the theme states no
+    /// checked label for is lettered in the label at rest (spec §10, rule
+    /// 0a), else in the pressed one.
     pub checked_primary: bool,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -628,19 +546,16 @@ pub(crate) struct ButtonSource {
     pub checked_states: CheckedStates,
     pub disabled_opacity: Option<f32>,
     pub border: PartOutline,
-    /// The primary button's own border: 0.7.2's `border`, which the model
-    /// gives every button.
+    /// The primary button's own border.
     pub primary_border: PartOutline,
     pub hover_border_color: Option<Line>,
-    /// The border of a pressed button: 0.7.2's `hover_border_color`, which a
-    /// pressed button keeps.
+    /// The border of a pressed button.
     pub pressed_border_color: Option<Line>,
-    /// The primary button's own hovered and pressed borders: 0.7.2's
-    /// `hover_border_color`, which the model gives every button.
+    /// The primary button's own hovered and pressed borders.
     pub primary_hover_border_color: Option<Line>,
     pub primary_pressed_border_color: Option<Line>,
     /// The border of a disabled button where the theme states one for
-    /// `DISABLED`, else the one at rest, faded; 0.7.2 states none.
+    /// `DISABLED`, else the one at rest, faded.
     pub disabled_border_color: Option<Line>,
     /// The primary button's own disabled border.
     pub primary_disabled_border_color: Option<Line>,
@@ -658,46 +573,6 @@ pub(crate) struct ButtonSource {
 }
 
 impl ButtonSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let b = &resolved.button;
-        let d = &resolved.defaults;
-        let line = |c: Option<Rgba>| c.map(|c| Line::outside(to_color(c)));
-        let hover = to_color(b.hover_background);
-        Self {
-            background: Some(to_color(b.background_color)),
-            hover_background: Some(Layer::Color(hover)),
-            active_background: Some(Layer::Color(b.active_background.map_or(hover, to_color))),
-            disabled_background: b.disabled_background.map(to_color),
-            checked_disabled_background: b.disabled_background.map(to_color),
-            checked_background: b.checked_background.map(to_color),
-            checked_primary: false,
-            label: Some(to_color(b.font.color)),
-            hover_label: Some(to_color(b.hover_text_color)),
-            active_label: Some(to_color(b.active_text_color)),
-            disabled_label: Some(to_color(b.disabled_text_color)),
-            checked_label: b.checked_text_color.map(to_color),
-            checked_states: CheckedStates::default(),
-            disabled_opacity: Some(b.disabled_opacity),
-            border: Outline::of(&b.border).into(),
-            primary_border: Outline::of(&b.border).into(),
-            hover_border_color: line(b.hover_border_color),
-            pressed_border_color: line(b.hover_border_color),
-            primary_hover_border_color: line(b.hover_border_color),
-            primary_pressed_border_color: line(b.hover_border_color),
-            disabled_border_color: None,
-            primary_disabled_border_color: None,
-            checked_borders: CheckedBorders::default(),
-            primary_background: Some(to_color(b.primary_background)),
-            primary_label: Some(to_color(b.primary_text_color)),
-            default_background: b.default_button_background.map(to_color),
-            default_label: b.default_button_text_color.map(to_color),
-            default_border_color: line(b.default_button_border_color),
-            window_background: to_color(d.background_color),
-            window_text: to_color(d.text_color),
-        }
-    }
-
     /// The border a button shows in `status` over `fill`: under the pointer
     /// the hover stroke where the theme states one, pressed the pressed one,
     /// else [`Outline::in_state`] against `class`, the iced class the button
@@ -744,46 +619,6 @@ impl ButtonSource {
         (over(self.hover_background), over(self.active_background))
     }
 
-    /// Every stroke where it lies `align`, for the parity test's expected
-    /// values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            border: self.border.aligned(align),
-            primary_border: self.primary_border.aligned(align),
-            hover_border_color: line(self.hover_border_color),
-            pressed_border_color: line(self.pressed_border_color),
-            primary_hover_border_color: line(self.primary_hover_border_color),
-            primary_pressed_border_color: line(self.primary_pressed_border_color),
-            default_border_color: line(self.default_border_color),
-            ..self
-        }
-    }
-
-    /// [`Self::aligned`], and the state options `listed` names unset, for
-    /// the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        let a = self.aligned(listed.align);
-        Self {
-            hover_background: a.hover_background.filter(|_| !s.hover_fill),
-            active_background: a.active_background.filter(|_| !s.pressed_fill),
-            hover_label: a.hover_label.filter(|_| !s.hover_label),
-            active_label: a.active_label.filter(|_| !s.pressed_label),
-            hover_border_color: a.hover_border_color.filter(|_| !s.hover_stroke),
-            primary_hover_border_color: a.primary_hover_border_color.filter(|_| !s.hover_stroke),
-            pressed_border_color: a.pressed_border_color.filter(|_| !s.pressed_stroke),
-            primary_pressed_border_color: a
-                .primary_pressed_border_color
-                .filter(|_| !s.pressed_stroke),
-            checked_background: a.checked_background.filter(|_| !s.checked),
-            checked_primary: a.checked_primary || s.checked,
-            ..a
-        }
-    }
-
     /// The source of the primary button: its own borders in place of the
     /// plain ones.
     fn primary(self) -> Self {
@@ -797,7 +632,7 @@ impl ButtonSource {
     }
 }
 
-/// [`button`] of what it reads.
+/// [`crate::next::styles::button`] of what it reads.
 pub(crate) fn button_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
@@ -858,37 +693,7 @@ pub(crate) fn button_from(
     }
 }
 
-/// The platform's own toggle button, for `button(..).style(..)`: [`button`]
-/// while it is off, and while `checked` a toggle button that is on.
-///
-/// A checked toggle is `button.checked_background` with `.checked_text_color`
-/// (`docs/platform-facts.md` §2.3: Breeze, WinUI, libadwaita and Material
-/// state the pair, AppKit none). Both are soft options, and `None` is the
-/// platform showing a checked toggle in the pressed pair
-/// (`docs/inheritance-rules.toml`): [`button`]'s pressed fill,
-/// `button.active_background` (the hover layer where that is unstated too)
-/// over the idle fill, and `.active_text_color` -- the fallback the gpui
-/// connector's `geometry::button_checked` takes. A stated checked fill
-/// replaces the idle one and is emitted as given, as gpui paints it.
-///
-/// The model states no hovered and no pressed checked toggle, so under the
-/// pointer and while pressed it is the checked one, as gpui-component paints
-/// a selected button, with no hover of its own (gpui-component 0.9.1
-/// `src/button/button.rs:730`, `!self.disabled && !selected`). Disabled, it
-/// is [`button`]'s disabled pair where the platform states a disabled fill;
-/// where it states none it dims by opacity alone (`docs/platform-facts.md`
-/// §2.1.6), and the toggle keeps its checked pair. Either has each colour's
-/// alpha multiplied by `button.disabled_opacity`, as iced has no widget
-/// opacity. The border, `shadow` and `snap` are [`button`]'s.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_toggle(
-    resolved: &ResolvedTheme,
-    checked: bool,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    button_toggle_from(&ButtonSource::of(resolved), checked)
-}
-
-/// [`button_toggle`] of what it reads.
+/// [`crate::next::styles::button_toggle`] of what it reads.
 pub(crate) fn button_toggle_from(
     b: &ButtonSource,
     checked: bool,
@@ -980,92 +785,40 @@ pub(crate) fn button_toggle_from(
     }
 }
 
-/// A toolbar's button, for `button(..).style(..)`: flat at rest, in the
-/// toolbar's states where the theme states them, and `checked` a toolbar
-/// button that is on.
-///
-/// iced has no toolbar and no flat button class; this replaces the flat
-/// button an application would otherwise build from the plain button's
-/// leaves. Each `toolbar.button_*` field the theme leaves unset falls back to
-/// that flat button's leaf.
-///
-/// At rest the button has no fill and its label is `button.font.color`.
-/// Under the pointer its fill is `toolbar.button_hover_background`, or
-/// `button.hover_background` where that is unset, and its label
-/// `button.hover_text_color`; pressed, its fill is
-/// `toolbar.button_active_background`, else `button.active_background`, else
-/// `button.hover_background`, and its label `button.active_text_color`.
-/// Checked, it keeps `toolbar.button_checked_background` (the pressed fill
-/// where that is unset) in every enabled status, as the model states no
-/// hovered and no pressed checked toolbar button, and its label is
-/// `button.checked_text_color` where the theme states the checked fill and
-/// the checked text, `button.active_text_color` otherwise. Disabled, it has no
-/// fill and its label is `button.disabled_text_color`.
-///
-/// A stated fill is painted as given over the toolbar: translucent is a
-/// layer, transparent nothing. The border is `button.border.line_width` wide
-/// and rounded by `button.border.corner_radius`: transparent at rest and
-/// disabled, and `toolbar.button_hover_border_color` under the pointer and
-/// while pressed, checked or not, where the theme states it. A checked
-/// button at rest is outlined in `toolbar.button_checked_border_color`,
-/// Breeze's plain button pen, where the theme states it, and keeps that pen
-/// under the pointer and pressed where the theme states no
-/// `toolbar.button_hover_border_color`. iced lays a
-/// button out by its padding and draws the border on its bounds
-/// (iced_widget 0.14.2 `src/button.rs:379-385`), so the width moves no
-/// content. `shadow` and `snap` come from `button::Style::default()`, as
-/// [`button`]'s do.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn toolbar_button(
-    resolved: &ResolvedTheme,
-    checked: bool,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    toolbar_button_from(
-        &ButtonSource::of(resolved),
-        &ToolbarButtonSource::of(resolved),
-        checked,
-    )
-}
-
-/// What [`toolbar_button`] reads of the toolbar, of either model: each
-/// `toolbar.button_*` field, `None` where unset.
+/// What [`crate::next::styles::toolbar_button`] reads of the toolbar: each
+/// `toolbar.button(..)` and `toolbar.button_label(..)` value, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ToolbarButtonSource {
-    /// The fill at rest of a button that is off, on the 0.8.0 model where
-    /// the theme states it (`toolbar.button(NONE)`); `None` is no fill, as
-    /// on 0.7.2's.
+    /// The fill at rest of a button that is off, where the theme states it
+    /// (`toolbar.button(NONE)`); `None` is no fill.
     pub rest_background: Option<Color>,
-    /// The fill of a disabled button, on the 0.8.0 model where the theme
-    /// states it (`toolbar.button(DISABLED)`); `None` is no fill, as on
-    /// 0.7.2's.
+    /// The fill of a disabled button, where the theme states it
+    /// (`toolbar.button(DISABLED)`); `None` is no fill.
     pub disabled_background: Option<Color>,
     pub hover_background: Option<Layer>,
     pub active_background: Option<Layer>,
     pub checked_background: Option<Color>,
     /// The fill and the label of a checked button under the pointer and
-    /// pressed, on the 0.8.0 model where the theme states a checked fill or
-    /// label (`toolbar.button(CHECKED | HOVER)`, `(CHECKED | PRESSED)`, and
-    /// their `toolbar.button_label`); `None` is the checked one at rest, as
-    /// on 0.7.2's.
+    /// pressed, where the theme states a checked fill or label
+    /// (`toolbar.button(CHECKED | HOVER)`, `(CHECKED | PRESSED)`, and their
+    /// `toolbar.button_label`); `None` is the checked one at rest.
     pub checked_states: CheckedStates,
-    /// The fill of a disabled checked button, on the 0.8.0 model where the
-    /// theme states it (`toolbar.button(DISABLED | CHECKED)`); `None` is no
-    /// fill, as on 0.7.2's.
+    /// The fill of a disabled checked button, where the theme states it
+    /// (`toolbar.button(DISABLED | CHECKED)`); `None` is no fill.
     pub checked_disabled_background: Option<Color>,
     pub hover_border_color: Option<Line>,
     pub checked_border_color: Option<Line>,
-    /// The outline of a pressed button that is off, and of a checked one
-    /// under the pointer and pressed: 0.7.2's `button_hover_border_color`,
-    /// over `button_checked_border_color` where checked.
+    /// The outline of a pressed button that is off, where a rule states
+    /// `toolbar.button(PRESSED)`'s stroke.
     pub pressed_border_color: Option<Line>,
     pub checked_hover_border_color: Option<Line>,
     pub checked_pressed_border_color: Option<Line>,
-    /// The toolbar's own labels, on the 0.8.0 model; `None` on 0.7.2's,
-    /// whose toolbar button is lettered in the push button's labels.
+    /// The toolbar's own labels; `None` letters the toolbar button in the
+    /// push button's labels.
     pub labels: Option<ToolbarLabels>,
-    /// The toolbar button's own outline, on the 0.8.0 model; `None` on
-    /// 0.7.2's, whose toolbar button is outlined as the push button at rest
-    /// (its width and corners) in no colour at rest.
+    /// The toolbar button's own outline; `None` outlines it as the push
+    /// button at rest (its width and corners) in no colour at rest.
     pub outline: Option<ToolbarOutline>,
 }
 
@@ -1104,84 +857,7 @@ pub(crate) struct ToolbarLabels {
     pub disabled: Option<Color>,
 }
 
-impl ToolbarButtonSource {
-    /// The 0.7.2 model's reads: an unset hovered or pressed fill is the
-    /// push button's, `button.hover_background` and
-    /// `button.active_background` (the button's hovered one where that is
-    /// unset), as [`ButtonSource::of`] reads them.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let t = &resolved.toolbar;
-        let b = &resolved.button;
-        let line = |c: Option<Rgba>| c.map(|c| Line::outside(to_color(c)));
-        let checked_hover = line(
-            t.button_hover_border_color
-                .or(t.button_checked_border_color),
-        );
-        let hover = t.button_hover_background.unwrap_or(b.hover_background);
-        let active = t
-            .button_active_background
-            .or(b.active_background)
-            .unwrap_or(b.hover_background);
-        Self {
-            rest_background: None,
-            disabled_background: None,
-            hover_background: Some(Layer::Color(to_color(hover))),
-            active_background: Some(Layer::Color(to_color(active))),
-            checked_background: t.button_checked_background.map(to_color),
-            checked_states: CheckedStates::default(),
-            checked_disabled_background: None,
-            hover_border_color: line(t.button_hover_border_color),
-            checked_border_color: line(t.button_checked_border_color),
-            pressed_border_color: line(t.button_hover_border_color),
-            checked_hover_border_color: checked_hover,
-            checked_pressed_border_color: checked_hover,
-            labels: None,
-            outline: None,
-        }
-    }
-
-    /// Every stroke where it lies `align`, for the parity test's expected
-    /// values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hover_border_color: line(self.hover_border_color),
-            checked_border_color: line(self.checked_border_color),
-            pressed_border_color: line(self.pressed_border_color),
-            checked_hover_border_color: line(self.checked_hover_border_color),
-            checked_pressed_border_color: line(self.checked_pressed_border_color),
-            outline: self.outline.map(|o| ToolbarOutline {
-                rest: o.rest.aligned(align),
-                disabled: o.disabled.map(|s| StateLine {
-                    line: s.line.aligned(align),
-                    ..s
-                }),
-                checked_disabled: o.checked_disabled.map(|s| StateLine {
-                    line: s.line.aligned(align),
-                    ..s
-                }),
-                ..o
-            }),
-            ..self
-        }
-    }
-
-    /// [`Self::aligned`], and the state fills `listed` names unset, for the
-    /// parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        let a = self.aligned(listed.align);
-        Self {
-            hover_background: a.hover_background.filter(|_| !s.hover_fill),
-            active_background: a.active_background.filter(|_| !s.pressed_fill),
-            ..a
-        }
-    }
-}
-
-/// [`toolbar_button`] of what it reads.
+/// [`crate::next::styles::toolbar_button`] of what it reads.
 pub(crate) fn toolbar_button_from(
     b: &ButtonSource,
     t: &ToolbarButtonSource,
@@ -1448,35 +1124,7 @@ pub(crate) fn class_button(
     }
 }
 
-/// The platform's own primary button, for `button(..).style(..)`.
-///
-/// Replaces `iced_widget::button::primary`, which is also iced's *default*
-/// class (`button.rs:588-590`): it paints the palette's `primary` family and
-/// derives its hovered fill by strengthening that slot.
-///
-/// The idle pair is the platform's primary pair, `button.primary_background`
-/// and `.primary_text_color`; see `class_button` for the disabled state and
-/// the border, which is the primary variant's own where the 0.8.0 model
-/// states one (windows-11 lays its stroke inside the box, the plain button's
-/// outside). The model states no hovered and no pressed primary fill, so
-/// those two are iced's own derivation -- but from the primary fill, not from
-/// the palette slot `button::primary` reads. That slot is
-/// `defaults.accent_color`, and a platform may state a primary fill that is
-/// not its accent: WinUI 3 paints `AccentFillColorDefault`
-/// (`docs/platform-facts.md` §2.3). So the pair is generated here as iced
-/// generates the palette's (`Primary::generate`, `palette.rs:504-516`, called
-/// by `Extended::generate` at `:394-421`), and painted as `button::primary`
-/// paints it (`button.rs:598-610`): the pair's `strong` fill while hovered,
-/// its `base` fill while pressed, and its label in both -- the stated
-/// `.primary_text_color`, as the connector states `primary.base.text`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_primary(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    button_primary_from(&ButtonSource::of(resolved))
-}
-
-/// [`button_primary`] of what it reads.
+/// [`crate::next::styles::button_primary`] of what it reads.
 pub(crate) fn button_primary_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
@@ -1520,27 +1168,7 @@ pub(crate) fn button_primary_from(
     }
 }
 
-/// The platform's own default button, the one Enter activates in a dialog, for
-/// `button(..).style(..)`.
-///
-/// Where the theme states `button.default_button_background` (KDE's Breeze
-/// gives its default button a look of its own), the button is that fill,
-/// lettered in `button.default_button_text_color`, else `button.font.color`,
-/// and framed in `button.default_button_border_color`, else
-/// `button.border.color`; under the pointer the same fill and label, framed in
-/// `button.hover_border_color` where the theme states it, else that frame;
-/// pressed, [`button`]'s fill and label in that hovered frame; disabled,
-/// [`button`]'s. Where the theme states none, it is [`button_primary`] in every
-/// state: the default button is the primary one on macOS and Windows
-/// (`docs/platform-facts.md` §2.3).
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_default(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    button_default_from(&ButtonSource::of(resolved))
-}
-
-/// [`button_default`] of what it reads.
+/// [`crate::next::styles::button_default`] of what it reads.
 pub(crate) fn button_default_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
@@ -1587,91 +1215,17 @@ pub(crate) fn button_default_from(
     }
 }
 
-/// The platform's own destructive button, for `button(..).style(..)`.
-///
-/// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill and label are
-/// `defaults.danger_color` and `.danger_text_color`; see `class_button` for
-/// what the other states are and why.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_danger(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    class_button(
-        &ButtonSource::of(resolved),
-        Some(to_color(resolved.defaults.danger_color)),
-        Some(to_color(resolved.defaults.danger_text_color)),
-        iced_widget::button::danger,
-    )
-}
-
-/// The platform's own confirming button, for `button(..).style(..)`.
-///
-/// Replaces `iced_widget::button::success`. The idle fill and label are
-/// `defaults.success_color` and `.success_text_color`; see `class_button`
-/// for what the other states are and why.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_success(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    class_button(
-        &ButtonSource::of(resolved),
-        Some(to_color(resolved.defaults.success_color)),
-        Some(to_color(resolved.defaults.success_text_color)),
-        iced_widget::button::success,
-    )
-}
-
-/// The platform's own risky-action button, for `button(..).style(..)`.
-///
-/// Replaces `iced_widget::button::warning`. The idle fill and label are
-/// `defaults.warning_color` and `.warning_text_color`; see `class_button`
-/// for what the other states are and why.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_warning(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    class_button(
-        &ButtonSource::of(resolved),
-        Some(to_color(resolved.defaults.warning_color)),
-        Some(to_color(resolved.defaults.warning_text_color)),
-        iced_widget::button::warning,
-    )
-}
-
-/// The platform's own hyperlink, as a button, for `button(..).style(..)`.
-///
-/// Replaces `iced_widget::button::text`, which paints the window's own label
-/// and dims it to 80 % alpha on hover. The platform states its link colors
-/// instead: `link.font.color`, `.hover_text_color`, `.active_text_color` and
-/// `.disabled_text_color` on `link.background_color`, with `.hover_background`
-/// layered over that fill -- and every preset states the fill as fully
-/// transparent, which is the case that layering was made general for.
-///
-/// `LinkTheme` states no pressed and no disabled fill, so both keep the idle
-/// one: a state the platform does not state has no distinct appearance. It
-/// carries no border either, and
-/// no shadow geometry, so `border`, `shadow` and `snap` are iced's own for a
-/// text button.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn button_link(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    button_link_from(&LinkSource::of(resolved))
-}
-
-/// What [`button_link`] reads, of either model. A hover or pressed fill or
-/// label `None` is iced's own text button's for the status (spec §2,
+/// What [`crate::next::styles::button_link`] reads. A hover or pressed fill
+/// or label `None` is iced's own text button's for the status (spec §2,
 /// `from_state`). The fill and the label at rest and the disabled label the
 /// theme leaves unstated are `None`, iced's own text button's (spec §10,
-/// rule 0); the 0.7.2 model states each.
+/// rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LinkSource {
     pub background: Option<Color>,
     /// The hover layer over the idle fill.
     pub hover_background: Option<Layer>,
-    /// The pressed layer over the idle fill: on the 0.7.2 model the idle
-    /// fill itself.
+    /// The pressed layer over the idle fill.
     pub pressed_background: Option<Layer>,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -1680,39 +1234,7 @@ pub(crate) struct LinkSource {
     pub disabled_opacity: f32,
 }
 
-impl LinkSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let l = &resolved.link;
-        Self {
-            background: Some(to_color(l.background_color)),
-            hover_background: Some(Layer::Color(to_color(l.hover_background))),
-            pressed_background: Some(Layer::Whole(to_color(l.background_color))),
-            label: Some(to_color(l.font.color)),
-            hover_label: Some(to_color(l.hover_text_color)),
-            active_label: Some(to_color(l.active_text_color)),
-            disabled_label: Some(to_color(l.disabled_text_color)),
-            // `LinkTheme` states no `disabled_opacity`: the defaults' fades it.
-            disabled_opacity: resolved.defaults.disabled_opacity,
-        }
-    }
-
-    /// The state options `listed` names unset, for the parity test's
-    /// expected values; a link has no stroke.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        Self {
-            hover_background: self.hover_background.filter(|_| !s.hover_fill),
-            pressed_background: self.pressed_background.filter(|_| !s.pressed_fill),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            active_label: self.active_label.filter(|_| !s.pressed_label),
-            ..self
-        }
-    }
-}
-
-/// [`button_link`] of what it reads.
+/// [`crate::next::styles::button_link`] of what it reads.
 pub(crate) fn button_link_from(
     l: &LinkSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
@@ -1762,13 +1284,12 @@ pub(crate) fn button_link_from(
     }
 }
 
-/// The values [`text_input`] and [`text_editor`] each emit, of the field's
+/// The values [`crate::next::styles::text_input`] and
+/// [`crate::next::styles::text_editor`] each emit, of the field's
 /// [`InputSource`]: the fill, the border and the value of a field at rest
 /// and disabled, the hovered and focused fields' strokes, and the two
-/// colours every state shares. The 0.7.2 model states one `InputTheme` for
-/// both fields, the multi-line one's border at rest being its own
-/// `text_area.border`; the 0.8.0 model gives the editor every colour of its
-/// own, from `text_area`.
+/// colours every state shares. The model gives the editor every colour of
+/// its own, from `text_area`.
 #[derive(Clone, Copy)]
 struct InputColors {
     active: (Color, Border, Color),
@@ -1782,13 +1303,6 @@ struct InputColors {
     /// `None` where the theme leaves it unstated, iced's own in the status.
     placeholder: Option<Color>,
     selection: Color,
-}
-
-/// Whether a focus ring `width` wide at `offset` from the field's edge is
-/// inset at that edge (offset minus the width: libadwaita's), which iced
-/// draws as the field's border.
-fn inset_ring(width: f32, offset: f32) -> bool {
-    width > 0.0 && offset == -width
 }
 
 impl InputColors {
@@ -1883,15 +1397,15 @@ impl InputColors {
     }
 }
 
-/// What the field styles read, of either model: the field's colours, its
-/// border, and the focus ring's colour, width and offset.
+/// What the field styles read: the field's colours, its border, and the
+/// focus ring's colour, width and offset.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InputSource {
     /// The fill, the value, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated,
-    /// iced's own field's (spec §10, rule 0); the 0.7.2 model states each.
+    /// iced's own field's (spec §10, rule 0).
     /// The disabled value where the theme states it for the disabled state
-    /// (on the 0.8.0 model a rule for `DISABLED`, spec §2, `from_state`);
+    /// (a rule for `DISABLED`, spec §2, `from_state`);
     /// `None` where it does not, iced's own disabled value where iced's own
     /// field changes it, else the value at rest ([`in_state`]).
     pub background: Option<Color>,
@@ -1909,92 +1423,7 @@ pub(crate) struct InputSource {
     pub selection: Color,
 }
 
-impl InputSource {
-    /// The 0.7.2 model's reads: `input.*` with `border` as the field's
-    /// border. 0.7.2's field keeps its line at rest in a state it states no
-    /// border colour for (its hovered and focused colours are soft
-    /// options), but under an inset focus ring, which takes the ring's
-    /// colour.
-    pub(crate) fn of(
-        i: &ResolvedInputTheme,
-        border: &ResolvedWidgetBorder,
-        d: &ResolvedDefaults,
-    ) -> Self {
-        let border = Outline::of(border);
-        let line = |c: Rgba| Line::outside(to_color(c));
-        let inset = inset_ring(d.focus_ring_width, d.focus_ring_offset);
-        Self {
-            background: Some(to_color(i.background_color)),
-            disabled_background: i.disabled_background.map(to_color),
-            text: Some(to_color(i.font.color)),
-            disabled_text: Some(to_color(i.disabled_text_color)),
-            disabled_opacity: Some(i.disabled_opacity),
-            border: border.into(),
-            hover_border_color: Some(i.hover_border_color.map_or(border.line, line)),
-            focus_border_color: i
-                .focus_border_color
-                .map(line)
-                .or((!inset).then_some(border.line)),
-            focus_ring: inset.then(|| (to_color(d.focus_ring_color), d.focus_ring_width)),
-            placeholder: Some(to_color(i.placeholder_color)),
-            selection: to_color(i.selection_background),
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, the hovered and the
-    /// focused stroke unset where it names them, and no inset ring drawn as
-    /// the focused border where it names the ring drawn over the field, for
-    /// the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>, unset: bool| l.map(|l| l.aligned(align)).filter(|_| !unset);
-        Self {
-            border: self.border.aligned(align),
-            hover_border_color: line(self.hover_border_color, s.hover_stroke),
-            focus_border_color: line(self.focus_border_color, s.focus_stroke),
-            focus_ring: self.focus_ring.filter(|_| !s.ring_over),
-            ..self
-        }
-    }
-}
-
-/// The platform's own text field, for `text_input(..).style(..)` and for
-/// `ComboBox::input_style(..)`.
-///
-/// Replaces `iced_widget::text_input::default` (`text_input.rs:1758`), which
-/// paints the field on the *window* background and derives its hovered and
-/// focused borders from the palette's background and primary families.
-///
-/// Every color is `input.*`: the fill, the border and its hovered and focused
-/// colors, the placeholder, the value and the selection. Where the theme's
-/// focus ring is inset at the field's edge (`defaults.focus_ring_offset` is
-/// minus `defaults.focus_ring_width`, libadwaita's), a focused field draws it
-/// as its border, `defaults.focus_ring_width` wide in
-/// `input.focus_border_color` (or the ring's colour), so a field with no rest
-/// line still shows its focus. A ring outside or across the edge, or inset
-/// with a gap, is no border: the focused field's line at rest then takes
-/// `input.focus_border_color` where the theme states one, and
-/// [`crate::focus_ring()`] draws the ring round the field it wraps. The disabled state is
-/// the platform's disabled fill and disabled text color, both of which the
-/// model states, each colour's alpha multiplied by `input.disabled_opacity`
-/// (iced has no widget opacity; `docs/platform-facts.md` §2.1.6). `icon` has
-/// no native source -- the model carries no
-/// input-icon color -- and comes from
-/// `text_input::default(theme, status)`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn text_input(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::text_input::Status) -> iced_widget::text_input::Style + Clone + use<>
-{
-    text_input_from(&InputSource::of(
-        &resolved.input,
-        &resolved.input.border,
-        &resolved.defaults,
-    ))
-}
-
-/// [`text_input`] of what it reads.
+/// [`crate::next::styles::text_input`] of what it reads.
 pub(crate) fn text_input_from(
     s: &InputSource,
 ) -> impl Fn(&Theme, iced_widget::text_input::Status) -> iced_widget::text_input::Style + Clone + use<>
@@ -2037,33 +1466,7 @@ pub(crate) fn text_input_from(
     }
 }
 
-/// The platform's own multi-line text field, for `text_editor(..).style(..)`.
-///
-/// Replaces `iced_widget::text_editor::default` (`text_editor.rs:1466`), which
-/// derives the same values from the palette that `text_input::default` does.
-///
-/// The model states one `InputTheme` for both, so this reads the sources
-/// [`text_input`] reads, but for the border: its colour, width and radius
-/// are `text_area.border`'s, which the model gives the multi-line field
-/// apart from the single-line one (inheriting `input.border` where the theme
-/// states none), as [`crate::text_area_padding`] reads that border's padding.
-/// The hovered and focused border colours are `input.*`'s, which the text
-/// area states none of its own for. `text_editor::Style` has no `icon` field
-/// (`text_editor.rs:1425-1436`), so every field it does have is a native one
-/// and nothing here comes from iced.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn text_editor(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::text_editor::Status) -> iced_widget::text_editor::Style + Clone + use<>
-{
-    text_editor_from(&InputSource::of(
-        &resolved.input,
-        &resolved.text_area.border,
-        &resolved.defaults,
-    ))
-}
-
-/// [`text_editor`] of what it reads.
+/// [`crate::next::styles::text_editor`] of what it reads.
 pub(crate) fn text_editor_from(
     s: &InputSource,
 ) -> impl Fn(&Theme, iced_widget::text_editor::Status) -> iced_widget::text_editor::Style + Clone + use<>
@@ -2099,75 +1502,15 @@ pub(crate) fn text_editor_from(
     }
 }
 
-/// The platform's own checkbox, for `checkbox(..).style(..)`.
-///
-/// Replaces `iced_widget::checkbox::primary` (`checkbox.rs:569`), the class a
-/// `Checkbox` gets with no `.style(..)`: it paints the palette's background
-/// family and takes the check mark from `primary.base.text`.
-///
-/// The box has two fills, `checkbox.checked_background` and
-/// `.unchecked_background`, and the `Status` says which one it is showing.
-/// `.hover_background` is the hover of the *unchecked* box, and is composited
-/// as a layer over its fill where the theme states one; unset, a hovered
-/// unchecked box is the box at rest. The model states no hover fill for a
-/// checked one, and a state the platform does not state has no distinct
-/// appearance, so a hovered checked box keeps the checked box's fill. Under
-/// the pointer the border is `.hover_border_color` where the theme states
-/// one, checked or not; `None` keeps the border at rest. `.disabled_background`
-/// replaces the fill, as given; where it is not stated the platform dims by
-/// opacity alone and a disabled box is its enabled self. Either way a disabled
-/// box is faded by `.disabled_opacity` as one widget over the window,
-/// `defaults.background_color` ([`checkbox_over`] takes another backdrop):
-/// its fill over the window, its border and mark over the fill, its label
-/// over the window, each then faded over the window
-/// (`docs/platform-facts.md` §2.1.6). An unchecked box may state a border
-/// color of its own, `.unchecked_border_color`.
-///
-/// The check mark is `checkbox.indicator_color` -- the model has no
-/// `check_color` -- in every status but `Disabled`. `indicator_color` is the
-/// colour the platform states for a foreground **on the accent**
-/// (`platform-facts.md` §2.5: macOS white, Fluent
-/// `TextOnAccentFillColorPrimary`, KDE `[Colors:Selection] ForegroundNormal`,
-/// Adwaita white), and the mark sits on `checked_background`, which is the
-/// accent. A disabled box does not show the accent: `.disabled_background`
-/// replaces it for the checked and the unchecked state alike. So there the
-/// mark takes `checkbox.disabled_text_color`, the one foreground the platform
-/// states for everything it dims -- the same field the disabled label takes,
-/// and a value the model states rather than one derived here.
-///
-/// Nothing here comes from iced: every field of `checkbox::Style` has a native
-/// source. The label is `checkbox.font.color`, and `.disabled_text_color` when
-/// the box is disabled -- the platform dims it, where iced's own class leaves
-/// the label to be inherited whole.
-///
-/// Two native fields are the consumer's builder geometry rather than `Style`
-/// fields: `checkbox.indicator_width` is the indicator's side length
-/// (`platform-facts.md:984`) and belongs to `Checkbox::size(..)`
-/// (`checkbox.rs:176`), which lays the box out as a square of exactly that
-/// (`:287`); `checkbox.label_gap` belongs to `Checkbox::spacing(..)`
-/// (`checkbox.rs:188`).
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn checkbox(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>
-{
-    checkbox_over(resolved, to_color(resolved.defaults.background_color))
-}
-
 /// The fills, the border strokes and the label a box, or a radio, that is
-/// not disabled shows, of either model: the 0.7.2 model states one
-/// `CheckboxTheme` for both controls. The four hover values are `None` where
-/// the theme states nothing for the hovered box, which is then iced's own
-/// (spec §2, `from_state`); the 0.7.2 model's unset soft options are the
-/// platform saying the box looks as it does at rest, and its reads state
-/// that. A fill or a stroke at rest the theme leaves unstated is `None`,
-/// iced's own control's at rest (spec §10, rule 0); the 0.7.2 model states
-/// each.
+/// not disabled shows. The four hover values are `None` where the theme
+/// states nothing for the hovered box, which is then iced's own (spec §2,
+/// `from_state`). A fill or a stroke at rest the theme leaves unstated is
+/// `None`, iced's own control's at rest (spec §10, rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckFills {
     pub checked: Option<Color>,
-    /// The unchecked fill: `checkbox.unchecked_background`, or the box's own
-    /// fill where that is unset.
+    /// The unchecked fill: the indicator's at rest.
     pub unchecked: Option<Color>,
     /// The fill of an unchecked box under the pointer: its hover layer over
     /// the unchecked fill.
@@ -2175,8 +1518,7 @@ pub(crate) struct CheckFills {
     /// The fill of a checked box under the pointer.
     pub checked_hover_fill: Option<Color>,
     pub checked_border: Option<Line>,
-    /// `checkbox.unchecked_border_color`, or the box's own border colour
-    /// where that is unset.
+    /// The unchecked border: the indicator's stroke at rest.
     pub unchecked_border: Option<Line>,
     /// The border of an unchecked box under the pointer.
     pub hover_border: Option<Line>,
@@ -2187,49 +1529,6 @@ pub(crate) struct CheckFills {
 }
 
 impl CheckFills {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(c: &ResolvedCheckboxTheme) -> Self {
-        // The four soft options are the platform saying the box looks no
-        // different: unchecked, it has the checkbox's own fill and border;
-        // under the pointer, the fill and the border it has at rest.
-        let line = |c: Rgba| Line::outside(to_color(c));
-        let unchecked = to_color(c.unchecked_background.unwrap_or(c.background_color));
-        let unchecked_border = line(c.unchecked_border_color.unwrap_or(c.border.color));
-        let checked_border = line(c.border.color);
-        Self {
-            checked: Some(to_color(c.checked_background)),
-            unchecked: Some(unchecked),
-            hover_fill: Some(c.hover_background.map_or(unchecked, |hover| {
-                composite_over(to_color(hover), unchecked)
-            })),
-            // 0.7.2's connector kept a checked box's fill under the pointer.
-            checked_hover_fill: Some(to_color(c.checked_background)),
-            checked_border: Some(checked_border),
-            unchecked_border: Some(unchecked_border),
-            hover_border: Some(c.hover_border_color.map_or(unchecked_border, line)),
-            checked_hover_border: Some(c.hover_border_color.map_or(checked_border, line)),
-            hover_label: Some(to_color(c.font.color)),
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, and the hover options it
-    /// names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align)).filter(|_| !s.hover_stroke);
-        Self {
-            checked_border: self.checked_border.map(|l| l.aligned(align)),
-            unchecked_border: self.unchecked_border.map(|l| l.aligned(align)),
-            hover_fill: self.hover_fill.filter(|_| !s.hover_fill),
-            checked_hover_fill: self.checked_hover_fill.filter(|_| !s.hover_fill),
-            hover_border: line(self.hover_border),
-            checked_hover_border: line(self.checked_hover_border),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            ..self
-        }
-    }
-
     /// The fill, the border colour and the stroke's width (of the box's
     /// `width`) of a box that is checked or not, under the pointer or not,
     /// the stroke laid over that fill ([`Line::over`]). Under the pointer
@@ -2280,7 +1579,7 @@ impl CheckFills {
     }
 }
 
-/// What the check box style reads from the theme, of either model.
+/// What the check box style reads from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckboxSource {
     pub fills: CheckFills,
@@ -2302,70 +1601,18 @@ pub(crate) struct CheckboxSource {
     pub disabled_mark: Option<Color>,
     /// The labels, the mark, the stroke's width and the corners: each
     /// `None` where the theme leaves it unstated, iced's own box's in the
-    /// status (spec §10, rule 0); the 0.7.2 model states each.
+    /// status (spec §10, rule 0).
     pub label: Option<Color>,
     pub disabled_label: Option<Color>,
-    /// The checked disabled box's label: on the 0.8.0 model the one a rule
-    /// for `DISABLED` states at `DISABLED|CHECKED` by spec §2's two
-    /// queries, else the unchecked disabled box's.
+    /// The checked disabled box's label: the one a rule for `DISABLED`
+    /// states at `DISABLED|CHECKED` by spec §2's two queries, else the
+    /// unchecked disabled box's.
     pub checked_disabled_label: Option<Color>,
     pub border_width: Option<f32>,
     pub border_radius: Option<f32>,
 }
 
-impl CheckboxSource {
-    /// The 0.7.2 model's reads: a disabled box keeps its outline at rest,
-    /// which says whether it is checked.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let c = &resolved.checkbox;
-        let fills = CheckFills::of(c);
-        Self {
-            fills,
-            disabled_background: c.disabled_background.map(to_color),
-            checked_disabled_background: c.disabled_background.map(to_color),
-            disabled_border: fills.unchecked_border,
-            checked_disabled_border: fills.checked_border,
-            disabled_opacity: Some(c.disabled_opacity),
-            mark: Some(to_color(c.indicator_color)),
-            disabled_mark: None,
-            label: Some(to_color(c.font.color)),
-            disabled_label: Some(to_color(c.disabled_text_color)),
-            checked_disabled_label: Some(to_color(c.disabled_text_color)),
-            border_width: Some(c.border.line_width),
-            border_radius: Some(c.border.corner_radius),
-        }
-    }
-
-    /// [`CheckFills::listed`] of the box's fills, and its disabled strokes
-    /// where they lie as `listed` says, unset where it names them, for the
-    /// parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let line = |l: Option<Line>| {
-            l.map(|l| l.aligned(listed.align))
-                .filter(|_| !listed.states.disabled_stroke)
-        };
-        Self {
-            fills: self.fills.listed(listed),
-            disabled_border: line(self.disabled_border),
-            checked_disabled_border: line(self.checked_disabled_border),
-            ..self
-        }
-    }
-}
-
-/// [`checkbox`] for a box drawn on `backdrop` rather than on the window: a
-/// disabled box is faded as one widget over `backdrop`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn checkbox_over(
-    resolved: &ResolvedTheme,
-    backdrop: Color,
-) -> impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>
-{
-    checkbox_from(&CheckboxSource::of(resolved), backdrop)
-}
-
-/// [`checkbox_over`] of what it reads.
+/// [`crate::next::styles::checkbox_over`] of what it reads.
 pub(crate) fn checkbox_from(
     c: &CheckboxSource,
     backdrop: Color,
@@ -2490,51 +1737,7 @@ pub(crate) fn checkbox_from(
     }
 }
 
-/// The platform's own radio button, for `radio(..).style(..)`.
-///
-/// Replaces `iced_widget::radio::default` (`radio.rs:532`), which paints a
-/// transparent circle outlined in the palette's primary family.
-///
-/// The model states one `CheckboxTheme` for both controls
-/// (`widgets/mod.rs:176-183`), so this reads exactly the sources [`checkbox`]
-/// reads, with `is_selected` where the checkbox has `is_checked` and the check
-/// mark serving as the dot -- `checkbox.hover_background` included, which is
-/// the hover fill of the *unselected* circle only, and
-/// `checkbox.hover_border_color`, which frames a hovered circle, selected or
-/// not, where the theme states it: a hovered selected radio is the selected
-/// radio in that border, and where the theme leaves both unset a hovered
-/// radio is the circle at rest. `radio::Status` has no disabled variant
-/// (`radio.rs:474-487`), so the model's disabled fields have no receiver
-/// here.
-///
-/// `radio::Style` carries its border as a width and a color rather than as an
-/// iced `Border`, so there is no corner radius to give it.
-///
-/// The same two native fields are builder geometry here as on a checkbox:
-/// `checkbox.indicator_width` is the radio indicator's diameter
-/// (`platform-facts.md:984`), or `checkbox.radio_indicator_width` where the
-/// theme sizes the radio apart (`platform-facts.md:1243`) -- the whole circle,
-/// not the selected dot, which
-/// iced draws at half of it (`radio.rs:409`) -- and belongs to
-/// `Radio::size(..)` (`radio.rs:200`, laid out at `:300`), and
-/// `checkbox.label_gap` to `Radio::spacing(..)` (`radio.rs:212`).
-/// `checkbox.radio_dot_diameter` has no receiver in `radio::Style`;
-/// [`crate::radio()`] applies this style with both builders and draws that
-/// dot.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn radio(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::radio::Status) -> iced_widget::radio::Style + Clone + use<> {
-    let c = &resolved.checkbox;
-    radio_from(
-        CheckFills::of(c),
-        Some(to_color(c.indicator_color)),
-        Some(to_color(c.font.color)),
-        Some(c.border.line_width),
-    )
-}
-
-/// [`radio`] of what it reads: the circle's fills and borders, the dot, the
+/// [`crate::next::styles::radio`] of what it reads: the circle's fills and borders, the dot, the
 /// label and the border's width, each the theme leaves unstated (`None`)
 /// iced's own radio's in the status (spec §10, rule 0).
 pub(crate) fn radio_from(
@@ -2587,84 +1790,7 @@ pub(crate) fn radio_from(
     }
 }
 
-/// The platform's own switch, for `toggler(..).style(..)`.
-///
-/// Replaces `iced_widget::toggler::default` (`toggler.rs:561`), which paints
-/// the track from the palette's primary family and, hovered and toggled,
-/// halves the alpha of the thumb.
-///
-/// The track is `switch.checked_background` or `.unchecked_background` by
-/// `is_toggled`, with `.hover_*` layered over it where the theme states one
-/// (where it states nothing for the hovered switch, the track and the thumb
-/// are as `in_state` gives them, spec §2 `from_state`: iced's own track
-/// is the same under the pointer, so it is the track at rest, and iced's
-/// own thumb changes; 0.7.2's unset hover is the switch at rest) and
-/// `.disabled_*` replacing it, as given. The thumb is
-/// `switch.thumb_background`, a thumb and so emitted as given in every state
-/// -- `.unchecked_thumb_background`, where the theme states one, while not
-/// toggled -- and `.disabled_thumb_color` whenever the switch is disabled,
-/// toggled or not. A disabled switch is faded by `switch.disabled_opacity` as
-/// one widget over the window, `defaults.background_color` ([`toggler_over`]
-/// takes another backdrop): the thumb over the track, the track over the
-/// window, each then faded over the window (`docs/platform-facts.md` §2.1.6,
-/// libadwaita's `filter: Opacity(..)`).
-///
-/// `border_radius` is `switch.track_radius`, and it shapes the whole widget:
-/// iced paints the track and the thumb as two quads with the *same* radius
-/// (`toggler.rs:435`, `:461`), and its own `None` would make both perfectly
-/// round (`toggler.rs:427-429`) whatever the platform states.
-///
-/// `padding_ratio` is the inset `switch.track_height` and `.thumb_diameter`
-/// state between them, in the unit iced's receiver takes: it multiplies the
-/// ratio by the track's height to get the padding on each side
-/// (`toggler.rs:444`) and gives the thumb what is left
-/// (`toggler.rs:453-454`), so the ratio is
-/// `(track_height - thumb_diameter) / (2 * track_height)`. A preset that
-/// states no track height, or a thumb taller than its track, would ask for a
-/// division by zero or a negative inset; there the ratio is iced's own instead.
-/// kde-breeze's thumb is taller than its track (docs/platform-facts.md §2.21),
-/// which iced's toggler cannot draw: [`crate::switch()`] draws it.
-/// While not toggled the thumb is `.unchecked_thumb_diameter` across where the
-/// theme states one (Material's 16 against its 24).
-///
-/// One native field is the consumer's builder geometry rather than a `Style`
-/// field: `switch.track_height` belongs to `Toggler::size(..)`
-/// (`toggler.rs:171`), which is the track's *height* -- iced lays the track
-/// out as `2 × size` by `size` (`:287`), so the platform's track width follows
-/// from it and has no separate receiver.
-///
-/// The track's border is `switch.checked_track_border_color` or
-/// `.unchecked_track_border_color`, `.disabled_*` disabled where stated,
-/// `.track_border_line_width` wide, and the thumb's `.thumb_border_color`,
-/// `.thumb_border_line_width` wide, each faded as one with a disabled switch;
-/// a border whose colour or width the theme leaves unset is iced's own, none
-/// (`docs/platform-facts.md` §2.21: libadwaita and macOS outline neither,
-/// WinUI and Material only the off track). iced draws both inside their
-/// quads, in place of the fill under them, so each outline is emitted over
-/// the fill under it in each state as it lies (`Line::over`): the 0.7.2
-/// model's track outline inside the track, as the platforms stroke it, and
-/// its thumb outline as given. `text_color` has no native source and comes from
-/// `toggler::default(theme, status)`: the model states no font for a switch,
-/// and iced's `None` inherits the surrounding one.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn toggler(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<> {
-    toggler_over(resolved, to_color(resolved.defaults.background_color))
-}
-
-/// [`toggler`] for a switch drawn on `backdrop` rather than on the window: a
-/// disabled switch is faded as one widget over `backdrop`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn toggler_over(
-    resolved: &ResolvedTheme,
-    backdrop: Color,
-) -> impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<> {
-    toggler_from(&SwitchSource::of(resolved), backdrop)
-}
-
-/// What the switch style reads from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset.
+/// What the switch style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SwitchSource {
     /// `None` where the theme states no disabled opacity: a disabled switch
@@ -2672,21 +1798,18 @@ pub(crate) struct SwitchSource {
     pub disabled_opacity: Option<f32>,
     /// The track and the thumb at rest, on and off: each `None` where the
     /// theme leaves it unstated, iced's own switch's at rest (spec §10, rule
-    /// 0); the 0.7.2 model states each.
+    /// 0).
     pub checked_background: Option<Color>,
     pub unchecked_background: Option<Color>,
     /// The track of a switch under the pointer, on and off: its hover layer
     /// over the track at rest. `None` where the theme states nothing for the
-    /// hovered switch, which is then iced's own (spec §2, `from_state`); the
-    /// 0.7.2 model's unset hover layers are the platform saying the track
-    /// looks as it does at rest, and its reads state that.
+    /// hovered switch, which is then iced's own (spec §2, `from_state`).
     pub hovered_checked_background: Option<Color>,
     pub hovered_unchecked_background: Option<Color>,
     pub disabled_checked_background: Option<Color>,
     pub disabled_unchecked_background: Option<Color>,
     pub thumb_background: Option<Color>,
-    /// The off thumb: `switch.unchecked_thumb_background`, or the on one
-    /// where that is unset.
+    /// The off thumb: `switch.thumb(NONE)`'s fill.
     pub unchecked_thumb_background: Option<Color>,
     /// The thumb of a hovered switch, on and off.
     pub hovered_thumb: Option<Color>,
@@ -2714,86 +1837,7 @@ pub(crate) struct SwitchSource {
     pub unchecked_thumb_diameter: Option<f32>,
 }
 
-impl SwitchSource {
-    /// The 0.7.2 model's reads. The 0.7.2 connector laid the track's outline
-    /// over the track's fill and handed the thumb's to iced as given: the
-    /// one is read as a stroke inside the track, the other as one outside
-    /// the thumb.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let s = &resolved.switch;
-        let outline = |colour: Option<Rgba>, width: Option<f32>, align: LineAlign| {
-            colour.zip(width).map(|(colour, width)| {
-                (
-                    width,
-                    Line {
-                        align,
-                        ..Line::outside(to_color(colour))
-                    },
-                )
-            })
-        };
-        let track = |colour| outline(colour, s.track_border_line_width, LineAlign::Inside);
-        let thumb_border = outline(
-            s.thumb_border_color,
-            s.thumb_border_line_width,
-            LineAlign::Outside,
-        );
-        let unchecked_thumb = s.unchecked_thumb_background.unwrap_or(s.thumb_background);
-        let checked = to_color(s.checked_background);
-        let unchecked = to_color(s.unchecked_background);
-        let hovered = |layer: Option<Rgba>, track: Color| {
-            Some(layer.map_or(track, |layer| composite_over(to_color(layer), track)))
-        };
-        Self {
-            disabled_opacity: Some(s.disabled_opacity),
-            checked_background: Some(checked),
-            unchecked_background: Some(unchecked),
-            hovered_checked_background: hovered(s.hover_checked_background, checked),
-            hovered_unchecked_background: hovered(s.hover_unchecked_background, unchecked),
-            disabled_checked_background: s.disabled_checked_background.map(to_color),
-            disabled_unchecked_background: s.disabled_unchecked_background.map(to_color),
-            thumb_background: Some(to_color(s.thumb_background)),
-            unchecked_thumb_background: Some(to_color(unchecked_thumb)),
-            // 0.7.2 states no hovered thumb, and its connector drew the
-            // thumb at rest.
-            hovered_thumb: Some(to_color(s.thumb_background)),
-            hovered_unchecked_thumb: Some(to_color(unchecked_thumb)),
-            disabled_thumb_color: s.disabled_thumb_color.map(to_color),
-            disabled_unchecked_thumb_color: s.disabled_thumb_color.map(to_color),
-            checked_track_border: track(s.checked_track_border_color),
-            unchecked_track_border: track(s.unchecked_track_border_color),
-            disabled_checked_track_border: track(s.disabled_checked_track_border_color),
-            disabled_unchecked_track_border: track(s.disabled_unchecked_track_border_color),
-            // 0.7.2 states one thumb outline, on and off.
-            thumb_border,
-            unchecked_thumb_border: thumb_border,
-            track_radius: Some(s.track_radius),
-            track_height: Some(s.track_height),
-            thumb_diameter: Some(s.thumb_diameter),
-            unchecked_thumb_diameter: Some(s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter)),
-        }
-    }
-
-    /// The hover options `listed` names unset, for the parity test's
-    /// expected values. The strokes keep where 0.7.2's reads lay them (the
-    /// track's inside the track, the thumb's as given), which the 0.8.0
-    /// presets' match.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        Self {
-            hovered_checked_background: self.hovered_checked_background.filter(|_| !s.hover_fill),
-            hovered_unchecked_background: self
-                .hovered_unchecked_background
-                .filter(|_| !s.hover_fill),
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_thumb),
-            hovered_unchecked_thumb: self.hovered_unchecked_thumb.filter(|_| !s.hover_thumb),
-            ..self
-        }
-    }
-}
-
-/// [`toggler_over`] of what it reads.
+/// [`crate::next::styles::toggler_over`] of what it reads.
 pub(crate) fn toggler_from(
     s: &SwitchSource,
     backdrop: Color,
@@ -2963,126 +2007,35 @@ pub(crate) fn toggler_from(
     }
 }
 
-/// The platform's own drop-down field, for `pick_list(..).style(..)`.
-///
-/// Replaces `iced_widget::pick_list::default` (`pick_list.rs:904`), which
-/// paints the field in the palette's weak background and outlines it in the
-/// primary family once it is hovered or open.
-///
-/// The field is `combo_box.background_color` with `.hover_background` layered
-/// over it -- a soft option, whose `None` is the platform saying a hovered
-/// field looks no different -- its label is `combo_box.font.color` and its
-/// border is `combo_box.border.*`, its colour `.hover_border_color` under the
-/// pointer where the theme states one, the stroke over the fill it lies on
-/// (`Line::over`). Where the 0.8.0 model states nothing for the hovered
-/// field, its fill and stroke are as `in_state` gives them (spec §2,
-/// `from_state`): iced's own fill is the same under the pointer, so it is
-/// the fill at rest, and iced's own border colour changes. The placeholder is
-/// `input.placeholder_color`: the model states it once, for every field that
-/// has one.
-///
-/// An open field (`pick_list::Status::Opened`) is `combo_box.open_background`
-/// layered over the idle fill, as the hover fill is, and outlined in
-/// `.open_border_color`: Breeze draws an open combo box as a pressed button,
-/// framed in its focus colour (platform-facts §2.24). An open field off the
-/// pointer whose fill or border the theme leaves unset is as `in_state`
-/// gives it, the fill at rest and iced's own open border colour; under the
-/// pointer (`Opened` carries whether it is on the field,
-/// `pick_list.rs:838-849`) the hovered fill or border where the theme
-/// states one, else the same. The border's width and radius are
-/// `combo_box.border`'s in every status. `handle_color` has no native
-/// source, `ComboBoxTheme` carrying the arrow's sizes but not its color, so it
-/// comes from `pick_list::default(theme, status)`.
-///
-/// One native field is the consumer's builder geometry rather than a `Style`
-/// field: `combo_box.arrow_icon_size` belongs to
-/// `PickList::handle(..)` (`pick_list.rs:269`), which iced uses as the font
-/// size of the arrow glyph (`:600-634`); [`crate::pick_list_handle()`] gives
-/// the handle, the open chevron the platforms draw at that size.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn pick_list(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::pick_list::Status) -> iced_widget::pick_list::Style + Clone + use<>
-{
-    pick_list_from(&PickListSource::of(resolved))
-}
-
-/// What the drop-down field's style reads from the theme, of either model:
-/// each field's 0.7.2 name, soft options as `None` where unset.
+/// What the drop-down field's style reads from the theme, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PickListSource {
     /// The fill, the label, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated, iced's
-    /// own field's (spec §10, rule 0); the 0.7.2 model states each.
+    /// own field's (spec §10, rule 0).
     pub background: Option<Color>,
     /// The field under the pointer: its hover layer over the idle fill.
     /// `None` where the theme states nothing for the hovered field, which is
-    /// then iced's own (spec §2, `from_state`); the 0.7.2 model's unset hover
-    /// layer is the platform saying the field looks as it does at rest, and
-    /// its reads state that.
+    /// then iced's own (spec §2, `from_state`).
     pub hovered_background: Option<Color>,
     pub label: Option<Color>,
     pub placeholder: Option<Color>,
     /// The open field's layer over the idle fill; `None` where the theme
     /// states none.
     pub open_background: Option<Layer>,
-    /// The open field's layer under the pointer: 0.7.2's
-    /// `open_background`, which the field keeps under the pointer.
+    /// The open field's layer under the pointer.
     pub open_hover_background: Option<Layer>,
     pub border: PartOutline,
     /// The border under the pointer, `None` as the hover fill.
     pub hover_border_color: Option<Line>,
     /// The open field's border; `None` where the theme states none.
     pub open_border_color: Option<Line>,
-    /// The open field's border under the pointer: 0.7.2's
-    /// `open_border_color`.
+    /// The open field's border under the pointer.
     pub open_hover_border_color: Option<Line>,
 }
 
-impl PickListSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let c = &resolved.combo_box;
-        let idle = to_color(c.background_color);
-        let border = Outline::of(&c.border);
-        let line = |c: Rgba| Line::outside(to_color(c));
-        Self {
-            background: Some(idle),
-            hovered_background: Some(
-                c.hover_background
-                    .map_or(idle, |hover| composite_over(to_color(hover), idle)),
-            ),
-            label: Some(to_color(c.font.color)),
-            placeholder: Some(to_color(resolved.input.placeholder_color)),
-            open_background: c.open_background.map(|c| Layer::Color(to_color(c))),
-            open_hover_background: c.open_background.map(|c| Layer::Color(to_color(c))),
-            border: border.into(),
-            hover_border_color: Some(c.hover_border_color.map_or(border.line, line)),
-            // 0.7.2's connector framed an open field it states no open
-            // border for in its border at rest.
-            open_border_color: Some(c.open_border_color.map_or(border.line, line)),
-            open_hover_border_color: c.open_border_color.map(line),
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, and the hover options it
-    /// names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hovered_background: self.hovered_background.filter(|_| !s.hover_fill),
-            border: self.border.aligned(align),
-            hover_border_color: line(self.hover_border_color).filter(|_| !s.hover_stroke),
-            open_border_color: line(self.open_border_color).filter(|_| !s.open_stroke),
-            open_hover_border_color: line(self.open_hover_border_color),
-            ..self
-        }
-    }
-}
-
-/// [`pick_list`] of what it reads.
+/// [`crate::next::styles::pick_list`] of what it reads.
 pub(crate) fn pick_list_from(
     c: &PickListSource,
 ) -> impl Fn(&Theme, iced_widget::pick_list::Status) -> iced_widget::pick_list::Style + Clone + use<>
@@ -3144,39 +2097,9 @@ pub(crate) fn pick_list_from(
     }
 }
 
-/// The platform's own drop-down, for `.menu_style(..)` on a `PickList` or a
-/// `ComboBox`.
-///
-/// Replaces `iced_widget::overlay::menu::default` (`overlay/menu.rs:646`),
-/// which paints the list in the palette's weak background and its selected row
-/// in the primary family. A menu has no `Status`, so the closure takes the
-/// theme alone.
-///
-/// A drop-down is framed as a popup, in `popover.border`'s colour and width
-/// (`docs/platform-facts.md` §2.16, "Popover / Dropdown"). Its panel and rows are the
-/// menu's: the panel `menu.background_color`, the label `menu.font.color`,
-/// the selected row's label and fill `menu.hover_text_color` and
-/// `menu.hover_background`, which each theme states against the menu's
-/// fill. Its corners are `menu.border.corner_radius`: iced rounds the
-/// highlighted row with the panel's radius (`overlay/menu.rs:550`), and the
-/// popover's would round every hovered row to a pill. A selected row is a
-/// row highlight, painted over a panel the widget also paints, so it is
-/// emitted as given rather than composited: a translucent fill (KDE,
-/// Windows) lays itself over the panel.
-///
-/// `shadow` has no native source -- the model has `defaults.shadow_color` but
-/// no offset or blur -- and comes from `overlay::menu::default(theme)`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn menu(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::overlay::menu::Style + Clone + use<> {
-    menu_from(&MenuSource::of(resolved))
-}
-
-/// What the menu style reads from the theme, of either model. Each value
-/// `None` is one the theme leaves unstated, iced's own then
-/// (`overlay::menu::default`; spec §10, rule 0, and §2, `from_state`, for
-/// the two hovered values); the 0.7.2 model states all but the shadow.
+/// What the menu style reads from the theme. Each value `None` is one the
+/// theme leaves unstated, iced's own then (`overlay::menu::default`; spec
+/// §10, rule 0, and §2, `from_state`, for the two hovered values).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MenuSource {
     pub background: Option<Color>,
@@ -3194,36 +2117,7 @@ pub(crate) struct MenuSource {
     pub shadow: Option<Shadow>,
 }
 
-impl MenuSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let m = &resolved.menu;
-        let p = &resolved.popover;
-        Self {
-            background: Some(to_color(m.background_color)),
-            label: Some(to_color(m.font.color)),
-            selected_label: Some(to_color(m.hover_text_color)),
-            selected_background: Some(to_color(m.hover_background)),
-            line: Some(Line::outside(to_color(p.border.color))),
-            width: Some(p.border.line_width),
-            radius: Some(m.border.corner_radius),
-            shadow: None,
-        }
-    }
-
-    /// The stroke where it lies as `listed` says, and the radius iced's own
-    /// where it says so, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            line: self.line.map(|l| l.aligned(listed.align)),
-            radius: self.radius.filter(|_| !listed.iced_corners),
-            ..self
-        }
-    }
-}
-
-/// [`menu`] of what it reads. The frame's stroke is laid over the panel's
+/// [`crate::next::styles::menu`] of what it reads. The frame's stroke is laid over the panel's
 /// fill ([`Line::over`]); a selected row is a highlight iced paints over the
 /// panel, so its fill is as given.
 pub(crate) fn menu_from(
@@ -3267,58 +2161,15 @@ pub(crate) fn menu_from(
     }
 }
 
-/// The platform's own slider, for `slider(..).style(..)` and for
-/// `vertical_slider(..).style(..)` -- the vertical widget re-exports this one's
-/// `Style` and `Status` (`vertical_slider.rs:33-35`).
-///
-/// Replaces `iced_widget::slider::default` (`slider.rs:676`), which paints
-/// both the filled rail and the handle from the palette's primary family and
-/// the remaining rail from the strong background.
-///
-/// The rail's two backgrounds are `slider.fill_color` and `.track_color`, and
-/// its width is `slider.track_height`. The handle is `slider.thumb_color`,
-/// with `.thumb_hover_color` under the pointer composited over it
-/// ([`composite_over`]): the platform states the hover as a layer over the
-/// thumb, as the gpui connector's slider lays it, while iced replaces the
-/// handle's fill. Its size is `slider.thumb_diameter`, halved because iced
-/// states a circular handle by its radius.
-///
-/// Two things have no native source. The model states no dragged thumb color,
-/// so in that one status the handle's **fill** -- and nothing else about it --
-/// is `slider::default(theme, Status::Dragged).handle.background`, as a status
-/// button's hovered fill is iced's; its shape stays the
-/// platform's thumb diameter, and so does the rail under it. That one field is
-/// asserted against iced's own by
-/// `a_dragged_slider_handle_takes_its_fill_from_iced`. And `SliderTheme`
-/// carries no rail border, so the rail's border is iced's too.
-///
-/// The handle is outlined `slider.thumb_border_line_width` wide, inside the
-/// handle (iced draws one quad with its border, `slider.rs:506-522`), in
-/// `.thumb_border_color` at rest and `.thumb_hover_border_color` (else the
-/// rest colour) hovered and dragged, emitted as given, as the toggler's
-/// thumb edge is: no line at rest where `thumb_border_color` is unset, the
-/// handle filled whole at its outer size. A width unset, 0 or not finite
-/// draws no outline: the border is iced's own, 0 wide and transparent.
-/// iced's `Hovered` and `Dragged` cover the whole slider, not the handle
-/// alone (`slider.rs:421-427`), and it has no focused status
-/// (`slider.rs:578-585`): `thumb_focus_border_color` is not drawn.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn slider(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::slider::Status) -> iced_widget::slider::Style + Clone + use<> {
-    slider_from(&SliderSource::of(resolved))
-}
-
-/// What the slider style reads from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset.
+/// What the slider style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SliderSource {
     /// The filled rail, the rest of the rail and the thumb at rest: each
     /// `None` where the theme leaves it unstated, iced's own slider's (spec
-    /// §10, rule 0); the 0.7.2 model states each.
+    /// §10, rule 0).
     pub fill_color: Option<Color>,
     /// The filled rail under the pointer and dragged, where the theme
-    /// states it; 0.7.2's connector drew it as at rest.
+    /// states it.
     pub hovered_fill_color: Option<Color>,
     pub dragged_fill_color: Option<Color>,
     pub track_color: Option<Color>,
@@ -3326,12 +2177,10 @@ pub(crate) struct SliderSource {
     pub thumb_color: Option<Color>,
     /// The thumb under the pointer, its hover layer over the thumb's fill;
     /// `None` where the theme states nothing for the hovered thumb, which
-    /// is then iced's own (spec §2, `from_state`). The 0.7.2 model's unset
-    /// hover layer is the platform saying the thumb does not change, and
-    /// its reads state that.
+    /// is then iced's own (spec §2, `from_state`).
     pub hovered_thumb: Option<Color>,
     /// The dragged thumb, its pressed layer over the thumb's fill; `None`,
-    /// iced's own, where the theme states none (0.7.2 states none).
+    /// iced's own, where the theme states none.
     pub pressed_thumb: Option<Color>,
     pub thumb_diameter: Option<f32>,
     /// The width of the thumb's outline in every status, where it is drawn.
@@ -3340,60 +2189,12 @@ pub(crate) struct SliderSource {
     pub thumb_border_color: Option<Line>,
     /// The thumb's stroke under the pointer and while dragged, where the
     /// theme states one for the state, else as [`in_state`] gives it: the
-    /// stroke at rest, iced's own handle not changing its border. 0.7.2's
-    /// dragged thumb keeps the hovered stroke, and its reads state that.
+    /// stroke at rest, iced's own handle not changing its border.
     pub thumb_hover_border_color: Option<Line>,
     pub thumb_pressed_border_color: Option<Line>,
 }
 
-impl SliderSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let s = &resolved.slider;
-        let thumb = to_color(s.thumb_color);
-        let line = |c: Rgba| Line::outside(to_color(c));
-        let hover_border = s.thumb_hover_border_color.map(line);
-        Self {
-            fill_color: Some(to_color(s.fill_color)),
-            hovered_fill_color: Some(to_color(s.fill_color)),
-            dragged_fill_color: Some(to_color(s.fill_color)),
-            track_color: Some(to_color(s.track_color)),
-            track_height: Some(s.track_height),
-            thumb_color: Some(thumb),
-            hovered_thumb: Some(
-                s.thumb_hover_color
-                    .map_or(thumb, |hover| composite_over(to_color(hover), thumb)),
-            ),
-            pressed_thumb: None,
-            thumb_diameter: Some(s.thumb_diameter),
-            thumb_border_line_width: s.thumb_border_line_width,
-            thumb_border_color: s.thumb_border_color.map(line),
-            thumb_hover_border_color: hover_border,
-            thumb_pressed_border_color: hover_border,
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, and the hover options
-    /// it names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_fill),
-            hovered_fill_color: self.hovered_fill_color.filter(|_| !s.rail),
-            dragged_fill_color: self.dragged_fill_color.filter(|_| !s.rail),
-            thumb_border_color: line(self.thumb_border_color),
-            thumb_hover_border_color: line(self.thumb_hover_border_color)
-                .filter(|_| !s.hover_stroke),
-            thumb_pressed_border_color: line(self.thumb_pressed_border_color)
-                .filter(|_| !s.pressed_stroke),
-            ..self
-        }
-    }
-}
-
-/// [`slider`] of what it reads. A rail height or a thumb diameter the
+/// [`crate::next::styles::slider`] of what it reads. A rail height or a thumb diameter the
 /// theme leaves unstated is iced's own.
 pub(crate) fn slider_from(
     s: &SliderSource,
@@ -3496,62 +2297,13 @@ pub(crate) fn slider_from(
     }
 }
 
-/// The platform's own scrollbars, for `scrollable(..).style(..)`.
-///
-/// Replaces `iced_widget::scrollable::default` (`scrollable.rs:2345`), which
-/// paints both rails in the palette's weak background and takes their scrollers
-/// from the strongest background, or from the primary family once one is
-/// hovered or dragged.
-///
-/// Each rail is `scrollbar.track_color`, and each scroller is
-/// `scrollbar.thumb_color`, `.thumb_hover_color` under the pointer and
-/// `.thumb_active_color` while it is dragged, `.thumb_hover_color` where that
-/// is unset. All three are thumbs, so they are emitted as given rather than
-/// composited: iced paints them over a rail it also paints.
-///
-/// Where the theme's scrollbar floats over the content
-/// (`scrollbar.overlay_mode`), both rails and their scrollers are transparent
-/// while the scrollable is `Active`, and shown as above while the pointer is
-/// over it (`Hovered`) or drags a scroller: iced 0.14 draws a floating bar in
-/// every status and has no auto-hide, its style asked for `Dragged`,
-/// `Hovered` or `Active` alone (iced_widget 0.14.2 `src/scrollable.rs:1097-1121`,
-/// `:1176-1182`), and nothing
-/// tells a style that the content was scrolled, so the bar is revealed on
-/// hover, not on scroll as the platforms' overlay scrollbars are.
-///
-/// iced states the two axes separately, and its `Status` carries which one the
-/// pointer is on (`scrollable.rs:2237-2267`), so a hovered vertical scrollbar
-/// leaves the horizontal one idle -- as iced's own default does. The `Status`
-/// also says whether either scrollbar is *disabled*, meaning its content does
-/// not overflow; the model states no appearance for that, so those two
-/// booleans change nothing here.
-///
-/// Everything else has no native source and comes from
-/// `scrollable::default(theme, status)`: `ScrollbarTheme` carries no border,
-/// nothing about the scrolled container, no fill for the gap between the two
-/// rails and nothing about the autoscroll overlay. The nested
-/// `container::Style` has a `Default` of its own, so the compiler cannot
-/// enforce naming its fields; they are named anyway, and the contract claims
-/// each by name.
-///
-/// The two widths are not `Style` fields at all: they are built into the
-/// `Scrollbar` that [`scrollbar`] returns.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn scrollable(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::scrollable::Status) -> iced_widget::scrollable::Style + Clone + use<>
-{
-    scrollable_from(&ScrollbarSource::of(resolved))
-}
-
-/// What the scrollable's style reads from the theme, of either model: the
-/// rail's fill, the scroller's at rest, under the pointer and dragged, and
-/// whether the bar floats.
+/// What the scrollable's style reads from the theme: the rail's fill, the
+/// scroller's at rest, under the pointer and dragged, and whether the bar
+/// floats.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollbarSource {
     /// The rail's fill and the scroller's at rest: each `None` where the
-    /// theme leaves it unstated, iced's own scrollable's (spec §10, rule 0);
-    /// the 0.7.2 model states each.
+    /// theme leaves it unstated, iced's own scrollable's (spec §10, rule 0).
     pub track: Option<Color>,
     pub thumb: Option<Color>,
     /// The scroller under the pointer; `None` where the theme states nothing
@@ -3562,11 +2314,10 @@ pub(crate) struct ScrollbarSource {
     pub dragged_thumb: Option<Color>,
     pub overlay_mode: bool,
     /// The scroller's stroke at rest and its width, laid over its fill;
-    /// `None`, iced's own, where the theme states none (0.7.2 has no
-    /// field for it).
+    /// `None`, iced's own, where the theme states none.
     pub thumb_edge: Option<(f32, Line)>,
     /// The scroller's corners; `None`, iced's own, where the theme states
-    /// none (0.7.2 has no field for them).
+    /// none.
     pub thumb_radius: Option<Radius>,
     /// The scroller's stroke under the pointer and dragged, where the theme
     /// states one for the state; else as [`in_state`] gives it.
@@ -3574,76 +2325,7 @@ pub(crate) struct ScrollbarSource {
     pub dragged_thumb_line: Option<Line>,
 }
 
-impl ScrollbarSource {
-    /// The 0.7.2 model's reads. Its unset `thumb_active_color` was drawn by
-    /// its connector as the hovered thumb, and its reads state that.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let s = &resolved.scrollbar;
-        let hovered = to_color(s.thumb_hover_color);
-        Self {
-            track: Some(to_color(s.track_color)),
-            thumb: Some(to_color(s.thumb_color)),
-            hovered_thumb: Some(hovered),
-            dragged_thumb: Some(s.thumb_active_color.map_or(hovered, to_color)),
-            overlay_mode: s.overlay_mode,
-            thumb_edge: None,
-            thumb_radius: None,
-            hovered_thumb_line: None,
-            dragged_thumb_line: None,
-        }
-    }
-
-    /// The state options `listed` names unset, the scroller's outline or
-    /// fills where it names ones the 0.8.0 theme states, and the scroller at
-    /// rest unset where it names it left to iced, for the parity test's
-    /// expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        use crate::next::parity::Added;
-        let s = listed.states;
-        let listed_self = Self {
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_fill),
-            dragged_thumb: self.dragged_thumb.filter(|_| !s.pressed_fill),
-            ..self
-        };
-        match listed.added {
-            Added::Nothing | Added::CheckedButton => listed_self,
-            Added::ScrollerFills {
-                hovered,
-                dragged,
-                iced_rest,
-            } => Self {
-                thumb: listed_self.thumb.filter(|_| !iced_rest),
-                hovered_thumb: Some(hovered),
-                dragged_thumb: Some(dragged),
-                ..listed_self
-            },
-            Added::ScrollerOutline {
-                thumb,
-                width,
-                align,
-                rest,
-                hovered,
-                dragged,
-            } => {
-                let line = |color| Line {
-                    align,
-                    ..Line::outside(color)
-                };
-                Self {
-                    thumb: Some(thumb),
-                    thumb_edge: Some((width, line(rest))),
-                    thumb_radius: Some(pill()),
-                    hovered_thumb_line: Some(line(hovered)),
-                    dragged_thumb_line: Some(line(dragged)),
-                    ..listed_self
-                }
-            }
-        }
-    }
-}
-
-/// [`scrollable`] of what it reads. A hovered or dragged scroller the theme
+/// [`crate::next::styles::scrollable`] of what it reads. A hovered or dragged scroller the theme
 /// states nothing for is iced's own for the status; a scroller's outline or
 /// corners it states nothing for are iced's own.
 pub(crate) fn scrollable_from(
@@ -3796,45 +2478,7 @@ pub(crate) fn scrollable_from(
     }
 }
 
-/// The platform's own scrollbar geometry, for
-/// `scrollable(..).direction(Direction::Vertical(..))` and its horizontal and
-/// two-axis siblings.
-///
-/// Not a closure and not a `Style`: a scrollbar's geometry is built into
-/// the `Scrollbar` a `Direction` carries, so it cannot travel with
-/// [`scrollable`]. Pass the result to
-/// `scrollable(..).direction(Direction::Vertical(..))`, or to
-/// `Direction::Horizontal(..)`, or to both fields of `Direction::Both`.
-///
-/// Three native fields reach it:
-///
-/// - `scrollbar.groove_width` is the rail's width, through `Scrollbar::width`
-///   (`scrollable.rs:355`).
-/// - `scrollbar.thumb_width` is the scroller's, through
-///   `Scrollbar::scroller_width` (`:367`).
-/// - `scrollbar.overlay_mode` decides whether the scrollbar floats over the
-///   contents or sits beside them. iced's only switch is `Scrollbar::spacing`:
-///   a scrollbar with one "will always be displayed, will take layout space,
-///   and will not float over the contents" (`scrollable.rs:378-383`). So a
-///   platform that states `overlay_mode = false` gets `.spacing(0)` -- the
-///   model states no gap between the scrollbar and the contents, and zero is
-///   the absence of a gap rather than a length -- and one that states `true`
-///   keeps iced's floating default, which is no call at all.
-///
-/// The margin and the anchor stay `Scrollbar::new()`'s own: the model states
-/// neither.
-///
-/// `scrollbar.min_thumb_length` has no receiver in iced 0.14 at all: iced
-/// sizes the scroller itself, `(bounds * ratio).max(2.0)` (`scrollable.rs:2068`),
-/// and exposes no minimum. It is recorded in the contract file's unreachable
-/// list rather than approximated.
-#[must_use = "this returns the configured scrollbar; it does not apply it"]
-pub fn scrollbar(resolved: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
-    let s = &resolved.scrollbar;
-    scrollbar_from(Some(s.groove_width), Some(s.thumb_width), s.overlay_mode)
-}
-
-/// [`scrollbar`] of what it reads: the groove's and the thumb's widths, iced's
+/// [`crate::next::styles::scrollbar`] of what it reads: the groove's and the thumb's widths, iced's
 /// own where the theme states none, and whether the bar floats.
 pub(crate) fn scrollbar_from(
     groove_width: Option<f32>,
@@ -3852,35 +2496,7 @@ pub(crate) fn scrollbar_from(
     if overlay_mode { bar } else { bar.spacing(0.0) }
 }
 
-/// The platform's own progress bar, for `progress_bar(..).style(..)`.
-///
-/// Replaces `iced_widget::progress_bar::primary` (`progress_bar.rs:287`), the
-/// class a `ProgressBar` gets with no `.style(..)`: it paints the track in the
-/// palette's strong background and the bar in the primary family.
-///
-/// Every field of `progress_bar::Style` is a native one: the track is
-/// `progress_bar.track_color`, the filled bar is `.fill_color`, and the border
-/// is `.border.*`. A progress bar has no `Status`, so the closure takes the
-/// theme alone and nothing here comes from iced.
-///
-/// The bar's thickness is not a `Style` field: `progress_bar.track_height` is
-/// the argument of `ProgressBar::girth(..)` (`progress_bar.rs:97`), set where
-/// the widget is built. `progress_bar.min_width` has no receiver at all:
-/// `ProgressBar::length(..)` (`progress_bar.rs:91`) takes the `Length` the
-/// consumer lays the bar out with, never a floor under it.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn progress_bar(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::progress_bar::Style + Clone + use<> {
-    let p = &resolved.progress_bar;
-    progress_bar_from(
-        Some(to_color(p.track_color)),
-        Some(to_color(p.fill_color)),
-        Outline::of(&p.border).into(),
-    )
-}
-
-/// [`progress_bar`] of what it reads; the groove's border lies on the track.
+/// [`crate::next::styles::progress_bar`] of what it reads; the groove's border lies on the track.
 /// The track, the bar and each border property the theme leaves unstated
 /// (`None`) are iced's own bar's (spec §10, rule 0; iced_widget 0.14.2
 /// `src/progress_bar.rs`, `primary`, its default class).
@@ -3902,28 +2518,8 @@ pub(crate) fn progress_bar_from(
     }
 }
 
-/// The platform's own separator, for `rule::horizontal(..).style(..)` and
-/// `rule::vertical(..).style(..)`.
-///
-/// Replaces `iced_widget::rule::default` (`rule.rs:304`), which paints the
-/// line in the palette's strong background.
-///
-/// The color is `separator.line_color`. The line's *thickness* is not a
-/// `Style` field either: it is the constructor's argument, so a consumer
-/// writes `rule::horizontal(resolved.separator.line_width)`.
-///
-/// `SeparatorTheme` is that color and that width and nothing else, so the
-/// remaining three fields have no native source and come from
-/// `rule::default(theme)`: the corner `radius` of the line, the `fill_mode`
-/// that decides how much of the container it spans, and `snap`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn rule(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::rule::Style + Clone + use<> {
-    rule_from(Some(to_color(resolved.separator.line_color)))
-}
-
-/// [`rule`] and [`toolbar_rule`] of the line's colour; `None` where the
+/// [`crate::next::styles::rule`] and [`crate::next::styles::toolbar_rule`] of
+/// the line's colour; `None` where the
 /// theme leaves it unstated, iced's own rule's (spec §10, rule 0).
 pub(crate) fn rule_from(
     line: Option<Color>,
@@ -3941,32 +2537,7 @@ pub(crate) fn rule_from(
     }
 }
 
-/// The platform's own split lines, for `pane_grid(..).style(..)`.
-///
-/// Replaces `iced_widget::pane_grid::default` (`pane_grid.rs:1319`), the class
-/// a `PaneGrid` gets with no `.style(..)`, which draws a hovered split in the
-/// palette's primary and a picked one in its strong primary, both 2 px wide.
-///
-/// A hovered split is `splitter.hover_color` at `splitter.divider_width`. A
-/// picked split -- one being dragged -- is the same line: the model states no
-/// dragged colour (`docs/platform-facts.md` §2.17 states the divider's width
-/// and colour, and `SplitterTheme` adds the hover), and the dragged line is
-/// the one under the pointer, so it keeps its hover. `splitter.divider_color`
-/// has no receiver: iced draws a split only while it is hovered or picked
-/// (`pane_grid.rs:949-956`), never at rest.
-///
-/// `hovered_region`, the highlight under a pane dragged over another, has no
-/// native source -- the model states no drop target -- and comes from
-/// `pane_grid::default(theme)`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn pane_grid(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::pane_grid::Style + Clone + use<> {
-    let s = &resolved.splitter;
-    pane_grid_from(Some(to_color(s.hover_color)), s.divider_width)
-}
-
-/// [`pane_grid`] of the split's colour and width; a colour `None` where the
+/// [`crate::next::styles::pane_grid`] of the split's colour and width; a colour `None` where the
 /// theme leaves it unstated, iced's own hovered and picked split's then
 /// (spec §10, rule 0).
 pub(crate) fn pane_grid_from(
@@ -3989,35 +2560,9 @@ pub(crate) fn pane_grid_from(
     }
 }
 
-/// The platform's own tooltip, for `Tooltip::style(..)`.
-///
-/// A tooltip is styled as a container (`tooltip.rs:139-148`), so this returns a
-/// `container::Style` and replaces `iced_widget::container::transparent`
-/// (`container.rs:573`) -- the class a `Tooltip` gets with no `.style(..)`,
-/// which paints nothing at all and leaves the tip floating over whatever is
-/// under it.
-///
-/// The panel is `tooltip.background_color`, its label `tooltip.font.color` and
-/// its outline `tooltip.border.*`. `shadow` and `snap` have no native source
-/// and come from `container::Style::default()`: the model carries a shadow
-/// color but no offset or blur, and `snap` is a renderer setting.
-///
-/// `tooltip.max_width` is not a `Style` field: iced wraps the tip's own
-/// content element, so a consumer gives that element the width.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn tooltip(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    let t = &resolved.tooltip;
-    panel_from(
-        Some(to_color(t.background_color)),
-        Some(to_color(t.font.color)),
-        Some(Outline::of(&t.border)),
-    )
-}
-
-/// The surfaces [`tooltip`], [`container_card`], [`dialog`] and [`toolbar`]
-/// paint, of what they read: the fill, the label colour, and the border on
+/// The surfaces [`crate::next::styles::tooltip`],
+/// [`crate::next::styles::container_card`], [`crate::next::styles::dialog`]
+/// and [`crate::next::styles::toolbar`] paint, of what they read: the fill, the label colour, and the border on
 /// the fill (on no fill where `panel` is `None`), each `None` that keeps
 /// `container::Style::default()`'s.
 pub(crate) fn panel_from(
@@ -4041,34 +2586,8 @@ pub(crate) fn panel_from(
     }
 }
 
-/// The platform's own card, for `container(..).style(..)`.
-///
-/// Replaces `iced_widget::container::transparent` (`container.rs:573`), the
-/// class a `Container` gets with no `.style(..)`, and the `rounded_box` a
-/// consumer reaches for instead, which paints the palette's weak background on
-/// a hardcoded radius.
-///
-/// The fill is `card.background_color` and the outline is `card.border.*`.
-///
-/// `text_color` stays `None`, which is iced's own value and means *inherit*:
-/// `CardTheme` carries no font, so a card does not recolor the text inside it
-/// -- the surrounding label color, which the palette already states, goes on
-/// showing through. `shadow` and `snap` are iced's for the same reasons they
-/// are on a button.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn container_card(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    let c = &resolved.card;
-    panel_from(
-        Some(to_color(c.background_color)),
-        None,
-        Some(Outline::of(&c.border)),
-    )
-}
-
 /// Where a segment sits in its segmented control, which decides the corners
-/// [`segment`] rounds: a segment rounds the corners it shares with the
+/// [`crate::next::styles::segment`] rounds: a segment rounds the corners it shares with the
 /// control's outline and no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentPosition {
@@ -4097,82 +2616,15 @@ impl SegmentPosition {
     }
 }
 
-/// The platform's own segmented control, for the `container(..).style(..)`
-/// that holds its segments.
-///
-/// iced has no segmented control, so one is built from iced's own widgets: a
-/// container holding a row of buttons, each styled by [`segment`], with a
-/// [`segment_separator`] between each two where the control states a
-/// `separator_width`; the row's height is `Shrink`, so a separator, `Fill`
-/// tall, spans the segments' height:
-///
-/// ```rust
-/// use iced::widget::{Container, container, row, space};
-/// use iced::{Element, Fill, Shrink};
-/// use native_theme_iced::styles;
-///
-/// # fn f<'a>(resolved: &native_theme_iced::ResolvedTheme, segments: Vec<Element<'a, ()>>, disabled: bool) -> Container<'a, ()> {
-/// let sc = &resolved.segmented_control;
-/// let mut parts = Vec::new();
-/// for (i, segment) in segments.into_iter().enumerate() {
-///     if i > 0 && sc.separator_width > 0.0 {
-///         let line = container(space()).width(sc.separator_width).height(Fill);
-///         parts.push(line.style(styles::segment_separator(&resolved, disabled)).into());
-///     }
-///     parts.push(segment);
-/// }
-/// container(row(parts).height(Shrink))
-///     .padding(sc.border.line_width)
-///     .style(styles::segmented_control(&resolved, disabled))
-/// # }
-/// ```
-///
-/// Its fill is `segmented_control.background_color`, the group every
-/// segment lies on, and its outline `segmented_control.border.*`, the line
-/// colour at the line width, rounded by the corner radius; the padding of
-/// the line width keeps the segments inside the outline. A segment paints
-/// only what it lays over the group (its selected or hovered fill), so a
-/// translucent group fill, as windows-11 states, shows once, over what lies
-/// under the control, as gpui's showcase draws the control.
-///
-/// `text_color` is `segmented_control.font.color`, which the segments'
-/// labels also take from [`segment`]. `shadow` and `snap` have no native
-/// source and come from `container::Style::default()`: the model carries a
-/// shadow color but no offset or blur, and `snap` is a renderer setting.
-///
-/// `disabled` is whether the control is disabled, its segments built with no
-/// `on_press`: a disabled control is faded as one widget by
-/// `segmented_control.disabled_opacity` over the window,
-/// `defaults.background_color`, as the model defines the opacity, for the
-/// entire widget (`docs/platform-facts.md` §2.1.6): the group fill, the
-/// outline, the separators ([`segment_separator`] with the same `disabled`),
-/// the segments and their labels ([`segment`], `Status::Disabled`), each
-/// composited over what it lies on and faded over the window. Where the
-/// opacity is 1 the colours are as stated. The flag must agree with the
-/// segments' status: a container styled enabled round segments built with
-/// no `on_press` draws an unfaded group under faded segments, and one
-/// styled disabled round enabled segments the reverse.
-///
-/// The control's height is not a `Style` field: `segmented_control.segment_height`
-/// is the control's outer height, which a consumer gives the segments less
-/// the outline above and below them.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn segmented_control(
-    resolved: &ResolvedTheme,
-    disabled: bool,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    segmented_control_from(&SegmentedSource::of(resolved), disabled)
-}
-
-/// What the segmented control's styles read from the theme, of either
-/// model: each field's 0.7.2 name, soft options as `None` where unset.
+/// What the segmented control's styles read from the theme, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SegmentedSource {
     /// The window under the control.
     pub window_background: Color,
     /// The group fill and an unselected segment's label: each `None` where
     /// the theme leaves it unstated, iced's own container's and segment's
-    /// (spec §10, rule 0); the 0.7.2 model states each.
+    /// (spec §10, rule 0).
     pub background: Option<Color>,
     pub label: Option<Color>,
     /// The control's outline, its stroke laid over the group fill; each
@@ -4189,53 +2641,17 @@ pub(crate) struct SegmentedSource {
     /// the group; `None` where the theme states none, no fill then.
     pub hover_background: Option<Color>,
     /// An unselected segment's fill while pressed, painted as given; `None`
-    /// where the theme states none, as [`in_state`] gives it then. 0.7.2's
-    /// pressed segment is the hovered one, and its reads state that.
+    /// where the theme states none, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
     /// The opacity a disabled control is faded by as one widget; `None`
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
     /// The control's shadow as iced draws one; `None`, iced's own, where
-    /// the theme states none (0.7.2 has no shadow geometry).
+    /// the theme states none.
     pub shadow: Option<Shadow>,
 }
 
-impl SegmentedSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let s = &resolved.segmented_control;
-        Self {
-            window_background: to_color(resolved.defaults.background_color),
-            background: Some(to_color(s.background_color)),
-            label: Some(to_color(s.font.color)),
-            border: Outline::of(&s.border).into(),
-            separator: Some(to_color(s.border.color)),
-            active_background: Some(to_color(s.active_background)),
-            active_text_color: Some(to_color(s.active_text_color)),
-            hover_background: s.hover_background.map(to_color),
-            pressed_background: s.hover_background.map(to_color),
-            disabled_opacity: Some(s.disabled_opacity),
-            shadow: None,
-        }
-    }
-
-    /// The outline's stroke where it lies as `listed` says, and the hovered
-    /// and the pressed fill unset where it names them, for the parity test's
-    /// expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            border: self.border.aligned(listed.align),
-            hover_background: self.hover_background.filter(|_| !listed.states.hover_fill),
-            pressed_background: self
-                .pressed_background
-                .filter(|_| !listed.states.pressed_fill),
-            ..self
-        }
-    }
-}
-
-/// [`segmented_control`] of what it reads.
+/// [`crate::next::styles::segmented_control`] of what it reads.
 pub(crate) fn segmented_control_from(
     s: &SegmentedSource,
     disabled: bool,
@@ -4278,7 +2694,8 @@ pub(crate) fn segmented_control_from(
 
 /// How a segmented control fades as one widget, disabled: by
 /// `segmented_control.disabled_opacity` over the window, each colour
-/// composited over what it lies on first ([`segmented_control`]). Enabled, or
+/// composited over what it lies on first
+/// ([`crate::next::styles::segmented_control`]). Enabled, or
 /// where the theme states no opacity, an opacity of 1, which leaves every
 /// colour as stated.
 #[derive(Clone, Copy)]
@@ -4324,26 +2741,7 @@ impl SegmentedFade {
     }
 }
 
-/// The line between two segments of the platform's own segmented control,
-/// for `container(space()).width(separator_width).height(Fill).style(..)`
-/// between them in the row [`segmented_control`] holds: a fill of
-/// `segmented_control.border.color`, the one line colour the control states
-/// (the model states the separators' width and no colour of their own). A
-/// container, not a `rule::vertical`, because a rule rounds its line's x to
-/// a whole point (iced_widget 0.14.2 `src/rule.rs`, `draw`), off the
-/// segments' edges. `text_color`, `border`, `shadow` and `snap` are
-/// `container::Style::default()`'s. A `separator_width` of 0 is no line: the
-/// consumer adds none. `disabled` fades it with the control, as
-/// [`segmented_control`] says.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn segment_separator(
-    resolved: &ResolvedTheme,
-    disabled: bool,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    segment_separator_from(&SegmentedSource::of(resolved), disabled)
-}
-
-/// [`segment_separator`] of what it reads.
+/// [`crate::next::styles::segment_separator`] of what it reads.
 pub(crate) fn segment_separator_from(
     s: &SegmentedSource,
     disabled: bool,
@@ -4359,47 +2757,7 @@ pub(crate) fn segment_separator_from(
     }
 }
 
-/// One segment of the platform's own segmented control, for
-/// `button(..).style(..)` inside the container [`segmented_control`] styles.
-///
-/// `selected` is whether this is the chosen segment, and `position` where it
-/// sits, which decides its corners.
-///
-/// A segment lies on the control's group fill and paints only what the
-/// model lays over it. An unselected segment paints no fill at rest
-/// (`background` is `None`) and `.hover_background` under the pointer, laid
-/// over the group as given -- a soft option, whose `None` is the platform
-/// saying a hovered segment looks no different; its label is `.font.color`.
-/// The selected segment is `segmented_control.active_background` with
-/// `.active_text_color`, and the model states no hover for it, so a hovered
-/// selected segment is exactly the selected one. The model states no pressed
-/// segment either: a pressed segment is the hovered one.
-///
-/// A disabled segment is its enabled self faded as one with the control, as
-/// [`segmented_control`] says: its fill over the group, its label over its
-/// fill, each faded by `segmented_control.disabled_opacity` over the window.
-/// iced gives a button `Status::Disabled` when it has no `on_press`, so a
-/// disabled control's segments are built without one, and its container and
-/// separators are styled with `disabled` true to agree.
-///
-/// Each segment rounds the corners it shares with the control's outline, to
-/// the outline's inner radius -- `border.corner_radius` less
-/// `border.line_width`, and never below zero -- so its fill stays inside the
-/// rounded outline; its other corners are square. The segment has no border
-/// of its own -- the control's outline is the container's, its separators
-/// [`segment_separator`]'s -- so the border's colour and width are iced's own
-/// for a button, `button::Style::default()`'s none, and so are `shadow` and
-/// `snap`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn segment(
-    resolved: &ResolvedTheme,
-    selected: bool,
-    position: SegmentPosition,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    segment_from(&SegmentedSource::of(resolved), selected, position)
-}
-
-/// [`segment`] of what it reads.
+/// [`crate::next::styles::segment`] of what it reads.
 pub(crate) fn segment_from(
     s: &SegmentedSource,
     selected: bool,
@@ -4468,57 +2826,17 @@ pub(crate) fn segment_from(
     }
 }
 
-/// The header of the platform's own expander, for `button(..).style(..)`.
-///
-/// iced has no expander, so one is built from iced's own widgets: a button
-/// whose label is the disclosure arrow and the title, above the body a
-/// consumer shows while it is expanded. The arrow's colour is
-/// [`expander_arrow_color`](crate::expander_arrow_color); its size is
-/// `expander.arrow_icon_size`, and the header's height `expander.header_height`,
-/// both builder geometry.
-///
-/// The model states no resting fill for an expander header, so it paints
-/// none: `background` is `None` at rest. Under the pointer it is
-/// `expander.hover_background` -- a soft option, whose `None` is the platform
-/// saying a hovered header looks no different -- emitted as given, because
-/// there is no fill of the header's own beneath it to layer it over. The model
-/// states no pressed header, so a pressed header is the hovered one.
-///
-/// The label is `expander.font.color`, and the outline is `expander.border.*`.
-/// A disabled header paints no fill, and its label's and outline's alpha is
-/// multiplied by `defaults.disabled_opacity`, as iced has no widget opacity:
-/// `ExpanderTheme` states no `disabled_opacity` of its own, and a widget
-/// without one fades by the defaults' (`docs/inheritance-rules.toml`).
-///
-/// The header draws no outline -- its width is 0 -- whatever the theme states
-/// of `expander.frame_enabled`: a framed expander's frame holds its header and
-/// its body together, [`expander_frame`], an unframed one has none, and where
-/// the theme states nothing (the macOS facts give "(none)",
-/// `docs/platform-facts.md` §2.27) it is drawn unframed, KDE's shape, as the
-/// egui connector draws it: platforms either frame header and body together
-/// (WinUI, libadwaita) or neither, none the header alone. The border's colour
-/// and radius stay `expander.border.*`'s, the radius the hovered fill's.
-/// `shadow` and `snap` have no native source and come from
-/// `button::Style::default()`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn expander(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
-    expander_from(&ExpanderSource::of(resolved))
-}
-
-/// What the expander's styles read from the theme, of either model.
+/// What the expander's styles read from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExpanderSource {
     /// The header's fill under the pointer, painted as given; `None` where
     /// the theme states none, no fill then.
     pub hover_background: Option<Color>,
     /// The header's fill while pressed, painted as given; `None` where the
-    /// theme states none, as [`in_state`] gives it then. 0.7.2's pressed
-    /// header is the hovered one, and its reads state that.
+    /// theme states none, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
     /// The header's label: `None` where the theme leaves it unstated, iced's
-    /// own header's (spec §10, rule 0); the 0.7.2 model states it.
+    /// own header's (spec §10, rule 0).
     pub label: Option<Color>,
     /// The opacity a disabled header is faded by: the expander states none
     /// of its own, so the theme's.
@@ -4528,41 +2846,11 @@ pub(crate) struct ExpanderSource {
     pub border: PartOutline,
     pub frame_enabled: Option<bool>,
     /// The frame's shadow as iced draws one; `None`, iced's own, where the
-    /// theme states none (0.7.2 has no shadow geometry).
+    /// theme states none.
     pub shadow: Option<Shadow>,
 }
 
-impl ExpanderSource {
-    /// The 0.7.2 model's reads.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let x = &resolved.expander;
-        Self {
-            hover_background: x.hover_background.map(to_color),
-            pressed_background: x.hover_background.map(to_color),
-            label: Some(to_color(x.font.color)),
-            // `ExpanderTheme` states no `disabled_opacity`: the defaults' fades it.
-            disabled_opacity: resolved.defaults.disabled_opacity,
-            border: Outline::of(&x.border).into(),
-            frame_enabled: x.frame_enabled,
-            shadow: None,
-        }
-    }
-
-    /// The frame's stroke where it lies as `listed` says, and the pressed
-    /// fill unset where it names it, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            border: self.border.aligned(listed.align),
-            pressed_background: self
-                .pressed_background
-                .filter(|_| !listed.states.pressed_fill),
-            ..self
-        }
-    }
-}
-
-/// [`expander`] of what it reads.
+/// [`crate::next::styles::expander`] of what it reads.
 pub(crate) fn expander_from(
     x: &ExpanderSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
@@ -4617,48 +2905,7 @@ pub(crate) fn expander_from(
     }
 }
 
-/// The frame of the platform's own expander, for the `container(..).style(..)`
-/// that holds its header and its body, where the theme states
-/// `expander.frame_enabled = true`.
-///
-/// libadwaita and WinUI frame an expander's header and body together, and
-/// KDE frames neither (`docs/platform-facts.md` §2.27), so the frame is the
-/// container round both, and the header [`expander`] styles draws no outline
-/// of its own:
-///
-/// ```rust
-/// use iced::widget::{column, container};
-/// use iced::Element;
-/// use native_theme_iced::styles;
-///
-/// # fn f<'a>(resolved: &native_theme_iced::ResolvedTheme, header: Element<'a, ()>, body: Element<'a, ()>) -> Element<'a, ()> {
-/// let x = &resolved.expander;
-/// let item = column![header, body];
-/// match x.frame_enabled {
-///     Some(true) => container(item)
-///         .padding(x.border.line_width)
-///         .style(styles::expander_frame(&resolved))
-///         .into(),
-///     _ => container(item).into(),
-/// }
-/// # }
-/// ```
-///
-/// The outline is `expander.border.*`. Where the theme does not state
-/// `frame_enabled = true` its width is 0, so a container in this style never
-/// draws a second outline round a header that draws its own, or a frame the
-/// platform does not. The model states no fill and no label for the frame,
-/// so `background` and `text_color` are `None`, iced's own for a container --
-/// no fill, and the label of whatever the expander sits in -- and `shadow`
-/// and `snap` come from `container::Style::default()`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn expander_frame(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    expander_frame_from(&ExpanderSource::of(resolved))
-}
-
-/// [`expander_frame`] of what it reads.
+/// [`crate::next::styles::expander_frame`] of what it reads.
 pub(crate) fn expander_frame_from(
     x: &ExpanderSource,
 ) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
@@ -4687,119 +2934,7 @@ pub(crate) fn expander_frame_from(
     }
 }
 
-/// The platform's dialog surface, for `container(..).style(..)` on the
-/// container a consumer draws a dialog in: iced 0.14 and `iced_aw` 0.14.1
-/// have no dialog widget.
-///
-/// The fill is `dialog.background_color`, the outline `dialog.border.*`
-/// and the text colour `dialog.body_font.color`, which the body's texts
-/// inherit; the title's colour is [`crate::dialog_title_font_color`], for
-/// the consumer's title text. `shadow` and `snap` come from
-/// `container::Style::default()`: the model carries a shadow colour but no
-/// offset or blur, and `snap` is a renderer setting. The padding and the
-/// bounds are [`crate::dialog_padding`], [`crate::dialog_max_width`],
-/// [`crate::dialog_max_height`], [`crate::dialog_min_width`] and
-/// [`crate::dialog_min_height`], whose doc shows the whole container.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn dialog(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    let d = &resolved.dialog;
-    panel_from(
-        Some(to_color(d.background_color)),
-        Some(to_color(d.body_font.color)),
-        Some(Outline::of(&d.border)),
-    )
-}
-
-/// The platform's toolbar surface, for `container(..).style(..)` on the
-/// container a consumer draws its toolbar in: iced 0.14 and `iced_aw` 0.14.1
-/// have no toolbar widget (docs/platform-facts.md §2.13).
-///
-/// The fill is `toolbar.background_color` and the text colour
-/// `toolbar.font.color`, which the bar's texts inherit. The container draws
-/// no outline: the toolbar's edge is one rule under the bar,
-/// [`toolbar_rule`] at [`crate::toolbar_border_line_width`], as the gpui
-/// connector's `geometry::toolbar` draws it (`border_b`) and the egui
-/// connector strokes it as the top panel's separator. `border`, `shadow`
-/// and `snap` come from `container::Style::default()`: a frame round the
-/// bar is no platform's, the model carries a shadow colour but no offset or
-/// blur, and `snap` is a renderer setting. The padding, the gap between the
-/// items and the outer height are [`crate::toolbar_padding`],
-/// [`crate::toolbar_item_gap`] and [`crate::toolbar_bar_height`], whose doc
-/// shows the whole bar. The items' text is in `toolbar.font`, which a style
-/// cannot carry: `crate::font(&resolved.toolbar.font)` (feature
-/// `system-fonts`) at [`crate::scaled_text_size`]`(resolved.toolbar.font.size,
-/// &prefs)`.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn toolbar(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
-    let t = &resolved.toolbar;
-    panel_from(
-        Some(to_color(t.background_color)),
-        Some(to_color(t.font.color)),
-        None,
-    )
-}
-
-/// The toolbar's bottom edge, for `rule::horizontal(..).style(..)` under the
-/// bar [`toolbar`] styles: `toolbar.border.color`, at the height
-/// [`crate::toolbar_border_line_width`] gives `rule::horizontal`. A width of
-/// 0 draws none, as the theme states it. `radius`, `fill_mode` and `snap`
-/// are iced's, as [`rule`]'s are.
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn toolbar_rule(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_widget::rule::Style + Clone + use<> {
-    rule_from(Some(to_color(resolved.toolbar.border.color)))
-}
-
-/// The application's own background and default text, for
-/// `iced::application(..).style(..)` (`iced-0.14.0/src/application.rs:394-399`).
-///
-/// Replaces the theme's base style, `Base::base`
-/// (`iced_core-0.14.0/src/theme.rs:291-293`), which takes the background from
-/// the palette's background (`:328-336`), under this connector
-/// `defaults.background_color`, where the model states the window's own fill,
-/// `window.background_color`. The text colour is the base style's: the
-/// palette's `background.base.text`, which the connector sets from
-/// `defaults.text_color`; the model states no label of the window's own.
-///
-/// iced paints the background under the whole window and gives the text
-/// colour to every text that states none (`theme::Style`,
-/// `iced_core-0.14.0/src/theme.rs:222-230`). `application(..).style(..)`
-/// takes `Fn(&State, &Theme) -> theme::Style`, so call this inside it, from
-/// the `ResolvedTheme` the state keeps:
-///
-/// ```rust,no_run
-/// use native_theme_iced::{ResolvedTheme, from_preset, styles};
-///
-/// struct State {
-///     theme: iced::Theme,
-///     resolved: ResolvedTheme,
-/// }
-/// # fn update(_state: &mut State, _message: ()) {}
-/// # fn view(_state: &State) -> iced::Element<'_, ()> { iced::widget::text("").into() }
-///
-/// fn main() -> Result<(), Box<dyn std::error::Error>> {
-///     let (theme, resolved) = from_preset("adwaita", false)?;
-///     let boot = move || State { theme: theme.clone(), resolved: resolved.clone() };
-///     iced::application(boot, update, view)
-///         .theme(|state: &State| state.theme.clone())
-///         .style(|state: &State, theme| styles::application(&state.resolved)(theme))
-///         .run()?;
-///     Ok(())
-/// }
-/// ```
-#[must_use = "this returns the style function; it does not apply it"]
-pub fn application(
-    resolved: &ResolvedTheme,
-) -> impl Fn(&Theme) -> iced_core::theme::Style + Clone + use<> {
-    application_from(Some(to_color(resolved.window.background_color)))
-}
-
-/// [`application`] of the window's background; `None` where the theme
+/// [`crate::next::styles::application`] of the window's background; `None` where the theme
 /// leaves it unstated, the base style's then (spec §10, rule 0).
 pub(crate) fn application_from(
     background: Option<Color>,
@@ -4811,6 +2946,146 @@ pub(crate) fn application_from(
         Style {
             background_color: background.unwrap_or(base.background_color),
             text_color: base.text_color,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::composite_over;
+    use iced_core::Color;
+
+    /// How far apart two orders of the same composite may land in f32.
+    ///
+    /// `over(over(l, b), surface)` and `over(l, over(b, surface))` are the
+    /// same number in exact arithmetic and differ only by rounding. One
+    /// channel of one composite costs at most eight roundings -- `1 - a`, the
+    /// two products, their sum, the alpha sum and the division -- and each
+    /// order performs two composites, so at most sixteen roundings of at most
+    /// half an ulp each. An ulp of the channel range `[0, 1]` is
+    /// `f32::EPSILON` at its top end, which puts the bound at
+    /// `16 * f32::EPSILON`, about `1.9e-6`.
+    const COMPOSITE_ULPS: f32 = 16.0 * f32::EPSILON;
+
+    /// Whether two colours agree channel by channel to within `tolerance`.
+    fn within(a: Color, b: Color, tolerance: f32) -> bool {
+        (a.r - b.r).abs() <= tolerance
+            && (a.g - b.g).abs() <= tolerance
+            && (a.b - b.b).abs() <= tolerance
+            && (a.a - b.a).abs() <= tolerance
+    }
+
+    /// WinUI 3's button fills over its window, light then dark
+    /// (`docs/platform-facts.md` §2.3, `background_color` and
+    /// `active_background`; §2.1.3, `background_color`): the rest fill
+    /// `ControlFillColorDefault` (`#B3FFFFFF`, `#0FFFFFFF`), the pressed
+    /// `ControlFillColorTertiary` (`#4DF9F9F9`, `#08FFFFFF`) and the window's
+    /// `SolidBackgroundFillColorBase` (`#F3F3F3`, `#202020`).
+    fn winui() -> [(Color, Color, Color); 2] {
+        [
+            (
+                Color::from_rgba8(0xff, 0xff, 0xff, 0xb3 as f32 / 255.0),
+                Color::from_rgba8(0xf9, 0xf9, 0xf9, 0x4d as f32 / 255.0),
+                Color::from_rgb8(0xf3, 0xf3, 0xf3),
+            ),
+            (
+                Color::from_rgba8(0xff, 0xff, 0xff, 0x0f as f32 / 255.0),
+                Color::from_rgba8(0xff, 0xff, 0xff, 0x08 as f32 / 255.0),
+                Color::from_rgb8(0x20, 0x20, 0x20),
+            ),
+        ]
+    }
+
+    /// Layers translucent and opaque: WinUI's four translucent fills, a
+    /// half black, and two opaque colours.
+    fn layers() -> Vec<Color> {
+        let mut layers: Vec<Color> = winui()
+            .into_iter()
+            .flat_map(|(rest, pressed, _)| [rest, pressed])
+            .collect();
+        layers.extend([
+            Color::from_rgba(0.0, 0.0, 0.0, 0.5),
+            Color::from_rgb8(0x3d, 0xae, 0xe9),
+            Color::BLACK,
+        ]);
+        layers
+    }
+
+    /// Source-over holds its four properties: (a) a visible layer over
+    /// nothing is the layer; (b) over an opaque base it is the plain mix
+    /// that the formula generalises, computed here; (c) an opaque layer
+    /// hides whatever is under it; (d) a translucent layer over a
+    /// translucent base associates, so stacking WinUI's pressed fill on its
+    /// rest fill and painting the pair on the window gives what painting the
+    /// rest fill on the window and then the pressed fill gives.
+    #[test]
+    fn compositing_holds_its_four_properties() {
+        let opaque_bases = [
+            Color::WHITE,
+            Color::from_rgb8(0xf3, 0xf3, 0xf3),
+            Color::from_rgb8(0x20, 0x20, 0x20),
+        ];
+        let translucent_bases = [
+            Color::from_rgba(0.2, 0.4, 0.6, 0.3),
+            Color::from_rgba8(0xff, 0xff, 0xff, 0xb3 as f32 / 255.0),
+        ];
+        let mut opaque_layers = 0;
+        for layer in layers() {
+            // (a) A fully transparent layer is excluded, and the property is
+            // false for one: it adds nothing, so the base comes back rather
+            // than the layer's own channels.
+            assert!(layer.a > 0.0, "{layer:?}");
+            assert_eq!(
+                composite_over(layer, Color::TRANSPARENT),
+                layer,
+                "(a) {layer:?}"
+            );
+
+            // (b)
+            for base in opaque_bases {
+                let mix = |l: f32, b: f32| l * layer.a + b * (1.0 - layer.a);
+                let expected = Color {
+                    r: mix(layer.r, base.r),
+                    g: mix(layer.g, base.g),
+                    b: mix(layer.b, base.b),
+                    a: 1.0,
+                };
+                assert_eq!(
+                    composite_over(layer, base),
+                    expected,
+                    "(b) {layer:?} over {base:?}"
+                );
+            }
+
+            // (c)
+            if layer.a == 1.0 {
+                opaque_layers += 1;
+                for base in opaque_bases
+                    .into_iter()
+                    .chain(translucent_bases)
+                    .chain([Color::TRANSPARENT])
+                {
+                    assert_eq!(
+                        composite_over(layer, base),
+                        layer,
+                        "(c) {layer:?} over {base:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(opaque_layers, 2, "(c) runs on both opaque layers");
+
+        // (d)
+        let translucent = |x: Color| x.a > 0.0 && x.a < 1.0;
+        for (rest, pressed, window) in winui() {
+            assert!(translucent(rest) && translucent(pressed) && window.a == 1.0);
+            let stacked = composite_over(composite_over(pressed, rest), window);
+            let painted = composite_over(pressed, composite_over(rest, window));
+            assert!(
+                within(stacked, painted, COMPOSITE_ULPS),
+                "(d) does not associate: (pressed over rest) over the window is {stacked:?}, \
+                 pressed over (rest over the window) is {painted:?}"
+            );
         }
     }
 }

@@ -2,7 +2,7 @@
 //! 0.7.2 one until the 0.8.0 cut removes the latter: what the connector
 //! hands to iced, computed from a [`native_theme::next::ResolvedTheme`].
 //!
-//! [`to_theme`] builds the iced theme, as [`crate::to_theme_in`] does; the
+//! [`to_theme`] builds the iced theme; the
 //! [`styles`] module holds one function for each style function of
 //! [`crate::styles`] it has ported, of the same name. Each takes the 0.8.0
 //! resolved theme, which carries its name and its scheme, so neither is
@@ -19,9 +19,7 @@
 //! (`native-theme/tests/next_homes.toml`) places the 0.7.2 field the old
 //! mapping reads, by the query its row names, and hands the values to the
 //! function the old mapping hands its own reads to, so the two share
-//! everything after the read. `parity` proves the outputs equal to the old
-//! mapping's (docs/v0.8.0-plan.md, section 1, rule 2), and lists where they
-//! differ with the reason.
+//! everything after the read.
 //!
 //! A 0.7.2 field that is a soft option of a state (`button.active_background`,
 //! `scrollbar.thumb_active_color`, `button.checked_background`, ...) is unset
@@ -54,10 +52,6 @@ pub(crate) mod borders;
 pub mod styles;
 
 #[cfg(test)]
-pub(crate) mod parity;
-#[cfg(test)]
-mod root_parity;
-#[cfg(test)]
 mod tests;
 
 use std::fmt;
@@ -66,10 +60,9 @@ use std::time::Duration;
 use iced_core::Color as IcedColor;
 use native_theme::next::{
     Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    PartStyle, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
 };
 
-use crate::ColorMode;
 use crate::extended::OverrideColors;
 #[cfg(feature = "widgets")]
 pub use crate::focus_ring::RingLook;
@@ -306,7 +299,11 @@ pub fn state_text_color_of(text: &TextStyle) -> Option<IcedColor> {
         .flatten()
 }
 
-/// [`crate::palette::to_palette`]: iced's six-colour palette.
+/// iced's six-colour palette: `background` and `text` the window's
+/// (`colors.window.background`, `colors.window.foreground`), `primary`,
+/// `success`, `warning` and `danger` the accent's, success's, warning's and
+/// error's fills (`colors.accent.fill`, `colors.success.fill`,
+/// `colors.warning.fill`, `colors.error.fill`), each alpha channel kept.
 ///
 /// # Errors
 ///
@@ -340,23 +337,39 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
     })
 }
 
-/// [`crate::to_theme_in`]: the iced theme, named by the theme's name, its
-/// light/dark flag (`Extended::is_dark`) the theme's scheme.
+/// The iced theme, named by the theme's name, its light/dark flag
+/// (`Extended::is_dark`, which iced uses for the window title bar) the
+/// theme's scheme.
+///
+/// Builds a custom theme using `Theme::custom_with_fn()`, which:
+/// 1. Maps the 6 Palette fields from the theme's colours ([`to_palette`])
+/// 2. Generates an Extended palette, then overrides `background.base.text`,
+///    secondary, background.weak and the status-family `.base.text` entries
+///    via `extended::apply_overrides()`
+///
+/// The resulting theme carries the mapped Palette and Extended palette. iced's
+/// built-in `Catalog` implementations for `Theme` -- one in each
+/// `iced_widget` module that has a style, among them `button`, `container`,
+/// `text_input`, `scrollable`, `checkbox`, `slider` and `progress_bar` --
+/// derive their `Style` structs from this palette, so no `Catalog`
+/// implementation of ours is needed. A `Tooltip` has no `Catalog` of its own:
+/// it is styled as a container (`Theme: container::Catalog`, iced_widget
+/// 0.14.2 `src/tooltip.rs:70`, `:139-148`).
+///
+/// Note: iced has no `info` color family in its Extended palette, so the
+/// info colours are not mapped automatically. Use [`info_color()`] and
+/// [`info_text_color()`] to access them.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states no window background or foreground,
 /// no content background or no input placeholder colour.
 pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
-    let mode = match r.context.scheme {
-        Scheme::Light => ColorMode::Light,
-        Scheme::Dark => ColorMode::Dark,
-    };
     Ok(crate::theme_from(
         &r.name,
         to_palette(r)?,
         override_colors(r)?,
-        Some(mode),
+        r.context.scheme,
     ))
 }
 
@@ -387,7 +400,7 @@ pub fn border_shadow_enabled(r: &ResolvedTheme) -> bool {
     r.layout.shadow_enabled
 }
 
-/// [`crate::disabled_opacity`]: the whole widget's fade on top of its
+/// The disabled control opacity: the whole widget's fade on top of its
 /// disabled colours (`colors.disabled_opacity`); 1.0 where the platform dims
 /// by colour alone.
 #[must_use]
@@ -424,7 +437,7 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
     r.focus_ring.offset
 }
 
-/// [`crate::icon_sizes`]: the per-context icon sizes (`icons.sizes`), each
+/// The per-context icon sizes (`icons.sizes`), each
 /// `None` where the theme states none.
 #[must_use]
 pub fn icon_sizes(r: &ResolvedTheme) -> &IconSizes {
@@ -447,7 +460,8 @@ pub struct TextScale {
     pub display: TextStyle,
 }
 
-/// [`crate::text_scale`]: the four text roles 0.7.2 names, each a size,
+/// The text scale: the four text roles 0.7.2 names, `caption`,
+/// `section_heading`, `dialog_title` and `display`, each a size,
 /// weight and line height as the theme states them, already scaled by the
 /// text scale the theme was resolved for, in the body's family, colour and
 /// slant where the role states none.
@@ -462,8 +476,14 @@ pub fn text_scale(r: &ResolvedTheme) -> TextScale {
     }
 }
 
-/// [`crate::line_height`]: the line height multiplier
-/// (`typography.line_height_multiplier`), for `LineHeight::Relative`.
+/// The line height multiplier (`typography.line_height_multiplier`), the
+/// raw multiplier (e.g., 1.4), for iced's
+/// `LineHeight::Relative(native_theme_iced::next::line_height(&r))` on Text
+/// widgets. Font-size agnostic -- works correctly for both the primary UI
+/// font and monospace text.
+///
+/// For absolute pixels (layout math), multiply by the appropriate font
+/// size: `line_height(&r) * font_size(&r)`.
 #[must_use]
 pub fn line_height(r: &ResolvedTheme) -> f32 {
     r.typography.line_height_multiplier
@@ -478,8 +498,12 @@ fn text_weight(text: &TextStyle, home: &'static str) -> Mapped<u16> {
     }
 }
 
-/// [`crate::font_weight`]: the body text's CSS weight
-/// (`typography.body.weight`), for [`crate::to_iced_weight`].
+/// The body text's CSS weight (100-900, `typography.body.weight`), for
+/// [`crate::to_iced_weight`].
+///
+/// iced 0.14 draws a weight only where the family has a face at exactly
+/// that weight, and otherwise falls through to another family; see the
+/// crate's *Font Configuration* section.
 ///
 /// # Errors
 ///
@@ -488,8 +512,8 @@ pub fn font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.body, "typography.body.weight")
 }
 
-/// [`crate::mono_font_weight`]: the monospace text's CSS weight
-/// (`typography.monospace.weight`).
+/// The monospace text's CSS weight (100-900,
+/// `typography.monospace.weight`).
 ///
 /// # Errors
 ///
@@ -498,8 +522,10 @@ pub fn mono_font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.monospace, "typography.monospace.weight")
 }
 
-/// [`crate::dialog_button_order`]: which end of a dialog's button row its
-/// affirmative button sits at (`dialog.button_order`).
+/// Which end of a dialog's button row its affirmative button sits at
+/// (`dialog.button_order`): the order in which to add a dialog's buttons to
+/// the row a consumer lays them out in, whether the affirmative button leads
+/// or trails.
 ///
 /// # Errors
 ///
@@ -508,14 +534,15 @@ pub fn dialog_button_order(r: &ResolvedTheme) -> Mapped<DialogButtonOrder> {
     stated(r.dialog.button_order, "dialog.button_order")
 }
 
-/// [`crate::dialog_button_gap`]: the space between a dialog's buttons, in
-/// logical pixels (`dialog.button_gap`).
+/// The space between a dialog's buttons, in logical pixels
+/// (`dialog.button_gap`), for the row a consumer lays them out in: iced has
+/// no dialog, so the button row is the consumer's.
 #[must_use]
 pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
     r.dialog.button_gap
 }
 
-/// [`crate::scrollbar_groove_width`]: the vertical scroll bar's groove
+/// The vertical scroll bar's groove
 /// width, in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
 /// .min_size[0]`).
 ///
@@ -530,9 +557,11 @@ pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     )
 }
 
-/// [`crate::list_header_hover_background`]: the fill of a hovered
-/// column-header section, where a rule states one (`list.header(HOVER)
-/// .fill`); `None` where none does.
+/// The fill of a hovered column-header section, where a rule states one
+/// (`list.header(HOVER).fill`); `None` where none does, and the header keeps
+/// its fill at rest. iced's `table` has no style setter, and a header cell
+/// is the application's own element (iced_widget 0.14.2
+/// `src/table.rs:35-44`, `:149-187`); for a header the application draws.
 ///
 /// # Errors
 ///
@@ -545,9 +574,9 @@ pub fn list_header_hover_background(r: &ResolvedTheme) -> Mapped<Option<IcedColo
     )
 }
 
-/// [`crate::list_header_active_background`]: the fill of a pressed
-/// column-header section, where a rule states one (`list.header(PRESSED)
-/// .fill`); `None` where none does.
+/// The fill of a pressed column-header section, where a rule states one
+/// (`list.header(PRESSED).fill`); `None` where none does. As
+/// [`list_header_hover_background`].
 ///
 /// # Errors
 ///
@@ -560,10 +589,11 @@ pub fn list_header_active_background(r: &ResolvedTheme) -> Mapped<Option<IcedCol
     )
 }
 
-/// [`crate::tooltip_show_delay`]: the delay between the pointer coming to
-/// rest on an element and its tooltip showing (`timings.tooltip_show_ms`),
-/// for `Tooltip::delay`; `None` where the theme states none, a `Tooltip`
-/// then keeping iced's own.
+/// The delay between the pointer coming to rest on an element and its
+/// tooltip showing (`timings.tooltip_show_ms`), as a `Duration`, for
+/// `Tooltip::delay` (iced_widget 0.14.2 `src/tooltip.rs:126`); `None` where
+/// the theme states none: a `Tooltip` then keeps iced's own delay,
+/// `Duration::ZERO` (`:106`), and opens at once.
 #[must_use]
 pub fn tooltip_show_delay(r: &ResolvedTheme) -> Option<Duration> {
     r.timings
@@ -575,7 +605,7 @@ pub fn tooltip_show_delay(r: &ResolvedTheme) -> Option<Duration> {
 // The crate root's helpers, each read at its home in the table of homes
 // ---------------------------------------------------------------------------
 
-/// [`crate::border_color`]: the border and divider colour
+/// The border and divider colour
 /// (`colors.window.border`), into which the model has already folded the
 /// border opacity.
 ///
@@ -586,63 +616,65 @@ pub fn border_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
     stated(r.colors.window.border, "colors.window.border").map(to_color)
 }
 
-/// [`crate::border_corner_radius`]: the default corner radius
+/// The default corner radius
 /// (`layout.corner_radius`).
 #[must_use]
 pub fn border_corner_radius(r: &ResolvedTheme) -> f32 {
     r.layout.corner_radius
 }
 
-/// [`crate::border_corner_radius_lg`]: the default large corner radius
+/// The default large corner radius
 /// (`layout.corner_radius_lg`).
 #[must_use]
 pub fn border_corner_radius_lg(r: &ResolvedTheme) -> f32 {
     r.layout.corner_radius_lg
 }
 
-/// [`crate::focus_ring_color`]: the focus indicator's colour
+/// The focus indicator's colour
 /// (`colors.focus_ring`).
 #[must_use]
 pub fn focus_ring_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.focus_ring)
 }
 
-/// [`crate::link_color`]: the hyperlink colour (`colors.link`).
+/// The hyperlink colour (`colors.link`).
 #[must_use]
 pub fn link_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.link)
 }
 
-/// [`crate::selection_background`]: the selection's fill
+/// The selection highlight's fill
 /// (`colors.selection.background`).
 #[must_use]
 pub fn selection_background(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.selection.background)
 }
 
-/// [`crate::info_color`]: the info colour (`colors.info.fill`), which iced's
-/// extended palette has no family for.
+/// The info/attention colour (`colors.info.fill`). iced has no `info`
+/// family in its Extended palette, so this colour is not mapped
+/// automatically: this helper reads it directly.
 #[must_use]
 pub fn info_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.info.fill)
 }
 
-/// [`crate::info_text_color`]: the text colour on an info fill
+/// The text colour on an info fill
 /// (`colors.info.foreground`).
 #[must_use]
 pub fn info_text_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.info.foreground)
 }
 
-/// [`crate::warning_text_color`]: the text colour on a warning fill
-/// (`colors.warning.foreground`).
+/// The text colour on a warning fill (`colors.warning.foreground`). The
+/// warning fill itself is mapped to `palette.warning` already.
 #[must_use]
 pub fn warning_text_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.warning.foreground)
 }
 
-/// [`crate::dialog_title_font_color`]: the colour of a dialog's title
-/// (`dialog.title.color`).
+/// The colour of a dialog's title (`dialog.title.color`), for the title
+/// text a consumer puts in the dialog it draws: the title is a text of the
+/// consumer's own, coloured with `Text::color`.
 ///
 /// # Errors
 ///
@@ -651,9 +683,13 @@ pub fn dialog_title_font_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
     text_color(&r.dialog.title, "dialog.title.color")
 }
 
-/// [`crate::expander_arrow_color`]: the colour of an expander's disclosure
-/// arrow (`expander.arrow(NONE).color`), and the header label's
-/// (`expander.header_label(NONE).color`) where the theme states none.
+/// The colour of an expander's disclosure arrow (`expander.arrow(NONE)
+/// .color`), and the header label's (`expander.header_label(NONE).color`)
+/// where the theme states none -- the arrow is then the colour of the title
+/// it sits beside.
+///
+/// For the arrow a consumer draws in the header `styles::expander` styles:
+/// iced has no expander, so the arrow is the consumer's own drawing.
 ///
 /// # Errors
 ///
@@ -670,88 +706,134 @@ pub fn expander_arrow_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
     )
 }
 
-/// [`crate::font_family`]: the body text's family as stated
-/// (`typography.body.family`).
+/// The body text's family as stated (`typography.body.family`). To name
+/// the family iced's font database holds for it, use [`system_font_family`]
+/// (feature `system-fonts`).
 #[must_use]
 pub fn font_family(r: &ResolvedTheme) -> &str {
     &r.typography.body.family
 }
 
-/// [`crate::mono_font_family`]: the monospace text's family as stated
-/// (`typography.monospace.family`).
+/// The monospace text's family as stated (`typography.monospace.family`).
+/// To name the family iced's font database holds for it, use
+/// [`system_font_family`] (feature `system-fonts`).
 #[must_use]
 pub fn mono_font_family(r: &ResolvedTheme) -> &str {
     &r.typography.monospace.family
 }
 
-/// [`crate::font_size`]: the body text's size in logical pixels
-/// (`typography.body.size_px`), already scaled by the text scale the theme
-/// was resolved for, so no preferences are passed.
+/// The body text's size in logical pixels (`typography.body.size_px`),
+/// already scaled by the text scale the theme was resolved for, so no
+/// preferences are passed.
+///
+/// iced fixes its default text size when the renderer is created
+/// (`iced_wgpu` 0.14.0 `window/compositor.rs:294-300`; `text::Renderer` only
+/// reads it back), so text given no size stays at that default whatever
+/// theme is installed later. Size every text-bearing widget from the theme
+/// instead: body text with this size, and a widget whose text the model
+/// states, or text in a [`text_scale`] role, with that text style's
+/// `size_px`. The receivers are `Text::size` and `font`; `text_size` and
+/// `font` on `checkbox`, `radio`, `toggler` and `pick_list`; `size` and
+/// `font` on `text_input`, `combo_box` and `text_editor`.
+/// [`crate::to_iced_weight`] turns the weight into iced's; the crate's
+/// *Font Configuration* section shows the whole `Font`, with the family,
+/// and what iced 0.14 draws for a weight the family has no face of.
 #[must_use]
 pub fn font_size(r: &ResolvedTheme) -> f32 {
     r.typography.body.size_px
 }
 
-/// [`crate::mono_font_size`]: the monospace text's size in logical pixels
+/// The monospace text's size in logical pixels
 /// (`typography.monospace.size_px`), already scaled as [`font_size`]'s.
 #[must_use]
 pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
     r.typography.monospace.size_px
 }
 
-/// [`crate::dialog_max_width`]: a dialog's greatest width in logical pixels
-/// (`dialog.panel.max_size[0]`), `None` where the theme states none.
+/// A dialog's greatest width in logical pixels (`dialog.panel.max_size[0]`),
+/// `None` where the theme states none, for `Container::max_width`
+/// (iced_widget 0.14.2 `src/container.rs:133`) on the container a consumer
+/// draws a dialog in.
 #[must_use]
 pub fn dialog_max_width(r: &ResolvedTheme) -> Option<f32> {
     r.dialog.panel.max_size[0]
 }
 
-/// [`crate::dialog_max_height`]: a dialog's greatest height in logical
-/// pixels (`dialog.panel.max_size[1]`), `None` where the theme states none.
+/// A dialog's greatest height in logical pixels
+/// (`dialog.panel.max_size[1]`), `None` where the theme states none, for
+/// `Container::max_height` (iced_widget 0.14.2 `src/container.rs:139`).
 #[must_use]
 pub fn dialog_max_height(r: &ResolvedTheme) -> Option<f32> {
     r.dialog.panel.max_size[1]
 }
 
-/// [`crate::dialog_min_width`]: a dialog's least width in logical pixels
-/// (`dialog.panel.min_size[0]`), `None` where the theme states none.
+/// A dialog's least width in logical pixels (`dialog.panel.min_size[0]`),
+/// `None` where the theme states none. A `Container` takes no minimum, so
+/// the floor goes in the content, as [`dialog_min_height`]'s does: below
+/// it, in a column, a `space` as wide as this less the container's
+/// horizontal padding ([`dialog_padding`]), which the column grows to. A
+/// column that holds a `Fill` child is `Fill` itself (iced_widget 0.14.2
+/// `src/column.rs:148`), as wide as the container lets it be, and the floor
+/// then widens nothing: it holds for content that shrinks to fit.
 #[must_use]
 pub fn dialog_min_width(r: &ResolvedTheme) -> Option<f32> {
     r.dialog.panel.min_size[0]
 }
 
-/// [`crate::dialog_min_height`]: a dialog's least height in logical pixels
-/// (`dialog.panel.min_size[1]`), `None` where the theme states none.
+/// A dialog's least height in logical pixels (`dialog.panel.min_size[1]`),
+/// `None` where the theme states none. A `Container` takes no minimum
+/// (iced_widget 0.14.2 `src/container.rs`, `max_width` and `max_height` its
+/// only bounds), so the floor goes in the content: beside it, in a row, a
+/// `space` as tall as this less the container's vertical padding
+/// ([`dialog_padding`]), which the row grows to; [`dialog_min_width`]'s
+/// floor goes below it, in a column.
 #[must_use]
 pub fn dialog_min_height(r: &ResolvedTheme) -> Option<f32> {
     r.dialog.panel.min_size[1]
 }
 
-/// [`crate::list_header_height`]: a table header row's height in logical
-/// pixels (`list.header(NONE).min_size[1]`), `None` where the theme states
-/// none.
+/// A table header row's height in logical pixels
+/// (`list.header(NONE).min_size[1]`), `None` where the theme states none.
+/// iced's `table` has no row height of its own: it makes each row as tall
+/// as its tallest cell (iced_widget 0.14.2 `src/table.rs:312`, `:410`) and
+/// pads it by `padding_y` above and below, so the height reaches a header
+/// through its cells' height, less that padding. Where the theme states
+/// none, the header keeps the height the caller gives it otherwise (the
+/// showcase's: a row's).
 #[must_use]
 pub fn list_header_height(r: &ResolvedTheme) -> Option<f32> {
     r.list.header(WidgetState::NONE).min_size[1]
 }
 
-/// [`crate::toolbar_bar_height`]: a toolbar's least outer height in logical
-/// pixels (`toolbar.bar(NONE).min_size[1]`), `None` where the theme states
-/// none.
+/// A toolbar's least outer height in logical pixels
+/// (`toolbar.bar(NONE).min_size[1]`), the rule under the bar included, or
+/// `None` where the theme states none: KDE's and GNOME's toolbars size to
+/// their content (docs/platform-facts.md §2.13), so a consumer leaves the
+/// bar's height to its content there. It is a minimum, as the gpui
+/// connector's `geometry::toolbar` takes it (`min_h`): the bar grows with
+/// items taller than it, as at a text scale above 1. A `Container` takes no
+/// minimum (iced_widget 0.14.2 `src/container.rs`), so the floor goes in the
+/// content: beside the items, in a row, a `space` as tall as this less the
+/// rule's width ([`toolbar_border_line_width`]) and the container's
+/// vertical padding ([`toolbar_padding`]), which the row grows to.
 #[must_use]
 pub fn toolbar_bar_height(r: &ResolvedTheme) -> Option<f32> {
     r.toolbar.bar(WidgetState::NONE).min_size[1]
 }
 
-/// [`crate::toolbar_item_gap`]: the space between a toolbar's items in
-/// logical pixels (`toolbar.item_gap`).
+/// The space between a toolbar's items in logical pixels
+/// (`toolbar.item_gap`), for `Row::spacing` on the row a consumer lays them
+/// out in, or `None` where the theme states none (docs/platform-facts.md
+/// §2.13).
 #[must_use]
 pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
     r.toolbar.item_gap
 }
 
-/// [`crate::toolbar_border_line_width`]: the height of the rule under a
-/// toolbar in logical pixels (`toolbar.bar(NONE).stroke.width`).
+/// The height of the rule under a toolbar in logical pixels
+/// (`toolbar.bar(NONE).stroke.width`), for `rule::horizontal`
+/// (`styles::toolbar_rule` styles it): the toolbar's edge is this one line,
+/// not a frame. 0 draws none.
 ///
 /// # Errors
 ///
@@ -798,9 +880,19 @@ fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> ic
     }
 }
 
-/// [`crate::padding_inside_border`] of a part: each stated side plus the
-/// part's stroke width ([`line_width`]), `default`'s side where the theme
-/// states none.
+/// A part's padding inside its border: each stated side plus the part's
+/// stroke width ([`line_width`]), `default`'s side where the theme states
+/// none.
+///
+/// The model's padding lies inside the border, while iced lays a widget's
+/// content out `padding` in from the widget's bounds (`layout::padded`,
+/// iced_core 0.14.0 `src/layout.rs:170-199`) and paints the border inside
+/// those same bounds, over the padding (`renderer::Quad { bounds, border, ..
+/// }`, iced_widget 0.14.2 `src/button.rs:382-388`,
+/// `src/text_input.rs:473-478`, `src/pick_list.rs:590-595`). So a stated
+/// side reaches iced as the side plus the line width, and the content sits
+/// where the platform puts it. An unstated side is `default`'s, the widget's
+/// own geometry, measured as iced measures it.
 fn padding_inside(
     part: &PartStyle,
     default: iced_core::Padding,
@@ -809,9 +901,13 @@ fn padding_inside(
     Ok(padding_with(part, line_width(part, home)?, default))
 }
 
-/// [`crate::dialog_padding`]: the padding inside a dialog's border
-/// (`dialog.panel`'s padding and stroke width), `default`'s side where the
-/// theme states none.
+/// The padding inside a dialog's border as an iced
+/// [`Padding`](iced_core::Padding), for the `container` a consumer draws a
+/// dialog in (`styles::dialog`, feature `widgets`): each side the stated
+/// side of `dialog.panel`'s padding plus its stroke width, and `default`'s
+/// side where the theme states none. iced has no dialog widget, so it has
+/// no default padding of its own; `default` is the caller's, measured from
+/// the bounds as iced measures a padding.
 ///
 /// # Errors
 ///
@@ -823,17 +919,25 @@ pub fn dialog_padding(
     padding_inside(&r.dialog.panel, default, "dialog.panel.stroke.width")
 }
 
-/// [`crate::toolbar_padding`]: the padding of a toolbar's bar
-/// (`toolbar.bar(NONE).padding`), `default`'s side where the theme states
-/// none; the bar's edge is the rule under it, so no line width is added.
+/// The padding of a toolbar's bar as an iced
+/// [`Padding`](iced_core::Padding), for the `container` a consumer draws its
+/// toolbar in (`styles::toolbar`, feature `widgets`): each side
+/// `toolbar.bar(NONE).padding` states, and `default`'s side where the theme
+/// states none. The bar's edge is the rule under it, so no line width is
+/// added. iced has no toolbar, so it has no default padding of its own;
+/// `default` is the caller's.
 #[must_use]
 pub fn toolbar_padding(r: &ResolvedTheme, default: iced_core::Padding) -> iced_core::Padding {
     padding_with(&r.toolbar.bar(WidgetState::NONE), 0.0, default)
 }
 
-/// [`crate::button_padding`]: the padding inside a button's border
-/// (`button.body(NONE)`), iced's `button::DEFAULT_PADDING` side where the
-/// theme states none.
+/// The padding inside a button's border (`button.body(NONE)`), as an iced
+/// [`Padding`](iced_core::Padding): each stated side plus the body's stroke
+/// width, and iced's own button padding where the theme states none,
+/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/button.rs:462`), 5 top and bottom, 10 left and right.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -847,9 +951,13 @@ pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::input_padding`]: the padding inside a text input's border
-/// (`input.field(NONE)`), iced's `text_input::DEFAULT_PADDING` side where
-/// the theme states none.
+/// The padding inside a text input's border (`input.field(NONE)`), as an
+/// iced [`Padding`](iced_core::Padding): each stated side plus the field's
+/// stroke width, and iced's own text-input padding where the theme states
+/// none, `iced_widget::text_input::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/text_input.rs:125`), 5 on every side.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -863,9 +971,16 @@ pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::text_area_padding`]: the padding inside a text editor's border
-/// (`text_area.field(NONE)`), the text editor's own padding on a side the
-/// theme states none for.
+/// The padding inside a text editor's border (`text_area.field(NONE)`), as
+/// an iced [`Padding`](iced_core::Padding), for `TextEditor::padding`: each
+/// stated side plus the field's stroke width, and iced's own text-editor
+/// padding on a side the theme states none for, 5 on every side
+/// (iced_widget 0.14.2 `src/text_editor.rs:152`). A platform pads its
+/// multi-line field apart from its single-line one
+/// (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line edit
+/// is 7 / 6, GTK's text view 0 where its entry is 9 / 0).
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -879,12 +994,21 @@ pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::combo_box_padding`]: the padding inside a drop-down's border
-/// (`combo_box.field(NONE)`), iced's `button::DEFAULT_PADDING` side where
-/// the theme states none, the right side widened to centre the chevron
-/// (`combo_box.chevron(NONE).size`) in its column
-/// (`combo_box.arrow_area_width`) where the theme states the column, the
+/// The padding inside a drop-down's border (`combo_box.field(NONE)`), as an
+/// iced [`Padding`](iced_core::Padding), for `PickList::padding`: each
+/// stated side plus the field's stroke width, and iced's own pick-list
+/// padding where the theme states none, the button's
+/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/pick_list.rs:204`). The arrow is drawn right-aligned at the right
+/// padding's inner edge (`src/pick_list.rs:636-660`), and the platform
+/// centres it in its arrow column (`docs/platform-facts.md` §2.24: Breeze's
+/// 10px arrow centred in the 20px `MenuButton_IndicatorWidth` column), so
+/// the right side is widened by half the column the chevron
+/// (`combo_box.chevron(NONE).size`) leaves in
+/// `combo_box.arrow_area_width`, where the theme states the column, the
 /// right side and the chevron's size.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -919,11 +1043,14 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
     )
 }
 
-/// [`crate::button_content_min_size`]: a button's least size on each axis
-/// (`button.body(NONE).min_size`) less its padding ([`button_padding`]),
-/// no less than 0, for [`crate::at_least`]'s floor; `None` on an axis the
-/// theme states no minimum for (issue #4's `Z1`: a minimum width and no
-/// minimum height).
+/// The smallest content box a themed button has: its least size on each
+/// axis (`button.body(NONE).min_size`) less its padding
+/// ([`button_padding`]), no less than 0. `None` on an axis the theme states
+/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height).
+/// For [`crate::at_least`] round the button's label, as an
+/// `iced_core::Size` with no floor (0) on an axis that is `None`.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -941,12 +1068,21 @@ pub fn button_content_min_size(r: &ResolvedTheme) -> Mapped<[Option<f32>; 2]> {
 // The crate root's widgets, widget parts and fonts, each read at its home
 // ---------------------------------------------------------------------------
 
-/// [`crate::control_line_height`]: the line height for a single-line
-/// control's text that makes the control at least `min_height` tall inside
-/// `padding`: the theme's own line box,
+/// The line height for a single-line control's text that makes the control
+/// at least `min_height` tall inside `padding`: the theme's own line box,
 /// `typography.line_height_multiplier` times `text_size`, where that
 /// reaches the minimum already, and otherwise the height the minimum leaves
 /// inside the padding.
+///
+/// For `TextInput::line_height`, `PickList::text_line_height` and a button
+/// label's `Text::line_height`: iced lays each out one text line plus its
+/// padding tall (`text_input.rs:309`, `pick_list.rs:421-432`,
+/// `button.rs:242-254`) with no minimum-height setter, and centres the text
+/// in its line box (`alignment::Vertical::Center`, `text_input.rs:321`,
+/// `pick_list.rs:382`), so a taller line box is the control's minimum
+/// height. Pass the text size the control is drawn at (scaled by the
+/// text-scaling factor): at a large factor the line box grows past the
+/// minimum, and the control with it.
 #[must_use]
 pub fn control_line_height(
     r: &ResolvedTheme,
@@ -992,8 +1128,35 @@ fn switch_look_of(
     })
 }
 
-/// [`crate::switch`]: a switch at the platform's size, a disabled one faded
-/// over the window (`colors.window.background`).
+/// A switch at the platform's size: a track `switch.track(NONE).min_size`
+/// wide and tall, holding a thumb `switch.thumb(CHECKED).min_size[0]`
+/// across (`switch.thumb(NONE).min_size[0]` while not `is_toggled`), inset
+/// by half the difference of the two heights, at the right end while
+/// `is_toggled`; a thumb taller than the track overhangs it above and below
+/// and sits flush with its ends, and the switch is the thumb's height.
+/// `on_toggle` is the message a press sends; `None` is a disabled switch,
+/// faded over the window (`colors.window.background`).
+///
+/// iced's `Toggler` lays its track out as twice its height
+/// (`iced_widget` 0.14.2 `src/toggler.rs:287`) and has no width setter, so
+/// every platform whose track is not twice its height -- material-3's 52 by 32,
+/// adwaita's 46 by 26 -- would get a wider track than it states, and its thumb
+/// cannot overhang the track, as kde-breeze's does. This switch is a widget
+/// of its own, as the toggler is, the size of its track and of a thumb that
+/// overhangs it, all of which is hovered and pressed; a press toggles it, as
+/// the toggler's does (`toggler.rs:333-343`). It is coloured by
+/// [`styles::toggler`] for its status: `Hovered` under the pointer,
+/// `Disabled` without `on_toggle`, `Active` otherwise. The thumb takes the
+/// toggler's foreground for `Active` or `Disabled`, as the toggler's own
+/// thumb does in every state. The track takes its `border_radius`; the thumb
+/// is round, as gpui's and egui's switches draw it, where iced's toggler
+/// gives it the track's radius (`toggler.rs:435`, `:461`), and
+/// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
+/// (docs/platform-facts.md §2.21).
+///
+/// The switch has no label.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1013,7 +1176,11 @@ where
     switch_over(r, is_toggled, on_toggle, to_color(window))
 }
 
-/// [`crate::switch_over`]: [`switch`] drawn on `backdrop`.
+/// [`switch`] drawn on `backdrop` rather than on the window: a disabled
+/// switch is faded as one widget over `backdrop` ([`styles::toggler_over`]),
+/// where [`switch`] fades it over `colors.window.background`.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1072,8 +1239,26 @@ fn radio_look_of(
     })
 }
 
-/// [`crate::radio`]: a radio button at the platform's size, with the
-/// platform's dot where the theme states its size.
+/// A radio button at the platform's size, with the platform's dot: `radio`
+/// sized `radio.indicator(NONE).min_size[0]` across where the theme states
+/// it (iced's own, `Radio::DEFAULT_SIZE`, where it does not), set
+/// `radio.label_gap` from its label, styled by [`styles::radio`], and, where
+/// the theme states the dot's size (`radio.dot(NONE).min_size[0]`), selected
+/// with a dot that many pixels across in `radio.dot(CHECKED).fill`, centred
+/// in the circle. `is_selected` is the selection `radio` was built with
+/// (`Some(value) == selected`), which iced keeps private.
+///
+/// iced draws its dot at half the circle (`iced_widget` 0.14.2
+/// `src/radio.rs:409-433`) and `radio::Style` has no size for it, so where a
+/// dot size is stated this paints the radio with a transparent `dot_color`
+/// and lays the dot over it in a `Stack`, whose first layer sizes it
+/// (`stack.rs:180-187`) and whose upper layers take no input
+/// (`stack.rs:249-275`): layout, input, hover and label stay the radio's.
+/// Where the theme states no dot size the dot is iced's own.
+///
+/// Set the label's `text_size` and `font` on `radio` before passing it.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1107,9 +1292,23 @@ pub(crate) fn chevron_size(r: &ResolvedTheme) -> Option<f32> {
         .then_some(chevron.size)
 }
 
-/// [`crate::pick_list_handle`]: the renderer's own downward chevron at the
-/// drop-down arrow's size (`combo_box.chevron(NONE).size`), at the size iced
-/// gives its own handle where the theme states none.
+/// The drop-down arrow the platforms draw, for `pick_list(..).handle(..)`: an
+/// open chevron (`docs/platform-facts.md` §2.24, `arrow_icon_size`: Breeze's
+/// `renderArrow`, GNOME's `pan-down-symbolic`, WinUI's `ChevronDown`), set at
+/// the drop-down arrow's size (`combo_box.chevron(NONE).size`), at the size
+/// iced gives its own handle where the theme states none.
+///
+/// iced's own `Handle::Arrow` is a filled triangle, the renderer's
+/// `ARROW_DOWN_ICON` (`iced_widget` 0.14.2 `src/pick_list.rs:600-606`; U+E800
+/// in iced's `Iced-Icons` font, `iced_wgpu` 0.14.0 `src/lib.rs:724`). This is
+/// the same font's `SCROLL_DOWN_ICON` (U+E803, `:727`), the renderer's own
+/// downward chevron, at the size and line height `Handle::Arrow` takes, so no
+/// glyph of another icon set is drawn.
+///
+/// Name the renderer: the handle's font type is the renderer's, which the
+/// call cannot infer.
+///
+/// Requires the `widgets` feature (on by default).
 #[cfg(feature = "widgets")]
 #[must_use]
 pub fn pick_list_handle<Renderer>(
@@ -1163,9 +1362,14 @@ pub(crate) fn tab_indicator_look(r: &ResolvedTheme) -> Mapped<Option<crate::Indi
     }))
 }
 
-/// [`crate::tab_indicator`]: `tab` with the selected tab's indicator line
-/// laid over it where `active`; `tab` as it is where not `active`, or where
-/// the theme states no indicator.
+/// `tab` marked as the active tab where `active`: [`tab_indicator_line`]
+/// laid over it, across its outer edge, in a stack whose size is the tab's
+/// (`iced_widget` 0.14.2 `src/stack.rs:14-16`). `tab` as it is where not
+/// `active`, or where the theme states no indicator (Windows and macOS mark
+/// the active tab by its fill and border alone, docs/platform-facts.md
+/// §2.11).
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1188,8 +1392,19 @@ where
     ))
 }
 
-/// [`crate::tab_indicator_line`]: the line that marks the active tab,
-/// alone; `None` where the theme states no indicator.
+/// The line that marks the active tab, alone: a strip as thick as the
+/// selected tab's indicator is tall (`tab.indicator(SELECTED).min_size[1]`)
+/// in its fill (`tab.indicator(SELECTED).fill`), as wide as the space it is
+/// given, along the top or the bottom of that space as `tab.indicator_side`
+/// says -- rounded on top as the selected tab's corners are
+/// (`tab.tab(SELECTED).corners`, square where the theme states none), since
+/// Breeze fills its strip from the tab's rounded frame
+/// (docs/platform-facts.md §2.11). `None` where the theme leaves the fill,
+/// the thickness or the side unstated, or states a thickness that is not a
+/// positive, finite length. Lay it over a tab as [`tab_indicator`] does, or
+/// over the active tab's place in a tab bar that takes no per-tab content.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1240,9 +1455,63 @@ pub(crate) fn tab_flares_look(r: &ResolvedTheme) -> Mapped<Option<crate::tab_fla
     ))
 }
 
-/// [`crate::tab_flares()`]: `tabs` with the selected tab's outward bottom
-/// corners drawn over it where the theme states
-/// `tab.active_outward_corner_radius`; `tabs` as it is where it states none.
+/// `tabs`, a row of tabs, with the selected tab's outward bottom corners
+/// drawn over it, as WinUI 3's `TabView` draws its selected tab, where the
+/// theme states `tab.active_outward_corner_radius` (docs/platform-facts.md
+/// §2.11, `active_outward_corner_radius`); `tabs` as it is where the theme
+/// states none, or one that is not a positive, finite length.
+///
+/// `selected` is the layout path from `tabs` to the selected tab, a child
+/// index at each level: `&[i]` for the `i`-th tab of a `row` of tabs or of
+/// an `iced_aw` `TabBar`, `&[0, i]` for an `iced_aw` `Tabs` with its bar on
+/// top, whose layout is the bar and then the content (iced_aw 0.14.1
+/// `src/widget/tabs.rs:386-394`); an empty path names `tabs` itself. A path
+/// that names no node draws nothing more. The wrapper hands `tabs` its tree,
+/// its layout and every event as they are, so wrapping keeps its state and
+/// its place. Inside a scrollable, wrap its row, not the scrollable: the
+/// wrapper draws in the place it is laid out in, so over a scrollable it
+/// would reach the tabs' unscrolled layout and draw outside the scrollable's
+/// translation and clip.
+///
+/// With `r` the radius and `w` the width of the selected tab's stroke
+/// (`tab.tab(SELECTED).stroke`, 0 where stated as none), after `tabs` it
+/// draws:
+/// - a strip in the selected tab's fill (`tab.tab(SELECTED).fill`) over its
+///   bottom edge between its side edges, `w` tall, since iced's `Border`
+///   takes one width for all four sides: the tab's outline has no bottom
+///   edge (none where a bottom-side indicator, [`tab_indicator_line`],
+///   covers that edge already);
+/// - at each of its feet a flare, in an `r` by `r` square at its bottom set
+///   `w` in from its outer edge: the square less the quarter disc of radius
+///   `r` about its upper outer corner, in the selected tab's fill, and,
+///   where `w` is positive, the outline continued down the curve on the
+///   disc's side to the bar's bottom edge, `w` wide, in the stroke's colour.
+///
+/// They are drawn after every tab of the row, over a hovered neighbour too.
+/// Each flare reaches `r - w` past the tab, so give the row room of `r` at
+/// both ends, inside its clip, or the end tabs' flares are cut: a `row`'s
+/// own padding, or a container's padding outside the wrapper for an
+/// `iced_aw` bar, which takes none around itself. iced's layers do not nest
+/// their clips, so each flare is clipped to its square cut by the viewport
+/// the wrapper is drawn in (a scrollable's visible area): a scrolled-away
+/// tab's flares go with it. iced clips to whole physical pixels, rounding
+/// each edge of a clip to the nearest (iced_wgpu 0.14.0 `src/lib.rs:479`,
+/// iced_core 0.14.0 `src/rectangle.rs:249-266`, `src/point.rs:133-138`), so
+/// at a fractional scale at most half a physical pixel of the fill can show
+/// beside a square; and the flares are not snapped to the pixel grid while
+/// the tab is (iced_core 0.14.0 `src/renderer.rs:89-100`, the `crisp`
+/// feature), so there the curve can lie up to half a physical pixel off the
+/// side edge it continues.
+///
+/// It is the counterpart of [`tab_indicator_line`]: iced draws nothing
+/// outside a widget's bounds but in a widget of its own, and the flares lie
+/// outside the selected tab's. An application drawing its own tab bar wraps
+/// it in this, as it lays the indicator line. Under `iced_aw` the selected
+/// tab under the pointer arrives as `Hovered`, which `styles::aw::tab_bar`
+/// draws with no outline and square corners, as iced_aw does not say it is
+/// the selected one; its flares, their outline and the strip stay.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1405,11 +1674,41 @@ fn indicator_look(
     .map(|look| look.with(inner, corners)))
 }
 
-/// [`crate::focus_ring()`]: `field`, and round it while it holds the keyboard
-/// focus, the theme's focus ring, its curves the field's `corner_radius`
-/// grown by the ring's offset, or the ring's own corners where the theme
-/// states them, and the second ring inside it where the theme states one;
-/// painted over the field, a ring inset at its edge included.
+/// `field`, and round it while it holds the keyboard focus, the theme's
+/// focus ring ([`ring_look`]): its stroke's width and colour, its offset
+/// out from the field's edge (in where negative), its curves the field's
+/// `corner_radius` grown by the ring's offset, or the ring's own corners
+/// where the theme states them, and the second ring inside it where the
+/// theme states one; painted over the field, a ring inset at its edge
+/// included, as the egui connector draws it.
+///
+/// A `text_input::Style` or `text_editor::Style` has one border and no
+/// outline, and iced draws nothing outside a widget's bounds but in a widget
+/// of its own, so the ring is drawn here, after the field, over whatever
+/// lies round it. Where the theme states no ring the wrapper draws nothing;
+/// it wraps `field` all the same, so the tree keeps its shape and a focused
+/// field keeps its focus where the application switches between such a
+/// theme and one that rings it.
+///
+/// The wrapper learns whether the field is focused from iced's own
+/// `Focusable` operation over it, each time it is operated on (iced's focus
+/// operations go through it) and after an event that can move the focus (a
+/// mouse button, a key, a touch, the window gaining or losing the OS's
+/// focus), so wrap the focusable widget itself, or a widget that hands it
+/// the operation (`iced_aw`'s `NumberInput`): any focused widget inside
+/// rings the whole. A `ComboBox` cannot be ringed: iced_widget 0.14.2's
+/// implements no `operate` (`src/combo_box.rs`), so no operation reaches its
+/// field. While the window has lost the OS's keyboard focus no ring is
+/// drawn, though iced's field keeps its own focus
+/// (`src/text_input.rs:1313-1317`), as the platforms and the egui connector
+/// show none. Where the theme says the platform shows its ring for keyboard
+/// focus only (the indicator's trigger `KeyboardOnly`), the wrapper rings
+/// the field only for a focus that followed a key press. iced moves the
+/// focus by Tab only where the application does: its text input has no Tab
+/// handling, and `focus_next` and `focus_previous` are operations an
+/// application sends (iced_runtime 0.14.0 `src/widget/operation.rs:50-56`).
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -1484,9 +1783,9 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
     })
 }
 
-/// [`crate::Spinner::new`]: the spinner of `icon_set` (for
-/// `IconSet::Freedesktop` the indicator of `icon_theme`, the system's icon
-/// theme where `None`), or an arc at the theme's stroke, turning once per
+/// The spinner of `icon_set` (for `IconSet::Freedesktop` the indicator of
+/// `icon_theme`, the system's icon theme where `None`, never another
+/// theme's), or an arc at the theme's stroke, turning once per
 /// `spinner.period_ms` where the theme states it, else a turn a second.
 ///
 /// # Errors
@@ -1530,12 +1829,37 @@ fn face_style(text: &TextStyle) -> Mapped<native_theme::theme::FontStyle> {
     }
 }
 
-/// [`crate::system_font_family`] of a text style (`typography.body`,
-/// `button.label(NONE)`, ...): the family iced draws its family, weight and
-/// slant in, the platform's substitute where the system lacks the family.
-/// A width class the style states does not choose the family: iced picks
-/// the face of that width within the family by the `Font`'s stretch
-/// (iced_graphics 0.14.0 `src/text.rs`, `to_stretch`), which [`font`] sets.
+/// The family iced's font database holds for a text style
+/// (`typography.body`, `button.label(NONE)`, ...): the family fontdb
+/// records for the face `native_theme::fonts::system_face` chooses for the
+/// stated family, weight and slant; where the system has no such face, the
+/// family of the face it chooses for the family the platform draws in the
+/// stated one's place (`native_theme::fonts::substitute_family_cached`:
+/// fontconfig's match on Linux and the other non-Apple, non-Android unix
+/// systems, the font every native application of the system gets), as the
+/// gpui and egui connectors draw it; and the stated family where neither
+/// has a face — which iced then draws as it draws any family its database
+/// lacks, in cosmic-text's own fallback. A width class the style states
+/// does not choose the family: iced picks the face of that width within the
+/// family by the `Font`'s stretch (iced_graphics 0.14.0 `src/text.rs`,
+/// `to_stretch`), which [`font`] sets.
+///
+/// iced draws through cosmic-text over fontdb 0.23, the version
+/// native-theme selects the face with, and cosmic-text takes a face when any
+/// of its recorded family names equals the name asked for (fontdb 0.23.0
+/// `src/lib.rs` line 667); the returned name is the face's first, so it
+/// matches. On macOS the system UI font, stated "SF Pro", is filed under
+/// `.SF NS`, and that is what this returns for it.
+///
+/// The first call in a process loads the system font database, which
+/// native-theme keeps for the process; every call selects a face among it
+/// and copies its bytes, so call it when the theme changes, not per frame.
+/// The platform is asked for a missing family's substitute once per family
+/// and the answer kept for the process: the first ask runs on the calling
+/// thread, on Linux and the other non-Apple, non-Android unix systems one
+/// `fc-match` process, about 12.5 ms measured on one Linux machine, with a
+/// 2 s timeout. A thread asking for another family, or for one already
+/// answered, does not wait for it.
 ///
 /// # Errors
 ///
@@ -1552,10 +1876,22 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
     ))
 }
 
-/// [`crate::font`] of a text style (`typography.body`,
-/// `button.label(NONE)`, ...): the iced `Font` its family, weight and slant
-/// are drawn in, at its width class (`stretch`) where the style states
-/// one, iced's normal stretch where it states none.
+/// The iced `Font` a text style (`typography.body`, `button.label(NONE)`,
+/// ...) is drawn in: the family [`system_font_family`] gives for it, the
+/// weight [`crate::to_iced_weight`] makes of its CSS weight, and its slant,
+/// at its width class (`stretch`) where the style states one, iced's normal
+/// stretch where it states none. iced's styles carry no font, so this is
+/// how a widget's stated text style reaches the widget, through its `font`
+/// (`Text::font`, `text_input`'s `font`, …), as the gpui connector's
+/// `geometry` builders carry each stated font's.
+///
+/// iced's `Family::Name` takes a `&'static str` (`iced_core` 0.14
+/// `font.rs:46`), so the family's name is leaked the first time the process
+/// asks for it and kept for the process, and every later call for that
+/// family is given the same one: the names leaked are the distinct family
+/// names [`system_font_family`] returns for the fonts drawn. Each call
+/// selects a face as [`system_font_family`] does, so build a theme's fonts
+/// when the theme changes, not per frame.
 ///
 /// # Errors
 ///

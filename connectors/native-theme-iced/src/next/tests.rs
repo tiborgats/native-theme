@@ -13,17 +13,16 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// The presets, each scheme, each with `patch` laid over it.
 fn every_preset_with(patch: &ThemePatch) -> Vec<(Preset, ResolvedTheme)> {
-    super::parity::PRESETS
+    Preset::ALL
         .iter()
-        .map(|&(_, p)| p)
-        .flat_map(|p| {
+        .flat_map(|&p| {
             [ThemeContext::light(), ThemeContext::dark()]
                 .map(|ctx| (p, Theme::preset(p).with_patch(patch.clone()).resolve(&ctx)))
         })
         .collect()
 }
 
-/// The presets, each scheme, as the parity test covers them.
+/// The presets, each scheme.
 fn every_preset() -> Vec<(Preset, ResolvedTheme)> {
     every_preset_with(&ThemePatch::new())
 }
@@ -990,6 +989,672 @@ fn a_macos_toolbar_button_takes_the_stated_rest_and_disabled_fill() -> TestResul
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// The iced theme's light/dark flag (`Extended::is_dark`, which iced uses
+/// for the window title bar) is the scheme the theme was resolved in, on
+/// every preset; a dark theme given the light scheme's window background is
+/// still dark, where iced's lightness test of the background would call it
+/// light.
+#[test]
+fn the_iced_themes_is_dark_is_the_resolved_scheme() -> TestResult {
+    use native_theme::next::Scheme;
+
+    for (preset, r) in every_preset() {
+        assert_eq!(
+            super::to_theme(&r)?.extended_palette().is_dark,
+            r.context.scheme == Scheme::Dark,
+            "{preset:?} {:?}",
+            r.context.scheme
+        );
+    }
+    for &preset in Preset::ALL {
+        let light = Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut dark = Theme::preset(preset).resolve(&ThemeContext::dark());
+        dark.colors.window.background = light.colors.window.background;
+        let theme = super::to_theme(&dark)?;
+        assert!(
+            !iced_core::theme::palette::is_dark(theme.palette().background),
+            "{preset:?}: precondition, iced's test calls the background light"
+        );
+        assert!(theme.extended_palette().is_dark, "{preset:?}");
+    }
+    Ok(())
+}
+
+/// The palette's six colours are the theme's: the window's background and
+/// foreground, the accent's, success's, warning's and error's fills, on
+/// every preset.
+#[test]
+fn the_palette_maps_its_six_colours_from_the_theme() -> TestResult {
+    for (preset, r) in every_preset() {
+        let c = &r.colors;
+        let palette = super::to_theme(&r)?.palette();
+        let window = |colour: Option<Color>| colour.map(super::to_color);
+        assert_eq!(
+            (Some(palette.background), Some(palette.text)),
+            (window(c.window.background), window(c.window.foreground)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            [
+                palette.primary,
+                palette.success,
+                palette.warning,
+                palette.danger
+            ],
+            [c.accent.fill, c.success.fill, c.warning.fill, c.error.fill].map(super::to_color),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The extended palette carries the overrides, not iced's generated
+/// values: the secondary family's base, on every preset.
+#[test]
+fn the_extended_palettes_overrides_take_effect() -> TestResult {
+    for (preset, r) in every_preset() {
+        let theme = super::to_theme(&r)?;
+        let generated = iced_core::theme::palette::Extended::generate(theme.palette());
+        assert_ne!(
+            theme.extended_palette().secondary.base.color,
+            generated.secondary.base.color,
+            "{preset:?}: secondary.base.color is overridden, not generated"
+        );
+    }
+    Ok(())
+}
+
+/// The accessors give concrete values on every preset: a positive corner
+/// radius and a large one no smaller, a positive groove width, a visible
+/// border, focus ring, selection, info text and warning text colour, a link
+/// and an info colour that are not black, a disabled opacity in (0, 1],
+/// positive small and toolbar icon sizes where stated (each stated by some
+/// preset), a positive caption
+/// size, named families, positive sizes, CSS weights and a line height
+/// multiplier between 0 and 5.
+#[test]
+fn the_accessors_give_concrete_values() -> TestResult {
+    let lit = |c: iced_core::Color| c.r > 0.0 || c.g > 0.0 || c.b > 0.0;
+    let (mut small_stated, mut toolbar_stated) = (0, 0);
+    for (preset, r) in every_preset() {
+        let radius = super::border_corner_radius(&r);
+        assert!(radius > 0.0, "{preset:?} radius {radius}");
+        assert!(
+            super::border_corner_radius_lg(&r) >= radius,
+            "{preset:?} radius_lg"
+        );
+        assert!(super::scrollbar_groove_width(&r)? > 0.0, "{preset:?}");
+        for (what, c) in [
+            ("border", super::border_color(&r)?),
+            ("focus ring", super::focus_ring_color(&r)),
+            ("selection", super::selection_background(&r)),
+            ("info text", super::info_text_color(&r)),
+            ("warning text", super::warning_text_color(&r)),
+        ] {
+            assert!(c.a > 0.0, "{preset:?} {what} {c:?}");
+        }
+        assert!(lit(super::link_color(&r)), "{preset:?} link");
+        assert!(lit(super::info_color(&r)), "{preset:?} info");
+        let o = super::disabled_opacity(&r);
+        assert!(o > 0.0 && o <= 1.0, "{preset:?} disabled opacity {o}");
+        let sizes = super::icon_sizes(&r);
+        small_stated += usize::from(sizes.small.is_some());
+        toolbar_stated += usize::from(sizes.toolbar.is_some());
+        for size in [sizes.small, sizes.toolbar].into_iter().flatten() {
+            assert!(size > 0.0, "{preset:?} icon size {size}");
+        }
+        assert!(super::text_scale(&r).caption.size_px > 0.0, "{preset:?}");
+        assert!(!super::font_family(&r).is_empty(), "{preset:?}");
+        assert!(!super::mono_font_family(&r).is_empty(), "{preset:?}");
+        assert!(super::font_size(&r) > 0.0, "{preset:?}");
+        assert!(super::mono_font_size(&r) > 0.0, "{preset:?}");
+        for w in [super::font_weight(&r)?, super::mono_font_weight(&r)?] {
+            assert!((100..=900).contains(&w), "{preset:?} weight {w}");
+        }
+        let lh = super::line_height(&r);
+        assert!(lh > 0.0 && lh < 5.0, "{preset:?} line height {lh}");
+    }
+    assert!(
+        small_stated > 0 && toolbar_stated > 0,
+        "some preset states each icon size: small {small_stated}, toolbar {toolbar_stated}"
+    );
+    Ok(())
+}
+
+/// `tooltip_show_delay` is `timings.tooltip_show_ms` as a `Duration` and
+/// `list_header_height` is `list.header(NONE).min_size[1]`, each `None`
+/// where the theme states none.
+#[test]
+fn the_delay_and_header_height_accessors_return_their_leaves() {
+    for (preset, delay, header) in [
+        (Preset::KdeBreeze, Some(700_u64), None),
+        (Preset::Adwaita, Some(500), Some(30.0_f32)),
+        (Preset::Material3, Some(0), Some(56.0)),
+        (Preset::MacosMonterey, None, Some(28.0)),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            assert_eq!(
+                super::tooltip_show_delay(&r),
+                delay.map(std::time::Duration::from_millis),
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+            assert_eq!(
+                super::list_header_height(&r),
+                header,
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+        }
+    }
+}
+
+/// The dialog helpers return adwaita's dialog values: the bounds and the
+/// button gap and order as stated, and the title's colour
+/// `dialog.title.color`.
+#[test]
+fn the_dialog_helpers_return_their_leaves() -> TestResult {
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(super::dialog_max_width(&r), Some(372.0));
+    assert_eq!(super::dialog_max_height(&r), Some(600.0));
+    assert_eq!(super::dialog_min_height(&r), Some(140.0));
+    assert_eq!(super::dialog_min_width(&r), Some(300.0));
+    assert_eq!(super::dialog_button_gap(&r), 12.0);
+    assert_eq!(
+        super::dialog_button_order(&r)?,
+        native_theme::next::DialogButtonOrder::PrimaryRight
+    );
+    assert_eq!(
+        Some(super::dialog_title_font_color(&r)?),
+        super::text_color_of(&r.dialog.title)
+    );
+    Ok(())
+}
+
+/// The toolbar helpers return the stated values: windows-11's outer
+/// height and gap as stated and its rule 0 wide, kde-breeze's rule 1 wide,
+/// and `None` for the height adwaita does not state.
+#[test]
+fn the_toolbar_helpers_return_their_leaves() -> TestResult {
+    let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_bar_height(&r), Some(48.0));
+    assert_eq!(super::toolbar_item_gap(&r), Some(0.0));
+    assert_eq!(super::toolbar_border_line_width(&r)?, 0.0);
+    let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_border_line_width(&breeze)?, 1.0);
+    let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_bar_height(&adwaita), None);
+    Ok(())
+}
+
+/// The arrow is `expander.arrow(NONE).color` where the theme states one,
+/// and the header label's colour where it does not, each case on some
+/// preset.
+#[test]
+fn expander_arrow_color_is_the_stated_one_or_the_labels() -> TestResult {
+    use native_theme::next::{IconStated, WidgetState};
+    let mut seen = (false, false);
+    for (preset, r) in every_preset() {
+        let arrow = r.expander.arrow(WidgetState::NONE);
+        let want = if arrow.stated.contains(IconStated::COLOR) {
+            seen.0 = true;
+            Some(super::to_color(arrow.color))
+        } else {
+            seen.1 = true;
+            super::text_color_of(&r.expander.header_label(WidgetState::NONE))
+        };
+        assert_eq!(Some(super::expander_arrow_color(&r)?), want, "{preset:?}");
+    }
+    assert_eq!(seen, (true, true), "both cases on the presets");
+    Ok(())
+}
+
+/// The drop-down's handle is iced's own chevron glyph, at the theme's
+/// arrow size: kde-breeze's 10px, Breeze's `ArrowSize`.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_pick_list_handle_is_a_chevron_at_the_arrow_size() -> TestResult {
+    use iced_core::text::Renderer as _;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(super::chevron_size(&r), Some(10.0));
+    let handle = super::pick_list_handle::<iced_widget::Renderer>(&r);
+    let iced_widget::pick_list::Handle::Static(icon) = handle else {
+        return Err(format!("a static handle, not iced's filled Arrow: {handle:?}").into());
+    };
+    assert_eq!(icon.code_point, iced_widget::Renderer::SCROLL_DOWN_ICON);
+    assert_ne!(icon.code_point, iced_widget::Renderer::ARROW_DOWN_ICON);
+    assert_eq!(icon.font, iced_widget::Renderer::ICON_FONT);
+    assert_eq!(icon.size, Some(iced_core::Pixels(10.0)));
+    Ok(())
+}
+
+/// iced's `Palette` has six colours. If upstream adds more, this test fails
+/// so that `to_palette` is updated.
+#[test]
+fn palette_field_count_tripwire() {
+    let field_count =
+        std::mem::size_of::<iced_core::theme::Palette>() / std::mem::size_of::<iced_core::Color>();
+    assert_eq!(
+        field_count, 6,
+        "iced Palette field count changed from 6 to {field_count} -- update to_palette()"
+    );
+}
+
+/// `part` stating its padding on two sides (top 0, left 7) and not on the
+/// other two, with a stroke 2 wide.
+#[cfg(feature = "widgets")]
+fn partly_stated(mut part: native_theme::next::PartStyle) -> native_theme::next::PartStyle {
+    use native_theme::next::PartStated;
+
+    part.stated = part
+        .stated
+        .union(PartStated::PADDING_TOP | PartStated::PADDING_LEFT | PartStated::STROKE)
+        .difference(PartStated::PADDING_RIGHT | PartStated::PADDING_BOTTOM);
+    part.padding.top = 0.0;
+    part.padding.left = 7.0;
+    part.stroke = native_theme::next::Stroke::uniform(2.0, Color::rgb(0.0, 0.0, 0.0));
+    part
+}
+
+/// Each widget's padding fills the sides the theme leaves unstated from
+/// iced's own default for that widget, and holds a stated side, a stated
+/// zero too, inside the border.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_padding_fills_unstated_sides_from_iceds_default() -> TestResult {
+    use native_theme::next::{InputQuery, WidgetState};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let input = InputQuery::from(WidgetState::NONE);
+    for (what, part, default) in [
+        (
+            "button",
+            r.button.body(WidgetState::NONE),
+            iced_widget::button::DEFAULT_PADDING,
+        ),
+        (
+            "input",
+            r.input.field(input),
+            iced_widget::text_input::DEFAULT_PADDING,
+        ),
+        (
+            "text area",
+            r.text_area.field(input),
+            iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
+        ),
+        (
+            "combo box",
+            r.combo_box.field(WidgetState::NONE),
+            iced_widget::button::DEFAULT_PADDING,
+        ),
+    ] {
+        let pad = super::padding_inside(&partly_stated(part), default, "h")?;
+        assert_eq!(pad.top, 2.0, "{what}: a stated zero, inside the border");
+        assert_eq!(pad.left, 9.0, "{what}: a stated side, inside the border");
+        assert_eq!(
+            pad.right, default.right,
+            "{what}: an unstated side is iced's"
+        );
+        assert_eq!(
+            pad.bottom, default.bottom,
+            "{what}: an unstated side is iced's"
+        );
+    }
+    Ok(())
+}
+
+/// Each widget's padding is its part's padding inside the border over that
+/// widget's own iced default, on every preset; each widget's part leaves a
+/// side unstated on some preset (ios-13's all four, the macOS presets' text
+/// area), so its default is held.
+#[cfg(feature = "widgets")]
+#[test]
+fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
+    use native_theme::next::{InputQuery, WidgetState};
+
+    let input = InputQuery::from(WidgetState::NONE);
+    let mut unstated = Vec::new();
+    for (preset, r) in every_preset() {
+        for (what, part) in [
+            ("button", r.button.body(WidgetState::NONE)),
+            ("input", r.input.field(input)),
+            ("text area", r.text_area.field(input)),
+            ("combo box", r.combo_box.field(WidgetState::NONE)),
+        ] {
+            for side in [
+                native_theme::next::PartStated::PADDING_TOP,
+                native_theme::next::PartStated::PADDING_RIGHT,
+                native_theme::next::PartStated::PADDING_BOTTOM,
+                native_theme::next::PartStated::PADDING_LEFT,
+            ] {
+                if !part.stated.contains(side) && !unstated.contains(&what) {
+                    unstated.push(what);
+                }
+            }
+        }
+        assert_eq!(
+            super::button_padding(&r)?,
+            super::padding_inside(
+                &r.button.body(WidgetState::NONE),
+                iced_widget::button::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} button"
+        );
+        assert_eq!(
+            super::input_padding(&r)?,
+            super::padding_inside(
+                &r.input.field(input),
+                iced_widget::text_input::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} input"
+        );
+        assert_eq!(
+            super::text_area_padding(&r)?,
+            super::padding_inside(
+                &r.text_area.field(input),
+                iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
+                "h"
+            )?,
+            "{preset:?} text area"
+        );
+        assert_eq!(
+            super::combo_box_padding_with(&r, None)?,
+            super::padding_inside(
+                &r.combo_box.field(WidgetState::NONE),
+                iced_widget::button::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} combo box"
+        );
+    }
+    unstated.sort_unstable();
+    assert_eq!(
+        unstated,
+        ["button", "combo box", "input", "text area"],
+        "each widget's own default is held on a side some preset leaves unstated"
+    );
+    Ok(())
+}
+
+/// The dialog's and the toolbar's padding are the stated sides: adwaita's
+/// dialog panel 32 at the top and 24 elsewhere, inside its stroke, and
+/// windows-11's toolbar bar 0 at the top, right and bottom and 4 at the
+/// left, with no line width; the caller's default on a side the theme
+/// leaves unstated.
+#[test]
+fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
+    use native_theme::next::{PartStated, WidgetState};
+
+    let default = iced_core::Padding::new(7.0);
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let line = super::line_width(&r.dialog.panel, "h")?;
+    let padding = super::dialog_padding(&r, default)?;
+    assert_eq!(
+        (padding.top, padding.right, padding.bottom, padding.left),
+        (32.0 + line, 24.0 + line, 24.0 + line, 24.0 + line)
+    );
+    let mut panel = r.dialog.panel.clone();
+    panel.stated = panel.stated.difference(PartStated::PADDING_TOP);
+    assert_eq!(super::padding_inside(&panel, default, "h")?.top, 7.0);
+
+    let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let padding = super::toolbar_padding(&r, default);
+    assert_eq!(
+        (padding.top, padding.right, padding.bottom, padding.left),
+        (0.0, 0.0, 0.0, 4.0)
+    );
+    let mut bar = r.toolbar.bar(WidgetState::NONE);
+    bar.stated = bar.stated.difference(PartStated::PADDING_LEFT);
+    assert_eq!(super::padding_with(&bar, 0.0, default).left, 7.0);
+    Ok(())
+}
+
+/// kde-breeze's chevron is centred in its 20px column
+/// (`combo_box.arrow_area_width`) at the right inner edge, which the
+/// theme's right side (0) measures to: 5px either side of the 10px
+/// chevron, so the right padding is the line, 1, and those 5.
+#[cfg(feature = "widgets")]
+#[test]
+fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
+    use native_theme::next::WidgetState;
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let field = r.combo_box.field(WidgetState::NONE);
+    assert_eq!(field.padding.right, 0.0);
+    assert_eq!(
+        (r.combo_box.arrow_area_width, super::chevron_size(&r)),
+        (Some(20.0), Some(10.0))
+    );
+    assert_eq!(super::combo_box_padding(&r)?.right, 1.0 + 5.0);
+    Ok(())
+}
+
+/// kde-breeze states a 32px minimum for the text input and the combo box,
+/// and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
+/// line height: each control's line box fills the minimum inside its
+/// padding, and the theme's own line box stands where it is taller.
+#[cfg(feature = "widgets")]
+#[test]
+fn control_line_height_reaches_the_stated_minimum() -> TestResult {
+    use native_theme::next::WidgetState;
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let multiplier = r.typography.line_height_multiplier;
+    let line = |size: f32, min: f32, pad: iced_core::Padding| match super::control_line_height(
+        &r, size, min, pad,
+    ) {
+        iced_core::text::LineHeight::Absolute(px) => px.0,
+        iced_core::text::LineHeight::Relative(_) => f32::NAN,
+    };
+    let input_pad = super::input_padding(&r)?;
+    let [_, input_min] = r.input.field(WidgetState::NONE).min_size;
+    let [_, combo_min] = r.combo_box.field(WidgetState::NONE).min_size;
+    for (what, size, min, pad) in [
+        (
+            "input",
+            r.input.text(WidgetState::NONE).size_px,
+            input_min,
+            input_pad,
+        ),
+        (
+            "combo box",
+            r.combo_box.label(WidgetState::NONE).size_px,
+            combo_min,
+            super::combo_box_padding(&r)?,
+        ),
+    ] {
+        let min = min.ok_or(format!("kde-breeze states no {what} least height"))?;
+        assert_eq!(min, 32.0, "{what}: kde-breeze's stated minimum");
+        let height = line(size, min, pad) + pad.top + pad.bottom;
+        let own = size * multiplier + pad.top + pad.bottom;
+        assert_eq!(height, min.max(own), "{what}: {height} for {min}");
+    }
+    // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
+    // line box is below the 18 the minimum leaves, which it fills; a 40px
+    // minimum leaves 26.
+    let size = r.input.text(WidgetState::NONE).size_px;
+    let own = size * multiplier;
+    assert!(own < 18.0, "the input's own line box is {own}");
+    let input_min = input_min.ok_or("kde-breeze states no input least height")?;
+    assert_eq!(line(size, input_min, input_pad), 18.0);
+    assert_eq!(line(size, 40.0, input_pad), 26.0);
+    // A minimum below the theme's own line box leaves that line box.
+    let body = r.typography.body.size_px;
+    assert_eq!(
+        line(body, 0.0, input_pad),
+        body * multiplier,
+        "a minimum below the line box leaves it"
+    );
+    Ok(())
+}
+
+/// kde-breeze's button is 82 wide outer at the least, with no least height
+/// (issue #4's `Z1`), 6 + 1 on every side: its content is 68 wide at the
+/// least, and has no least height.
+#[cfg(feature = "widgets")]
+#[test]
+fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
+    use native_theme::next::WidgetState;
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let p = super::button_padding(&r)?;
+    let [width, height] = r.button.body(WidgetState::NONE).min_size;
+    let [min_width, min_height] = super::button_content_min_size(&r)?;
+    assert_eq!(
+        (width, height),
+        (
+            min_width.map(|w| w + p.left + p.right),
+            min_height.map(|h| h + p.top + p.bottom)
+        )
+    );
+    assert_eq!((min_width, min_height), (Some(68.0), None));
+    let patch = ThemePatch::new().button(
+        native_theme::next::ButtonRule::new()
+            .body(native_theme::next::PartPatch::new().min_size([Some(0.0), Some(0.0)])),
+    );
+    let small = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        super::button_content_min_size(&small)?,
+        [Some(0.0), Some(0.0)],
+        "never below zero"
+    );
+    Ok(())
+}
+
+/// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of
+/// the indicator on a 12-tall track, so `switch` overhangs the track by 3
+/// above and below with it and seats it flush with the track's ends
+/// (`SwitchIndicator.qml:41-48`, `:65-76`, `:68`); laid out headlessly
+/// (iced's null renderer, `()`).
+#[cfg(feature = "widgets")]
+#[test]
+fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
+    use iced_core::widget::Tree;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let s = super::switch_look(&r)?;
+    assert!(
+        s.thumb_diameter > s.track_height,
+        "kde-breeze's thumb no longer overhangs its track"
+    );
+    for checked in [false, true] {
+        let mut element: iced_core::Element<'_, (), iced_core::Theme, ()> =
+            super::switch(&r, checked, Some(()))?;
+        let mut tree = Tree::new(&element);
+        let limits = iced_core::layout::Limits::new(
+            iced_core::Size::ZERO,
+            iced_core::Size::new(1000.0, 1000.0),
+        );
+        let node = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        let bounds = iced_core::Layout::new(&node).bounds();
+        assert_eq!(
+            (bounds.width, bounds.height),
+            (s.track_width, s.thumb_diameter),
+            "checked {checked}: the switch is the track's width and the thumb's height"
+        );
+        let (track, thumb) = crate::switch_parts(bounds, s.track_height, s.thumb_diameter, checked);
+        assert_eq!(track.height, s.track_height);
+        assert_eq!(
+            thumb.y - track.y,
+            (s.track_height - s.thumb_diameter) / 2.0,
+            "checked {checked}: overhangs above and below alike"
+        );
+        if checked {
+            assert_eq!(
+                thumb.x + thumb.width,
+                track.x + track.width,
+                "on: flush right"
+            );
+        } else {
+            assert_eq!(thumb.x, track.x, "off: flush left");
+        }
+    }
+    Ok(())
+}
+
+/// The whole switch takes the pointer, the thumb's overhang included:
+/// under kde-breeze the 18 thumb stands 3 above and below the 12 track
+/// (docs/platform-facts.md §2.21), and a press there toggles it, as a
+/// press on qqc2-desktop-style's indicator does; driven headlessly
+/// (`iced_test`'s simulator).
+#[cfg(feature = "widgets")]
+#[test]
+fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let s = super::switch_look(&r)?;
+    let overhang = (s.thumb_diameter - s.track_height) / 2.0;
+    assert!(
+        overhang > 0.0,
+        "kde-breeze's thumb no longer overhangs its track"
+    );
+    for checked in [false, true] {
+        let element: iced_core::Element<'_, bool, iced_core::Theme, iced::Renderer> =
+            super::switch(&r, checked, Some(!checked))?;
+        let mut ui = iced_test::Simulator::with_size(
+            iced_core::Settings::default(),
+            iced_core::Size::new(200.0, 100.0),
+            element,
+        );
+        // Above the track, inside the thumb: its centre column, half the
+        // overhang down from its top.
+        let x = if checked {
+            s.track_width - s.thumb_diameter / 2.0
+        } else {
+            s.thumb_diameter / 2.0
+        };
+        ui.point_at(iced_core::Point::new(x, overhang / 2.0));
+        let _ = ui.simulate(iced_test::simulator::click());
+        let sent: Vec<bool> = ui.into_messages().collect();
+        assert_eq!(
+            sent,
+            [!checked],
+            "checked {checked}: a press on the overhang"
+        );
+    }
+    Ok(())
+}
+
+/// The active tab's line exists exactly where the theme states its fill,
+/// thickness and side (docs/platform-facts.md §2.11): Breeze, GNOME and
+/// Material draw one, Windows none; a thickness that is not a positive,
+/// finite length draws none.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_tab_indicator_line_exists_where_the_theme_states_one() -> TestResult {
+    use native_theme::next::{PartPatch, TabRule, WidgetState};
+
+    type Line = Option<iced_core::Element<'static, (), iced_core::Theme, iced::Renderer>>;
+    for (preset, drawn) in [
+        (Preset::KdeBreeze, true),
+        (Preset::Adwaita, true),
+        (Preset::Material3, true),
+        (Preset::Windows11, false),
+    ] {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let line: Line = super::tab_indicator_line(&r)?;
+        assert_eq!(line.is_some(), drawn, "{preset:?}");
+    }
+    for thickness in [0.0, -1.0] {
+        let patch = ThemePatch::new().tab(
+            TabRule::new()
+                .states(WidgetState::SELECTED)
+                .indicator(PartPatch::new().min_size([None, Some(thickness)])),
+        );
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let [_, stated] = r.tab.indicator(WidgetState::SELECTED).min_size;
+        assert_eq!(stated, Some(thickness), "the patch states {thickness}");
+        let line: Line = super::tab_indicator_line(&r)?;
+        assert!(line.is_none(), "a thickness of {thickness}");
     }
     Ok(())
 }

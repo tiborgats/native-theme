@@ -995,17 +995,4 @@ mod tests {
             result.0
         );
     }
-
-    // Issue 14.3: from_preset with a single-variant preset
-    #[test]
-    fn from_preset_single_variant_fallback() {
-        // catppuccin-mocha is dark-only; requesting light should still succeed
-        // via fallback (into_variant tries the other mode when primary is empty)
-        let result = crate::from_preset("catppuccin-mocha", false);
-        assert!(
-            result.is_ok(),
-            "single-variant preset should fallback to available variant: {:?}",
-            result.err()
-        );
-    }
 }

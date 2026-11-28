@@ -1,4 +1,4 @@
-//! The widget [`crate::focus_ring()`] returns: the theme's focus ring,
+//! The widget [`crate::next::focus_ring()`] returns: the theme's focus ring,
 //! drawn round a focused field after the field.
 //!
 //! Where the theme says keyboard only, the ring shows for a focus that
@@ -20,57 +20,32 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
-use native_theme::theme::ResolvedTheme;
-
-use crate::palette::to_color;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
-/// what [`crate::focus_ring()`] draws, read from the theme's
-/// `defaults.focus_ring_*` (`focus_ring::ring_look`), and what
-/// [`crate::next::focus_ring_with`] draws, read from the 0.8.0 model's
+/// what [`crate::next::focus_ring_with`] draws, read from the 0.8.0 model's
 /// `focus_ring` ([`crate::next::ring_look`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RingLook {
-    /// `defaults.focus_ring_color`.
+    /// The colour of `focus_ring.stroke`.
     pub(crate) color: Color,
-    /// `defaults.focus_ring_width`: positive and finite.
+    /// The width of `focus_ring.stroke`: positive and finite.
     pub(crate) width: f32,
-    /// `defaults.focus_ring_offset`: finite; from the field's edge to the
-    /// ring's inner edge, outward where positive.
+    /// `focus_ring.offset`: finite; from the field's edge to the ring's
+    /// inner edge, outward where positive.
     pub(crate) offset: f32,
     /// The field's corner radius, from which the ring's curves are grown.
     pub(crate) radius: f32,
-    /// `defaults.focus_ring_keyboard_only` is `Some(true)`: the ring shows
-    /// only for a focus that followed a key.
+    /// `focus_ring.trigger` is `KeyboardOnly`: the ring shows only for a
+    /// focus that followed a key.
     pub(crate) keyboard_only: bool,
-    /// The 0.8.0 model's `focus_ring.inner_stroke`: a second ring, its
-    /// colour and its positive, finite width, inside the first; `None`
-    /// where the theme states none (0.7.2 states none).
+    /// `focus_ring.inner_stroke`: a second ring, its colour and its
+    /// positive, finite width, inside the first; `None` where the theme
+    /// states none.
     pub(crate) inner: Option<(Color, f32)>,
-    /// The 0.8.0 model's `focus_ring.corners`: the corners of the ring's
-    /// inner edge, the line `offset` places (spec §2, `FocusIndicator`), as
-    /// stated, in place of the field's grown; `None` where the theme states
-    /// none (0.7.2 states none).
+    /// `focus_ring.corners`: the corners of the ring's inner edge, the line
+    /// `offset` places (spec §2, `FocusIndicator`), as stated, in place of
+    /// the field's grown; `None` where the theme states none.
     pub(crate) corners: Option<Radius>,
-}
-
-/// [`crate::focus_ring()`]'s look: `None` where the theme states no ring
-/// (a width that is not positive, or a width or offset that is not finite),
-/// and where the ring is inset at the field's edge (`focus_ring_offset` is
-/// minus `focus_ring_width`, libadwaita's), which `styles::text_input` and
-/// `styles::text_editor` already draw as the focused field's border.
-pub(crate) fn ring_look(resolved: &ResolvedTheme, radius: f32) -> Option<RingLook> {
-    let d = &resolved.defaults;
-    if d.focus_ring_offset == -d.focus_ring_width {
-        return None;
-    }
-    ring_look_from(
-        to_color(d.focus_ring_color),
-        d.focus_ring_width,
-        d.focus_ring_offset,
-        radius,
-        d.focus_ring_keyboard_only == Some(true),
-    )
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -325,7 +300,7 @@ impl Operation for Probe {
 }
 
 /// `content`, and round it while it holds the keyboard focus in a window
-/// that holds the OS's, the ring of `look` ([`crate::focus_ring()`]). Its
+/// that holds the OS's, the ring of `look` ([`crate::next::focus_ring()`]). Its
 /// tree keeps the two ([`Focus`]), the content's focus learnt by [`Probe`]
 /// each time the tree is operated on and after each update by an event that
 /// can move it ([`may_move_focus`]), and taken as lost where the view puts a
@@ -344,7 +319,7 @@ impl Operation for Probe {
 /// which events can miss it).
 pub(crate) struct FocusRing<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
-    /// `None` where the theme draws no ring ([`ring_look`]): the wrapper is
+    /// `None` where the theme draws no ring ([`crate::next::ring_look`]): the wrapper is
     /// there all the same, so the tree keeps its shape across themes.
     look: Option<RingLook>,
     /// The ring for a focus that followed a key: `look`, or where the theme
@@ -594,19 +569,45 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use iced_core::widget::Widget;
-    use native_theme::theme::ColorMode;
+    use native_theme::next::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
 
-    /// `preset` in `mode`, resolved.
-    fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
-        native_theme::theme::Theme::preset(preset)
-            .unwrap()
-            .resolve(mode)
-            .unwrap()
-            .variant
+    use crate::next::{Mapped, ring_look, ring_stroke};
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// `field` ringed by the theme's ring, as [`crate::next::focus_ring`]
+    /// wraps it.
+    fn focus_ring<'a>(
+        resolved: &ResolvedTheme,
+        corner_radius: f32,
+        field: Element<'a, (), Theme, Recorder>,
+    ) -> Mapped<Element<'a, (), Theme, Recorder>> {
+        crate::next::focus_ring(resolved, corner_radius, field)
+    }
+
+    /// `preset` in the light scheme, resolved.
+    fn light(preset: Preset) -> ResolvedTheme {
+        native_theme::next::Theme::preset(preset).resolve(&ThemeContext::light())
+    }
+
+    /// `preset` in the light and in the dark scheme, resolved, each named.
+    fn both(preset: Preset) -> [(&'static str, ResolvedTheme); 2] {
+        [
+            ("light", light(preset)),
+            (
+                "dark",
+                native_theme::next::Theme::preset(preset).resolve(&ThemeContext::dark()),
+            ),
+        ]
+    }
+
+    /// The width and the colour of a ring's stroke `stroke`, an error where
+    /// it states none.
+    fn stroke_of(stroke: &Stroke) -> Result<(f32, Color), Box<dyn std::error::Error>> {
+        Ok(ring_stroke(stroke, "focus_ring.stroke")?.ok_or("no stroke")?)
     }
 
     /// What a [`Recorder`] was asked to fill, in order.
@@ -693,13 +694,13 @@ mod tests {
         }
     }
 
-    /// The field, `focused` or not, wrapped in [`crate::focus_ring()`] under
+    /// The field, `focused` or not, wrapped in [`crate::next::focus_ring()`] under
     /// `r` with a corner radius of 4, laid out at (10, 20), operated on, as
     /// iced's focus operations operate on the tree, and drawn: the quads it
     /// filled.
-    fn drawn(r: &ResolvedTheme, focused: bool) -> Vec<(Quad, Background)> {
+    fn drawn(r: &ResolvedTheme, focused: bool) -> Mapped<Vec<(Quad, Background)>> {
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(r, 4.0, Element::new(Field { focused }));
+            focus_ring(r, 4.0, Element::new(Field { focused }))?;
         let mut tree = Tree::new(&element);
         let mut recorder = Recorder::default();
         let node = element
@@ -722,68 +723,86 @@ mod tests {
             mouse::Cursor::Unavailable,
             &Rectangle::new(iced_core::Point::ORIGIN, Size::new(500.0, 100.0)),
         );
-        recorder.0
+        Ok(recorder.0)
     }
 
-    /// Under macos-tahoe (3 at -1) and windows-11 (2 at +1), in both modes,
-    /// a focused field is ringed by one quad: its bounds the field's grown
-    /// by `offset + width`, its border `width` wide in
-    /// `defaults.focus_ring_color`, its radius the field's 4 grown as much,
-    /// its fill transparent; an unfocused field by none. The geometry, with
-    /// the keyboard rule off: the field is focused before any input, so
-    /// windows-11's `defaults.focus_ring_keyboard_only` is set to `None`.
+    /// The bounds of the field of [`drawn`], grown by `by` on every side.
+    fn grown(by: f32) -> Rectangle {
+        Rectangle::new(
+            iced_core::Point::new(10.0 - by, 20.0 - by),
+            Size::new(100.0 + 2.0 * by, 30.0 + 2.0 * by),
+        )
+    }
+
+    /// Under macos-tahoe (3 at -1), windows-11 (2 at +1, a second ring 1
+    /// wide inside it) and adwaita (2 at -2, inset at the field's edge), in
+    /// both schemes, a focused field is ringed by a quad: its bounds the
+    /// field's grown by `offset + width`, its border `width` wide in the
+    /// colour of `focus_ring.stroke`, its radius the field's 4 grown as
+    /// much, its fill transparent; and where the theme states a second ring,
+    /// by one more inside it: its bounds the field's grown by `offset`, its
+    /// border the `focus_ring.inner_stroke`'s, its radius the field's 4
+    /// grown by `offset`. An unfocused field is ringed by none. The
+    /// geometry, with the keyboard rule off: the field is focused before any
+    /// input, so windows-11's `focus_ring.trigger` is set to `None`.
     #[test]
-    fn a_focused_field_is_ringed_by_the_themes_ring() {
-        for preset in ["macos-tahoe", "windows-11"] {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let mut r = resolved(preset, mode);
-                r.defaults.focus_ring_keyboard_only = None;
-                let d = &r.defaults;
-                let out = d.focus_ring_offset + d.focus_ring_width;
-                let quads = drawn(&r, true);
-                assert_eq!(quads.len(), 1, "{preset} {mode:?}: {quads:?}");
-                let (quad, background) = quads[0];
+    fn a_focused_field_is_ringed_by_the_themes_ring() -> TestResult {
+        for preset in [Preset::MacosTahoe, Preset::Windows11, Preset::Adwaita] {
+            for (scheme, mut r) in both(preset) {
+                r.focus_ring.trigger = None;
+                let at = format!("{preset:?} {scheme}");
+                let (width, color) = stroke_of(&r.focus_ring.stroke)?;
+                let offset = r.focus_ring.offset;
+                let out = offset + width;
+                let inner = ring_stroke(&r.focus_ring.inner_stroke, "focus_ring.inner_stroke")?;
+                let quads = drawn(&r, true)?;
                 assert_eq!(
-                    quad.bounds,
-                    Rectangle::new(
-                        iced_core::Point::new(10.0 - out, 20.0 - out),
-                        Size::new(100.0 + 2.0 * out, 30.0 + 2.0 * out)
-                    ),
-                    "{preset} {mode:?}"
+                    quads.len(),
+                    1 + usize::from(inner.is_some()),
+                    "{at}: {quads:?}"
                 );
-                assert_eq!(quad.border.width, d.focus_ring_width, "{preset} {mode:?}");
-                assert_eq!(
-                    quad.border.color,
-                    to_color(d.focus_ring_color),
-                    "{preset} {mode:?}"
-                );
-                assert_eq!(quad.border.radius, (4.0 + out).into(), "{preset} {mode:?}");
-                assert_eq!(background, Background::Color(Color::TRANSPARENT));
-                assert!(drawn(&r, false).is_empty(), "{preset} {mode:?} unfocused");
+                let (quad, background) = quads.first().copied().ok_or("the ring")?;
+                assert_eq!(quad.bounds, grown(out), "{at}");
+                assert_eq!(quad.border.width, width, "{at}");
+                assert_eq!(quad.border.color, color, "{at}");
+                assert_eq!(quad.border.radius, (4.0 + out).into(), "{at}");
+                assert_eq!(background, Background::Color(Color::TRANSPARENT), "{at}");
+                if let Some((inner_width, inner_color)) = inner {
+                    let (quad, background) = quads.get(1).copied().ok_or("the second ring")?;
+                    assert_eq!(quad.bounds, grown(offset), "{at}");
+                    assert_eq!(quad.border.width, inner_width, "{at}");
+                    assert_eq!(quad.border.color, inner_color, "{at}");
+                    assert_eq!(quad.border.radius, (4.0 + offset).into(), "{at}");
+                    assert_eq!(background, Background::Color(Color::TRANSPARENT), "{at}");
+                }
+                assert!(drawn(&r, false)?.is_empty(), "{at} unfocused");
             }
         }
+        Ok(())
     }
 
-    /// No ring is drawn where the theme states none, or where it is inset
-    /// at the edge, which `styles::text_input` draws as the border: adwaita
-    /// (2 at -2), a width of 0, and a width or offset that is not finite.
+    /// No ring is drawn where the theme states none: no stroke, a width of
+    /// 0, and a width or offset that is not finite (macos-tahoe's ring so
+    /// changed).
     #[test]
-    fn no_ring_is_drawn_where_the_border_is_the_ring_or_none_is_stated() {
-        let adwaita = resolved("adwaita", ColorMode::Light);
-        assert_eq!(
-            adwaita.defaults.focus_ring_offset,
-            -adwaita.defaults.focus_ring_width
-        );
-        assert_eq!(ring_look(&adwaita, 4.0), None, "adwaita's inset ring");
-        let tahoe = resolved("macos-tahoe", ColorMode::Light);
-        assert!(ring_look(&tahoe, 4.0).is_some());
+    fn no_ring_is_drawn_where_none_is_stated() -> TestResult {
+        let tahoe = light(Preset::MacosTahoe);
+        assert!(ring_look(&tahoe, 4.0)?.is_some());
+        let mut none = tahoe.clone();
+        none.focus_ring.stroke = Stroke::None;
+        assert_eq!(ring_look(&none, 4.0)?, None, "no stroke");
+        assert!(drawn(&none, true)?.is_empty(), "no stroke");
         for (width, offset) in [(0.0, 1.0), (f32::NAN, 1.0), (2.0, f32::INFINITY)] {
             let mut r = tahoe.clone();
-            r.defaults.focus_ring_width = width;
-            r.defaults.focus_ring_offset = offset;
-            assert_eq!(ring_look(&r, 4.0), None, "{width} at {offset}");
-            assert!(drawn(&r, true).is_empty(), "{width} at {offset}");
+            let Stroke::Uniform { width: w, .. } = &mut r.focus_ring.stroke else {
+                return Err("macos-tahoe's ring stroke is uniform".into());
+            };
+            *w = width;
+            r.focus_ring.offset = offset;
+            assert_eq!(ring_look(&r, 4.0)?, None, "{width} at {offset}");
+            assert!(drawn(&r, true)?.is_empty(), "{width} at {offset}");
         }
+        Ok(())
     }
 
     /// A 100 by 30 field that keeps its focus in its own tree state, as a
@@ -1025,10 +1044,10 @@ mod tests {
     /// (`window::Event::Unfocused`) no ring is drawn though the field keeps
     /// its own, until the window has it back (`Focused`).
     #[test]
-    fn the_ring_follows_the_focus_through_update() {
-        let r = resolved("macos-tahoe", ColorMode::Light);
+    fn the_ring_follows_the_focus_through_update() -> TestResult {
+        let r = light(Preset::MacosTahoe);
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked))?;
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         assert_eq!(painted(&element, &tree, &node), 0, "unfocused at first");
@@ -1062,6 +1081,7 @@ mod tests {
             Event::Window(window::Event::Focused),
         );
         assert_eq!(painted(&element, &tree, &node), 1, "the window has it back");
+        Ok(())
     }
 
     /// A 100 by 30 field that counts the operations it is handed, the
@@ -1106,11 +1126,11 @@ mod tests {
     /// `update` a `RedrawRequested` on every frame (iced_winit 0.14.0
     /// `src/lib.rs:814-833`), and a resize or a move changes no focus.
     #[test]
-    fn only_the_windows_focus_events_ask_the_field_again() {
-        let r = resolved("windows-11", ColorMode::Light);
+    fn only_the_windows_focus_events_ask_the_field_again() -> TestResult {
+        let r = light(Preset::Windows11);
         let asked = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
+            focus_ring(&r, 4.0, Element::new(Asked(asked.clone())))?;
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         let quiet = [
@@ -1128,6 +1148,7 @@ mod tests {
             send(&mut element, &mut tree, &node, Event::Window(event.clone()));
             assert_eq!(asked.get(), before + 1, "{event:?} does not ask the field");
         }
+        Ok(())
     }
 
     /// Laying the wrapper out hands its field no operation: the field is not
@@ -1136,11 +1157,11 @@ mod tests {
     /// layout dump of the controller's parity run on d12398a8 found the
     /// iced Basic page's ring-wrapped fields (M9-172).
     #[test]
-    fn laying_the_ring_out_asks_its_field_nothing() {
-        let r = resolved("windows-11", ColorMode::Light);
+    fn laying_the_ring_out_asks_its_field_nothing() -> TestResult {
+        let r = light(Preset::Windows11);
         let asked = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
+            focus_ring(&r, 4.0, Element::new(Asked(asked.clone())))?;
         let mut tree = Tree::new(&element);
         for _ in 0..3 {
             let _ = laid(&mut element, &mut tree);
@@ -1150,29 +1171,33 @@ mod tests {
             0,
             "the field was operated on as it was laid out"
         );
+        Ok(())
     }
 
     /// A focused field keeps its focus where the theme changes between one
-    /// whose ring is the field's border (adwaita, no ring drawn) and one that
-    /// rings it (windows-11 with the keyboard rule off, so a ring shows the
-    /// focus whatever input gave it), both ways: [`crate::focus_ring()`]
+    /// that states no ring (windows-11 with its ring's stroke taken away)
+    /// and one that rings it (windows-11 with the keyboard rule off, so a
+    /// ring shows the focus whatever input gave it; its ring and the second
+    /// ring inside it, two quads), both ways: [`crate::next::focus_ring()`]
     /// wraps the field whatever the theme states, so the tree keeps its shape
     /// and iced keeps the field's state (round 5 review, item 18 M4).
     #[test]
-    fn the_focus_survives_a_theme_that_draws_no_ring() {
-        let adwaita = resolved("adwaita", ColorMode::Light);
-        let mut windows = resolved("windows-11", ColorMode::Light);
-        windows.defaults.focus_ring_keyboard_only = None;
-        for (first, second) in [(&windows, &adwaita), (&adwaita, &windows)] {
+    fn the_focus_survives_a_theme_that_draws_no_ring() -> TestResult {
+        let mut windows = light(Preset::Windows11);
+        windows.focus_ring.trigger = None;
+        let mut bare = windows.clone();
+        bare.focus_ring.stroke = Stroke::None;
+        assert_eq!(ring_look(&bare, 4.0)?, None, "the theme with no ring");
+        for (first, second) in [(&windows, &bare), (&bare, &windows)] {
             let mut element: Element<'_, (), Theme, Recorder> =
-                crate::focus_ring(first, 4.0, Element::new(Clicked));
+                focus_ring(first, 4.0, Element::new(Clicked))?;
             let mut tree = Tree::new(&element);
             let node = laid(&mut element, &mut tree);
             let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
             send(&mut element, &mut tree, &node, press);
             for theme in [second, &windows] {
                 let mut next: Element<'_, (), Theme, Recorder> =
-                    crate::focus_ring(theme, 4.0, Element::new(Clicked));
+                    focus_ring(theme, 4.0, Element::new(Clicked))?;
                 tree.diff(&next);
                 let node = laid(&mut next, &mut tree);
                 operated(&mut next, &mut tree, &node);
@@ -1181,33 +1206,34 @@ mod tests {
             let node = laid(&mut element, &mut tree);
             assert_eq!(
                 painted(&element, &tree, &node),
-                1,
+                2,
                 "the field focused under the first theme lost its focus through the second"
             );
         }
+        Ok(())
     }
 
     /// Where the view replaces the field with a widget of another kind, whose
     /// new state holds no focus, the ring goes: a focused field's ring goes
     /// once the tree holds the other widget in its place. Under windows-11
     /// with the keyboard rule off, so a ring shows the focus whatever input
-    /// gave it.
+    /// gave it (its ring and the second ring inside it, two quads).
     #[test]
-    fn a_replaced_field_loses_the_ring() {
-        let mut r = resolved("windows-11", ColorMode::Light);
-        r.defaults.focus_ring_keyboard_only = None;
+    fn a_replaced_field_loses_the_ring() -> TestResult {
+        let mut r = light(Preset::Windows11);
+        r.focus_ring.trigger = None;
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Field { focused: true }));
+            focus_ring(&r, 4.0, Element::new(Field { focused: true }))?;
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         operated(&mut element, &mut tree, &node);
         assert_eq!(
             painted(&element, &tree, &node),
-            1,
+            2,
             "the focused field is ringed"
         );
         let mut replaced: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked))?;
         tree.diff(&replaced);
         let node = laid(&mut replaced, &mut tree);
         assert_eq!(
@@ -1215,6 +1241,7 @@ mod tests {
             0,
             "the unfocused widget in the field's place is ringed"
         );
+        Ok(())
     }
 
     /// A key press of `key`, with no modifier held.
@@ -1238,12 +1265,12 @@ mod tests {
     /// a Tab, it is ringed, and a pointer move keeps the ring; unfocused
     /// again and focused by a left press, it draws none.
     #[test]
-    fn where_the_theme_says_keyboard_only_a_click_draws_no_ring() {
+    fn where_the_theme_says_keyboard_only_a_click_draws_no_ring() -> TestResult {
         use iced_core::widget::operation::focusable;
-        let r = resolved("windows-11", ColorMode::Light);
-        assert_eq!(r.defaults.focus_ring_keyboard_only, Some(true));
+        let r = light(Preset::Windows11);
+        assert_eq!(r.focus_ring.trigger, Some(FocusTrigger::KeyboardOnly));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked))?;
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
@@ -1268,14 +1295,14 @@ mod tests {
             key(keyboard::Key::Named(keyboard::key::Named::Tab)),
         );
         operate_chained(&mut element, &mut tree, &node, focusable::focus_next());
-        assert_eq!(painted(&element, &tree, &node), 1, "focused after Tab");
+        assert_eq!(painted(&element, &tree, &node), 2, "focused after Tab");
         let moved = Event::Mouse(mouse::Event::CursorMoved {
             position: iced_core::Point::new(5.0, 5.0),
         });
         send(&mut element, &mut tree, &node, moved);
         assert_eq!(
             painted(&element, &tree, &node),
-            1,
+            2,
             "a pointer move took the ring"
         );
         operate_chained(&mut element, &mut tree, &node, focusable::unfocus());
@@ -1286,38 +1313,44 @@ mod tests {
             0,
             "focused by a click again"
         );
+        Ok(())
     }
 
     /// Under kde-breeze, which says keyboard only, the field focused before
     /// the wrapper saw any input draws no quad.
     #[test]
-    fn a_field_focused_before_any_input_shows_no_ring_where_keyboard_only() {
-        for mode in [ColorMode::Light, ColorMode::Dark] {
-            let r = resolved("kde-breeze", mode);
-            assert_eq!(r.defaults.focus_ring_keyboard_only, Some(true), "{mode:?}");
-            assert!(ring_look(&r, 4.0).is_some(), "{mode:?}");
-            assert!(drawn(&r, true).is_empty(), "{mode:?}");
+    fn a_field_focused_before_any_input_shows_no_ring_where_keyboard_only() -> TestResult {
+        for (scheme, r) in both(Preset::KdeBreeze) {
+            assert_eq!(
+                r.focus_ring.trigger,
+                Some(FocusTrigger::KeyboardOnly),
+                "{scheme}"
+            );
+            assert!(ring_look(&r, 4.0)?.is_some(), "{scheme}");
+            assert!(drawn(&r, true)?.is_empty(), "{scheme}");
         }
+        Ok(())
     }
 
     /// A modifier key pressed alone is no key (windows-11): a field focused
     /// through `operate` after Shift or Control draws no ring, one after Tab
-    /// draws it, and so does one after Tab and then Shift alone: a modifier
-    /// leaves the answer as it is, it is not the pointer.
+    /// draws it (its ring and the second ring inside it, two quads), and so
+    /// does one after Tab and then Shift alone: a modifier leaves the answer
+    /// as it is, it is not the pointer.
     #[test]
-    fn a_modifier_key_alone_is_no_key() {
+    fn a_modifier_key_alone_is_no_key() -> TestResult {
         use iced_core::widget::operation::focusable;
         use keyboard::key::Named;
-        let r = resolved("windows-11", ColorMode::Light);
+        let r = light(Preset::Windows11);
         let runs: [(&[Named], usize); 4] = [
             (&[Named::Shift], 0),
             (&[Named::Control], 0),
-            (&[Named::Tab], 1),
-            (&[Named::Tab, Named::Shift], 1),
+            (&[Named::Tab], 2),
+            (&[Named::Tab, Named::Shift], 2),
         ];
         for (keys, rings) in runs {
             let mut element: Element<'_, (), Theme, Recorder> =
-                crate::focus_ring(&r, 4.0, Element::new(Clicked));
+                focus_ring(&r, 4.0, Element::new(Clicked))?;
             let mut tree = Tree::new(&element);
             let node = laid(&mut element, &mut tree);
             for named in keys {
@@ -1331,5 +1364,6 @@ mod tests {
             operate_chained(&mut element, &mut tree, &node, focusable::focus_next());
             assert_eq!(painted(&element, &tree, &node), rings, "{keys:?}");
         }
+        Ok(())
     }
 }

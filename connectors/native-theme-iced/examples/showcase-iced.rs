@@ -11962,7 +11962,7 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
             "the open tab's border width in tab_style, tab.tab(SELECTED).stroke.width"
         }
         "typography.line_height_multiplier" if aw => {
-            "the text's LineHeight::Relative (native_theme_iced::line_height)"
+            "the text's LineHeight::Relative (native_theme_iced::next::line_height)"
         }
         _ => return None,
     };
@@ -24003,7 +24003,7 @@ fn iced_style(style: fontdb::Style) -> iced::font::Style {
 /// iced's generic family resolves to.
 #[derive(Clone, Debug, PartialEq)]
 struct Drawn {
-    /// The family iced is asked for, [`native_theme_iced::font`]'s: the one
+    /// The family iced is asked for, [`native_theme_iced::next::font`]'s: the one
     /// the font database files the stated family's face under, or the
     /// platform's substitute's where the system has no face of it.
     asked: Option<&'static str>,
@@ -24031,10 +24031,10 @@ struct Drawn {
 ///
 /// A font is worked out once, the first time a view asks for it, which is
 /// at startup and after a theme change for that theme's fonts:
-/// [`native_theme_iced::font`] and `native_theme::fonts::system_face`
+/// [`native_theme_iced::next::font`] and `native_theme::fonts::system_face`
 /// select a face and copy its bytes on every call. iced's `Family::Name`
 /// takes a `&'static str` (`iced_core` `font.rs:46`): the names the fonts
-/// hold are the ones `native_theme_iced::font` leaks, once per family, and
+/// hold are the ones `native_theme_iced::next::font` leaks, once per family, and
 /// the showcase leaks none of its own.
 static FONTS: Mutex<BTreeMap<FontKey, Drawn>> = Mutex::new(BTreeMap::new());
 
@@ -46886,7 +46886,7 @@ mod tests {
     }
 
     /// The upright font the connector builds for `family` at the CSS
-    /// `weight`, as [`native_theme_iced::font`] builds it where the font
+    /// `weight`, as [`native_theme_iced::next::font`] builds it where the font
     /// database files the family under that name.
     fn asked(family: &'static str, weight: u16) -> iced::Font {
         iced::Font {
@@ -49278,23 +49278,6 @@ thing(0);
         "platform_preset_name",
     ];
 
-    /// The connector's 0.7.2 modules, each with its source: their public
-    /// functions are the 0.7.2 styles and colours ([`old_module_calls`]),
-    /// which the 0.8.0 ones under `next::` replace.
-    const OLD_MODULES: &[(&str, &str)] = &[
-        ("styles", include_str!("../src/styles.rs")),
-        ("aw", include_str!("../src/styles/aw.rs")),
-        ("palette", include_str!("../src/palette.rs")),
-    ];
-
-    /// The public functions of [`OLD_MODULES`] the showcase still calls
-    /// outside `next::`, each one 0.8.0 itself still uses: `composite_over`,
-    /// one colour laid over another, which reads no theme and which the 0.8.0
-    /// styles paint with (`styles::Line`, which `next::styles` takes). The
-    /// modules' types are not refused: `styles::SegmentPosition` is the
-    /// position 0.8.0's `next::styles::segment` takes.
-    const OLD_MODULE_FUNCTIONS_KEPT: &[&str] = &["composite_over"];
-
     /// Whether `c` can stand in an identifier.
     fn is_ident_char(c: char) -> bool {
         c.is_alphanumeric() || c == '_'
@@ -49508,95 +49491,20 @@ thing(0);
         None
     }
 
-    /// The public functions of each of [`OLD_MODULES`] but
-    /// [`OLD_MODULE_FUNCTIONS_KEPT`], by module.
-    fn old_module_functions() -> Vec<(&'static str, Vec<String>)> {
-        OLD_MODULES
-            .iter()
-            .map(|(module, source)| {
-                let names = public_functions(source)
-                    .into_iter()
-                    .filter(|name| !OLD_MODULE_FUNCTIONS_KEPT.contains(&name.as_str()))
-                    .collect();
-                (*module, names)
-            })
-            .collect()
-    }
-
-    /// Every call or import in `code` of a function of `modules`, the
-    /// connector's 0.7.2 styles and colours ([`old_module_functions`]),
-    /// through a path that is not 0.8.0's, as (offset, what it reads): a
-    /// written `<module>::<function>`, the module written by its own name or
-    /// by the name a `use` of it binds (`use native_theme_iced::styles as
-    /// s;`, then `s::<function>`), and a `use` of one or of a whole module's
-    /// items (`::*`).
-    fn old_module_calls(
-        code: &str,
-        uses: &[UseItem],
-        modules: &[(&str, Vec<String>)],
-    ) -> Vec<(usize, String)> {
-        let mut findings = Vec::new();
-        for (module, names) in modules {
-            let mut bound: Vec<&str> = vec![module];
-            bound.extend(
-                uses.iter()
-                    .filter(|item| {
-                        !is_next_path(&item.path)
-                            && item.path.last().is_some_and(|leaf| leaf == module)
-                            && item.binds != *module
-                    })
-                    .map(|item| item.binds.as_str()),
-            );
-            for written_module in bound {
-                for name in names {
-                    let written = format!("{written_module}::{name}");
-                    for at in whole_matches(code, &written) {
-                        let in_use = uses.iter().any(|item| item.span.contains(&at));
-                        if !in_use && !is_next_path(&full_path(code, uses, at, &written)) {
-                            findings.push((at, format!("calls the 0.7.2 {module}::{name}")));
-                        }
-                    }
-                }
-            }
-        }
-        for item in uses {
-            if is_next_path(&item.path) {
-                continue;
-            }
-            let module = item
-                .path
-                .len()
-                .checked_sub(2)
-                .and_then(|ix| item.path.get(ix));
-            let leaf = item.path.last().map_or("", String::as_str);
-            let imported = modules.iter().any(|(name, names)| {
-                module.is_some_and(|m| m == name)
-                    && (leaf == "*" || names.iter().any(|n| n == leaf))
-            });
-            if imported {
-                findings.push((
-                    item.span.start,
-                    format!("imports the 0.7.2 {}", item.path.join("::")),
-                ));
-            }
-        }
-        findings
-    }
-
     /// What `code`, the showcase's code, reads of the 0.7.2 model, as
     /// (offset, what it reads): a name of [`OLD_MODEL_THEME_READS`] through
     /// a path that is not 0.8.0's, in code or imported by a `use` (with the
     /// first segment of a longer name, as `use native_theme::theme::Theme;`
-    /// for `Theme::preset`); a function of the connector's 0.7.2 styles and
-    /// colours of `modules` ([`old_module_calls`]); and a `.resolve(` that
-    /// is 0.7.2's. 0.8.0's `Theme::resolve` takes a `&ThemeContext`
+    /// for `Theme::preset`); and a `.resolve(` that is 0.7.2's. The
+    /// connector's 0.7.2 styles and colours are gone, so a call of one does
+    /// not compile. 0.8.0's `Theme::resolve` takes a `&ThemeContext`
     /// (`native-theme/src/next/preset.rs`), written as a `&` expression (a
     /// context held by reference is resolved with by the path,
     /// `native_theme::next::Theme::resolve(&theme, ctx)`, as
     /// [`NextInstall::new`] does); 0.7.2's a `ColorMode` (`ThemeSpec::resolve`,
     /// `native-theme/src/model/mod.rs`) or nothing (`ThemeVariant::resolve`,
     /// `native-theme/src/resolve/mod.rs`): any other argument is 0.7.2's.
-    fn old_model_reads(code: &str, modules: &[(&str, Vec<String>)]) -> Vec<(usize, String)> {
+    fn old_model_reads(code: &str) -> Vec<(usize, String)> {
         let uses = use_items(code);
         let in_use = |at: usize| uses.iter().any(|item| item.span.contains(&at));
         let mut findings = Vec::new();
@@ -49632,7 +49540,6 @@ thing(0);
                 findings.push((item.span.start, format!("imports a 0.7.2 name, {joined}")));
             }
         }
-        findings.extend(old_module_calls(code, &uses, modules));
         for (at, m) in code.match_indices(".resolve(") {
             let open = at + m.len() - "(".len();
             let argument = call_arguments(code, open).unwrap_or("");
@@ -49649,22 +49556,14 @@ thing(0);
 
     /// The iced showcase reads no 0.7.2 theme, as the gpui showcase's
     /// `the_showcase_reads_no_0_7_2_theme`: its code, the tests included,
-    /// names no read or install of [`OLD_MODEL_THEME_READS`], calls no 0.7.2
-    /// style or colour of the connector but [`OLD_MODULE_FUNCTIONS_KEPT`],
-    /// and resolves no 0.7.2 theme ([`old_model_reads`]). Comments and
-    /// strings are not read (`strip_comments_and_strings`): a note may name
-    /// what the 0.7.2 model did.
+    /// names no read or install of [`OLD_MODEL_THEME_READS`] and resolves no
+    /// 0.7.2 theme ([`old_model_reads`]). Comments and strings are not read
+    /// (`strip_comments_and_strings`): a note may name what the 0.7.2 model
+    /// did.
     #[test]
     fn the_showcase_reads_no_0_7_2_theme() {
-        let modules = old_module_functions();
-        for (module, names) in &modules {
-            assert!(
-                !names.is_empty(),
-                "the 0.7.2 {module} declares no public function, so this test would pass vacuously"
-            );
-        }
         let code = strip_comments_and_strings(SHOWCASE);
-        let findings: Vec<String> = old_model_reads(&code, &modules)
+        let findings: Vec<String> = old_model_reads(&code)
             .into_iter()
             .map(|(at, what)| {
                 let line = code
@@ -49686,7 +49585,6 @@ thing(0);
     /// one taken snippet per pattern.
     #[test]
     fn old_model_reads_refuses_each_pattern() {
-        let modules = old_module_functions();
         let refused = [
             "let t = native_theme::Theme::preset(\"x\")?;",
             "use native_theme::theme::Theme;\nfn f() { let t = Theme::preset(\"x\"); }",
@@ -49719,18 +49617,10 @@ thing(0);
             "let r = theme.resolve(mode);",
             "let r = theme.resolve(ctx);",
             "variant.resolve();",
-            "use native_theme_iced::styles;\nfn f() { let s = styles::button(&r, k); }",
-            "use native_theme_iced::styles as s;\nfn f() { let b = s::button(&r, k); }",
-            "use native_theme_iced::{palette as p};\nfn f() { let c = p::to_color(x); }",
-            "let s = native_theme_iced::styles::toggler(&r);",
-            "let c = native_theme_iced::styles::aw::card(&r);",
-            "use native_theme_iced::styles::*;",
-            "use native_theme_iced::palette::to_color;",
-            "let p = native_theme_iced::palette::to_palette(&r);",
         ];
         for code in refused {
             assert!(
-                !old_model_reads(code, &modules).is_empty(),
+                !old_model_reads(code).is_empty(),
                 "takes a 0.7.2 read: {code}"
             );
         }
@@ -49755,7 +49645,7 @@ thing(0);
         ];
         for code in taken {
             assert_eq!(
-                old_model_reads(code, &modules),
+                old_model_reads(code),
                 Vec::new(),
                 "refuses a 0.8.0 read or what reads no theme: {code}"
             );

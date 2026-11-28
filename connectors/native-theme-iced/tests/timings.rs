@@ -1,14 +1,14 @@
-//! Wall-clock timings of the connector's theme switch, `from_preset(key, is_dark)`, for every
-//! bundled preset in both modes. Ignored by default; run on the release profile, before and
-//! after a perf fix:
+//! Wall-clock timings of the connector's theme switch, a preset resolved and converted by
+//! `next::to_theme`, for every bundled preset in both schemes. Ignored by default; run on the
+//! release profile, before and after a perf fix:
 //!
 //! `cargo test -p native-theme-iced --release --all-features --test timings -- --ignored --nocapture --test-threads=1`
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::print_stdout)]
+#![allow(clippy::print_stdout)]
 
 use std::time::{Duration, Instant};
 
-use native_theme::theme::Theme;
+use native_theme::next::{Preset, Theme, ThemeContext};
 
 fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
     let mut times: Vec<Duration> = (0..runs)
@@ -22,19 +22,24 @@ fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
     times.get(runs / 2).copied().unwrap_or_default()
 }
 
+/// The theme switch to `preset` in `ctx`'s scheme.
+fn switch(preset: Preset, ctx: &ThemeContext) -> bool {
+    native_theme_iced::next::to_theme(&Theme::preset(preset).resolve(ctx)).is_ok()
+}
+
 #[test]
 #[ignore = "timing probe; run with --ignored --nocapture"]
-fn from_preset_every_bundled_preset() {
-    for info in Theme::list_presets() {
-        let key = info.key;
+fn to_theme_every_bundled_preset() {
+    let (light, dark) = (ThemeContext::light(), ThemeContext::dark());
+    for &preset in Preset::ALL {
         let start = Instant::now();
-        let first = native_theme_iced::from_preset(key, false);
+        let first = switch(preset, &light);
         let cold = start.elapsed();
-        let light = median(21, || native_theme_iced::from_preset(key, false));
-        let dark = median(21, || native_theme_iced::from_preset(key, true));
+        let to_light = median(21, || switch(preset, &light));
+        let to_dark = median(21, || switch(preset, &dark));
         println!(
-            "timing from_preset {key}: first {cold:?} (ok: {}), light {light:?}, dark {dark:?}",
-            first.is_ok()
+            "timing to_theme {}: first {cold:?} (ok: {first}), light {to_light:?}, dark {to_dark:?}",
+            preset.as_str()
         );
     }
 }

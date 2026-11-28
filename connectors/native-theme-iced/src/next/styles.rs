@@ -1,7 +1,7 @@
-//! [`crate::styles`] on the 0.8.0 model: each function reads what its 0.7.2
-//! namesake reads, at its home in the table of homes, and hands it to the
-//! function that namesake hands its own reads to, so both return the same
-//! style function from the same values.
+//! Style functions that give iced's widgets the platform's own colors: each
+//! function reads its values at their homes in the table of homes into a
+//! source struct and hands it to its core in [`crate::styles`], which
+//! builds the style function.
 //!
 //! Requires the `widgets` feature (on by default).
 
@@ -420,9 +420,19 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
     })
 }
 
-/// [`crate::styles::button`]; disabled, outlined in
-/// `button.body(DISABLED)`'s stroke where a rule states it for `DISABLED`,
-/// else in the one at rest, faded as the fill is.
+/// The platform's own plain button, for `button(..).style(..)`.
+///
+/// This is the neutral class, so it replaces `iced_widget::button::secondary`,
+/// which paints the palette's `secondary` family and derives its hovered fill
+/// by strengthening that slot. It is not iced's *default* class: a `Button`
+/// with no `.style(..)` gets `button::primary` (`button.rs:588-590`), which
+/// [`button_primary`] replaces. An iced button takes no keyboard focus
+/// (iced_widget 0.14.2 `src/button.rs:257-273`), so a focused state has no
+/// receiver. `shadow` and `snap` come from `button::Style::default()`;
+/// `snap` is a renderer setting (`cfg!(feature = "crisp")`).
+///
+/// Disabled, it is outlined in `button.body(DISABLED)`'s stroke where a rule
+/// states it for `DISABLED`, else in the one at rest, faded as the fill is.
 ///
 /// # Errors
 ///
@@ -438,7 +448,10 @@ pub fn button(
     Ok(old::button_from(&button_source(r)?))
 }
 
-/// [`crate::styles::button_toggle`]: iced's button has no checked status,
+/// The platform's own toggle button, for `button(..).style(..)`: [`button`]
+/// while it is off, and while `checked` a toggle button that is on.
+///
+/// iced's button has no checked status,
 /// so a checked toggle whose theme states no checked fill
 /// (`button.body(CHECKED)`) is drawn in [`button_primary`]'s fill and label
 /// in the same status, a stated `button.label(CHECKED)` laid over; its
@@ -480,7 +493,17 @@ pub fn button_toggle(
     Ok(old::button_toggle_from(&source, checked))
 }
 
-/// [`crate::styles::toolbar_button`]: a checked button whose theme states
+/// A toolbar's button, for `button(..).style(..)`: in the toolbar's states
+/// where the theme states them, and `checked` a toolbar button that is on.
+///
+/// iced has no toolbar and no flat button class; this replaces the flat
+/// button an application would otherwise build. iced lays a button out by
+/// its padding and draws the border on its bounds (iced_widget 0.14.2
+/// `src/button.rs:379-385`), so the border's width moves no content.
+/// `shadow` and `snap` come from `button::Style::default()`, as
+/// [`button`]'s do.
+///
+/// A checked button whose theme states
 /// no checked fill (`toolbar.button(CHECKED)`) is drawn in
 /// [`button_primary`]'s fill and label in the same status, a stated
 /// `toolbar.button_label(CHECKED)` laid over, and a stated checked fill lettered in
@@ -528,7 +551,22 @@ pub fn toolbar_button(
     ))
 }
 
-/// [`crate::styles::button_primary`]; disabled, outlined in
+/// The platform's own primary button, for `button(..).style(..)`.
+///
+/// Replaces `iced_widget::button::primary`, which is also iced's *default*
+/// class (`button.rs:588-590`): it paints the palette's `primary` family and
+/// derives its hovered fill by strengthening that slot. See `class_button`
+/// for the disabled state and the border, which is the primary variant's own
+/// (windows-11 lays its stroke inside the box, the plain button's outside).
+/// Where the theme states the primary fill, the hovered and pressed fills
+/// are iced's own derivation, but from the primary fill, not from the
+/// palette slot `button::primary` reads: the pair is generated here as iced
+/// generates the palette's (`Primary::generate`, `palette.rs:504-516`,
+/// called by `Extended::generate` at `:394-421`), and painted as
+/// `button::primary` paints it (`button.rs:598-610`): the pair's `strong`
+/// fill while hovered, its `base` fill while pressed, and its label in both.
+///
+/// Disabled, it is outlined in
 /// `button.body(DISABLED; variant=Primary)`'s stroke where a rule states it
 /// for `DISABLED` (windows-11: none), else in the one at rest, faded as the
 /// fill is.
@@ -547,7 +585,12 @@ pub fn button_primary(
     Ok(old::button_primary_from(&button_source(r)?))
 }
 
-/// [`crate::styles::button_default`].
+/// The platform's own default button, the one Enter activates in a dialog, for
+/// `button(..).style(..)`.
+///
+/// Where the theme states no fill of its own for the default button, it is
+/// [`button_primary`] in every state: the default button is the primary one
+/// on macOS and Windows (`docs/platform-facts.md` §2.3).
 ///
 /// # Errors
 ///
@@ -563,7 +606,12 @@ pub fn button_default(
     Ok(old::button_default_from(&button_source(r)?))
 }
 
-/// [`crate::styles::button_danger`]: the error role's fill and foreground.
+/// The platform's own destructive button, for `button(..).style(..)`.
+///
+/// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
+/// family on a hardcoded `border::rounded(2)`. The idle fill and label are
+/// the error role's fill and foreground; see `class_button` for what the
+/// other states are and why.
 ///
 /// # Errors
 ///
@@ -585,8 +633,11 @@ pub fn button_danger(
     ))
 }
 
-/// [`crate::styles::button_success`]: the success role's fill and
-/// foreground.
+/// The platform's own confirming button, for `button(..).style(..)`.
+///
+/// Replaces `iced_widget::button::success`. The idle fill and label are the
+/// success role's fill and foreground; see `class_button` for what the
+/// other states are and why.
 ///
 /// # Errors
 ///
@@ -608,8 +659,11 @@ pub fn button_success(
     ))
 }
 
-/// [`crate::styles::button_warning`]: the warning role's fill and
-/// foreground.
+/// The platform's own risky-action button, for `button(..).style(..)`.
+///
+/// Replaces `iced_widget::button::warning`. The idle fill and label are the
+/// warning role's fill and foreground; see `class_button` for what the
+/// other states are and why.
 ///
 /// # Errors
 ///
@@ -631,7 +685,14 @@ pub fn button_warning(
     ))
 }
 
-/// [`crate::styles::button_link`]: faded when disabled by the theme's
+/// The platform's own hyperlink, as a button, for `button(..).style(..)`.
+///
+/// Replaces `iced_widget::button::text`, which paints the window's own label
+/// and dims it to 80 % alpha on hover; the platform states its link colours
+/// instead. The link carries no border and no shadow geometry, so `border`,
+/// `shadow` and `snap` are iced's own for a text button.
+///
+/// Faded when disabled by the theme's
 /// `colors.disabled_opacity`, the link stating none of its own. A hover
 /// fill no `HOVER` rule states is iced's own text button's, and so is each
 /// of the fill and the label at rest and the disabled label the theme
@@ -710,7 +771,16 @@ macro_rules! input_source {
     }};
 }
 
-/// [`crate::styles::text_input`]: a hovered or focused field's stroke the
+/// The platform's own text field, for `text_input(..).style(..)` and for
+/// `ComboBox::input_style(..)`.
+///
+/// Replaces `iced_widget::text_input::default` (`text_input.rs:1758`), which
+/// paints the field on the *window* background and derives its hovered and
+/// focused borders from the palette's background and primary families.
+/// `icon` has no source in the model, which carries no input-icon colour,
+/// and comes from `text_input::default(theme, status)`.
+///
+/// A hovered or focused field's stroke the
 /// theme states nothing for is iced's own field's (`text_input::default`
 /// recolours the border under the pointer and when focused), its width and
 /// corners the theme's at rest (spec §2, `from_state`); so is a disabled
@@ -738,7 +808,13 @@ fn text_input_source(r: &ResolvedTheme) -> Mapped<InputSource> {
     input_source!(r, input, "input")
 }
 
-/// [`crate::styles::text_editor`]: the text area's own colours and border,
+/// The platform's own multi-line text field, for `text_editor(..).style(..)`.
+///
+/// Replaces `iced_widget::text_editor::default` (`text_editor.rs:1466`), which
+/// derives the same values from the palette that `text_input::default` does.
+/// `text_editor::Style` has no `icon` field (`text_editor.rs:1425-1436`).
+///
+/// The text area's own colours and border,
 /// a hovered or focused stroke the theme states nothing for as
 /// [`text_input`]'s, against iced's own `text_editor::default`; no focus
 /// ring, as [`text_input`].
@@ -869,8 +945,23 @@ fn checkbox_source(r: &ResolvedTheme) -> Mapped<CheckboxSource> {
     })
 }
 
-/// [`crate::styles::checkbox`]: a disabled box faded as one widget over the
-/// window, stroked in what a rule for `DISABLED` states
+/// The platform's own checkbox, for `checkbox(..).style(..)`.
+///
+/// Replaces `iced_widget::checkbox::primary` (`checkbox.rs:569`), the class a
+/// `Checkbox` gets with no `.style(..)`: it paints the palette's background
+/// family and takes the check mark from `primary.base.text`.
+///
+/// The box's side length and the gap to its label are the consumer's
+/// builder geometry rather than `Style` fields: they belong to
+/// `Checkbox::size(..)` (`checkbox.rs:176`), which lays the box out as a
+/// square of exactly that (`:287`), and to `Checkbox::spacing(..)`
+/// (`checkbox.rs:188`).
+///
+/// A disabled box is faded as one widget over the window ([`checkbox_over`]
+/// takes another backdrop): its fill over the window, its border and mark
+/// over the fill, its label over the window, each then faded over the
+/// window (`docs/platform-facts.md` §2.1.6); it is stroked in what a rule
+/// for `DISABLED` states
 /// (`checkbox.indicator(DISABLED)`, `indicator(DISABLED|CHECKED)` checked),
 /// else in iced's own disabled border colour where iced's own box changes
 /// it (spec §2, `from_state`; §10, rule 0); a disabled checked box
@@ -894,7 +985,8 @@ pub fn checkbox(
     checkbox_over(r, to_color(window))
 }
 
-/// [`crate::styles::checkbox_over`].
+/// [`checkbox`] for a box drawn on `backdrop` rather than on the window: a
+/// disabled box is faded as one widget over `backdrop`.
 ///
 /// # Errors
 ///
@@ -911,7 +1003,20 @@ pub fn checkbox_over(
     Ok(old::checkbox_from(&checkbox_source(r)?, backdrop))
 }
 
-/// [`crate::styles::radio`]: the radio's own indicator, dot and label.
+/// The platform's own radio button, for `radio(..).style(..)`: the radio's
+/// own indicator, dot and label.
+///
+/// Replaces `iced_widget::radio::default` (`radio.rs:532`), which paints a
+/// transparent circle outlined in the palette's primary family.
+/// `radio::Style` carries its border as a width and a colour rather than as
+/// an iced `Border`, so there is no corner radius to give it. The circle's
+/// diameter -- the whole circle, not the selected dot, which iced draws at
+/// half of it (`radio.rs:409`) -- belongs to `Radio::size(..)`
+/// (`radio.rs:200`, laid out at `:300`), and the gap to the label to
+/// `Radio::spacing(..)` (`radio.rs:212`); the dot's own diameter has no
+/// receiver in `radio::Style`, and [`crate::next::radio()`] applies this
+/// style with both builders and draws that dot.
+///
 /// iced's radio has no disabled status (iced_widget 0.14.2 `src/radio.rs`,
 /// `Status`), so `radio.indicator(DISABLED)` has no receiver.
 ///
@@ -1055,8 +1160,43 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
     })
 }
 
-/// [`crate::styles::toggler`]: a disabled switch faded as one widget over
-/// the window.
+/// The platform's own switch, for `toggler(..).style(..)`.
+///
+/// Replaces `iced_widget::toggler::default` (`toggler.rs:561`), which paints
+/// the track from the palette's primary family and, hovered and toggled,
+/// halves the alpha of the thumb.
+///
+/// A disabled switch is faded as one widget over the window
+/// ([`toggler_over`] takes another backdrop): the thumb over the track, the
+/// track over the window, each then faded over the window
+/// (`docs/platform-facts.md` §2.1.6, libadwaita's `filter: Opacity(..)`).
+///
+/// `border_radius` is the track's radius, and it shapes the whole widget:
+/// iced paints the track and the thumb as two quads with the *same* radius
+/// (`toggler.rs:435`, `:461`), and its own `None` would make both perfectly
+/// round (`toggler.rs:427-429`) whatever the platform states.
+///
+/// `padding_ratio` is the inset the track's height and the thumb's
+/// diameter state between them, in the unit iced's receiver takes: it
+/// multiplies the ratio by the track's height to get the padding on each
+/// side (`toggler.rs:444`) and gives the thumb what is left
+/// (`toggler.rs:453-454`), so the ratio is
+/// `(track_height - thumb_diameter) / (2 * track_height)`. A theme that
+/// states no track height, or a thumb taller than its track, would ask for
+/// a division by zero or a negative inset; there the ratio is iced's own
+/// instead. kde-breeze's thumb is taller than its track
+/// (docs/platform-facts.md §2.21), which iced's toggler cannot draw:
+/// [`crate::next::switch()`] draws it. The track's height is the consumer's
+/// builder geometry rather than a `Style` field: it belongs to
+/// `Toggler::size(..)` (`toggler.rs:171`) -- iced lays the track out as
+/// `2 × size` by `size` (`:287`), so the platform's track width follows from
+/// it and has no separate receiver.
+///
+/// iced draws the track's and the thumb's borders inside their quads, in
+/// place of the fill under them, so each outline is emitted over the fill
+/// under it in each state as it lies (`Line::over`). `text_color` comes from
+/// `toggler::default(theme, status)`: the model states no font for a
+/// switch, and iced's `None` inherits the surrounding one.
 ///
 /// # Errors
 ///
@@ -1073,7 +1213,8 @@ pub fn toggler(
     toggler_over(r, to_color(window))
 }
 
-/// [`crate::styles::toggler_over`].
+/// [`toggler`] for a switch drawn on `backdrop` rather than on the window: a
+/// disabled switch is faded as one widget over `backdrop`.
 ///
 /// # Errors
 ///
@@ -1090,8 +1231,19 @@ pub fn toggler_over(
     Ok(old::toggler_from(&switch_source(r)?, backdrop))
 }
 
-/// [`crate::styles::pick_list`]: the combo box's field, its label and the
-/// input's placeholder.
+/// The platform's own drop-down field, for `pick_list(..).style(..)`: the
+/// combo box's field, its label and the input's placeholder.
+///
+/// Replaces `iced_widget::pick_list::default` (`pick_list.rs:904`), which
+/// paints the field in the palette's weak background and outlines it in the
+/// primary family once it is hovered or open. An open field
+/// (`pick_list::Status::Opened`) carries whether it is under the pointer
+/// (`pick_list.rs:838-849`). `handle_color` comes from
+/// `pick_list::default(theme, status)`. The arrow's size belongs to
+/// `PickList::handle(..)`
+/// (`pick_list.rs:269`), which iced uses as the font size of the arrow glyph
+/// (`:600-634`); [`crate::next::pick_list_handle()`] gives the handle, the
+/// open chevron the platforms draw at that size.
 ///
 /// # Errors
 ///
@@ -1153,10 +1305,21 @@ fn shadow(part: &PartStyle) -> Option<Shadow> {
     }))
 }
 
-/// [`crate::styles::menu`]: the menu's panel, its items and their labels,
+/// The platform's own drop-down, for `.menu_style(..)` on a `PickList` or a
+/// `ComboBox`.
+///
+/// Replaces `iced_widget::overlay::menu::default` (`overlay/menu.rs:646`),
+/// which paints the list in the palette's weak background and its selected
+/// row in the primary family. A menu has no `Status`, so the closure takes
+/// the theme alone. A selected row is a row highlight, painted over a panel
+/// the widget also paints, so it is emitted as given rather than
+/// composited: a translucent fill (KDE, Windows) lays itself over the panel.
+///
+/// The menu's panel, its items and their labels,
 /// framed by the menu's own stroke where the theme states one, else by the
 /// popover's (spec §5, notes to the table, the menu's popup frame). iced
-/// rounds the popup and the item highlight with one radius, which is
+/// rounds the popup and the item highlight with one radius
+/// (`overlay/menu.rs:550`), which is
 /// `menu.item`'s corners where the theme states them (spec §5,
 /// `menu.border`), else `menu.panel`'s (material-3's container shape,
 /// platform-facts.md §2.6); the panel's shadow is `shadow`'s. Each value
@@ -1231,7 +1394,19 @@ fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
     ))
 }
 
-/// [`crate::styles::slider`]: the rail's two fills and its height, the
+/// The platform's own slider, for `slider(..).style(..)`.
+///
+/// Replaces `iced_widget::slider::default` (`slider.rs:676`), which paints
+/// both the filled rail and the handle from the palette's primary family and
+/// the remaining rail from the strong background. The handle's size is the
+/// thumb's diameter, halved because iced states a circular handle by its
+/// radius. iced draws
+/// the handle as one quad with its border, inside the handle
+/// (`slider.rs:506-522`). iced's `Hovered` and `Dragged` cover the whole
+/// slider, not the handle alone (`slider.rs:421-427`), and it has no
+/// focused status (`slider.rs:578-585`), so a focused thumb is not drawn.
+///
+/// The rail's two fills and its height, the
 /// thumb's fill, diameter and strokes, each laid over the fill the thumb
 /// paints in that status; under the pointer and dragged, the thumb's own
 /// where the theme states it, else iced's handle fill and the stroke at
@@ -1322,7 +1497,28 @@ fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSo
     })
 }
 
-/// [`crate::styles::scrollable`]: the rail's fill, the scroller at rest (the
+/// The platform's own scrollbars, for `scrollable(..).style(..)`.
+///
+/// Replaces `iced_widget::scrollable::default` (`scrollable.rs:2345`), which
+/// paints both rails in the palette's weak background and takes their
+/// scrollers from the strongest background, or from the primary family once
+/// one is hovered or dragged. Where the theme's scrollbar floats over the
+/// content, both rails and their scrollers are transparent while the
+/// scrollable is `Active`, and shown while the pointer is over it
+/// (`Hovered`) or drags a scroller: iced 0.14 draws a floating bar in every
+/// status and has no auto-hide, its style asked for `Dragged`, `Hovered` or
+/// `Active` alone (iced_widget 0.14.2 `src/scrollable.rs:1097-1121`,
+/// `:1176-1182`), and nothing tells a style that the content was scrolled,
+/// so the bar is revealed on hover, not on scroll as the platforms' overlay
+/// scrollbars are. iced states the two axes separately, and its `Status`
+/// carries which one the pointer is on (`scrollable.rs:2237-2267`), so a
+/// hovered vertical scrollbar leaves the horizontal one idle -- as iced's
+/// own default does. The `Status` also says whether either scrollbar is
+/// *disabled*, meaning its content does not overflow; those two booleans
+/// change nothing here. The two widths are not `Style` fields: they are
+/// built into the `Scrollbar` that [`scrollbar`] returns.
+///
+/// The rail's fill, the scroller at rest (the
 /// handle of the view `view` says: `thumb(NONE)` in the view that has the
 /// focus, `thumb(UNFOCUSED_VIEW)` where `view` holds `UNFOCUSED_VIEW`, as a
 /// connector sets it only where the view lacks the focus, spec §5, S3;
@@ -1382,7 +1578,29 @@ fn scrollbar_source(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollbarSou
     })
 }
 
-/// [`crate::styles::scrollbar`]: the groove's and the thumb's thickness
+/// The platform's own scrollbar geometry, for
+/// `scrollable(..).direction(Direction::Vertical(..))` and its horizontal and
+/// two-axis siblings.
+///
+/// Not a closure and not a `Style`: a scrollbar's geometry is built into
+/// the `Scrollbar` a `Direction` carries, so it cannot travel with
+/// [`scrollable`]. Pass the result to
+/// `scrollable(..).direction(Direction::Vertical(..))`, or to
+/// `Direction::Horizontal(..)`, or to both fields of `Direction::Both`. The
+/// groove's thickness reaches it through `Scrollbar::width`
+/// (`scrollable.rs:355`), the thumb's through `Scrollbar::scroller_width`
+/// (`:367`). Whether the bar floats over the contents or sits beside them:
+/// iced's only switch is `Scrollbar::spacing`: a scrollbar with one "will
+/// always be displayed, will take layout space, and will not float over the
+/// contents" (`scrollable.rs:378-383`), so a bar that does not float gets
+/// `.spacing(0)` -- zero is the absence of a gap rather than a length -- and
+/// one that floats keeps iced's floating default, which is no call at all.
+/// The margin and the anchor stay `Scrollbar::new()`'s own. A least thumb
+/// length has no receiver in iced 0.14: iced sizes the scroller itself,
+/// `(bounds * ratio).max(2.0)` (`scrollable.rs:2068`), and exposes no
+/// minimum.
+///
+/// The groove's and the thumb's thickness
 /// across a vertical bar (`min_size[0]`, which the model states equal to
 /// `max_size[0]` and to a horizontal bar's `min_size[1]`, spec §5), iced's
 /// own where unstated, and whether the bar floats.
@@ -1445,7 +1663,32 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     })
 }
 
-/// [`crate::styles::segmented_control`]: the group fill and the outline,
+/// The platform's own segmented control, for the `container(..).style(..)`
+/// that holds its segments.
+///
+/// iced has no segmented control, so one is built from iced's own widgets: a
+/// container holding a row of buttons, each styled by [`segment`], with a
+/// [`segment_separator`] between each two where the control states a
+/// separator width; the row's height is `Shrink`, so a separator, `Fill`
+/// tall, spans the segments' height. A segment paints only what it lays
+/// over the group (its selected or hovered fill), so a translucent group
+/// fill shows once, over what lies under the control, as gpui's showcase
+/// draws the control.
+///
+/// `disabled` is whether the control is disabled, its segments built with no
+/// `on_press`: a disabled control is faded as one widget over the window
+/// (`docs/platform-facts.md` §2.1.6): the group fill, the outline, the
+/// separators ([`segment_separator`] with the same `disabled`), the segments
+/// and their labels ([`segment`], `Status::Disabled`), each composited over
+/// what it lies on and faded over the window. Where the opacity is 1 the
+/// colours are as stated. The flag must agree with the segments' status: a
+/// container styled enabled round segments built with no `on_press` draws an
+/// unfaded group under faded segments, and one styled disabled round enabled
+/// segments the reverse. The control's height is not a `Style` field: it is
+/// the control's outer height, which a consumer gives the segments less the
+/// outline above and below them.
+///
+/// The group fill and the outline,
 /// its stroke laid over the group by its alignment, and the track's shadow
 /// as `shadow` gives it.
 ///
@@ -1462,7 +1705,15 @@ pub fn segmented_control(
     Ok(old::segmented_control_from(&segmented_source(r)?, disabled))
 }
 
-/// [`crate::styles::segment_separator`].
+/// The line between two segments of the platform's own segmented control,
+/// for `container(space()).width(separator_width).height(Fill).style(..)`
+/// between them in the row [`segmented_control`] holds. A container, not a
+/// `rule::vertical`, because a rule rounds its line's x to a whole point
+/// (iced_widget 0.14.2 `src/rule.rs`, `draw`), off the segments' edges.
+/// `text_color`, `border`, `shadow` and `snap` are
+/// `container::Style::default()`'s. A separator width of 0 is no line: the
+/// consumer adds none. `disabled` fades it with the control, as
+/// [`segmented_control`] says.
 ///
 /// # Errors
 ///
@@ -1476,7 +1727,24 @@ pub fn segment_separator(
     Ok(old::segment_separator_from(&segmented_source(r)?, disabled))
 }
 
-/// [`crate::styles::segment`]: a hovered or pressed segment's fill where
+/// One segment of the platform's own segmented control, for
+/// `button(..).style(..)` inside the container [`segmented_control`] styles.
+///
+/// `selected` is whether this is the chosen segment, and `position` where it
+/// sits, which decides its corners. A disabled segment is its enabled self
+/// faded as one with the control, as [`segmented_control`] says: iced gives
+/// a button `Status::Disabled` when it has no `on_press`, so a disabled
+/// control's segments are built without one, and its container and
+/// separators are styled with `disabled` true to agree. Each segment rounds
+/// the corners it shares with the control's outline, to the outline's inner
+/// radius -- the outline's corner radius less its width, and never below
+/// zero -- so its fill stays inside the rounded outline; its other corners
+/// are square. The segment has no border of its own -- the control's
+/// outline is the container's, its separators [`segment_separator`]'s -- so
+/// the border's colour and width are iced's own for a button,
+/// `button::Style::default()`'s none, and so are `shadow` and `snap`.
+///
+/// A hovered or pressed segment's fill where
 /// the theme states one for the state, else no fill: iced's own for a
 /// segment, `button::Style::default()`, changes nothing between statuses.
 ///
@@ -1520,7 +1788,20 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
     })
 }
 
-/// [`crate::styles::expander`]: a hovered or pressed header's fill where
+/// The header of the platform's own expander, for `button(..).style(..)`.
+///
+/// iced has no expander, so one is built from iced's own widgets: a button
+/// whose label is the disclosure arrow and the title, above the body a
+/// consumer shows while it is expanded. The arrow's colour is
+/// [`expander_arrow_color`](crate::next::expander_arrow_color). The header
+/// draws no outline -- its width is 0 -- whatever the theme states of the
+/// frame: a framed expander's frame holds its header and its body together,
+/// [`expander_frame`], an unframed one has none, as the egui connector draws
+/// it: platforms either frame header and body together (WinUI, libadwaita)
+/// or neither, none the header alone (`docs/platform-facts.md` §2.27).
+/// `shadow` and `snap` come from `button::Style::default()`.
+///
+/// A hovered or pressed header's fill where
 /// the theme states one for the state, else no fill.
 ///
 /// # Errors
@@ -1537,7 +1818,17 @@ pub fn expander(
     Ok(old::expander_from(&expander_source(r)?))
 }
 
-/// [`crate::styles::expander_frame`], with the container's shadow as
+/// The frame of the platform's own expander, for the `container(..).style(..)`
+/// that holds its header and its body, where the theme states the expander
+/// framed.
+///
+/// libadwaita and WinUI frame an expander's header and body together, and
+/// KDE frames neither (`docs/platform-facts.md` §2.27), so the frame is the
+/// container round both, and the header [`expander`] styles draws no outline
+/// of its own. `background` and `text_color` are `None`, iced's own for a
+/// container -- no fill, and the label of whatever the expander sits in --
+/// and `snap` comes from `container::Style::default()`;
+/// the container's shadow is as
 /// `shadow` gives it where the frame is drawn.
 ///
 /// # Errors
@@ -1552,7 +1843,18 @@ pub fn expander_frame(
     Ok(old::expander_frame_from(&expander_source(r)?))
 }
 
-/// [`crate::styles::progress_bar`].
+/// The platform's own progress bar, for `progress_bar(..).style(..)`.
+///
+/// Replaces `iced_widget::progress_bar::primary` (`progress_bar.rs:287`), the
+/// class a `ProgressBar` gets with no `.style(..)`: it paints the track in the
+/// palette's strong background and the bar in the primary family. A
+/// progress bar has no `Status`, so the closure takes the theme alone.
+///
+/// The bar's thickness is not a `Style` field: it is the argument of
+/// `ProgressBar::girth(..)` (`progress_bar.rs:97`), set where the widget is
+/// built. A least length has no receiver: `ProgressBar::length(..)`
+/// (`progress_bar.rs:91`) takes the `Length` the consumer lays the bar out
+/// with, never a floor under it.
 ///
 /// # Errors
 ///
@@ -1585,13 +1887,25 @@ fn progress_bar_source(r: &ResolvedTheme) -> Mapped<ProgressBarSource> {
     ))
 }
 
-/// [`crate::styles::rule`]: the separator's colour.
+/// The platform's own separator, for `rule::horizontal(..).style(..)` and
+/// `rule::vertical(..).style(..)`: the separator's colour.
+///
+/// Replaces `iced_widget::rule::default` (`rule.rs:304`), which paints the
+/// line in the palette's strong background. The line's *thickness* is not a
+/// `Style` field: it is the constructor's argument. The corner `radius` of
+/// the line, the `fill_mode` that decides how much of the container it
+/// spans, and `snap` come from `rule::default(theme)`.
 #[must_use = "this returns the style function; it does not apply it"]
 pub fn rule(r: &ResolvedTheme) -> impl Fn(&Theme) -> iced_widget::rule::Style + Clone + use<> {
     old::rule_from(Some(to_color(r.separator.color)))
 }
 
-/// [`crate::styles::toolbar_rule`]: the toolbar's stroke colour as stated,
+/// The toolbar's bottom edge, for `rule::horizontal(..).style(..)` under the
+/// bar [`toolbar`] styles, at the height
+/// [`crate::next::toolbar_border_line_width`] gives `rule::horizontal`.
+/// `radius`, `fill_mode` and `snap` are iced's, as [`rule`]'s are.
+///
+/// The toolbar's stroke colour as stated,
 /// iced's own rule's where the theme leaves it unstated (spec §10, rule 0);
 /// a stroke stated as none is no rule, drawn transparent. The rule is a
 /// line of its own under the bar, not a border over the bar's fill, so no
@@ -1615,9 +1929,21 @@ pub fn toolbar_rule(
     Ok(old::rule_from(line))
 }
 
-/// [`crate::styles::pane_grid`]: the splitter's handle under the pointer
-/// and its divider width; a handle fill the theme leaves unstated is iced's
-/// own split's (spec §10, rule 0).
+/// The platform's own split lines, for `pane_grid(..).style(..)`: the
+/// splitter's handle under the pointer and its divider width.
+///
+/// Replaces `iced_widget::pane_grid::default` (`pane_grid.rs:1319`), the class
+/// a `PaneGrid` gets with no `.style(..)`, which draws a hovered split in the
+/// palette's primary and a picked one in its strong primary, both 2 px wide.
+/// A picked split -- one being dragged -- is the same line as a hovered one:
+/// the dragged line is the one under the pointer, so it keeps its hover. iced
+/// draws a split only while it is hovered or picked (`pane_grid.rs:949-956`),
+/// never at rest, so a divider's colour at rest has no receiver.
+/// `hovered_region`, the highlight under a pane dragged over another, comes
+/// from `pane_grid::default(theme)`.
+///
+/// A handle fill the theme leaves unstated is iced's own split's (spec §10,
+/// rule 0).
 ///
 /// # Errors
 ///
@@ -1631,7 +1957,18 @@ pub fn pane_grid(
     Ok(old::pane_grid_from(color, s.divider_width))
 }
 
-/// [`crate::styles::tooltip`]: the panel's fill, the text colour and the
+/// The platform's own tooltip, for `Tooltip::style(..)`.
+///
+/// A tooltip is styled as a container (`tooltip.rs:139-148`), so this returns a
+/// `container::Style` and replaces `iced_widget::container::transparent`
+/// (`container.rs:573`) -- the class a `Tooltip` gets with no `.style(..)`,
+/// which paints nothing at all and leaves the tip floating over whatever is
+/// under it. `shadow` and `snap` come from `container::Style::default()`;
+/// `snap` is a renderer setting. A tip's greatest width is not a `Style`
+/// field: iced wraps the tip's own content element, so a consumer gives that
+/// element the width.
+///
+/// The panel's fill, the text colour and the
 /// panel's border, each iced's own container's (`container::Style::default()`:
 /// no fill, the inherited text colour, no line and square corners) where the
 /// theme leaves it unstated (spec §10, rule 0).
@@ -1652,7 +1989,16 @@ pub fn tooltip(
     ))
 }
 
-/// [`crate::styles::container_card`]: the card's fill and border, each iced's
+/// The platform's own card, for `container(..).style(..)`.
+///
+/// Replaces `iced_widget::container::transparent` (`container.rs:573`), the
+/// class a `Container` gets with no `.style(..)`, and the `rounded_box` a
+/// consumer reaches for instead, which paints the palette's weak background on
+/// a hardcoded radius. `text_color` stays `None`, which is iced's own value
+/// and means *inherit*: a card does not recolour the text inside it. `shadow`
+/// and `snap` are iced's, as they are on a button.
+///
+/// The card's fill and border, each iced's
 /// own container's where the theme states none (the table of homes,
 /// `card.border.*`: `unstated_if_unset`; spec §10, rule 0).
 ///
@@ -1671,7 +2017,19 @@ pub fn container_card(
     ))
 }
 
-/// [`crate::styles::dialog`]: the panel's fill, the body colour and the
+/// The platform's dialog surface, for `container(..).style(..)` on the
+/// container a consumer draws a dialog in: iced 0.14 and `iced_aw` 0.14.1
+/// have no dialog widget.
+///
+/// The body's texts inherit the text colour; the title's colour is
+/// [`crate::next::dialog_title_font_color`], for the consumer's title text.
+/// `shadow` and `snap` come from `container::Style::default()`; `snap` is a
+/// renderer setting. The padding and the bounds are
+/// [`crate::next::dialog_padding`], [`crate::next::dialog_max_width`],
+/// [`crate::next::dialog_max_height`], [`crate::next::dialog_min_width`]
+/// and [`crate::next::dialog_min_height`].
+///
+/// The panel's fill, the body colour and the
 /// panel's border, each iced's own container's where the theme leaves it
 /// unstated (spec §10, rule 0).
 ///
@@ -1690,7 +2048,22 @@ pub fn dialog(
     ))
 }
 
-/// [`crate::styles::toolbar`]: the bar's fill and the button label's colour,
+/// The platform's toolbar surface, for `container(..).style(..)` on the
+/// container a consumer draws its toolbar in: iced 0.14 and `iced_aw` 0.14.1
+/// have no toolbar widget (docs/platform-facts.md §2.13).
+///
+/// The bar's texts inherit the text colour. The container draws no outline:
+/// the toolbar's edge is one rule under the bar, [`toolbar_rule`] at
+/// [`crate::next::toolbar_border_line_width`], as the gpui connector's
+/// `geometry::toolbar` draws it (`border_b`) and the egui connector strokes
+/// it as the top panel's separator. `border`, `shadow` and `snap` come from
+/// `container::Style::default()`: a frame round the bar is no platform's,
+/// and `snap` is a renderer setting. The padding, the gap between the items
+/// and the outer height are [`crate::next::toolbar_padding`],
+/// [`crate::next::toolbar_item_gap`] and
+/// [`crate::next::toolbar_bar_height`].
+///
+/// The bar's fill and the button label's colour,
 /// each iced's own container's where the theme leaves it unstated (spec
 /// §10, rule 0).
 ///
@@ -1709,7 +2082,19 @@ pub fn toolbar(
     ))
 }
 
-/// [`crate::styles::application`]: the fill of a normal window's frame,
+/// The application's own background and default text, for
+/// `iced::application(..).style(..)` (`iced-0.14.0/src/application.rs:394-399`).
+///
+/// Replaces the theme's base style, `Base::base`
+/// (`iced_core-0.14.0/src/theme.rs:291-293`), which takes the background from
+/// the palette's background (`:328-336`); the text colour is the base
+/// style's. iced paints the background under the whole window and gives the
+/// text colour to every text that states none (`theme::Style`,
+/// `iced_core-0.14.0/src/theme.rs:222-230`). `application(..).style(..)`
+/// takes `Fn(&State, &Theme) -> theme::Style`, so call this inside it, from
+/// the `ResolvedTheme` the state keeps.
+///
+/// The fill of a normal window's frame,
 /// the theme's base style's where the theme leaves it unstated (spec §10,
 /// rule 0).
 ///
