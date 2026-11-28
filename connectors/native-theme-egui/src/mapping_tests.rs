@@ -10,14 +10,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use native_theme::theme::{ColorMode, Theme};
+use native_theme::theme::ColorMode;
 
 use crate::install_tests::{pass, resolved};
-use crate::mapping_doc::{
-    GROUPS, Manifest, Row, Sink, Verdict, below, group_of, manifest, preset_reads, surface_by_key,
-};
-use crate::style_diff::{Change, Location, all_frames, all_styles, atlas_diff, self_equal};
-use crate::{LayoutTheme, Note, ThemeAtlas};
+use crate::mapping_doc::{GROUPS, Manifest, Row, Sink, Verdict, group_of, manifest};
+use crate::style_diff::{Location, all_frames, all_styles, self_equal};
+use crate::{Note, ThemeAtlas};
 use crate::{ResolvedTheme, Role, RoleVariant, Surface};
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
@@ -77,8 +75,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 26, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 678, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 42, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 694, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -357,10 +355,13 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 26 SCOPED rows of [`MODEL_ONLY`] (Buttons 11, Inputs 2, Indicators 1, Chrome 12), the
-/// radio's fill and dot, which the 0.8.0 build reads not, UNMAPPABLE (Buttons, widgets-crate),
-/// and the sub-tags (16 source-side gap, 44 widgets-crate, 62 egui-limited, 2 source-void). Read
-/// through the typed reader.
+/// the 42 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 17 SCOPED, Inputs 7 SCOPED and 1
+/// UNMAPPABLE, Indicators 1 SCOPED, Chrome 13 SCOPED), the homes the 0.8.0 build reads not
+/// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
+/// size bounds, the other coincidence rows, the menu bar's fill and the open combo box's
+/// outline width, egui-limited), and the
+/// sub-tags (16 source-side gap, 63 widgets-crate, 85 egui-limited, 2 source-void). Read through
+/// the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
     let column = |v: Verdict| match v {
@@ -385,11 +386,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 43, 10],
-        [8, 62, 38, 17],
-        [19, 73, 44, 49],
-        [4, 51, 43, 14],
-        [9, 19, 18, 15],
-        [0, 71, 30, 19],
+        [8, 61, 38, 18],
+        [17, 65, 40, 72],
+        [3, 49, 43, 23],
+        [5, 18, 15, 23],
+        [0, 71, 30, 20],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -401,8 +402,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), Some(16));
-    assert_eq!(tags.get("widgets-crate").copied(), Some(44));
-    assert_eq!(tags.get("egui-limited").copied(), Some(62));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(63));
+    assert_eq!(tags.get("egui-limited").copied(), Some(85));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -841,23 +842,6 @@ fn t4b_every_hostile_visuals_survives_egui_s_own_disable_assert() {
     });
 }
 
-/// The preset pairs T2 splices between, in both modes: the five platform presets pairwise,
-/// and two community pairs.
-const PAIRS: [(&str, &str); 12] = [
-    ("kde-breeze", "adwaita"),
-    ("kde-breeze", "macos-monterey"),
-    ("kde-breeze", "macos-tahoe"),
-    ("kde-breeze", "windows-11"),
-    ("adwaita", "macos-monterey"),
-    ("adwaita", "macos-tahoe"),
-    ("adwaita", "windows-11"),
-    ("macos-monterey", "macos-tahoe"),
-    ("macos-monterey", "windows-11"),
-    ("macos-tahoe", "windows-11"),
-    ("material-3", "catppuccin-mocha"),
-    ("dracula", "solarized"),
-];
-
 /// What `menu_style` sets in the `Role::Menu` cells before the role's writes
 /// (`egui/src/containers/menu.rs:22-29`, §3.4).
 const MENU_STYLE_PATHS: [&str; 6] = [
@@ -904,57 +888,6 @@ pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant
     }
 }
 
-/// One preset in one mode, as T2 splices into it.
-struct Cached {
-    json: serde_json::Value,
-    theme: ResolvedTheme,
-    layout: LayoutTheme,
-    atlas: ThemeAtlas,
-}
-
-/// Whether `a` states `leaf`: a `null` is an unstated padding side or a `None` option.
-fn stated(a: &Cached, leaf: &str) -> bool {
-    match leaf.strip_prefix("layout.") {
-        Some(key) => layout_field(&a.layout, key).is_some(),
-        None => a.json.pointer(&pointer(leaf)).is_some_and(|v| !v.is_null()),
-    }
-}
-
-/// How a location built from another one writes a field itself (§13.1, *Inheritance*).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Own {
-    /// Nothing declared there, or only sinks whose leaf the theme leaves unstated: the location
-    /// carries what it is built from.
-    Carries,
-    /// A `when` sink, or a stated and an unstated leaf together (§5's mean of two targets): the
-    /// starting value can still show through, so a change there is allowed, not required.
-    Partly,
-    /// Every sink declared there without a `when` has its leaf stated, or §6 writes the field
-    /// with no row: the location holds its own value.
-    Overrides,
-}
-
-/// `Own` from the sinks `at` selects, read against the theme `a` spliced into.
-fn own_write(m: &Manifest, a: &Cached, at: impl Fn(&Sink) -> bool) -> Own {
-    let (mut any_stated, mut any_unstated, mut any_when) = (false, false, false);
-    for (leaf, row) in &m.rows {
-        for s in row.sinks.iter().filter(|s| at(s)) {
-            if s.when.is_some() {
-                any_when = true;
-            } else if stated(a, leaf) {
-                any_stated = true;
-            } else {
-                any_unstated = true;
-            }
-        }
-    }
-    match (any_stated, any_unstated, any_when) {
-        (false, _, false) => Own::Carries,
-        (true, false, _) => Own::Overrides,
-        _ => Own::Partly,
-    }
-}
-
 /// Whether §6 writes `path` in the cell (`role`, `variant`) with no manifest row.
 pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool {
     (role == Role::Expander
@@ -969,366 +902,18 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
         || (matches!(role, Role::Menu | Role::List | Role::Toolbar)
             && variant == RoleVariant::Normal
             && path == "spacing.interact_size.y")
-}
-
-/// Whether the cell (`role`, `variant`) writes `path` itself: the sinks the manifest declares
-/// at that cell, or one of the no-row writes §6 makes there.
-fn cell_own(m: &Manifest, a: &Cached, role: Role, variant: RoleVariant, path: &str) -> Own {
-    if no_row_write(role, variant, path) {
-        return Own::Overrides;
-    }
-    own_write(m, a, |s| {
-        s.scope.as_deref() == Some(role.key())
-            && s.variant.as_deref().unwrap_or("normal") == variant.key()
-            && covers(&s.path, path)
-    })
-}
-
-/// Whether `surface`'s frame writes `field` itself.
-fn frame_own(m: &Manifest, a: &Cached, surface: Surface, field: &str) -> Own {
-    own_write(m, a, |s| {
-        s.surface.as_deref() == Some(surface.key()) && covers(&s.path, field)
-    })
-}
-
-/// Every location that carries one declared sink (§13.1, *Inheritance*) in one scheme of an
-/// atlas built from `a`, and whether a change of the leaf must move it there.
-fn carried_by(
-    m: &Manifest,
-    a: &Cached,
-    s: &Sink,
-    theme: egui::Theme,
-) -> Vec<(Location, String, bool)> {
-    let mut out = Vec::new();
-    let required = s.when.is_none();
-    match (s.scope.as_deref(), s.surface.as_deref()) {
-        (None, None) => {
-            out.push((Location::Base(theme), s.path.clone(), required));
-            for role in Role::all() {
-                let normal = cell_own(m, a, *role, RoleVariant::Normal, &s.path);
-                if normal == Own::Overrides {
-                    continue;
-                }
-                let at_normal = required && normal == Own::Carries;
-                carried_from_cell(
-                    m,
-                    a,
-                    (theme, *role, RoleVariant::Normal),
-                    &s.path,
-                    at_normal,
-                    &mut out,
-                );
-            }
-            for surface in Surface::all() {
-                for (field, base_path) in preset_reads(*surface) {
-                    if let Some(rest) = below(base_path, &s.path) {
-                        let fp = format!("{field}{rest}");
-                        let own = frame_own(m, a, *surface, &fp);
-                        if own != Own::Overrides {
-                            out.push((
-                                Location::Frame(theme, *surface),
-                                fp,
-                                required && own == Own::Carries,
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        (Some(scope), None) => {
-            let role = role_by_key(scope);
-            let variant = variant_by_key(s.variant.as_deref().unwrap_or("normal"));
-            carried_from_cell(m, a, (theme, role, variant), &s.path, required, &mut out);
-        }
-        (None, Some(surface)) => {
-            out.push((
-                Location::Frame(theme, surface_by_key(surface)),
-                s.path.clone(),
-                required,
-            ));
-        }
-        (Some(scope), Some(surface)) => {
-            panic!("a sink names both a scope ({scope}) and a surface ({surface})")
-        }
-    }
-    out
-}
-
-/// The cell `at` carrying `path`, and every cell built from it (`built_from`) that does not
-/// write `path` itself, `required` there only where nothing between writes it either.
-fn carried_from_cell(
-    m: &Manifest,
-    a: &Cached,
-    at: (egui::Theme, Role, RoleVariant),
-    path: &str,
-    required: bool,
-    out: &mut Vec<(Location, String, bool)>,
-) {
-    let (theme, role, variant) = at;
-    out.push((
-        Location::Cell(theme, role, variant),
-        path.to_owned(),
-        required,
-    ));
-    for v in RoleVariant::all() {
-        if built_from(role, *v) != Some(variant) {
-            continue;
-        }
-        let own = cell_own(m, a, role, *v, path);
-        if own != Own::Overrides {
-            carried_from_cell(
-                m,
-                a,
-                (theme, role, *v),
-                path,
-                required && own == Own::Carries,
-                out,
-            );
-        }
-    }
-}
-
-fn json(t: &ResolvedTheme) -> serde_json::Value {
-    serde_json::to_value(t).expect("serialises")
-}
-
-fn pointer(leaf: &str) -> String {
-    format!("/{}", leaf.replace('.', "/"))
-}
-
-/// `a` with `leaf` replaced by `value`; `None` where they already agree.
-fn spliced(a: &serde_json::Value, leaf: &str, value: &serde_json::Value) -> Option<ResolvedTheme> {
-    let p = pointer(leaf);
-    let current = a
-        .pointer(&p)
-        .unwrap_or_else(|| panic!("{leaf} is not a leaf of ResolvedTheme"));
-    if current == value {
-        return None;
-    }
-    let mut b = a.clone();
-    *b.pointer_mut(&p).expect("the same leaf") = value.clone();
-    Some(serde_json::from_value(b).expect("a ResolvedTheme with one leaf replaced"))
-}
-
-fn toml_to_json(v: &toml::Value) -> serde_json::Value {
-    match v {
-        toml::Value::String(s) => serde_json::json!(s),
-        toml::Value::Integer(i) => serde_json::json!(i),
-        toml::Value::Float(f) => serde_json::json!(f),
-        toml::Value::Boolean(b) => serde_json::json!(b),
-        toml::Value::Datetime(d) => serde_json::json!(d.to_string()),
-        toml::Value::Array(a) => serde_json::Value::Array(a.iter().map(toml_to_json).collect()),
-        toml::Value::Table(t) => serde_json::Value::Object(
-            t.iter()
-                .map(|(k, v)| (k.clone(), toml_to_json(v)))
-                .collect(),
-        ),
-    }
-}
-
-/// The four `LayoutTheme` leaves are not in `ResolvedTheme` (§13.1); a `layout.*` row is
-/// spliced on the builder's layout instead.
-fn layout_field(l: &LayoutTheme, key: &str) -> Option<f32> {
-    match key {
-        "widget_gap" => l.widget_gap,
-        "container_margin" => l.container_margin,
-        "window_margin" => l.window_margin,
-        "section_gap" => l.section_gap,
-        _ => panic!("no layout leaf {key}"),
-    }
-}
-
-fn with_layout_field(l: &LayoutTheme, key: &str, v: Option<f32>) -> LayoutTheme {
-    let mut out = l.clone();
-    match key {
-        "widget_gap" => out.widget_gap = v,
-        "container_margin" => out.container_margin = v,
-        "window_margin" => out.window_margin = v,
-        "section_gap" => out.section_gap = v,
-        _ => panic!("no layout leaf {key}"),
-    }
-    out
-}
-
-fn build_with(t: &ResolvedTheme, layout: &LayoutTheme) -> ThemeAtlas {
-    ThemeAtlas::builder("t2", t, t).layout(layout).build()
-}
-
-fn loc_name(loc: Location) -> String {
-    match loc {
-        Location::Base(t) => format!("base[{t:?}]"),
-        Location::Cell(t, r, v) => format!("{}[{t:?},{}]", r.key(), v.key()),
-        Location::Frame(t, s) => format!("{}[{t:?}]", s.key()),
-    }
-}
-
-impl Change {
-    fn location_name(&self) -> String {
-        loc_name(self.location)
-    }
-}
-
-/// One splice of one row into `a`: every change must be carried by a declared sink (a
-/// `tested_by` row allows none), and the changes that are not are returned; each required
-/// location, keyed by its name and sink, is marked moved or not in `moved`.
-fn check_splice(
-    m: &Manifest,
-    leaf: &str,
-    row: &Row,
-    a: &Cached,
-    changes: &[Change],
-    ctx: &str,
-    moved: &mut BTreeMap<(String, String), bool>,
-) -> Vec<String> {
-    let mut problems = Vec::new();
-    if row.tested_by.is_some() {
-        for c in changes {
-            problems.push(format!(
-                "{ctx}: {leaf} is tested_by and moved {}:{}",
-                c.location_name(),
-                c.path
-            ));
-        }
-        return problems;
-    }
-    let mut carried: Vec<(Location, String, bool)> = Vec::new();
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        for s in &row.sinks {
-            carried.extend(carried_by(m, a, s, theme));
-        }
-    }
-    for c in changes {
-        if !carried
-            .iter()
-            .any(|(loc, sink, _)| *loc == c.location && covers(sink, &c.path))
-        {
-            problems.push(format!(
-                "{ctx}: {leaf} moved {}:{} which no declared sink carries",
-                c.location_name(),
-                c.path
-            ));
-        }
-    }
-    for (loc, sink, required) in carried {
-        if required {
-            let hit = changes
-                .iter()
-                .any(|c| c.location == loc && covers(&sink, &c.path));
-            *moved.entry((loc_name(loc), sink)).or_default() |= hit;
-        }
-    }
-    problems
-}
-
-/// T2: for every row that is not `unmappable`, splicing its leaf from preset B into preset A —
-/// every pair that differentiates it, in both modes, and its `probe` — moves only sinks the
-/// row declares, at a location that carries them, and moves each required one under at least
-/// one splice (two presets can agree on a sink's value by chance); a row with neither a
-/// differentiating pair nor a `probe` fails by name.
-#[test]
-fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves() {
-    let m = Manifest::load().by_leaf();
-    let mut cache: Vec<((&str, ColorMode), Cached)> = Vec::new();
-    for (a, b) in PAIRS {
-        for name in [a, b] {
-            for mode in MODES {
-                if cache.iter().any(|(k, _)| *k == (name, mode)) {
-                    continue;
-                }
-                let theme = resolved(name, mode);
-                let layout = Theme::preset(name)
-                    .expect("a bundled preset")
-                    .layout
-                    .clone();
-                let atlas = build_with(&theme, &layout);
-                cache.push((
-                    (name, mode),
-                    Cached {
-                        json: json(&theme),
-                        theme,
-                        layout,
-                        atlas,
-                    },
-                ));
-            }
-        }
-    }
-    let get = |name: &str, mode: ColorMode| -> &Cached {
-        &cache
-            .iter()
-            .find(|(k, _)| *k == (name, mode))
-            .expect("cached")
-            .1
-    };
-
-    let mut problems: Vec<String> = Vec::new();
-    let mut unexercised = Vec::new();
-    for (leaf, row) in &m.rows {
-        if row.verdict == Verdict::Unmappable {
-            continue;
-        }
-        let mut moved: BTreeMap<(String, String), bool> = BTreeMap::new();
-        let mut splices = 0_usize;
-        for mode in MODES {
-            for (a_name, b_name) in PAIRS {
-                let (a, b) = (get(a_name, mode), get(b_name, mode));
-                let ctx = format!("{a_name} <- {b_name} [{mode:?}]");
-                let spliced_atlas = if let Some(key) = leaf.strip_prefix("layout.") {
-                    let (va, vb) = (layout_field(&a.layout, key), layout_field(&b.layout, key));
-                    if va == vb {
-                        continue;
-                    }
-                    build_with(&a.theme, &with_layout_field(&a.layout, key, vb))
-                } else {
-                    let value = b.json.pointer(&pointer(leaf)).expect("a leaf T3 walked");
-                    let Some(t) = spliced(&a.json, leaf, value) else {
-                        continue;
-                    };
-                    build_with(&t, &a.layout)
-                };
-                let changes = atlas_diff(&a.atlas, &spliced_atlas);
-                problems.extend(check_splice(&m, leaf, row, a, &changes, &ctx, &mut moved));
-                splices += 1;
-            }
-        }
-        if let Some(probe) = &row.probe {
-            let &(a_name, _) = PAIRS.first().expect("PAIRS is not empty");
-            let a = get(a_name, ColorMode::Light);
-            let ctx = format!("{a_name} <- probe [Light]");
-            let spliced_atlas = if let Some(key) = leaf.strip_prefix("layout.") {
-                let v = probe
-                    .as_float()
-                    .map(|f| f as f32)
-                    .expect("a float probe for a layout leaf");
-                build_with(&a.theme, &with_layout_field(&a.layout, key, Some(v)))
-            } else {
-                let t = spliced(&a.json, leaf, &toml_to_json(probe))
-                    .unwrap_or_else(|| panic!("{leaf}: the probe equals {a_name}'s value"));
-                build_with(&t, &a.layout)
-            };
-            let changes = atlas_diff(&a.atlas, &spliced_atlas);
-            problems.extend(check_splice(&m, leaf, row, a, &changes, &ctx, &mut moved));
-            splices += 1;
-        }
-        if splices == 0 {
-            unexercised.push(leaf.clone());
-        }
-        for ((loc, sink), hit) in moved {
-            if !hit {
-                problems.push(format!("{leaf} did not move its declared sink {loc}:{sink} under any of its {splices} splices"));
-            }
-        }
-    }
-    assert!(
-        problems.is_empty(),
-        "{} findings:\n{}",
-        problems.len(),
-        problems.join("\n")
-    );
-    assert!(
-        unexercised.is_empty(),
-        "no preset pair differentiates these rows and they have no `probe`; give each one in mapping.toml: {unexercised:?}"
-    );
+        // spec §10, rule 0: the text field's and the status bar's cells write their hovered and
+        // pressed text colour from their own text's state homes (`input.text(HOVER)`, ...), which
+        // no row holds yet, egui's own where unstated, so they never carry the base style's
+        || (matches!(role, Role::Input | Role::StatusBar)
+            && variant == RoleVariant::Normal
+            && (path == "visuals.widgets.hovered.fg_stroke.color"
+                || path == "visuals.widgets.active.fg_stroke.color"))
+        // the checked disabled box's label colour, from `checkbox.label(DISABLED|CHECKED)`,
+        // which no row holds yet
+        || (role == Role::Checkbox
+            && variant == RoleVariant::SelectedDisabled
+            && path == "visuals.override_text_color")
 }
 
 /// The homes the table of homes (`native-theme/tests/next_homes.toml`, removed at the 0.8.0
@@ -2081,10 +1666,19 @@ const HOMES: &[&str] = &[
 /// control's, the sidebar's and the tool button's hovered and pressed, the tab's pressed); and
 /// the seven it writes that no bundled preset states yet (the disabled push button's and check
 /// box's outline, the disabled tool button's capsule, the dragged splitter), so that a preset
-/// stating one is mapped. Each row has no `leaf` and notes why.
+/// stating one is mapped; the fifteen T10c found moved once T2 dropped the resting outline
+/// widths' and fills' hovered and pressed sinks (the hovered and pressed outline widths of the
+/// push button, focus ring included, the check box, the combo box, the text field and the
+/// segmented control, the checked box's hovered and pressed fill, the pressed list row's and
+/// sidebar item's fill); and the open combo box's outline width, which a stated open outline
+/// states with its colour and the build reads not (unmappable). Each row has no `leaf` and
+/// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
+    "button.body(FOCUS_VISIBLE).stroke.width",
+    "button.body(HOVER).stroke.width",
+    "button.body(PRESSED).stroke.width",
     "checkbox.checkmark(HOVER).color",
     "checkbox.checkmark(PRESSED).color",
     "checkbox.indicator(CHECKED).stroke.width",
@@ -2092,12 +1686,25 @@ const MODEL_ONLY: &[&str] = &[
     "checkbox.indicator(DISABLED).stroke.width",
     "checkbox.indicator(DISABLED|CHECKED).stroke.color",
     "checkbox.indicator(DISABLED|CHECKED).stroke.width",
+    "checkbox.indicator(HOVER).stroke.width",
+    "checkbox.indicator(HOVER|CHECKED).fill",
+    "checkbox.indicator(PRESSED).stroke.width",
+    "checkbox.indicator(PRESSED|CHECKED).fill",
+    "combo_box.field(HOVER).stroke.width",
+    "combo_box.field(OPEN).stroke.width",
+    "combo_box.field(PRESSED).stroke.width",
     "combo_box.label(HOVER).color",
     "combo_box.label(PRESSED).color",
     "expander.header_label(HOVER).color",
     "expander.header_label(PRESSED).color",
+    "input.field(HOVER).stroke.width",
+    "input.field(PRESSED).stroke.width",
+    "list.highlight(PRESSED).fill",
     "segmented_control.label(HOVER).color",
     "segmented_control.label(PRESSED).color",
+    "segmented_control.segment(HOVER).stroke.width",
+    "segmented_control.segment(PRESSED).stroke.width",
+    "sidebar.item(PRESSED).fill",
     "sidebar.item_label(HOVER).color",
     "sidebar.item_label(PRESSED).color",
     "splitter.handle(PRESSED).fill",

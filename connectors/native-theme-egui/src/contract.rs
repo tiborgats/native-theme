@@ -24,6 +24,8 @@ use crate::style_diff::{
 };
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
+mod t2;
+
 // ---- the combinations (C6), on the 0.8.0 build ----------------------------------------------
 
 /// One bundled preset in one scheme on the 0.8.0 path: the atlas `ThemeAtlas::next_builder`
@@ -87,6 +89,15 @@ fn next_pair(
         ThemeContext::dark().with_window_active(false),
     ]
     .map(|ctx| theme.resolve(&ctx));
+    pair_of(key, [light, light_inactive, dark, dark_inactive])
+}
+
+/// The pair [`next_pair`] builds, from the theme already resolved for the four contexts it
+/// names: light, light without the focus, dark, dark without the focus.
+fn pair_of(
+    key: &'static str,
+    [light, light_inactive, dark, dark_inactive]: [native_theme::next::ResolvedTheme; 4],
+) -> Result<[NextCombination; 2], Box<dyn std::error::Error>> {
     let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
     let one = |scheme, resolved, inactive| -> Result<NextCombination, String> {
         Ok(NextCombination {
@@ -981,6 +992,26 @@ fn expected(
         .filter(|(_, r)| holds_on(r, c.key) && r.sinks.iter().any(|s| same_place(s, sink)))
         .map(|(h, _)| h.as_str())
         .collect();
+    // an outline drawn over the fill this row states (`next::stroke_color_over`): the value the
+    // row of that outline's colour, the one that writes it, holds there
+    let over_fill = sink.path.ends_with("bg_stroke.color")
+        || (sink.surface.is_some() && sink.path == "stroke.color");
+    if sink.when.is_some() && over_fill && !home.ends_with(".stroke.color") {
+        let writers: Vec<(&str, &Row, &Sink)> = declaring
+            .iter()
+            .filter(|h| h.ends_with(".stroke.color"))
+            .filter_map(|h| {
+                let r = rows.get(*h)?;
+                r.sinks
+                    .iter()
+                    .find(|s| same_place(s, sink))
+                    .map(|s| (*h, r, s))
+            })
+            .collect();
+        if let [(outline, outline_row, outline_sink)] = writers.as_slice() {
+            return expected(c, rows, (outline, outline_row), outline_sink, inherited);
+        }
+    }
     if row.verdict == Verdict::Derived || (sink.when.is_some() && declaring.len() > 1) {
         return Err(format!(
             "no formula for this location, declared by {declaring:?}; add it to `formula`"
@@ -1431,12 +1462,16 @@ fn formula(
         .map(c32),
         // ---- a disabled cell's outline (`style::variants::disabled_cell`): the resting one drawn
         // over a stated disabled fill (`outline_over`), then the one a rule states for
-        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`); with neither,
-        // the cell it is built from stands ----
-        (Some(w @ ("button" | "checkbox")), "disabled", None, _)
+        // `DISABLED`, colour and width, drawn where it lies (`stated_outline`; the combo box
+        // takes none); with neither, the cell it is built from stands ----
+        (Some(w @ ("button" | "checkbox" | "combo_box")), "disabled", None, _)
             if state == "inactive" && kind == "bg_stroke" =>
         {
-            let name = if w == "button" { "body" } else { "indicator" };
+            let name = match w {
+                "button" => "body",
+                "checkbox" => "indicator",
+                _ => "field",
+            };
             let part = format!("{w}.{name}");
             let [Styled::Part(rest), Styled::Part(off)] = [
                 styled_at(c, [w, name, "NONE", ""])?.0,
@@ -1444,7 +1479,7 @@ fn formula(
             ] else {
                 return Err(format!("`{part}` is a part"));
             };
-            let stated = off.from_state.contains(PartStated::STROKE);
+            let stated = w != "combo_box" && off.from_state.contains(PartStated::STROKE);
             let fill = entry_fill(loc, state, scope);
             if field == "bg_stroke.width" {
                 return Ok(Some(
