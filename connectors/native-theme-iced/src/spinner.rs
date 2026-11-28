@@ -10,12 +10,10 @@ use iced_widget::graphics::geometry;
 use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, TransformAnimation, load_icon_indicator,
 };
-use native_theme::theme::ResolvedTheme;
 
 use crate::icons::{
     animated_frames_to_svg_handles_for, set_svg_handle, spin_rotation_radians, to_image_handle,
 };
-use crate::palette::to_color;
 
 /// The painted arc's sweep, in degrees: the widest egui's `Spinner` draws
 /// (egui 0.36.2 `src/widgets/spinner.rs:48-49`, `240°` times the sine of the
@@ -63,7 +61,7 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
 ///
-/// **Build it once** per theme and icon set -- [`Spinner::new`] reads the
+/// **Build it once** per theme and icon set -- [`crate::next::spinner`] reads the
 /// icon theme from the file system and recolours every frame -- and call
 /// [`Spinner::view`] with the time since the animation started, redrawing on
 /// a timer (`iced::time::every`) while it shows.
@@ -141,30 +139,8 @@ pub(crate) struct Look {
     pub(crate) period_ms: Option<NonZeroU32>,
 }
 
-impl Look {
-    /// The look of a spinner under `resolved`.
-    pub(crate) fn of(resolved: &ResolvedTheme) -> Self {
-        let s = &resolved.spinner;
-        Self {
-            diameter: s.diameter,
-            stroke_width: s.stroke_width,
-            color: to_color(s.fill_color),
-            current_color: to_color(resolved.defaults.text_color),
-            period_ms: None,
-        }
-    }
-}
-
 impl Spinner {
-    /// The spinner of `icon_set` under `resolved`: for
-    /// [`IconSet::Freedesktop`], the indicator of `icon_theme` (the system's
-    /// icon theme where `None`), never another theme's.
-    #[must_use]
-    pub fn new(resolved: &ResolvedTheme, icon_set: IconSet, icon_theme: Option<&str>) -> Self {
-        Self::of_look(Look::of(resolved), icon_set, icon_theme)
-    }
-
-    /// [`Spinner::new`] of `look`.
+    /// [`crate::next::spinner`] of `look`.
     pub(crate) fn of_look(look: Look, icon_set: IconSet, icon_theme: Option<&str>) -> Self {
         let color = match icon_set {
             IconSet::Material | IconSet::Lucide => Some(look.color),

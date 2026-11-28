@@ -1783,9 +1783,9 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
     })
 }
 
-/// [`crate::Spinner::new`]: the spinner of `icon_set` (for
-/// `IconSet::Freedesktop` the indicator of `icon_theme`, the system's icon
-/// theme where `None`), or an arc at the theme's stroke, turning once per
+/// The spinner of `icon_set` (for `IconSet::Freedesktop` the indicator of
+/// `icon_theme`, the system's icon theme where `None`, never another
+/// theme's), or an arc at the theme's stroke, turning once per
 /// `spinner.period_ms` where the theme states it, else a turn a second.
 ///
 /// # Errors
