@@ -1072,12 +1072,14 @@ fn the_extended_palettes_overrides_take_effect() -> TestResult {
 /// radius and a large one no smaller, a positive groove width, a visible
 /// border, focus ring, selection, info text and warning text colour, a link
 /// and an info colour that are not black, a disabled opacity in (0, 1],
-/// positive small and toolbar icon sizes where stated, a positive caption
+/// positive small and toolbar icon sizes where stated (each stated by some
+/// preset), a positive caption
 /// size, named families, positive sizes, CSS weights and a line height
 /// multiplier between 0 and 5.
 #[test]
 fn the_accessors_give_concrete_values() -> TestResult {
     let lit = |c: iced_core::Color| c.r > 0.0 || c.g > 0.0 || c.b > 0.0;
+    let (mut small_stated, mut toolbar_stated) = (0, 0);
     for (preset, r) in every_preset() {
         let radius = super::border_corner_radius(&r);
         assert!(radius > 0.0, "{preset:?} radius {radius}");
@@ -1100,6 +1102,8 @@ fn the_accessors_give_concrete_values() -> TestResult {
         let o = super::disabled_opacity(&r);
         assert!(o > 0.0 && o <= 1.0, "{preset:?} disabled opacity {o}");
         let sizes = super::icon_sizes(&r);
+        small_stated += usize::from(sizes.small.is_some());
+        toolbar_stated += usize::from(sizes.toolbar.is_some());
         for size in [sizes.small, sizes.toolbar].into_iter().flatten() {
             assert!(size > 0.0, "{preset:?} icon size {size}");
         }
@@ -1114,6 +1118,10 @@ fn the_accessors_give_concrete_values() -> TestResult {
         let lh = super::line_height(&r);
         assert!(lh > 0.0 && lh < 5.0, "{preset:?} line height {lh}");
     }
+    assert!(
+        small_stated > 0 && toolbar_stated > 0,
+        "some preset states each icon size: small {small_stated}, toolbar {toolbar_stated}"
+    );
     Ok(())
 }
 

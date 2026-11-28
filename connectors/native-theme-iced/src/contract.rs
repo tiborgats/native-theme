@@ -341,3 +341,244 @@ fn render_rows(
         let _ = writeln!(out, "{key} = {}", toml_strings(keys.iter().copied()));
     }
 }
+
+/// That `list` names every value of `all` and nothing more: each once.
+fn assert_lists_each_once<S: PartialEq + std::fmt::Debug>(what: &str, list: &[S], all: &[S]) {
+    for status in all {
+        assert!(
+            list.contains(status),
+            "{what} does not list {status:?}, so the walk never asks for it"
+        );
+    }
+    assert_eq!(
+        list.len(),
+        all.len(),
+        "{what} must name each status exactly once"
+    );
+}
+
+/// Every status list names each of its widget's statuses exactly once.
+///
+/// A status left out of a list makes the walk ask the style function less
+/// without ever failing. So each list is checked against every value of its
+/// own enum here, and each match is exhaustive with no catch-all, so a
+/// variant added upstream fails to compile in this function first.
+///
+/// **The hand-written `all` list is the root of trust, and it is maintained by
+/// hand.** The match proves that `all` names no variant the enum does not have
+/// and that a new variant is noticed; it cannot prove the converse. A variant
+/// deleted from `all` *and* from the widget's list leaves both sides agreeing
+/// about a smaller enum, and nothing here fails. For a data-carrying status
+/// (`text_input::Status::Focused { is_hovered }`) the list holds every *value*,
+/// and no match can prove that either -- `Focused { is_hovered: _ }` is one arm
+/// whether the list names one of its values or both.
+#[test]
+fn every_status_list_names_each_status_once() {
+    let all = [
+        button::Status::Active,
+        button::Status::Hovered,
+        button::Status::Pressed,
+        button::Status::Disabled,
+    ];
+    for status in all {
+        match status {
+            button::Status::Active
+            | button::Status::Hovered
+            | button::Status::Pressed
+            | button::Status::Disabled => {}
+        }
+    }
+    assert_lists_each_once("BUTTON_STATUSES", BUTTON_STATUSES, &all);
+
+    // A toggle button and a toolbar button are buttons that are checked or
+    // not, and a segment one that is selected or not: every button status,
+    // once for each.
+    let all: Vec<(bool, button::Status)> = [false, true]
+        .into_iter()
+        .flat_map(|on| all.map(|status| (on, status)))
+        .collect();
+    for (what, statuses) in [
+        ("BUTTON_TOGGLE_STATUSES", BUTTON_TOGGLE_STATUSES),
+        ("TOOLBAR_BUTTON_STATUSES", TOOLBAR_BUTTON_STATUSES),
+        ("SEGMENT_STATUSES", SEGMENT_STATUSES),
+    ] {
+        assert_lists_each_once(what, statuses, &all);
+    }
+
+    // The segmented control's frame takes no status, but a `disabled` flag:
+    // the walk asks for both values, once each.
+    assert_lists_each_once(
+        "SEGMENTED_CONTROL_STATUSES",
+        SEGMENTED_CONTROL_STATUSES,
+        &[false, true],
+    );
+
+    let all = [
+        text_input::Status::Active,
+        text_input::Status::Hovered,
+        text_input::Status::Focused { is_hovered: false },
+        text_input::Status::Focused { is_hovered: true },
+        text_input::Status::Disabled,
+    ];
+    for status in all {
+        match status {
+            text_input::Status::Active
+            | text_input::Status::Hovered
+            | text_input::Status::Focused { is_hovered: _ }
+            | text_input::Status::Disabled => {}
+        }
+    }
+    assert_lists_each_once("TEXT_INPUT_STATUSES", TEXT_INPUT_STATUSES, &all);
+
+    let all = [
+        text_editor::Status::Active,
+        text_editor::Status::Hovered,
+        text_editor::Status::Focused { is_hovered: false },
+        text_editor::Status::Focused { is_hovered: true },
+        text_editor::Status::Disabled,
+    ];
+    for status in all {
+        match status {
+            text_editor::Status::Active
+            | text_editor::Status::Hovered
+            | text_editor::Status::Focused { is_hovered: _ }
+            | text_editor::Status::Disabled => {}
+        }
+    }
+    assert_lists_each_once("TEXT_EDITOR_STATUSES", TEXT_EDITOR_STATUSES, &all);
+
+    let all = [
+        checkbox::Status::Active { is_checked: false },
+        checkbox::Status::Active { is_checked: true },
+        checkbox::Status::Hovered { is_checked: false },
+        checkbox::Status::Hovered { is_checked: true },
+        checkbox::Status::Disabled { is_checked: false },
+        checkbox::Status::Disabled { is_checked: true },
+    ];
+    for status in all {
+        match status {
+            checkbox::Status::Active { is_checked: _ }
+            | checkbox::Status::Hovered { is_checked: _ }
+            | checkbox::Status::Disabled { is_checked: _ } => {}
+        }
+    }
+    assert_lists_each_once("CHECKBOX_STATUSES", CHECKBOX_STATUSES, &all);
+
+    let all = [
+        radio::Status::Active { is_selected: false },
+        radio::Status::Active { is_selected: true },
+        radio::Status::Hovered { is_selected: false },
+        radio::Status::Hovered { is_selected: true },
+    ];
+    for status in all {
+        match status {
+            radio::Status::Active { is_selected: _ }
+            | radio::Status::Hovered { is_selected: _ } => {}
+        }
+    }
+    assert_lists_each_once("RADIO_STATUSES", RADIO_STATUSES, &all);
+
+    let all = [
+        toggler::Status::Active { is_toggled: false },
+        toggler::Status::Active { is_toggled: true },
+        toggler::Status::Hovered { is_toggled: false },
+        toggler::Status::Hovered { is_toggled: true },
+        toggler::Status::Disabled { is_toggled: false },
+        toggler::Status::Disabled { is_toggled: true },
+    ];
+    for status in all {
+        match status {
+            toggler::Status::Active { is_toggled: _ }
+            | toggler::Status::Hovered { is_toggled: _ }
+            | toggler::Status::Disabled { is_toggled: _ } => {}
+        }
+    }
+    assert_lists_each_once("TOGGLER_STATUSES", TOGGLER_STATUSES, &all);
+
+    let all = [
+        pick_list::Status::Active,
+        pick_list::Status::Hovered,
+        pick_list::Status::Opened { is_hovered: false },
+        pick_list::Status::Opened { is_hovered: true },
+    ];
+    for status in all {
+        match status {
+            pick_list::Status::Active
+            | pick_list::Status::Hovered
+            | pick_list::Status::Opened { is_hovered: _ } => {}
+        }
+    }
+    assert_lists_each_once("PICK_LIST_STATUSES", PICK_LIST_STATUSES, &all);
+
+    let all = [
+        slider::Status::Active,
+        slider::Status::Hovered,
+        slider::Status::Dragged,
+    ];
+    for status in all {
+        match status {
+            slider::Status::Active | slider::Status::Hovered | slider::Status::Dragged => {}
+        }
+    }
+    assert_lists_each_once("SLIDER_STATUSES", SLIDER_STATUSES, &all);
+
+    // `scrollable::Status` is the one enum whose values are a product: two
+    // booleans on `Active` and four on each of the other two variants, 4 + 16
+    // + 16 values. The match names every field of every variant, so a fifth
+    // boolean upstream fails to compile here; with that count fixed, 36
+    // values that differ from each other are every value.
+    let statuses = scrollable_statuses();
+    for status in &statuses {
+        match status {
+            scrollable::Status::Active {
+                is_horizontal_scrollbar_disabled: _,
+                is_vertical_scrollbar_disabled: _,
+            }
+            | scrollable::Status::Hovered {
+                is_horizontal_scrollbar_hovered: _,
+                is_vertical_scrollbar_hovered: _,
+                is_horizontal_scrollbar_disabled: _,
+                is_vertical_scrollbar_disabled: _,
+            }
+            | scrollable::Status::Dragged {
+                is_horizontal_scrollbar_dragged: _,
+                is_vertical_scrollbar_dragged: _,
+                is_horizontal_scrollbar_disabled: _,
+                is_vertical_scrollbar_disabled: _,
+            } => {}
+        }
+    }
+    for (i, status) in statuses.iter().enumerate() {
+        assert!(
+            !statuses[..i].contains(status),
+            "scrollable_statuses() names {status:?} twice"
+        );
+    }
+    assert_eq!(
+        statuses.len(),
+        4 + 16 + 16,
+        "scrollable_statuses() must name every value of scrollable::Status"
+    );
+
+    // `iced_aw` states one `Status` for all of its widgets, each of which
+    // requests a subset of it; the walk asks each for every value.
+    let all = [
+        AwStatus::Active,
+        AwStatus::Hovered,
+        AwStatus::Pressed,
+        AwStatus::Disabled,
+        AwStatus::Focused,
+        AwStatus::Selected,
+    ];
+    for status in all {
+        match status {
+            AwStatus::Active
+            | AwStatus::Hovered
+            | AwStatus::Pressed
+            | AwStatus::Disabled
+            | AwStatus::Focused
+            | AwStatus::Selected => {}
+        }
+    }
+    assert_lists_each_once("AW_STATUSES", AW_STATUSES, &all);
+}

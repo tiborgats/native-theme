@@ -2949,3 +2949,143 @@ pub(crate) fn application_from(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::composite_over;
+    use iced_core::Color;
+
+    /// How far apart two orders of the same composite may land in f32.
+    ///
+    /// `over(over(l, b), surface)` and `over(l, over(b, surface))` are the
+    /// same number in exact arithmetic and differ only by rounding. One
+    /// channel of one composite costs at most eight roundings -- `1 - a`, the
+    /// two products, their sum, the alpha sum and the division -- and each
+    /// order performs two composites, so at most sixteen roundings of at most
+    /// half an ulp each. An ulp of the channel range `[0, 1]` is
+    /// `f32::EPSILON` at its top end, which puts the bound at
+    /// `16 * f32::EPSILON`, about `1.9e-6`.
+    const COMPOSITE_ULPS: f32 = 16.0 * f32::EPSILON;
+
+    /// Whether two colours agree channel by channel to within `tolerance`.
+    fn within(a: Color, b: Color, tolerance: f32) -> bool {
+        (a.r - b.r).abs() <= tolerance
+            && (a.g - b.g).abs() <= tolerance
+            && (a.b - b.b).abs() <= tolerance
+            && (a.a - b.a).abs() <= tolerance
+    }
+
+    /// WinUI 3's button fills over its window, light then dark
+    /// (`docs/platform-facts.md` §2.3, `background_color` and
+    /// `active_background`; §2.1.3, `background_color`): the rest fill
+    /// `ControlFillColorDefault` (`#B3FFFFFF`, `#0FFFFFFF`), the pressed
+    /// `ControlFillColorTertiary` (`#4DF9F9F9`, `#08FFFFFF`) and the window's
+    /// `SolidBackgroundFillColorBase` (`#F3F3F3`, `#202020`).
+    fn winui() -> [(Color, Color, Color); 2] {
+        [
+            (
+                Color::from_rgba8(0xff, 0xff, 0xff, 0xb3 as f32 / 255.0),
+                Color::from_rgba8(0xf9, 0xf9, 0xf9, 0x4d as f32 / 255.0),
+                Color::from_rgb8(0xf3, 0xf3, 0xf3),
+            ),
+            (
+                Color::from_rgba8(0xff, 0xff, 0xff, 0x0f as f32 / 255.0),
+                Color::from_rgba8(0xff, 0xff, 0xff, 0x08 as f32 / 255.0),
+                Color::from_rgb8(0x20, 0x20, 0x20),
+            ),
+        ]
+    }
+
+    /// Layers translucent and opaque: WinUI's four translucent fills, a
+    /// half black, and two opaque colours.
+    fn layers() -> Vec<Color> {
+        let mut layers: Vec<Color> = winui()
+            .into_iter()
+            .flat_map(|(rest, pressed, _)| [rest, pressed])
+            .collect();
+        layers.extend([
+            Color::from_rgba(0.0, 0.0, 0.0, 0.5),
+            Color::from_rgb8(0x3d, 0xae, 0xe9),
+            Color::BLACK,
+        ]);
+        layers
+    }
+
+    /// Source-over holds its four properties: (a) a visible layer over
+    /// nothing is the layer; (b) over an opaque base it is the plain mix
+    /// that the formula generalises, computed here; (c) an opaque layer
+    /// hides whatever is under it; (d) a translucent layer over a
+    /// translucent base associates, so stacking WinUI's pressed fill on its
+    /// rest fill and painting the pair on the window gives what painting the
+    /// rest fill on the window and then the pressed fill gives.
+    #[test]
+    fn compositing_holds_its_four_properties() {
+        let opaque_bases = [
+            Color::WHITE,
+            Color::from_rgb8(0xf3, 0xf3, 0xf3),
+            Color::from_rgb8(0x20, 0x20, 0x20),
+        ];
+        let translucent_bases = [
+            Color::from_rgba(0.2, 0.4, 0.6, 0.3),
+            Color::from_rgba8(0xff, 0xff, 0xff, 0xb3 as f32 / 255.0),
+        ];
+        let mut opaque_layers = 0;
+        for layer in layers() {
+            // (a) A fully transparent layer is excluded, and the property is
+            // false for one: it adds nothing, so the base comes back rather
+            // than the layer's own channels.
+            assert!(layer.a > 0.0, "{layer:?}");
+            assert_eq!(
+                composite_over(layer, Color::TRANSPARENT),
+                layer,
+                "(a) {layer:?}"
+            );
+
+            // (b)
+            for base in opaque_bases {
+                let mix = |l: f32, b: f32| l * layer.a + b * (1.0 - layer.a);
+                let expected = Color {
+                    r: mix(layer.r, base.r),
+                    g: mix(layer.g, base.g),
+                    b: mix(layer.b, base.b),
+                    a: 1.0,
+                };
+                assert_eq!(
+                    composite_over(layer, base),
+                    expected,
+                    "(b) {layer:?} over {base:?}"
+                );
+            }
+
+            // (c)
+            if layer.a == 1.0 {
+                opaque_layers += 1;
+                for base in opaque_bases
+                    .into_iter()
+                    .chain(translucent_bases)
+                    .chain([Color::TRANSPARENT])
+                {
+                    assert_eq!(
+                        composite_over(layer, base),
+                        layer,
+                        "(c) {layer:?} over {base:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(opaque_layers, 2, "(c) runs on both opaque layers");
+
+        // (d)
+        let translucent = |x: Color| x.a > 0.0 && x.a < 1.0;
+        for (rest, pressed, window) in winui() {
+            assert!(translucent(rest) && translucent(pressed) && window.a == 1.0);
+            let stacked = composite_over(composite_over(pressed, rest), window);
+            let painted = composite_over(pressed, composite_over(rest, window));
+            assert!(
+                within(stacked, painted, COMPOSITE_ULPS),
+                "(d) does not associate: (pressed over rest) over the window is {stacked:?}, \
+                 pressed over (rest over the window) is {painted:?}"
+            );
+        }
+    }
+}

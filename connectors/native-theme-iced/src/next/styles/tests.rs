@@ -3144,6 +3144,138 @@ fn a_switch_keeps_iceds_own_per_property() -> TestResult {
     Ok(())
 }
 
+/// A switch whose track has no height, or whose thumb is taller than its
+/// track, takes iced's own `padding_ratio` in every status, on and off: the
+/// inset `(track_height - thumb) / (2 * track_height)` would divide by zero
+/// or be negative there. windows-11 states a thumb that fits its track, so
+/// its ratio is the platform's until the track's height is patched to 0;
+/// kde-breeze's thumb is taller than its track (docs/platform-facts.md
+/// §2.21).
+#[test]
+fn a_switch_whose_geometry_states_no_inset_takes_iceds_padding_ratio() -> TestResult {
+    use iced_widget::toggler::Status;
+    let statuses = [false, true].into_iter().flat_map(|is_toggled| {
+        [
+            Status::Active { is_toggled },
+            Status::Hovered { is_toggled },
+            Status::Disabled { is_toggled },
+        ]
+    });
+    /// Per status, the ratio drawn and iced's own.
+    type Ratios = Result<Vec<(Status, f32, f32)>, Box<dyn std::error::Error>>;
+    let ratios = |r: &ResolvedTheme| -> Ratios {
+        let theme = to_theme(r)?;
+        let style = super::toggler(r)?;
+        Ok(statuses
+            .clone()
+            .map(|status| {
+                let own = iced_widget::toggler::default(&theme, status).padding_ratio;
+                (status, style(&theme, status).padding_ratio, own)
+            })
+            .collect())
+    };
+    let geometry = |r: &ResolvedTheme| {
+        let [_, track] = r.switch.track(WidgetState::NONE).min_size;
+        let [on, _] = r.switch.thumb(WidgetState::CHECKED).min_size;
+        let [off, _] = r.switch.thumb(WidgetState::NONE).min_size;
+        (track, on, off)
+    };
+
+    let windows = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let (track, on, off) = geometry(&windows);
+    assert!(
+        matches!((track, on, off), (Some(t), Some(on), Some(off)) if t > 0.0 && on <= t && off <= t),
+        "windows-11 no longer states a thumb that fits its track ({track:?}, {on:?}, {off:?}), \
+         so patching its track proves nothing"
+    );
+    for (status, ratio, own) in ratios(&windows)? {
+        assert_ne!(ratio, own, "windows-11 {status:?}: the platform's ratio");
+    }
+
+    let patch = ThemePatch::new()
+        .switch(SwitchRule::new().track(PartPatch::new().min_size([None, Some(0.0)])));
+    let flat = Theme::preset(Preset::Windows11)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        geometry(&flat).0,
+        Some(0.0),
+        "the patch states a track 0 high"
+    );
+    for (status, ratio, own) in ratios(&flat)? {
+        assert_eq!(ratio, own, "a track 0 high, {status:?}");
+    }
+
+    let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let (track, on, off) = geometry(&breeze);
+    assert!(
+        matches!((track, on, off), (Some(t), Some(on), Some(off)) if on > t && off > t),
+        "kde-breeze no longer states a thumb taller than its track ({track:?}, {on:?}, {off:?})"
+    );
+    for (status, ratio, own) in ratios(&breeze)? {
+        assert_eq!(
+            ratio, own,
+            "kde-breeze {status:?}: a thumb taller than its track"
+        );
+    }
+    Ok(())
+}
+
+/// Every preset states a switch whose thumb, on and off, fits its track,
+/// and then draws the inset `(track_height - thumb) / (2 * track_height)`
+/// the two state, computed here; or a thumb taller than its track, which
+/// iced's toggler cannot draw (it gives the thumb what its padding leaves
+/// inside the track, `toggler.rs:444-454`), and then iced's own ratio. A
+/// preset that falls back for another reason (no track height, no thumb)
+/// fails.
+#[test]
+fn every_preset_states_a_switch_thumb_that_fits_its_track_or_overhangs_it() -> TestResult {
+    use iced_widget::toggler::Status;
+    let (mut fits, mut overhangs) = (0, 0);
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let style = super::toggler(&r)?;
+        let [_, track] = r.switch.track(WidgetState::NONE).min_size;
+        for (is_toggled, state) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
+            let [thumb, _] = r.switch.thumb(state).min_size;
+            let expected = match (track, thumb) {
+                (Some(t), Some(d)) if t > 0.0 && (0.0..=t).contains(&d) => {
+                    fits += 1;
+                    Some((t - d) / (2.0 * t))
+                }
+                (Some(t), Some(d)) if t > 0.0 && d > t => {
+                    overhangs += 1;
+                    None
+                }
+                _ => {
+                    return Err(format!(
+                        "{preset:?} {is_toggled}: track {track:?} and thumb {thumb:?} state no \
+                         inset and no overhang"
+                    )
+                    .into());
+                }
+            };
+            for status in [
+                Status::Active { is_toggled },
+                Status::Hovered { is_toggled },
+                Status::Disabled { is_toggled },
+            ] {
+                let own = iced_widget::toggler::default(&theme, status).padding_ratio;
+                assert_eq!(
+                    style(&theme, status).padding_ratio,
+                    expected.unwrap_or(own),
+                    "{preset:?} {status:?}"
+                );
+            }
+        }
+    }
+    assert!(
+        fits > 0 && overhangs > 0,
+        "both branches run: {fits} thumbs fit, {overhangs} overhang"
+    );
+    Ok(())
+}
+
 /// The combo box's field keeps iced's own field's look per property (spec
 /// §10, rule 0): with the fill at rest unstated, iced's own fill and the
 /// theme's label; with the label unstated, iced's own and the theme's fill;
@@ -4096,7 +4228,7 @@ fn an_aw_selection_list_keeps_iced_aws_own_per_property() -> TestResult {
 
 /// A hovered thumb is the hover fill the theme states, the state's whole
 /// fill (spec §9, step 2), a translucent one too: black at `0x40` here,
-/// over every preset's thumb.
+/// in place of every preset's thumb, not laid over it.
 #[test]
 fn a_hovered_slider_handle_is_the_stated_hover_fill() -> TestResult {
     use iced_widget::slider::Status;

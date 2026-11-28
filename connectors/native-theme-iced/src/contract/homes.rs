@@ -35,6 +35,11 @@ use native_theme_showcase_support::next::patch::home_patch_toml;
 /// its homes from it.
 const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 
+/// How many colour homes `contract-homes.toml` lists: the 316 it listed when
+/// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
+/// data.
+const HOMES_LISTED: usize = 316;
+
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
 const REGENERATE_HOMES: &str =
@@ -1652,6 +1657,8 @@ struct HomeReach {
 /// for the colour leaves of a bundled preset's serialised 0.7.2 theme) and
 /// the state queries the 0.8.0 style functions ask that it named for none;
 /// with the 0.7.2 model gone, each regeneration writes it back unchanged.
+/// So that a home deleted from the file is not a home the walk stops
+/// asking about, the file must list [`HOMES_LISTED`] of them.
 fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
     let file: toml::Table = CONTRACT_HOMES
         .parse()
@@ -1675,6 +1682,13 @@ fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
             }
         }
         homes.insert(home.clone(), leaves);
+    }
+    if homes.len() != HOMES_LISTED {
+        return Err(format!(
+            "contract-homes.toml lists {} colour homes, not the {HOMES_LISTED} the walk \
+             takes as fixed data",
+            homes.len()
+        ));
     }
     Ok(homes)
 }
@@ -1925,7 +1939,8 @@ fn regenerate_contract_homes() -> Result<(), String> {
 /// so must every home no patch reaches, by [`LEAF_HOMES`] or an
 /// [`UNREAD_HOMES`] entry of the kind "no patch". An entry of either that
 /// names a home a row reads is stale, and so is "no patch" for a home a
-/// patch reaches, an entry that names no colour home, and an
+/// patch reaches, an entry that names no colour home or one another entry
+/// names already (in either table), and an
 /// [`EXCEPTED_HOMES`] entry whose preset no `except` list of its home's row
 /// names.
 ///
@@ -1995,9 +2010,15 @@ fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
         .iter()
         .map(|e| ("UNREAD_HOMES", e.home))
         .chain(LEAF_HOMES.iter().map(|e| ("LEAF_HOMES", e.home)));
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
     for (table, home) in entries {
         if !reach.homes.contains_key(home) {
             failures.push(format!("{table} names {home}, which is no colour home"));
+        }
+        if let Some(first) = seen.insert(home, table) {
+            failures.push(format!(
+                "{table} names {home}, which {first} names already; a home is named once"
+            ));
         }
     }
     for entry in EXCEPTED_HOMES {
