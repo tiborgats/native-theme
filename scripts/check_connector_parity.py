@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Check that the connectors offer the same functions, under the model's names.
+"""Check that the connectors offer the same functions, under one signature.
 
-The iced, gpui and egui connectors each offer free functions that read a
-value of a `ResolvedTheme`. A value documented once in
-docs/platform-facts.md should be found under one name in all three, the
-model's own, and a function one connector offers should be in its siblings
-too, under one signature. So this script lists each connector's `pub fn`s,
-their parameters and the leaves each reads, and fails on an accessor named
-unlike its leaf, or a function present in one connector and absent from a
-sibling or present there under another signature, unless
-scripts/connector_parity_exceptions.toml lists it with its reason.
+The iced, gpui and egui connectors each offer free functions, many of which
+read a value of the 0.8.0 model's `ResolvedTheme` (native-theme/src/next/).
+A function one connector offers should be in its siblings too, under one
+signature. So this script lists each connector's `pub fn`s, their
+parameters and the model paths each reads, and fails on a function present
+in one connector and absent from a sibling or present there under another
+signature, unless scripts/connector_parity_exceptions.toml lists it with its
+reason.
 
 Run from the repository root:
 
@@ -17,36 +16,21 @@ Run from the repository root:
     python3 scripts/check_connector_parity.py --self-test
 
 Exit 0 when every function passes or is excepted and no exception is stale,
-1 on a violation or a stale exception, 2 on an input it cannot read (a model
-field the type model lacks, a `Resolved*` type no model source declares, a
-connector in which it finds no one-field accessor, a malformed exception
-file). It prints how many functions each class holds per connector, the
-names each class holds, and the public modules it does not compare.
-
-The naming rule
----------------
-A one-field accessor at the crate root -- a public free function whose result
-comes from exactly one `ResolvedTheme` leaf (possibly converted to the
-toolkit's type or unit, or scaled by the text-scaling factor) -- is named
-after that leaf's path: drop the leading `defaults.`, join the remaining
-segments with `_`, and drop a trailing unit suffix (`_px`, `_ms`, `_pt`),
-since the accessor returns the toolkit's type. `defaults.info_text_color` is
-`info_text_color`, `scrollbar.groove_width` is `scrollbar_groove_width`,
-`tooltip.show_delay_ms` is `tooltip_show_delay`.
+1 on a violation or a stale exception, 2 on an input it cannot read (a read
+of a field or method the 0.8.0 model lacks, model sources that declare no
+`ResolvedTheme`, a connector in which it finds no one-field function, a
+malformed exception file). It prints how many functions each class holds per
+connector, the names each class holds, and the public modules it does not
+compare.
 
 The sibling rule
 ----------------
-Every function compared, of every class, is held to it. A one-field accessor
-named after its leaf stands for that leaf: a sibling has it, under the same
-signature, or the exception list names the sibling and the accessor with the
-reason the sibling has none or another, `kind = "absent"` where the sibling
-has no function of that name and `kind = "unlike"` where it has one that is
-not that accessor or takes other parameters (gpui's `font_family(&Arc<str>)`
-beside iced's and egui's `font_family(resolved)`). Any other function --
-`outside`, `inputs`, `group`, `multi`, `undecided`, or a one-field one the
-naming rule excepts -- stands for its name: each sibling has a function of
-that name with the same signature, or is excepted, `absent` where it has
-none, `unlike` where its signature differs.
+Every function compared, of every class, is held to it, and stands for its
+name: each sibling has a function of that name with the same signature, or
+the exception list names the sibling and the function with the reason it
+has none or another, `kind = "absent"` where the sibling has no function of
+that name and `kind = "unlike"` where it has one that takes other
+parameters.
 
 The signature is the parameter types, lifetimes dropped (a lifetime-only
 generic, `Native<'_>`, is the bare type), each type the core crate's or std's
@@ -73,65 +57,51 @@ later re-export names are read without a list here. A `pub use` of a local
 module the script cannot follow (a nested path or group) is an input error.
 
 And the column-0 `pub fn`s of each `pub mod` (not `pub(crate)`) of `lib.rs`
-that a sibling also declares (`icons`, in all three), compared as
+that a sibling also declares (`icons` and `next`, in all three), compared as
 `module::name`: a module of one name has one job in every connector. A public
 module no sibling declares (iced's `styles`, gpui's `geometry`, egui's
 `convert`, ...) holds the toolkit's own style builders and conversions, which
 no sibling can share; it is listed with its function count, not compared.
-Methods and private functions are not read. Comments and string literals are
-blanked before any match, so a doc comment naming a leaf reads nothing.
+Methods and private functions are not compared. Comments and string literals
+are blanked before any match, so a doc comment naming a field reads nothing.
+The type names a signature keeps are every `pub struct`, `enum`, `trait` and
+`type` of native-theme/src.
 
-Deciding "one leaf"
--------------------
-The type model is read from the core crate's sources: the `Resolved*` structs
-of native-theme/src/model/resolved.rs, border.rs and font.rs, and the widget
-structs of model/widgets/mod.rs, whose `#[theme(nested, resolved_type = ...)]`
-fields are the nested structs of the generated `Resolved*Theme`. A path that
-ends on a struct is a group, any other a leaf, and a path the model does not
-have is an input error, so a renamed model field cannot leave the script
-matching nothing. The type names a signature keeps are every `pub struct`,
-`enum`, `trait` and `type` of native-theme/src.
+The model and its reads
+-----------------------
+The 0.8.0 model is read from native-theme/src/next/: each `pub struct`'s
+`pub` fields, and the methods a connector can call on it (an inherent
+`impl`'s `pub fn`s, a trait impl's `fn`s), each with its type where that is
+one plain type. A chain on a value of a model struct
+(`r.scrollbar.track(q).min_size`) walks fields and getter calls until the
+value is no longer a model struct: a path that ends on a model struct is a
+group, any other a leaf, and a segment the struct it stands on lacks (a
+removed or renamed field, a renamed getter, a crate-private rule set) is an
+input error, so a renamed model field cannot leave the script matching
+nothing.
 
-A function is classified by its parameters and its body:
+Every function of a connector's `src/next/` module tree, outside test code
+and of any visibility, has its reads checked so: each parameter whose type
+is a struct of the model (`r: &ResolvedTheme`, `part: &PartStyle`) is a
+root, and so is each local bound to a struct a root reaches
+(`let s = &r.scrollbar;`, `let b = r.button.body(q);`).
+
+A compared function is classified by its parameters and its body, its
+`ResolvedTheme` parameter the root:
 
   outside    takes no `ResolvedTheme` (a conversion, a constructor, a
-             `&SystemTheme` reader);
+             function of one part's style, `fill_of(&PartStyle)`);
   inputs     takes an input besides the theme and the accessibility
              preferences, so its result is not one leaf's;
-  group      reads a whole group (a border, a font, the icon sizes);
+  group      reads a whole group (a model struct: a part's style, a font);
   multi      reads two leaves or more;
   one-field  reads exactly one leaf and passes the theme to nothing else;
   undecided  passes the theme on whole and reads at most one leaf, or reads
              nothing: the script cannot see what the callee reads.
 
-A body's leaves are the `<theme>.<path>` chains on the theme parameter and on
-the locals bound to one of its groups (`let c = &resolved.combo_box;`); a
-chain ends at a method call or at its leaf. An undecided function at the
-crate root, and a one-field one the naming rule does not fit (a widget
-builder that reads one leaf, a derived flag), needs an exception entry
-(`kind = "undecided"`, `kind = "name"`); nothing is silently skipped.
-
-The 0.8.0 model
----------------
-A connector ported to the 0.8.0 model has a `next` module (`src/next/`)
-beside the 0.7.2 mapping, until the 0.8.0 cut removes the latter
-(docs/v0.8.0-plan.md, section 2, `M4`). Its reads are checked against the
-0.8.0 model, read from native-theme/src/next/: each `pub struct`'s `pub`
-fields, and the methods a connector can call on it (an inherent `impl`'s
-`pub fn`s, a trait impl's `fn`s), each with its type where that is one plain
-type. In every function under `src/next/` outside test code, of any
-visibility, each parameter whose type is a struct of that model
-(`r: &ResolvedTheme`, `part: &PartStyle`) is a root, and its chains -- and
-those of the locals bound to a struct they reach -- walk fields and getter
-calls (`r.scrollbar.track(q).min_size`) until the value is no longer a model
-struct; a segment the struct it stands on lacks (a 0.7.2 field, a renamed
-getter, a crate-private rule set) is an input error. The functions of
-`next/mod.rs` are classified as above, on the 0.8.0 paths, and compared as
-`next::name`; the naming rule is the 0.7.2 model's and does not hold them.
-The sibling rule compares new paths only with new paths: a `next` function
-is held in the connectors that have a `next` module, and a connector not yet
-ported is checked by its 0.7.2 functions alone. Everything else is read as
-before, against the 0.7.2 model.
+A body's leaves and groups are the chains its roots walk, as above. An
+undecided function at the crate root needs an exception entry
+(`kind = "undecided"`); nothing is silently skipped.
 
 Exceptions
 ----------
@@ -139,11 +109,10 @@ scripts/connector_parity_exceptions.toml, `[[exception]]` entries with
 `connector`, `name` (each a string or a list of them), `kind` and a non-empty
 `reason`; an entry stands for every (connector, name) pair it lists, and a
 pair has one entry. An exception is stale, and fails the check, when its
-function no longer exists, or when it no longer needs one: a `name` exception
-whose function is no longer a misnamed one-field accessor, an `undecided` one
-whose function is now decided, an `absent` or `unlike` one whose function the
-connector now has as its siblings do, or no sibling has any more, or where
-the other kind fits, `unlike` for `absent` and the reverse.
+function no longer exists, or when it no longer needs one: an `undecided`
+exception whose function is now decided, an `absent` or `unlike` one whose
+function the connector now has as its siblings do, or no sibling has any
+more, or where the other kind fits, `unlike` for `absent` and the reverse.
 """
 
 import argparse
@@ -157,13 +126,6 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 EXCEPTIONS = os.path.join(SCRIPT_DIR, "connector_parity_exceptions.toml")
 
-MODEL_FILES = (
-    "native-theme/src/model/resolved.rs",
-    "native-theme/src/model/border.rs",
-    "native-theme/src/model/font.rs",
-    "native-theme/src/model/widgets/mod.rs",
-)
-
 CONNECTORS = {
     "iced": "connectors/native-theme-iced/src/lib.rs",
     "gpui": "connectors/native-theme-gpui/src/lib.rs",
@@ -173,8 +135,7 @@ CONNECTORS = {
 CORE_SOURCES = "native-theme/src"
 
 ROOT_TYPE = "ResolvedTheme"
-UNIT_SUFFIXES = ("_px", "_ms", "_pt")
-KINDS = ("name", "absent", "unlike", "undecided")
+KINDS = ("absent", "unlike", "undecided")
 CLASSES = ("one-field", "group", "multi", "inputs", "outside", "undecided")
 
 
@@ -279,94 +240,6 @@ def split_top(text, sep=","):
 
 
 # ---------------------------------------------------------------------------
-# The type model
-# ---------------------------------------------------------------------------
-
-STRUCT_RE = re.compile(r"\bpub struct (\w+)\s*\{")
-FIELD_RE = re.compile(r"^\s*pub (\w+)\s*:\s*([^,]+),", re.M)
-NESTED_RE = re.compile(r'#\[theme\([^\]]*\bnested\b[^\]]*resolved_type\s*=\s*"(\w+)"')
-
-
-def base_type(text):
-    """The struct name a field type names: paths, `&`, `Option<>` dropped."""
-    text = text.strip()
-    m = re.fullmatch(r"Option\s*<(.+)>", text)
-    if m:
-        text = m.group(1).strip()
-    return text.lstrip("&").split("::")[-1].strip()
-
-
-def parse_model(sources):
-    """{struct: {field: type}} from the model's sources.
-
-    `Resolved*` structs are read as written. A widget struct `XTheme` with a
-    `#[derive(... ThemeWidget ...)]` stands for its generated `ResolvedXTheme`:
-    a field marked nested takes its `resolved_type`, any other is a leaf.
-    """
-    model = {}
-    for source in sources:
-        text = blank(source)
-        for m in STRUCT_RE.finditer(text):
-            name = m.group(1)
-            end = balanced(text, m.end() - 1, "{", "}")
-            if end < 0:
-                raise Failure(f"struct {name}: no closing brace")
-            body_raw = source[m.end() : end - 1]
-            body = text[m.end() : end - 1]
-            header = text[max(0, text.rfind("\n\n", 0, m.start())) : m.start()]
-            if name.startswith("Resolved"):
-                model[name] = {
-                    f.group(1): base_type(f.group(2)) for f in FIELD_RE.finditer(body)
-                }
-            elif "ThemeWidget" in header and name.endswith("Theme"):
-                fields, previous = {}, 0
-                for f in FIELD_RE.finditer(body):
-                    # the attributes between the previous field and this one
-                    nested = NESTED_RE.search(body_raw[previous : f.start()])
-                    fields[f.group(1)] = nested.group(1) if nested else "leaf"
-                    previous = f.end()
-                model["Resolved" + name] = fields
-    if ROOT_TYPE not in model:
-        raise Failure(f"the model sources declare no {ROOT_TYPE}")
-    # a `Resolved*` type the sources do not declare would read as a leaf
-    for struct, fields in model.items():
-        for field, type_ in fields.items():
-            if type_.startswith("Resolved") and type_ not in model:
-                raise Failure(f"{struct}.{field}: type {type_} is not in the model sources")
-    return model
-
-
-def resolve_path(model, segments, type_=ROOT_TYPE):
-    """(path, is_leaf) for the field chain `segments` names from `type_`.
-
-    The chain ends at its first leaf; a segment the current struct lacks
-    raises `KeyError`.
-    """
-    path = []
-    for seg in segments:
-        fields = model.get(type_)
-        if fields is None:
-            break
-        if seg not in fields:
-            raise KeyError(seg)
-        path.append(seg)
-        type_ = fields[seg]
-    return path, type_ not in model
-
-
-def leaf_name(path):
-    """The accessor name the naming rule gives the leaf at `path`."""
-    segs = list(path)
-    if segs and segs[0] == "defaults":
-        segs = segs[1:]
-    name = "_".join(segs)
-    for suffix in UNIT_SUFFIXES:
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return name
-
-
-# ---------------------------------------------------------------------------
 # Connector functions
 # ---------------------------------------------------------------------------
 
@@ -390,10 +263,6 @@ class Fn:
         # the names the file imports from a core path
         self.foreign = frozenset(foreign)
         self.core = frozenset(core)
-
-    @property
-    def leaf(self):
-        return next(iter(self.leaves)) if len(self.leaves) == 1 else None
 
     @property
     def key(self):
@@ -507,76 +376,13 @@ def is_prefs_type(text):
     return bool(re.fullmatch(r"&\s*(?:'\w+\s+)?(?:[\w:]+::)?AccessibilityPreferences", text.strip()))
 
 
-def chain_at(text, pos):
-    """The `.a.b.c` segments starting at `pos` and whether each is a call."""
-    segs = []
-    m = re.compile(r"\s*\.\s*([A-Za-z_]\w*)")
-    while True:
-        s = m.match(text, pos)
-        if not s:
-            break
-        after = re.match(r"\s*(::\s*<[^>]*>\s*)?\(", text[s.end() :])
-        segs.append((s.group(1), bool(after)))
-        pos = s.end()
-    return segs, pos
-
-
-def classify_body(model, body, root, label):
-    """(leaves, groups, escapes) the body reads through `root`.
-
-    A local bound to a group of the theme (`let c = &resolved.combo_box;`)
-    reads through its group's path; its own binding is not a read.
-    """
-
-    def resolve(name, segs):
-        try:
-            return resolve_path(model, segs)
-        except KeyError as error:
-            raise Failure(f"{label}: `{name}.{'.'.join(segs)}`: "
-                          f"no field `{error.args[0]}` in the model")
-
-    roots, bindings = {root: []}, set()
-    for m in re.finditer(r"\blet\s+(\w+)\s*=\s*&?\s*(\w+)\b", body):
-        alias, src = m.group(1), m.group(2)
-        if src not in roots:
-            continue
-        segs, end = chain_at(body, m.end())
-        if not segs or any(call for _, call in segs) or not re.match(r"\s*;", body[end:]):
-            continue
-        path, is_leaf = resolve(src, roots[src] + [s for s, _ in segs])
-        if not is_leaf:
-            roots[alias] = path
-            bindings.add(m.start(2))
-
-    leaves, groups, escapes = set(), set(), False
-    for name, prefix in roots.items():
-        for m in re.finditer(r"(?<![\w.])" + re.escape(name) + r"\b", body):
-            if m.start() in bindings or re.search(r"\blet\s+(?:mut\s+)?$", body[: m.start()]):
-                continue
-            segs, _ = chain_at(body, m.end())
-            fields = []
-            for seg, call in segs:
-                if call:
-                    break
-                fields.append(seg)
-            if not fields:
-                # passed on whole, or a method called on it
-                if name == root:
-                    escapes = True
-                else:
-                    groups.add(".".join(prefix))
-                continue
-            path, is_leaf = resolve(name, prefix + fields)
-            (leaves if is_leaf else groups).add(".".join(path))
-    return leaves, groups, escapes
-
-
 # ---------------------------------------------------------------------------
-# The 0.8.0 model, which a connector's `src/next/` reads
+# The 0.8.0 model, which every scanned function is read against
 # ---------------------------------------------------------------------------
 
 NEXT_SOURCES = "native-theme/src/next"
 NEXT_MODULE = "next"
+FIELD_RE = re.compile(r"^\s*pub (\w+)\s*:\s*([^,]+),", re.M)
 NEXT_STRUCT_RE = re.compile(r"\bpub struct (\w+)\s*(?:<[^{;()]*>)?\s*\{")
 IMPL_RE = re.compile(r"^\s*impl\b", re.M)
 METHOD_RE = re.compile(r"\b(pub(?:\([^)]*\))?\s+)?(?:const\s+)?fn\s+(\w+)")
@@ -815,11 +621,10 @@ def next_files(src, read_rel):
     return out
 
 
-def scan(model, source, label, module=None, next_model=None):
-    """The column-0 `pub fn`s of one source file, classified; `module` names
-    the public module they are reached through, None at the crate root. With
-    `next_model`, the file is under `src/next/` and its reads are of the
-    0.8.0 model."""
+def scan(model, source, label, module=None):
+    """The column-0 `pub fn`s of one source file, classified on the 0.8.0
+    model `model`; `module` names the public module they are reached
+    through, None at the crate root."""
     text = blank(source)
     imported, core = scope_names(text)
     fns = []
@@ -857,11 +662,7 @@ def scan(model, source, label, module=None, next_model=None):
                           ptypes=ptypes, module=module, foreign=imported | generics, core=core))
             continue
         body = text[body_open + 1 : body_close - 1]
-        if next_model is not None:
-            leaves, groups, escapes = classify_body_next(
-                next_model, body, {theme[0]: ROOT_TYPE}, where)
-        else:
-            leaves, groups, escapes = classify_body(model, body, theme[0], where)
+        leaves, groups, escapes = classify_body_next(model, body, {theme[0]: ROOT_TYPE}, where)
         if groups:
             cls = "group"
         elif len(leaves) > 1:
@@ -937,10 +738,9 @@ def module_file(src, module, read_rel, where):
 PUB_MOD_RE = re.compile(r"^pub mod (\w+)\s*;", re.M)
 
 
-def public_modules(model, lib_rel, read_rel, next_model=None):
+def public_modules(model, lib_rel, read_rel):
     """{module: [Fn]}: the column-0 `pub fn`s of each module the crate whose
-    `lib.rs` is `lib_rel` declares `pub mod` (not `pub(crate)`); `next`'s
-    read against `next_model`, the 0.8.0 model."""
+    `lib.rs` is `lib_rel` declares `pub mod` (not `pub(crate)`)."""
     text = blank(read_rel(lib_rel))
     src = os.path.dirname(lib_rel)
     out = {}
@@ -948,12 +748,7 @@ def public_modules(model, lib_rel, read_rel, next_model=None):
         module = m.group(1)
         where = f"{lib_rel}:{text.count(chr(10), 0, m.start()) + 1}"
         rel, source = module_file(src, module, read_rel, where)
-        if module == NEXT_MODULE:
-            if next_model is None:
-                raise Failure(f"{where}: `pub mod {module}` and no 0.8.0 model to read it by")
-            out[module] = scan(model, source, rel, module, next_model)
-        else:
-            out[module] = scan(model, source, rel, module)
+        out[module] = scan(model, source, rel, module)
     return out
 
 
@@ -1033,33 +828,19 @@ def check(connectors, exceptions, shared=frozenset()):
             return True
         return False
 
-    # accessors that stand for their leaf, per connector: {derived name: Fn}
-    held = {}
     for connector, fns in connectors.items():
         counts = {c: 0 for c in CLASSES}
-        named = held.setdefault(connector, {})
         for f in fns.values():
             counts[f.cls] += 1
-            if f.module is not None:
-                continue
-            if f.cls == "undecided" and not excepted(connector, f.name, "undecided"):
+            if f.module is None and f.cls == "undecided" \
+                    and not excepted(connector, f.name, "undecided"):
                 violations.append(
                     f"{connector}: `{f.name}` (line {f.line}) is undecided "
                     f"({f.detail or 'passes the theme on, or reads no leaf'}); "
                     "except it with its reason"
                 )
-            if f.cls != "one-field":
-                continue
-            want = leaf_name(f.leaf.split("."))
-            if f.name == want:
-                named[want] = f
-            elif not excepted(connector, f.name, "name"):
-                violations.append(
-                    f"{connector}: `{f.name}` (line {f.line}) reads `{f.leaf}` "
-                    f"and is named unlike it: `{want}`"
-                )
         if counts["one-field"] == 0:
-            raise Failure(f"{connector}: no one-field accessor found; the scan reads nothing")
+            raise Failure(f"{connector}: no one-field function found; the scan reads nothing")
         report.append(
             f"{connector:5s} pub fn {len(fns):3d}   "
             + "   ".join(f"{c} {counts[c]:2d}" for c in CLASSES)
@@ -1068,44 +849,13 @@ def check(connectors, exceptions, shared=frozenset()):
     # The sibling rule: (connector, key) -> (kind, what) for each connector
     # that lacks a sibling's function, or has it under another signature.
     needs = {}
-    every = {}
-    for connector, named in held.items():
-        for name, f in named.items():
-            every.setdefault(name, {})[connector] = f
-    for name in sorted(every):
-        offered = ", ".join(sorted(every[name]))
-        leaf = next(iter(every[name].values())).leaf
-        ref, sigs = reference_signature(every[name], shared)
-        holders = ", ".join(c for c in connectors if sigs.get(c) == ref)
-        for connector, f in every[name].items():
-            if sigs[connector] != ref:
-                needs[(connector, name)] = (
-                    "unlike", f"`{name}{sigs[connector]}` (line {f.line}) is not the "
-                    f"`{name}{ref}` {holders} offer(s)")
-        for connector, fns in connectors.items():
-            if connector in every[name]:
-                continue
-            other = fns.get(name)
-            if other is None:
-                needs[(connector, name)] = (
-                    "absent", f"no `{name}` (`{leaf}`), which {offered} offer(s)")
-            else:
-                needs[(connector, name)] = (
-                    "unlike", f"`{name}` (line {other.line}) is {other.cls}, not the "
-                    f"accessor of `{leaf}` that {offered} offer(s)")
-    keys = sorted({k for fns in connectors.values() for k in fns} - set(every))
-    # a connector not yet on the 0.8.0 model has no `next` functions to hold
-    ported = {c for c, fns in connectors.items()
-              if any(f.module == NEXT_MODULE for f in fns.values())}
+    keys = sorted({k for fns in connectors.values() for k in fns})
     for key in keys:
         have = {c: fns[key] for c, fns in connectors.items() if key in fns}
         ref, sigs = reference_signature(have, shared)
         holders = ", ".join(c for c in have if sigs[c] == ref)
         cls = next(f.cls for c, f in have.items() if sigs[c] == ref)
-        new = next(iter(have.values())).module == NEXT_MODULE
         for connector in connectors:
-            if new and connector not in ported:
-                continue
             if connector not in have:
                 needs[(connector, key)] = (
                     "absent", f"no `{key}`, the {cls} function `{key}{ref}` {holders} offer(s)")
@@ -1138,8 +888,7 @@ def check(connectors, exceptions, shared=frozenset()):
             stale.append(f"{connector}: `{name}` excepted ({e['kind']}), "
                          f"but it is `{fns[name].cls}` and needs no exception")
     report.append(
-        f"one-field accessors named after their leaf: {len(every)} distinct; "
-        f"other functions compared by name and signature: {len(keys)}; "
+        f"functions compared by name and signature: {len(keys)}; "
         f"sibling differences {len(needs)}; "
         f"exceptions {len(exceptions)} ({len(used)} in use)"
     )
@@ -1154,23 +903,21 @@ def read(path):
         raise Failure(f"cannot read {path}: {error}")
 
 
-def gather(model, read_rel, libs=CONNECTORS, next_model=None):
+def gather(model, read_rel, libs=CONNECTORS):
     """({connector: {key: Fn}}, {connector: {module: [Fn]}}, {connector:
     (files, functions)}): the functions compared, the crate root's and those
     of each public module a sibling publishes too; the public modules no
     sibling publishes; and, for each connector with a `next` module, how
     many files under `src/next/` and functions in them `next_reads` read
-    against the 0.8.0 model (`next_model`)."""
+    against the 0.8.0 model `model`."""
     roots, modules, reads = {}, {}, {}
     for connector, lib in libs.items():
         roots[connector] = crate_root_fns(model, lib, read_rel)
-        modules[connector] = public_modules(model, lib, read_rel, next_model)
+        modules[connector] = public_modules(model, lib, read_rel)
         if NEXT_MODULE in MOD_RE.findall(blank(read_rel(lib))):
-            if next_model is None:
-                raise Failure(f"{lib}: a `next` module and no 0.8.0 model to read it by")
             files = next_files(os.path.dirname(lib), read_rel)
             reads[connector] = (len(files), sum(
-                next_reads(next_model, source, rel) for rel, source in files))
+                next_reads(model, source, rel) for rel, source in files))
     publishers = {}
     for connector, mods in modules.items():
         for module in mods:
@@ -1207,11 +954,9 @@ def core_sources(root, folder=CORE_SOURCES):
 
 
 def run(root, exceptions_path, verbose):
-    model = parse_model(read(os.path.join(root, p)) for p in MODEL_FILES)
-    next_model = parse_next_model(list(core_sources(root, NEXT_SOURCES)))
+    model = parse_next_model(list(core_sources(root, NEXT_SOURCES)))
     shared = core_types(core_sources(root))
-    connectors, unshared, reads = gather(
-        model, lambda rel: read(os.path.join(root, rel)), next_model=next_model)
+    connectors, unshared, reads = gather(model, lambda rel: read(os.path.join(root, rel)))
     exceptions = load_exceptions(read(exceptions_path), os.path.relpath(exceptions_path, root))
     report, violations, stale = check(connectors, exceptions, shared)
     if verbose:
@@ -1242,8 +987,7 @@ def run(root, exceptions_path, verbose):
         print("\n".join("  " + line for line in violations))
     if violations or stale:
         return 1
-    print("\nEvery accessor is named after its leaf, and every function is in every "
-          "connector under one signature, or excepted.")
+    print("\nEvery function is in every connector under one signature, or excepted.")
     return 0
 
 
@@ -1251,80 +995,8 @@ def run(root, exceptions_path, verbose):
 # Self-test
 # ---------------------------------------------------------------------------
 
-SELF_MODEL = '''
-pub struct ResolvedFontSpec {
-    pub family: Arc<str>,
-    pub size: f32,
-    pub weight: u16,
-}
-pub struct ResolvedDefaultsBorder {
-    pub color: Rgba,
-    pub corner_radius: f32,
-}
-pub struct ResolvedDefaults {
-    pub font: ResolvedFontSpec,
-    pub line_height: f32,
-    pub info_text_color: Rgba,
-    pub border: ResolvedDefaultsBorder,
-}
-pub struct ResolvedTheme {
-    pub defaults: ResolvedDefaults,
-    pub tooltip: super::widgets::ResolvedTooltipTheme,
-    pub list: super::widgets::ResolvedListTheme,
-}
-
-#[derive(Clone, ThemeWidget)]
-pub struct TooltipTheme {
-    /// Delay before the tooltip shows, in milliseconds.
-    pub show_delay_ms: Option<f32>,
-    #[theme(nested, resolved_type = "ResolvedFontSpec")]
-    pub font: Option<FontSpec>,
-}
-
-#[derive(Clone, ThemeWidget)]
-pub struct ListTheme {
-    #[serde(rename = "header_height_px")]
-    pub header_height_px: Option<f32>,
-}
-'''
-
-SELF_ICED = '''
-/// Reads `resolved.defaults.line_height` -- in a comment, so nothing.
-pub fn line_height(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.defaults.line_height
-}
-pub fn info_text_color(resolved: &ResolvedTheme) -> Color {
-    to_color(resolved.defaults.info_text_color)
-}
-pub fn font_family(resolved: &ResolvedTheme) -> &str {
-    &resolved.defaults.font.family
-}
-pub fn font_size(resolved: &ResolvedTheme, prefs: &AccessibilityPreferences) -> f32 {
-    scaled_text_size(resolved.defaults.font.size, prefs)
-}
-pub fn tooltip_show_delay(resolved: &ResolvedTheme) -> std::time::Duration {
-    std::time::Duration::from_millis(resolved.tooltip.show_delay_ms as u64)
-}
-pub fn list_header_height(r: &ResolvedTheme) -> f32 {
-    r.list.header_height_px
-}
-pub fn swatch(resolved: &ResolvedTheme) -> Swatch {
-    let b = &resolved.defaults.border;
-    Swatch::new(b.color, b.corner_radius)
-}
-pub fn padded(resolved: &ResolvedTheme, extra: f32) -> f32 {
-    resolved.defaults.border.corner_radius + extra
-}
-pub fn font(resolved: &ResolvedTheme) -> &ResolvedFontSpec {
-    &resolved.defaults.font
-}
-pub fn to_weight(css: u16) -> Weight {
-    Weight::from(css)
-}
-'''
-
 # The 0.8.0 model: fields, crate-private rule sets behind getters.
-SELF_NEXT_MODEL = '''
+SELF_MODEL = '''
 pub struct PartStyle {
     pub fill: Paint,
     pub min_size: [Option<f32>; 2],
@@ -1339,14 +1011,56 @@ impl ScrollbarWidget {
 }
 pub struct LayoutMetrics {
     pub corner_radius: f32,
+    pub line_height: f32,
+}
+pub struct Font {
+    pub family: Arc<str>,
+    pub size: f32,
+}
+pub struct Typography {
+    pub body: Font,
 }
 pub struct ResolvedTheme {
     pub name: Arc<str>,
     pub layout: LayoutMetrics,
+    pub typography: Typography,
     pub scrollbar: ScrollbarWidget,
 }
 impl ResolvedTheme {
     pub fn is_dark(&self) -> bool { true }
+}
+'''
+
+# A connector's functions on it, one of each class but undecided.
+SELF_ICED = '''
+pub fn line_height(resolved: &native_theme::next::ResolvedTheme) -> f32 {
+    resolved.layout.line_height // not "resolved.layout.corner_radius": blanked
+}
+pub fn font_family(resolved: &ResolvedTheme) -> &str {
+    &resolved.typography.body.family
+}
+pub fn font_size(resolved: &ResolvedTheme, prefs: &AccessibilityPreferences) -> f32 {
+    scaled(resolved.typography.body.size, prefs)
+}
+pub fn thumb_length(r: &ResolvedTheme) -> f32 {
+    r.scrollbar.min_thumb_length
+}
+pub fn groove(r: &ResolvedTheme) -> Option<f32> {
+    let s = &r.scrollbar;
+    s.track(StyleQuery::new(WidgetState::NONE)).min_size[0]
+}
+pub fn swatch(resolved: &ResolvedTheme) -> Swatch {
+    let l = &resolved.layout;
+    Swatch::new(l.corner_radius, l.line_height)
+}
+pub fn padded(resolved: &ResolvedTheme, extra: f32) -> f32 {
+    resolved.layout.corner_radius + extra
+}
+pub fn font(resolved: &ResolvedTheme) -> &Font {
+    &resolved.typography.body
+}
+pub fn to_weight(css: u16) -> Weight {
+    Weight::from(css)
 }
 '''
 
@@ -1377,101 +1091,88 @@ mod tests {
 }
 '''
 
-# A function that passes the theme on whole: undecided.
+# A function that passes the theme on whole and reads one leaf: undecided.
 ESCAPING = '''
 pub fn is_dark(resolved: &ResolvedTheme) -> bool {
-    is_dark_resolved(resolved)
+    is_dark_resolved(resolved) && resolved.layout.corner_radius > 0.0
 }
 '''
 
 
 def self_test():
-    model = parse_model([SELF_MODEL])
+    model = parse_next_model([SELF_MODEL])
     failures = []
 
     def expect(label, got, want):
         if got != want:
             failures.append(f"{label}: got {got!r}, want {want!r}")
 
-    # the naming rule, including the two G2 leaves in both spellings
-    for path, want in (
-        ("defaults.info_text_color", "info_text_color"),
-        ("defaults.border.corner_radius", "border_corner_radius"),
-        ("scrollbar.groove_width", "scrollbar_groove_width"),
-        ("tooltip.show_delay_ms", "tooltip_show_delay"),
-        ("tooltip.show_delay", "tooltip_show_delay"),
-        ("list.header_height_px", "list_header_height"),
-        ("list.header_height", "list_header_height"),
-        ("defaults.font.size", "font_size"),
-    ):
-        expect(f"leaf_name({path})", leaf_name(path.split(".")), want)
-
-    expect("model: tooltip.font is a group",
-           resolve_path(model, ["tooltip", "font"])[1], False)
-    expect("model: tooltip.show_delay_ms is a leaf",
-           resolve_path(model, ["tooltip", "show_delay_ms"])[1], True)
-
     def connectors(iced):
         fns = merge(scan(model, iced, "iced"))
         return {"iced": fns, "gpui": dict(fns), "egui": dict(fns)}
 
+    # every function is classified on the 0.8.0 model, a comment or a string
+    # read as nothing, a local bound to a struct read through it
     clean = connectors(SELF_ICED)
-    classes = {n: f.cls for n, f in clean["iced"].items()}
-    expect("classes", classes, {
-        "line_height": "one-field",
-        "info_text_color": "one-field",
-        "font_family": "one-field",
-        "font_size": "one-field",
-        "tooltip_show_delay": "one-field",
-        "list_header_height": "one-field",
-        "swatch": "multi",
-        "padded": "inputs",
-        "font": "group",
-        "to_weight": "outside",
-    })
+    expect("classes and paths",
+           {n: (f.cls, sorted(f.leaves | f.groups)) for n, f in clean["iced"].items()}, {
+               "line_height": ("one-field", ["layout.line_height"]),
+               "font_family": ("one-field", ["typography.body.family"]),
+               "font_size": ("one-field", ["typography.body.size"]),
+               "thumb_length": ("one-field", ["scrollbar.min_thumb_length"]),
+               "groove": ("one-field", ["scrollbar.track().min_size"]),
+               "swatch": ("multi", ["layout.corner_radius", "layout.line_height"]),
+               "padded": ("inputs", []),
+               "font": ("group", ["typography.body"]),
+               "to_weight": ("outside", []),
+           })
     _, violations, stale = check(clean, {})
     expect("the clean tree passes", (violations, stale), ([], []))
 
-    # a planted violation: an accessor named unlike its leaf
-    renamed = connectors(SELF_ICED.replace("fn info_text_color", "fn info_foreground_color"))
-    _, violations, _ = check(renamed, {})
-    expect("a misnamed accessor fails",
-           any("`info_foreground_color`" in v and "info_text_color" in v for v in violations),
-           True)
-    named = {("iced", "info_foreground_color"): {"kind": "name", "reason": "x"},
-             ("gpui", "info_foreground_color"): {"kind": "name", "reason": "x"},
-             ("egui", "info_foreground_color"): {"kind": "name", "reason": "x"}}
-    _, violations, stale = check(renamed, named)
-    expect("an excepted misnamed accessor passes", (violations, stale), ([], []))
+    # a name defined twice (cfg variants) is one function where both read
+    # alike, and undecided where they do not
+    one = "pub fn f(r: &ResolvedTheme) -> f32 { r.layout.line_height }\n"
+    other = "pub fn f(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }\n"
+    expect("a name defined twice alike",
+           merge(scan(model, one + one, "t"))["f"].cls, "one-field")
+    twice = merge(scan(model, one + other, "t"))["f"]
+    expect("a name defined twice, read differently", (twice.cls, twice.detail),
+           ("undecided", "defined twice, read differently"))
 
-    # a sibling without the accessor
+    # a sibling without a function
     lacking = dict(clean)
     lacking["egui"] = {n: f for n, f in clean["egui"].items() if n != "line_height"}
     _, violations, _ = check(lacking, {})
-    expect("an absent sibling fails",
-           [v for v in violations if v.startswith("egui: no `line_height`")] != [], True)
+    expect("an absent sibling fails", violations, [
+        "egui: no `line_height`, the one-field function `line_height(&_)` iced, gpui offer(s); "
+        "add it or except it with its reason"])
     absent = {("egui", "line_height"): {"kind": "absent", "reason": "x"}}
     _, violations, stale = check(lacking, absent)
     expect("an excepted absent sibling passes", (violations, stale), ([], []))
     _, _, stale = check(clean, absent)
-    expect("an absent exception the sibling now meets is stale", len(stale), 1)
+    expect("an absent exception the sibling now meets is stale", stale,
+           ["egui: `line_height` excepted as absent, but the connector offers it as its siblings do"])
 
-    # a sibling with a function of that name that is not the accessor
+    # a sibling with a function of that name under other parameters
     unlike = dict(clean)
     unlike["gpui"] = dict(clean["gpui"])
     unlike["gpui"]["line_height"] = Fn("line_height", 1, "outside", set(), set())
     _, violations, _ = check(unlike, {})
-    expect("a same-name function of another kind fails",
-           [v for v in violations if v.startswith("gpui: `line_height` (line 1) is outside")] != [],
-           True)
+    expect("a same-name function of other parameters fails", violations, [
+        "gpui: `line_height()` (line 1) is not the `line_height(&_)` iced, egui offer(s); "
+        "add it or except it with its reason"])
     _, violations, stale = check(unlike, {("gpui", "line_height"): {"kind": "unlike", "reason": "x"}})
     expect("an excepted same-name function passes", (violations, stale), ([], []))
-    _, violations, stale = check(unlike, absent | {("gpui", "line_height"): {"kind": "absent", "reason": "x"}})
+    _, _, stale = check(unlike, {("gpui", "line_height"): {"kind": "absent", "reason": "x"}})
     expect("an absent exception where the sibling has the name is stale",
-           any("gpui: `line_height` excepted as absent" in line for line in stale), True)
+           any("gpui: `line_height` excepted as absent" in line and "kind `unlike`" in line
+               for line in stale), True)
     _, _, stale = check(lacking, {("egui", "line_height"): {"kind": "unlike", "reason": "x"}})
     expect("an unlike exception where the sibling lacks the name is stale",
            any("kind `absent`" in line for line in stale), True)
+    _, _, stale = check(clean, {("egui", "retired"): {"kind": "absent", "reason": "x"}})
+    expect("an absent exception for a function no sibling offers any more is stale", stale,
+           ["egui: `retired` excepted as absent, but no sibling offers it"])
 
     # the sibling rule holds every class: a function of each class that one
     # connector lacks fails, passes excepted, and its exception goes stale
@@ -1480,8 +1181,8 @@ def self_test():
     undecided = {(c, "is_dark"): {"kind": "undecided", "reason": "x"} for c in every_class}
     expect("every class is in the fixture",
            sorted({f.cls for f in every_class["iced"].values()}), sorted(CLASSES))
-    for name, cls in (("swatch", "multi"), ("padded", "inputs"), ("font", "group"),
-                      ("to_weight", "outside"), ("is_dark", "undecided")):
+    for name, cls in (("line_height", "one-field"), ("swatch", "multi"), ("padded", "inputs"),
+                      ("font", "group"), ("to_weight", "outside"), ("is_dark", "undecided")):
         expect(f"the fixture's `{name}` is {cls}", every_class["iced"][name].cls, cls)
         lacking = dict(every_class)
         lacking["egui"] = {n: f for n, f in every_class["egui"].items() if n != name}
@@ -1502,7 +1203,7 @@ def self_test():
     unlike_sig["gpui"] = merge(scan(model, changed, "gpui"))
     _, violations, _ = check(unlike_sig, {})
     expect("a sibling with another signature fails", [v for v in violations if "padded" in v], [
-        "gpui: `padded(&_, f32, bool)` (line 25) is not the `padded(&_, f32)` iced, egui "
+        "gpui: `padded(&_, f32, bool)` (line 22) is not the `padded(&_, f32)` iced, egui "
         "offer(s); add it or except it with its reason"])
     _, violations, stale = check(unlike_sig, {("gpui", "padded"): {"kind": "unlike", "reason": "x"}})
     expect("an excepted signature passes", (violations, stale), ([], []))
@@ -1520,19 +1221,19 @@ def self_test():
     expect("an unlike exception whose signature matches again is stale", stale,
            ["gpui: `padded` excepted as unlike, but the connector offers it as its siblings do"])
 
-    # a one-field accessor named after its leaf is held to the signature too:
-    # a scaled `line_height` beside an unscaled one is another function
+    # a signature keeps the core crate's types: a one-field function that
+    # also takes the preferences is another function
     shared = {"ResolvedTheme", "AccessibilityPreferences"}
     scaled = SELF_ICED.replace(
-        "pub fn line_height(resolved: &native_theme::theme::ResolvedTheme) -> f32 {",
+        "pub fn line_height(resolved: &native_theme::next::ResolvedTheme) -> f32 {",
         "pub fn line_height(resolved: &ResolvedTheme, prefs: &AccessibilityPreferences) -> f32 {")
     one_field_sig = dict(clean)
     one_field_sig["gpui"] = merge(scan(model, scaled, "gpui"))
-    expect("the scaled `line_height` is still one-field",
+    expect("the `line_height` that takes the preferences is still one-field",
            one_field_sig["gpui"]["line_height"].cls, "one-field")
     _, violations, _ = check(one_field_sig, {}, shared)
-    expect("a one-field accessor under another signature fails", violations, [
-        "gpui: `line_height(&ResolvedTheme, &AccessibilityPreferences)` (line 3) is not the "
+    expect("a one-field function under another signature fails", violations, [
+        "gpui: `line_height(&ResolvedTheme, &AccessibilityPreferences)` (line 2) is not the "
         "`line_height(&ResolvedTheme)` iced, egui offer(s); add it or except it with its reason"])
     unlike_lh = {("gpui", "line_height"): {"kind": "unlike", "reason": "x"}}
     _, violations, stale = check(one_field_sig, unlike_lh, shared)
@@ -1588,18 +1289,20 @@ pub fn by_import(a: Theme, b: IcedTheme, c: Color) -> u8 { 0 }
                                             "pub enum C {}\n// pub struct D;\npub trait E {}"])),
            ["A", "C", "E"])
 
-    # an exception entry takes a list of connectors and of names
+    # an exception entry takes a list of connectors and of names; a kind the
+    # script does not know, the retired `name` among them, is refused
     listed = load_exceptions('[[exception]]\nconnector = ["iced", "egui"]\n'
                              'name = ["a", "b"]\nkind = "absent"\nreason = "x"\n', "t")
     expect("a listed entry stands for every pair", sorted(listed),
            [("egui", "a"), ("egui", "b"), ("iced", "a"), ("iced", "b")])
     for planted, label in (
-        ('connector = ["iced", "iced"]\nname = "a"', "a pair listed twice"),
-        ('connector = []\nname = "a"', "an empty list"),
-        ('connector = "iced"\nname = ["a", 1]', "a list holding a non-string"),
+        ('connector = ["iced", "iced"]\nname = "a"\nkind = "absent"', "a pair listed twice"),
+        ('connector = []\nname = "a"\nkind = "absent"', "an empty list"),
+        ('connector = "iced"\nname = ["a", 1]\nkind = "absent"', "a list holding a non-string"),
+        ('connector = "iced"\nname = "a"\nkind = "name"', "the retired kind `name`"),
     ):
         try:
-            load_exceptions(f'[[exception]]\n{planted}\nkind = "absent"\nreason = "x"\n', "t")
+            load_exceptions(f'[[exception]]\n{planted}\nreason = "x"\n', "t")
             failures.append(f"{label}: no error")
         except Failure:
             pass
@@ -1609,7 +1312,7 @@ pub fn by_import(a: Theme, b: IcedTheme, c: Color) -> u8 { 0 }
     modules = {
         "iced/src/lib.rs": "pub mod icons;\npub mod styles;\npub(crate) mod inner;\n" + SELF_ICED,
         "iced/src/icons.rs": "pub fn to_handle(data: &IconData) -> Handle { todo() }",
-        "iced/src/styles.rs": "pub fn button(r: &ResolvedTheme) -> Style { r.defaults.border.color }",
+        "iced/src/styles.rs": "pub fn button(r: &ResolvedTheme) -> Style { r.layout.corner_radius }",
         "gpui/src/lib.rs": "pub mod icons;\n" + SELF_ICED,
         "gpui/src/icons/mod.rs": "pub fn to_handle(data: &IconData) -> Source { todo() }",
         "egui/src/lib.rs": SELF_ICED,
@@ -1638,14 +1341,14 @@ mod acc;
 #[cfg(feature = "x")]
 pub(crate) mod hidden;
 pub use acc::{
-    line_height, info_text_color as info_foreground_color,
+    line_height, font_family as family_of,
 };
 pub use native_theme::Rgba;
 pub use hidden::*;
 pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
 """,
         "src/acc.rs": SELF_ICED,
-        "src/hidden/mod.rs": "pub fn swatch_of(r: &ResolvedTheme) -> Rgba { r.defaults.border.color }",
+        "src/hidden/mod.rs": "pub fn swatch_of(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }",
     }
 
     def read_tree(rel):
@@ -1655,7 +1358,7 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
 
     root = sorted(f.name for f in crate_root_fns(model, "src/lib.rs", read_tree))
     expect("the crate root follows its re-exports", root,
-           ["info_foreground_color", "line_height", "swatch_of", "to_weight"])
+           ["family_of", "line_height", "swatch_of", "to_weight"])
     for planted, label in (
         ("pub use acc::{line_height, sub::{font}};", "a nested re-export"),
         ("mod gone;\npub use gone::font;", "a re-exported module without a source"),
@@ -1668,45 +1371,55 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
             pass
         tree["src/lib.rs"] = tree["src/lib.rs"].removesuffix(planted)
 
-    # undecided: the theme passed on whole
+    # undecided: the theme passed on whole; at the crate root it needs an
+    # exception, in a public module it is compared like any other
     escaping = connectors(SELF_ICED + ESCAPING)
     expect("an escaping function is undecided", escaping["iced"]["is_dark"].cls, "undecided")
     _, violations, _ = check(escaping, {})
-    expect("an undecided function without an exception fails",
+    expect("an undecided crate-root function without an exception fails",
            sum("`is_dark`" in v for v in violations), 3)
+    in_module = merge(scan(model, SELF_ICED + ESCAPING, "next", NEXT_MODULE))
+    _, violations, stale = check({c: in_module for c in ("iced", "gpui", "egui")}, {})
+    expect("an undecided function of a public module needs no exception", (violations, stale),
+           ([], []))
 
-    # a stale exception: the function is gone
-    _, _, stale = check(clean, {("iced", "gone"): {"kind": "name", "reason": "x"}})
-    expect("an exception naming no function is stale", len(stale), 1)
+    # stale exceptions: the function is gone, or it is decided now
+    _, _, stale = check(clean, {("iced", "gone"): {"kind": "undecided", "reason": "x"}})
+    expect("an exception naming no function is stale", stale,
+           ["iced: `gone` excepted (undecided), but no such function exists"])
+    _, _, stale = check(clean, {("iced", "line_height"): {"kind": "undecided", "reason": "x"}})
+    expect("an undecided exception of a decided function is stale", stale,
+           ["iced: `line_height` excepted (undecided), but it is `one-field` and needs no "
+            "exception"])
 
-    # a model field the model lacks is an input error, not a silent miss
+    # a read the model lacks is an input error, not a silent miss: at the
+    # crate root as under `next`
     try:
-        scan(model, "pub fn x(r: &ResolvedTheme) -> f32 { r.defaults.no_such_leaf }", "t")
-        failures.append("an unknown field: no error")
+        scan(model, "pub fn x(r: &ResolvedTheme) -> f32 { r.layout.no_such_leaf }", "t")
+        failures.append("an unknown field at the crate root: no error")
     except Failure:
         pass
 
-    # fail closed: a type the model lacks, a connector the scan finds nothing in
+    # fail closed: model sources without the root type, a connector the scan
+    # finds nothing in
     try:
-        parse_model([SELF_MODEL.replace("pub struct ResolvedDefaultsBorder", "pub struct Elsewhere")])
-        failures.append("a Resolved* type absent from the model: no error")
+        parse_next_model([SELF_MODEL.replace("pub struct ResolvedTheme", "pub struct Elsewhere")])
+        failures.append("model sources without a ResolvedTheme: no error")
     except Failure:
         pass
     try:
         empty = dict(clean)
         empty["egui"] = {n: f for n, f in clean["egui"].items() if f.cls != "one-field"}
         check(empty, {})
-        failures.append("a connector with no one-field accessor: no error")
+        failures.append("a connector with no one-field function: no error")
     except Failure:
         pass
 
     # the 0.8.0 model: a `next` file's reads are its fields and getters
-    next_model = parse_next_model([SELF_NEXT_MODEL])
     expect("next model: a crate-private field is not read, its getter is",
-           (sorted(next_model["ScrollbarWidget"]["fields"]),
-            next_model["ScrollbarWidget"]["methods"]),
+           (sorted(model["ScrollbarWidget"]["fields"]), model["ScrollbarWidget"]["methods"]),
            (["min_thumb_length"], {"track": "PartStyle"}))
-    next_fns = merge(scan(model, SELF_NEXT, "next", NEXT_MODULE, next_model))
+    next_fns = merge(scan(model, SELF_NEXT, "next", NEXT_MODULE))
     expect("next: classes and paths",
            {n: (f.cls, sorted(f.leaves | f.groups)) for n, f in next_fns.items()}, {
                "next::name": ("one-field", ["name"]),
@@ -1716,9 +1429,9 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
                "next::to_theme": ("undecided", []),
            })
     expect("next: every function outside test code is read",
-           next_reads(next_model, SELF_NEXT, "next"), 6)
+           next_reads(model, SELF_NEXT, "next"), 6)
     for planted, replacement, label in (
-        ("r.name.to_string()", "r.defaults.line_height", "a 0.7.2 field"),
+        ("r.name.to_string()", "r.defaults.line_height", "a field the model lacks"),
         ("s.track(", "s.groove(", "a getter the model lacks"),
         ("r.scrollbar.track(WidgetState::NONE)", "r.scrollbar.track.base",
          "a crate-private field"),
@@ -1730,18 +1443,14 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
             failures.append(f"next: {label}: the fixture has no `{planted}`")
             continue
         try:
-            next_reads(next_model, source, "next")
+            next_reads(model, source, "next")
             failures.append(f"next: {label}: no error")
         except Failure:
             pass
-    try:
-        scan(model, "pub fn x(r: &ResolvedTheme) -> String { r.name.to_string() }", "t")
-        failures.append("a 0.8.0 field read against the 0.7.2 model: no error")
-    except Failure:
-        pass
 
-    # new paths are compared only with new paths: a connector without a
-    # `next` module is not held to `next` functions, one with it is
+    # the module tree under `next/` is read, its test modules left out; a
+    # `next` function is held in every connector, one without a `next`
+    # module too
     next_tree = {
         "iced/src/lib.rs": SELF_ICED,
         "gpui/src/lib.rs": "pub mod next;\n" + SELF_ICED,
@@ -1756,19 +1465,22 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
             raise Failure(f"cannot read {rel}")
         return next_tree[rel]
 
-    gathered, unshared, reads = gather(model, read_next_tree, libs, next_model)
+    gathered, unshared, reads = gather(model, read_next_tree, libs)
     expect("a `next` only one connector publishes is listed, its files read",
            ({c: sorted(m) for c, m in unshared.items()}, reads), ({"gpui": ["next"]}, {"gpui": (2, 7)}))
     next_tree["egui/src/lib.rs"] = "pub mod next;\n" + SELF_ICED
     next_tree["egui/src/next/mod.rs"] = SELF_NEXT.replace("pub fn corners", "fn corners")
-    gathered, unshared, _ = gather(model, read_next_tree, libs, next_model)
+    gathered, unshared, _ = gather(model, read_next_tree, libs)
     _, violations, _ = check(gathered, {})
-    expect("a `next` function is held only in the connectors on the 0.8.0 model", violations, [
-        "egui: no `next::corners`, the multi function `next::corners(&_)` gpui offer(s); "
-        "add it or except it with its reason"])
+    expect("a `next` function a sibling lacks fails, in a connector without `next` too",
+           (sorted(v for v in violations if v.startswith("egui")),
+            sorted(v.split("`")[1] for v in violations if v.startswith("iced"))),
+           (["egui: no `next::corners`, the multi function `next::corners(&_)` gpui offer(s); "
+             "add it or except it with its reason"],
+            ["next::corners", "next::groove", "next::name", "next::to_theme", "next::track"]))
     next_tree["gpui/src/next/inner.rs"] = "fn f(r: &ResolvedTheme) -> f32 { r.layout.radius }"
     try:
-        gather(model, read_next_tree, libs, next_model)
+        gather(model, read_next_tree, libs)
         failures.append("a bad read in a private module under next/: no error")
     except Failure:
         pass
