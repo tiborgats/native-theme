@@ -9559,11 +9559,14 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Layout);
     let mut checked = Vec::new();
-    for preset in native_theme::theme::Theme::list_presets() {
+    for preset in native_theme::next::Preset::ALL
+        .iter()
+        .map(|preset| preset.as_str())
+    {
         if checked.len() == 2 {
             break;
         }
-        use_preset(&mut cx, &showcase, preset.key);
+        use_preset(&mut cx, &showcase, preset);
         let (bar, border) = cx.update(|_window, cx| {
             let t = Theme::global(cx);
             (t.tab_bar, t.border)
@@ -9597,15 +9600,13 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
         });
         assert!(
             bar_painted,
-            "{}: no quad under the Folder tabs is painted in tab_bar {bar:?}",
-            preset.key
+            "{preset}: no quad under the Folder tabs is painted in tab_bar {bar:?}"
         );
         assert!(
             separator_painted,
-            "{}: no 1px quad between two unselected Folder tabs is painted in border {border:?}",
-            preset.key
+            "{preset}: no 1px quad between two unselected Folder tabs is painted in border {border:?}"
         );
-        checked.push(preset.key);
+        checked.push(preset);
     }
     assert_eq!(
         checked.len(),
@@ -17032,9 +17033,9 @@ fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
         );
     }
 
-    let foreign = native_theme::theme::Theme::list_presets()
+    let foreign = native_theme::next::Preset::ALL
         .iter()
-        .map(|info| info.key)
+        .map(|preset| preset.as_str())
         .find(|key| !offered.iter().any(|info| info.key == *key));
     let before = state(&mut cx);
     match foreign {

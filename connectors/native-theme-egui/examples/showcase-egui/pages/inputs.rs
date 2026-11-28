@@ -218,9 +218,10 @@ fn preset_suggestions(word: &str) -> Vec<egui::Suggestion> {
     if word.is_empty() {
         return Vec::new();
     }
-    native_theme::theme::Theme::list_presets()
+    native_theme::next::Preset::ALL
         .iter()
-        .filter(|preset| preset.key.starts_with(word))
-        .map(|preset| egui::Suggestion::new(preset.key))
+        .map(|preset| preset.as_str())
+        .filter(|key| key.starts_with(word))
+        .map(egui::Suggestion::new)
         .collect()
 }

@@ -146,7 +146,7 @@ impl Showcase {
             .iter()
             .map(|(_, icon)| self.sample_icon(icon.clone()))
             .collect();
-        let presets = native_theme::theme::Theme::list_presets().len();
+        let presets = native_theme::next::Preset::ALL.len();
         let toggle_collapsible = cx.listener(|this, _ev, _w, cx| {
             this.collapsible_open = !this.collapsible_open;
             cx.notify();
