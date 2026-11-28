@@ -383,8 +383,8 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 43, 10],
         [8, 62, 38, 18],
-        [17, 101, 40, 72],
-        [3, 52, 43, 25],
+        [17, 101, 38, 74],
+        [3, 52, 41, 27],
         [5, 19, 15, 24],
         [0, 79, 30, 20],
     ];
@@ -398,8 +398,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), Some(16));
-    assert_eq!(tags.get("widgets-crate").copied(), Some(64));
-    assert_eq!(tags.get("egui-limited").copied(), Some(87));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(66));
+    assert_eq!(tags.get("egui-limited").copied(), Some(89));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -570,6 +570,17 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
             && variant == RoleVariant::Normal
             && (path == "visuals.widgets.inactive.weak_bg_fill"
                 || path == "visuals.widgets.open.weak_bg_fill"))
+        // the header draws no outline: every interactive entry's stroke width is 0, whatever the
+        // theme states (`style::roles::expander`, egui strokes the header alone)
+        || (role == Role::Expander
+            && variant == RoleVariant::Normal
+            && [
+                "visuals.widgets.inactive.bg_stroke.width",
+                "visuals.widgets.hovered.bg_stroke.width",
+                "visuals.widgets.active.bg_stroke.width",
+                "visuals.widgets.open.bg_stroke.width",
+            ]
+            .contains(&path))
         || (role == Role::Menu
             && variant == RoleVariant::Normal
             && MENU_STYLE_PATHS.iter().any(|p| covers(p, path)))

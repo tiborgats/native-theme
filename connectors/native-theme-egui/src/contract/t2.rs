@@ -141,7 +141,10 @@ impl Base {
     fn with(&self, edit: &Edit) -> Result<NextCombination, String> {
         let mut themes = self.themes.clone();
         for (n, slot) in self.slots().into_iter().enumerate() {
-            edit.apply(&mut themes[slot], n == 1)?;
+            let theme = themes
+                .get_mut(slot)
+                .ok_or_else(|| format!("no theme in slot {slot}"))?;
+            edit.apply(theme, n == 1)?;
         }
         let [light, dark] = pair_of(self.key, *themes).map_err(|e| e.to_string())?;
         Ok(match self.combo.scheme {
@@ -165,7 +168,10 @@ impl Edit {
         match self {
             Self::Patch(patch) => r.apply_patch(patch),
             Self::Global(field, value) => set_global(r, field, value)?,
-            Self::Window(from) => r.window = from[usize::from(inactive)].window.clone(),
+            Self::Window(from) => {
+                let [active, unfocused] = &**from;
+                r.window = if inactive { unfocused } else { active }.window.clone();
+            }
         }
         Ok(())
     }
@@ -618,8 +624,10 @@ fn neighbours(m: &Manifest, home: &str) -> BTreeSet<String> {
         }
     }
     let segments: Vec<&str> = home.split('.').collect();
-    if segments.len() >= 3 && !home.contains('(') {
-        prefixes.push(format!("{}.{}.", segments[0], segments[1]));
+    if let [widget, part, _, ..] = segments.as_slice()
+        && !home.contains('(')
+    {
+        prefixes.push(format!("{widget}.{part}."));
     }
     for prefix in prefixes {
         for property in PROPERTIES {
@@ -660,16 +668,17 @@ fn entry_of(home: &str) -> &str {
 /// Whether `spliced` states `home` alone against `a`: `home` moved (to `want`, where a preset's
 /// value was spliced) and every neighbour kept its value — but the point size a stated pixel
 /// size replaces (`TextStyle::defined_size`); the rows of the entry `home` is a component of,
-/// where the theme states the entry not (a stroke's colour stated where it states no stroke
-/// states its width too); and, for the window chrome, which T2 can only splice whole, the other
-/// rows' homes of the chrome, the title bar's read in the inactive window included
-/// (`next::build::frame_source`). The rows that moved are returned, `home` first; the reason
-/// where the splice does not state `home` so.
+/// where the theme states the entry not: the splice stated it whole (`whole`), or the row was
+/// unstated before (a stroke's colour stated where it states no stroke states its width too);
+/// and, for the window
+/// chrome, which T2 can only splice whole, the other rows' homes of the chrome, the title bar's
+/// read in the inactive window included (`next::build::frame_source`). The rows that moved are
+/// returned, `home` first; the reason where the splice does not state `home` so.
 fn guarded(
     m: &Manifest,
     a: &NextCombination,
     spliced: &NextCombination,
-    (home, want): (&str, Option<&super::Native>),
+    (home, want, whole): (&str, Option<&super::Native>, bool),
     neighbours: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
     let (before, after) = (reading(a, home), reading(spliced, home));
@@ -692,7 +701,9 @@ fn guarded(
     {
         let (x, y) = (reading(a, h), reading(spliced, h));
         if x != y {
-            let together = window || (entry_of(h) == entry_of(home) && entry_of(h) != h);
+            let unstated = whole || x.0 == Ok(super::Native::Null);
+            let together =
+                window || (unstated && entry_of(h) == entry_of(home) && entry_of(h) != h);
             if together && m.rows.contains_key(h) {
                 moved.push(h.clone());
             } else {
@@ -778,8 +789,9 @@ fn frame_own(m: &Manifest, a: &Base, surface: Surface, field: &str) -> Own {
 }
 
 /// Every location that carries one declared sink in the scheme of the base `a`, and whether a
-/// change of the home must move it there.
-fn carried_by(m: &Manifest, a: &Base, s: &Sink) -> Vec<(Location, String, bool)> {
+/// change of the home must move it there; the reason where the sink names both a scope and a
+/// surface.
+fn carried_by(m: &Manifest, a: &Base, s: &Sink) -> Result<Vec<(Location, String, bool)>, String> {
     let theme = a.combo.scheme;
     let mut out = Vec::new();
     let required = s.when.is_none();
@@ -830,10 +842,12 @@ fn carried_by(m: &Manifest, a: &Base, s: &Sink) -> Vec<(Location, String, bool)>
             ));
         }
         (Some(scope), Some(surface)) => {
-            panic!("a sink names both a scope ({scope}) and a surface ({surface})")
+            return Err(format!(
+                "a sink names both a scope ({scope}) and a surface ({surface})"
+            ));
         }
     }
-    out
+    Ok(out)
 }
 
 /// The cell `at` carrying `path`, and every cell built from it (`built_from`) that does not
@@ -883,13 +897,14 @@ fn check_splice(
     changes: &[Change],
     ctx: &str,
     moved: &mut BTreeMap<(String, String), bool>,
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
-    let allowed: Vec<(Location, String, bool)> = homes
-        .iter()
-        .filter_map(|h| m.rows.get(h))
-        .flat_map(|r| r.sinks.iter().flat_map(|s| carried_by(m, a, s)))
-        .collect();
+    let mut allowed: Vec<(Location, String, bool)> = Vec::new();
+    for r in homes.iter().filter_map(|h| m.rows.get(h)) {
+        for s in &r.sinks {
+            allowed.extend(carried_by(m, a, s)?);
+        }
+    }
     if allowed.is_empty() {
         for c in changes {
             problems.push(format!(
@@ -898,10 +913,12 @@ fn check_splice(
                 c.path
             ));
         }
-        return problems;
+        return Ok(problems);
     }
-    let carried: Vec<(Location, String, bool)> =
-        row.sinks.iter().flat_map(|s| carried_by(m, a, s)).collect();
+    let mut carried: Vec<(Location, String, bool)> = Vec::new();
+    for s in &row.sinks {
+        carried.extend(carried_by(m, a, s)?);
+    }
     for c in changes {
         if !allowed
             .iter()
@@ -922,7 +939,7 @@ fn check_splice(
             *moved.entry((loc_name(loc), sink)).or_default() |= hit;
         }
     }
-    problems
+    Ok(problems)
 }
 
 /// The splice of `home` into `a`, from the preset `b`'s value there or from a `probe`, and the
@@ -936,6 +953,7 @@ fn splice(
     neighbours: &BTreeSet<String>,
 ) -> Result<(NextCombination, Vec<String>), String> {
     let mut at = locate(&a.combo, home)?;
+    let mut whole = false;
     let (value, want, b) = match from {
         Ok(b) => {
             let want = at_home(&b.combo, home)?;
@@ -952,6 +970,7 @@ fn splice(
                     if !at.rest.is_empty() && !compound(&at.entry) && compound(&theirs.entry) {
                         // `a` states the entry not: `b`'s whole ([`guarded`] lets its rows move)
                         at.rest.clear();
+                        whole = true;
                         theirs.entry.clone().unwrap_or_default()
                     } else {
                         theirs
@@ -967,13 +986,20 @@ fn splice(
             // a table probe of a component's home is its whole entry, which no preset states
             if probe.is_object() && at.rest.starts_with('.') {
                 at.rest.clear();
+                whole = true;
             }
             (probe.clone(), None, None)
         }
     };
     let edit = edit_for(b, &at, &value)?;
     let spliced = a.with(&edit)?;
-    let moved = guarded(m, &a.combo, &spliced, (home, want.as_ref()), neighbours)?;
+    let moved = guarded(
+        m,
+        &a.combo,
+        &spliced,
+        (home, want.as_ref(), whole),
+        neighbours,
+    )?;
     Ok((spliced, moved))
 }
 
@@ -999,7 +1025,12 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
             bases.insert((name, 1), dark);
         }
     }
-    let get = |name: &'static str, scheme: usize| -> &Base { &bases[&(name, scheme)] };
+    let get = |name: &'static str, scheme: usize| -> Result<&Base, String> {
+        bases
+            .get(&(name, scheme))
+            .map(|b| &**b)
+            .ok_or_else(|| format!("no base {name} in scheme {scheme}"))
+    };
 
     let mut problems: Vec<String> = Vec::new();
     let mut unexercised = Vec::new();
@@ -1007,11 +1038,16 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
         if row.verdict == Verdict::Unmappable {
             continue;
         }
+        let no_route = NO_ROUTE.contains(&home.as_str());
         let near = neighbours(&m, home);
         let mut moved: BTreeMap<(String, String), bool> = BTreeMap::new();
         let mut splices = 0_usize;
         let mut refused = BTreeSet::new();
-        let mut run = |a: &Base, (spliced, homes): (NextCombination, Vec<String>), ctx: String| {
+        let mut differs = Vec::new();
+        let mut run = |a: &Base,
+                       (spliced, homes): (NextCombination, Vec<String>),
+                       ctx: String|
+         -> Result<(), String> {
             let changes = atlas_diff(&a.combo.atlas, &spliced.atlas);
             problems.extend(check_splice(
                 &m,
@@ -1021,19 +1057,23 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
                 &changes,
                 &ctx,
                 &mut moved,
-            ));
+            )?);
+            Ok(())
         };
         for scheme in 0..SCHEMES.len() {
             for (a_name, b_name) in PAIRS {
-                let (a, b) = (get(a_name, scheme), get(b_name, scheme));
+                let (a, b) = (get(a_name, scheme)?, get(b_name, scheme)?);
                 if at_home(&a.combo, home) == at_home(&b.combo, home) {
                     continue;
+                }
+                if no_route {
+                    differs.push(format!("{} and {} [{}]", a.key, b.key, a.combo.label()));
                 }
                 for (a, b) in [(a, b), (b, a)] {
                     match splice(&m, home, a, Ok(b), &near) {
                         Ok(done) => {
                             let ctx = format!("{} <- {} [{}]", a.key, b.key, a.combo.label());
-                            run(a, done, ctx);
+                            run(a, done, ctx)?;
                             splices += 1;
                             break;
                         }
@@ -1053,28 +1093,39 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
                     on.push(name);
                 }
             }
-            let tried = SCHEMES
-                .iter()
-                .enumerate()
-                .flat_map(|(scheme, _)| on.iter().map(move |name| get(name, scheme)))
-                .find_map(|a| match splice(&m, home, a, Err(&probe), &near) {
+            let mut candidates: Vec<&Base> = Vec::new();
+            for scheme in 0..SCHEMES.len() {
+                for name in &on {
+                    candidates.push(get(name, scheme)?);
+                }
+            }
+            let tried = candidates.into_iter().find_map(|a| {
+                match splice(&m, home, a, Err(&probe), &near) {
                     Ok(done) => Some((a, done)),
                     Err(why) => {
                         refused.insert(format!("{} <- probe: {why}", a.key));
                         None
                     }
-                });
+                }
+            });
             if let Some((a, done)) = tried {
-                run(a, done, format!("{} <- probe [{}]", a.key, a.combo.label()));
+                run(a, done, format!("{} <- probe [{}]", a.key, a.combo.label()))?;
                 splices += 1;
             }
         }
-        if splices == 0 && !NO_ROUTE.contains(&home.as_str()) {
+        if splices == 0 && !no_route {
             unexercised.push(format!("{home}: {refused:?}"));
         }
-        if splices > 0 && NO_ROUTE.contains(&home.as_str()) {
+        if splices > 0 && no_route {
             problems.push(format!(
                 "{home} is in NO_ROUTE, yet {splices} splices state it"
+            ));
+        }
+        // a NO_ROUTE home must be one every bundled preset states alike: a pair that differs
+        // there could only be spliced by the whole chrome, which other homes' moves may refuse
+        for pair in differs {
+            problems.push(format!(
+                "{home} is in NO_ROUTE, yet {pair} state it otherwise; refused: {refused:?}"
             ));
         }
         for ((loc, sink), hit) in moved {

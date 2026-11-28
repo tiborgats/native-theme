@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use super::{Native, NextCombination, at_home, pair_of};
 use crate::mapping_doc::{Manifest, Verdict};
 use crate::style_diff::{Location, all_frames, all_styles, self_equal};
-use crate::{Note, ThemeAtlas};
+use crate::{NativeThemeUiExt, Note, Role, RoleVariant, ThemeAtlas};
 
 /// The two bounds of a length (brief-EM A5).
 const BOUNDS: [f32; 2] = [0.0, f32::MAX];
@@ -360,6 +360,66 @@ fn finite_everywhere(atlas: &ThemeAtlas, ctx: &str) -> Vec<String> {
     out
 }
 
+/// What the per-call functions build from `case`'s themes is finite as [`finite_everywhere`]
+/// holds the atlas: the flat button and the mixed check box laid over their scope's `Normal`
+/// cell (`next::flat_button`, `next::mixed_checkbox`), and the single- and the multi-line
+/// field's frame drawn in the `Role::Input` scope (`next::input_frame`,
+/// `next::text_area_frame`); a frame refused as `Unmapped` builds nothing to check. Returns the
+/// findings and how many frames were built.
+fn per_call_finite(case: &Case) -> (Vec<String>, usize) {
+    let mut out = Vec::new();
+    let mut built = 0_usize;
+    let ctx = egui::Context::default();
+    if let Some(first) = case.pair.first() {
+        first.atlas.install(&ctx);
+    }
+    for c in &case.pair {
+        let at = format!("{} [{}]", case.what, c.label());
+        let mut check = |what: &str, debug: String, equal: bool| {
+            if !equal {
+                out.push(format!("{at}: {what} is not equal to itself"));
+            }
+            if shows_non_finite(&debug) {
+                out.push(format!("{at}: {what} holds a value that is not finite"));
+            }
+        };
+        let mut flat = c.cell(Role::Button, RoleVariant::Normal).visuals.clone();
+        let _notes = crate::next::flat_button(&c.resolved, c.scheme, &mut flat);
+        check("next::flat_button", format!("{flat:?}"), self_equal(&flat));
+        let mut mixed = c.cell(Role::Checkbox, RoleVariant::Normal).visuals.clone();
+        let _notes = crate::next::mixed_checkbox(&c.resolved, c.scheme, &mut mixed);
+        check(
+            "next::mixed_checkbox",
+            format!("{mixed:?}"),
+            self_equal(&mixed),
+        );
+        ctx.set_theme(c.scheme);
+        let mut frames = Vec::new();
+        let _ = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
+            ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                let id = egui::Id::unique("t4-field");
+                frames.push((
+                    "next::input_frame",
+                    crate::next::input_frame(ui, id, &c.resolved).ok(),
+                ));
+                frames.push((
+                    "next::text_area_frame",
+                    crate::next::text_area_frame(ui, id, &c.resolved)
+                        .ok()
+                        .map(|(frame, _)| frame),
+                ));
+            });
+        });
+        for (what, frame) in frames {
+            if let Some(frame) = frame {
+                built += 1;
+                check(what, format!("{frame:?}"), self_equal(&frame));
+            }
+        }
+    }
+    (out, built)
+}
+
 fn note_set(notes: &[Note]) -> BTreeSet<String> {
     notes.iter().map(|n| format!("{n:?}")).collect()
 }
@@ -415,11 +475,15 @@ fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
     let m = Manifest::load();
     let mut problems = Vec::new();
     let mut reported = 0_usize;
+    let mut frames = 0_usize;
     for preset in Preset::ALL {
         let (own, cases) = cases(*preset)?;
         let baseline = note_set(own[0].atlas.notes());
         for case in &cases {
             problems.extend(finite_everywhere(&case.pair[0].atlas, &case.what));
+            let (found, built) = per_call_finite(case);
+            problems.extend(found);
+            frames += built;
             let got = note_set(case.pair[0].atlas.notes());
             let mut want = baseline.clone();
             want.extend(predicted(&m, &own, &case.pair));
@@ -435,6 +499,10 @@ fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
     // the bounds report notes on every preset: a check that reports none checks nothing
     if reported == 0 {
         problems.push("no hostile theme reported a note".to_owned());
+    }
+    // a field frame refused on every hostile theme would leave the per-call check empty
+    if frames == 0 {
+        problems.push("no hostile theme built a field frame".to_owned());
     }
     assert!(
         problems.is_empty(),

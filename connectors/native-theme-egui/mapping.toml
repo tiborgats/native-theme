@@ -40,13 +40,13 @@ probe   = 0
 sinks   = [
   { path = "visuals.text_cursor.blink", when = "a change between two stated values above 0 holds it at true" },
   { path = "visuals.text_cursor.off_duration" },
-  { path = "visuals.text_cursor.on_duration", when = "unstated, it leaves the whole blink to egui, input.caret_blink_on's duration included" },
+  { path = "visuals.text_cursor.on_duration", when = "unstated, it leaves the whole blink to egui, caret.blink_on_ms's duration included" },
 ]
 
 ["caret.blink_on_ms"]
 leaf    = "input.caret_blink_on"
 verdict = "derived"
-sinks   = [{ path = "visuals.text_cursor.on_duration", when = "input.caret_blink_off is stated; a theme that states no blink leaves egui's own" }]
+sinks   = [{ path = "visuals.text_cursor.on_duration", when = "caret.blink_off_ms is stated; a theme that states no blink leaves egui's own" }]
 
 ["caret.blink_timeout_ms"]
 leaf    = "input.caret_blink_timeout"
@@ -136,11 +136,11 @@ tested_by = "T18(a)"
 leaf    = "defaults.shadow_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.window_shadow.color", when = "window.border.shadow_enabled, §6.14" },
-  { path = "visuals.popup_shadow.color", when = "defaults.border.shadow_enabled, §6.14" },
-  { path = "shadow.color", surface = "dialog", when = "dialog.border.shadow_enabled, §6.14" },
-  { path = "shadow.color", surface = "popover", when = "popover.border.shadow_enabled, §6.14" },
-  { path = "shadow.color", surface = "tooltip", when = "tooltip.border.shadow_enabled, §6.14" },
+  { path = "visuals.window_shadow.color", when = "window.frame(normal).shadows is not stated as none, §6.14" },
+  { path = "visuals.popup_shadow.color", when = "layout.shadow_enabled is true, §6.14" },
+  { path = "shadow.color", surface = "dialog", when = "dialog.panel.shadows is not stated as none, §6.14" },
+  { path = "shadow.color", surface = "popover", when = "popover.panel.shadows is not stated as none, §6.14" },
+  { path = "shadow.color", surface = "tooltip", when = "tooltip.panel.shadows is not stated as none, §6.14" },
 ]
 
 ["colors.success.fill"]
@@ -277,9 +277,9 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width" },
   { path = "visuals.window_stroke.width" },
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is stated" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is stated" },
-  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is stated" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for menu.item(HOVER) and menu.item(HOVER).stroke.width is unstated: the item's outline takes the base's window_stroke width (style::roles::menu)" },
 ]
 
 ["layout.container_margin"]
@@ -314,7 +314,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.popup_shadow.offset" },
   { path = "visuals.popup_shadow.blur" },
-  { path = "visuals.popup_shadow.spread", when = "never: egui's own spread, 0, is Shadow::NONE's, §6.14" },
+  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "visuals.popup_shadow.color" },
 ]
 note    = "the 0.8.0 build casts the popup shadow under this switch (next::build::base_source, popup_shadow), its geometry from menu.panel(NONE).shadows where stated, else popover.panel.shadows"
@@ -367,11 +367,11 @@ verdict = "direct"
 sinks   = [
   { path = "text_styles[Body].size" },
   { path = "spacing.extra_text_line_spacing", when = "the theme's line box is taller than epaint's row, §6.15" },
-  { path = "visuals.widgets.noninteractive.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.inactive.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.hovered.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.active.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.open.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
+  { path = "visuals.widgets.noninteractive.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.inactive.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.hovered.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.active.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.open.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
 ]
 
 ["typography.body.style"]
@@ -443,9 +443,9 @@ leaf    = "defaults.line_height"
 verdict = "derived"
 sinks   = [
   { path = "spacing.extra_text_line_spacing", when = "the theme's line box is taller than epaint's row, §6.15" },
-  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
-  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
-  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
+  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
 ]
 
 ["typography.monospace.color"]
@@ -663,7 +663,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "dialog" },
   { path = "shadow.blur", surface = "dialog" },
-  { path = "shadow.spread", surface = "dialog", when = "never: egui's own spread, 0, is Shadow::NONE's, §6.14" },
+  { path = "shadow.spread", surface = "dialog", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "shadow.color", surface = "dialog" },
 ]
 probe   = []
@@ -738,9 +738,9 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "menu" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "menu" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "menu" },
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "its being stated moves the width from menu.border.line_width to defaults.border.line_width, which may agree" },
-  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "its being stated moves the width from menu.border.line_width to defaults.border.line_width, which may agree" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "its being stated moves the width from menu.border.line_width to defaults.border.line_width, which may agree" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: the width is then menu.item(HOVER).stroke.width, or, unstated, the base's window_stroke width (layout.border_width), in place of the resting outline's (menu.item(NONE).stroke.width), which may agree (style::roles::menu)" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: the width is then menu.item(HOVER).stroke.width, or, unstated, the base's window_stroke width (layout.border_width), in place of the resting outline's (menu.item(NONE).stroke.width), which may agree (style::roles::menu)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: the width is then menu.item(HOVER).stroke.width, or, unstated, the base's window_stroke width (layout.border_width), in place of the resting outline's (menu.item(NONE).stroke.width), which may agree (style::roles::menu)" },
 ]
 note    = "at defaults.border.line_width (0.7.2), at the width a rule states for menu.item(HOVER) on the 0.8.0 model (menu.item(HOVER).stroke.width), inside the item's padding (egui-0.37.0/src/theme/default_style.rs:68-71); open is an item whose submenu is shown, and active, which is also egui's keyboard-focused item, stays the hover look"
 probe   = "#ff000080"
@@ -749,9 +749,9 @@ probe   = "#ff000080"
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no hover outline width; with a hover outline stated, its width in every interactive entry (next::build::state_line, style::roles::menu), else the base's window stroke width"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER; else the resting outline's width" },
-  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER; else the resting outline's width" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER; else the resting outline's width" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: a stroke stated without a width is drawn at the base's window_stroke width (layout.border_width), and none keeps the item's resting outline (menu.item(NONE).stroke.width), style::roles::menu" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: a stroke stated without a width is drawn at the base's window_stroke width (layout.border_width), and none keeps the item's resting outline (menu.item(NONE).stroke.width), style::roles::menu" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "a rule states the stroke for HOVER: a stroke stated without a width is drawn at the base's window_stroke width (layout.border_width), and none keeps the item's resting outline (menu.item(NONE).stroke.width), style::roles::menu" },
 ]
 
 ["menu.item(NONE).corners"]
@@ -771,7 +771,7 @@ leaf    = "menu.row_height"
 verdict = "scoped"
 sinks   = [
   { path = "spacing.interact_size.y", scope = "menu" },
-  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
 ]
 
 ["menu.item(NONE).min_size[1]"]
@@ -783,7 +783,7 @@ note    = "a least height, which egui's Button grows past (egui-0.37.0/src/theme
 ["menu.item(NONE).padding.bottom"]
 leaf    = "menu.border.padding.bottom"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "menu", when = "no stated menu.row_height narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
+sinks   = [{ path = "spacing.button_padding.y", scope = "menu", when = "no stated menu.item(NONE).max_size[1] narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
 
 ["menu.item(NONE).padding.left"]
 leaf    = "menu.border.padding.left"
@@ -798,7 +798,7 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "menu", when = "menu.ite
 ["menu.item(NONE).padding.top"]
 leaf    = "menu.border.padding.top"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "menu", when = "no stated menu.row_height narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
+sinks   = [{ path = "spacing.button_padding.y", scope = "menu", when = "no stated menu.item(NONE).max_size[1] narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
 
 ["menu.item(NONE).stroke.color"]
 leaf    = "menu.border.color"
@@ -873,7 +873,7 @@ leaf    = "menu.font.size"
 verdict = "scoped"
 sinks   = [
   { path = "text_styles[Body].size", scope = "menu" },
-  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
 ]
 
 ["menu.item_label(NONE).style"]
@@ -1060,7 +1060,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "popover" },
   { path = "shadow.blur", surface = "popover" },
-  { path = "shadow.spread", surface = "popover", when = "never: egui's own spread, 0, is Shadow::NONE's, §6.14" },
+  { path = "shadow.spread", surface = "popover", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "shadow.color", surface = "popover" },
 ]
 probe   = []
@@ -1153,7 +1153,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "tooltip" },
   { path = "shadow.blur", surface = "tooltip" },
-  { path = "shadow.spread", surface = "tooltip", when = "never: egui's own spread, 0, is Shadow::NONE's, §6.14" },
+  { path = "shadow.spread", surface = "tooltip", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "shadow.color", surface = "tooltip" },
 ]
 probe   = []
@@ -1245,7 +1245,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.window_shadow.offset" },
   { path = "visuals.window_shadow.blur" },
-  { path = "visuals.window_shadow.spread", when = "never: egui's own spread, 0, is Shadow::NONE's, §6.14" },
+  { path = "visuals.window_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "visuals.window_shadow.color" },
 ]
 probe   = []
@@ -1487,13 +1487,13 @@ leaf    = "button.border.color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
-  { path = "visuals.widgets.active.bg_stroke.color", when = "button.focus_border_color and button.hover_border_color are None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color and button.hover_border_color are None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "scrollbar" },
@@ -1777,13 +1777,11 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "never: the stroke a rule states for HOVER, alone or with CHECKED (the two queries, next::build::marked_box), else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "never: the stroke a rule states for PRESSED, alone or with CHECKED (the two queries, next::build::marked_box), else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, next::build::marked_box): egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, next::build::marked_box): egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "never: the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the fill for DISABLED or DISABLED|CHECKED (the two queries) and none the stroke: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the checked outline stays" },
 ]
@@ -1805,7 +1803,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", when = "stated; else the resting fill stays" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; else the checked box's fill stays" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated, the mark takes the disabled label's colour where a rule states checkbox.label(DISABLED).color and checkbox.checkmark(DISABLED|CHECKED) states no colour of its own; else the checked box's mark stays, checkbox.checkmark(CHECKED).color, §6.3 (style::variants::selected_disabled_cell)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -1825,7 +1823,7 @@ leaf    = "checkbox.disabled_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; else the checked box's fill stays" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated, the mark takes the disabled label's colour where a rule states checkbox.label(DISABLED).color and checkbox.checkmark(DISABLED|CHECKED) states no colour of its own; else the checked box's mark stays, checkbox.checkmark(CHECKED).color, §6.3 (style::variants::selected_disabled_cell)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1997,7 +1995,7 @@ sinks   = [
   { path = "spacing.icon_width" },
   { path = "spacing.icon_width", scope = "checkbox" },
   { path = "spacing.interact_size.y", scope = "checkbox" },
-  { path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.border.padding sides are stated, §6.11" },
+  { path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" },
 ]
 
 ["checkbox.indicator(NONE).min_size[1]"]
@@ -2009,25 +2007,25 @@ upstream = "egui: one length per size (spacing); the 0.8.0 build reads checkbox.
 ["checkbox.indicator(NONE).padding.bottom"]
 leaf    = "checkbox.border.padding.bottom"
 verdict = "derived"
-sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.border.padding sides are stated, §6.11" }]
+sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" }]
 probe   = 5.0
 
 ["checkbox.indicator(NONE).padding.left"]
 leaf    = "checkbox.border.padding.left"
 verdict = "derived"
-sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.border.padding sides are stated, §6.11" }]
+sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" }]
 probe   = 5.0
 
 ["checkbox.indicator(NONE).padding.right"]
 leaf    = "checkbox.border.padding.right"
 verdict = "derived"
-sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.border.padding sides are stated, §6.11" }]
+sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" }]
 probe   = 5.0
 
 ["checkbox.indicator(NONE).padding.top"]
 leaf    = "checkbox.border.padding.top"
 verdict = "derived"
-sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.border.padding sides are stated, §6.11" }]
+sinks   = [{ path = "spacing.icon_width_inner", scope = "checkbox", when = "all four checkbox.indicator(NONE).padding sides are stated, §6.11" }]
 probe   = 5.0
 
 ["checkbox.indicator(NONE).shadows"]
@@ -2061,7 +2059,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.override_text_color", scope = "checkbox", variant = "disabled" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "disabled" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "checkbox.disabled_background is stated, §6.3" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the box's fill for DISABLED (checkbox.indicator(DISABLED).fill or checkbox.indicator(DISABLED|CHECKED).fill) and checkbox.checkmark(DISABLED|CHECKED) states no colour of its own, §6.3 (style::variants::selected_disabled_cell)" },
 ]
 
 ["checkbox.label(NONE).color"]
@@ -2421,15 +2419,15 @@ upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widge
 
 ["radio.label(NONE).style"]
 leaf    = "checkbox.font.style"
-verdict   = "derived"
-tested_by = "T18(d)"
-probe     = "italic"
+verdict  = "unmappable"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (next::build)"
 
 ["radio.label(NONE).weight"]
 leaf    = "checkbox.font.weight"
-verdict   = "derived"
-tested_by = "T18(c)"
-probe     = 700
+verdict  = "unmappable"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (next::build)"
 
 ["radio.label_gap"]
 leaf    = "checkbox.label_gap"
@@ -2987,7 +2985,7 @@ leaf    = "combo_box.background_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box" },
-  { path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "combo_box.open_background is translucent or None, §6.1, §6.4" },
+  { path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "no rule states the fill for OPEN: the open trigger keeps the resting fill; else combo_box.field(OPEN).fill, §6.1, §6.4 (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "no rule states the fill for DISABLED; else combo_box.field(DISABLED).fill" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -3035,8 +3033,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "never: the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for OPEN; else combo_box.field(OPEN).stroke.color (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
@@ -3491,7 +3489,7 @@ leaf    = "list.item_font.size"
 verdict = "scoped"
 sinks   = [
   { path = "text_styles[Body].size", scope = "list" },
-  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
 ]
 
 ["list.item_label(NONE).style"]
@@ -3516,7 +3514,7 @@ leaf    = "list.row_height"
 verdict = "scoped"
 sinks   = [
   { path = "spacing.interact_size.y", scope = "list" },
-  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
 ]
 
 ["list.row(NONE).padding.bottom"]
@@ -3656,15 +3654,15 @@ upstream = "egui: one TextEdit style for the single- and the multi-line field; t
 
 ["text_area.text(NONE).style"]
 leaf    = "input.font.style"
-verdict   = "derived"
-tested_by = "T18(d)"
-probe     = "italic"
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (next::build)"
 
 ["text_area.text(NONE).weight"]
 leaf    = "input.font.weight"
-verdict   = "derived"
-tested_by = "T18(c)"
-probe     = 700
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (next::build)"
 
 # ---- §5.5 Indicators
 
@@ -3980,11 +3978,11 @@ leaf    = "slider.thumb_diameter"
 verdict = "derived"
 sinks   = [
   { path = "spacing.interact_size.y", scope = "slider" },
-  { path = "visuals.widgets.noninteractive.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.inactive.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.hovered.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.active.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
-  { path = "visuals.widgets.open.expansion", scope = "slider", when = "Body row > 1.25 · thumb_diameter, §6.6" },
+  { path = "visuals.widgets.noninteractive.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.inactive.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.hovered.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.active.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "visuals.widgets.open.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
   { path = "visuals.handle_shape", when = "never: HandleShape::Circle in the base style and every slider cell, a diameter's knob, §5.9, §6.6" },
 ]
 
@@ -4050,7 +4048,7 @@ leaf    = "slider.track_height"
 verdict = "direct"
 sinks   = [
   { path = "spacing.slider_rail_height" },
-  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "defaults.border.corner_radius exceeds half the rail height, §6.8" },
+  { path = "visuals.widgets.inactive.corner_radius", scope = "slider", when = "layout.corner_radius exceeds half the rail height, §6.8" },
 ]
 
 ["slider.track(NONE; orientation=Vertical).max_size[0]"]
@@ -4122,7 +4120,7 @@ leaf    = "expander.arrow_icon_size"
 verdict = "derived"
 sinks   = [
   { path = "spacing.icon_width_inner", scope = "expander" },
-  { path = "spacing.indent", scope = "expander", when = "expander.border.padding.left is stated" },
+  { path = "spacing.indent", scope = "expander", when = "expander.header(NONE).padding.left is stated" },
 ]
 
 ["expander.arrow_gap"]
@@ -4170,13 +4168,9 @@ leaf    = "expander.border.line_width"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "expander" },
-  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "expander", when = "never: written 0 in every expander cell, as egui strokes a header alone, its body outside, which no platform draws; a stated frame holds header and body, the companion crate drawing it in the noninteractive stroke, §6.1" },
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "expander", when = "never: written 0 in every expander cell, as egui strokes a header alone, its body outside, which no platform draws; a stated frame holds header and body, the companion crate drawing it in the noninteractive stroke, §6.1" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "expander", when = "never: written 0 in every expander cell, as egui strokes a header alone, its body outside, which no platform draws; a stated frame holds header and body, the companion crate drawing it in the noninteractive stroke, §6.1" },
-  { path = "visuals.widgets.open.bg_stroke.width", scope = "expander", when = "never: written 0 in every expander cell, as egui strokes a header alone, its body outside, which no platform draws; a stated frame holds header and body, the companion crate drawing it in the noninteractive stroke, §6.1" },
   { path = "spacing.button_padding.x", scope = "expander", when = "a side of the pair is stated and expander.frame_enabled is true, the header drawing no outline otherwise, §5 intro" },
   { path = "spacing.button_padding.y", scope = "expander", when = "a side of the pair is stated and expander.frame_enabled is true, the header drawing no outline otherwise, §5 intro" },
-  { path = "spacing.indent", scope = "expander", when = "expander.border.padding.left is stated and expander.frame_enabled is true" },
+  { path = "spacing.indent", scope = "expander", when = "expander.header(NONE).padding.left is stated and expander.frame_enabled is true" },
 ]
 
 ["expander.content_indent"]
@@ -4213,13 +4207,13 @@ leaf    = "expander.header_height"
 verdict = "scoped"
 sinks   = [
   { path = "spacing.interact_size.y", scope = "expander" },
-  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
+  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
 ]
 
 ["expander.header(NONE).padding.bottom"]
 leaf    = "expander.border.padding.bottom"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no stated expander.header_height narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
+sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no stated expander.header(NONE).min_size[1] narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
 
 ["expander.header(NONE).padding.left"]
 leaf    = "expander.border.padding.left"
@@ -4234,7 +4228,7 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "expander" }]
 ["expander.header(NONE).padding.top"]
 leaf    = "expander.border.padding.top"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no stated expander.header_height narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
+sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no stated expander.header(NONE).min_size[1] narrows the padding at a text scale of 1 or less (roles::fit_row_padding)" }]
 
 ["expander.header_label(HOVER).color"]
 verdict = "scoped"
@@ -4267,7 +4261,7 @@ leaf    = "expander.font.size"
 verdict = "scoped"
 sinks   = [
   { path = "text_styles[Button].size", scope = "expander" },
-  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header_height at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
+  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
 ]
 
 ["expander.header_label(NONE).style"]
@@ -4763,7 +4757,7 @@ leaf    = "toolbar.border.padding.bottom"
 verdict = "scoped"
 sinks   = [
   { path = "inner_margin.bottom", surface = "panel_top" },
-  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar_height is stated, §6.10" },
+  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
 ["toolbar.bar(NONE).padding.left"]
@@ -4781,7 +4775,7 @@ leaf    = "toolbar.border.padding.top"
 verdict = "scoped"
 sinks   = [
   { path = "inner_margin.top", surface = "panel_top" },
-  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar_height is stated, §6.10" },
+  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
 ["toolbar.bar(NONE).shadows"]
@@ -4800,7 +4794,7 @@ leaf    = "toolbar.border.line_width"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar" },
-  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar_height is stated, §6.10" },
+  { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
 ["toolbar.button(CHECKED).fill"]

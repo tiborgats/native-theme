@@ -17393,24 +17393,35 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             column = column.max(left + cell.width() + right);
         }
         if matches!(page, Page::ThemeMap) {
-            // every row's home, the filter showing all, as a body cell draws it: in the font a
-            // label takes in the List scope, its width rounded up to a whole point, with a body
-            // row's two sides (`pages/theme_map.rs`, `widest`)
-            let style = scope_style(&harness, native_theme_egui::Role::List)?;
-            let font = egui::FontSelection::Default.resolve(&style);
-            let manifest =
-                Manifest::parse(MANIFEST).map_err(|e| format!("the manifest parses: {e}"))?;
-            for row in &manifest.rows {
-                let width = harness
-                    .ctx
-                    .fonts_mut(|f| {
-                        f.layout_no_wrap(row.home.clone(), font.clone(), egui::Color32::BLACK)
-                    })
-                    .size()
-                    .x
-                    .ceil();
-                column = column.max(body_sides[0] + width + body_sides[1]);
+            // every row's home, the filter showing all, as its body cell draws it: the table
+            // scrolled from top to bottom, each first-column cell in view read as drawn, its
+            // width rounded up to a whole point as the page rounds its widest, with a body row's
+            // two sides (`pages/theme_map.rs`, `widest`)
+            let mut harness = harness;
+            harness.hover_at(centre_of(&harness, "theme map"));
+            let mut last: Vec<egui::Rect> = Vec::new();
+            let mut bottom = false;
+            for _ in 0..400 {
+                let shown = rects(&harness, cell_kind);
+                for row in shown.chunks(columns) {
+                    let cell = first(row)?;
+                    column = column.max(body_sides[0] + cell.width().ceil() + body_sides[1]);
+                }
+                if shown == last {
+                    bottom = true;
+                    break;
+                }
+                last = shown;
+                harness.event(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -240.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Unknown,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                harness.run_steps(2);
             }
+            assert!(bottom, "{page:?}: the table never scrolled to its last row");
         }
         let start = second(top)?.left() - table_left - top_sides[0];
         if exact {
