@@ -74,6 +74,20 @@ pub(super) fn scene_glyphs(
     glyphs
 }
 
+/// Every shadow the window's last frame painted, read as [`scene_quads`]
+/// reads the quads. GPUI Fast only: gpui-pre gives a test no read of its
+/// scene's shadows (gpui-pre 0.3.12 src/window.rs has `painted_quads` and
+/// `painted_underlines` alone).
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the widget tests read the scene's own shadows")]
+pub(super) fn scene_shadows(window: &gpui::Window) -> Vec<gpui::Shadow> {
+    let mut shadows = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        shadows.extend(scene.shadows.iter().cloned())
+    });
+    shadows
+}
+
 /// `scene`, then the scene of each of its clip-group frames, depth first.
 #[cfg(feature = "gpui-fast")]
 fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scene)) {

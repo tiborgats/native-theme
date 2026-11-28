@@ -65,7 +65,7 @@ use native_theme::icons::IconSetChoice;
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
 #[cfg(feature = "gpui-fast")]
-use scene_read::scene_glyphs;
+use scene_read::{scene_glyphs, scene_shadows};
 use scene_read::{scene_quads, scene_underlines};
 
 /// The window the interaction test lays the showcase out in.
@@ -4086,6 +4086,86 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
     }
 }
 
+/// adwaita's segmented control is drawn 34 px tall, its 28 px segments in
+/// the track's 3 px padding with no outline (docs/platform-facts.md
+/// §2.25), its first segment's outer corners 6, the track's 9 less that
+/// padding; each item of its framed expander is filled with
+/// `expander.container(NONE).fill` and casts both layers of
+/// `expander.container(NONE).shadows` (§2.27), gpui's `BoxShadow` holding
+/// all of a layer: in both schemes. The painted shadows are read on GPUI
+/// Fast alone, whose scene a test can read them from.
+#[gpui::test]
+fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "adwaita");
+    let mut faults = Vec::new();
+    for mode in [AppColorMode::Light, AppColorMode::Dark] {
+        cx.update(|window, cx| window.dispatch_action(Box::new(SetColorMode(mode)), cx));
+        cx.run_until_parked();
+        show(&mut cx, &showcase, Page::Basic);
+        draw(&mut cx);
+        let drawn = read(&mut cx, &showcase, |this, cx| {
+            this.info_ui.read(cx).layout_drawn()
+        });
+        match drawn.get("basic.segmented.control") {
+            Some(control) if control.size.height == px(34.) => {}
+            other => faults.push(format!("{mode:?}: the segmented control is {other:?}")),
+        }
+        let looks = read(&mut cx, &showcase, |_, cx| {
+            crate::support::next_value(cx, |r| {
+                (
+                    crate::demo::SegmentedLook::next_of(r),
+                    crate::demo::ExpanderLook::next_of(r),
+                )
+            })
+        });
+        let Some((segmented, expander)) = looks else {
+            faults.push(format!("{mode:?}: no 0.8.0 theme is installed"));
+            continue;
+        };
+        let corners = segmented.segment_corners(segmented.radius.unwrap_or_default(), 0, 3);
+        if corners != [6.0, 0.0, 0.0, 6.0] {
+            faults.push(format!("{mode:?}: the first segment's corners {corners:?}"));
+        }
+        let (Some(fill), Some(2)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
+            faults.push(format!(
+                "{mode:?}: adwaita states no expander fill or not its two shadow layers: {:?}, {:?}",
+                expander.fill, expander.shadows
+            ));
+            continue;
+        };
+        let Some(item) = drawn.get("basic.expander.details").copied() else {
+            faults.push(format!("{mode:?}: no expander item is drawn"));
+            continue;
+        };
+        let filled = cx.update(|window, _| {
+            let item = item.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .any(|q| q.bounds == item && q.background.as_solid() == Some(fill))
+        });
+        if !filled {
+            faults.push(format!(
+                "{mode:?}: the expander item is not filled {fill:?}"
+            ));
+        }
+        #[cfg(feature = "gpui-fast")]
+        {
+            let cast = cx.update(|window, _| {
+                let item = item.scale(window.scale_factor());
+                scene_shadows(window)
+                    .iter()
+                    .filter(|s| s.element_bounds == item)
+                    .count()
+            });
+            if cast != 2 {
+                faults.push(format!("{mode:?}: the expander item casts {cast} shadows"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// Whether `info` records `geometry::container_margin`'s line.
 fn names_the_container_margin(info: &WidgetInfo) -> bool {
     info.config
@@ -4354,6 +4434,8 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
         line: None,
         line_width: None,
         radius: None,
+        fill: None,
+        shadows: None,
         font: native_theme::next::TextStyle::default(),
         text: None,
         arrow: None,
@@ -4407,6 +4489,29 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
             line.contains(want),
             "the line {line:?} of {:?} does not say {want:?}",
             look.padding
+        );
+    }
+    let cast = ExpanderLook {
+        shadows: Some(vec![
+            gpui::BoxShadow::new(px(0.), px(1.), t.border)
+                .blur_radius(px(3.))
+                .spread_radius(px(1.)),
+        ]),
+        ..e.clone()
+    };
+    let none = ExpanderLook {
+        shadows: Some(Vec::new()),
+        ..e.clone()
+    };
+    for (look, want) in [
+        (&e, "not stated: none, as upstream's Accordion casts none"),
+        (&none, "none: expander.container(NONE).shadows states none"),
+        (&cast, "(x y blur spread): 0 1 3 1"),
+    ] {
+        let line = crate::info::layout::expander_shadows(look);
+        assert!(
+            line.contains(want),
+            "the shadows line {line:?} does not say {want:?}"
         );
     }
 }
@@ -20186,6 +20291,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         track: None,
         frame: None,
         radius: None,
+        track_padding: [None; 4],
         segment_height: None,
         padding: [None; 4],
         selected: None,
@@ -20256,6 +20362,21 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         assert!(
             line.contains(want),
             "the {what} line {line:?} does not say {want:?}"
+        );
+    }
+    let padded = SegmentedLook {
+        track_padding: [Some(3.), None, Some(3.), None],
+        ..unstated.clone()
+    };
+    for (look, want) in [
+        (&unstated, "top none, unstated"),
+        (&padded, "top 3px"),
+        (&padded, "right none, unstated"),
+    ] {
+        let line = crate::info::layout::track_padding(look.track_padding);
+        assert!(
+            line.contains(want),
+            "the track padding line {line:?} does not say {want:?}"
         );
     }
 }

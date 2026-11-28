@@ -890,6 +890,27 @@ pub fn native_expander(
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
     );
+    let fill = stated_claim(
+        "fill",
+        "expander.container(NONE).fill",
+        fill_of(
+            &r.expander.container(WidgetState::NONE),
+            "expander.container(NONE).fill",
+        ),
+        "showcase",
+    );
+    let info = match fill.read {
+        Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
+        Err(unmapped) => info.fill_unmapped(fill.role, unmapped),
+        Ok(Some(_)) => info.not_themeable(
+            "fill",
+            "none: the expander is unframed (expander.frame_enabled false), so the window's background shows",
+        ),
+        Ok(None) => info.not_themeable(
+            "fill",
+            "none: the theme states no expander.container(NONE).fill, so the window's background shows",
+        ),
+    };
     info.config("title row", expander_title_row(e, &r.typography, t))
     .config("edge", expander_edge(e, t, gap))
     .config(
@@ -903,10 +924,7 @@ pub fn native_expander(
         },
     )
     .config("padding", expander_padding(e, gap))
-    .not_themeable(
-        "fill",
-        "none: the model states no expander fill, so the window's background shows",
-    )
+    .config("shadows", expander_shadows(e))
     .instance("items", titles.join(", "))
     .instance(
         "open",
@@ -1000,6 +1018,38 @@ pub(crate) fn expander_edge(e: &ExpanderLook, t: &Theme, gap: Option<Pixels>) ->
         }
         None => format!(
             "{colour} at {width}, radius {radius}, round the whole and between the items, as upstream's bordered Accordion frames them: expander.frame_enabled is unstated"
+        ),
+    }
+}
+
+/// The shadows the theme-drawn expander `e`'s frame casts
+/// (`demo::drawn_shadows`): every layer `expander.container(NONE).shadows`
+/// states, its offset, blur and spread, where the frame is drawn; none
+/// where it states none, or the expander is unframed; none where it states
+/// nothing, as upstream's Accordion casts none.
+pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
+    match (&e.shadows, e.frame_enabled) {
+        (_, Some(false)) => {
+            "none: the expander is unframed (expander.frame_enabled false)".to_string()
+        }
+        (None, _) => "not stated: none, as upstream's Accordion casts none (gpui-component/accordion.rs, Accordion::render)".to_string(),
+        (Some(layers), _) if layers.is_empty() => {
+            "none: expander.container(NONE).shadows states none".to_string()
+        }
+        (Some(layers), _) => format!(
+            "expander.container(NONE).shadows, every layer as gpui's BoxShadow draws it (x y blur spread): {}",
+            layers
+                .iter()
+                .map(|layer| format!(
+                    "{}{} {} {} {}",
+                    if layer.inset { "inset " } else { "" },
+                    px_text(layer.offset.x.as_f32()),
+                    px_text(layer.offset.y.as_f32()),
+                    px_text(layer.blur_radius.as_f32()),
+                    px_text(layer.spread_radius.as_f32()),
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }
@@ -1385,6 +1435,24 @@ pub(crate) fn segment_padding(padding: [Option<f32>; 4]) -> String {
     )
 }
 
+/// Each side of the track's padding round the segments as `demo::segmented`
+/// draws it: a side `segmented_control.track(NONE)` states by its value, an
+/// unstated one by none.
+pub(crate) fn track_padding(padding: [Option<f32>; 4]) -> String {
+    let [top, right, bottom, left] = padding;
+    let side = |name: &str, stated: Option<f32>| match stated {
+        Some(v) => format!("{name} {}px", px_text(v)),
+        None => format!("{name} none, unstated"),
+    };
+    format!(
+        "segmented_control.track(NONE).padding per side, inside the border: {}; {}; {}; {}",
+        side("top", top),
+        side("right", right),
+        side("bottom", bottom),
+        side("left", left),
+    )
+}
+
 /// The size, font, border and separator lines of the theme-drawn segmented
 /// control `s`, in that order, its labels lettered over `typography`, on
 /// `t`: each the stated value where `s` gives one, else upstream's own,
@@ -1505,6 +1573,7 @@ pub fn segmented(
             info.config("why drawn", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment(SELECTED).fill, segment(HOVER).fill and the labels' colours would have no receiver there")
                 .config("size", size)
                 .config("padding", segment_padding(s.padding))
+                .config("track padding", track_padding(s.track_padding))
                 .config("font", font)
                 .config("border", border)
                 .config("separators", separators)
