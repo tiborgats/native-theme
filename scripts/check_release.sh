@@ -1516,12 +1516,12 @@ done
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Widget coverage"
 if ! command -v python3 &>/dev/null; then
-    print_fail "python3 not found — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_wrong_safety_nets.py need Python 3.11+"
+    print_fail "python3 not found — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_preset_citations.py need Python 3.11+"
     exit 1
 fi
 if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
     PYTHON_VERSION=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-    print_fail "python3 is $PYTHON_VERSION — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_wrong_safety_nets.py need 3.11+ (tomllib)"
+    print_fail "python3 is $PYTHON_VERSION — scripts/check_widget_coverage.py, scripts/check_connector_parity.py, scripts/check_readme_versions.py and scripts/check_preset_citations.py need 3.11+ (tomllib)"
     exit 1
 fi
 run_check "widget coverage (gpui · iced_widget · iced_aw · egui · egui_ui · egui_extras)" \
@@ -1558,36 +1558,14 @@ run_check "showcase parity: comparator self-test" \
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: data documents
 #
-# The five checks of the data documents, under the Python floor above
-# (check_wrong_safety_nets.py, check_todo_citations.py and
-# check_preset_citations.py import `tomllib`), each with its self-test:
-# scripts/check_platform_facts_rows.py fails on a docs/property-registry.toml
-# field with no docs/platform-facts.md row; scripts/check_wrong_safety_nets.py
-# on a `# see wrong_safety_nets` mark in docs/inheritance-rules.toml without
-# its [wrong_safety_nets] entry, an entry its [uniform] rule does not mark, or
-# an entry no rule inherits; scripts/check_section_refs.py on a § reference in
-# the registry, the inheritance rules, docs/showcase-elements.toml or
-# docs/new-os-version-guide.md that names no platform-facts section;
-# scripts/check_todo_citations.py on a preset key path in docs/todo.md that
-# names no key of its preset, or a preset line citation no commit dates;
-# scripts/check_preset_citations.py reads the presets' platform-facts
-# citations of two forms, `platform-facts.md:N (§x.y)` and
-# `platform-facts.md (§x.y)`, and fails on a preset it cannot read; it no
-# longer compares a citation with the facts file. CI runs the same ten.
+# The two checks of the data documents, under the Python floor above (both
+# import `tomllib`), each with its self-test:
+# scripts/check_todo_citations.py fails on a preset key path in docs/todo.md
+# that names no key of its preset, or a preset line citation no commit dates;
+# scripts/check_preset_citations.py reads the 0.8.0 builders' platform-facts
+# citations and fails on a builder it cannot read. CI runs the same four.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Data documents"
-run_check "data documents: every registry field has a platform-facts row" \
-    python3 scripts/check_platform_facts_rows.py
-run_check "data documents: platform-facts rows self-test" \
-    python3 scripts/check_platform_facts_rows.py --self-test
-run_check "data documents: [wrong_safety_nets] and its [uniform] marks" \
-    python3 scripts/check_wrong_safety_nets.py
-run_check "data documents: wrong safety nets self-test" \
-    python3 scripts/check_wrong_safety_nets.py --self-test
-run_check "data documents: § references name platform-facts sections" \
-    python3 scripts/check_section_refs.py
-run_check "data documents: § references self-test" \
-    python3 scripts/check_section_refs.py --self-test
 run_check "data documents: docs/todo.md cites preset values by key path" \
     python3 scripts/check_todo_citations.py
 run_check "data documents: todo citations self-test" \

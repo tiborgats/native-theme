@@ -95,9 +95,8 @@ check (`scripts/check_connector_parity.py` and its `--self-test`), the
 README-version check (`scripts/check_readme_versions.py` and its `--self-test`), the showcase-parity
 comparator's static modes (`scripts/check_showcase_parity.py --check-list` and
 `--self-test`, which needs Pillow), the data-document checks
-(`scripts/check_platform_facts_rows.py`, `scripts/check_wrong_safety_nets.py`,
-`scripts/check_section_refs.py`, `scripts/check_todo_citations.py` and
-`scripts/check_preset_citations.py`, each with its `--self-test`), per-crate
+(`scripts/check_todo_citations.py` and `scripts/check_preset_citations.py`,
+each with its `--self-test`), per-crate
 `cargo doc --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`,
 so the private items' docs are held too (`native-theme` with its Linux
 features, plus its public API with no features; and `native-theme-iced`,

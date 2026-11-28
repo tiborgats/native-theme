@@ -908,65 +908,6 @@ python3 scripts/check_showcase_parity.py --merge OUT.toml --proposal A.toml --pr
 python3 scripts/check_showcase_parity.py --merge OUT.toml --write --proposal A.toml DUMP_DIR [hover=HOVER_DIR] [menu=MENU_DIR]
 ```
 
-## check_platform_facts_rows.py
-
-Lists every field of `docs/property-registry.toml` that has no row in
-`docs/platform-facts.md`, so no preset value is left without a facts row to
-cite. A registry table is looked for in the section its `# §2.x` comment
-names (`[defaults]` in all of §2.1), a field under its name without the unit
-suffix, and a `border`, `font` or `icon_sizes` field part by part, the
-per-side paddings under their axis rows; the script's docstring states the
-whole rule. Prints one line per missing field (field, section, row name) and
-exits 0 when there is none, 1 when there are some, 2 on an input it cannot
-read. `--self-test` runs the rule on a synthetic registry and facts file. `check_release.sh` (every mode)
-and `ci.yml`'s parity job run it and its self-test.
-
-Requires Python 3.
-
-```sh
-python3 scripts/check_platform_facts_rows.py
-python3 scripts/check_platform_facts_rows.py --self-test
-```
-
-## check_wrong_safety_nets.py
-
-Checks `docs/inheritance-rules.toml`'s `[wrong_safety_nets]` against the
-file's rules: a `[uniform]` rule marked `# see wrong_safety_nets` has an entry
-with the rule's source, a `[uniform]` rule that has an entry carries the mark,
-and an entry that is no `[uniform]` rule is inherited by `[font_inheritance]`
-or `[border_inheritance]`, or states `removed`; the script's docstring states
-the whole rule. Prints one line per finding and exits 0 when there is none, 1
-when there are some, 2 on an input it cannot read. `--self-test` runs the
-rule on a synthetic rules file. `check_release.sh` (every mode) and
-`ci.yml`'s parity job run it and its self-test.
-
-Requires Python 3.11+ (for `tomllib`).
-
-```sh
-python3 scripts/check_wrong_safety_nets.py
-python3 scripts/check_wrong_safety_nets.py --self-test
-```
-
-## check_section_refs.py
-
-Lists every numbered `§` reference in `docs/property-registry.toml`,
-`docs/inheritance-rules.toml`, `docs/showcase-elements.toml` and
-`docs/new-os-version-guide.md` that names no section of
-`docs/platform-facts.md` (`§2` a chapter, `§2.21` a `###`, `§2.1.9` a `####`
-heading); a lettered `§` or one after another `.md` file's name is another
-document's and is skipped, as the script's docstring states. Prints one line
-per dangling reference (file:line, reference) and exits 0 when there is none,
-1 when there are some, 2 on an input it cannot read. `--self-test` runs the
-rule on a synthetic document and facts file. `check_release.sh` (every mode)
-and `ci.yml`'s parity job run it and its self-test.
-
-Requires Python 3.
-
-```sh
-python3 scripts/check_section_refs.py
-python3 scripts/check_section_refs.py --self-test
-```
-
 ## check_todo_citations.py
 
 Checks the preset citations in `docs/todo.md`, which cites a preset value by
@@ -991,32 +932,21 @@ python3 scripts/check_todo_citations.py --self-test
 
 ## check_preset_citations.py
 
-Reads the `docs/platform-facts.md` citations in the presets' comments, of
-two forms: `platform-facts.md:N (§x.y)` (a range `N-M` or further `, :K`
-lines, each with its `(§x)`) and `platform-facts.md (§x.y)`, which names no
-line. A citation cites the key its comment names (`no K:`, `K not stated:`,
-`K ← X`, ...), or else the value straight below the comment, or else rows.
-The script no longer compares a citation with the facts file: a line number
-drifts with every edit above it, so the old citations are left to drift and
-a new one names its section alone. A third form,
-`# platform-facts.md §x.y <key>: ...`, with neither a number nor
-parentheses, is read by neither this script nor another. The script's
-docstring states the whole rule. Prints the counts of every preset, its
-citations by kind, and exits 0 when it reads every preset, 2 on an input it
-cannot read (not UTF-8 or TOML, a facts file with no Chapter 2 rows, or a
-preset citing the facts file in either form where the rule reads no
-citation). Until the cut it also reads the 0.8.0 builders,
-`native-theme/src/next/presets/*.rs`: each `` // `key`: source `` comment
-is a citation, counted as `platform-facts.md` (by its sections, in
-parentheses or bare), `0.7.2 <file> (uncited)` or another source; every
+Reads the citations in the 0.8.0 builders' comments,
+`native-theme/src/next/presets/*.rs`: each `` // `key`: source `` comment is
+a citation, counted as `platform-facts.md` (by its sections, in parentheses
+or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and
-no line, and a builder citation with no source, or a `(uncited)` in another
-form, fails. `--self-test` runs the rules on a synthetic facts file, preset
-and builder.
-`check_release.sh` (every mode) and `ci.yml`'s parity job run it and its
-self-test.
+no line (a line number drifts with every edit above it), and a builder
+citation with no source, or a `(uncited)` in another form, fails. The
+script's docstring states the whole rule. Prints the counts of every
+builder, its citations by kind, and exits 0 when it reads every builder, 2
+on an input it cannot read (not UTF-8, a facts file with no Chapter 2 rows,
+or a citation the rule refuses). `--self-test` runs the rule on a synthetic
+facts file and builder. `check_release.sh` (every mode) and `ci.yml`'s
+parity job run it and its self-test.
 
-Requires Python 3.11+ (for `tomllib`).
+Requires Python 3.
 
 ```sh
 python3 scripts/check_preset_citations.py
@@ -1100,29 +1030,4 @@ network access on the first run.
 ```sh
 ./scripts/run_in_runner_env.sh test -p native-theme-egui --example showcase-egui
 ./scripts/run_in_runner_env.sh --prepare
-```
-
-## check_spec_names.py, check_spec_trace.py, check_spec_entries.py
-
-The checkers of the parked 0.8.0 model rebuild's documents
-(`docs/todo_v0.8.0_model-completeness-*.md`, ROADMAP.md's *Model
-completeness*); neither `check_release.sh` nor CI runs them.
-`check_spec_names.py` reports every name the specification's widget
-catalogue and traceability files use that the specification does not
-define, and notation it forbids (`--only`, `--cat`, `--part` and `--traces`
-check one file or copies; `--index` also writes `scripts/index.json`, the
-catalogue's names per widget). `check_spec_trace.py` lists every gap-map row
-the traceability does not place (`--self-test` runs it on synthetic files).
-`check_spec_entries.py` checks that every typed entry of the widget
-catalogue has every item of the entry format, in order (the catalogue's
-path may be given). Each prints one line per problem and exits 0 when there
-is none, 1 when there are some; `check_spec_trace.py` exits 2 on an input it
-cannot read. The scripts' docstrings state the rules.
-
-Requires Python 3.
-
-```sh
-python3 scripts/check_spec_names.py
-python3 scripts/check_spec_trace.py
-python3 scripts/check_spec_entries.py
 ```
