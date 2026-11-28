@@ -1562,14 +1562,41 @@ mod t6_fonts {
     use std::sync::Arc;
 
     use egui::{FontData, FontDefinitions, FontFamily, FontId, TextStyle};
-    use native_theme::theme::{ColorMode, FontStyle, ResolvedTheme, Theme};
+    use native_theme::next::{
+        FontStyle as NextSlant, Preset, ResolvedTheme, TextStyle as NextText, Theme, ThemeContext,
+        WidgetState,
+    };
+    use native_theme::theme::FontStyle;
 
-    use super::{pass, resolved};
+    use super::{TestResult, next_schemes, pass};
     use crate::convert::clamp_length;
     use egui::epaint::text::{Tag, VariationCoords};
 
-    use crate::fonts::{FontBytes, FontPlan, font_definitions};
+    use crate::fonts::{FontBytes, FontPlan};
+    use crate::next::font_definitions;
     use crate::{Note, Role, RoleVariant, ThemeAtlas};
+
+    /// A bundled preset on the 0.8.0 model resolved for the light scheme.
+    fn light(preset: Preset) -> ResolvedTheme {
+        Theme::preset(preset).resolve(&ThemeContext::light())
+    }
+
+    /// A 0.8.0 slant as the font plan takes it.
+    fn slant(style: NextSlant) -> Result<FontStyle, &'static str> {
+        match style {
+            NextSlant::Normal => Ok(FontStyle::Normal),
+            NextSlant::Italic => Ok(FontStyle::Italic),
+            NextSlant::Oblique => Ok(FontStyle::Oblique),
+            _ => Err("a slant the font plan has no face for"),
+        }
+    }
+
+    /// `text`'s family, weight and slant set to these.
+    fn set_face(text: &mut NextText, family: &str, weight: u16, style: NextSlant) {
+        text.family = Arc::from(family);
+        text.weight = weight;
+        text.style = style;
+    }
 
     /// egui's bundled `Hack`, `&'static` (`epaint_default_fonts-0.37.0/src/lib.rs:20`).
     fn hack() -> &'static [u8] {
@@ -1606,30 +1633,38 @@ mod t6_fonts {
         out
     }
 
-    fn plan_for(t: &ResolvedTheme, bytes: &'static [u8]) -> FontPlan {
-        FontPlan::new().face(
-            &t.defaults.font.family,
-            t.defaults.font.weight,
-            t.defaults.font.style,
+    /// `plan` with a face of `bytes` for `text`'s family, weight and slant.
+    fn face_for(
+        plan: FontPlan,
+        text: &NextText,
+        bytes: FontBytes,
+    ) -> Result<FontPlan, &'static str> {
+        Ok(plan.face(&text.family, text.weight, slant(text.style)?, bytes))
+    }
+
+    /// A plan with a face of `bytes` for `t`'s body text.
+    fn plan_for(t: &ResolvedTheme, bytes: &'static [u8]) -> Result<FontPlan, &'static str> {
+        face_for(
+            FontPlan::new(),
+            &t.typography.body,
             FontBytes::Static(bytes),
         )
     }
 
     /// T6 (a): never a `FontFamily::Name`; the emoji tail survives; an empty plan is a no-op.
     #[test]
-    fn t6_a_never_a_name_family_and_an_empty_plan_is_a_no_op() {
-        let t = resolved("kde-breeze", ColorMode::Dark);
-        let (defs, notes) = font_definitions(&t, &FontPlan::new());
+    fn t6_a_never_a_name_family_and_an_empty_plan_is_a_no_op() -> TestResult {
+        let [t, t_inactive, dark, dark_inactive] = next_schemes(&Theme::preset(Preset::KdeBreeze));
+        let (defs, notes) = font_definitions(&t, &FontPlan::new())?;
         assert_eq!(defs, FontDefinitions::default());
         assert!(notes.is_empty());
 
-        let plan = plan_for(&t, hack()).face(
-            &t.defaults.mono_font.family,
-            t.defaults.mono_font.weight,
-            t.defaults.mono_font.style,
+        let plan = face_for(
+            plan_for(&t, hack())?,
+            &t.typography.monospace,
             FontBytes::Static(hack()),
-        );
-        let (defs, _) = font_definitions(&t, &plan);
+        )?;
+        let (defs, _) = font_definitions(&t, &plan)?;
         assert!(
             defs.families
                 .keys()
@@ -1637,8 +1672,8 @@ mod t6_fonts {
         );
         let stock = FontDefinitions::default();
         for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            let chain = defs.families.get(&family).unwrap();
-            let stock_chain = stock.families.get(&family).unwrap();
+            let chain = defs.families.get(&family).ok_or("a bound family")?;
+            let stock_chain = stock.families.get(&family).ok_or("a stock family")?;
             assert_eq!(
                 chain.get(1..),
                 Some(stock_chain.as_slice()),
@@ -1646,7 +1681,9 @@ mod t6_fonts {
             );
         }
 
-        let atlas = ThemeAtlas::builder("t6", &t, &t).fonts(plan).build();
+        let atlas = ThemeAtlas::next_builder(&t, &t_inactive, &dark, &dark_inactive)
+            .fonts(plan)
+            .build()?;
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             let scheme = atlas.scheme(theme);
             for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten()) {
@@ -1662,6 +1699,7 @@ mod t6_fonts {
                 }
             }
         }
+        Ok(())
     }
 
     /// T6 (b): a face epaint would panic on, or divide by zero on, is dropped before epaint
@@ -1670,10 +1708,11 @@ mod t6_fonts {
     /// and never checks a table's range, and Hack's 17 records end at byte 284 with `head` at
     /// 284..338, so a cut after the directory would still parse.
     #[test]
-    fn t6_b_an_invalid_face_is_dropped_with_a_note() {
-        let t = resolved("adwaita", ColorMode::Light);
-        let family: Arc<str> = Arc::clone(&t.defaults.font.family);
-        let short: Arc<[u8]> = Arc::from(hack().get(..200).unwrap());
+    fn t6_b_an_invalid_face_is_dropped_with_a_note() -> TestResult {
+        let mut t = light(Preset::Adwaita);
+        let family: Arc<str> = Arc::clone(&t.typography.body.family);
+        set_face(&mut t.typography.body, &family, 400, NextSlant::Normal);
+        let short: Arc<[u8]> = Arc::from(hack().get(..200).ok_or("Hack's first 200 bytes")?);
         let cases: Vec<(&str, FontPlan)> = vec![
             (
                 "garbage bytes",
@@ -1710,7 +1749,7 @@ mod t6_fonts {
         ];
         let stock = FontDefinitions::default();
         for (label, plan) in cases {
-            let (defs, notes) = font_definitions(&t, &plan);
+            let (defs, notes) = font_definitions(&t, &plan)?;
             assert_eq!(
                 defs.families.get(&FontFamily::Proportional),
                 stock.families.get(&FontFamily::Proportional),
@@ -1739,20 +1778,22 @@ mod t6_fonts {
                 ui.label("laid out with the plan's definitions");
             });
         }
+        Ok(())
     }
 
     /// T6 (b): every face of the plan is validated before one is chosen (§8.2), so a broken
     /// best match does not hide a valid face of its family, and a broken face the theme never
     /// asks for still gets its note.
     #[test]
-    fn t6_b_every_face_is_validated_before_one_is_chosen() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.defaults.font.family = Arc::from("Probe");
-        t.defaults.font.weight = 400;
-        t.defaults.font.style = FontStyle::Normal;
-        t.defaults.mono_font.family = Arc::from("Probe Mono");
-        t.defaults.mono_font.weight = 400;
-        t.defaults.mono_font.style = FontStyle::Normal;
+    fn t6_b_every_face_is_validated_before_one_is_chosen() -> TestResult {
+        let mut t = light(Preset::Adwaita);
+        set_face(&mut t.typography.body, "Probe", 400, NextSlant::Normal);
+        set_face(
+            &mut t.typography.monospace,
+            "Probe Mono",
+            400,
+            NextSlant::Normal,
+        );
         let garbage = FontBytes::Static(b"this is not a font file");
         let plan = FontPlan::new()
             .face("Probe", 400, FontStyle::Normal, garbage.clone())
@@ -1764,13 +1805,13 @@ mod t6_fonts {
                 FontStyle::Normal,
                 FontBytes::Static(hack()),
             );
-        let (defs, notes) = font_definitions(&t, &plan);
+        let (defs, notes) = font_definitions(&t, &plan)?;
         let head = defs
             .families
             .get(&FontFamily::Proportional)
             .and_then(|chain| chain.first())
             .and_then(|name| defs.font_data.get(name))
-            .unwrap();
+            .ok_or("a face heads the chain")?;
         assert!(head.bytes() == hack(), "the valid 700 face heads the chain");
         assert_eq!(
             notes,
@@ -1786,14 +1827,15 @@ mod t6_fonts {
                 },
             ]
         );
+        Ok(())
     }
 
     /// T6 (b): a base that binds neither family still gives definitions that bind both, however
     /// few of the plan's faces survive, so the unbound-family panic
     /// (`epaint/src/text/fonts.rs:1025`) stays unreachable; an empty chain lays text out.
     #[test]
-    fn t6_b_both_families_are_bound_whatever_the_base_binds() {
-        let t = resolved("adwaita", ColorMode::Light);
+    fn t6_b_both_families_are_bound_whatever_the_base_binds() -> TestResult {
+        let t = light(Preset::Adwaita);
         let mut base = FontDefinitions::default();
         base.families.clear();
         let garbage = FontBytes::Static(b"this is not a font file");
@@ -1801,20 +1843,12 @@ mod t6_fonts {
             ("an empty plan", FontPlan::new().with_base(base.clone())),
             (
                 "a plan whose faces all fail the parse",
-                FontPlan::new()
-                    .face(
-                        &t.defaults.font.family,
-                        t.defaults.font.weight,
-                        t.defaults.font.style,
-                        garbage.clone(),
-                    )
-                    .face(
-                        &t.defaults.mono_font.family,
-                        t.defaults.mono_font.weight,
-                        t.defaults.mono_font.style,
-                        garbage,
-                    )
-                    .with_base(base.clone()),
+                face_for(
+                    face_for(FontPlan::new(), &t.typography.body, garbage.clone())?,
+                    &t.typography.monospace,
+                    garbage,
+                )?
+                .with_base(base.clone()),
             ),
             (
                 "a plan with no face of either family",
@@ -1829,7 +1863,7 @@ mod t6_fonts {
             ),
         ];
         for (label, plan) in cases {
-            let (defs, _) = font_definitions(&t, &plan);
+            let (defs, _) = font_definitions(&t, &plan)?;
             for family in [FontFamily::Proportional, FontFamily::Monospace] {
                 assert!(defs.families.contains_key(&family), "{label}: {family}");
             }
@@ -1843,6 +1877,7 @@ mod t6_fonts {
                 });
             }
         }
+        Ok(())
     }
 
     /// T6 (c): a family the OS has no face of is reported, and drawn in the family the
@@ -1855,23 +1890,26 @@ mod t6_fonts {
     /// of the answer the plan had, not of a second ask that load can time out differently.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn t6_c_a_family_no_system_has_is_reported_and_drawn_in_the_platform_substitute()
-    -> Result<(), String> {
-        let mut t = resolved("adwaita", ColorMode::Light);
+    fn t6_c_a_family_no_system_has_is_reported_and_drawn_in_the_platform_substitute() -> TestResult
+    {
+        let mut t = light(Preset::Adwaita);
         let pid = std::process::id();
         let sans: Arc<str> = Arc::from(format!("native-theme-egui-no-such-sans-{pid}"));
         let mono: Arc<str> = Arc::from(format!("native-theme-egui-no-such-mono-{pid}"));
-        t.defaults.font.family = Arc::clone(&sans);
-        t.defaults.mono_font.family = Arc::clone(&mono);
-        let plan = FontPlan::from_system(&t);
-        let substituted = |spec: &native_theme::theme::ResolvedFontSpec| {
-            native_theme::fonts::substitute_family_cached(&spec.family).and_then(|substitute| {
-                native_theme::fonts::system_face(&substitute, spec.weight, spec.style)
-            })
+        t.typography.body.family = Arc::clone(&sans);
+        t.typography.monospace.family = Arc::clone(&mono);
+        let plan = crate::next::font_plan_from_system(&t)?;
+        let substituted = |text: &NextText| -> Result<_, &'static str> {
+            let style = slant(text.style)?;
+            Ok(
+                native_theme::fonts::substitute_family_cached(&text.family).and_then(
+                    |substitute| native_theme::fonts::system_face(&substitute, text.weight, style),
+                ),
+            )
         };
-        let sans_face = substituted(&t.defaults.font);
-        let mono_face = substituted(&t.defaults.mono_font);
-        let (defs, notes) = font_definitions(&t, &plan);
+        let sans_face = substituted(&t.typography.body)?;
+        let mono_face = substituted(&t.typography.monospace)?;
+        let (defs, notes) = font_definitions(&t, &plan)?;
         let unavailable: Vec<&Note> = notes
             .iter()
             .filter(|n| matches!(n, Note::FontFamilyUnavailable { .. }))
@@ -1958,14 +1996,15 @@ mod t6_fonts {
 
     /// T6 (d): the face `select_face` picks heads its chain, at the theme's `wght`.
     #[test]
-    fn t6_d_the_chosen_faces_head_the_chains_at_the_asked_weight() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.defaults.font.family = Arc::from("Plan Sans");
-        t.defaults.font.weight = 700;
-        t.defaults.font.style = FontStyle::Normal;
-        t.defaults.mono_font.family = Arc::from("Plan Mono");
-        t.defaults.mono_font.weight = 400;
-        t.defaults.mono_font.style = FontStyle::Normal;
+    fn t6_d_the_chosen_faces_head_the_chains_at_the_asked_weight() -> TestResult {
+        let mut t = light(Preset::Adwaita);
+        set_face(&mut t.typography.body, "Plan Sans", 700, NextSlant::Normal);
+        set_face(
+            &mut t.typography.monospace,
+            "Plan Mono",
+            400,
+            NextSlant::Normal,
+        );
         let plan = FontPlan::new()
             .face(
                 "Plan Sans",
@@ -1992,30 +2031,35 @@ mod t6_fonts {
                 FontStyle::Normal,
                 FontBytes::Static(epaint_default_fonts::EMOJI_ICON),
             );
-        let (defs, notes) = font_definitions(&t, &plan);
+        let (defs, notes) = font_definitions(&t, &plan)?;
         assert!(notes.is_empty(), "{notes:?}");
         let head = |family: FontFamily| {
-            let name = defs.families.get(&family).unwrap().first().unwrap();
-            Arc::clone(defs.font_data.get(name).unwrap())
+            defs.families
+                .get(&family)
+                .and_then(|chain| chain.first())
+                .and_then(|name| defs.font_data.get(name))
+                .map(Arc::clone)
+                .ok_or("a face heads the chain")
         };
-        let sans = head(FontFamily::Proportional);
+        let sans = head(FontFamily::Proportional)?;
         assert_eq!(sans.bytes(), epaint_default_fonts::UBUNTU_LIGHT);
         assert_eq!(
             sans.tweak.coords,
             VariationCoords::new([(Tag::new(b"wght"), 700.0)])
         );
-        let mono = head(FontFamily::Monospace);
+        let mono = head(FontFamily::Monospace)?;
         assert_eq!(mono.bytes(), epaint_default_fonts::EMOJI_ICON);
         assert_eq!(
             mono.tweak.coords,
             VariationCoords::new([(Tag::new(b"wght"), 400.0)])
         );
+        Ok(())
     }
 
     /// T6 (e): a `FontFamily::Name` family of the plan's base survives, chain and data intact.
     #[test]
-    fn t6_e_a_name_family_of_the_base_survives() {
-        let t = resolved("adwaita", ColorMode::Light);
+    fn t6_e_a_name_family_of_the_base_survives() -> TestResult {
+        let t = light(Preset::Adwaita);
         let app = FontFamily::Name("app".into());
         let mut base = FontDefinitions::default();
         base.font_data.insert(
@@ -2024,64 +2068,60 @@ mod t6_fonts {
         );
         base.families
             .insert(app.clone(), vec!["app-face".to_owned()]);
-        let plan = plan_for(&t, hack()).with_base(base.clone());
-        let (defs, _) = font_definitions(&t, &plan);
+        let plan = plan_for(&t, hack())?.with_base(base.clone());
+        let (defs, _) = font_definitions(&t, &plan)?;
         assert_eq!(defs.families.get(&app), base.families.get(&app));
         assert_eq!(
             defs.font_data.get("app-face"),
             base.font_data.get("app-face")
         );
+        Ok(())
     }
 
     /// T5 at a text-scaling factor of `1.0`, once with no plan — egui's default faces, the
     /// default install — and once with egui's bundled `Hack` as the Body face: §6.15 with
     /// egui's own `row_height` as the oracle, and §6.6's slider `expansion`.
     #[test]
-    fn t5_line_spacing_matches_egui_row_height_with_and_without_a_plan() {
-        for preset in Theme::list_presets() {
-            for (mode, with_plan) in [
-                (ColorMode::Light, false),
-                (ColorMode::Light, true),
-                (ColorMode::Dark, false),
-                (ColorMode::Dark, true),
-            ] {
-                let t = resolved(preset.key, mode);
-                let builder = ThemeAtlas::builder(preset.key, &t, &t);
+    fn t5_line_spacing_matches_egui_row_height_with_and_without_a_plan() -> TestResult {
+        for &preset in Preset::ALL {
+            for with_plan in [false, true] {
+                let [light, light_inactive, dark, dark_inactive] =
+                    next_schemes(&Theme::preset(preset));
+                let builder =
+                    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
                 let (atlas, defs) = if with_plan {
-                    let plan = plan_for(&t, hack());
-                    let (defs, _) = font_definitions(&t, &plan);
-                    (builder.fonts(plan).build(), defs)
+                    let plan = plan_for(&light, hack())?;
+                    let (defs, _) = font_definitions(&light, &plan)?;
+                    (builder.fonts(plan).build()?, defs)
                 } else {
-                    (builder.build(), FontDefinitions::default())
+                    (builder.build()?, FontDefinitions::default())
                 };
                 let ctx = egui::Context::default();
                 ctx.set_fonts(defs);
                 let _ = pass(&ctx, egui::RawInput::default(), |_| {});
-                for theme in [egui::Theme::Light, egui::Theme::Dark] {
+                for (theme, t) in [(egui::Theme::Light, &light), (egui::Theme::Dark, &dark)] {
                     let scheme = atlas.scheme(theme);
-                    let size = scheme.base.text_styles.get(&TextStyle::Body).unwrap().size;
+                    let size = scheme
+                        .base
+                        .text_styles
+                        .get(&TextStyle::Body)
+                        .ok_or("a Body size")?
+                        .size;
                     let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
-                    let want = t.defaults.line_height * size;
+                    let want = t.typography.line_height_multiplier * size;
                     let expected = clamp_length(want - row);
                     for style in std::iter::once(&scheme.base).chain(scheme.cells.iter().flatten())
                     {
                         assert_eq!(
                             style.spacing.extra_text_line_spacing, expected,
-                            "{} {mode:?} {theme:?} plan={with_plan}",
-                            preset.key
+                            "{preset:?} {theme:?} plan={with_plan}"
                         );
                     }
                     // Every `Role::Slider` cell, in every variant (spec §13 T5).
+                    let d = t.slider.thumb(WidgetState::NONE).min_size[0]
+                        .ok_or("the preset states the slider thumb's diameter")?;
                     for variant in RoleVariant::all() {
                         let slider = scheme.cell(Role::Slider, *variant);
-                        let d = t.slider.thumb_diameter;
-                        let w = slider.visuals.widgets.inactive.fg_stroke.width;
-                        let expected_e = if d.is_finite() {
-                            let thickness = row.max(slider.spacing.interact_size.y);
-                            ((clamp_length(d) - 0.8 * thickness) * 0.5).min(0.0) - w
-                        } else {
-                            -w
-                        };
                         let widgets = &slider.visuals.widgets;
                         for state in [
                             &widgets.noninteractive,
@@ -2090,27 +2130,33 @@ mod t6_fonts {
                             &widgets.active,
                             &widgets.open,
                         ] {
+                            let w = state.fg_stroke.width;
+                            let expected_e = if d.is_finite() {
+                                let thickness = row.max(slider.spacing.interact_size.y);
+                                ((clamp_length(d) - 0.8 * thickness) * 0.5).min(0.0) - w
+                            } else {
+                                -w
+                            };
                             assert_eq!(
                                 state.expansion, expected_e,
-                                "{} {mode:?} {theme:?} {variant:?} plan={with_plan}",
-                                preset.key
+                                "{preset:?} {theme:?} {variant:?} plan={with_plan}"
                             );
                         }
                     }
                 }
             }
         }
+        Ok(())
     }
 
     /// T14 (a)'s font-plan clause: an install whose plan found no face restores egui's chain.
     #[test]
-    fn t14_a_an_install_whose_plan_found_no_face_restores_egui_s_chain() {
-        let t = resolved("adwaita", ColorMode::Light);
+    fn t14_a_an_install_whose_plan_found_no_face_restores_egui_s_chain() -> TestResult {
+        let [t, t_inactive, dark, dark_inactive] = next_schemes(&Theme::preset(Preset::Adwaita));
+        let builder = || ThemeAtlas::next_builder(&t, &t_inactive, &dark, &dark_inactive);
         let ctx = egui::Context::default();
         ctx.set_fonts(FontDefinitions::empty());
-        let with_face = ThemeAtlas::builder("a", &t, &t)
-            .fonts(plan_for(&t, hack()))
-            .build();
+        let with_face = builder().fonts(plan_for(&t, hack())?).build()?;
         with_face.install(&ctx);
         let _ = pass(&ctx, egui::RawInput::default(), |_| {});
         let head = ctx.fonts(|f| {
@@ -2127,7 +2173,7 @@ mod t6_fonts {
             FontStyle::Normal,
             FontBytes::Static(hack()),
         );
-        let none_found = ThemeAtlas::builder("b", &t, &t).fonts(unrelated).build();
+        let none_found = builder().fonts(unrelated).build()?;
         none_found.install(&ctx);
         let _ = pass(&ctx, egui::RawInput::default(), |_| {});
         let chain = ctx.fonts(|f| {
@@ -2143,6 +2189,7 @@ mod t6_fonts {
                 .get(&FontFamily::Proportional)
                 .cloned()
         );
+        Ok(())
     }
 }
 
