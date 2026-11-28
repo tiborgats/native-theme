@@ -1,6 +1,7 @@
 //! The 0.8.0 model's reads for the mapping's shared builders (`crate::style`): each source
 //! the 0.7.2 path fills from its fields, filled here at the homes the table of homes
-//! (`native-theme/tests/next_homes.toml`) names, by the query its row names. A value the
+//! (`native-theme/tests/next_homes.toml`, removed at the 0.8.0 cut) named, by the query its
+//! row names. A value the
 //! theme states nothing for is `None`, and the builder leaves egui's own there (spec §10,
 //! rule 0); a place a note names is the home's.
 

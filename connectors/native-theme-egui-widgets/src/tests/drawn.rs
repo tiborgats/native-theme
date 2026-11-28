@@ -676,7 +676,8 @@ fn a_checked_switch_reads_its_checked_disabled_and_outlined_thumb() -> TestResul
 /// A hovered track's stated fill is the whole fill it shows, taken as it is (spec §9, step 2),
 /// not laid over its rest fill: windows-11's hovered on track is WinUI's
 /// AccentFillColorSecondary, the accent at 0.9 opacity, `#0067c0e6` in light
-/// (native-theme/tests/next_homes.toml, row `switch.hover_checked_background`).
+/// (the table of homes, native-theme/tests/next_homes.toml until the 0.8.0 cut, row
+/// `switch.hover_checked_background`).
 #[test]
 fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
     let ctx = patched_installed(Preset::Windows11, "")?;

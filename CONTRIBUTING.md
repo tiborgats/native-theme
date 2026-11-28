@@ -276,8 +276,8 @@ is none).
 Design-level choices are captured in files under `docs/`:
 
 - [`docs/platform-facts.md`](docs/platform-facts.md) — canonical platform-native values (macOS 12–15 and 26, Windows 11, KDE Plasma, GNOME, Material 3), cited to official sources
-- [`docs/property-registry.toml`](docs/property-registry.toml) — semantic color and property registry
-- [`docs/inheritance-rules.toml`](docs/inheritance-rules.toml) — widget-field inheritance rules driving the resolution pipeline
+- [`docs/property-registry.toml`](docs/property-registry.toml) — 0.7.2's model's widget fields, a record 0.8.0's code and data cite; not updated
+- [`docs/inheritance-rules.toml`](docs/inheritance-rules.toml) — 0.7.2's resolver's inheritance rules, a record 0.8.0's code and data cite; not updated
 - [`docs/todo.md`](docs/todo.md) — the backlog: the open items and follow-ups, each tagged by milestone; closed ones move to [`docs/archive/todo_closed.md`](docs/archive/todo_closed.md)
 
 A change too large for one entry there gets a plan: `docs/todo_<topic>-plan.md`,

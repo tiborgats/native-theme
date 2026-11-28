@@ -1809,7 +1809,8 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 # The iced showcase reads it for the colour rows of its Widget Info.
 #
 # Every colour home this file lists, which the walk reads back as fixed data -- the homes
-# native-theme/tests/next_homes.toml named for the 0.7.2 model's colour leaves (those of a
+# the table of homes (native-theme/tests/next_homes.toml, removed at the 0.8.0 cut)
+# named for the 0.7.2 model's colour leaves (those of a
 # bundled preset's serialised ResolvedTheme), and the state queries the 0.8.0 style
 # functions ask that it named for none -- stated in
 # each of the {} platform preset/scheme combinations in two opaque colours and a translucent

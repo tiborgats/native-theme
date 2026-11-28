@@ -405,7 +405,8 @@ fn a_push_button_s_fills_are_libadwaita_s_table() {
 /// checked toggle is `--active-toggle-bg-color`, `#ffffff` in light and
 /// `rgb(255 255 255 / 20%)` in dark, a layer over the track
 /// (_toggle-group.scss:79-80, _colors.scss:238, :245-247; platform-facts.md
-/// (§2.25)). The 8-bit values are those `next_homes.toml` lists for 0.8.0.
+/// (§2.25)). The 8-bit values are those the table of homes
+/// (`tests/next_homes.toml`, removed at the 0.8.0 cut) listed for 0.8.0.
 #[test]
 fn the_drop_down_entry_and_toggle_group_take_libadwaita_s_fills() {
     use crate::style::PartStated;

@@ -4434,7 +4434,8 @@ fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() -> TestResult {
                 continue;
             };
             // `menu.row_height`'s home is `menu.item(NONE).max_size[1]`, `list.row_height`'s
-            // `list.row(NONE).min_size[1]` (native-theme/tests/next_homes.toml)
+            // `list.row(NONE).min_size[1]` (the table of homes,
+            // native-theme/tests/next_homes.toml until the 0.8.0 cut)
             for (role, stated) in [
                 (Role::Menu, t.menu.item(WidgetState::NONE).max_size[1]),
                 (Role::List, t.list.row(WidgetState::NONE).min_size[1]),

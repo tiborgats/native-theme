@@ -2493,8 +2493,8 @@ const HOME_PROPERTIES: &[(&str, &str)] = &[
     ("color", "ring_stroke_color_of"),
 ];
 
-/// Whether a claim's `field` is in the 0.8.0 form: a home as the table of
-/// homes (`native-theme/tests/next_homes.toml`) writes it, a query home
+/// Whether a claim's `field` is in the 0.8.0 form: a home as the table of homes
+/// (`tests/next_homes.toml`, removed at the 0.8.0 cut) wrote it, a query home
 /// `<widget>.<part>(<state>).<property>` or a global's path
 /// (`colors.window.background`). A field of the 0.7.2 form is one
 /// identifier, an upstream token's or a 0.7.2 leaf's name.

@@ -156,8 +156,8 @@
 //!   pressed fill is an unselected tab's alone), by the same;
 //! - the switch's track: the on track over the hovered off track, the
 //!   hovered on track being the on track (0.7.2's
-//!   `switch.hover_checked_background` unset, which the table of homes
-//!   compares with the on track, `tests/next_homes.toml`); the disabled off
+//!   `switch.hover_checked_background` unset, which the table of homes,
+//!   `tests/next_homes.toml` until the 0.8.0 cut, compared with the on track); the disabled off
 //!   track over both and the disabled on track (`DISABLED | CHECKED`) over
 //!   every other, as 0.7.2 states each disabled track apart
 //!   (`switch.disabled_unchecked_background`, `disabled_checked_background`).
