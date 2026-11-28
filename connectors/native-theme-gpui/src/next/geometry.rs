@@ -763,9 +763,40 @@ mod tests {
         });
     }
 
+    /// The builders this file declares: each column-zero `pub fn` and each
+    /// entry `name -> Type;` of its `builders!` invocation, the entries' doc
+    /// comments aside.
+    fn declared_builders() -> Vec<&'static str> {
+        let source = include_str!("geometry.rs");
+        let mut names: Vec<&str> = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['(', '<']).next())
+            .collect();
+        let invoked = source
+            .split_once("\nbuilders! {\n")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map_or("", |(entries, _)| entries);
+        names.extend(
+            invoked
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.starts_with("//"))
+                .filter_map(|line| line.split_once(" -> "))
+                .map(|(name, _)| name),
+        );
+        names
+    }
+
+    /// The fewest builders this file declares: the 51 entries of its
+    /// `builders!` invocation and its 11 explicit functions, so a scan that
+    /// reads none of either cannot pass.
+    const LEAST_BUILDERS: usize = 62;
+
     /// Every public builder returns what the internal mapping, which the
-    /// parity test compares with 0.7.2's builders, returns; and every public
-    /// builder of [`crate::geometry`] has one here.
+    /// parity test compares with 0.7.2's builders, returns, in both schemes
+    /// and, where it takes one, in every state it is called in; and every
+    /// builder this file declares is compared here.
     #[test]
     fn every_builder_returns_the_internal_mappings_value() {
         let mut names = Vec::new();
@@ -787,6 +818,11 @@ mod tests {
                 ghost_button_rest_own_padding(&r),
                 builders::ghost_button_rest_own_padding(&r)
             );
+            assert_eq!(ghost_button_checked(&r), builders::ghost_button_checked(&r));
+            assert_eq!(
+                toolbar_button_disabled(&r),
+                builders::toolbar_button_disabled(&r)
+            );
             for disabled in [false, true] {
                 assert_eq!(input_fill(&r, disabled), builders::input_fill(&r, disabled));
                 assert_eq!(
@@ -794,26 +830,51 @@ mod tests {
                     builders::combo_box_fill(&r, disabled)
                 );
             }
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+                WidgetState::DISABLED,
+            ] {
+                assert_eq!(
+                    toolbar_button_icon_color(&r, state),
+                    builders::toolbar_button_icon_color(&r, state)
+                );
+                assert_eq!(
+                    ghost_button_icon_color(&r, state),
+                    builders::ghost_button_icon_color(&r, state)
+                );
+            }
             names = compared;
         }
         names.extend([
             "title_bar_inactive",
-            "input_fill",
-            "combo_box_fill",
             "button_checked",
             "toolbar_button_rest",
+            "input_fill",
+            "combo_box_fill",
+            "ghost_button_rest",
+            "ghost_button_rest_own_padding",
+            "ghost_button_checked",
+            "toolbar_button_disabled",
+            "toolbar_button_icon_color",
+            "ghost_button_icon_color",
         ]);
-        let old: Vec<&str> = include_str!("../geometry.rs")
-            .lines()
-            .filter_map(|line| line.strip_prefix("pub fn "))
-            .filter_map(|rest| rest.split(['(', '<']).next())
+        let declared = declared_builders();
+        let missing: Vec<&&str> = declared
+            .iter()
+            .filter(|name| !names.contains(name))
             .collect();
-        let missing: Vec<&&str> = old.iter().filter(|name| !names.contains(name)).collect();
-        let extra: Vec<&&str> = names.iter().filter(|name| !old.contains(name)).collect();
+        let extra: Vec<&&str> = names
+            .iter()
+            .filter(|name| !declared.contains(name))
+            .collect();
         assert!(
-            !old.is_empty() && missing.is_empty() && extra.is_empty(),
-            "0.7.2 builders without a 0.8.0 one: {missing:?}; 0.8.0 builders without a \
-             0.7.2 one: {extra:?}"
+            declared.len() >= LEAST_BUILDERS && missing.is_empty() && extra.is_empty(),
+            "{} builders declared, at least {LEAST_BUILDERS} expected; declared but not \
+             compared: {missing:?}; compared but not declared: {extra:?}",
+            declared.len()
         );
     }
 }

@@ -198,7 +198,8 @@ const NEXT_VARIANTS: &str = include_str!("next/variants.rs");
 const NEXT_BUILDERS: &str = include_str!("next/builders.rs");
 
 /// The builders `next/geometry.rs` declares: each `pub fn` and each entry
-/// `name -> Type;` of its `builders!` invocation, which declares one apiece.
+/// `name -> Type;` of its `builders!` invocation, which declares one apiece,
+/// the entries' doc comments aside.
 fn next_builder_fns(source: &str) -> Vec<&str> {
     let mut names = public_fns(source);
     let invoked = source
@@ -208,11 +209,24 @@ fn next_builder_fns(source: &str) -> Vec<&str> {
     names.extend(
         invoked
             .lines()
-            .filter_map(|line| line.trim().split_once(" -> "))
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .filter_map(|line| line.split_once(" -> "))
             .map(|(name, _)| name),
     );
     names
 }
+
+/// The fewest builders [`next_builder_fns`] reads from `next/geometry.rs`:
+/// the 51 entries of its `builders!` invocation and its 11 explicit
+/// functions, so a scan that reads none of either fails the tests that
+/// walk them.
+const LEAST_NEXT_BUILDERS: usize = 62;
+
+/// The fewest builders of next/geometry.rs [`text_builders`] finds to set a
+/// font's text: the 18 it found among geometry.rs's 0.7.2 builders, which
+/// bore the same names, before they went.
+const LEAST_TEXT_BUILDERS: usize = 18;
 
 /// Every `.rs` file of the example is one the gates read.
 #[test]
@@ -406,8 +420,8 @@ fn references(haystack: &str, module: &str, name: &str) -> bool {
     })
 }
 
-/// Spec §6a.4: every public `geometry` and `variants` function is exercised by
-/// the showcase.
+/// Spec §6a.4: every builder of `next::geometry` and every public `variants`
+/// function is exercised by the showcase.
 #[test]
 fn the_showcase_exercises_every_builder() {
     let sources: Vec<String> = SHOWCASE_FILES
@@ -420,10 +434,19 @@ fn the_showcase_exercises_every_builder() {
     variants.extend(public_fns(NEXT_VARIANTS));
     variants.sort_unstable();
     variants.dedup();
-    for (module, declared) in [("geometry", public_fns(GEOMETRY)), ("variants", variants)] {
+    for (module, declared, least) in [
+        (
+            "geometry",
+            next_builder_fns(NEXT_GEOMETRY),
+            LEAST_NEXT_BUILDERS,
+        ),
+        ("variants", variants, 1),
+    ] {
         assert!(
-            !declared.is_empty(),
-            "no `pub fn` found in {module}.rs, so this test would pass vacuously"
+            declared.len() >= least,
+            "{} builders found for {module}, at least {least} expected, so this test \
+             would pass vacuously",
+            declared.len()
         );
         for name in declared {
             checked += 1;
@@ -800,6 +823,7 @@ fn old_path_offsets(code: &str, module: &str, name: &str) -> Vec<usize> {
 /// included, names a helper of [`OLD_MODEL_READS`] or a read or install of
 /// [`OLD_MODEL_THEME_READS`] or [`OLD_MODEL_LITERAL_READS`], or calls or
 /// imports a 0.7.2 builder that reads the theme -- a `geometry::` builder,
+/// each named as its 0.8.0 one in next/geometry.rs is,
 /// or a `variants::` one but `ghost_button`, which reads gpui-component's
 /// theme alone (variants.rs declares no other now) -- other than through
 /// `next::` ([`old_model_reads`]). Comments and strings are not read: a note
@@ -810,10 +834,12 @@ fn the_showcase_reads_no_0_7_2_theme() {
         .into_iter()
         .filter(|name| *name != "ghost_button")
         .collect();
-    let old_builders = public_fns(GEOMETRY);
+    let old_builders = next_builder_fns(NEXT_GEOMETRY);
     assert!(
-        !old_builders.is_empty(),
-        "geometry.rs declares no builder, so this test would pass vacuously"
+        old_builders.len() >= LEAST_NEXT_BUILDERS,
+        "{} builders found in next/geometry.rs, at least {LEAST_NEXT_BUILDERS} expected, \
+         so this test would pass vacuously",
+        old_builders.len()
     );
     let mut findings = Vec::new();
     for (file, raw) in SHOWCASE_FILES {
@@ -1081,23 +1107,38 @@ fn code_calls(raw: &str, name: &str) -> Vec<usize> {
     out
 }
 
-/// Spec §3.3: every `pub fn` of geometry.rs has an entry in
+/// The builders of next/geometry.rs that no geometry line records, so no
+/// `NEXT_GEOMETRY_NOTES` entry describes, each with why.
+const UNNOTED_BUILDERS: &[(&str, &str)] = &[
+    (
+        "toolbar_button_icon_color",
+        "an Icon's colour in a state, which the demo records on the Button's \
+         `icon colour` line with the builder's name (demo.rs, tool_icon_tinted), \
+         not on a geometry line",
+    ),
+    (
+        "ghost_button_icon_color",
+        "an Icon's colour in a state, which the demo records on the Button's \
+         `icon colour` line with the builder's name (demo.rs, tool_icon_tinted), \
+         not on a geometry line",
+    ),
+];
+
+/// Spec §3.3: every builder of next/geometry.rs has an entry in
 /// `NEXT_GEOMETRY_NOTES`, the table of the 0.8.0 model's builders
-/// (`next::geometry`), which bear the same names; the table has no entry for
-/// anything but a builder of next/geometry.rs, nor two for one builder -- the
-/// value builders as well as the refinements, because an icon size or a gap
-/// is recorded through `next_native_value` too.
+/// (`next::geometry`); the table has no entry for anything but a builder of
+/// next/geometry.rs, nor two for one builder -- the value builders as well
+/// as the refinements, because an icon size or a gap is recorded through
+/// `next_native_value` too. The builders of [`UNNOTED_BUILDERS`] aside.
 #[test]
 fn every_geometry_builder_has_a_note() {
-    let builders = public_fns(GEOMETRY);
+    let builders = next_builder_fns(NEXT_GEOMETRY);
     assert!(
-        !builders.is_empty(),
-        "no `pub fn` found in geometry.rs, so this test would pass vacuously"
-    );
-    let next_builders = next_builder_fns(NEXT_GEOMETRY);
-    assert!(
-        next_builders.contains(&"button") && next_builders.contains(&"input_fill"),
-        "next/geometry.rs's builders could not be read: {next_builders:?}"
+        builders.len() >= LEAST_NEXT_BUILDERS
+            && builders.contains(&"button")
+            && builders.contains(&"input_fill"),
+        "next/geometry.rs's builders could not be read, at least {LEAST_NEXT_BUILDERS} \
+         expected, so this test would pass vacuously: {builders:?}"
     );
     let (next_entries, mut findings) = next_geometry_note_entries(geometry_notes_source());
     let next_noted: Vec<(usize, &str)> = next_entries
@@ -1108,19 +1149,32 @@ fn every_geometry_builder_has_a_note() {
         !next_noted.is_empty(),
         "NEXT_GEOMETRY_NOTES has no entry, so this test would pass vacuously for it"
     );
+    for (name, _) in UNNOTED_BUILDERS {
+        if !builders.contains(name) {
+            findings.push(format!(
+                "UNNOTED_BUILDERS names geometry::{name}, which next/geometry.rs does not declare"
+            ));
+        }
+    }
 
     for builder in &builders {
+        if UNNOTED_BUILDERS.iter().any(|(name, _)| name == builder) {
+            continue;
+        }
         if !next_noted.iter().any(|(_, name)| name == builder) {
-            let at = GEOMETRY
+            let at = NEXT_GEOMETRY
                 .lines()
                 .position(|l| {
                     l.strip_prefix("pub fn ")
                         .and_then(|rest| rest.strip_prefix(builder))
                         .is_some_and(|rest| rest.starts_with(['(', '<']))
+                        || l.trim()
+                            .split_once(" -> ")
+                            .is_some_and(|(name, _)| name == *builder)
                 })
                 .map_or_else(
-                    || "geometry.rs".to_string(),
-                    |ix| format!("geometry.rs:{}", ix + 1),
+                    || "next/geometry.rs".to_string(),
+                    |ix| format!("next/geometry.rs:{}", ix + 1),
                 );
             findings.push(format!(
                 "{at}: geometry::{builder} has no NEXT_GEOMETRY_NOTES entry"
@@ -1128,7 +1182,7 @@ fn every_geometry_builder_has_a_note() {
         }
     }
     for (ix, (line, name)) in next_noted.iter().enumerate() {
-        if !next_builders.contains(name) {
+        if !builders.contains(name) {
             findings.push(format!(
                 "{NEXT_GEOMETRY_NOTES_FILE}:{line}: a NEXT_GEOMETRY_NOTES entry for geometry::{name}, \
                  which next/geometry.rs does not declare"
@@ -1146,52 +1200,53 @@ fn every_geometry_builder_has_a_note() {
 
     assert!(
         findings.is_empty(),
-        "NEXT_GEOMETRY_NOTES and geometry.rs disagree, so a widget's geometry line \
+        "NEXT_GEOMETRY_NOTES and next/geometry.rs disagree, so a widget's geometry line \
          would describe the wrong builder or none:\n  {}",
         findings.join("\n  ")
     );
 }
 
-/// The `pub fn`s of geometry.rs whose refinement sets a font's text: each
-/// that calls `text`, the function `with_text` and `with_coloured_text` hand
-/// a font to, and each that calls another function that does, public or not
-/// (`toggle` is `button_label`'s, `input` is `input_from`'s), in source order.
+/// The builders of next/geometry.rs whose refinement sets a font's text:
+/// each whose body in next/builders.rs calls `text`, the function of
+/// geometry.rs that `coloured_text` hands a font to as well, or calls another
+/// function of either file that does, public or not (`toggle` is
+/// `button_label`'s, `input` is `geometry::input_from`'s), in the order
+/// next/geometry.rs declares them.
 fn text_builders() -> Vec<&'static str> {
-    let code = blanked(GEOMETRY);
-    let items = fn_items(GEOMETRY, &code);
-    let calls = |name: &str, callee: &str| {
-        items
-            .iter()
-            .find(|f| f.name == name)
-            .and_then(|f| code.get(f.body.clone()))
-            .is_some_and(|body| {
-                body.match_indices(&format!("{callee}(")).any(|(at, _)| {
-                    body.get(..at)
-                        .and_then(|t| t.chars().next_back())
-                        .is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
-                })
-            })
+    let sources = [GEOMETRY, NEXT_BUILDERS];
+    let codes: Vec<String> = sources.iter().map(|raw| blanked(raw)).collect();
+    let items: Vec<(&str, &str)> = sources
+        .iter()
+        .zip(&codes)
+        .flat_map(|(raw, code)| {
+            fn_items(raw, code)
+                .into_iter()
+                .map(move |f| (f.name, code.get(f.body).unwrap_or("")))
+        })
+        .collect();
+    // A method of the same name (`input.text(state)`) is not the function.
+    let calls = |body: &str, callee: &str| {
+        body.match_indices(&format!("{callee}(")).any(|(at, _)| {
+            body.get(..at)
+                .and_then(|t| t.chars().next_back())
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'))
+        })
     };
-    let public = public_fns(GEOMETRY);
-    let mut found: Vec<&str> = Vec::new();
+    let mut found: Vec<&str> = vec!["text"];
     loop {
-        let more: Vec<&str> = items
+        let mut more: Vec<&str> = items
             .iter()
-            .map(|f| f.name)
-            .filter(|name| !found.contains(name))
-            .filter(|name| {
-                ["text"]
-                    .iter()
-                    .chain(&found)
-                    .any(|callee| calls(name, callee))
-            })
+            .filter(|(name, _)| !found.contains(name))
+            .filter(|(_, body)| found.iter().any(|callee| calls(body, callee)))
+            .map(|(name, _)| *name)
             .collect();
+        more.dedup();
         if more.is_empty() {
             break;
         }
         found.extend(more);
     }
-    public
+    next_builder_fns(NEXT_GEOMETRY)
         .into_iter()
         .filter(|name| found.contains(name))
         .collect()
@@ -1201,7 +1256,7 @@ fn text_builders() -> Vec<&'static str> {
 /// uses it as a verb too (`text_area`'s "the rows its state holds size it").
 const FONT_PART_WORDS: &[&str] = &["family", "weight", "style"];
 
-/// What `with_text` sets of a font, as a note names it whole.
+/// What geometry.rs's `text` sets of a font, as a note names it whole.
 const WHOLE_FONT: &str = "family, size, weight and style";
 
 /// A line for each `entries` note of a builder in `builders` that lists its
@@ -1218,14 +1273,14 @@ fn understated_font_notes(entries: &[(usize, &str, &str)], builders: &[&str]) ->
         .map(|(line, name, _)| {
             format!(
                 "{NEXT_GEOMETRY_NOTES_FILE}:{line}: geometry::{name} sets its font's {WHOLE_FONT} \
-                 (geometry.rs, with_text), but its note names only some of them"
+                 (geometry.rs, text), but its note names only some of them"
             )
         })
         .collect()
 }
 
-/// A builder that sets a font's text sets all of it -- `with_text` gives the
-/// family, size, weight and style (and `with_coloured_text` the colour) --
+/// A builder that sets a font's text sets all of it -- geometry.rs's `text`
+/// gives the family, size, weight and style (and `coloured_text` the colour) --
 /// so its `NEXT_GEOMETRY_NOTES` entry, where it lists the font's parts at all (it
 /// names the family, the weight or the style), lists every one: a note that
 /// names a size and a weight alone hides the family the KDE reader states
@@ -1236,8 +1291,10 @@ fn understated_font_notes(entries: &[(usize, &str, &str)], builders: &[&str]) ->
 fn every_text_builders_note_names_the_whole_font() {
     let builders = text_builders();
     assert!(
-        !builders.is_empty(),
-        "no geometry.rs builder calls with_text, so this test would pass vacuously"
+        builders.len() >= LEAST_TEXT_BUILDERS,
+        "{} builders of next/geometry.rs found to set a font's text, at least \
+         {LEAST_TEXT_BUILDERS} expected, so this test would pass vacuously: {builders:?}",
+        builders.len()
     );
     let (entries, unreadable) = next_geometry_note_entries(geometry_notes_source());
     assert!(
@@ -1284,8 +1341,8 @@ fn the_font_note_rule_does_its_job() {
 }
 
 /// The reader behind `every_text_builders_note_names_the_whole_font`: the
-/// builders that call `with_text` directly and through `button_label`, and
-/// not `button`, which sets the weight alone.
+/// builders that call geometry.rs's `text` directly and through
+/// `button_label`, and not `button`, which sets the weight alone.
 #[test]
 fn the_text_builder_reader_does_its_job() {
     let builders = text_builders();
