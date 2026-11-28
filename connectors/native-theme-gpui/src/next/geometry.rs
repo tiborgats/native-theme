@@ -40,7 +40,9 @@
 //! each control out under every native preset, at its platform's DPI, and
 //! checks that the text lies inside it at text scales 1, 1.1 and 2. Where
 //! the theme states no height, the builder sets the line height alone and
-//! the control keeps the toolkit's own height. The rule is for single-line
+//! the control keeps the toolkit's own height; a [`button`] whose theme
+//! states a top or bottom padding side takes an automatic height there, so
+//! that padding is drawn. The rule is for single-line
 //! controls. A `DataTable` row and header follow it through
 //! [`data_table_size`] and [`list_header_height`], which compute the growth
 //! themselves, a `Size` being a fixed height.
@@ -135,7 +137,9 @@ builders! {
     ///
     /// Height by the control-height rule (module doc), through `h`, from
     /// `button.body(NONE).min_size[1]`; where the theme leaves it unstated
-    /// the button keeps the toolkit's own height.
+    /// the button keeps the toolkit's own height, or, where it states a top
+    /// or bottom padding side, takes an automatic height, so layout grows the
+    /// button around its label's line, that padding and its border.
     button -> StyleRefinement;
     /// The text of a `Button`'s label, passed as the button's child:
     /// `button.label(NONE)`'s family, size, weight and style, and the
@@ -1640,10 +1644,10 @@ mod tests {
     /// reads none of either cannot pass.
     const LEAST_BUILDERS: usize = 62;
 
-    /// Every public builder returns what the internal mapping, which the
-    /// parity test compares with 0.7.2's builders, returns, in both schemes
-    /// and, where it takes one, in every state it is called in; and every
-    /// builder this file declares is compared here.
+    /// Every public builder returns what its internal mapping
+    /// (`next::builders`) returns, in both schemes and, where it takes one,
+    /// in every state it is called in; and the names of the builders this
+    /// file declares are the names compared here.
     #[test]
     fn every_builder_returns_the_internal_mappings_value() {
         let mut names = Vec::new();

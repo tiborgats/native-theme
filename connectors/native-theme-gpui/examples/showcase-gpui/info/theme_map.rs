@@ -249,19 +249,21 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/colors.rs:393",
+                "native-theme-gpui/next/mod.rs:745",
             ),
-            |i| i.config("model", "button.body(HOVER).fill"),
+            |i| {
+                i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/next/mod.rs, flat_button_states; native-theme-gpui/next/mod.rs, theme_color)")
+            },
         ),
         ThemeToken::SecondaryActive => (
             claim(
                 "value",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/colors.rs:394",
+                "native-theme-gpui/next/mod.rs:746",
             ),
             |i| {
-                active(i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button.body(PRESSED).fill where a rule states it for PRESSED; where none does, button.body(NONE).fill through active_color (native-theme-gpui/colors.rs, assign_secondary)"))
+                i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/next/mod.rs, flat_button_states; native-theme-gpui/next/mod.rs, theme_color)")
             },
         ),
         ThemeToken::Button => (

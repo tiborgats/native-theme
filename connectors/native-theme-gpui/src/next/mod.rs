@@ -1,6 +1,6 @@
-//! The connector on the 0.8.0 model ([`native_theme::next`]), beside the
-//! 0.7.2 one until the 0.8.0 cut removes the latter: what the connector
-//! hands to gpui, computed from a [`native_theme::next::ResolvedTheme`].
+//! The connector on the 0.8.0 model ([`native_theme::next`]): what the
+//! connector hands to gpui, computed from a
+//! [`native_theme::next::ResolvedTheme`].
 //!
 //! [`to_theme`] builds the whole gpui-component theme; [`geometry`] holds
 //! the per-widget builders; [`variants`] and [`base_layer`] hold one function
@@ -10,23 +10,23 @@
 //! the context it was resolved for (text scale, reduced transparency), so no
 //! name, mode or accessibility preferences are passed; and each returns
 //! [`Mapped`]: the value, or the [`Unmapped`] source it needs that the theme
-//! leaves unstated, where the 0.7.2 function, whose fields are always set,
-//! returns the value alone. Where the theme states nothing for a value the
-//! toolkit has one of its own for, the toolkit's stays (spec §10, rule 0).
+//! leaves unstated. Where the theme states nothing for a value the toolkit
+//! has one of its own for, the toolkit's stays (spec §10, rule 0).
 //!
-//! Each function reads the model where the table of homes
-//! (`native-theme/tests/next_homes.toml`) places the 0.7.2 field the old
-//! mapping reads, by the query its row names, and hands the values to the
-//! function the old mapping hands its own reads to, so the two share
-//! everything after the read.
+//! Each function reads the model at the homes of the values it needs, by
+//! the query each home names, and hands the values to the crate's
+//! toolkit-side function that makes gpui's types of them (`theme_color_of`
+//! in `crate::colors`, the `crate::geometry` functions, `geometry_of` in
+//! `crate::base_layer`, ...).
 //!
-//! A 0.7.2 field that is a soft option of a state (`button.active_background`,
-//! `scrollbar.thumb_active_color`, `button.checked_background`, ...) is unset
-//! where the theme states nothing for the state; a query at a state the theme
-//! gives no rule returns the part without that state instead. Such a field is
-//! read here only where the property's `from_state` bit is set at the state
-//! (spec §2), and is `None` otherwise, so the old path's own fallback for the
-//! unset option is taken from both models.
+//! A value of a state the theme may give no rule (a button's pressed or
+//! checked fill, the pressed scrollbar thumb, ...) is read only where the
+//! property's `from_state` bit is set at the state (spec §2): a query at a
+//! state the theme gives no rule returns the part without that state
+//! instead, so the read is `None` there, and the function it is handed to
+//! takes its own fallback for it (`geometry_of` gives the pressed thumb
+//! the hovered one's fill where no rule states it for `PRESSED`, as
+//! gpui-component's own projection does).
 
 pub mod base_layer;
 pub(crate) mod builders;

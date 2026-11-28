@@ -846,7 +846,7 @@ pub(crate) fn link(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::variants::switch_color`].
+/// [`super::variants::switch_color`].
 pub(crate) fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
     fill(
         &r.switch.track(WidgetState::CHECKED),
@@ -854,11 +854,11 @@ pub(crate) fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
     )
 }
 
-/// [`crate::variants::hover_border`], the colour of
-/// [`crate::variants::bordered_button`]'s variant: `button.hover_border_color`
-/// at the hovered body's stroke, a soft option, where a rule states it for
-/// the state (module doc of `next`), else `None`, as 0.7.2's on a preset that
-/// leaves the field unset.
+/// The colour of [`super::variants::bordered_button`]'s variant: the
+/// hovered body's stroke colour, `button.body(HOVER).stroke.color`, where a
+/// rule states it for the state (module doc of `next`), else `None`, where
+/// there is no such variant (`crate::variants::bordered_button_from`
+/// returns none).
 pub(crate) fn hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
     state_stroke_color(
         &r.button.body(WidgetState::HOVER),
@@ -877,8 +877,8 @@ fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Mapped<Hsla>
     }
 }
 
-/// [`crate::variants::default_button_states`], what
-/// [`crate::variants::default_button`] gives its variant:
+/// The states [`super::variants::default_button`] gives its variant
+/// (`crate::variants::default_button_from`):
 /// `button.default_button_background` at the default body's fill,
 /// `button.default_button_text_color` at the default label's colour (a theme
 /// with no rule for the state returns `button.font.color`, 0.7.2's fallback)

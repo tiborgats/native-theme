@@ -28,11 +28,13 @@ use gpui_component::scroll::ScrollbarStyles;
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarGeometry {
-    /// `scrollbar.groove_width`, applied to all three track states.
+    /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]`, applied to
+    /// all three track states.
     pub track_width: Pixels,
-    /// `scrollbar.thumb_width`, applied to all three thumb states.
+    /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, applied to
+    /// all three thumb states.
     pub thumb_width: Pixels,
-    /// `((groove_width − thumb_width) / 2).max(0)`: centres the thumb, which
+    /// `((track_width − thumb_width) / 2).max(0)`: centres the thumb, which
     /// gpui-base anchors `inset` from the track's outer edge
     /// (gpui-base `src/scrollbar.rs:1214-1245`, painted at `:1525-1550`: 0.6.4
     /// moved the arithmetic into a private `ThumbGeometry`, which subtracts
@@ -42,24 +44,26 @@ pub struct ScrollbarGeometry {
     /// proportional thumb still loses `2 × inset` along the axis, which the
     /// one inset gpui-base takes for both directions cannot avoid.
     pub thumb_inset: Pixels,
-    /// `defaults.border.corner_radius`, mirroring upstream's projection
+    /// `layout.corner_radius`, mirroring upstream's projection
     /// (gpui-component `src/theme/mod.rs:428-448`); the theme has no
     /// scrollbar radius and platform-facts records none.
     pub thumb_radius: Pixels,
     /// `scrollbar.min_thumb_length`, the drawn thumb's minimum length along
     /// the axis (see `thumb_inset` for what gpui-base is given).
     pub min_thumb_length: Pixels,
-    /// `scrollbar.track_color`, all three track states (upstream uses one colour).
+    /// `scrollbar.track(NONE).fill`, all three track states (upstream uses
+    /// one colour).
     pub track: Hsla,
-    /// `defaults.border.color` for the active track border, mirroring upstream
+    /// `colors.window.border` for the active track border, mirroring upstream
     /// (`src/theme/mod.rs:427`).
     pub track_active_border: Hsla,
-    /// `scrollbar.thumb_color`.
+    /// `scrollbar.thumb(UNFOCUSED_VIEW).fill`, gpui-component's own
+    /// `scrollbar_thumb` where the theme leaves it unstated.
     pub thumb: Hsla,
-    /// `scrollbar.thumb_hover_color`.
+    /// `scrollbar.thumb(HOVER).fill`.
     pub thumb_hover: Hsla,
-    /// `scrollbar.thumb_active_color`, or `thumb_hover_color` when the theme
-    /// leaves it unset (a soft option); upstream
+    /// `scrollbar.thumb(PRESSED).fill`, or `thumb_hover` where no rule states
+    /// it for `PRESSED`; upstream
     /// itself puts the hover colour in the active slot (`theme/mod.rs:449-458`).
     pub thumb_active: Hsla,
 }
