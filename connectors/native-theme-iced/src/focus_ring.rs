@@ -20,8 +20,10 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
+#[cfg(test)]
 use native_theme::theme::ResolvedTheme;
 
+#[cfg(test)]
 use crate::palette::to_color;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
@@ -54,11 +56,13 @@ pub struct RingLook {
     pub(crate) corners: Option<Radius>,
 }
 
-/// [`crate::focus_ring()`]'s look: `None` where the theme states no ring
+/// The 0.7.2 model's ring look, kept for the tests that still read it: `None`
+/// where the theme states no ring
 /// (a width that is not positive, or a width or offset that is not finite),
 /// and where the ring is inset at the field's edge (`focus_ring_offset` is
 /// minus `focus_ring_width`, libadwaita's), which `styles::text_input` and
 /// `styles::text_editor` already draw as the focused field's border.
+#[cfg(test)]
 pub(crate) fn ring_look(resolved: &ResolvedTheme, radius: f32) -> Option<RingLook> {
     let d = &resolved.defaults;
     if d.focus_ring_offset == -d.focus_ring_width {
@@ -600,6 +604,16 @@ mod tests {
     use iced_core::widget::Widget;
     use native_theme::theme::ColorMode;
 
+    /// `field` ringed by the 0.7.2 model's ring look, as the removed
+    /// `crate::focus_ring` wrapped it.
+    fn focus_ring<'a>(
+        resolved: &ResolvedTheme,
+        corner_radius: f32,
+        field: Element<'a, (), Theme, Recorder>,
+    ) -> Element<'a, (), Theme, Recorder> {
+        FocusRing::new(field, ring_look(resolved, corner_radius)).into()
+    }
+
     /// `preset` in `mode`, resolved.
     fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
         native_theme::theme::Theme::preset(preset)
@@ -699,7 +713,7 @@ mod tests {
     /// filled.
     fn drawn(r: &ResolvedTheme, focused: bool) -> Vec<(Quad, Background)> {
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(r, 4.0, Element::new(Field { focused }));
+            focus_ring(r, 4.0, Element::new(Field { focused }));
         let mut tree = Tree::new(&element);
         let mut recorder = Recorder::default();
         let node = element
@@ -1028,7 +1042,7 @@ mod tests {
     fn the_ring_follows_the_focus_through_update() {
         let r = resolved("macos-tahoe", ColorMode::Light);
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked));
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         assert_eq!(painted(&element, &tree, &node), 0, "unfocused at first");
@@ -1110,7 +1124,7 @@ mod tests {
         let r = resolved("windows-11", ColorMode::Light);
         let asked = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
+            focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         let quiet = [
@@ -1140,7 +1154,7 @@ mod tests {
         let r = resolved("windows-11", ColorMode::Light);
         let asked = std::rc::Rc::new(std::cell::Cell::new(0));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
+            focus_ring(&r, 4.0, Element::new(Asked(asked.clone())));
         let mut tree = Tree::new(&element);
         for _ in 0..3 {
             let _ = laid(&mut element, &mut tree);
@@ -1165,14 +1179,14 @@ mod tests {
         windows.defaults.focus_ring_keyboard_only = None;
         for (first, second) in [(&windows, &adwaita), (&adwaita, &windows)] {
             let mut element: Element<'_, (), Theme, Recorder> =
-                crate::focus_ring(first, 4.0, Element::new(Clicked));
+                focus_ring(first, 4.0, Element::new(Clicked));
             let mut tree = Tree::new(&element);
             let node = laid(&mut element, &mut tree);
             let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
             send(&mut element, &mut tree, &node, press);
             for theme in [second, &windows] {
                 let mut next: Element<'_, (), Theme, Recorder> =
-                    crate::focus_ring(theme, 4.0, Element::new(Clicked));
+                    focus_ring(theme, 4.0, Element::new(Clicked));
                 tree.diff(&next);
                 let node = laid(&mut next, &mut tree);
                 operated(&mut next, &mut tree, &node);
@@ -1197,7 +1211,7 @@ mod tests {
         let mut r = resolved("windows-11", ColorMode::Light);
         r.defaults.focus_ring_keyboard_only = None;
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Field { focused: true }));
+            focus_ring(&r, 4.0, Element::new(Field { focused: true }));
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         operated(&mut element, &mut tree, &node);
@@ -1207,7 +1221,7 @@ mod tests {
             "the focused field is ringed"
         );
         let mut replaced: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked));
         tree.diff(&replaced);
         let node = laid(&mut replaced, &mut tree);
         assert_eq!(
@@ -1243,7 +1257,7 @@ mod tests {
         let r = resolved("windows-11", ColorMode::Light);
         assert_eq!(r.defaults.focus_ring_keyboard_only, Some(true));
         let mut element: Element<'_, (), Theme, Recorder> =
-            crate::focus_ring(&r, 4.0, Element::new(Clicked));
+            focus_ring(&r, 4.0, Element::new(Clicked));
         let mut tree = Tree::new(&element);
         let node = laid(&mut element, &mut tree);
         let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
@@ -1317,7 +1331,7 @@ mod tests {
         ];
         for (keys, rings) in runs {
             let mut element: Element<'_, (), Theme, Recorder> =
-                crate::focus_ring(&r, 4.0, Element::new(Clicked));
+                focus_ring(&r, 4.0, Element::new(Clicked));
             let mut tree = Tree::new(&element);
             let node = laid(&mut element, &mut tree);
             for named in keys {

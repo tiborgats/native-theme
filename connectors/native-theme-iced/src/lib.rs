@@ -479,10 +479,9 @@ pub use native_theme::error::Error;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
-pub use native_theme::theme::{ColorMode, DialogButtonOrder, ResolvedTheme, Theme, ThemeMode};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::ThemeChangeEvent;
-pub use native_theme::{AccessibilityPreferences, Result, SystemTheme};
+pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -542,81 +541,8 @@ pub(crate) fn line_height_from(
     iced_core::text::LineHeight::Absolute(iced_core::Pixels(own.max(room)))
 }
 
-/// A switch at the platform's size: a track `switch.track_width` by
-/// `.track_height`, holding a thumb `switch.thumb_diameter` across
-/// (`.unchecked_thumb_diameter`, where the theme states one, while not
-/// `is_toggled`), inset by half the difference of the two heights, at the
-/// right end while `is_toggled`; a thumb taller than the track overhangs it
-/// above and below and sits flush with its ends, and the switch is the
-/// thumb's height. `on_toggle` is the message a press sends; `None` is a
-/// disabled switch.
-///
-/// iced's `Toggler` lays its track out as twice its height
-/// (`iced_widget` 0.14.2 `src/toggler.rs:287`) and has no width setter, so
-/// every platform whose track is not twice its height -- material-3's 52 by 32,
-/// adwaita's 46 by 26 -- would get a wider track than it states, and its thumb
-/// cannot overhang the track, as kde-breeze's does. This switch is a widget
-/// of its own, as the toggler is, the size of its track and of a thumb that
-/// overhangs it, all of which is hovered and pressed; a press toggles it, as
-/// the toggler's does (`toggler.rs:333-343`). It is coloured by
-/// [`styles::toggler()`] for its status: `Hovered` under the pointer,
-/// `Disabled` without `on_toggle`, `Active` otherwise. The thumb takes the toggler's foreground for `Active` or
-/// `Disabled`, as the toggler's own thumb does in every state. The track
-/// takes its `border_radius`; the thumb is round, as gpui's and egui's
-/// switches draw it, where iced's toggler gives it the track's radius
-/// (`toggler.rs:435`, `:461`): the model states no thumb radius, and
-/// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
-/// (docs/platform-facts.md §2.21).
-///
-/// The switch has no label: `SwitchTheme` states no font and no gap for one.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn switch<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    is_toggled: bool,
-    on_toggle: Option<Message>,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: Clone + 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    switch_over(
-        resolved,
-        is_toggled,
-        on_toggle,
-        palette::to_color(resolved.defaults.background_color),
-    )
-}
-
-/// [`switch()`] drawn on `backdrop` rather than on the window: a disabled
-/// switch is faded as one widget over `backdrop` ([`styles::toggler_over()`]),
-/// where [`switch()`] fades it over `defaults.background_color`.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn switch_over<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    is_toggled: bool,
-    on_toggle: Option<Message>,
-    backdrop: iced_core::Color,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: Clone + 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    switch_from(
-        switch_look(resolved),
-        styles::toggler_over(resolved, backdrop),
-        is_toggled,
-        on_toggle,
-    )
-}
-
-/// The sizes a [`switch_over()`] is laid out at: the track's width and
-/// height, and the thumb's diameter on and off.
+/// The sizes a [`next::switch_over()`] is laid out at: the track's width
+/// and height, and the thumb's diameter on and off.
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SwitchLook {
@@ -626,19 +552,7 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// [`SwitchLook`] of the 0.7.2 model.
-#[cfg(feature = "widgets")]
-pub(crate) fn switch_look(resolved: &native_theme::theme::ResolvedTheme) -> SwitchLook {
-    let s = &resolved.switch;
-    SwitchLook {
-        track_width: s.track_width,
-        track_height: s.track_height,
-        thumb_diameter: s.thumb_diameter,
-        unchecked_thumb_diameter: s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter),
-    }
-}
-
-/// [`switch_over()`] at `look`'s sizes, coloured by `track`.
+/// [`next::switch_over()`] at `look`'s sizes, coloured by `track`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     look: SwitchLook,
@@ -883,48 +797,7 @@ where
     }
 }
 
-/// A radio button at the platform's size, with the platform's dot: `radio`
-/// sized `checkbox.radio_indicator_width` across where the theme states it
-/// (Material's radio is 20, its checkbox 18), `checkbox.indicator_width`
-/// where it does not, and set `checkbox.label_gap` from
-/// its label, styled by [`styles::radio()`], and, where the theme states
-/// `checkbox.radio_dot_diameter`, selected with a dot that many pixels across
-/// in `checkbox.indicator_color`, centred in the circle. `is_selected` is the
-/// selection `radio` was built with (`Some(value) == selected`), which iced
-/// keeps private.
-///
-/// iced draws its dot at half the circle (`iced_widget` 0.14.2
-/// `src/radio.rs:409-433`) and `radio::Style` has no size for it, so where a
-/// dot size is stated this paints the radio with a transparent `dot_color`
-/// and lays the dot over it in a `Stack`, whose first layer sizes it
-/// (`stack.rs:180-187`) and whose upper layers take no input
-/// (`stack.rs:249-275`): layout, input, hover and label stay the radio's.
-/// Where the theme states no dot size (ios-13 and the colour-scheme presets)
-/// the dot is iced's own.
-///
-/// Set the label's `text_size` and `font` on `radio` before passing it.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn radio<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    radio: iced_widget::Radio<'a, Message, iced_core::Theme, Renderer>,
-    is_selected: bool,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: Clone + 'a,
-    Renderer: iced_core::text::Renderer + 'a,
-{
-    radio_from(
-        radio_look(resolved),
-        styles::radio(resolved),
-        radio,
-        is_selected,
-    )
-}
-
-/// The sizes and the dot a [`radio()`] draws: the circle's width (iced's
+/// The sizes and the dot a [`next::radio()`] draws: the circle's width (iced's
 /// own, `Radio::DEFAULT_SIZE`, where `None`), the gap to the label, and the
 /// dot's diameter and colour where the theme states a dot size.
 #[cfg(feature = "widgets")]
@@ -935,20 +808,7 @@ pub(crate) struct RadioLook {
     pub(crate) dot: Option<(f32, iced_core::Color)>,
 }
 
-/// [`RadioLook`] of the 0.7.2 model.
-#[cfg(feature = "widgets")]
-pub(crate) fn radio_look(resolved: &native_theme::theme::ResolvedTheme) -> RadioLook {
-    let c = &resolved.checkbox;
-    RadioLook {
-        width: Some(c.radio_indicator_width.unwrap_or(c.indicator_width)),
-        label_gap: c.label_gap,
-        dot: c
-            .radio_dot_diameter
-            .map(|d| (d, palette::to_color(c.indicator_color))),
-    }
-}
-
-/// [`radio()`] at `look`, styled by `style`.
+/// [`next::radio()`] at `look`, styled by `style`.
 #[cfg(feature = "widgets")]
 pub(crate) fn radio_from<'a, Message, Renderer>(
     look: RadioLook,
@@ -995,45 +855,7 @@ where
     iced_widget::Stack::new().push(radio).push(seat).into()
 }
 
-/// The drop-down arrow the platforms draw, for `pick_list(..).handle(..)`: an
-/// open chevron (`docs/platform-facts.md` §2.24, `arrow_icon_size`: Breeze's
-/// `renderArrow`, GNOME's `pan-down-symbolic`, WinUI's `ChevronDown`), set at
-/// `combo_box.arrow_icon_size`.
-///
-/// iced's own `Handle::Arrow` is a filled triangle, the renderer's
-/// `ARROW_DOWN_ICON` (`iced_widget` 0.14.2 `src/pick_list.rs:600-606`; U+E800
-/// in iced's `Iced-Icons` font, `iced_wgpu` 0.14.0 `src/lib.rs:724`). This is
-/// the same font's `SCROLL_DOWN_ICON` (U+E803, `:727`), the renderer's own
-/// downward chevron, at the size and line height `Handle::Arrow` takes, so no
-/// glyph of another icon set is drawn.
-///
-/// Name the renderer: the handle's font type is the renderer's, which the
-/// call cannot infer.
-///
-/// ```
-/// use iced::widget::pick_list;
-/// use native_theme_iced::{from_preset, pick_list_handle};
-///
-/// let (_theme, resolved) = from_preset("adwaita", false)?;
-/// let _choice: iced::Element<'_, ()> = pick_list(["One", "Two"], Some("One"), |_| ())
-///     .handle(pick_list_handle::<iced::Renderer>(&resolved))
-///     .into();
-/// # Ok::<(), native_theme_iced::Error>(())
-/// ```
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn pick_list_handle<Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> iced_widget::pick_list::Handle<Renderer::Font>
-where
-    Renderer: iced_core::text::Renderer,
-{
-    handle_at::<Renderer>(Some(resolved.combo_box.arrow_icon_size))
-}
-
-/// [`pick_list_handle()`] at `size`, or at the size iced gives
+/// [`next::pick_list_handle()`] at `size`, or at the size iced gives
 /// `Handle::Arrow` where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn handle_at<Renderer>(
@@ -1087,29 +909,7 @@ where
         .into()
 }
 
-/// `tab` marked as the active tab where `active`: [`tab_indicator_line()`]
-/// laid over it, across its outer edge, in a stack whose size is the tab's
-/// (`iced_widget` 0.14.2 `src/stack.rs:14-16`). `tab` as it is where not
-/// `active`, or where the theme states no indicator (Windows and macOS mark
-/// the active tab by its fill and border alone, docs/platform-facts.md
-/// §2.11).
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn tab_indicator<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    tab: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
-    active: bool,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    tab_indicator_with(tab_indicator_look(&resolved.tab), tab, active)
-}
-
-/// [`tab_indicator()`] of the line `look` draws, none where `None`.
+/// [`next::tab_indicator()`] of the line `look` draws, none where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_indicator_with<'a, Message, Renderer>(
     look: Option<IndicatorLook>,
@@ -1130,7 +930,7 @@ where
     }
 }
 
-/// The line [`tab_indicator_line()`] draws: its colour, its thickness, the
+/// The line [`next::tab_indicator_line()`] draws: its colour, its thickness, the
 /// edge it runs along and its corners, rounded on top as the tab's top
 /// corners are where it runs along the top.
 #[cfg(feature = "widgets")]
@@ -1152,28 +952,6 @@ pub(crate) fn top_corners(r: f32) -> iced_core::border::Radius {
         bottom_right: 0.0,
         bottom_left: 0.0,
     }
-}
-
-/// [`IndicatorLook`] of the 0.7.2 model: `None` where
-/// [`tab_indicator_strip`] is.
-#[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_look(
-    t: &native_theme::theme::ResolvedTabTheme,
-) -> Option<IndicatorLook> {
-    use iced_core::alignment::Vertical;
-    use native_theme::theme::TabIndicatorSide;
-
-    let (color, width, side) = tab_indicator_strip(t)?;
-    let (align, radius) = match side {
-        TabIndicatorSide::Top => (Vertical::Top, top_corners(t.border.corner_radius)),
-        TabIndicatorSide::Bottom => (Vertical::Bottom, iced_core::border::Radius::default()),
-    };
-    Some(IndicatorLook {
-        color,
-        width,
-        align,
-        radius,
-    })
 }
 
 /// The line `look` draws, as wide as the space it is given.
@@ -1209,117 +987,7 @@ where
         .into()
 }
 
-/// The line that marks the active tab, alone: a strip
-/// `tab.active_indicator_width` thick in `tab.active_indicator_color`, as
-/// wide as the space it is given, along the top or the bottom of that space
-/// as `tab.active_indicator_side` says -- rounded on top as the tab's top
-/// corners are, `tab.border.corner_radius`, since Breeze fills its strip from
-/// the tab's rounded frame (docs/platform-facts.md §2.11). `None` where the
-/// theme leaves any of the three unstated, or states a width that is not a
-/// positive, finite length. Lay it over a tab as [`tab_indicator()`] does, or
-/// over the active tab's place in a tab bar that takes no per-tab content.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn tab_indicator_line<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> Option<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    tab_indicator_look(&resolved.tab).map(indicator_line)
-}
-
-/// The strip [`tab_indicator_line()`] draws: its colour, its thickness and
-/// the side it runs along, or `None` where the theme leaves any of the three
-/// unstated, or states a width that is not a positive, finite length.
-#[cfg(feature = "widgets")]
-pub(crate) fn tab_indicator_strip(
-    t: &native_theme::theme::ResolvedTabTheme,
-) -> Option<(iced_core::Color, f32, native_theme::theme::TabIndicatorSide)> {
-    let (Some(color), Some(width), Some(side)) = (
-        t.active_indicator_color,
-        t.active_indicator_width,
-        t.active_indicator_side,
-    ) else {
-        return None;
-    };
-    (width.is_finite() && width > 0.0).then(|| (palette::to_color(color), width, side))
-}
-
-/// `tabs`, a row of tabs, with the selected tab's outward bottom corners
-/// drawn over it, as WinUI 3's `TabView` draws its selected tab, where the
-/// theme states `tab.active_outward_corner_radius` (docs/platform-facts.md
-/// §2.11, `active_outward_corner_radius`); `tabs` as it is where the theme
-/// states none, or one that is not a positive, finite length.
-///
-/// `selected` is the layout path from `tabs` to the selected tab, a child
-/// index at each level: `&[i]` for the `i`-th tab of a `row` of tabs or of
-/// an `iced_aw` `TabBar`, `&[0, i]` for an `iced_aw` `Tabs` with its bar on
-/// top, whose layout is the bar and then the content (iced_aw 0.14.1
-/// `src/widget/tabs.rs:386-394`); an empty path names `tabs` itself. A path
-/// that names no node draws nothing more. The wrapper hands `tabs` its tree,
-/// its layout and every event as they are, so wrapping keeps its state and
-/// its place. Inside a scrollable, wrap its row, not the scrollable: the
-/// wrapper draws in the place it is laid out in, so over a scrollable it
-/// would reach the tabs' unscrolled layout and draw outside the scrollable's
-/// translation and clip.
-///
-/// With `r` the radius and `w` `tab.border.line_width`, after `tabs` it
-/// draws:
-/// - a strip `tab.active_background` over the selected tab's bottom edge
-///   between its side edges, `w` tall, since iced's `Border` takes one width
-///   for all four sides: the tab's outline has no bottom edge (none where a
-///   bottom-side indicator, [`tab_indicator_line()`], covers that edge
-///   already);
-/// - at each of its feet a flare, in an `r` by `r` square at its bottom set
-///   `w` in from its outer edge: the square less the quarter disc of radius
-///   `r` about its upper outer corner, filled `tab.active_background`, and,
-///   where `w` is positive, the outline continued down the curve on the
-///   disc's side to the bar's bottom edge, `w` wide, in `tab.border.color`.
-///
-/// They are drawn after every tab of the row, over a hovered neighbour too.
-/// Each flare reaches `r - w` past the tab, so give the row room of `r` at
-/// both ends, inside its clip, or the end tabs' flares are cut: a `row`'s
-/// own padding, or a container's padding outside the wrapper for an
-/// `iced_aw` bar, which takes none around itself. iced's layers do not nest
-/// their clips, so each flare is clipped to its square cut by the viewport
-/// the wrapper is drawn in (a scrollable's visible area): a scrolled-away
-/// tab's flares go with it. iced clips to whole physical pixels, rounding
-/// each edge of a clip to the nearest (iced_wgpu 0.14.0 `src/lib.rs:479`,
-/// iced_core 0.14.0 `src/rectangle.rs:249-266`, `src/point.rs:133-138`), so
-/// at a fractional scale at most half a physical pixel of the fill can show
-/// beside a square; and the flares are not snapped to the pixel grid while
-/// the tab is (iced_core 0.14.0 `src/renderer.rs:89-100`, the `crisp`
-/// feature), so there the curve can lie up to half a physical pixel off the
-/// side edge it continues.
-///
-/// It is the counterpart of [`tab_indicator_line()`]: iced draws nothing
-/// outside a widget's bounds but in a widget of its own, and the flares lie
-/// outside the selected tab's. An application drawing its own tab bar wraps
-/// it in this, as it lays the indicator line. Under `iced_aw` the selected
-/// tab under the pointer arrives as `Hovered`, which `styles::aw::tab_bar`
-/// draws with no outline and square corners, as iced_aw does not say it is
-/// the selected one; its flares, their outline and the strip stay.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn tab_flares<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    tabs: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
-    selected: &[usize],
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    tab_flares_with(tab_flares::tab_flares_look(&resolved.tab), tabs, selected)
-}
-
-/// [`tab_flares()`] of the flares `look` draws, none where `None`.
+/// [`next::tab_flares()`] of the flares `look` draws, none where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_flares_with<'a, Message, Renderer>(
     look: Option<tab_flares::FlareLook>,
@@ -1337,340 +1005,9 @@ where
     }
 }
 
-/// `field`, and round it while it holds the keyboard focus, the theme's
-/// focus ring: `defaults.focus_ring_width` wide, `defaults.focus_ring_offset`
-/// out from the field's edge (in where negative), in
-/// `defaults.focus_ring_color`, its curves the field's `corner_radius`
-/// grown by the ring's offset, as the egui connector draws it.
-///
-/// A `text_input::Style` or `text_editor::Style` has one border and no
-/// outline, and iced draws nothing outside a widget's bounds but in a widget
-/// of its own, so a ring outside the field's edge (Windows' and the colour
-/// schemes' +1) or across it (macOS's -1 with width 3, KDE's -1 with width
-/// 2) is drawn here, after the field, over whatever lies round it. A ring inset at the
-/// edge (`focus_ring_offset` minus `focus_ring_width`, libadwaita's) is the
-/// field's border already ([`styles::text_input`], [`styles::text_editor`]),
-/// so where the theme states one, or no ring, the wrapper draws nothing; it
-/// wraps `field` all the same, so the tree keeps its shape and a focused
-/// field keeps its focus where the application switches between such a theme
-/// and one that rings it.
-///
-/// The wrapper learns whether the field is focused from iced's own
-/// `Focusable` operation over it, each time it is operated on (iced's focus
-/// operations go through it) and after an event that can move the focus (a
-/// mouse button, a key, a touch, the window gaining or losing the OS's
-/// focus), so wrap the focusable widget itself, or a widget that hands it
-/// the operation (`iced_aw`'s `NumberInput`): any focused
-/// widget inside rings the whole. A `ComboBox` cannot be ringed: iced_widget
-/// 0.14.2's implements no `operate` (`src/combo_box.rs`), so no operation
-/// reaches its field. While the window has lost the OS's keyboard focus no
-/// ring is drawn, though iced's field keeps its own focus
-/// (`src/text_input.rs:1313-1317`), as the platforms and the egui connector
-/// show none. Where the theme says the platform shows its ring for keyboard
-/// focus only (`defaults.focus_ring_keyboard_only`), the wrapper rings the
-/// field only for a focus that followed a key press. iced moves the focus
-/// by Tab only where the application does: its text input has no Tab
-/// handling, and `focus_next` and `focus_previous` are operations an
-/// application sends (iced_runtime 0.14.0 `src/widget/operation.rs:50-56`).
-/// A ring inset at the edge is the style function's border and shows on any
-/// focus.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn focus_ring<'a, Message, Renderer>(
-    resolved: &native_theme::theme::ResolvedTheme,
-    corner_radius: f32,
-    field: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
-) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    focus_ring::FocusRing::new(field.into(), focus_ring::ring_look(resolved, corner_radius)).into()
-}
-
-/// Returns the standard border radius from the resolved theme.
-#[must_use]
-pub fn border_corner_radius(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.defaults.border.corner_radius
-}
-
-/// Returns the large border radius from the resolved theme.
-#[must_use]
-pub fn border_corner_radius_lg(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.defaults.border.corner_radius_lg
-}
-
-/// Returns the scrollbar groove width from the resolved theme.
-#[must_use]
-pub fn scrollbar_groove_width(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.scrollbar.groove_width
-}
-
-/// Returns `tooltip.show_delay` as a `Duration`, for `Tooltip::delay`
-/// (iced_widget 0.14.2 `src/tooltip.rs:126`), or `None` where the theme
-/// states none: a `Tooltip` then keeps iced's own delay, `Duration::ZERO`
-/// (`:106`), and opens at once.
-#[must_use]
-pub fn tooltip_show_delay(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> Option<std::time::Duration> {
-    resolved
-        .tooltip
-        .show_delay
-        .map(|ms| std::time::Duration::from_millis(u64::from(ms)))
-}
-
-/// Returns `list.header_height`, the height of a table's header row in
-/// logical pixels, or `None` where the theme states none. iced's `table` has
-/// no row height of its own: it makes each row as tall as its tallest cell
-/// (iced_widget 0.14.2 `src/table.rs:312`, `:410`) and pads it by
-/// `padding_y` above and below, so the height reaches a header through its
-/// cells' height, less that padding. Where the theme states none, the header
-/// keeps the height the caller gives it otherwise (the showcase's: a row's).
-#[must_use]
-pub fn list_header_height(resolved: &native_theme::theme::ResolvedTheme) -> Option<f32> {
-    resolved.list.header_height
-}
-
-/// Fill of a hovered column-header section, where the platform states one
-/// (`None`: it keeps `list.header_background`). iced's `table` has no style
-/// setter, and a header cell is the application's own element (iced_widget
-/// 0.14.2 `src/table.rs:35-44`, `:149-187`); for a header the application
-/// draws.
-#[must_use]
-pub fn list_header_hover_background(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> Option<iced_core::Color> {
-    resolved.list.header_hover_background.map(palette::to_color)
-}
-
-/// Fill of a pressed column-header section, where the platform states one
-/// (`None`: the hovered fill, else `list.header_background`). As
-/// [`list_header_hover_background`].
-#[must_use]
-pub fn list_header_active_background(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> Option<iced_core::Color> {
-    resolved
-        .list
-        .header_active_background
-        .map(palette::to_color)
-}
-
-/// Returns `dialog.max_width`, a dialog's greatest width in logical pixels,
-/// for `Container::max_width` (iced_widget 0.14.2 `src/container.rs:133`) on
-/// the container a consumer draws a dialog in.
-#[must_use]
-pub fn dialog_max_width(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.dialog.max_width
-}
-
-/// Returns `dialog.max_height`, a dialog's greatest height in logical
-/// pixels, for `Container::max_height` (iced_widget 0.14.2
-/// `src/container.rs:139`).
-#[must_use]
-pub fn dialog_max_height(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.dialog.max_height
-}
-
-/// Returns `dialog.min_height`, a dialog's least height in logical pixels.
-/// A `Container` takes no minimum (iced_widget 0.14.2 `src/container.rs`,
-/// `max_width` and `max_height` its only bounds), so the floor goes in the
-/// content: beside it, in a row, a `space` as tall as this less the
-/// container's vertical padding ([`dialog_padding`]), which the row grows
-/// to; [`dialog_min_width`]'s floor goes below it, in a column:
-///
-/// ```rust
-/// # #[cfg(feature = "widgets")]
-/// # fn f<'a>(resolved: &native_theme_iced::ResolvedTheme, default: iced::Padding, content: iced::Element<'a, ()>) -> iced::widget::Container<'a, ()> {
-/// # use iced::widget::{column, container, row, space};
-/// let padding = native_theme_iced::dialog_padding(&resolved, default);
-/// let floor_y = (native_theme_iced::dialog_min_height(&resolved) - padding.y()).max(0.0);
-/// let floor_x = (native_theme_iced::dialog_min_width(&resolved) - padding.x()).max(0.0);
-/// container(column![row![content, space().height(floor_y)], space().width(floor_x)])
-///     .padding(padding)
-///     .max_width(native_theme_iced::dialog_max_width(&resolved))
-///     .max_height(native_theme_iced::dialog_max_height(&resolved))
-///     .style(native_theme_iced::styles::dialog(&resolved))
-/// # }
-/// ```
-#[must_use]
-pub fn dialog_min_height(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.dialog.min_height
-}
-
-/// Returns `dialog.min_width`, a dialog's least width in logical pixels.
-/// A `Container` takes no minimum, so the floor goes in the content, as
-/// [`dialog_min_height`]'s does: below it, in a column, a `space` as wide
-/// as this less the container's horizontal padding ([`dialog_padding`]),
-/// which the column grows to (the example at [`dialog_min_height`]). A
-/// column that holds a `Fill` child is `Fill` itself (iced_widget 0.14.2
-/// `src/column.rs:148`), as wide as the container lets it be, and the floor
-/// then widens nothing: it holds for content that shrinks to fit.
-#[must_use]
-pub fn dialog_min_width(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.dialog.min_width
-}
-
-/// Returns `dialog.button_gap`, the space between a dialog's buttons in
-/// logical pixels, for the row a consumer lays them out in: iced has no
-/// dialog, so the button row is the consumer's.
-#[must_use]
-pub fn dialog_button_gap(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.dialog.button_gap
-}
-
-/// Returns `dialog.button_order`, the order in which to add a dialog's
-/// buttons to the row a consumer lays them out in: whether the affirmative
-/// button leads or trails.
-#[must_use]
-pub fn dialog_button_order(resolved: &native_theme::theme::ResolvedTheme) -> DialogButtonOrder {
-    resolved.dialog.button_order
-}
-
-/// Returns `toolbar.item_gap`, the space between a toolbar's items in
-/// logical pixels, for `Row::spacing` on the row a consumer lays them out
-/// in, or `None` where the platform states none (docs/platform-facts.md
-/// §2.13).
-#[must_use]
-pub fn toolbar_item_gap(resolved: &native_theme::theme::ResolvedTheme) -> Option<f32> {
-    resolved.toolbar.item_gap
-}
-
-/// Returns `toolbar.bar_height`, a toolbar's least outer height in logical
-/// pixels, the rule under the bar included, or `None` where the platform
-/// states none: KDE's and GNOME's toolbars size to their content
-/// (docs/platform-facts.md §2.13), so a consumer leaves the bar's height to
-/// its content there. It is a minimum, as the gpui connector's
-/// `geometry::toolbar` takes it (`min_h`): the bar grows with items taller
-/// than it, as at a text-scaling factor above 1. A `Container` takes no
-/// minimum (iced_widget 0.14.2 `src/container.rs`), so the floor goes in the
-/// content: beside the items, in a row, a `space` as tall as this less the
-/// rule's width ([`toolbar_border_line_width`]) and the container's vertical
-/// padding ([`toolbar_padding`]), which the row grows to:
-///
-/// ```rust
-/// # #[cfg(feature = "widgets")]
-/// # fn f<'a>(resolved: &native_theme_iced::ResolvedTheme, default: iced::Padding, items: iced::widget::Row<'a, ()>, gap: f32) -> iced::widget::Column<'a, ()> {
-/// # use iced::widget::{column, container, row, space};
-/// # use iced::{Center, Fill};
-/// let line = native_theme_iced::toolbar_border_line_width(&resolved);
-/// let padding = native_theme_iced::toolbar_padding(&resolved, default);
-/// let floor = native_theme_iced::toolbar_bar_height(&resolved)
-///     .map(|h| (h - line - padding.y()).max(0.0))
-///     .unwrap_or_default();
-/// let items = items.spacing(native_theme_iced::toolbar_item_gap(&resolved).unwrap_or(gap));
-/// let bar = container(row![items, space().height(floor)].align_y(Center))
-///     .padding(padding)
-///     .width(Fill)
-///     .style(native_theme_iced::styles::toolbar(&resolved));
-/// column![bar, iced::widget::rule::horizontal(line).style(native_theme_iced::styles::toolbar_rule(&resolved))]
-/// # }
-/// ```
-#[must_use]
-pub fn toolbar_bar_height(resolved: &native_theme::theme::ResolvedTheme) -> Option<f32> {
-    resolved.toolbar.bar_height
-}
-
-/// Returns `toolbar.border.line_width`, the height of the rule under a
-/// toolbar in logical pixels, for `rule::horizontal` (`styles::toolbar_rule`
-/// styles it): the toolbar's edge is this one line, not a frame. 0 draws
-/// none.
-#[must_use]
-pub fn toolbar_border_line_width(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.toolbar.border.line_width
-}
-
-/// Returns the primary UI font family name from the resolved theme: the
-/// stated name. To name the family iced's font database holds for it, use
-/// `system_font_family` (feature `system-fonts`).
-#[must_use]
-pub fn font_family(resolved: &native_theme::theme::ResolvedTheme) -> &str {
-    &resolved.defaults.font.family
-}
-
-/// Returns the primary UI font size in logical pixels, scaled by the user's
-/// text-scaling preference: [`scaled_text_size`] of `defaults.font.size`.
-///
-/// ResolvedFontSpec.size is in logical pixels (conversion from platform points
-/// is handled by the resolution step).
-///
-/// iced fixes its default text size when the renderer is created
-/// (`iced_wgpu` 0.14.0 `window/compositor.rs:294-300`; `text::Renderer` only
-/// reads it back), so text given no size stays at that default whatever theme
-/// is installed later. Size every text-bearing widget from the theme instead:
-/// body text with this size, and a widget whose font the model states, or
-/// text in a `text_scale` role, with [`scaled_text_size`] of that font's or
-/// role's `size` (`button.font`, `input.font`, `checkbox.font`,
-/// `combo_box.font`, `menu.font`, `tab.font`, …), so the text-scaling factor
-/// reaches every text alike. The receivers are `Text::size` and `font`;
-/// `text_size` and `font` on `checkbox`, `radio`, `toggler` and `pick_list`;
-/// `size` and `font` on `text_input`, `combo_box` and `text_editor`.
-/// [`to_iced_weight`] turns the weight into iced's; the crate's *Font
-/// Configuration* section shows the whole `Font`, with the family, and what
-/// iced 0.14 draws for a weight the family has no face of.
-#[must_use]
-pub fn font_size(
-    resolved: &native_theme::theme::ResolvedTheme,
-    prefs: &AccessibilityPreferences,
-) -> f32 {
-    scaled_text_size(resolved.defaults.font.size, prefs)
-}
-
-/// Returns the monospace font family name from the resolved theme: the
-/// stated name. To name the family iced's font database holds for it, use
-/// `system_font_family` (feature `system-fonts`).
-#[must_use]
-pub fn mono_font_family(resolved: &native_theme::theme::ResolvedTheme) -> &str {
-    &resolved.defaults.mono_font.family
-}
-
-/// The family iced's font database holds for a theme font: the family
-/// fontdb records for the face `native_theme::fonts::system_face` chooses
-/// for the stated family, weight and style; where the system has no such
-/// face, the family of the face it chooses for the family the platform
-/// draws in the stated one's place (`native_theme::fonts::substitute_family_cached`:
-/// fontconfig's match on Linux and the other non-Apple, non-Android unix
-/// systems, the font every native application of the system gets), as the
-/// gpui and egui connectors draw it; and the stated family where neither
-/// has a face — which iced then draws as it draws any family its database
-/// lacks, in cosmic-text's own fallback.
-///
-/// iced draws through cosmic-text over fontdb 0.23, the version
-/// native-theme selects the face with, and cosmic-text takes a face when any
-/// of its recorded family names equals the name asked for (fontdb 0.23.0
-/// `src/lib.rs` line 667); the returned name is the face's first, so it matches.
-/// On macOS the system UI font, stated "SF Pro", is filed under `.SF NS`,
-/// and that is what this returns for it.
-///
-/// The first call in a process loads the system font database, which
-/// native-theme keeps for the process; every call selects a face among it
-/// and copies its bytes, so call it when the theme changes, not per frame.
-/// The platform is asked for a missing family's substitute once per family
-/// and the answer kept for the process: the first ask runs on the calling
-/// thread, on Linux and the other non-Apple, non-Android unix systems one
-/// `fc-match` process, about 12.5 ms measured on one Linux machine, with a
-/// 2 s timeout. A thread asking for another family, or for one already
-/// answered, does not wait for it.
-#[cfg(feature = "system-fonts")]
-#[must_use]
-pub fn system_font_family(spec: &native_theme::theme::ResolvedFontSpec) -> std::sync::Arc<str> {
-    drawn_family(spec, native_theme::fonts::substitute_family_cached)
-}
-
-/// [`system_font_family`] with the platform's substitute for a missing
-/// family asked of `substitute`.
-#[cfg(feature = "system-fonts")]
-fn drawn_family(
-    spec: &native_theme::theme::ResolvedFontSpec,
-    substitute: impl FnOnce(&str) -> Option<String>,
-) -> std::sync::Arc<str> {
-    family_drawn(&spec.family, spec.weight, spec.style, substitute)
-}
-
-/// [`drawn_family`] of a font of `family`, `weight` and `style`.
+/// [`next::system_font_family`] of a font of `family`, `weight` and
+/// `style`, with the platform's substitute for a missing family asked of
+/// `substitute`.
 #[cfg(feature = "system-fonts")]
 pub(crate) fn family_drawn(
     family: &std::sync::Arc<str>,
@@ -1684,28 +1021,8 @@ pub(crate) fn family_drawn(
         .map_or_else(|| family.clone(), |face| face.family)
 }
 
-/// The iced `Font` a theme font is drawn in: the family
-/// [`system_font_family`] gives for it, the weight [`to_iced_weight`] makes
-/// of its CSS weight, and its style; iced's normal stretch, as the model
-/// states none. iced's styles carry no font, so this is how a widget's
-/// stated font (`button.font`, `input.font`, `menu.font`, …) reaches the
-/// widget, through its `font` (`Text::font`, `text_input`'s `font`, …), as
-/// the gpui connector's `geometry` builders carry each stated font's.
-///
-/// iced's `Family::Name` takes a `&'static str` (`iced_core` 0.14
-/// `font.rs:46`), so the family's name is leaked the first time the process
-/// asks for it and kept for the process, and every later call for that
-/// family is given the same one: the names leaked are the distinct family
-/// names `system_font_family` returns for the fonts drawn. Each call selects
-/// a face as `system_font_family` does, so build a theme's fonts when the
-/// theme changes, not per frame.
-#[cfg(feature = "system-fonts")]
-#[must_use]
-pub fn font(spec: &native_theme::theme::ResolvedFontSpec) -> iced_core::Font {
-    font_of(&spec.family, spec.weight, spec.style)
-}
-
-/// [`font`] of a font of `family`, `weight` and `style`.
+/// [`next::font`] of a font of `family`, `weight` and `style`, at iced's
+/// normal stretch.
 #[cfg(feature = "system-fonts")]
 pub(crate) fn font_of(
     family: &std::sync::Arc<str>,
@@ -1749,209 +1066,17 @@ fn leaked_family(family: &str) -> &'static str {
     name
 }
 
-/// Returns the monospace font size in logical pixels, scaled by the user's
-/// text-scaling preference.
+/// Scales a text size by the user's text-scaling preference.
 ///
-/// ResolvedFontSpec.size is in logical pixels (conversion from platform points
-/// is handled by the resolution step).
-#[must_use]
-pub fn mono_font_size(
-    resolved: &native_theme::theme::ResolvedTheme,
-    prefs: &AccessibilityPreferences,
-) -> f32 {
-    scaled_text_size(resolved.defaults.mono_font.size, prefs)
-}
-
-/// Scales a text size from the resolved theme by the user's text-scaling
-/// preference.
-///
-/// The factor applies to every text size, not only the body font's: a
-/// widget's font (`resolved.button.font.size`, …) and a `text_scale` role's
-/// size (`resolved.text_scale.caption.size`, …) are the theme's own sizes,
-/// unscaled, as `defaults.font.size` is. A factor that is not finite and
-/// positive is ignored, and a size whose product with the factor is not a
-/// normal positive number is returned as it is
-/// ([`AccessibilityPreferences::scaled`]). `native_theme_egui::scaled_text_size`
-/// returns that product as it is, by the egui connector's spec, §8.6, and the
-/// egui atlas writes egui's own size in its place, with a `Note::ValueSanitised`.
-///
-/// # Example
-///
-/// ```rust,no_run
-/// let loaded = native_theme_iced::from_system()?;
-/// let label = native_theme_iced::scaled_text_size(
-///     loaded.resolved.button.font.size,
-///     &loaded.accessibility,
-/// );
-/// # Ok::<(), native_theme_iced::Error>(())
-/// ```
+/// A factor that is not finite and positive is ignored, and a size whose
+/// product with the factor is not a normal positive number is returned as
+/// it is ([`AccessibilityPreferences::scaled`]).
+/// `native_theme_egui::scaled_text_size` returns that product as it is, by
+/// the egui connector's spec, §8.6, and the egui atlas writes egui's own
+/// size in its place, with a `Note::ValueSanitised`.
 #[must_use]
 pub fn scaled_text_size(size: f32, prefs: &AccessibilityPreferences) -> f32 {
     prefs.scaled(size)
-}
-
-// The four readers take a `SystemTheme`, where the OS preferences live, as
-// the gpui and egui connectors' do; a `Loaded` carries the same preferences
-// in `accessibility`.
-
-/// `accessibility.reduce_motion` of the `SystemTheme`: whether the OS asks for
-/// reduced motion, the flag `Spinner::view` (feature `spinner`) and the
-/// application's own animations take.
-#[must_use]
-pub fn is_reduced_motion(sys: &SystemTheme) -> bool {
-    sys.accessibility.reduce_motion
-}
-
-/// `accessibility.high_contrast` of the `SystemTheme`: whether the OS asks for
-/// high contrast. The connector applies nothing for it (see *What each flag
-/// does* in the crate docs).
-#[must_use]
-pub fn is_high_contrast(sys: &SystemTheme) -> bool {
-    sys.accessibility.high_contrast
-}
-
-/// `accessibility.reduce_transparency` of the `SystemTheme`: whether the OS
-/// asks for less transparency, for the translucent surfaces the application
-/// draws.
-#[must_use]
-pub fn is_reduced_transparency(sys: &SystemTheme) -> bool {
-    sys.accessibility.reduce_transparency
-}
-
-/// `accessibility.text_scaling_factor` as the OS reported it (1.0 = no
-/// scaling), unfiltered; [`scaled_text_size()`] is what ignores a factor that
-/// is not finite and positive.
-#[must_use]
-pub fn text_scaling_factor(sys: &SystemTheme) -> f32 {
-    sys.accessibility.text_scaling_factor
-}
-
-/// Returns the primary UI font weight (CSS 100-900) from the resolved theme.
-///
-/// iced 0.14 draws a weight only where the family has a face at exactly
-/// that weight, and otherwise falls through to another family; see the
-/// crate's *Font Configuration* section.
-#[must_use]
-pub fn font_weight(resolved: &native_theme::theme::ResolvedTheme) -> u16 {
-    resolved.defaults.font.weight
-}
-
-/// Returns the monospace font weight (CSS 100-900) from the resolved theme.
-#[must_use]
-pub fn mono_font_weight(resolved: &native_theme::theme::ResolvedTheme) -> u16 {
-    resolved.defaults.mono_font.weight
-}
-
-/// Returns the border/divider color from the resolved theme: the final line
-/// colour, into which the model has already folded `defaults.border.opacity`.
-#[must_use]
-pub fn border_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.border.color)
-}
-
-/// Returns the disabled control opacity from the resolved theme.
-#[must_use]
-pub fn disabled_opacity(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.defaults.disabled_opacity
-}
-
-/// Returns the focus ring indicator color from the resolved theme.
-#[must_use]
-pub fn focus_ring_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.focus_ring_color)
-}
-
-/// Returns the hyperlink color from the resolved theme.
-#[must_use]
-pub fn link_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.link_color)
-}
-
-/// Returns the colour of an expander's disclosure arrow from the resolved
-/// theme: `expander.arrow_color`, and the header's label colour,
-/// `expander.font.color`, where the theme states none -- the arrow is then
-/// the colour of the title it sits beside.
-///
-/// For the arrow a consumer draws in the header `styles::expander` styles:
-/// iced has no expander, so the arrow is the consumer's own drawing.
-#[must_use]
-pub fn expander_arrow_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    let x = &resolved.expander;
-    palette::to_color(x.arrow_color.unwrap_or(x.font.color))
-}
-
-/// Returns the colour of a dialog's title from the resolved theme:
-/// `dialog.title_font.color`.
-///
-/// For the title text a consumer puts in the dialog it draws: the container
-/// `styles::dialog` styles gives its text `dialog.body_font.color`, and
-/// the title is a text of the consumer's own, coloured with `Text::color`.
-#[must_use]
-pub fn dialog_title_font_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.dialog.title_font.color)
-}
-
-/// Returns the selection highlight background color from the resolved theme.
-#[must_use]
-pub fn selection_background(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.selection_background)
-}
-
-/// Returns the info/attention color from the resolved theme.
-///
-/// Note: iced has no `info` family in its Extended palette, so this color
-/// is not mapped automatically. Use this helper to access it directly.
-#[must_use]
-pub fn info_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.info_color)
-}
-
-/// Returns the text color for info-colored backgrounds from the resolved theme.
-#[must_use]
-pub fn info_text_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.info_text_color)
-}
-
-/// Returns the warning foreground text color from the resolved theme.
-///
-/// The warning base color is already mapped to `palette.warning`. This returns
-/// the text color intended for use on warning-colored backgrounds.
-#[must_use]
-pub fn warning_text_color(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Color {
-    palette::to_color(resolved.defaults.warning_text_color)
-}
-
-/// Returns a reference to the per-context icon sizes from the resolved theme.
-#[must_use]
-pub fn icon_sizes(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> &native_theme::theme::ResolvedIconSizes {
-    &resolved.defaults.icon_sizes
-}
-
-/// Returns a reference to the text scale from the resolved theme: its four
-/// roles, `caption`, `section_heading`, `dialog_title` and `display`, each a
-/// size, weight and line height as the theme states them, unscaled; scale a
-/// size with [`scaled_text_size()`].
-#[must_use]
-pub fn text_scale(
-    resolved: &native_theme::theme::ResolvedTheme,
-) -> &native_theme::theme::ResolvedTextScale {
-    &resolved.text_scale
-}
-
-/// Returns the line height multiplier from the resolved theme.
-///
-/// The raw multiplier (e.g., 1.4). Use with iced's
-/// `LineHeight::Relative(native_theme_iced::line_height(&r))`
-/// for Text widgets. Font-size agnostic -- works correctly for both
-/// the primary UI font and monospace text.
-///
-/// For absolute pixels (layout math), multiply by the appropriate
-/// font size: `line_height(&r) * font_size(&r, &prefs)`.
-#[must_use]
-pub fn line_height(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
-    resolved.defaults.line_height
 }
 
 /// Convert a CSS font weight (100-900) to an iced [`Weight`](iced_core::font::Weight) enum.
@@ -1991,10 +1116,8 @@ pub fn to_iced_weight(css_weight: u16) -> iced_core::font::Weight {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use native_theme::theme::{ColorMode, Theme};
 
     /// With `advanced-shaping`, a text that sets no shaping of its own is
     /// shaped with the font's kerning: the default is `Shaping::Advanced`,
@@ -2009,74 +1132,66 @@ mod tests {
         );
     }
 
-    fn make_resolved_preset(name: &str, is_dark: bool) -> native_theme::theme::ResolvedTheme {
-        Theme::preset(name)
-            .unwrap()
-            .into_variant(if is_dark {
-                ColorMode::Dark
-            } else {
-                ColorMode::Light
-            })
-            .unwrap()
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .unwrap()
-    }
-
     /// A family the system has no face of stays as stated where the
     /// platform substitutes none for it, or one the system has no face of
     /// either: iced then draws it in cosmic-text's own fallback.
     #[cfg(feature = "system-fonts")]
     #[test]
     fn system_font_family_keeps_a_family_no_system_has() {
-        let mut spec = make_resolved_preset("catppuccin-mocha", true).defaults.font;
-        spec.family = std::sync::Arc::from("native-theme-no-such-family-7f3c1a");
+        let family = std::sync::Arc::from("native-theme-no-such-family-7f3c1a");
+        let drawn = |substitute: Option<&str>| {
+            family_drawn(&family, 400, native_theme::theme::FontStyle::Normal, |_| {
+                substitute.map(str::to_owned)
+            })
+        };
+        assert_eq!(drawn(None).as_ref(), "native-theme-no-such-family-7f3c1a");
         assert_eq!(
-            drawn_family(&spec, |_| None).as_ref(),
-            "native-theme-no-such-family-7f3c1a"
-        );
-        assert_eq!(
-            drawn_family(&spec, |_| Some(
-                "native-theme-no-such-family-9e2b4d".to_owned()
-            ))
-            .as_ref(),
+            drawn(Some("native-theme-no-such-family-9e2b4d")).as_ref(),
             "native-theme-no-such-family-7f3c1a"
         );
     }
 
-    /// `font` carries a theme font's family, as `system_font_family` gives
-    /// it, its weight and its style, and leaks the family's name once: a
-    /// second call for the family is given the same `&'static str`.
+    /// `next::font` carries a text style's family, as
+    /// `next::system_font_family` gives it, its weight and its slant, and
+    /// leaks the family's name once: a second call for the family is given
+    /// the same `&'static str`.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn font_carries_the_spec_and_leaks_one_name_per_family() {
+    fn font_carries_the_spec_and_leaks_one_name_per_family() -> next::Mapped<()> {
         use iced_core::font::{Family, Style};
+        use native_theme::next::{FontStyle, WidgetState};
         let name = |font: iced_core::Font| match font.family {
-            Family::Name(name) => name,
-            other => panic!("a generic family, {other:?}"),
+            Family::Name(name) => Some(name),
+            _ => None,
         };
-        let resolved = make_resolved_preset("adwaita", false);
-        let mut spec = resolved.button.font.clone();
-        spec.style = native_theme::theme::FontStyle::Italic;
-        let built = font(&spec);
-        assert_eq!(name(built), system_font_family(&spec).as_ref());
+        let r = native_theme::next::Theme::preset(native_theme::next::Preset::Adwaita)
+            .resolve(&native_theme::next::ThemeContext::light());
+        let mut spec = r.button.label(WidgetState::NONE);
+        spec.style = FontStyle::Italic;
+        let built = next::font(&spec)?;
+        assert!(name(built).is_some(), "a named family: {built:?}");
+        assert_eq!(name(built), Some(next::system_font_family(&spec)?.as_ref()));
         assert_eq!(built.weight, to_iced_weight(spec.weight));
         assert_eq!(built.style, Style::Italic);
         assert_eq!(built.stretch, iced_core::Font::DEFAULT.stretch);
         assert!(
-            std::ptr::eq(name(built), name(font(&spec))),
+            name(built)
+                .zip(name(next::font(&spec)?))
+                .is_some_and(|(a, b)| std::ptr::eq(a, b)),
             "the family's name is leaked once"
         );
-        let bolder = native_theme::theme::ResolvedFontSpec {
-            weight: 700,
-            style: native_theme::theme::FontStyle::Normal,
-            ..spec.clone()
-        };
-        if system_font_family(&bolder) == system_font_family(&spec) {
+        let mut bolder = spec.clone();
+        bolder.weight = 700;
+        bolder.style = FontStyle::Normal;
+        if next::system_font_family(&bolder)? == next::system_font_family(&spec)? {
             assert!(
-                std::ptr::eq(name(built), name(font(&bolder))),
+                name(built)
+                    .zip(name(next::font(&bolder)?))
+                    .is_some_and(|(a, b)| std::ptr::eq(a, b)),
                 "another face of the family takes the same name"
             );
         }
+        Ok(())
     }
 
     /// A stated family the system lacks comes back as the family of the face
@@ -2085,30 +1200,32 @@ mod tests {
     /// without it is fontconfig's match for it.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn system_font_family_takes_the_platform_substitute_for_a_family_the_system_lacks() {
-        let spec = make_resolved_preset("windows-11", false).defaults.font;
-        if native_theme::fonts::system_face(&spec.family, spec.weight, spec.style).is_some() {
+    fn system_font_family_takes_the_platform_substitute_for_a_family_the_system_lacks()
+    -> next::Mapped<()> {
+        let r = native_theme::next::Theme::preset(native_theme::next::Preset::Windows11)
+            .resolve(&native_theme::next::ThemeContext::light());
+        let spec = &r.typography.body;
+        let slant = native_theme::theme::FontStyle::Normal;
+        assert_eq!(spec.style, native_theme::next::FontStyle::Normal);
+        if native_theme::fonts::system_face(&spec.family, spec.weight, slant).is_some() {
             eprintln!("this system has {:?}: nothing to substitute", spec.family);
-            return;
+            return Ok(());
         }
         let Some(face) =
             native_theme::fonts::substitute_family_cached(&spec.family).and_then(|substitute| {
-                native_theme::fonts::system_face(&substitute, spec.weight, spec.style)
+                native_theme::fonts::system_face(&substitute, spec.weight, slant)
             })
         else {
             eprintln!(
                 "the platform substitutes no family held for {:?}",
                 spec.family
             );
-            return;
+            return Ok(());
         };
-        let drawn = system_font_family(&spec);
+        let drawn = next::system_font_family(spec)?;
         assert_ne!(drawn, spec.family, "the stated family is not drawn");
         assert_eq!(drawn, face.family);
-    }
-
-    fn make_resolved(is_dark: bool) -> native_theme::theme::ResolvedTheme {
-        make_resolved_preset("catppuccin-mocha", is_dark)
+        Ok(())
     }
 
     fn scaled_prefs(text_scaling_factor: f32) -> AccessibilityPreferences {
@@ -2117,104 +1234,24 @@ mod tests {
         prefs
     }
 
-    // === Widget metric helper tests ===
-
+    /// A size, a widget's label's and a text role's alike, is scaled by a
+    /// finite, positive factor and left as it is by another.
     #[test]
-    fn border_corner_radius_returns_resolved_value() {
-        let resolved = make_resolved(false);
-        let r = border_corner_radius(&resolved);
-        assert!(r > 0.0, "resolved radius should be > 0");
-    }
-
-    #[test]
-    fn border_corner_radius_lg_returns_resolved_value() {
-        let resolved = make_resolved(false);
-        let r = border_corner_radius_lg(&resolved);
-        assert!(r > 0.0, "resolved radius_lg should be > 0");
-        assert!(
-            r >= border_corner_radius(&resolved),
-            "radius_lg should be >= radius"
-        );
-    }
-
-    #[test]
-    fn scrollbar_groove_width_returns_resolved_value() {
-        let resolved = make_resolved(false);
-        let w = scrollbar_groove_width(&resolved);
-        assert!(w > 0.0, "scrollbar width should be > 0");
-    }
-
-    /// `tooltip_show_delay` is `tooltip.show_delay` as a `Duration` and
-    /// `list_header_height` is `list.header_height`, each `None` where the
-    /// theme states none.
-    #[test]
-    fn the_delay_and_header_height_accessors_return_their_leaves() {
-        for (preset, delay, header) in [
-            ("kde-breeze", Some(700_u64), None),
-            ("adwaita", Some(500), Some(30.0_f32)),
-            ("material-3", Some(0), Some(56.0)),
-            ("macos-monterey", None, Some(28.0)),
-            ("catppuccin-mocha", None, None),
-        ] {
-            for is_dark in [false, true] {
-                let resolved = make_resolved_preset(preset, is_dark);
+    fn scaled_text_size_scales_every_size_alike() {
+        let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
+            .resolve(&native_theme::next::ThemeContext::light());
+        let caption = next::text_scale(&r).caption;
+        let button = r.button.label(native_theme::next::WidgetState::NONE);
+        for size in [button.size_px, caption.size_px] {
+            assert_eq!(scaled_text_size(size, &scaled_prefs(1.5)), size * 1.5);
+            for factor in [0.0, f32::NAN, -1.0, f32::INFINITY] {
                 assert_eq!(
-                    tooltip_show_delay(&resolved),
-                    delay.map(std::time::Duration::from_millis),
-                    "{preset} dark={is_dark}"
-                );
-                assert_eq!(
-                    list_header_height(&resolved),
-                    header,
-                    "{preset} dark={is_dark}"
+                    scaled_text_size(size, &scaled_prefs(factor)),
+                    size,
+                    "factor {factor} should leave the size unscaled"
                 );
             }
         }
-    }
-
-    /// The dialog helpers return adwaita's dialog leaves (`adwaita.toml`
-    /// `[light.dialog]`, `[light.dialog.border]`): the bounds and the button
-    /// gap and order as stated, the padding each stated side plus the border's
-    /// line width, the unstated ones the caller's default, and the title's
-    /// colour `dialog.title_font.color`.
-    #[test]
-    fn the_dialog_helpers_return_their_leaves() {
-        let resolved = make_resolved_preset("adwaita", false);
-        assert_eq!(dialog_max_width(&resolved), 372.0);
-        assert_eq!(dialog_max_height(&resolved), 600.0);
-        assert_eq!(dialog_min_height(&resolved), 140.0);
-        assert_eq!(dialog_min_width(&resolved), 300.0);
-        assert_eq!(dialog_button_gap(&resolved), 12.0);
-        assert_eq!(
-            dialog_button_order(&resolved),
-            DialogButtonOrder::PrimaryRight
-        );
-        assert_eq!(
-            dialog_title_font_color(&resolved),
-            palette::to_color(resolved.dialog.title_font.color)
-        );
-    }
-
-    /// The toolbar helpers return the stated leaves (`windows-11.toml`
-    /// `[light.toolbar]`, `[light.toolbar.border]`): the outer height and the
-    /// gap as stated, each padding side as stated (0 at the top, right and
-    /// bottom, 4 at the left), the caller's default on a side the theme
-    /// leaves unstated, the rule's width as stated, and `None` for the height
-    /// adwaita does not state.
-    #[test]
-    fn the_toolbar_helpers_return_their_leaves() {
-        let resolved = make_resolved_preset("windows-11", false);
-        assert_eq!(toolbar_bar_height(&resolved), Some(48.0));
-        assert_eq!(toolbar_item_gap(&resolved), Some(0.0));
-        assert_eq!(toolbar_border_line_width(&resolved), 0.0);
-        assert_eq!(
-            toolbar_border_line_width(&make_resolved_preset("kde-breeze", false)),
-            1.0
-        );
-        assert_eq!(
-            toolbar_bar_height(&make_resolved_preset("adwaita", false)),
-            None
-        );
     }
 
     /// `at_least` is the floor and no ceiling: laid out headlessly (iced's
@@ -2245,247 +1282,6 @@ mod tests {
         assert_eq!(size_of(iced_core::Size::new(90.0, 10.0), min), (90.0, 18.0));
     }
 
-    // === Color helper tests ===
-
-    #[test]
-    fn border_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = border_color(&resolved);
-        assert!(c.a > 0.0, "border color should have non-zero alpha");
-    }
-
-    /// The drop-down's handle is iced's own chevron glyph, at the theme's
-    /// arrow size: kde-breeze's 10px, Breeze's `ArrowSize`.
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn the_pick_list_handle_is_a_chevron_at_the_arrow_size() {
-        use iced_core::text::Renderer as _;
-        let resolved = make_resolved_preset("kde-breeze", false);
-        assert_eq!(resolved.combo_box.arrow_icon_size, 10.0);
-        let handle = pick_list_handle::<iced_widget::Renderer>(&resolved);
-        let iced_widget::pick_list::Handle::Static(icon) = handle else {
-            panic!("a static handle, not iced's filled Arrow: {handle:?}");
-        };
-        assert_eq!(icon.code_point, iced_widget::Renderer::SCROLL_DOWN_ICON);
-        assert_ne!(icon.code_point, iced_widget::Renderer::ARROW_DOWN_ICON);
-        assert_eq!(icon.font, iced_widget::Renderer::ICON_FONT);
-        assert_eq!(icon.size, Some(iced_core::Pixels(10.0)));
-    }
-
-    #[test]
-    fn disabled_opacity_returns_value() {
-        let resolved = make_resolved(false);
-        let o = disabled_opacity(&resolved);
-        assert!(
-            o > 0.0 && o <= 1.0,
-            "disabled opacity should be in (0, 1], got {o}"
-        );
-    }
-
-    #[test]
-    fn focus_ring_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = focus_ring_color(&resolved);
-        assert!(c.a > 0.0, "focus ring color should have non-zero alpha");
-    }
-
-    #[test]
-    fn link_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = link_color(&resolved);
-        assert!(
-            c.r > 0.0 || c.g > 0.0 || c.b > 0.0,
-            "link color should be non-black"
-        );
-    }
-
-    /// The arrow is `expander.arrow_color` where the theme states one, and
-    /// the header's label colour where it does not.
-    #[test]
-    fn expander_arrow_color_is_the_stated_one_or_the_labels() {
-        let mut resolved = make_resolved_preset("kde-breeze", false);
-        let stated = resolved.expander.arrow_color.unwrap();
-        assert_eq!(expander_arrow_color(&resolved), palette::to_color(stated));
-        resolved.expander.arrow_color = None;
-        assert_eq!(
-            expander_arrow_color(&resolved),
-            palette::to_color(resolved.expander.font.color)
-        );
-    }
-
-    #[test]
-    fn selection_background_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = selection_background(&resolved);
-        assert!(c.a > 0.0, "selection color should have non-zero alpha");
-    }
-
-    #[test]
-    fn info_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = info_color(&resolved);
-        assert!(
-            c.r > 0.0 || c.g > 0.0 || c.b > 0.0,
-            "info color should be non-black"
-        );
-    }
-
-    #[test]
-    fn info_text_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = info_text_color(&resolved);
-        assert!(c.a > 0.0, "info foreground should have non-zero alpha");
-    }
-
-    #[test]
-    fn warning_text_color_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let c = warning_text_color(&resolved);
-        assert!(c.a > 0.0, "warning foreground should have non-zero alpha");
-    }
-
-    #[test]
-    fn icon_sizes_returns_concrete_values() {
-        let resolved = make_resolved(false);
-        let is = icon_sizes(&resolved);
-        assert!(is.small > 0.0, "small icon size should be > 0");
-        assert!(is.toolbar > 0.0, "toolbar icon size should be > 0");
-    }
-
-    #[test]
-    fn text_scale_is_the_themes() {
-        let resolved = make_resolved(false);
-        let ts = text_scale(&resolved);
-        assert!(
-            std::ptr::eq(ts, &resolved.text_scale),
-            "text_scale should hand over the resolved theme's own text scale"
-        );
-        assert!(ts.caption.size > 0.0, "caption size should be > 0");
-    }
-
-    // === Font helper tests ===
-
-    #[test]
-    fn font_family_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let ff = font_family(&resolved);
-        assert!(!ff.is_empty(), "font family should not be empty");
-    }
-
-    #[test]
-    fn font_size_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let fs = font_size(&resolved, &AccessibilityPreferences::default());
-        assert!(fs > 0.0, "font size should be > 0");
-    }
-
-    #[test]
-    fn mono_font_family_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let mf = mono_font_family(&resolved);
-        assert!(!mf.is_empty(), "mono font family should not be empty");
-    }
-
-    #[test]
-    fn mono_font_size_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let ms = mono_font_size(&resolved, &AccessibilityPreferences::default());
-        assert!(ms > 0.0, "mono font size should be > 0");
-    }
-
-    #[test]
-    fn font_size_scales_by_the_text_scaling_factor() {
-        let resolved = make_resolved(false);
-        assert_eq!(
-            font_size(&resolved, &scaled_prefs(1.5)),
-            resolved.defaults.font.size * 1.5,
-            "font size should be multiplied by the factor"
-        );
-    }
-
-    #[test]
-    fn font_size_ignores_a_factor_that_is_not_finite_and_positive() {
-        let resolved = make_resolved(false);
-        for factor in [0.0, f32::NAN, -1.0, f32::INFINITY, f32::NEG_INFINITY] {
-            assert_eq!(
-                font_size(&resolved, &scaled_prefs(factor)),
-                resolved.defaults.font.size,
-                "factor {factor} should leave the size unscaled"
-            );
-        }
-    }
-
-    #[test]
-    fn scaled_text_size_scales_every_size_alike() {
-        let resolved = make_resolved(false);
-        for size in [resolved.button.font.size, resolved.text_scale.caption.size] {
-            assert_eq!(scaled_text_size(size, &scaled_prefs(1.5)), size * 1.5);
-            for factor in [0.0, f32::NAN, -1.0, f32::INFINITY] {
-                assert_eq!(
-                    scaled_text_size(size, &scaled_prefs(factor)),
-                    size,
-                    "factor {factor} should leave the size unscaled"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn mono_font_size_scales_by_the_text_scaling_factor() {
-        let resolved = make_resolved(false);
-        assert_eq!(
-            mono_font_size(&resolved, &scaled_prefs(1.5)),
-            resolved.defaults.mono_font.size * 1.5,
-            "mono font size should be multiplied by the factor"
-        );
-    }
-
-    #[test]
-    fn mono_font_size_ignores_a_factor_that_is_not_finite_and_positive() {
-        let resolved = make_resolved(false);
-        for factor in [0.0, f32::NAN, -1.0, f32::INFINITY, f32::NEG_INFINITY] {
-            assert_eq!(
-                mono_font_size(&resolved, &scaled_prefs(factor)),
-                resolved.defaults.mono_font.size,
-                "factor {factor} should leave the size unscaled"
-            );
-        }
-    }
-
-    #[test]
-    fn font_weight_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let w = font_weight(&resolved);
-        assert!(
-            (100..=900).contains(&w),
-            "font weight should be 100-900, got {}",
-            w
-        );
-    }
-
-    #[test]
-    fn mono_font_weight_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let w = mono_font_weight(&resolved);
-        assert!(
-            (100..=900).contains(&w),
-            "mono font weight should be 100-900, got {}",
-            w
-        );
-    }
-
-    #[test]
-    fn line_height_returns_concrete_value() {
-        let resolved = make_resolved(false);
-        let lh = line_height(&resolved);
-        assert!(lh > 0.0, "line height multiplier should be > 0");
-        assert!(
-            lh < 5.0,
-            "line height multiplier should be a multiplier (e.g. 1.4), got {}",
-            lh
-        );
-    }
-
     #[test]
     fn to_iced_weight_standard_weights() {
         use iced_core::font::Weight;
@@ -2508,44 +1304,5 @@ mod tests {
         assert_eq!(to_iced_weight(550), Weight::Semibold);
         assert_eq!(to_iced_weight(0), Weight::Thin);
         assert_eq!(to_iced_weight(1000), Weight::Black);
-    }
-
-    /// The OS theme, for a test that reads it. On Linux it is never an
-    /// error: a desktop with no reader falls back to the platform preset
-    /// (native-theme `pipeline.rs`, `linux_fallback`), so an error there
-    /// fails the test rather than skip it. Off Linux a build without a
-    /// reader feature has no OS theme, and the test skips.
-    fn system_theme() -> Result<SystemTheme> {
-        let sys = SystemTheme::from_system();
-        if cfg!(target_os = "linux") {
-            return Ok(sys.expect("Linux falls back to the platform preset"));
-        }
-        sys
-    }
-
-    /// Each reader returns its own preference: with one flag set, only its
-    /// reader is `true`, and the factor is the one stated.
-    #[test]
-    fn the_accessibility_readers_read_their_own_preference() {
-        let Ok(mut sys) = system_theme() else {
-            return;
-        };
-        type Reader = fn(&SystemTheme) -> bool;
-        let readers: [(&str, Reader); 3] = [
-            ("reduce_motion", is_reduced_motion),
-            ("high_contrast", is_high_contrast),
-            ("reduce_transparency", is_reduced_transparency),
-        ];
-        for (set, _) in readers {
-            let a11y = &mut sys.accessibility;
-            a11y.reduce_motion = set == "reduce_motion";
-            a11y.high_contrast = set == "high_contrast";
-            a11y.reduce_transparency = set == "reduce_transparency";
-            for (name, reader) in readers {
-                assert_eq!(reader(&sys), name == set, "{name} with only {set} set");
-            }
-        }
-        sys.accessibility.text_scaling_factor = 1.25;
-        assert_eq!(text_scaling_factor(&sys), 1.25);
     }
 }

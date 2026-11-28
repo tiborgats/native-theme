@@ -1068,6 +1068,163 @@ fn the_extended_palettes_overrides_take_effect() -> TestResult {
     Ok(())
 }
 
+/// The accessors give concrete values on every preset: a positive corner
+/// radius and a large one no smaller, a positive groove width, a visible
+/// border, focus ring, selection, info text and warning text colour, a link
+/// and an info colour that are not black, a disabled opacity in (0, 1],
+/// positive small and toolbar icon sizes where stated, a positive caption
+/// size, named families, positive sizes, CSS weights and a line height
+/// multiplier between 0 and 5.
+#[test]
+fn the_accessors_give_concrete_values() -> TestResult {
+    let lit = |c: iced_core::Color| c.r > 0.0 || c.g > 0.0 || c.b > 0.0;
+    for (preset, r) in every_preset() {
+        let radius = super::border_corner_radius(&r);
+        assert!(radius > 0.0, "{preset:?} radius {radius}");
+        assert!(
+            super::border_corner_radius_lg(&r) >= radius,
+            "{preset:?} radius_lg"
+        );
+        assert!(super::scrollbar_groove_width(&r)? > 0.0, "{preset:?}");
+        for (what, c) in [
+            ("border", super::border_color(&r)?),
+            ("focus ring", super::focus_ring_color(&r)),
+            ("selection", super::selection_background(&r)),
+            ("info text", super::info_text_color(&r)),
+            ("warning text", super::warning_text_color(&r)),
+        ] {
+            assert!(c.a > 0.0, "{preset:?} {what} {c:?}");
+        }
+        assert!(lit(super::link_color(&r)), "{preset:?} link");
+        assert!(lit(super::info_color(&r)), "{preset:?} info");
+        let o = super::disabled_opacity(&r);
+        assert!(o > 0.0 && o <= 1.0, "{preset:?} disabled opacity {o}");
+        let sizes = super::icon_sizes(&r);
+        for size in [sizes.small, sizes.toolbar].into_iter().flatten() {
+            assert!(size > 0.0, "{preset:?} icon size {size}");
+        }
+        assert!(super::text_scale(&r).caption.size_px > 0.0, "{preset:?}");
+        assert!(!super::font_family(&r).is_empty(), "{preset:?}");
+        assert!(!super::mono_font_family(&r).is_empty(), "{preset:?}");
+        assert!(super::font_size(&r) > 0.0, "{preset:?}");
+        assert!(super::mono_font_size(&r) > 0.0, "{preset:?}");
+        for w in [super::font_weight(&r)?, super::mono_font_weight(&r)?] {
+            assert!((100..=900).contains(&w), "{preset:?} weight {w}");
+        }
+        let lh = super::line_height(&r);
+        assert!(lh > 0.0 && lh < 5.0, "{preset:?} line height {lh}");
+    }
+    Ok(())
+}
+
+/// `tooltip_show_delay` is `timings.tooltip_show_ms` as a `Duration` and
+/// `list_header_height` is `list.header(NONE).min_size[1]`, each `None`
+/// where the theme states none.
+#[test]
+fn the_delay_and_header_height_accessors_return_their_leaves() {
+    for (preset, delay, header) in [
+        (Preset::KdeBreeze, Some(700_u64), None),
+        (Preset::Adwaita, Some(500), Some(30.0_f32)),
+        (Preset::Material3, Some(0), Some(56.0)),
+        (Preset::MacosMonterey, None, Some(28.0)),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            assert_eq!(
+                super::tooltip_show_delay(&r),
+                delay.map(std::time::Duration::from_millis),
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+            assert_eq!(
+                super::list_header_height(&r),
+                header,
+                "{preset:?} {:?}",
+                ctx.scheme
+            );
+        }
+    }
+}
+
+/// The dialog helpers return adwaita's dialog values: the bounds and the
+/// button gap and order as stated, and the title's colour
+/// `dialog.title.color`.
+#[test]
+fn the_dialog_helpers_return_their_leaves() -> TestResult {
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(super::dialog_max_width(&r), Some(372.0));
+    assert_eq!(super::dialog_max_height(&r), Some(600.0));
+    assert_eq!(super::dialog_min_height(&r), Some(140.0));
+    assert_eq!(super::dialog_min_width(&r), Some(300.0));
+    assert_eq!(super::dialog_button_gap(&r), 12.0);
+    assert_eq!(
+        super::dialog_button_order(&r)?,
+        native_theme::next::DialogButtonOrder::PrimaryRight
+    );
+    assert_eq!(
+        Some(super::dialog_title_font_color(&r)?),
+        super::text_color_of(&r.dialog.title)
+    );
+    Ok(())
+}
+
+/// The toolbar helpers return the stated values: windows-11's outer
+/// height and gap as stated and its rule 0 wide, kde-breeze's rule 1 wide,
+/// and `None` for the height adwaita does not state.
+#[test]
+fn the_toolbar_helpers_return_their_leaves() -> TestResult {
+    let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_bar_height(&r), Some(48.0));
+    assert_eq!(super::toolbar_item_gap(&r), Some(0.0));
+    assert_eq!(super::toolbar_border_line_width(&r)?, 0.0);
+    let breeze = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_border_line_width(&breeze)?, 1.0);
+    let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(super::toolbar_bar_height(&adwaita), None);
+    Ok(())
+}
+
+/// The arrow is `expander.arrow(NONE).color` where the theme states one,
+/// and the header label's colour where it does not, each case on some
+/// preset.
+#[test]
+fn expander_arrow_color_is_the_stated_one_or_the_labels() -> TestResult {
+    use native_theme::next::{IconStated, WidgetState};
+    let mut seen = (false, false);
+    for (preset, r) in every_preset() {
+        let arrow = r.expander.arrow(WidgetState::NONE);
+        let want = if arrow.stated.contains(IconStated::COLOR) {
+            seen.0 = true;
+            Some(super::to_color(arrow.color))
+        } else {
+            seen.1 = true;
+            super::text_color_of(&r.expander.header_label(WidgetState::NONE))
+        };
+        assert_eq!(Some(super::expander_arrow_color(&r)?), want, "{preset:?}");
+    }
+    assert_eq!(seen, (true, true), "both cases on the presets");
+    Ok(())
+}
+
+/// The drop-down's handle is iced's own chevron glyph, at the theme's
+/// arrow size: kde-breeze's 10px, Breeze's `ArrowSize`.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_pick_list_handle_is_a_chevron_at_the_arrow_size() -> TestResult {
+    use iced_core::text::Renderer as _;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(super::chevron_size(&r), Some(10.0));
+    let handle = super::pick_list_handle::<iced_widget::Renderer>(&r);
+    let iced_widget::pick_list::Handle::Static(icon) = handle else {
+        return Err(format!("a static handle, not iced's filled Arrow: {handle:?}").into());
+    };
+    assert_eq!(icon.code_point, iced_widget::Renderer::SCROLL_DOWN_ICON);
+    assert_ne!(icon.code_point, iced_widget::Renderer::ARROW_DOWN_ICON);
+    assert_eq!(icon.font, iced_widget::Renderer::ICON_FONT);
+    assert_eq!(icon.size, Some(iced_core::Pixels(10.0)));
+    Ok(())
+}
+
 /// iced's `Palette` has six colours. If upstream adds more, this test fails
 /// so that `to_palette` is updated.
 #[test]

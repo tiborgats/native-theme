@@ -8,8 +8,10 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, mouse, overlay, renderer,
 };
+#[cfg(test)]
 use native_theme::theme::{ResolvedTabTheme, TabIndicatorSide};
 
+#[cfg(test)]
 use crate::palette::to_color;
 
 /// What [`crate::tab_flares()`] draws, read from the tab theme
@@ -90,11 +92,13 @@ pub(crate) struct Flare {
     pub(crate) outline: Option<Ring>,
 }
 
-/// [`crate::tab_flares()`]'s look: `None` unless the theme states a
-/// positive, finite `tab.active_outward_corner_radius`.
+/// The 0.7.2 model's flare look, kept for the tests that still read it:
+/// `None` unless the theme states a positive, finite
+/// `tab.active_outward_corner_radius`.
+#[cfg(test)]
 pub(crate) fn tab_flares_look(t: &ResolvedTabTheme) -> Option<FlareLook> {
     let bottom_line =
-        crate::tab_indicator_strip(t).is_some_and(|(_, _, side)| side == TabIndicatorSide::Bottom);
+        tab_indicator_strip(t).is_some_and(|(_, _, side)| side == TabIndicatorSide::Bottom);
     flares_look_from(
         t.active_outward_corner_radius,
         t.border.line_width,
@@ -102,6 +106,21 @@ pub(crate) fn tab_flares_look(t: &ResolvedTabTheme) -> Option<FlareLook> {
         to_color(t.border.color),
         bottom_line,
     )
+}
+
+/// The indicator strip of the 0.7.2 model: its colour, its thickness and
+/// the side it runs along, or `None` where the theme leaves any of the three
+/// unstated, or states a width that is not a positive, finite length.
+#[cfg(test)]
+fn tab_indicator_strip(t: &ResolvedTabTheme) -> Option<(Color, f32, TabIndicatorSide)> {
+    let (Some(color), Some(width), Some(side)) = (
+        t.active_indicator_color,
+        t.active_indicator_width,
+        t.active_indicator_side,
+    ) else {
+        return None;
+    };
+    (width.is_finite() && width > 0.0).then(|| (to_color(color), width, side))
 }
 
 /// [`FlareLook`] of the outward radius `radius`, the selected tab's outline
@@ -427,7 +446,10 @@ mod tests {
     /// apart, padded 4 at both ends, wrapped in `tab_flares` with
     /// `selected`, drawn in `viewport`: what it drew, in order.
     fn drawn(resolved: &ResolvedTheme, selected: &[usize], viewport: Rectangle) -> Vec<Drawn> {
-        draw(crate::tab_flares(resolved, tab_row(), selected), viewport)
+        draw(
+            crate::tab_flares_with(tab_flares_look(&resolved.tab), tab_row(), selected),
+            viewport,
+        )
     }
 
     /// The row of three tabs [`drawn`] draws.
@@ -673,13 +695,16 @@ mod tests {
             let bar_and_panel = iced_widget::Column::new()
                 .push(tab_row())
                 .push(container(Space::new()).width(100.0).height(50.0));
-            draw(crate::tab_flares(&r, bar_and_panel, path), WINDOW)
-                .into_iter()
-                .filter_map(|d| match d {
-                    Drawn::Layer(bounds) => Some(bounds),
-                    _ => None,
-                })
-                .collect()
+            draw(
+                crate::tab_flares_with(tab_flares_look(&r.tab), bar_and_panel, path),
+                WINDOW,
+            )
+            .into_iter()
+            .filter_map(|d| match d {
+                Drawn::Layer(bounds) => Some(bounds),
+                _ => None,
+            })
+            .collect()
         };
         let second = Rectangle::new(Point::new(114.0, 0.0), Size::new(100.0, 32.0));
         let column = Rectangle::new(Point::ORIGIN, Size::new(328.0, 82.0));
