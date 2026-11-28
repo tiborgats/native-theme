@@ -844,7 +844,7 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
             "active",
             "button_active",
             t.button_active,
-            "native-theme-gpui/variants.rs:149",
+            "native-theme-gpui/variants.rs:143",
         ));
     let edge_note = if width.is_some_and(|width| width <= 0.0) {
         "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)"

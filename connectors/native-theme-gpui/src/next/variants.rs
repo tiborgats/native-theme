@@ -87,11 +87,11 @@ pub fn toolbar_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant
     let stated = builders::toolbar_button_states(r)?;
     let own = own_toolbar_states(cx);
     Ok(toolbar_button_from(
-        Some(ToolbarButtonStates {
+        ToolbarButtonStates {
             hover: stated.hover.or(own.hover),
             hover_border: stated.hover_border,
             active: stated.active.or(own.active),
-        }),
+        },
         cx,
     ))
 }
@@ -205,11 +205,11 @@ mod tests {
                 assert_eq!(
                     toolbar_button(&r, cx),
                     builders::toolbar_button_states(&r).map(|s| toolbar_button_from(
-                        Some(ToolbarButtonStates {
+                        ToolbarButtonStates {
                             hover: s.hover.or(own.hover),
                             hover_border: s.hover_border,
                             active: s.active.or(own.active),
-                        }),
+                        },
                         cx
                     ))
                 );

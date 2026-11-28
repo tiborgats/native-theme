@@ -97,15 +97,9 @@ pub(crate) struct ToolbarButtonStates {
 }
 
 /// [`next::variants::toolbar_button`](crate::next::variants::toolbar_button)
-/// of the toolbar button states `states`, [`ghost_button`] where `None`.
-pub(crate) fn toolbar_button_from(
-    states: Option<ToolbarButtonStates>,
-    cx: &App,
-) -> ButtonCustomVariant {
+/// of the toolbar button states `states`, over [`ghost_button`].
+pub(crate) fn toolbar_button_from(states: ToolbarButtonStates, cx: &App) -> ButtonCustomVariant {
     let variant = ghost_button(cx);
-    let Some(states) = states else {
-        return variant;
-    };
     let variant = match states.hover {
         Some(hover) => variant.hover(hover),
         None => variant,
