@@ -1407,13 +1407,15 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     let Ok(look) = look else {
         return;
     };
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let [min_width, min_height] = r.tab.tab(WidgetState::NONE).min_size;
     let (one, two) = (bounds(cx, "one"), bounds(cx, "two"));
-    assert_eq!(one.size.height, look.min_height);
-    assert!(one.size.width >= look.min_width);
+    assert_eq!(Some(one.size.height), min_height.map(px));
+    assert!(min_width.is_some_and(|w| one.size.width >= px(w)));
     assert_eq!(
-        two.origin.x - (one.origin.x + one.size.width),
-        look.gap,
-        "neighbouring tabs tab.gap apart"
+        Some(two.origin.x - (one.origin.x + one.size.width)),
+        r.tab.item_gap.map(px),
+        "neighbouring tabs tab.item_gap apart"
     );
     // gpui paints a box's fill and its border as two quads.
     let painted = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
@@ -2455,17 +2457,19 @@ fn the_indicator_is_the_stated_size(cx: &mut TestAppContext) {
         Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
     );
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(look) = mapped(CheckboxLook::next_of(&r, false, false), "kde-breeze") else {
-        return;
-    };
+    let indicator = r.checkbox.indicator(WidgetState::NONE).min_size[0].map(px);
+    assert!(
+        indicator.is_some(),
+        "kde-breeze states checkbox.indicator(NONE).min_size[0]"
+    );
     let b = bounds(cx, "native-checkbox-indicator");
-    assert_eq!(b.size.width, look.indicator);
-    assert_eq!(b.size.height, look.indicator);
+    assert_eq!(Some(b.size.width), indicator);
+    assert_eq!(Some(b.size.height), indicator);
     let label = bounds(cx, "native-checkbox-label");
     assert_eq!(
         label.origin.x - b.origin.x - b.size.width,
-        look.label_gap,
-        "the label sits label_gap from the indicator"
+        px(r.checkbox.label_gap),
+        "the label sits checkbox.label_gap from the indicator"
     );
 }
 
@@ -2507,6 +2511,27 @@ fn a_selected_radio_draws_the_stated_dot(cx: &mut TestAppContext) {
     assert_eq!(dot.center(), circle.center(), "centred in the circle");
 }
 
+/// The switch's stated sizes in `r`: the track's width and height,
+/// `switch.track(NONE).min_size`, and the thumb's width at `state`,
+/// `switch.thumb(state).min_size[0]`; asserted stated for `what`, `None`
+/// only where the assertion has failed.
+fn switch_sizes(
+    r: &native_theme::next::ResolvedTheme,
+    state: WidgetState,
+    what: &str,
+) -> Option<((Pixels, Pixels), Pixels)> {
+    let [width, height] = r.switch.track(WidgetState::NONE).min_size;
+    let sizes = width
+        .zip(height)
+        .zip(r.switch.thumb(state).min_size[0])
+        .map(|((w, h), d)| ((px(w), px(h)), px(d)));
+    assert!(
+        sizes.is_some(),
+        "{what} states the track's size and the thumb's width"
+    );
+    sizes
+}
+
 #[gpui::test]
 fn the_switch_track_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     let cx = window_with(
@@ -2520,16 +2545,17 @@ fn the_switch_track_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
         }),
     );
     let r = next_resolved(Preset::Material3, &ThemeContext::dark());
-    let Some(s) = mapped(SwitchLook::next_of(&r, true, false), "material-3") else {
+    let Some(((width, height), diameter)) = switch_sizes(&r, WidgetState::CHECKED, "material-3")
+    else {
         return;
     };
     let track = bounds(cx, "native-switch-track");
-    assert_eq!(track.size.width, s.track_width);
-    assert_eq!(track.size.height, s.track_height);
+    assert_eq!(track.size.width, width);
+    assert_eq!(track.size.height, height);
     let thumb = bounds(cx, "native-switch-thumb");
-    assert_eq!(thumb.size.width, s.thumb);
-    assert_eq!(thumb.size.height, s.thumb);
-    let inset = (s.track_height - s.thumb) / 2.;
+    assert_eq!(thumb.size.width, diameter);
+    assert_eq!(thumb.size.height, diameter);
+    let inset = (height - diameter) / 2.;
     assert_eq!(
         thumb.origin.y - track.origin.y,
         inset,
@@ -2555,19 +2581,24 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends(cx: &mut TestAppContex
             Box::new(move |_, _| Switch::new("s").checked(checked).into_any_element()),
         );
         let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-        let Some(s) = mapped(SwitchLook::next_of(&r, checked, false), "kde-breeze") else {
+        let state = if checked {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
+        let Some(((_, height), diameter)) = switch_sizes(&r, state, "kde-breeze") else {
             return;
         };
         assert!(
-            s.thumb > s.track_height,
+            diameter > height,
             "kde-breeze's thumb no longer overhangs its track"
         );
         let track = bounds(cx, "native-switch-track");
         let thumb = bounds(cx, "native-switch-thumb");
-        assert_eq!(track.size.height, s.track_height);
+        assert_eq!(track.size.height, height);
         assert_eq!(
             thumb.origin.y - track.origin.y,
-            (s.track_height - s.thumb) / 2.,
+            (height - diameter) / 2.,
             "checked {checked}: overhangs above and below alike"
         );
         if checked {
@@ -2650,8 +2681,16 @@ fn switch_draws_the_stated_outlines(
     };
     let track = bounds(cx, "native-switch-track");
     assert_eq!(edge(cx, track), track_edge, "{state}: the track");
+    let shown = if checked {
+        WidgetState::CHECKED
+    } else {
+        WidgetState::NONE
+    };
+    let Some(((_, height), diameter)) = switch_sizes(&r, shown, &state) else {
+        return;
+    };
     let thumb = bounds(cx, "native-switch-thumb");
-    assert_eq!(thumb.size.width, s.thumb, "{state}: the thumb's box");
+    assert_eq!(thumb.size.width, diameter, "{state}: the thumb's box");
     // The thumb lies over the track's outline, as qqc2-desktop-style's
     // handle lies over its track (SwitchIndicator.qml:38-79): gpui paints a
     // box's border after its children, so an outline on the track itself
@@ -2674,7 +2713,7 @@ fn switch_draws_the_stated_outlines(
         );
     }
     // Placed as without an outline.
-    let inset = (s.track_height - s.thumb) / 2.;
+    let inset = (height - diameter) / 2.;
     assert_eq!(
         thumb.origin.y - track.origin.y,
         inset,
@@ -2701,6 +2740,21 @@ fn switch_draws_the_stated_outlines(
     );
 }
 
+/// The slider's stated sizes in `r`: the rail's thickness,
+/// `slider.track(NONE).min_size[1]`, and the thumb's width,
+/// `slider.thumb(NONE).min_size[0]`; asserted stated for `what`, `None` only
+/// where the assertion has failed.
+fn slider_sizes(r: &native_theme::next::ResolvedTheme, what: &str) -> Option<(Pixels, Pixels)> {
+    let sizes = r.slider.track(WidgetState::NONE).min_size[1]
+        .zip(r.slider.thumb(WidgetState::NONE).min_size[0])
+        .map(|(h, d)| (px(h), px(d)));
+    assert!(
+        sizes.is_some(),
+        "{what} states the rail's thickness and the thumb's width"
+    );
+    sizes
+}
+
 #[gpui::test]
 fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     let state = cx.new(|_| SliderState::new().default_value(0.));
@@ -2711,22 +2765,21 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
         Box::new(move |_, _| Slider::new(&s2).w(px(140.)).into_any_element()),
     );
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(s) = mapped(SliderLook::next_of(&r, false), "kde-breeze") else {
+    let Some((track_height, diameter)) = slider_sizes(&r, "kde-breeze") else {
         return;
     };
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.width, px(140.));
-    assert_eq!(root.size.height, s.thumb.max(s.track_height));
-    assert_eq!(s.height, s.thumb.max(s.track_height));
+    assert_eq!(root.size.height, diameter.max(track_height));
     let rail = bounds(cx, "native-slider-rail");
-    assert_eq!(rail.size.height, s.track_height);
+    assert_eq!(rail.size.height, track_height);
     assert_eq!(
         rail.size.width, root.size.width,
         "the rail spans the widget"
     );
     let thumb = bounds(cx, "native-slider-thumb");
-    assert_eq!(thumb.size.width, s.thumb);
-    assert_eq!(thumb.size.height, s.thumb);
+    assert_eq!(thumb.size.width, diameter);
+    assert_eq!(thumb.size.height, diameter);
     assert_eq!(
         thumb.origin.x, root.origin.x,
         "at 0 the thumb starts the widget"
@@ -2751,10 +2804,12 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
     );
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let bar = bounds(cx, "native-progress");
-    assert_eq!(
-        Ok(bar.size.height),
-        ProgressBarLook::next_of(&r).map(|l| l.height)
+    let height = r.progress_bar.track(WidgetState::NONE).min_size[1];
+    assert!(
+        height.is_some(),
+        "kde-breeze states progress_bar.track(NONE).min_size[1]"
     );
+    assert_eq!(Some(bar.size.height), height.map(px));
     let spinner = bounds(cx, "native-spinner");
     assert_eq!(spinner.size.width, px(r.spinner.diameter));
     assert_eq!(spinner.size.height, px(r.spinner.diameter));
@@ -4025,8 +4080,7 @@ fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
     let (cx, state) = slider_window(cx, false);
     let root = bounds(cx, "native-slider");
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
-    else {
+    let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
         return;
     };
     // A press at the travel's start is the minimum, one at its end the
@@ -4065,8 +4119,7 @@ fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Slid
 fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let (cx, state) = range_window(cx);
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
-    else {
+    let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
         return;
     };
     let root = bounds(cx, "native-slider");
@@ -4093,8 +4146,7 @@ fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
     use gpui_base::slider::SliderValue;
     let (cx, state) = range_window(cx);
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
-    else {
+    let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
         return;
     };
     let root = bounds(cx, "native-slider");
@@ -5301,28 +5353,33 @@ fn activating_an_indeterminate_checkbox_requests_checked(cx: &mut TestAppContext
 fn right_to_left_the_indicator_leads_from_the_right(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let controls: [(Build, crate::next::Mapped<CheckboxLook>); 2] = [
+    let controls: [(&str, Build, Option<f32>, f32); 2] = [
         (
+            "checkbox",
             Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
-            CheckboxLook::next_of(&r, false, false),
+            r.checkbox.indicator(WidgetState::NONE).min_size[0],
+            r.checkbox.label_gap,
         ),
         (
+            "radio",
             Box::new(|_, _| Radio::new("r").label("Label").into_any_element()),
-            CheckboxLook::next_radio(&r, false, false),
+            r.radio.indicator(WidgetState::NONE).min_size[0],
+            r.radio.label_gap,
         ),
     ];
-    for (build, look) in controls {
-        let Some(look) = mapped(look, "kde-breeze") else {
-            return;
-        };
+    for (what, build, indicator, label_gap) in controls {
+        assert!(
+            indicator.is_some(),
+            "kde-breeze states the {what}'s indicator(NONE).min_size[0]"
+        );
         let cx = window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build);
         let b = bounds(cx, "native-checkbox-indicator");
-        assert_eq!(b.size.width, look.indicator);
+        assert_eq!(Some(b.size.width), indicator.map(px), "{what}");
         let label = bounds(cx, "native-checkbox-label");
         assert_eq!(
             b.origin.x - label.right(),
-            look.label_gap,
-            "the label sits label_gap to the indicator's left"
+            px(label_gap),
+            "{what}: the label sits its label_gap to the indicator's left"
         );
     }
 }
@@ -5339,8 +5396,7 @@ fn right_to_left_the_slider_runs_from_the_right(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     let (cx, state) = range_window(cx);
     let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
-    else {
+    let Some(radius) = slider_sizes(&r, "kde-breeze").map(|(_, diameter)| diameter / 2.) else {
         return;
     };
     let root = bounds(cx, "native-slider");
@@ -5402,13 +5458,17 @@ fn right_to_left_the_switch_runs_from_the_right(cx: &mut TestAppContext) {
                 "off: flush with the right end"
             );
         }
-        let stated = SwitchLook::next_of(
-            &next_resolved(Preset::KdeBreeze, &ThemeContext::light()),
-            checked,
-            false,
-        )
-        .ok()
-        .and_then(|l| l.label_gap);
+        let Some(look) = mapped(
+            SwitchLook::next_of(
+                &next_resolved(Preset::KdeBreeze, &ThemeContext::light()),
+                checked,
+                false,
+            ),
+            "kde-breeze",
+        ) else {
+            return;
+        };
+        let stated = look.label_gap;
         let gap = stated.unwrap_or_else(|| {
             cx.update(|window, _| super::switch::LABEL_GAP.to_pixels(window.rem_size()))
         });
