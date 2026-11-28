@@ -1,9 +1,9 @@
 //! [`ProgressBar`]: egui's progress bar, outlined as the theme states.
 
-use native_theme_egui::convert::{to_color32, to_corner_radius};
+use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
-use native_theme_egui::{ResolvedTheme, Role, ThemeAtlas};
+use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::parts::Parts;
 use crate::{next, scope};
@@ -66,22 +66,6 @@ impl ProgressBar {
     }
 }
 
-/// The colours a progress bar reads of a theme, every colour read in one place, so the crate's
-/// colour-leaf coverage test sees the widget's reads.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Look {
-    /// `progress_bar.border.color`: the outline.
-    pub(crate) border_color: egui::Color32,
-}
-
-impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        Self {
-            border_color: to_color32(t.progress_bar.border.color),
-        }
-    }
-}
-
 /// What a progress bar reads of a theme: its least width, its corner radius and its outline,
 /// each `None` where the theme states none egui can draw and egui's own stays.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,24 +80,6 @@ pub(crate) struct Bar {
 }
 
 impl Bar {
-    /// A radius or width that is not finite leaves both egui's own.
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let p = &t.progress_bar;
-        let frame = || {
-            let b = &p.border;
-            let radius = b.corner_radius.is_finite().then_some(b.corner_radius)?;
-            let width = scope::length(b.line_width)?;
-            let outline = (width > 0.0).then_some((width, Look::of(t).border_color));
-            Some((radius, outline))
-        };
-        let frame = frame();
-        Self {
-            min_width: scope::length(p.min_width),
-            radius: frame.map(|(radius, _)| radius),
-            outline: frame.and_then(|(_, outline)| outline),
-        }
-    }
-
     /// What a progress bar of a 0.8.0 theme reads: `progress_bar.track(NONE)`'s minimum width,
     /// its corners (a pill's on its minimum height) and its stroke, each where stated; a
     /// stroke stated as none is no outline.
@@ -141,10 +107,9 @@ impl egui::Widget for ProgressBar {
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let theme = ui.ctx().theme();
-        let read = atlas.as_ref().and_then(|a| match a.resolved_for(theme) {
-            Some(t) => Some(Bar::of(t)),
-            None => a.next_resolved_for(theme).map(Bar::next_of),
-        });
+        let read = atlas
+            .as_ref()
+            .and_then(|a| a.next_resolved_for(theme).map(Bar::next_of));
         let min_width = read.and_then(|b| b.min_width);
         let still = atlas
             .as_ref()

@@ -1,12 +1,10 @@
 //! [`SegmentedControl`]: one exclusive choice among a row of segments.
 
-use native_theme_egui::convert::{to_color32, u8_from_f32_saturating};
+use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
 use native_theme_egui::next::padding_of;
-use native_theme_egui::{
-    NativeThemeUiExt as _, Note, ResolvedTheme, Role, RoleVariant, ThemeAtlas,
-};
+use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::next;
 use crate::parts::Parts;
@@ -34,8 +32,7 @@ use crate::parts::Parts;
 /// between two segments of one row, and, wrapped, the gap between the rows and the room a
 /// shorter row leaves, as the frame filled with that colour showed there -- the one thing it
 /// paints itself: in the dividers' own colour, `segmented_control.separator(NONE).fill`, where
-/// a 0.8.0 theme states it; else, and in the 0.7.2 model, which states the dividers' width and
-/// no colour of their own, the one line colour the control states. A segment lays only its own
+/// a 0.8.0 theme states it; else the one line colour the control states. A segment lays only its own
 /// fill over the group: none at rest, `hover_background` as given under the pointer and
 /// pressed, `active_background` while selected, so a translucent group fill, as windows-11
 /// states, shows once, over what lies under the control, as gpui's showcase draws it. The
@@ -135,21 +132,11 @@ pub(crate) struct Look {
     /// states neither, the segments are fitted to their text.
     pub(crate) padded: bool,
     /// The dividers' colour, `segmented_control.separator(NONE).fill` of a 0.8.0 theme; `None`,
-    /// and in the 0.7.2 model, which states the dividers no colour of their own, the outline's.
+    /// the outline's.
     pub(crate) separator: Option<egui::Color32>,
 }
 
 impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let padding = &t.segmented_control.border.padding;
-        Self {
-            background: Some(to_color32(t.defaults.background_color)),
-            hover: t.segmented_control.hover_background.map(to_color32),
-            padded: padding.top.is_some() || padding.bottom.is_some(),
-            separator: None,
-        }
-    }
-
     /// The look of a segmented control of a 0.8.0 theme: the window's background
     /// (`colors.window.background`), the hover layer `segmented_control.segment(HOVER)`'s
     /// fill where a rule for `HOVER` states it (spec §2, `from_state`), whether
@@ -194,10 +181,8 @@ impl egui::Widget for SegmentedControl<'_> {
         } = self;
         // Without an atlas, egui's own row.
         let theme = ui.ctx().theme();
-        let read = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| match a.resolved_for(theme) {
-            Some(t) => Some(Look::of(t)),
-            None => a.next_resolved_for(theme).map(Look::next_of),
-        });
+        let read = ThemeAtlas::from_ctx(ui.ctx())
+            .and_then(|a| a.next_resolved_for(theme).map(Look::next_of));
         if let Some(look) = read {
             let unstated = !look.padded;
             let hover = look.hover;

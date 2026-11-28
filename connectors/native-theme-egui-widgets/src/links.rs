@@ -30,14 +30,11 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use native_theme_egui::convert::to_color32;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::next::{
     DecorationKind, ResolvedTheme as NextResolvedTheme, TextStated, WidgetState,
 };
-use native_theme_egui::{
-    NativeThemeUiExt as _, Note, ResolvedTheme, Role, RoleVariant, ThemeAtlas,
-};
+use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::next;
 
@@ -61,8 +58,7 @@ pub(crate) struct Look {
     /// `link.font.color`: the text at rest.
     pub(crate) text_color: Option<egui::Color32>,
     pub(crate) background_color: Option<egui::Color32>,
-    /// The hovered background's whole fill: the 0.8.0 theme's stated fill as it is, or 0.7.2's
-    /// `link.hover_background` composited over `link.background_color`.
+    /// The hovered background's whole fill: the theme's stated fill as it is.
     pub(crate) hover_background: Option<egui::Color32>,
     pub(crate) hover_text_color: Option<egui::Color32>,
     pub(crate) active_text_color: Option<egui::Color32>,
@@ -72,24 +68,7 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let l = &t.link;
-        let c = |colour| Some(to_color32(colour));
-        Self {
-            text_color: c(l.font.color),
-            background_color: c(l.background_color),
-            hover_background: c(l.background_color)
-                .map(|rest| rest.blend(to_color32(l.hover_background))),
-            hover_text_color: c(l.hover_text_color),
-            active_text_color: c(l.active_text_color),
-            visited_text_color: c(l.visited_text_color),
-            disabled_text_color: c(l.disabled_text_color),
-            underline_enabled: Some(l.underline_enabled),
-        }
-    }
-
-    /// The look of a link of a 0.8.0 theme, at the homes of the 0.7.2 fields `of` reads:
-    /// `link.label`'s colour at `NONE`, `HOVER`, `PRESSED`, `VISITED` and `DISABLED`,
+    /// The look of a link of a 0.8.0 theme: `link.label`'s colour at `NONE`, `HOVER`, `PRESSED`, `VISITED` and `DISABLED`,
     /// `link.container(NONE)`'s fill, the hovered fill `link.container(HOVER)`'s where a
     /// rule for `HOVER` states it (spec §2, `from_state`), and the underline at rest, whether
     /// `link.label(NONE)`'s stated decoration is an underline.
@@ -128,20 +107,6 @@ impl Look {
         }
     }
 
-    /// The look as a link paints it, so two looks that paint alike compare equal: a
-    /// transparent background, which paints as none, given as none, and a hover fill that is
-    /// the background at rest given as none.
-    #[cfg(test)]
-    pub(crate) fn painted(self) -> Self {
-        let clear = |c: Option<egui::Color32>| c.filter(|c| *c != egui::Color32::TRANSPARENT);
-        let rest = self.background_color.unwrap_or(egui::Color32::TRANSPARENT);
-        Self {
-            background_color: clear(self.background_color),
-            hover_background: self.hover_background.filter(|&hover| hover != rest),
-            ..self
-        }
-    }
-
     /// The text's colour in a state: disabled, pressed, hovered, visited or at rest, each
     /// where the theme states it.
     fn text(
@@ -165,15 +130,11 @@ impl Look {
     }
 }
 
-/// `ui`'s link look, from the installed atlas in the scheme egui is drawing, of either model;
-/// `None` without one.
+/// `ui`'s link look, from the installed atlas in the scheme egui is drawing; `None` without
+/// one.
 fn link_theme(ui: &egui::Ui) -> Option<Look> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
-    let theme = ui.ctx().theme();
-    match atlas.resolved_for(theme) {
-        Some(t) => Some(Look::of(t)),
-        None => atlas.next_resolved_for(theme).map(Look::next_of),
-    }
+    atlas.next_resolved_for(ui.ctx().theme()).map(Look::next_of)
 }
 
 /// egui's `Link` in `link.*`'s colours. `ui` is read for the atlas and the scheme only.

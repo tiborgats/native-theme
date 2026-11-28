@@ -2,14 +2,10 @@
 
 use std::ops::RangeInclusive;
 
-use native_theme_egui::convert::to_color32;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
-use native_theme_egui::native_theme::theme::ResolvedSliderTheme;
-use native_theme_egui::{
-    NativeThemeUiExt as _, Note, ResolvedTheme, Role, RoleVariant, ThemeAtlas,
-};
+use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
 use crate::{next, scope};
@@ -170,8 +166,7 @@ pub(crate) struct Look {
     pub(crate) fill_color: Option<egui::Color32>,
     /// The knob; `None`, egui's own, the fill of the interaction state's visuals.
     pub(crate) thumb_color: Option<egui::Color32>,
-    /// The hovered knob's whole fill: the 0.8.0 theme's stated fill as it is, or 0.7.2's
-    /// `thumb_hover_color` composited over `thumb_color`; `None`, the rest fill.
+    /// The hovered knob's whole fill: the theme's stated fill as it is; `None`, the rest fill.
     pub(crate) thumb_hover_color: Option<egui::Color32>,
     pub(crate) disabled_track_color: Option<egui::Color32>,
     pub(crate) disabled_fill_color: Option<egui::Color32>,
@@ -185,8 +180,7 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    /// The colours of a slider of a 0.8.0 theme, at the homes of the 0.7.2 fields `of` reads:
-    /// `slider.track`, `slider.active_track` and `slider.thumb`'s fills at `NONE`, and at
+    /// The colours of a slider of a 0.8.0 theme: `slider.track`, `slider.active_track` and `slider.thumb`'s fills at `NONE`, and at
     /// `DISABLED` where a rule for it states them; the hovered thumb's fill
     /// (`slider.thumb(HOVER)`'s) where a rule for `HOVER` states it (spec §2,
     /// `from_state`); the thumb's outline colour at `NONE`, and at `HOVER` and `FOCUSED` where
@@ -247,37 +241,6 @@ impl Look {
             background: next::window_background(r),
         }
     }
-
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let sl = &t.slider;
-        Self {
-            track_color: Some(to_color32(sl.track_color)),
-            fill_color: Some(to_color32(sl.fill_color)),
-            thumb_color: Some(to_color32(sl.thumb_color)),
-            thumb_hover_color: sl
-                .thumb_hover_color
-                .map(|layer| to_color32(sl.thumb_color).blend(to_color32(layer))),
-            disabled_track_color: sl.disabled_track_color.map(to_color32),
-            disabled_fill_color: sl.disabled_fill_color.map(to_color32),
-            disabled_thumb_color: sl.disabled_thumb_color.map(to_color32),
-            thumb_border_color: sl.thumb_border_color.map(to_color32),
-            thumb_hover_border_color: sl.thumb_hover_border_color.map(to_color32),
-            thumb_focus_border_color: sl.thumb_focus_border_color.map(to_color32),
-            background: Some(to_color32(t.defaults.background_color)),
-        }
-    }
-
-    /// The look as the slider paints it, so two looks that paint alike compare equal: a hover
-    /// fill that is the knob's rest fill given as none.
-    #[cfg(test)]
-    pub(crate) fn painted(self) -> Self {
-        Self {
-            thumb_hover_color: self
-                .thumb_hover_color
-                .filter(|&hover| Some(hover) != self.thumb_color),
-            ..self
-        }
-    }
 }
 
 /// The knob and rail sizes, the slider's width, and the knob's outline width where the theme
@@ -292,15 +255,6 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
-    pub(crate) fn of(sl: &ResolvedSliderTheme, width: f32) -> Option<Self> {
-        Self::checked(
-            Some(sl.thumb_diameter),
-            Some(sl.track_height),
-            width,
-            sl.thumb_border_line_width,
-        )
-    }
-
     /// The sizes of a slider of a 0.8.0 theme, `width` wide: `slider.thumb(NONE)`'s minimum
     /// width, `slider.track(NONE)`'s minimum height and the thumb's outline width where it is
     /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), each where stated.
@@ -348,13 +302,8 @@ impl egui::Widget for Slider<'_> {
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let (look, geometry) = match atlas.resolved_for(theme) {
-                Some(t) => (Look::of(t), Geometry::of(&t.slider, width)?),
-                None => {
-                    let r = atlas.next_resolved_for(theme)?;
-                    (Look::next_of(r), Geometry::next_of(r, width)?)
-                }
-            };
+            let r = atlas.next_resolved_for(theme)?;
+            let (look, geometry) = (Look::next_of(r), Geometry::next_of(r, width)?);
             let ground = as_one.then(|| backdrop.or(look.background)).flatten();
             Some((geometry, look, ground))
         });

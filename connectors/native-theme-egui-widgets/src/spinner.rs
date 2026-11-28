@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-use native_theme_egui::convert::{to_color32, u8_from_f32_saturating};
+use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::mutex::Mutex;
@@ -14,7 +14,7 @@ use native_theme_egui::native_theme::icons::{
     AnimatedIcon, FreedesktopLoader, load_icon_indicator,
 };
 use native_theme_egui::native_theme::next::ResolvedTheme as NextResolvedTheme;
-use native_theme_egui::{ResolvedTheme, Role, ThemeAtlas};
+use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::{next, scope};
 
@@ -80,15 +80,6 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        Self {
-            fill_color: to_color32(t.spinner.fill_color),
-            text_color: Some(to_color32(t.defaults.text_color)),
-            diameter: t.spinner.diameter,
-            stroke_width: t.spinner.stroke_width,
-        }
-    }
-
     /// The look of a spinner of a 0.8.0 theme: `spinner.color`, `spinner.diameter`,
     /// `spinner.stroke_width`, and the window's text (`colors.window.foreground`) where stated.
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
@@ -118,10 +109,7 @@ impl egui::Widget for Spinner {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let look = match atlas.resolved_for(theme) {
-                Some(t) => Look::of(t),
-                None => Look::next_of(atlas.next_resolved_for(theme)?),
-            };
+            let look = Look::next_of(atlas.next_resolved_for(theme)?);
             Some(Paint {
                 diameter: scope::length(look.diameter)?,
                 stroke_width: scope::length(look.stroke_width)?,
@@ -308,25 +296,4 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
         path,
         egui::Stroke::new(paint.stroke_width, paint.colour),
     ));
-}
-
-/// The bytes of every frame source the indicator entry of `set` (with no icon theme) keeps.
-#[cfg(all(
-    test,
-    any(
-        feature = "material-icons",
-        all(target_os = "linux", feature = "system-icons")
-    )
-))]
-pub(crate) fn kept_frames(ctx: &egui::Context, set: IconSet) -> Vec<egui::load::Bytes> {
-    indicator(ctx, set, None)
-        .sources
-        .lock()
-        .frames
-        .values()
-        .filter_map(|source| match source {
-            egui::ImageSource::Bytes { bytes, .. } => Some(bytes.clone()),
-            _ => None,
-        })
-        .collect()
 }

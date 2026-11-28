@@ -1,12 +1,11 @@
 //! [`Switch`]: a two-state switch, a thumb on a track.
 
-use native_theme_egui::convert::{to_color32, to_corner_radius};
+use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::next::{
     LabelSide, PartStyle, ResolvedTheme as NextResolvedTheme, StyleQuery, TextStated, WidgetState,
 };
-use native_theme_egui::native_theme::theme::ResolvedSwitchTheme;
-use native_theme_egui::{Note, ResolvedTheme, Role, ThemeAtlas, register_focus_shape};
+use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
 
 use crate::parts::Parts;
 use crate::{next, scope};
@@ -217,48 +216,6 @@ impl Geometry {
             None => Some(None),
         }
     }
-
-    /// The geometry as the switch paints it, so two that paint alike compare equal: an outline
-    /// of no width, which paints as none (a stroke stated as none is one, spec §10, rule 2),
-    /// given as none.
-    #[cfg(test)]
-    pub(crate) fn painted(self) -> Self {
-        let drawn = |width: Option<f32>| width.filter(|w| *w > 0.0);
-        Self {
-            track_border: drawn(self.track_border),
-            thumb_border: drawn(self.thumb_border),
-            checked_thumb_border: drawn(self.checked_thumb_border),
-            ..self
-        }
-    }
-
-    pub(crate) fn of(sw: &ResolvedSwitchTheme) -> Option<Self> {
-        let thumb = scope::length(sw.thumb_diameter)?;
-        let unchecked_thumb = match sw.unchecked_thumb_diameter {
-            Some(d) => scope::length(d)?,
-            None => thumb,
-        };
-        let border = |width: Option<f32>| match width {
-            Some(w) => scope::length(w).map(Some),
-            None => Some(None),
-        };
-        Some(Self {
-            track: egui::vec2(
-                scope::length(sw.track_width)?,
-                scope::length(sw.track_height)?,
-            ),
-            radius: scope::length(sw.track_radius)?,
-            thumb,
-            unchecked_thumb,
-            track_border: border(sw.track_border_line_width)?,
-            thumb_border: border(sw.thumb_border_line_width)?,
-            checked_thumb_border: border(sw.thumb_border_line_width)?,
-            label_gap: None,
-            label_size: None,
-            leading: false,
-            stretches: false,
-        })
-    }
 }
 
 /// The colours a switch reads of a theme, every colour read in one place, so the crate's
@@ -266,8 +223,8 @@ impl Geometry {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
     pub(crate) checked_background: egui::Color32,
-    /// The hovered on track's whole fill: the 0.8.0 theme's stated fill as it is, or 0.7.2's
-    /// `hover_checked_background` composited over `checked_background`; `None`, the rest fill.
+    /// The hovered on track's whole fill: the theme's stated fill as it is; `None`, the rest
+    /// fill.
     pub(crate) hover_checked_background: Option<egui::Color32>,
     pub(crate) unchecked_background: egui::Color32,
     /// The hovered off track's whole fill, as [`Self::hover_checked_background`] over
@@ -292,31 +249,30 @@ pub(crate) struct Look {
     /// `defaults.font.color`: the label; `None`, egui's own.
     pub(crate) text: Option<egui::Color32>,
     /// A hovered switch's label: the 0.8.0 theme's `switch.label(HOVER)` colour where a rule
-    /// for `HOVER` states it, 0.7.2's [`Self::text`]; `None`, egui's own hovered label colour,
+    /// for `HOVER` states it; `None`, egui's own hovered label colour,
     /// the scope's `widgets.hovered.fg_stroke.color` (egui 0.37.0
     /// `src/theme/default_style.rs:172-186`, `src/widget_style/mod.rs:44-50`).
     pub(crate) hover_text: Option<egui::Color32>,
     /// A pressed switch's label: the 0.8.0 theme's `switch.label(PRESSED)` colour where a rule
-    /// for `PRESSED` states it, 0.7.2's [`Self::text`]; `None`, egui's own pressed label colour,
+    /// for `PRESSED` states it; `None`, egui's own pressed label colour,
     /// the scope's `widgets.active.fg_stroke.color` (egui 0.37.0
     /// `src/theme/default_style.rs:172-186`, `src/widget_style/mod.rs:44-50`).
     pub(crate) pressed_text: Option<egui::Color32>,
     /// `defaults.disabled_text_color`: a disabled switch's label; `None`, egui's own.
     pub(crate) disabled_text: Option<egui::Color32>,
     /// An on switch's label: the 0.8.0 theme's `switch.label(CHECKED)` colour where a rule for
-    /// `CHECKED` states it, else as [`Self::text`]; 0.7.2's [`Self::text`].
+    /// `CHECKED` states it, else as [`Self::text`].
     pub(crate) checked_text: Option<egui::Color32>,
     /// A hovered on switch's label: the 0.8.0 theme's `switch.label(HOVER|CHECKED)` colour
-    /// where it states one for `HOVER`, 0.7.2's [`Self::text`]; `None`, egui's own hovered
+    /// where it states one for `HOVER`; `None`, egui's own hovered
     /// label colour, as [`Self::hover_text`]'s.
     pub(crate) checked_hover_text: Option<egui::Color32>,
     /// A pressed on switch's label: the 0.8.0 theme's `switch.label(PRESSED|CHECKED)` colour
-    /// where it states one for `PRESSED`, 0.7.2's [`Self::text`]; `None`, egui's own pressed
+    /// where it states one for `PRESSED`; `None`, egui's own pressed
     /// label colour, as [`Self::pressed_text`]'s.
     pub(crate) checked_pressed_text: Option<egui::Color32>,
     /// A disabled on switch's label: the 0.8.0 theme's `switch.label(DISABLED|CHECKED)` colour
-    /// where it states one for `DISABLED`, else as [`Self::disabled_text`]; 0.7.2's
-    /// [`Self::disabled_text`].
+    /// where it states one for `DISABLED`, else as [`Self::disabled_text`].
     pub(crate) checked_disabled_text: Option<egui::Color32>,
     /// `defaults.background_color`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
@@ -324,8 +280,7 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    /// The colours of a switch of a 0.8.0 theme, at the homes of the 0.7.2 fields `of` reads:
-    /// `switch.track` and `switch.thumb` at `NONE`, `CHECKED`, `DISABLED` and
+    /// The colours of a switch of a 0.8.0 theme: `switch.track` and `switch.thumb` at `NONE`, `CHECKED`, `DISABLED` and
     /// `DISABLED|CHECKED`, a disabled one asked at its state directly (egui has no disabled
     /// switch whose treatment an unstated value would keep, so spec §2's one-flag query does
     /// not apply); a hovered track's fill where the theme states it for `HOVER` (read at
@@ -443,84 +398,6 @@ impl Look {
     ) -> (Option<egui::Color32>, egui::Color32) {
         (stated.or(body), stated_disabled.unwrap_or(disabled))
     }
-
-    /// The colours as the switch paints them, so two looks that paint alike compare equal: the
-    /// thumb at rest, which `None` gives as the checked one, given as that one; a disabled
-    /// colour, which `None` gives as the one it stands for, given as that one; and a hover
-    /// fill that is the track's rest fill, none.
-    #[cfg(test)]
-    pub(crate) fn painted(self) -> Self {
-        let layer = |hover: Option<egui::Color32>, base: egui::Color32| {
-            hover.filter(|&hover| hover != base)
-        };
-        let unchecked_thumb = self
-            .unchecked_thumb_background
-            .unwrap_or(self.thumb_background);
-        Self {
-            hover_checked_background: layer(self.hover_checked_background, self.checked_background),
-            hover_unchecked_background: layer(
-                self.hover_unchecked_background,
-                self.unchecked_background,
-            ),
-            disabled_checked_background: Some(
-                self.disabled_checked_background
-                    .unwrap_or(self.checked_background),
-            ),
-            disabled_unchecked_background: Some(
-                self.disabled_unchecked_background
-                    .unwrap_or(self.unchecked_background),
-            ),
-            unchecked_thumb_background: Some(unchecked_thumb),
-            disabled_thumb_color: Some(self.disabled_thumb_color.unwrap_or(unchecked_thumb)),
-            disabled_checked_thumb_color: Some(
-                self.disabled_checked_thumb_color
-                    .unwrap_or(self.thumb_background),
-            ),
-            disabled_unchecked_track_border_color: self
-                .disabled_unchecked_track_border_color
-                .or(self.unchecked_track_border_color),
-            disabled_checked_track_border_color: self
-                .disabled_checked_track_border_color
-                .or(self.checked_track_border_color),
-            ..self
-        }
-    }
-
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let sw = &t.switch;
-        let c = to_color32;
-        let over = |base, layer: Option<_>| layer.map(|layer| c(base).blend(c(layer)));
-        Self {
-            checked_background: c(sw.checked_background),
-            hover_checked_background: over(sw.checked_background, sw.hover_checked_background),
-            unchecked_background: c(sw.unchecked_background),
-            hover_unchecked_background: over(
-                sw.unchecked_background,
-                sw.hover_unchecked_background,
-            ),
-            disabled_checked_background: sw.disabled_checked_background.map(c),
-            disabled_unchecked_background: sw.disabled_unchecked_background.map(c),
-            thumb_background: c(sw.thumb_background),
-            unchecked_thumb_background: sw.unchecked_thumb_background.map(c),
-            disabled_thumb_color: sw.disabled_thumb_color.map(c),
-            disabled_checked_thumb_color: sw.disabled_thumb_color.map(c),
-            unchecked_track_border_color: sw.unchecked_track_border_color.map(c),
-            checked_track_border_color: sw.checked_track_border_color.map(c),
-            disabled_unchecked_track_border_color: sw.disabled_unchecked_track_border_color.map(c),
-            disabled_checked_track_border_color: sw.disabled_checked_track_border_color.map(c),
-            thumb_border_color: sw.thumb_border_color.map(c),
-            checked_thumb_border_color: sw.thumb_border_color.map(c),
-            text: Some(c(t.defaults.font.color)),
-            hover_text: Some(c(t.defaults.font.color)),
-            pressed_text: Some(c(t.defaults.font.color)),
-            disabled_text: Some(c(t.defaults.disabled_text_color)),
-            checked_text: Some(c(t.defaults.font.color)),
-            checked_hover_text: Some(c(t.defaults.font.color)),
-            checked_pressed_text: Some(c(t.defaults.font.color)),
-            checked_disabled_text: Some(c(t.defaults.disabled_text_color)),
-            background: Some(c(t.defaults.background_color)),
-        }
-    }
 }
 
 /// What a switch paints with, read from the atlas before its scope opens.
@@ -550,13 +427,8 @@ impl egui::Widget for Switch<'_> {
         let as_one = (!enabled && ui.is_enabled()) || crate::fade::outer_fade(ui).is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let (sw, geometry) = match atlas.resolved_for(theme) {
-                Some(t) => (Look::of(t), Geometry::of(&t.switch)?),
-                None => {
-                    let r = atlas.next_resolved_for(theme)?;
-                    (Look::next_of(r)?, Geometry::next_of(r)?)
-                }
-            };
+            let r = atlas.next_resolved_for(theme)?;
+            let (sw, geometry) = (Look::next_of(r)?, Geometry::next_of(r)?);
             let cap = atlas.text_size_cap();
             Some(Paint {
                 geometry,

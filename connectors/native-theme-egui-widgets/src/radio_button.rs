@@ -1,13 +1,13 @@
 //! [`RadioButton`]: egui's radio button, its dot the theme's size.
 
-use native_theme_egui::convert::{clamp_length, to_color32, unit_interval};
+use native_theme_egui::convert::{clamp_length, unit_interval};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::next::{
     PartStated, PartStyle, ResolvedTheme as NextResolvedTheme, Stroke as NextStroke, StrokeAlign,
     StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::next::{stroke_color_of, stroke_width_of, text_color_of};
-use native_theme_egui::{Note, ResolvedTheme, Role, ThemeAtlas};
+use native_theme_egui::{Note, Role, ThemeAtlas};
 
 use crate::parts::Parts;
 use crate::{next, scope};
@@ -414,12 +414,6 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        Self {
-            background: Some(to_color32(t.defaults.background_color)),
-        }
-    }
-
     /// The colours of a radio button of a 0.8.0 theme: the window's background
     /// (`colors.window.background`), where stated.
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
@@ -441,15 +435,6 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        let checkbox = &t.checkbox;
-        Self {
-            dot: checkbox.radio_dot_diameter.and_then(scope::length),
-            width: checkbox.radio_indicator_width.and_then(scope::length),
-            label_gap: None,
-        }
-    }
-
     /// The sizes of a radio button of a 0.8.0 theme: `radio.dot` and `radio.indicator`'s
     /// minimum widths at rest and `radio.label_gap`, each where stated and finite.
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
@@ -475,13 +460,10 @@ impl egui::Widget for RadioButton {
             return ui.add_enabled(enabled, egui::RadioButton::new(checked, text));
         };
         let theme = ui.ctx().theme();
-        let read = match atlas.resolved_for(theme) {
-            Some(t) => Some((Look::of(t), Geometry::of(t), None)),
-            None => atlas
-                .next_resolved_for(theme)
-                .map(|r| (Look::next_of(r), Geometry::next_of(r), Some(r))),
-        };
-        let Some((look, geometry, next)) = read else {
+        let read = atlas
+            .next_resolved_for(theme)
+            .map(|r| (Look::next_of(r), Geometry::next_of(r), r));
+        let Some((look, geometry, r)) = read else {
             return scope::open_faded(ui, Role::Checkbox, checked, enabled, None, |ui| {
                 ui.add(egui::RadioButton::new(checked, text))
             });
@@ -493,10 +475,8 @@ impl egui::Widget for RadioButton {
         } = geometry;
         let ground = backdrop.or(look.background);
         let over = |ui: &mut egui::Ui, disabled: bool| {
-            if let Some(r) = next {
-                let stock = ui.ctx().theme().default_visuals().widgets;
-                Over::next_of(r, checked, disabled).lay(ui.visuals_mut(), &stock);
-            }
+            let stock = ui.ctx().theme().default_visuals().widgets;
+            Over::next_of(r, checked, disabled).lay(ui.visuals_mut(), &stock);
         };
         scope::open_faded_with(ui, Role::Checkbox, checked, enabled, ground, over, |ui| {
             if let Some(gap) = label_gap {
