@@ -1598,25 +1598,25 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:727",
+            "native-theme-gpui/widgets/checkbox.rs:721",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:729",
+            "native-theme-gpui/widgets/checkbox.rs:723",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:726",
+            "native-theme-gpui/widgets/checkbox.rs:720",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:728",
+            "native-theme-gpui/widgets/checkbox.rs:722",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
@@ -1776,7 +1776,7 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:669",
+            "native-theme-gpui/widgets/checkbox.rs:663",
         ),
         (true, true, true) => stated_claim(
             "mark",
@@ -1827,7 +1827,7 @@ fn native_indicator(
             "label, disabled, none stated: gpui-component's own muted_foreground",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:706",
+            "native-theme-gpui/widgets/checkbox.rs:700",
         ),
         (false, true, true, false) => claim(
             "label",
@@ -1930,7 +1930,7 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:728",
+                "native-theme-gpui/widgets/checkbox.rs:722",
             )
         } else {
             stated_claim(

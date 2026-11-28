@@ -22117,22 +22117,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:727",
+                "native-theme-gpui/widgets/checkbox.rs:721",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:729",
+                "native-theme-gpui/widgets/checkbox.rs:723",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:726",
+                "native-theme-gpui/widgets/checkbox.rs:720",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:728",
+                "native-theme-gpui/widgets/checkbox.rs:722",
             ),
         )
     } else {
@@ -22243,7 +22243,7 @@ fn checkbox_homes(
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:706",
+            "native-theme-gpui/widgets/checkbox.rs:700",
         )
     };
     let mark_ruled = two_queries(
@@ -22265,7 +22265,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:669",
+                "native-theme-gpui/widgets/checkbox.rs:663",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",

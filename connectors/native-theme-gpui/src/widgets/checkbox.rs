@@ -638,12 +638,6 @@ const MINUS_POINTS: &[(f32, f32)] = &[(5., 12.), (19., 12.)];
 /// The side of those icons' view box (`viewBox="0 0 24 24"`).
 const CHECK_VIEW_BOX: f32 = 24.;
 
-/// gpui-component's mark, the polyline through `points` of its icon's view
-/// box ([`CHECK_POINTS`], [`MINUS_POINTS`]), in a `size` square, its line
-/// `stroke` wide in `colour`, faded to `opacity`: the polyline scaled to the
-/// box and stroked at the width the theme states, where the icon file
-/// strokes it at its own two view-box units. Its round caps and joins are
-/// discs as wide as the line on the points.
 /// A checked disabled box's mark, `checked`
 /// (`checkbox.checkmark(DISABLED|CHECKED)`, asking `DISABLED`), where a rule
 /// states the mark's colour for `DISABLED` by spec §2's two queries (`from_state`):
@@ -770,6 +764,12 @@ pub(super) fn mixed_state(
     if mixed && ruled { state } else { at }
 }
 
+/// gpui-component's mark, the polyline through `points` of its icon's view
+/// box ([`CHECK_POINTS`], [`MINUS_POINTS`]), in a `size` square, its line
+/// `stroke` wide in `colour`, faded to `opacity`: the polyline scaled to the
+/// box and stroked at the width the theme states, where the icon file
+/// strokes it at its own two view-box units. Its round caps and joins are
+/// discs as wide as the line on the points.
 fn stroked_check(
     points: &'static [(f32, f32)],
     size: Pixels,
