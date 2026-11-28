@@ -206,7 +206,7 @@
 //! `docs/evidence/os-probe/2026-10-11-run-38129819806`; `M2b-21` is that
 //! finding of `docs/archive/todo_v0.7.0_code-review-findings.md`;
 //! `soft_option` marks a field 0.7.2 lets stay unset
-//! (`docs/todo_v0.8.0_model-completeness-rationale.md`). 0.7.2's inheritance
+//! (`docs/archive/todo_v0.8.0_model-completeness-rationale.md`). 0.7.2's inheritance
 //! rules (`src/resolve/inheritance.rs`, `src/resolve/validate.rs`,
 //! `src/resolve/validate_helpers.rs`; `docs/inheritance-rules.toml`) where
 //! 0.7.2 fills a value the TOML does not state.

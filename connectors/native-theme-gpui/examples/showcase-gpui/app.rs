@@ -75,7 +75,7 @@ fn gpui_theme_mode(is_dark: bool) -> gpui_component::theme::ThemeMode {
 
 /// The accessibility preferences of `ctx`, as the connector reads a 0.8.0
 /// theme's context back as them (`NativeTheme::accessibility`;
-/// docs/v0.8.0-spec.md §5, the table of homes: `reduce_motion` is a motion
+/// docs/archive/v0.8.0-spec.md §5, the table of homes: `reduce_motion` is a motion
 /// other than `Full`, `high_contrast` a contrast other than `Normal`).
 fn preferences_of(ctx: &ThemeContext) -> AccessibilityPreferences {
     let mut prefs = AccessibilityPreferences::DEFAULT.clone();
@@ -2190,7 +2190,7 @@ impl Showcase {
 
     /// Why `resolved`, the 0.8.0 theme of `name` with the palette chosen
     /// resolved in `ctx`, is at a lower contrast level than `ctx` asks for
-    /// (docs/v0.8.0-spec.md §6, resolution step 1): the palette holds `High`
+    /// (docs/archive/v0.8.0-spec.md §6, resolution step 1): the palette holds `High`
     /// back where the theme without it, resolved in the palette's scheme,
     /// reaches `High`; else the theme defines the level for none of its
     /// sources. `None` where it is at the level asked.

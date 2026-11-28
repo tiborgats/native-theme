@@ -47,11 +47,11 @@
 # A home is one of:
 #
 #   <global>                         a field of the resolved theme outside the widgets, by its path in
-#                                    docs/v0.8.0-spec.md, §§4-5: `colors.view.background`,
+#                                    docs/archive/v0.8.0-spec.md, §§4-5: `colors.view.background`,
 #                                    `typography.body.size_px`, `icons.set`, `layout.widget_gap`,
 #                                    `timings.tooltip_show_ms`, `focus_ring.stroke.color`,
 #                                    `context.scheme` (the resolved theme's context: the level used)
-#   <widget>.<metric>                a direct metric of a widget (docs/v0.8.0-spec.md §5's table):
+#   <widget>.<metric>                a direct metric of a widget (docs/archive/v0.8.0-spec.md §5's table):
 #                                    `button.icon_text_gap`
 #   <widget>.<part>.<property>       a part of a static widget: `tooltip.panel.fill`
 #   <widget>.<part>(<query>).<property>
@@ -62,7 +62,7 @@
 #                                    `orientation=Vertical`, `size=Small`, `surface=View`,
 #                                    `position=First`
 #   window.<getter>(normal).<property>
-#                                    `WindowChrome`'s `frame`, `title_bar` or `title` (docs/v0.8.0-spec.md §4) at
+#                                    `WindowChrome`'s `frame`, `title_bar` or `title` (docs/archive/v0.8.0-spec.md §4) at
 #                                    `WindowState::default()`: `window.title_bar(normal).fill`
 #   <text part> or <global text style>, named whole
 #                                    a text part (`button.label(NONE)`) or a global text style
@@ -123,14 +123,14 @@
 # where the `stated` bit is clear or the global is `null` (the theme does not state it at all);
 # where the query has a state and the property is stated but its `from_state` bit is clear (the
 # value comes from the part's base or a rule requiring no state, not a rule for that state,
-# docs/v0.8.0-spec.md §2), the query's value marked as stated at rest, `<value> (stated at rest)`
+# docs/archive/v0.8.0-spec.md §2), the query's value marked as stated at rest, `<value> (stated at rest)`
 # (a statement about the theme; what a toolkit draws there is the route line's business);
 # the stated form's text where the property is stated in a shape the path does not address
 # (`stroke` "none", a per-side stroke that does not reduce), never "not stated" there; rounded
 # corners whose curve is continuous as their radius marked `<value> (drawn circular)`, the three
-# toolkits' corner being circular (docs/v0.8.0-spec.md §10, rule 2); a per-side stroke that
+# toolkits' corner being circular (docs/archive/v0.8.0-spec.md §10, rule 2); a per-side stroke that
 # `Stroke::prevailing` reduces (four sides of one width and solid colours, at least three of them
-# one colour) as the uniform stroke the toolkits draw (docs/v0.8.0-spec.md §10, rule 2), on a
+# one colour) as the uniform stroke the toolkits draw (docs/archive/v0.8.0-spec.md §10, rule 2), on a
 # ruled or window part and a static part (`tooltip.panel`), not a focus indicator (`focus_ring.*`,
 # a part's `focus`): its `stroke.color` that colour, with its swatch, marked `<colour> (<side> side
 # <colour> not drawn)` where the fourth side's colour is another, its `stroke.width` the width,
@@ -221,101 +221,101 @@
 # mapping.toml holds.
 
 model_only_homes = [
-  { home = "button.body(NONE; variant=Primary).stroke.color", reason = "the primary button's own outline at rest (docs/v0.8.0-spec.md §3, ButtonQuery::primary()); 0.7.2's primary button has a fill and a text colour of its own and its outline is the push button's, button.border.color" },
-  { home = "button.body(HOVER; variant=Primary).stroke.color", reason = "the primary button's own outline under the pointer (docs/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.hover_border_color" },
-  { home = "button.body(PRESSED; variant=Primary).stroke.color", reason = "the primary button's own outline while pressed (docs/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.hover_border_color" },
-  { home = "button.body(NONE; variant=Primary).corners", reason = "the primary button's own corners (docs/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.border.corner_radius" },
-  { home = "button.body(NONE; variant=Primary).stroke.width", reason = "the primary button's own outline width (docs/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.border.line_width" },
-  { home = "button.body(HOVER; variant=Primary).stroke.width", reason = "the primary button's own outline width under the pointer (docs/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
-  { home = "button.body(PRESSED; variant=Primary).stroke.width", reason = "the primary button's own outline width while pressed (docs/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
-  { home = "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", reason = "the primary button's own outline with the keyboard focus (docs/v0.8.0-spec.md §3, ButtonQuery::primary()); 0.7.2 has none apart from the push button's, button.focus_border_color" },
-  { home = "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width", reason = "the primary button's own outline width with the keyboard focus (docs/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
-  { home = "button.body(CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and no checked outline, only button.checked_background and button.checked_text_color" },
-  { home = "button.body(CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.body(HOVER|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
-  { home = "button.body(HOVER|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline with the keyboard focus (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
-  { home = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width with the keyboard focus (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.body(PRESSED|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
-  { home = "button.body(PRESSED|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.icon(NONE; variant=Flat).color", reason = "a flat button's icon colour (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.icon(CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.icon(HOVER|CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour under the pointer (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.icon(PRESSED|CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour while pressed (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.icon(HOVER; variant=Flat).color", reason = "a flat button's icon colour under the pointer (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.icon(PRESSED; variant=Flat).color", reason = "a flat button's icon colour while pressed (docs/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
-  { home = "button.body(HOVER; variant=Flat).stroke.width", reason = "a flat button's outline width under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.body(PRESSED; variant=Flat).stroke.width", reason = "a flat button's outline width while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.body(HOVER; variant=Flat).stroke.color", reason = "a flat button's outline under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered outline, the push button's, button.hover_border_color" },
-  { home = "button.body(PRESSED; variant=Flat).stroke.color", reason = "a flat button's outline while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered outline, the push button's, button.hover_border_color" },
-  { home = "button.body(HOVER; variant=Flat).fill", reason = "a flat button's fill under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered fill, the push button's, button.hover_background" },
-  { home = "button.body(PRESSED; variant=Flat).fill", reason = "a flat button's fill while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one pressed fill, the push button's, button.active_background" },
-  { home = "button.label(HOVER; variant=Flat).color", reason = "a flat button's label colour under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered label colour, the push button's, button.hover_text_color" },
-  { home = "button.label(PRESSED; variant=Flat).color", reason = "a flat button's label colour while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one pressed label colour, the push button's, button.active_text_color" },
-  { home = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", reason = "a flat button's outline with the keyboard focus (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and its focus outline is the push button's, button.focus_border_color" },
-  { home = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", reason = "a flat button's outline width with the keyboard focus (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
-  { home = "button.label(NONE; variant=Flat).color", reason = "a flat button's label colour at rest (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one label colour, the push button's, button.font.color" },
-  { home = "button.label(CHECKED; variant=Flat).color", reason = "a checked flat button's label colour (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
-  { home = "button.body(CHECKED; variant=Flat).fill", reason = "a checked flat button's fill (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
-  { home = "button.body(NONE; variant=Flat).padding.top", reason = "a flat button's padding (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
-  { home = "button.body(NONE; variant=Flat).padding.right", reason = "a flat button's padding (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
-  { home = "button.body(NONE; variant=Flat).padding.bottom", reason = "a flat button's padding (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
-  { home = "button.body(NONE; variant=Flat).padding.left", reason = "a flat button's padding (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
-  { home = "button.body(NONE; variant=Flat).corners", reason = "a flat button's corners (docs/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one corner radius, the push button's, button.border.corner_radius" },
-  { home = "button.body(HOVER|CHECKED; variant=Flat).fill", reason = "a checked flat button's fill under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
-  { home = "button.body(PRESSED|CHECKED; variant=Flat).fill", reason = "a checked flat button's fill while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
-  { home = "button.label(HOVER|CHECKED; variant=Flat).color", reason = "a checked flat button's label colour under the pointer (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
-  { home = "button.label(PRESSED|CHECKED; variant=Flat).color", reason = "a checked flat button's label colour while pressed (docs/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
-  { home = "checkbox.label(DISABLED|CHECKED).color", reason = "a disabled checked box's label colour (docs/v0.8.0-spec.md §5, `checkbox`'s `label` part; §2, from_state); 0.7.2's `[checkbox]` has one disabled label colour, checkbox.disabled_text_color, checked or not" },
-  { home = "button.body(HOVER|CHECKED).fill", reason = "a checked button's fill under the pointer (docs/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has one checked fill, button.checked_background" },
-  { home = "button.body(PRESSED|CHECKED).fill", reason = "a checked button's fill while pressed (docs/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has one checked fill, button.checked_background" },
-  { home = "button.label(HOVER|CHECKED).color", reason = "a checked button's label colour under the pointer (docs/v0.8.0-spec.md §5, `button`'s `label` part; §10, rule 0); 0.7.2's `[button]` has one checked label colour, button.checked_text_color" },
-  { home = "button.label(PRESSED|CHECKED).color", reason = "a checked button's label colour while pressed (docs/v0.8.0-spec.md §5, `button`'s `label` part; §10, rule 0); 0.7.2's `[button]` has one checked label colour, button.checked_text_color" },
-  { home = "button.body(CHECKED).stroke.color", reason = "a checked button's outline (docs/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0a); 0.7.2's `[button]` has a checked fill and label colour, button.checked_background and button.checked_text_color, and no checked outline" },
-  { home = "button.body(CHECKED).stroke.width", reason = "a checked button's outline width (docs/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
-  { home = "button.body(HOVER|CHECKED).stroke.color", reason = "a checked button's outline under the pointer (docs/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has no checked outline" },
-  { home = "button.body(HOVER|CHECKED).stroke.width", reason = "a checked button's outline width under the pointer (docs/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
-  { home = "button.body(PRESSED|CHECKED).stroke.color", reason = "a checked button's outline while pressed (docs/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has no checked outline" },
-  { home = "button.body(PRESSED|CHECKED).stroke.width", reason = "a checked button's outline width while pressed (docs/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
-  { home = "toolbar.button(NONE).fill", reason = "a toolbar button's fill at rest (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has its hovered, pressed and checked fills and none at rest" },
-  { home = "toolbar.button(NONE).corners", reason = "a toolbar button's corners (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has no radius of its buttons, its border being the bar's" },
-  { home = "toolbar.button(HOVER|CHECKED).fill", reason = "a checked toolbar button's fill under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked fill, toolbar.button_checked_background" },
-  { home = "toolbar.button(PRESSED|CHECKED).fill", reason = "a checked toolbar button's fill while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked fill, toolbar.button_checked_background" },
-  { home = "toolbar.button_label(CHECKED).color", reason = "a checked toolbar button's label colour (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its checked label is the push button's, button.checked_text_color" },
-  { home = "toolbar.button_label(HOVER|CHECKED).color", reason = "a checked toolbar button's label colour under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color" },
-  { home = "toolbar.button_label(PRESSED|CHECKED).color", reason = "a checked toolbar button's label colour while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color" },
-  { home = "toolbar.button_icon(NONE).color", reason = "a toolbar button's icon colour at rest (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has the icon's size, toolbar.icon_size, and no colour" },
-  { home = "toolbar.button_icon(HOVER).color", reason = "a toolbar button's icon colour under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "toolbar.button_icon(PRESSED).color", reason = "a toolbar button's icon colour while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "toolbar.button_icon(CHECKED).color", reason = "a checked toolbar button's icon colour (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "toolbar.button_icon(HOVER|CHECKED).color", reason = "a checked toolbar button's icon colour under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "toolbar.button_icon(PRESSED|CHECKED).color", reason = "a checked toolbar button's icon colour while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "toolbar.button(NONE).stroke.color", reason = "a toolbar button's own outline at rest (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has its hovered and checked outline colours and none at rest, its border being the bar's" },
-  { home = "toolbar.button(NONE).stroke.width", reason = "a toolbar button's own outline width (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no width of its buttons' outline, its border being the bar's" },
-  { home = "toolbar.button(HOVER).stroke.width", reason = "a toolbar button's outline width under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has the hovered outline's colour, toolbar.button_hover_border_color, and no width" },
-  { home = "toolbar.button(PRESSED).stroke.width", reason = "a toolbar button's outline width while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline of a pressed button but the hovered one's colour" },
-  { home = "toolbar.button(CHECKED).stroke.width", reason = "a checked toolbar button's outline width (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has the checked outline's colour, toolbar.button_checked_border_color, and no width" },
-  { home = "toolbar.button(HOVER|CHECKED).stroke.width", reason = "a checked toolbar button's outline width under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
-  { home = "toolbar.button(PRESSED|CHECKED).stroke.color", reason = "a checked toolbar button's outline while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked outline colour, toolbar.button_checked_border_color" },
-  { home = "toolbar.button(PRESSED|CHECKED).stroke.width", reason = "a checked toolbar button's outline width while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
-  { home = "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color", reason = "a checked toolbar button's outline pressed under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part), the state iced's pressed status asks; 0.7.2's `[toolbar]` has one checked outline colour, toolbar.button_checked_border_color" },
-  { home = "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width", reason = "a checked toolbar button's outline width pressed under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
-  { home = "toolbar.button_label(HOVER).color", reason = "a toolbar button's label colour under the pointer (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its hovered label is the push button's, button.hover_text_color" },
-  { home = "toolbar.button_label(PRESSED).color", reason = "a toolbar button's label colour while pressed (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its pressed label is the push button's, button.active_text_color" },
-  { home = "toolbar.button(DISABLED).fill", reason = "a disabled toolbar button's fill (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has no disabled tool button" },
-  { home = "toolbar.button(DISABLED).corners", reason = "a disabled toolbar button's corners (docs/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no radius of its buttons and no disabled tool button" },
-  { home = "toolbar.button_label(DISABLED).color", reason = "a disabled toolbar button's label colour (docs/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and no disabled tool button" },
-  { home = "toolbar.button_icon(DISABLED).color", reason = "a disabled toolbar button's icon colour (docs/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
-  { home = "scrollbar.thumb(NONE).corners", reason = "the scroll bar thumb's own corners (docs/v0.8.0-spec.md §5, `scrollbar`'s `thumb` part); 0.7.2's `[scrollbar]` (docs/property-registry.toml) has no radius field" },
-  { home = "scrollbar.thumb(UNFOCUSED_VIEW).corners", reason = "the thumb's corners in a view without the focus (docs/v0.8.0-spec.md §5, `scrollbar`); 0.7.2 has no radius field for the thumb in any state" },
-  { home = "segmented_control.separator(NONE).fill", reason = "the colour of the line between two segments (docs/v0.8.0-spec.md §5, `segmented_control`'s `separator` part); 0.7.2 states only the line's width, segmented_control.separator_width, and no colour of its own" },
-  { home = "segmented_control.track(NONE).padding.top", reason = "the room between the segmented control's outline and its segments (docs/v0.8.0-spec.md §5, `segmented_control`'s `track` part); 0.7.2's `[segmented_control]` has no track padding, its border.padding being a segment's" },
+  { home = "button.body(NONE; variant=Primary).stroke.color", reason = "the primary button's own outline at rest (docs/archive/v0.8.0-spec.md §3, ButtonQuery::primary()); 0.7.2's primary button has a fill and a text colour of its own and its outline is the push button's, button.border.color" },
+  { home = "button.body(HOVER; variant=Primary).stroke.color", reason = "the primary button's own outline under the pointer (docs/archive/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.hover_border_color" },
+  { home = "button.body(PRESSED; variant=Primary).stroke.color", reason = "the primary button's own outline while pressed (docs/archive/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.hover_border_color" },
+  { home = "button.body(NONE; variant=Primary).corners", reason = "the primary button's own corners (docs/archive/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.border.corner_radius" },
+  { home = "button.body(NONE; variant=Primary).stroke.width", reason = "the primary button's own outline width (docs/archive/v0.8.0-spec.md §3); 0.7.2 has none apart from the push button's, button.border.line_width" },
+  { home = "button.body(HOVER; variant=Primary).stroke.width", reason = "the primary button's own outline width under the pointer (docs/archive/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
+  { home = "button.body(PRESSED; variant=Primary).stroke.width", reason = "the primary button's own outline width while pressed (docs/archive/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
+  { home = "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", reason = "the primary button's own outline with the keyboard focus (docs/archive/v0.8.0-spec.md §3, ButtonQuery::primary()); 0.7.2 has none apart from the push button's, button.focus_border_color" },
+  { home = "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width", reason = "the primary button's own outline width with the keyboard focus (docs/archive/v0.8.0-spec.md §3); 0.7.2 has one outline width for every state, the push button's, button.border.line_width" },
+  { home = "button.body(CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and no checked outline, only button.checked_background and button.checked_text_color" },
+  { home = "button.body(CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.body(HOVER|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
+  { home = "button.body(HOVER|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline with the keyboard focus (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
+  { home = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width with the keyboard focus (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.body(PRESSED|CHECKED; variant=Flat).stroke.color", reason = "a checked flat button's outline while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant and no checked state but its fill and label" },
+  { home = "button.body(PRESSED|CHECKED; variant=Flat).stroke.width", reason = "a checked flat button's outline width while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.icon(NONE; variant=Flat).color", reason = "a flat button's icon colour (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.icon(CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.icon(HOVER|CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.icon(PRESSED|CHECKED; variant=Flat).color", reason = "a checked flat button's icon colour while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.icon(HOVER; variant=Flat).color", reason = "a flat button's icon colour under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.icon(PRESSED; variant=Flat).color", reason = "a flat button's icon colour while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `icon` part); 0.7.2's `[button]` (docs/property-registry.toml) has no icon colour" },
+  { home = "button.body(HOVER; variant=Flat).stroke.width", reason = "a flat button's outline width under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.body(PRESSED; variant=Flat).stroke.width", reason = "a flat button's outline width while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.body(HOVER; variant=Flat).stroke.color", reason = "a flat button's outline under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered outline, the push button's, button.hover_border_color" },
+  { home = "button.body(PRESSED; variant=Flat).stroke.color", reason = "a flat button's outline while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered outline, the push button's, button.hover_border_color" },
+  { home = "button.body(HOVER; variant=Flat).fill", reason = "a flat button's fill under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered fill, the push button's, button.hover_background" },
+  { home = "button.body(PRESSED; variant=Flat).fill", reason = "a flat button's fill while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one pressed fill, the push button's, button.active_background" },
+  { home = "button.label(HOVER; variant=Flat).color", reason = "a flat button's label colour under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one hovered label colour, the push button's, button.hover_text_color" },
+  { home = "button.label(PRESSED; variant=Flat).color", reason = "a flat button's label colour while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one pressed label colour, the push button's, button.active_text_color" },
+  { home = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", reason = "a flat button's outline with the keyboard focus (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and its focus outline is the push button's, button.focus_border_color" },
+  { home = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width", reason = "a flat button's outline width with the keyboard focus (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one outline width, button.border.line_width" },
+  { home = "button.label(NONE; variant=Flat).color", reason = "a flat button's label colour at rest (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one label colour, the push button's, button.font.color" },
+  { home = "button.label(CHECKED; variant=Flat).color", reason = "a checked flat button's label colour (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
+  { home = "button.body(CHECKED; variant=Flat).fill", reason = "a checked flat button's fill (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0a); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
+  { home = "button.body(NONE; variant=Flat).padding.top", reason = "a flat button's padding (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
+  { home = "button.body(NONE; variant=Flat).padding.right", reason = "a flat button's padding (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
+  { home = "button.body(NONE; variant=Flat).padding.bottom", reason = "a flat button's padding (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
+  { home = "button.body(NONE; variant=Flat).padding.left", reason = "a flat button's padding (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one padding, the push button's, button.border.padding" },
+  { home = "button.body(NONE; variant=Flat).corners", reason = "a flat button's corners (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat()); 0.7.2 has no flat variant, and one corner radius, the push button's, button.border.corner_radius" },
+  { home = "button.body(HOVER|CHECKED; variant=Flat).fill", reason = "a checked flat button's fill under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
+  { home = "button.body(PRESSED|CHECKED; variant=Flat).fill", reason = "a checked flat button's fill while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked fill, button.checked_background" },
+  { home = "button.label(HOVER|CHECKED; variant=Flat).color", reason = "a checked flat button's label colour under the pointer (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
+  { home = "button.label(PRESSED|CHECKED; variant=Flat).color", reason = "a checked flat button's label colour while pressed (docs/archive/v0.8.0-spec.md §3, ButtonQuery::flat(); §10, rule 0); 0.7.2 has no flat variant and one checked label colour, button.checked_text_color" },
+  { home = "checkbox.label(DISABLED|CHECKED).color", reason = "a disabled checked box's label colour (docs/archive/v0.8.0-spec.md §5, `checkbox`'s `label` part; §2, from_state); 0.7.2's `[checkbox]` has one disabled label colour, checkbox.disabled_text_color, checked or not" },
+  { home = "button.body(HOVER|CHECKED).fill", reason = "a checked button's fill under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has one checked fill, button.checked_background" },
+  { home = "button.body(PRESSED|CHECKED).fill", reason = "a checked button's fill while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has one checked fill, button.checked_background" },
+  { home = "button.label(HOVER|CHECKED).color", reason = "a checked button's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `label` part; §10, rule 0); 0.7.2's `[button]` has one checked label colour, button.checked_text_color" },
+  { home = "button.label(PRESSED|CHECKED).color", reason = "a checked button's label colour while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `label` part; §10, rule 0); 0.7.2's `[button]` has one checked label colour, button.checked_text_color" },
+  { home = "button.body(CHECKED).stroke.color", reason = "a checked button's outline (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0a); 0.7.2's `[button]` has a checked fill and label colour, button.checked_background and button.checked_text_color, and no checked outline" },
+  { home = "button.body(CHECKED).stroke.width", reason = "a checked button's outline width (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
+  { home = "button.body(HOVER|CHECKED).stroke.color", reason = "a checked button's outline under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has no checked outline" },
+  { home = "button.body(HOVER|CHECKED).stroke.width", reason = "a checked button's outline width under the pointer (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
+  { home = "button.body(PRESSED|CHECKED).stroke.color", reason = "a checked button's outline while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part; §10, rule 0); 0.7.2's `[button]` has no checked outline" },
+  { home = "button.body(PRESSED|CHECKED).stroke.width", reason = "a checked button's outline width while pressed (docs/archive/v0.8.0-spec.md §5, `button`'s `body` part); 0.7.2's `[button]` has one outline width for every state, button.border.line_width" },
+  { home = "toolbar.button(NONE).fill", reason = "a toolbar button's fill at rest (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has its hovered, pressed and checked fills and none at rest" },
+  { home = "toolbar.button(NONE).corners", reason = "a toolbar button's corners (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has no radius of its buttons, its border being the bar's" },
+  { home = "toolbar.button(HOVER|CHECKED).fill", reason = "a checked toolbar button's fill under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked fill, toolbar.button_checked_background" },
+  { home = "toolbar.button(PRESSED|CHECKED).fill", reason = "a checked toolbar button's fill while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked fill, toolbar.button_checked_background" },
+  { home = "toolbar.button_label(CHECKED).color", reason = "a checked toolbar button's label colour (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its checked label is the push button's, button.checked_text_color" },
+  { home = "toolbar.button_label(HOVER|CHECKED).color", reason = "a checked toolbar button's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color" },
+  { home = "toolbar.button_label(PRESSED|CHECKED).color", reason = "a checked toolbar button's label colour while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color" },
+  { home = "toolbar.button_icon(NONE).color", reason = "a toolbar button's icon colour at rest (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has the icon's size, toolbar.icon_size, and no colour" },
+  { home = "toolbar.button_icon(HOVER).color", reason = "a toolbar button's icon colour under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "toolbar.button_icon(PRESSED).color", reason = "a toolbar button's icon colour while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "toolbar.button_icon(CHECKED).color", reason = "a checked toolbar button's icon colour (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "toolbar.button_icon(HOVER|CHECKED).color", reason = "a checked toolbar button's icon colour under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "toolbar.button_icon(PRESSED|CHECKED).color", reason = "a checked toolbar button's icon colour while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "toolbar.button(NONE).stroke.color", reason = "a toolbar button's own outline at rest (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has its hovered and checked outline colours and none at rest, its border being the bar's" },
+  { home = "toolbar.button(NONE).stroke.width", reason = "a toolbar button's own outline width (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no width of its buttons' outline, its border being the bar's" },
+  { home = "toolbar.button(HOVER).stroke.width", reason = "a toolbar button's outline width under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has the hovered outline's colour, toolbar.button_hover_border_color, and no width" },
+  { home = "toolbar.button(PRESSED).stroke.width", reason = "a toolbar button's outline width while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline of a pressed button but the hovered one's colour" },
+  { home = "toolbar.button(CHECKED).stroke.width", reason = "a checked toolbar button's outline width (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has the checked outline's colour, toolbar.button_checked_border_color, and no width" },
+  { home = "toolbar.button(HOVER|CHECKED).stroke.width", reason = "a checked toolbar button's outline width under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
+  { home = "toolbar.button(PRESSED|CHECKED).stroke.color", reason = "a checked toolbar button's outline while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has one checked outline colour, toolbar.button_checked_border_color" },
+  { home = "toolbar.button(PRESSED|CHECKED).stroke.width", reason = "a checked toolbar button's outline width while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
+  { home = "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color", reason = "a checked toolbar button's outline pressed under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part), the state iced's pressed status asks; 0.7.2's `[toolbar]` has one checked outline colour, toolbar.button_checked_border_color" },
+  { home = "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width", reason = "a checked toolbar button's outline width pressed under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no outline width" },
+  { home = "toolbar.button_label(HOVER).color", reason = "a toolbar button's label colour under the pointer (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its hovered label is the push button's, button.hover_text_color" },
+  { home = "toolbar.button_label(PRESSED).color", reason = "a toolbar button's label colour while pressed (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and its pressed label is the push button's, button.active_text_color" },
+  { home = "toolbar.button(DISABLED).fill", reason = "a disabled toolbar button's fill (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` (docs/property-registry.toml) has no disabled tool button" },
+  { home = "toolbar.button(DISABLED).corners", reason = "a disabled toolbar button's corners (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button` part); 0.7.2's `[toolbar]` has no radius of its buttons and no disabled tool button" },
+  { home = "toolbar.button_label(DISABLED).color", reason = "a disabled toolbar button's label colour (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_label` part); 0.7.2's `[toolbar]` has one label colour, toolbar.font.color, and no disabled tool button" },
+  { home = "toolbar.button_icon(DISABLED).color", reason = "a disabled toolbar button's icon colour (docs/archive/v0.8.0-spec.md §5, `toolbar`'s `button_icon` part); 0.7.2's `[toolbar]` has no icon colour" },
+  { home = "scrollbar.thumb(NONE).corners", reason = "the scroll bar thumb's own corners (docs/archive/v0.8.0-spec.md §5, `scrollbar`'s `thumb` part); 0.7.2's `[scrollbar]` (docs/property-registry.toml) has no radius field" },
+  { home = "scrollbar.thumb(UNFOCUSED_VIEW).corners", reason = "the thumb's corners in a view without the focus (docs/archive/v0.8.0-spec.md §5, `scrollbar`); 0.7.2 has no radius field for the thumb in any state" },
+  { home = "segmented_control.separator(NONE).fill", reason = "the colour of the line between two segments (docs/archive/v0.8.0-spec.md §5, `segmented_control`'s `separator` part); 0.7.2 states only the line's width, segmented_control.separator_width, and no colour of its own" },
+  { home = "segmented_control.track(NONE).padding.top", reason = "the room between the segmented control's outline and its segments (docs/archive/v0.8.0-spec.md §5, `segmented_control`'s `track` part); 0.7.2's `[segmented_control]` has no track padding, its border.padding being a segment's" },
   { home = "segmented_control.track(NONE).padding.right", reason = "as segmented_control.track(NONE).padding.top, on the right" },
   { home = "segmented_control.track(NONE).padding.bottom", reason = "as segmented_control.track(NONE).padding.top, below" },
   { home = "segmented_control.track(NONE).padding.left", reason = "as segmented_control.track(NONE).padding.top, on the left" },
-  { home = "segmented_control.segment(NONE).corners", reason = "a segment's own corners (docs/v0.8.0-spec.md §5, `segmented_control`'s `segment` part); 0.7.2's `[segmented_control]` has one radius, border.corner_radius, the control's" },
-  { home = "expander.container(NONE).fill", reason = "the fill of the expander's frame (docs/v0.8.0-spec.md §5, `expander`'s `container` part); 0.7.2's `[expander]` has no fill" },
-  { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
+  { home = "segmented_control.segment(NONE).corners", reason = "a segment's own corners (docs/archive/v0.8.0-spec.md §5, `segmented_control`'s `segment` part); 0.7.2's `[segmented_control]` has one radius, border.corner_radius, the control's" },
+  { home = "expander.container(NONE).fill", reason = "the fill of the expander's frame (docs/archive/v0.8.0-spec.md §5, `expander`'s `container` part); 0.7.2's `[expander]` has no fill" },
+  { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/archive/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
 ]
 
 # =============================================================================================
@@ -838,7 +838,7 @@ states = ["Normal"]
 sample = { fill = [0.6, 0.5], border = [0.6, 0.0, 0.0, 0.5] }
 
 # The side-panel toggle shows the panel open: a flat button that is checked
-# (docs/v0.8.0-spec.md §10, rule 0a). Each connector draws it in
+# (docs/archive/v0.8.0-spec.md §10, rule 0a). Each connector draws it in
 # button.body(CHECKED; variant=Flat).fill and
 # button.label(CHECKED; variant=Flat).color where a rule states them for the checked state, else
 # in its toolkit's own selected look, never in another state's colours. `button.checked_*` are a
@@ -1097,7 +1097,7 @@ sample = { text = "glyph" }
 
 # A checked button: `button.checked_*` (docs/platform-facts.md §2.3), and the pressed fill, which
 # gpui's selected Button is filled in where the theme states no checked fill (its `button_active`,
-# which gpui's apply sets from it; docs/v0.8.0-spec.md §10, rule 0a). Under the pointer and pressed,
+# which gpui's apply sets from it; docs/archive/v0.8.0-spec.md §10, rule 0a). Under the pointer and pressed,
 # the checked state's answers for HOVER|CHECKED and PRESSED|CHECKED (model_only_homes), which egui
 # and iced draw where CHECKED's are stated; and the pressed label, which the presets give as the
 # answer for PRESSED|CHECKED's label where the PRESSED rule follows every rule for CHECKED (iced's
@@ -1405,7 +1405,7 @@ id = "basic.switches.off.label"
 name = "Switch label"
 parent = "basic.switches.off.track"
 # homes: defaults.font, defaults.font.color: switch.label(NONE),
-#        the label's text part, which the switch's label is drawn in (v0.8.0-spec.md §5, switch).
+#        the label's text part, which the switch's label is drawn in (docs/archive/v0.8.0-spec.md §5, switch).
 homes = ["switch.label(NONE)", "switch.label(NONE).color", "typography.line_height_multiplier", "switch.label_gap"]
 states = ["Off"]
 part = true
@@ -1445,7 +1445,7 @@ name = "Switch label"
 parent = "basic.switches.on.track"
 # homes: defaults.font: switch.label(NONE), not CHECKED: no rule for CHECKED states the label's
 #        font; defaults.font.color: switch.label(CHECKED), the label's text part, which the
-#        switch's label is drawn in (v0.8.0-spec.md §5, switch).
+#        switch's label is drawn in (docs/archive/v0.8.0-spec.md §5, switch).
 homes = ["switch.label(NONE)", "switch.label(CHECKED).color", "typography.line_height_multiplier", "switch.label_gap"]
 states = ["On"]
 part = true
@@ -1488,7 +1488,7 @@ name = "Switch label"
 parent = "basic.switches.disabled.track"
 # homes: defaults.font: switch.label(NONE), not DISABLED|CHECKED: no rule for either flag states
 #        the label's font; defaults.disabled_text_color: switch.label(DISABLED|CHECKED), the label's
-#        text part, which the switch's label is drawn in (v0.8.0-spec.md §5, switch).
+#        text part, which the switch's label is drawn in (docs/archive/v0.8.0-spec.md §5, switch).
 homes = ["switch.disabled_opacity", "switch.label(NONE)", "typography.line_height_multiplier", "switch.label(DISABLED|CHECKED).color", "switch.label_gap"]
 states = ["On, disabled"]
 part = true

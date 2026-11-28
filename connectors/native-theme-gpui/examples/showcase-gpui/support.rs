@@ -250,7 +250,7 @@ impl gpui::Global for Inactive {}
 /// it is, and the palette chosen that High contrast set aside, where it set
 /// one aside. The connector reads back the context the theme was resolved
 /// to (`NativeTheme::accessibility`), whose contrast level the theme may have
-/// lowered (docs/v0.8.0-spec.md §6, resolution step 1).
+/// lowered (docs/archive/v0.8.0-spec.md §6, resolution step 1).
 pub(crate) struct Requested {
     pub(crate) context: ThemeContext,
     pub(crate) preferences: AccessibilityPreferences,
@@ -261,7 +261,7 @@ pub(crate) struct Requested {
 impl gpui::Global for Requested {}
 
 /// A contrast level the installed 0.8.0 theme was asked for and not resolved
-/// at (docs/v0.8.0-spec.md §6, resolution step 1): the level asked, the one
+/// at (docs/archive/v0.8.0-spec.md §6, resolution step 1): the level asked, the one
 /// used, and whether the palette laid over the theme holds `High` back,
 /// which the theme without it reaches in the palette's scheme. Otherwise the
 /// theme defines the level asked for in none of its sources, its preset's
@@ -290,7 +290,7 @@ impl ContrastHeld {
         };
         format!(
             "the theme is resolved at {used:?} contrast, not the {asked:?} asked for: {why} \
-             (docs/v0.8.0-spec.md §6, resolution step 1)"
+             (docs/archive/v0.8.0-spec.md §6, resolution step 1)"
         )
     }
 }
@@ -322,7 +322,7 @@ pub(crate) fn contrast_held(cx: &App) -> Option<&ContrastHeld> {
 /// The palette chosen that High contrast set aside in the installed 0.8.0
 /// theme ([`Requested`]): `High` was asked for and the theme has it for the
 /// scheme asked, so the theme is resolved without the palette, which comes
-/// back once High contrast is off (docs/v0.8.0-spec.md §6, resolution step
+/// back once High contrast is off (docs/archive/v0.8.0-spec.md §6, resolution step
 /// 1). `None` where no palette is set aside, or no 0.8.0 theme is installed.
 pub(crate) fn palette_set_aside(cx: &App) -> Option<&'static str> {
     cx.native_theme()?.resolved(cx)?;
@@ -336,7 +336,7 @@ pub(crate) fn palette_set_aside_text(palette: &str) -> String {
         "the palette {palette} is set aside while High contrast is on: the theme has a High \
          level for the scheme asked, and a palette is not laid over it there, so the theme is \
          drawn in its own High contrast colours; {palette} is laid over it again once High \
-         contrast is off (docs/v0.8.0-spec.md §6, resolution step 1)"
+         contrast is off (docs/archive/v0.8.0-spec.md §6, resolution step 1)"
     )
 }
 

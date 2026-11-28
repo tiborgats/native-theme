@@ -44,7 +44,7 @@ for s in slugs:
 p3 = {}
 p4_counts = []
 for s_, n_ in zip(slugs, names):
-    d_ = (repo / "docs" / f"todo_v0.8.0_model-completeness-gap-map-{s_}.md").read_text()
+    d_ = (repo / "docs" / "archive" / f"todo_v0.8.0_model-completeness-gap-map-{s_}.md").read_text()
     inp = sum(1 for l in (sp / f"p3-{s_}.tsv").read_text().splitlines() if l.strip())
     added = len(set(re.findall(r"^\| ((?:[A-Z]+-)?P3-\d+†) \|", d_, flags=re.M)))
     marked = sum(1 for l in d_.splitlines() if l.startswith("|") and "(review 2026-10-28" in l)
@@ -58,7 +58,7 @@ p4_total = sum(p4_counts)
 p4 = (sp / "p4-result.md").read_text()
 p4_table = p4[p4.index("| Kind |"):p4.index("\n## ")].strip()
 p4_kinds = p4[p4.index("## Kinds") + len("## Kinds"):].strip()
-p = repo / "docs/todo_v0.8.0_model-completeness-gap-map.md"
+p = repo / "docs/archive/todo_v0.8.0_model-completeness-gap-map.md"
 doc = p.read_text()
 head = doc[: doc.index("## 4. The gaps")]
 head = re.sub(r"Status: .*?(?=\n\nThe first of)",

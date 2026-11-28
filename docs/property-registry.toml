@@ -3,7 +3,7 @@
 # This file lists the fields of 0.7.2's model (its TOML preset keys and
 # `native-theme/src/model/` structs, at the tag v0.7.2). 0.8.0 removed that
 # model and this file's checkers with it; the 0.8.0 model is
-# `docs/v0.8.0-spec.md` §5 and `native-theme/src`. The file stays,
+# `docs/archive/v0.8.0-spec.md` §5 and `native-theme/src`. The file stays,
 # unchanged below this header, because 0.8.0's code and data cite it for what
 # 0.7.2's model had: "0.7.2's `[button]` (docs/property-registry.toml) has no
 # icon colour". Nothing reads it, and it is not updated.

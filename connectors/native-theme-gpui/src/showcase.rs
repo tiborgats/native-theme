@@ -5364,7 +5364,7 @@ fn a_showcase_cited_home_claim_is_held_by_its_value() {
     );
 }
 
-/// The claim gate's 0.8.0 form (docs/v0.8.0-plan.md, section 2, `M4` step
+/// The claim gate's 0.8.0 form (docs/archive/v0.8.0-plan.md, section 2, `M4` step
 /// 2), beside the 0.7.2 one the test above holds: a field that is a home
 /// is read through its property's helper on the part queried at exactly
 /// that state, a global by its path, and the cited line names the home

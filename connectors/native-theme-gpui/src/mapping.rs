@@ -971,7 +971,7 @@ impl Installed {
 }
 
 /// The accessibility preferences a 0.8.0 theme was resolved for, as 0.7.2's
-/// (docs/v0.8.0-spec.md §5, the table of homes: `reduce_motion` is a motion
+/// (docs/archive/v0.8.0-spec.md §5, the table of homes: `reduce_motion` is a motion
 /// other than `Full`, `high_contrast` a contrast other than `Normal`).
 fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
     let ctx = &r.context;
@@ -2470,7 +2470,7 @@ mod tests {
 
     /// Every `crate::` function that can report an [`super::Unmapped`] source
     /// succeeds on every bundled preset, light and dark: a value the preset
-    /// leaves unstated keeps the toolkit's own (docs/v0.8.0-spec.md §10, rule 0)
+    /// leaves unstated keeps the toolkit's own (docs/archive/v0.8.0-spec.md §10, rule 0)
     /// rather than failing the call.
     #[gpui::test]
     fn every_next_function_succeeds_on_every_covered_preset(cx: &mut gpui::TestAppContext) {

@@ -705,7 +705,7 @@ fn menu_row_look(
                 info.config(
                     "frame edge",
                     format!(
-                        "{stroke}: {}px, radius {radius}px ({corners}), as the showcase's menus frame their popup: the menu's own panel's where it states one, else popover.panel's, the popup frame a connector draws where the menu states none (docs/v0.8.0-spec.md §5, notes to the table, the menu's popup frame)",
+                        "{stroke}: {}px, radius {radius}px ({corners}), as the showcase's menus frame their popup: the menu's own panel's where it states one, else popover.panel's, the popup frame a connector draws where the menu states none (docs/archive/v0.8.0-spec.md §5, notes to the table, the menu's popup frame)",
                         px_text(frame_width)
                     ),
                 )

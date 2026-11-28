@@ -96,7 +96,7 @@ impl std::error::Error for Unmapped {}
 pub type Mapped<T> = Result<T, Unmapped>;
 
 /// Where a border's stroke lies against the widget's edge, as the 0.8.0
-/// model states it (`docs/v0.8.0-spec.md` §2, `StrokeAlign`), in the form
+/// model states it (`docs/archive/v0.8.0-spec.md` §2, `StrokeAlign`), in the form
 /// the shared style functions take it. The 0.7.2 model states none and its
 /// stroke is handed to iced as given, which is what `Outside` gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

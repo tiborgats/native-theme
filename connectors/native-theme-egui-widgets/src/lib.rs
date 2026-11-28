@@ -147,7 +147,7 @@ pub use native_theme_egui as connector;
 /// [`Note::Unmapped`](connector::Note::Unmapped) at its home, the channel the atlas reports its
 /// own on ([`ThemeAtlas::notes`](connector::ThemeAtlas::notes)): a fill the theme states as
 /// layers that are all gradients, which have no single colour for egui to paint
-/// (docs/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
+/// (docs/archive/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
 /// [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
 /// frame and the links ([`links::link`], [`links::hyperlink`]) draw egui's own there, as where
 /// the theme states no fill (rule 0); a

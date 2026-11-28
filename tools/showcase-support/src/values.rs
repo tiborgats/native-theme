@@ -1,7 +1,7 @@
 //! The value Widget Info shows for a
 //! home (the header of `docs/showcase-elements.toml`, "One entry" and "The
 //! Widget Info format"), read from `native_theme::ResolvedTheme` and
-//! its serialised form (docs/v0.8.0-spec.md §9, "`ResolvedTheme`'s serialised
+//! its serialised form (docs/archive/v0.8.0-spec.md §9, "`ResolvedTheme`'s serialised
 //! form"; the golden snapshots in `native-theme/tests/snapshots/` show it):
 //! globals as their fields, a static widget as its parts, and each part and
 //! text style as only the properties the theme states.
@@ -36,7 +36,7 @@
 //! not normal, each part the theme leaves unstated as [`NOT_STATED`]; a
 //! boolean, a name or an enum as it prints; rounded corners whose curve is
 //! continuous as their radius marked [`DRAWN_CIRCULAR`], `<value> (drawn
-//! circular)`, the toolkits' corner being circular (docs/v0.8.0-spec.md §10,
+//! circular)`, the toolkits' corner being circular (docs/archive/v0.8.0-spec.md §10,
 //! rule 2); a part's stroke stated per side that
 //! `native_theme::Stroke::prevailing` reduces (four sides of one width
 //! and solid colours, at least three of them one colour) as the uniform
@@ -77,7 +77,7 @@ pub const STATED_AT_REST: &str = "(stated at rest)";
 
 /// The marker after a rounded corners value whose curve is continuous,
 /// which every toolkit the showcases draw with rounds circular
-/// (docs/v0.8.0-spec.md §10, rule 2): `<value> (drawn circular)`.
+/// (docs/archive/v0.8.0-spec.md §10, rule 2): `<value> (drawn circular)`.
 pub const DRAWN_CIRCULAR: &str = "(drawn circular)";
 
 /// The four sides of a per-side stroke, by the names its serialised form
@@ -87,7 +87,7 @@ const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 /// The marker after a per-side stroke's colour that [`Stroke::prevailing`]
 /// reduces to the colour of three sides, naming the fourth side and its
 /// colour, which a toolkit with one border colour does not draw
-/// (docs/v0.8.0-spec.md §10, rule 2): `<colour> (<side> side <colour> not
+/// (docs/archive/v0.8.0-spec.md §10, rule 2): `<colour> (<side> side <colour> not
 /// drawn)`.
 #[must_use]
 pub fn side_not_drawn(side: &str, colour: Color) -> String {
@@ -769,7 +769,7 @@ fn continuous_radius<'a>(
         .then_some(radius)
 }
 
-/// The properties and fields measured in logical pixels (docs/v0.8.0-spec.md
+/// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
 const LENGTHS: [&str; 33] = [

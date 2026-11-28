@@ -7,7 +7,7 @@
 # this file's checkers (`check_wrong_safety_nets.py`,
 # `check_section_refs.py`) with it. A 0.8.0 preset states each value in its
 # builder (`native-theme/src/presets/*.rs`) and inherits nothing a rule does
-# not state; the 0.8.0 model is `docs/v0.8.0-spec.md` §5 and
+# not state; the 0.8.0 model is `docs/archive/v0.8.0-spec.md` §5 and
 # `native-theme/src`.
 #
 # The file stays, unchanged below this header and with its line numbers, because

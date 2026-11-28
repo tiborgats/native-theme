@@ -62,7 +62,7 @@ reason = "iced's crate root gives an iced application these widgets, widget part
 connector = "iced"
 name = "apply_accessibility"
 kind = "absent"
-reason = "an iced `Theme` is a palette with no text size, so a change of the preferences changes nothing in it: the application resolves the theme again for the new context, whose text sizes the resolve scales (docs/v0.8.0-spec.md §6, the resolution algorithm: typography sizes scaled by `text_scale`), and reads them with `font_size` and `text_scale`"
+reason = "an iced `Theme` is a palette with no text size, so a change of the preferences changes nothing in it: the application resolves the theme again for the new context, whose text sizes the resolve scales (docs/archive/v0.8.0-spec.md §6, the resolution algorithm: typography sizes scaled by `text_scale`), and reads them with `font_size` and `text_scale`"
 
 [[exception]]
 connector = "egui"

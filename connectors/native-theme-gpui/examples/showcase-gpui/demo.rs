@@ -10259,7 +10259,7 @@ pub(crate) enum FrameFrom {
     /// `menu.panel(NONE)`, the menu's own.
     Menu,
     /// `popover.panel`, the popup frame a connector draws where the menu
-    /// states none (docs/v0.8.0-spec.md §5, notes to the table, the menu's
+    /// states none (docs/archive/v0.8.0-spec.md §5, notes to the table, the menu's
     /// popup frame).
     Popover,
 }

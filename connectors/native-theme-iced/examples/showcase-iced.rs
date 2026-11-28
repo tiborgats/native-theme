@@ -1281,7 +1281,7 @@ impl PartialEq for ThemeChoice {
 impl Eq for ThemeChoice {}
 
 /// The accessibility preferences of `ctx`, as the connector reads a 0.8.0
-/// theme's context back as them (docs/v0.8.0-spec.md §5, the table of
+/// theme's context back as them (docs/archive/v0.8.0-spec.md §5, the table of
 /// homes: `reduce_motion` is a motion other than `Full`, `high_contrast` a
 /// contrast other than `Normal`), as the gpui showcase's `preferences_of`.
 fn preferences_of(ctx: &ThemeContext) -> AccessibilityPreferences {
@@ -1340,7 +1340,7 @@ const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 model): the
      scheme, which the mode follows.";
 
 /// Why the installed 0.8.0 theme is at a lower contrast level than the
-/// context asks for (docs/v0.8.0-spec.md §6, resolution step 1): `asked`,
+/// context asks for (docs/archive/v0.8.0-spec.md §6, resolution step 1): `asked`,
 /// `used`, and whether the palette laid over the theme holds `High` back,
 /// which the theme without it reaches in the palette's scheme. Otherwise the
 /// theme defines the level asked for in none of its sources, its preset's
@@ -1370,7 +1370,7 @@ impl ContrastHeld {
         };
         format!(
             "the theme is resolved at {used:?} contrast, not the {asked:?} asked for: {why} \
-             (docs/v0.8.0-spec.md §6, resolution step 1)"
+             (docs/archive/v0.8.0-spec.md §6, resolution step 1)"
         )
     }
 }
@@ -7220,7 +7220,7 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
     {
         tip.push_str(&format!(
             " High contrast is on: the theme is resolved at High without the palette {palette}, \
-             which a resolve for High does not take (docs/v0.8.0-spec.md §6, resolution step 1)."
+             which a resolve for High does not take (docs/archive/v0.8.0-spec.md §6, resolution step 1)."
         ));
     }
     let label = showcase_tooltip(

@@ -209,46 +209,98 @@ since its menus move a lasting keyboard selection through the state a press
 would use, and gpui-component's own menus, menu bar, lists, tables, slider and
 select have no receiver for them, which the backlog records for GPUI Kit.
 
+## v0.8.0 — the model rebuilt: compiled presets, state queries, palettes and patches
+
+**Delivered:** the theme model of
+[`docs/archive/v0.8.0-spec.md`](docs/archive/v0.8.0-spec.md), built by
+[`docs/archive/v0.8.0-plan.md`](docs/archive/v0.8.0-plan.md) beside the 0.7.2
+model and swapped in at the end, with every crate of the workspace on it.
+
+A `Theme` is a preset with layers over it: the system's settings, a palette or
+a light and a dark one, an explicit accent, patches and transforms. It resolves
+for one `ThemeContext` (scheme, contrast level, motion, reduced transparency,
+bold text, button shapes, colour-independent states, an inactive window, text
+scale, reading direction) into a `ResolvedTheme`: colour roles, typography,
+icons, layout metrics, timings, motion tokens, the focus ring, the caret,
+elevations, the window's chrome and 27 widgets. A widget whose look changes
+with its state is asked per state, variant, shape, size, surface, position or
+orientation (`resolved.button.body(WidgetState::HOVER)`), and every part says
+which properties the theme states and which a rule for the state wrote; what
+the theme does not state stays the toolkit's own in every connector. Where
+0.7.2's resolver made a value up (a border no theme states, a hover fill taken
+from the container), 0.8.0 states nothing.
+
+The seven platform presets (`adwaita`, `kde-breeze`, `macos-monterey`,
+`macos-tahoe`, `windows-11`, `material-3`, `ios-13`) are compiled Rust, each
+constant with its citation, and the 17 TOML files and `native-theme-derive` are
+gone. Equivalence with 0.7.2 was the gate: for each of the seven presets in both
+schemes every 0.7.2 field equals its value in the new model, the old and the new
+reader paths give the same theme from the same settings, and each connector
+hands its toolkit the same values from both models, every difference listed with
+its source; golden snapshots of the resolved themes keep the values from here
+on. The ten community presets are 15 single-scheme palettes (feature
+`palettes`, on by default) laid over any platform preset; an explicit accent
+recolours each preset as its platform does (Plasma's accent rule on KDE,
+Material's dynamic colour, libadwaita's accent on GNOME; Windows, macOS and iOS
+take it as given). The readers carry what 0.7.2's read, as `SystemOverrides`,
+which an application can also fill itself; `Theme::from_system()` is
+synchronous, and the async entry points are gone. `serde` and `toml` are
+features. From issue #4, kde-breeze states the hovered row of a view without
+the focus, the selected and hovered row, a row's own box, the scroll bar's
+inner line and its handle's outline and states, and a button's minimum width,
+through the clean-room `qt_lighter`.
+
+The presets also state what each platform draws in every state where a source
+gives it, beyond 0.7.2's fields: a check box's, radio button's, switch's and
+segmented control's hover and press, Material's state layers, WebKit's pressed
+controls on iOS, the macOS push button as measured, the checked button on
+macOS Tahoe and iOS, a checked button under the pointer and pressed, the flat
+button as kde-breeze, windows-11, adwaita and material-3 draw it, libadwaita's
+translucent button fills, windows-11's elevation borders with their edge side
+(`Stroke::sides`, which `Stroke::prevailing` reduces for a toolkit with one
+border colour), the focus rings as their sources draw them, the macOS toolbar,
+tabs, boxes, source list and scroll bar knobs as the OS probe measured them,
+and the switch's label placement. A connector that keeps its toolkit's own
+look for a state asks two queries (`StyleQuery::asking`), so a rule the theme
+states for a combination of states is drawn. The three showcases draw every
+page from the 0.8.0 theme alone and offer the presets of the platform they run
+on, with a bundled palette laid over them.
+
+Measured after the cut, on a release build (2026-11-28): the preset builders
+(the `presets` and `platform` modules) compile to 555 KB, less than half of the
+1,233 KB 0.7.2 pays for its presets, their text and the code that parses it.
+<!-- open: the figures after the cut (plan rule 7, "after the cut") are not taken yet. -->
+
 ## Model completeness: what native-theme does not carry
 
-native-theme is to carry everything a platform draws visibly. It does not yet:
-the gap map lists, in 2,339 rows, what the six platforms draw that the model
-cannot express. Among it: layered shadows (the model has a shadow colour and a
-per-widget `shadow_enabled`, so every connector keeps its toolkit's own
-shadow shape), translucent materials, motion, states and their combinations,
+native-theme is to carry everything a platform draws visibly. The gap map lists,
+in 2,339 rows, what the six platforms draw that 0.7.2's model could not express:
+layered shadows, translucent materials, motion, states and their combinations,
 widget variants and sizes, per-corner shapes, colours stated over what lies
 behind them, the window's chrome, and over a hundred kinds of controls the
 model has no section for. A value no platform document states is measured on
 the platform, never left to a toolkit's default.
 
-Three documents describe the gaps and one way to close them, for the model
-only:
+0.8.0's model has a place for most of these: shadow layers and elevations,
+materials, transitions and motion tokens, states and their combinations, four
+variant axes, control sizes, surfaces, per-corner and continuous corners,
+complex strokes and paints, and the window's chrome. What it does not have yet
+is the data: a preset states a value only where a source gives it, so many of
+these places are empty in every bundled preset (no preset states a motion
+token, no platform's shadow geometry has a source), and filling them is the
+work of the 0.8.x releases, one measured or cited step at a time. The model
+has no flavor and no density axis (KDE Kirigami, Material 3 Expressive, compact
+or touch density) and no control beyond its 27 widgets; each comes with its
+data.
 
-- the gap map, [`docs/todo_v0.8.0_model-completeness-gap-map.md`](docs/todo_v0.8.0_model-completeness-gap-map.md):
-  every part, state, paint, geometry, text, motion, timing and accessibility
-  variant each platform draws, every standard control the model lacks, and
-  the properties that cross widgets (elevation and shadows, translucent
-  materials, motion, focus, the caret, selection, window chrome, size
-  variants), each with where its value will come from: read at run time,
-  published, or measured;
-- the rationale, [`docs/todo_v0.8.0_model-completeness-rationale.md`](docs/todo_v0.8.0_model-completeness-rationale.md),
-  which decides how the model covers each gap;
-- the specification of the model changes,
-  [`docs/todo_v0.8.0_model-completeness-spec.md`](docs/todo_v0.8.0_model-completeness-spec.md), with its widget
-  catalogue and one traceability file per platform mapping every row of the map.
-
-All three are done (2026-10-29). The specification replaces the model's shape,
-and with it the API the three connectors and the showcases are written
-against. That rebuild was started as 0.8.0 and stopped on 2026-11-13, with one
-widget, the button, on the new model: it is far more work than the releases
-that keep the connectors on their toolkits' current versions leave room for.
-Its branch (`v0.8.0-rc1`) keeps the work and the facts measured for it. It is
-parked, not abandoned: whether and when it resumes is decided later.
-
-The gaps are closed in the 0.7.x releases instead, on the released model and
-in small steps: a field where a visible property has none, a value corrected
-where a verified fact shows it wrong. The gap map stays the list of what is
-missing; values the rebuild verified are taken over where they apply.
+The gap map and the model-completeness documents written for the first,
+stopped rebuild (2026-10-29; stopped 2026-11-13, its branch `v0.8.0-rc1` kept
+read-only) stay the list of what is missing and where each value will come
+from: [`docs/archive/todo_v0.8.0_model-completeness-gap-map.md`](docs/archive/todo_v0.8.0_model-completeness-gap-map.md),
+[`docs/archive/todo_v0.8.0_model-completeness-rationale.md`](docs/archive/todo_v0.8.0_model-completeness-rationale.md)
+and [`docs/archive/todo_v0.8.0_model-completeness-spec.md`](docs/archive/todo_v0.8.0_model-completeness-spec.md).
+0.8.0 took over the facts that rebuild verified where they apply, through their
+upstream sources.
 
 ## Later — the connectors
 
@@ -260,14 +312,16 @@ steps above.
 v0.5.9 ships most of it, and v0.7.0 adds `styles::button_toggle`,
 `pane_grid`, `expander_frame`, `segment_separator`, `dialog`, `toolbar`,
 `toolbar_rule` and `application`. `native_theme_iced::styles`
-(feature `widgets`, on by default) has 35 style functions, closures built
+(feature `widgets`, on by default) has 36 style functions, closures built
 from the resolved theme. Twenty-one replace iced's own: every `Style` field —
 colours, border radius and width included — of the button (neutral, primary,
 danger, success, warning and link classes), text input, text editor,
 checkbox, radio, toggler, pick list, menu, slider, scrollable, progress bar,
 rule, pane grid split lines, tooltip, a card container and the application's
 base style (`styles::application`, the window's background).
-`styles::checkbox_over` and `toggler_over` are the checkbox and toggler of a
+`styles::vertical_slider` is the slider's style for iced's vertical slider,
+its rail as wide as the vertical track where the theme states the track's
+thickness per orientation. `styles::checkbox_over` and `toggler_over` are the checkbox and toggler of a
 control drawn on a backdrop rather than on the window (a disabled one is
 faded as one widget over it), `styles::button_toggle` is a toggle button,
 `styles::toolbar_button` a toolbar's button, `styles::button_default` a
@@ -280,10 +334,9 @@ containers an application draws a dialog and a toolbar in, which iced 0.14
 has no widget for. `styles::aw` (feature `iced_aw`) gives `iced_aw`'s card,
 menu bar, tab bar, sidebar, selection list and spinner the same. Padding, which
 iced takes through each widget's builder rather than its `Style`, comes from
-`button_padding`, `input_padding`, `text_area_padding`, `combo_box_padding`
-and, for any other widget, `padding_or`, `padding_inside_border` and
-`stated_padding`, each keeping iced's own default for a side the theme does
-not state. A `Style` field the model does not carry is read from iced's
+`button_padding`, `input_padding`, `text_area_padding`, `combo_box_padding`,
+each keeping iced's own default for a side the theme does not state, and, for
+any other part, `padding_of`, which gives each side the theme states. A `Style` field the model does not carry is read from iced's
 default for that widget, and the theme values iced 0.14 and
 `iced_aw` 0.14.1 have no receiver for, or carry only in part (and one
 emitted field, `styles::aw::card.close_color`), are listed, with the
@@ -305,8 +358,11 @@ upstream lines that show it, in the connector's mapping contract.
   and a radio's sizes already come through `switch` and `radio`), which an application reads from the `ResolvedTheme` itself
   today, and a helper that sets iced's `Settings` default font and text size
   from the theme's font;
-- shadows: every style keeps iced's own `shadow` until the model carries
-  shadow geometry.
+- shadows: since 0.8.0 the model carries shadow layers; the menu, the
+  segmented control's track and the expander's frame cast the first outset
+  layer a theme states (iced's `Shadow` is one outset shadow), and the other
+  styles keep iced's own `shadow`. No bundled preset states a platform's
+  shadow geometry yet.
 
 Detailed design: [`docs/todo_iced-full-theme-geometry.md`](docs/todo_iced-full-theme-geometry.md).
 
@@ -361,18 +417,47 @@ each, framed as theming flexibility:
 
 Gap analysis with citations: [`docs/todo_gpui-full-theme.md`](docs/todo_gpui-full-theme.md).
 
-## Also in the 0.7.x releases
+## In the 0.8.x releases
 
-[`docs/todo.md`](docs/todo.md) tags 76 open items `[v0.7.x]`, follow-ups of
-the v0.7.0 review that a 0.7 patch release takes beside the milestones
-above. Among them: the `ios-26` preset, iOS 26's Liquid Glass look, deferred
-while 38 of the values the resolver requires have no iOS 26 source;
-material-3's rewrite (the code-review plan's M2d), after which its display
-name becomes "Material 3"; the theme watchers' open questions on Windows and
-macOS; details of the Linux desktop detection and of the KDE reader; and
-showcase follow-ups. The items tagged `[1.0]` are settled before 1.0.
+What 0.8.0 left without a source is in [`docs/todo.md`](docs/todo.md), tagged
+`[0.8.x]`: values no source states yet, per preset (material-3's and ios-13's
+unstated fields, adwaita's high-contrast values beyond the focus ring, the
+macOS row hover, which wants a measurement), the values 0.7.2 carried without a
+citation, counted per preset by `scripts/check_preset_citations.py` and still
+to be verified, and the state values 0.7.2 stated without a source. Also there:
 
-## Beyond v0.7
+- the `ios-26` preset, iOS 26's Liquid Glass look, while the facts leave most of
+  its 38 required fields without an iOS 26 source;
+- the reads 0.7.2 did not make, each a change of its own with what consumes it:
+  on GNOME the font rendering settings, `button-layout`, the cursor's theme and
+  size, `GTK_THEME` and libadwaita's nearest named accent; on macOS the
+  Increased Contrast appearances, extended-sRGB colours, Bold Text, Button
+  Shapes, Differentiate Without Colour and font smoothing; on Windows the
+  double-click time and the drag threshold, which need new `unsafe` and the
+  maintainer's grant;
+- the accessibility flags that change nothing until a source states their
+  platform's rule (`bold_text` among them);
+- the motion tokens, which no preset states and no connector maps yet;
+- the platforms' shadow geometry, which no preset states yet;
+- what the model has no part for: the box of a check box or radio button and
+  its label, which adwaita's and windows-11's focus rings surround, and the
+  gradient of windows-11's elevation borders with the focused text field's
+  accent edge;
+- the macOS generation without the `macos` feature, read from
+  `SystemVersion.plist` once proven on a macOS 26 runner;
+- what the connectors report as `Unmapped`, a value the theme states in a form
+  their toolkit cannot take, each in its README.
+
+[`docs/todo.md`](docs/todo.md) still tags 76 open items `[v0.7.x]`, follow-ups
+of the v0.7.0 review written for 0.7 patch releases and against 0.7.2's model;
+the 0.8.x releases take them, each checked against 0.8.0's model when it is
+taken up. Among them material-3's rewrite (the code-review plan's
+M2d), after which its display name becomes "Material 3", the theme watchers'
+open questions on Windows and macOS, details of the Linux desktop detection and
+of the KDE reader, and showcase follow-ups. The items tagged `[1.0]` are settled before
+1.0.
+
+## Beyond v0.8
 
 No milestone targets committed yet. Likely candidates:
 - slint, other connectors

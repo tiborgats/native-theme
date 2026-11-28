@@ -16315,7 +16315,7 @@ fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String
 /// High contrast shows what the user asked for: turned on under [`TEST_PRESET`], which defines
 /// no High level, the preferences the install asked for hold it, the installed 0.8.0 theme is
 /// resolved at Normal, and why is kept for the Preferences dialog's row
-/// (`ContrastHeld::sentence`, docs/v0.8.0-spec.md §6).
+/// (`ContrastHeld::sentence`, docs/archive/v0.8.0-spec.md §6).
 #[test]
 fn high_contrast_shows_the_request_and_why_the_theme_holds_it_back() -> Result<(), String> {
     use native_theme::Contrast;

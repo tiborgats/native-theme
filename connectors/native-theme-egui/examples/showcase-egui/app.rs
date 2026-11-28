@@ -315,7 +315,7 @@ pub(crate) fn effective_preferences(
 }
 
 /// The accessibility preferences of `ctx`, as the connector reads a 0.8.0 theme's context back
-/// as them (docs/v0.8.0-spec.md §5, the table of homes' `accessibility.*` rows:
+/// as them (docs/archive/v0.8.0-spec.md §5, the table of homes' `accessibility.*` rows:
 /// `reduce_motion` is a motion other than `Full`, `high_contrast` a contrast other than
 /// `Normal`), as the gpui showcase's `preferences_of`.
 pub(crate) fn preferences_of(ctx: &ThemeContext) -> AccessibilityPreferences {
@@ -370,7 +370,7 @@ impl BuildError {
 }
 
 /// Why the installed 0.8.0 theme is at a lower contrast level than the context asks for
-/// (docs/v0.8.0-spec.md §6, resolution step 1): `asked`, `used`, and whether the palette laid
+/// (docs/archive/v0.8.0-spec.md §6, resolution step 1): `asked`, `used`, and whether the palette laid
 /// over the theme holds `High` back, which the theme without it reaches in the palette's scheme.
 /// Otherwise the theme defines the level asked for in none of its sources, its preset's levels
 /// or the system's settings, for the scheme resolved. As the iced showcase's `ContrastHeld`.
@@ -420,7 +420,7 @@ impl ContrastHeld {
         };
         format!(
             "the theme is resolved at {used:?} contrast, not the {asked:?} asked for: {why} \
-             (docs/v0.8.0-spec.md §6, resolution step 1)"
+             (docs/archive/v0.8.0-spec.md §6, resolution step 1)"
         )
     }
 }

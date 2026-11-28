@@ -1,8 +1,10 @@
 # native-theme: TODO
 
 The backlog of native-theme, its connectors and their showcases: one checkbox per
-open item, each tagged after its box. `[v0.7.x]`: a 0.7 patch release, in ROADMAP.md's
-order; `[1.0]`: settled before 1.0; `[post-1.0]`: deferred past 1.0; `[upstream]`: waits
+open item, each tagged after its box. `[v0.7.x]`: written for a 0.7 patch release and
+against 0.7.2's model (the v0.7.0 review's follow-ups); the 0.8.x releases take them in
+ROADMAP.md's order, each checked against 0.8.0's model when it is taken up; `[0.8.x]`: a
+0.8 release after 0.8.0, for what 0.8.0 left without a source or a field; `[1.0]`: settled before 1.0; `[post-1.0]`: deferred past 1.0; `[upstream]`: waits
 on an upstream crate (gpui-kit, iced, egui, libadwaita, Breeze). (`[v0.7.0]` was the 0.7.0
 cycle's tag; none is open since that release, 2026-10-27.) Find a tag's items with
 `grep -n '^- \[ \] \[v0.7.x\]' docs/todo.md`. Sections: Core API, Toolkit Connectors,
@@ -1622,7 +1624,7 @@ model, the platform presets and the three connectors
       §5; `docs/facts/<platform>/tokens.toml` on
       `v0.8.0-rc1` at `78ee0efd`). Its width: 1 px on KDE and Windows, 2 px
       on macOS, iOS and Material (key `token.caret.width`), and on GNOME no
-      fixed width, the stem the line height × 0.04 + 1 (`docs/todo_v0.8.0_model-completeness-gap-map-gnome.md`,
+      fixed width, the stem the line height × 0.04 + 1 (`docs/archive/todo_v0.8.0_model-completeness-gap-map-gnome.md`,
       GN-3.36); only egui can take it (`Visuals::text_cursor.stroke.width`),
       while gpui-base draws 1 px (`CURSOR_WIDTH`, gpui-base 0.10.0
       `src/input/base/blink_cursor.rs:8`) and iced a 1 px quad. The blink's
@@ -1935,7 +1937,7 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       so it needs a field for the inset and a re-reading of every platform's
       `docs/platform-facts.md` §2.15 padding cells under the new meaning. The parked
       0.8.0 work traces some of these
-      (`docs/todo_v0.8.0_model-completeness-spec-trace-kde.md` on `v0.8.0-rc1`: K1.92
+      (`docs/archive/todo_v0.8.0_model-completeness-spec-trace-kde.md` on `v0.8.0-rc1`: K1.92
       the focused handle, K1.172 the selected and hovered row).
       *0.7.2 (2026-11-18):* the check box's, the radio's and the combo box's hover
       outlines are `checkbox.hover_border_color` and `combo_box.hover_border_color` (D6
@@ -1992,9 +1994,9 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       "ink run 1 x=48..82"), whose pixels are antialiased ink, not the colour itself.
       The model has no field for it in any state, and no showcase letters a shortcut
       apart from its item's text. The gap maps name the part on macOS (MAC-MN04,
-      `docs/todo_v0.8.0_model-completeness-gap-map-macos.md`), Windows (W1-048,
-      `docs/todo_v0.8.0_model-completeness-gap-map-windows.md`) and Material (MAT-M4,
-      `docs/todo_v0.8.0_model-completeness-gap-map-material.md`).
+      `docs/archive/todo_v0.8.0_model-completeness-gap-map-macos.md`), Windows (W1-048,
+      `docs/archive/todo_v0.8.0_model-completeness-gap-map-windows.md`) and Material (MAT-M4,
+      `docs/archive/todo_v0.8.0_model-completeness-gap-map-material.md`).
 - [ ] [v0.7.x] **Qt Quick's menu fill, for the facts.** `docs/platform-facts.md`
       §2.6's KDE `background_color` cell states a Qt Widgets menu's panel, `mix(Window, Base, 0.3)`, which kde-breeze and
       the KDE reader follow since 0.7.1, and marks Qt Quick's as not read. Read and
@@ -2078,7 +2080,7 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       `CheckBox_Radius = Frame_FrameRadius - 1`, 4, on a box drawn 2 inside the 20
       cell (Breeze v6.7.5, `kstyle/breezemetrics.h:87-90`,
       `kstyle/breezehelper.cpp:844-863`;
-      `docs/todo_v0.8.0_model-completeness-gap-map-kde.md`, K1.53), where kde-breeze
+      `docs/archive/todo_v0.8.0_model-completeness-gap-map-kde.md`, K1.53), where kde-breeze
       inherits `defaults.border.corner_radius`, 5, for the whole cell
       (`docs/platform-facts.md` §2.5, the `border.corner_radius` row). The model has
       no field for a box inset inside its cell. egui 0.37's cap, 6 on a 20 box, draws
@@ -2148,7 +2150,7 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
 
 ### Values the v0.7.1 gap map found against their sources
 
-v0.7.1's platform research (2026-10-27, `docs/todo_v0.8.0_model-completeness-gap-map.md`)
+v0.7.1's platform research (2026-10-27, `docs/archive/todo_v0.8.0_model-completeness-gap-map.md`)
 read sources that disagree with values the model already carries. Each is to be checked
 at the source and fixed in `docs/platform-facts.md`, the preset and the reader, or
 recorded as checked and right. The KDE citations are at Breeze `master` 75561b7f and
@@ -5335,7 +5337,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       - Citations in `kde.rs` (`scripts/check_preset_citations.py`, 2026-11-23): 416, of which 284 cite
         `platform-facts.md`, 128 are `0.7.2 kde-breeze.toml (uncited)`, 4 other; the uncited ones are unverified.
 - [ ] [1.0] The spec does not say what `StrokeAlign` means on a `FocusIndicator`'s stroke
-      (`docs/v0.8.0-spec.md` §2; the fill/stroke rule covers a part's stroke only).
+      (`docs/archive/v0.8.0-spec.md` §2; the fill/stroke rule covers a part's stroke only).
 
 ### 0.8.0's platform units: what has no source yet (2026-11-23)
 
@@ -5423,17 +5425,200 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 - [ ] [0.8.x] **macos-monterey**: a checked toggle's fill and label (`button.body(CHECKED)`, `button.label(CHECKED)`)
       are unstated: a key window of macOS 12–15 draws it as a gradient, which the parked facts leave pending (U141;
       `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`). `macos-tahoe` states both (M2.FS3).
-- [ ] [0.8.x] The checked toolbar button (`toolbar.button(CHECKED)`) on **macos-monterey**, **macos-tahoe** and
-      **ios-13** is unstated: the parked facts leave its fill pending (macOS: U695, U750; iOS: U114, U116, U118, U123;
-      `docs/facts/macos/button.toml` and `docs/facts/ios/button.toml` on `v0.8.0-rc1` at `78ee0efd`). Since M2.FS3 the
-      ios-13 push button states its checked fill, its checked and pressed fill and its checked label, which the
-      **ios-13** item above still names among the unstated values.
-      On macos-monterey and macos-tahoe gpui draws such a button as an unchecked one. Its checked fill falls back to
-      `secondary_active` (`toolbar_button_checked` in `native-theme-gpui/src/mapping/builders.rs`), which is the flat
-      button's pressed fill, and since `8ace5c2a2` that fill is measured as none (transparent). This is read from the
-      code, not run. The FS4 probe lane reads the toolbar-bezel button as an on toggle (M2.FS4c13), and the CHECKED
-      fill it gives closes this. The NSToolbar image item's selected look (runs 45537062519, 45542850219) is another
-      widget and is not a source for `toolbar.button` (`M2/FS4/measured.md`, section "M2.FS4c11 → specimen").
+- [ ] [0.8.x] The checked toolbar button (`toolbar.button(CHECKED)`) on **ios-13** is unstated: the parked facts
+      leave its fill pending (U114, U116, U118, U123; `docs/facts/ios/button.toml` on `v0.8.0-rc1` at `78ee0efd`),
+      and the iOS tool bar's selected item is not measured. Since M2.FS3 the ios-13 push button states its checked
+      fill, its checked and pressed fill and its checked label, which the **ios-13** item above still names among
+      the unstated values. **macos-monterey** and **macos-tahoe** state the checked toolbar button since 18476013b
+      (M2.FS4c13: the toolbar-bezel button as an on toggle, os-probe run 45634379188).
+
+### Model: the part of a check box its focus ring surrounds (2026-11-24)
+
+- [ ] [0.8.x] Breeze draws a keyboard-focused check box's or radio button's band around the
+      indicator alone, not around the label (*platform-facts: which part of a control the
+      focus ring surrounds*, the issue #4 note, from `breezestyle.cpp` at Breeze f0b1d753), where
+      the egui connector rings a check box's, a radio button's and a slider's whole response
+      (the same entry); adwaita and windows-11 ring the box of the indicator and its label,
+      which `CheckboxParts` has no part for (*0.8.0's platform units: what has no source yet*,
+      the **adwaita** focus-ring item and its **windows-11** paragraph). The model has a
+      per-part `PartStyle::focus`, which adwaita states on the primary button, the switch, the
+      slider thumb, a segment and the expander header (8e78e9d0c) and no preset on a check box
+      or a radio button: no field says which part of a check box or a radio button the ring
+      goes around, so a connector cannot draw Breeze's indicator ring and its neighbours'
+      whole-control ring alike. Whether a stated `checkbox.indicator` focus is that field, or
+      the model needs a part for the whole control, is to be settled with the facts question
+      above and the platform-units item, and then stated per platform from its source.
+
+### 0.8.0's readers: what 0.7.2 did not read (2026-11-24)
+
+- [ ] [0.8.x] Each 0.8.0 reader reads what its 0.7.2 reader read, and no more
+      (`docs/archive/v0.8.0-spec.md` §8, *Desktop reader coverage*). Left for 0.8.x, each as a
+      change of its own with what consumes it; their `SystemOverrides` slots (`text_rendering`,
+      `caption_layout`, `cursor_theme`, `cursor_size_px`, `double_click_ms`,
+      `drag_threshold_px`) stay for an application's own settings:
+      - **portal**: `font-antialiasing`, `font-hinting`, `font-rgba-order` (*Font rendering
+        preferences — read them from the platform*), `button-layout`, the cursor's theme and
+        size, `GTK_THEME` (*GNOME: the reader's dark mode does not read `GTK_THEME`*), and
+        libadwaita's nearest named accent, which would change the accent 0.7.2 uses as given
+        (*Values the v0.7.1 gap map found against their sources*, **GNOME** (12)).
+      - **macos**: the Increased Contrast appearances (the `Increased` entries of
+        `color_schemes`), extended-sRGB components (0.7.2 clamps to sRGB), `boldText`,
+        `buttonShapes`, `differentiateWithoutColor`, `AppleFontSmoothing`. The facts hold
+        Increase Contrast flat labels for macos-monterey (#000000c2 / #ffffffb3 at rest,
+        #000000ff / #ffffffff pressed); the macOS presets state normal contrast only.
+      - **windows**: the double-click time and the drag threshold: `GetDoubleClickTime` and
+        `GetSystemMetrics` are `unsafe fn` in `windows` 0.62.2, so the read needs the
+        maintainer's grant for new `unsafe`.
+      - **kde**: with the system's colours laid over kde-breeze, the disabled text colours (the
+        window's and, since 9b7c8ac08, the top tool bar's Header-set Disabled WindowText) stay
+        Breeze constants; Breeze derives them from the colour set and
+        `[ColorEffects:Disabled]`, which the reader would compute from kdeglobals the same way.
+        Check whether 0.7.2 did, then plan it with the reader's next change.
+- [ ] [0.8.x] The KDE reader guesses the scheme from `[Colors:Window] BackgroundNormal` where
+      kdeglobals states none (`window_background_is_dark` in `native-theme/src/kde/mod.rs`):
+      BT.601 luma below 128 is dark. The coefficients are ITU-R BT.601's; the threshold of 128
+      has no cited source. Find KDE's own rule (KColorScheme, Plasma's dark-scheme test) and
+      cite or replace it.
+
+### 0.8.0's context: flags and axes without data (2026-11-24)
+
+- [ ] [0.8.x] `ThemeContext::bold_text` changes nothing in any preset: the weight step is
+      pending on iOS and Android and has no source elsewhere (`docs/archive/v0.8.0-spec.md` §6,
+      resolution step 2). A builder applies an accessibility flag only through a rule a cited
+      source states for its platform; `kde-breeze`'s module documentation says that none of
+      them changes anything on KDE. Find each platform's rule for `bold_text`,
+      `button_shapes` and `differentiate_without_color` and state it.
+- [ ] [0.8.x] The model has no flavor and no density axis (KDE Kirigami, Material 3
+      Expressive, compact or touch density): no verified values for them were in scope
+      (`docs/archive/v0.8.0-spec.md` §3, `ThemeContext`). `ThemeContext` is
+      `#[non_exhaustive]`; an axis comes with its data.
+
+### 0.8.0's shadows: no platform's geometry (2026-11-24)
+
+- [ ] [0.8.x] The 0.8.0 model carries shadow layers (`PartStyle::shadows`, `ResolvedTheme::elevations`),
+      and no bundled preset states one (no part states `shadows` with a layer, and every builder's
+      `elevations` is empty): 0.7.2's `border.shadow_enabled = true` is `SHADOWS` unstated, so
+      each connector draws its toolkit's own shadow, and `false` is `SHADOWS` stated with no
+      shadow (`docs/archive/v0.8.0-spec.md` §5, notes to the table). State each platform's shadow
+      geometry (offset, blur, spread, colour, the layers) from its source or a measurement, with
+      the gap map's rows for elevation and shadows
+      (`docs/archive/todo_v0.8.0_model-completeness-gap-map.md`).
+
+### 0.8.0's presets: the macOS generation without the `macos` feature (2026-11-24)
+
+- [ ] [0.8.x] `Preset::detect()` on macOS without the `macos` feature returns
+      `MacosMonterey`, as 0.7.2 does (`native-theme/src/preset.rs`): the `SystemVersion.plist`
+      read that would tell `MacosTahoe` without AppKit waits for a proof on a macOS 26 runner
+      (`docs/archive/v0.8.0-plan.md`, `M3` item 2, which allows leaving it so).
+
+### 0.8.0's presets: no public builder (2026-11-24)
+
+- [ ] [0.8.x] 0.8.0 has no public trait for an application's own preset: an implementor would
+      need a public way to construct every part of a `ResolvedTheme`, so an application's own
+      look is a palette, a patch or a transform over a bundled preset
+      (`docs/archive/v0.8.0-spec.md` §6). Decide before 1.0 whether a public builder is offered.
+
+### 0.8.0's presets: values and their sources (2026-11-24)
+
+- [ ] [0.8.x] `scripts/check_preset_citations.py` on 2026-11-28 (after the cut) counts, per
+      builder in `native-theme/src/presets/` (citations; of them `platform-facts.md`, `0.7.2
+      <file> (uncited)`, another source): `adwaita.rs` 263 (100, 146, 17), `ios.rs` 220 (1, 125,
+      94), `kde.rs` 438 (300, 122, 16), `macos.rs` 499 (222, 144, 133), `material.rs` 352 (169,
+      143, 40), `windows.rs` 398 (174, 130, 94); `helpers.rs` none. A value cited `(uncited)` is
+      0.7.2's, carried for parity and not verified (`docs/archive/v0.8.0-plan.md` §1, rules 3
+      and 4). For each, look its kind up in the facts verified on `v0.8.0-rc1` (`docs/facts/`),
+      matched through the upstream source, not by key; a fact that agrees replaces `(uncited)`
+      by the citation of the source it names, one that differs is recorded here with both
+      values and the versions they were read at. These counts supersede the KDE entry's of
+      2026-11-23 (*KDE: what 0.8.0's KDE unit left open*).
+- [ ] [0.8.x] kde-breeze states two line boxes for one 10 pt font: `typography.body` states
+      `line_height` 18.133 px, 1.36 × 10 pt before whole-pixel rounding (`line_height_px` in
+      `native-theme/src/presets/kde.rs`, 0.7.2's text-scale rule), and a widget's label built
+      from it (`label()`) drops the line height, so connectors take 1.36 × the rounded 13 px =
+      17.68 px (`docs/archive/v0.8.0-spec.md` §4 `Typography`, §5 "A text part's
+      `line_height`"). Both follow the spec; the spec gives one font two line boxes. Settle by
+      measuring Qt's line box for a 10 pt Noto Sans QML `Label` and a Qt Widgets label under
+      `org.kde.desktop` (as `docs/platform-facts.md` §2.1.1's font evidence was taken); if it is
+      the rounded size, `line_height_px` multiplies the rounded size and §4 says "after".
+- [ ] [0.8.x] **macos-monterey** dark states no disabled radio dot (`radio.dot(DISABLED|CHECKED)`):
+      os-probe run 45345116763's reading of it is not one colour, so a connector draws its
+      toolkit's own disabled mark there (egui the cell's disabled `fg_stroke`; 0.7.2 drew
+      #ffffff). Settle by a glyph-masked read of the dot, as the disabled toolbar item's label
+      needs.
+
+### Evidence: index rows and run READMEs (2026-11-25)
+
+- [ ] [0.8.x] `docs/evidence/README.md` has no index row for os-probe runs 45512794102,
+      45242497701, 45252258079, 45345116763 and 45456990497, and ios-host run 45516795085; the
+      READMEs of runs 45230061151, 45210835145 and 45214606115 still say their PNGs are kept in
+      the folder, where `CAPTURES.sha256` now stands in for them.
+
+### gpui Widget Info: swatches for a part's own focus ring (2026-11-24)
+
+- [ ] [0.8.x] adwaita states the switch track's and the slider thumb's own focus ring
+      (8e78e9d0c), which gpui draws (`widgets::part_focus`); the gpui showcase's Widget Info
+      writes it as a text line with no swatch (also the tab bar's, `tab_bar_ring` in
+      `connectors/native-theme-gpui/examples/showcase-gpui/info/layout.rs`): the claim gate's
+      `HOME_PROPERTIES` in `connectors/native-theme-gpui/src/showcase.rs` cannot read a
+      `….focus.stroke.color` home, and a checked switch is read at FOCUSED|CHECKED where the
+      homes name FOCUSED. A change of the claim rules, so a design item.
+
+### iced: the colour-home walk's homes are a fixed list (2026-11-28)
+
+- [ ] [0.8.x] iced's colour-home walk (`connectors/native-theme-iced/src/contract/homes.rs`,
+      `colour_homes`) takes its candidate homes from `contract-homes.toml` itself, the 316 homes
+      the file listed at 5e8ce7e41, when the 0.7.2 model's leaves and the table of homes still
+      chose them; each regeneration writes them back unchanged. Every stated property stays
+      held at the field-list level by `check_connector_parity.py`, but a colour home the 0.8.0
+      model has and the list lacks moves no row the walk can see: the golden snapshots of the
+      seven platform presets in both schemes give about 750 candidate homes at the states the
+      walk queries (87 static colour leaves, 46 ruled parts), among them
+      `button.body(HOVER; variant=Primary).fill`, `input.field(FOCUSED).fill`,
+      `combo_box.field(*).stroke` per state, `slider.thumb(FOCUSED).fill`,
+      `switch.track(HOVER).stroke.color`, `colors.link_visited`, `colors.tooltip.*`,
+      `colors.view.foreground`, `list.highlight(SELECTED).stroke.color` and
+      `menu.item(NONE).fill` (measured 2026-11-28). Widen the walk to the snapshots' field list
+      (`docs/archive/v0.8.0-spec.md` §11 item 4: a (widget, part, property) name per field, a
+      ruled part queried at the states the walk queries), each new home that moves no row named
+      in `UNREAD_HOMES` with its evidence.
+
+### egui: mapping.toml's rows are a fixed list of homes (2026-11-28)
+
+- [ ] [0.8.x] egui's `mapping.toml` was re-keyed by 0.8.0 home at the cut: one row per home,
+      the 0.7.2 leaf kept as a `leaf` label. T3
+      (`connectors/native-theme-egui/src/mapping_tests.rs`,
+      `every_home_has_exactly_one_row_and_every_row_is_well_formed`) holds the rows to `HOMES`,
+      the 652 distinct homes the 0.7.2 rows held (their `homes` and `homes_by_preset`, the table
+      of homes' placement of each 0.7.2 leaf), frozen in the test. A home the 0.8.0 model has
+      and the list lacks has no row, so Widget Info and the Theme Map name no route for it: the
+      golden snapshots give about 750 candidate homes (the iced entry above). Widen `HOMES` to
+      the snapshots' field list (`docs/archive/v0.8.0-spec.md` §11 item 4), each new home given
+      its row (sinks, or the verdict and `sub_tag` of a home egui cannot map, with its reason).
+
+### egui: homes the 0.8.0 build reads that no row holds (2026-11-28)
+
+- [ ] [0.8.x] `connectors/native-theme-egui/src/mapping/build.rs` reads homes `mapping.toml` has
+      no row for, so Widget Info and the Theme Map name no route for them. Measured at 2841ddd6b
+      (every candidate home, each ruled part at NONE, the 19 states, their pairs and the five
+      matchers, by each property, spliced from every other preset of its scheme): the homes the
+      build reads that some bundled preset states all have rows since ace019418. Left: 10 homes
+      the build reads and no bundled preset states, `checkbox.checkmark(<s>).stroke_width` for
+      CHECKED, INDETERMINATE, HOVER, PRESSED, HOVER|CHECKED, PRESSED|CHECKED,
+      HOVER|INDETERMINATE and PRESSED|INDETERMINATE, and `radio.indicator(FOCUSED).focus`,
+      `radio.indicator(FOCUS_VISIBLE).focus`; and the status bar's hovered and pressed text,
+      which `mapping_tests::no_row_write` names. Give each its row (the state's sinks with their
+      `when`), and add it to `MODEL_ONLY` (`connectors/native-theme-egui/src/mapping_tests.rs`),
+      or the verdict and `sub_tag` of a home egui cannot map with its reason.
+
+### egui: `Layer`, an enum of one variant (2026-11-28)
+
+- [ ] [0.8.x] `connectors/native-theme-egui/src/style/states.rs`'s `Layer` kept only `AsGiven` when
+      the cut removed `Layer::Composite` (the 0.7.2 model's state layer composited over the idle
+      fill): every `FillSource::layer`, `Cx::layer` and `Layer::paint` call now writes a stated
+      colour as given. Fold the enum into its payload (drop the `layer` fields and call
+      `to_color32` where `paint` is called), a refactor that changes no drawn value. The same
+      holds for `style::states::Unstated`, which kept only `Egui` when `Unstated::Copy` went.
+
 
 ### Showcases: gpui's keyboard shield also stops its own macOS menu shortcuts
 - [ ] [1.0] For the maintainer to decide. Under `--capture`, `--screenshot` and `--dump-layout` on macOS, gpui's keyboard shield stops ⌘Q, ⌘H, ⌥⌘H, ⌘M and ⌘W too, which are its own keymap bindings: a key equivalent reaches gpui's window first (gpui-pre-macos 0.3.9 `src/window.rs:2572-2574`, `handle_key_equivalent`, and `:2659-2668`, the event reported as handled where it did not propagate), and the shield stops every keystroke (`cx.intercept_keystrokes`, gpui-pre 0.3.9 `src/window.rs:6075-6092`, installed by the gpui showcase's `apply_cli_args`). The egui showcase leaves AppKit's predefined items (Close, Quit, Hide, Hide Others, Minimize) running there, as its `shields_keyboard` doc says since M9c B1 FR-M3 (d2e34ccc), and drops only the showcase's own menu actions. Read from the source, not run on macOS. Settle before 1.0 whether the two shields cover the same keys.
