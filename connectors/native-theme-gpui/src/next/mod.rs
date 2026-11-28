@@ -2259,4 +2259,531 @@ mod tests {
         );
         Ok(())
     }
+
+    /// The 0.8.0 theme of `preset` for `is_dark`, resolved for an inactive
+    /// window, where the table of homes places 0.7.2's `window.inactive_*`
+    /// fields (their rows' `context`).
+    fn resolve_inactive(
+        preset: native_theme::next::Preset,
+        is_dark: bool,
+    ) -> native_theme::next::ResolvedTheme {
+        use native_theme::next::ThemeContext;
+        let mut ctx = if is_dark {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        ctx.window_active = false;
+        native_theme::next::Theme::preset(preset).resolve(&ctx)
+    }
+
+    /// The names of the top-level `pub fn`s of the source `src`, each after
+    /// `module::`.
+    fn public_fns(module: &str, src: &str) -> Vec<String> {
+        src.lines()
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['(', '<']).next())
+            .map(|name| format!("{module}::{name}"))
+            .collect()
+    }
+
+    /// The names of the top-level `pub fn`s of the source `src` that take a
+    /// resolved theme, `r`, and return a [`super::Mapped`], each after
+    /// `module::`. The readers of one part's fill, `fill_of` and
+    /// `state_fill_of`, are asked of every fill a preset states instead
+    /// (`no_bundled_preset_states_a_fill_gpui_cannot_paint`).
+    fn mapped_fns(module: &str, src: &str) -> Vec<String> {
+        src.lines()
+            .filter(|line| line.contains("-> Mapped<") && line.contains("(r: &ResolvedTheme"))
+            .filter_map(|line| line.strip_prefix("pub fn "))
+            .filter_map(|rest| rest.split(['(', '<']).next())
+            .map(|name| format!("{module}::{name}"))
+            .collect()
+    }
+
+    /// Call each `next::` function that returns a [`super::Mapped`], recording
+    /// its name, and its error as a failure.
+    macro_rules! succeeds {
+        ($called:expr, $failures:expr, $label:expr, $name:expr, $result:expr) => {{
+            $called.push(String::from($name));
+            if let Err(e) = $result {
+                $failures.push(format!("{}: {}: {e}", $label, $name));
+            }
+        }};
+    }
+
+    /// [`succeeds`] for each `next::geometry` builder of the form
+    /// `fn(&ResolvedTheme) -> Mapped<T>`.
+    macro_rules! geometry_succeeds {
+        ($called:expr, $failures:expr, $label:expr, $r:expr, [$($name:ident),* $(,)?]) => {
+            $(
+                succeeds!(
+                    $called,
+                    $failures,
+                    $label,
+                    concat!("geometry::", stringify!($name)),
+                    super::geometry::$name($r)
+                );
+            )*
+        };
+    }
+
+    /// Every `next::` function that can report an [`super::Unmapped`] source
+    /// succeeds on every bundled preset, light and dark: a value the preset
+    /// leaves unstated keeps the toolkit's own (docs/v0.8.0-spec.md §10, rule 0)
+    /// rather than failing the call.
+    #[gpui::test]
+    fn every_next_function_succeeds_on_every_covered_preset(cx: &mut gpui::TestAppContext) {
+        use native_theme::next::{Preset, ThemeContext};
+        let mut called: Vec<String> = Vec::new();
+        let mut failures: Vec<String> = Vec::new();
+        cx.update(gpui_component::init);
+        for &preset in Preset::ALL {
+            for is_dark in [false, true] {
+                let label = format!("{preset:?}/{}", if is_dark { "dark" } else { "light" });
+                let ctx = if is_dark {
+                    ThemeContext::dark()
+                } else {
+                    ThemeContext::light()
+                };
+                let r = native_theme::next::Theme::preset(preset).resolve(&ctx);
+                let inactive = resolve_inactive(preset, is_dark);
+                let (c, f, l) = (&mut called, &mut failures, &label);
+                succeeds!(c, f, l, "root::to_theme", super::to_theme(&r));
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::is_dark_resolved",
+                    super::is_dark_resolved(&r)
+                );
+                succeeds!(c, f, l, "root::font_weight", super::font_weight(&r));
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::mono_font_weight",
+                    super::mono_font_weight(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::dialog_button_order",
+                    super::dialog_button_order(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::scrollbar_groove_width",
+                    super::scrollbar_groove_width(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::selection_inactive_background",
+                    super::selection_inactive_background(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::selection_inactive_text_color",
+                    super::selection_inactive_text_color(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::list_header_hover_background",
+                    super::list_header_hover_background(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::list_header_active_background",
+                    super::list_header_active_background(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "root::focus_ring_width",
+                    super::focus_ring_width(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "base_layer::scrollbar_geometry",
+                    super::base_layer::scrollbar_geometry(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "base_layer::resizable_theme",
+                    super::base_layer::resizable_theme(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "variants::switch_color",
+                    super::variants::switch_color(&r)
+                );
+                geometry_succeeds!(
+                    c,
+                    f,
+                    l,
+                    &r,
+                    [
+                        button,
+                        button_label,
+                        toggle,
+                        input,
+                        text_area,
+                        editor,
+                        menu_item,
+                        list_item,
+                        tooltip,
+                        tooltip_content,
+                        popover,
+                        status_bar,
+                        dialog,
+                        dialog_entrance,
+                        input_group_button,
+                        dialog_footer,
+                        dialog_title,
+                        dialog_description,
+                        list,
+                        table,
+                        progress,
+                        group_box_content,
+                        accordion_title,
+                        accordion,
+                        accordion_hover,
+                        checkbox,
+                        radio,
+                        select,
+                        combobox,
+                        title_bar,
+                        toolbar,
+                        spinner_size,
+                        data_table_size,
+                        list_header_height,
+                        icon_size_toolbar,
+                        icon_size_small,
+                        icon_size_large,
+                        icon_size_dialog,
+                        icon_size_panel,
+                        scrollbar_gutter,
+                        dialog_max_width,
+                        input_height,
+                        button_disabled,
+                        button_checked,
+                        toolbar_button_rest,
+                        toolbar_button_checked,
+                        default_button_rest,
+                        list_item_selected,
+                        link,
+                        widget_gap,
+                        container_margin,
+                        window_margin,
+                        section_gap,
+                    ]
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "geometry::title_bar_inactive",
+                    super::geometry::title_bar_inactive(&r, &inactive)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "geometry::ghost_button_rest",
+                    super::geometry::ghost_button_rest(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "geometry::ghost_button_rest_own_padding",
+                    super::geometry::ghost_button_rest_own_padding(&r)
+                );
+                for disabled in [false, true] {
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "geometry::input_fill",
+                        super::geometry::input_fill(&r, disabled)
+                    );
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "geometry::combo_box_fill",
+                        super::geometry::combo_box_fill(&r, disabled)
+                    );
+                }
+                cx.update(|cx| {
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "variants::bordered_button",
+                        super::variants::bordered_button(&r, cx)
+                    );
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "variants::toolbar_button",
+                        super::variants::toolbar_button(&r, cx)
+                    );
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "variants::default_button",
+                        super::variants::default_button(&r, cx)
+                    );
+                    succeeds!(
+                        c,
+                        f,
+                        l,
+                        "variants::ghost_button",
+                        super::variants::ghost_button(&r, cx)
+                    );
+                    succeeds!(c, f, l, "root::apply", super::apply(&r, cx));
+                });
+            }
+        }
+        let public: Vec<String> = mapped_fns("root", include_str!("mod.rs"))
+            .into_iter()
+            .chain(mapped_fns("base_layer", include_str!("base_layer.rs")))
+            .chain(mapped_fns("variants", include_str!("variants.rs")))
+            .chain(public_fns("geometry", include_str!("../geometry.rs")))
+            .collect();
+        let missing: Vec<&String> = public.iter().filter(|n| !called.contains(n)).collect();
+        assert!(
+            !public.is_empty() && missing.is_empty(),
+            "next:: functions not called: {missing:?}"
+        );
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// The bundled preset `preset` resolved for the scheme `is_dark`.
+    fn resolved_preset(preset: native_theme::next::Preset, is_dark: bool) -> ResolvedTheme {
+        use native_theme::next::{Theme, ThemeContext};
+        let ctx = if is_dark {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        Theme::preset(preset).resolve(&ctx)
+    }
+
+    #[test]
+    fn to_theme_applies_font_and_geometry() -> Mapped<()> {
+        use native_theme::next::Preset;
+        for &preset in Preset::ALL {
+            for is_dark in [false, true] {
+                let r = resolved_preset(preset, is_dark);
+                let at = format!("{preset:?}/{is_dark}");
+                let theme = to_theme(&r)?;
+                let (body, mono) = (&r.typography.body, &r.typography.monospace);
+                assert_eq!(theme.font_family, font_family(&body.family), "{at}");
+                assert_eq!(theme.font_size, gpui::px(body.size_px), "{at}");
+                assert_eq!(theme.mono_font_family, font_family(&mono.family), "{at}");
+                assert_eq!(theme.mono_font_size, gpui::px(mono.size_px), "{at}");
+                assert_eq!(
+                    theme.radius,
+                    gpui::px(r.layout.corner_radius.max(0.0)),
+                    "{at}"
+                );
+                assert_eq!(
+                    theme.radius_lg,
+                    gpui::px(r.layout.corner_radius_lg.max(0.0)),
+                    "{at}"
+                );
+                let window = radius_of(&r.window.frame(WindowState::default()));
+                assert!(
+                    window.is_some(),
+                    "{at}: the window frame states its corners"
+                );
+                assert_eq!(Some(theme.window_radius), window.map(gpui::px), "{at}");
+                assert_eq!(theme.shadow, r.layout.shadow_enabled, "{at}");
+            }
+        }
+        Ok(())
+    }
+
+    // §8.3: scrollbar_mode set from overlay_mode
+    #[test]
+    fn scrollbar_mode_from_overlay_mode() -> Mapped<()> {
+        use gpui_component::scroll::ScrollbarMode;
+        use native_theme::next::Preset;
+        let (mut overlay, mut fixed) = (Vec::new(), Vec::new());
+        for &preset in Preset::ALL {
+            for is_dark in [false, true] {
+                let r = resolved_preset(preset, is_dark);
+                let expected = if r.scrollbar.overlay_mode {
+                    overlay.push(preset);
+                    ScrollbarMode::Scrolling
+                } else {
+                    fixed.push(preset);
+                    ScrollbarMode::Always
+                };
+                assert_eq!(
+                    to_theme(&r)?.scrollbar_mode,
+                    expected,
+                    "{preset:?}/{is_dark}"
+                );
+            }
+        }
+        assert!(
+            !overlay.is_empty() && !fixed.is_empty(),
+            "the presets no longer state both overlay and fixed scroll bars \
+             (overlay: {overlay:?})"
+        );
+        Ok(())
+    }
+
+    /// Issue 43/44: the highlight theme follows the scheme the theme was
+    /// resolved in, a palette's locked scheme over the one requested
+    /// included.
+    #[test]
+    fn highlight_theme_matches_is_dark() -> Mapped<()> {
+        use native_theme::next::{Palette, Preset, Theme, ThemeContext};
+        let mocha = Theme::preset(Preset::KdeBreeze)
+            .with_palette(Palette::catppuccin_mocha())
+            .resolve(&ThemeContext::light());
+        assert!(mocha.is_dark(), "precondition");
+        assert_eq!(
+            to_theme(&mocha)?.highlight_theme.appearance,
+            ThemeMode::Dark,
+            "dark theme should use dark highlight"
+        );
+        let latte = Theme::preset(Preset::KdeBreeze)
+            .with_palette(Palette::catppuccin_latte())
+            .resolve(&ThemeContext::dark());
+        assert!(!latte.is_dark(), "precondition");
+        assert_eq!(
+            to_theme(&latte)?.highlight_theme.appearance,
+            ThemeMode::Light,
+            "light theme should use light highlight"
+        );
+        Ok(())
+    }
+
+    /// The code editor takes the platform's field fill,
+    /// `input.field(NONE).fill`, in every preset and scheme. Where that fill
+    /// is translucent its gutter is the fill over the window
+    /// (`window.frame(normal).fill`), opaque wherever the window is, so text
+    /// scrolling under the gutter cannot show through it; where it is opaque
+    /// the gutter is left unset, so upstream paints it in the editor's fill
+    /// and halves it with the fill in a disabled editor. Both branches occur.
+    #[test]
+    fn the_code_editor_takes_the_platforms_field_fill() -> Mapped<()> {
+        use native_theme::next::Preset;
+        let (mut translucent, mut opaque) = (Vec::new(), Vec::new());
+        for &preset in Preset::ALL {
+            for is_dark in [false, true] {
+                let r = resolved_preset(preset, is_dark);
+                let at = format!("{preset:?}/{is_dark}");
+                let theme = to_theme(&r)?;
+                let window = fill(
+                    &r.window.frame(WindowState::default()),
+                    "window.frame(normal).fill",
+                )?;
+                let field = fill(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?;
+                let style = &theme.highlight_theme.style;
+                assert_eq!(
+                    style.editor_background,
+                    Some(field),
+                    "{at}: the editor's fill"
+                );
+                let gutter = style.editor_gutter_background;
+                if field.a < 1.0 {
+                    assert_eq!(
+                        gutter,
+                        Some(crate::colors::over(window, field)),
+                        "{at}: the gutter"
+                    );
+                    if window.a >= 1.0 {
+                        assert_eq!(gutter.map(|g| g.a), Some(1.0), "{at}: a translucent gutter");
+                    }
+                    translucent.push(at);
+                } else {
+                    assert_eq!(gutter, None, "{at}: an opaque fill's gutter is set");
+                    opaque.push(at);
+                }
+            }
+        }
+        assert!(
+            !translucent.is_empty() && !opaque.is_empty(),
+            "the presets no longer state both a translucent and an opaque field \
+             fill, so one of the gutter's branches goes untested (translucent: \
+             {translucent:?})"
+        );
+        Ok(())
+    }
+
+    /// §8.3 and D4: the band's switch.
+    #[test]
+    fn focus_ring_is_the_band_rule() -> Mapped<()> {
+        use native_theme::next::Preset;
+        for (preset, expected) in [
+            (Preset::KdeBreeze, false),
+            (Preset::Windows11, false),
+            (Preset::Material3, false),
+            (Preset::Adwaita, true),
+            (Preset::Ios13, true),
+        ] {
+            let r = resolved_preset(preset, false);
+            assert_eq!(to_theme(&r)?.focus_ring, expected, "{preset:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tooltip_show_delay_is_the_stated_delay_or_none() {
+        use native_theme::next::Preset;
+        let breeze = resolved_preset(Preset::KdeBreeze, false);
+        assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
+        assert_eq!(
+            tooltip_show_delay(&breeze),
+            Some(Duration::from_millis(700))
+        );
+        let material = resolved_preset(Preset::Material3, false);
+        assert_eq!(material.timings.tooltip_show_ms, Some(0), "precondition");
+        assert_eq!(tooltip_show_delay(&material), Some(Duration::ZERO));
+        let mut unstated = breeze;
+        unstated.timings.tooltip_show_ms = None;
+        assert_eq!(tooltip_show_delay(&unstated), None);
+    }
+
+    #[test]
+    fn to_theme_sets_a_stated_blink_and_leaves_upstreams() -> Mapped<()> {
+        use native_theme::next::Preset;
+        let adwaita = resolved_preset(Preset::Adwaita, false);
+        assert_eq!(
+            to_theme(&adwaita)?.cursor_blink,
+            CursorBlink::blinking(Duration::from_millis(600))
+                .with_idle_timeout(Duration::from_millis(10000))
+        );
+        let mut unstated = adwaita;
+        unstated.caret.blink_on_ms = None;
+        unstated.caret.blink_off_ms = None;
+        assert_eq!(to_theme(&unstated)?.cursor_blink, CursorBlink::default());
+        Ok(())
+    }
 }

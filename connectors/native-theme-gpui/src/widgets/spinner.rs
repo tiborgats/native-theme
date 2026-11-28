@@ -32,13 +32,13 @@ use crate::icons::{animated_frames_to_image_sources_for, with_spin_animation};
 /// rem (gpui-component 0.9.1 `src/icon.rs:226-230`, `Icon::with_size`). A
 /// size other than Medium keeps that ratio to Medium, anchored at
 /// `spinner.diameter`.
-const XSMALL_RATIO: f32 = 0.75;
+pub(crate) const XSMALL_RATIO: f32 = 0.75;
 /// Small to Medium: `size_3p5` to `size_4` (gpui-component 0.9.1
 /// `src/icon.rs:228-229`).
-const SMALL_RATIO: f32 = 0.875;
+pub(crate) const SMALL_RATIO: f32 = 0.875;
 /// Large to Medium: `size_6` to `size_4` (gpui-component 0.9.1
 /// `src/icon.rs:229-230`).
-const LARGE_RATIO: f32 = 1.5;
+pub(crate) const LARGE_RATIO: f32 = 1.5;
 
 /// What a spinner paints, from `SpinnerTheme`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.6).
@@ -55,7 +55,7 @@ const LARGE_RATIO: f32 = 1.5;
 #[non_exhaustive]
 pub struct SpinnerLook {
     /// The indicator's size: `spinner.diameter` for Medium, scaled for the
-    /// other sizes ([`SpinnerLook::of_size`]), and no less than
+    /// other sizes ([`SpinnerLook::next_of_size`]), and no less than
     /// `min_diameter`.
     pub diameter: Pixels,
     /// `spinner.stroke_width`: the arc's stroke.
@@ -718,30 +718,12 @@ mod tests {
                 "the answer is kept until the theme is installed"
             );
 
-            cx.update(|cx| {
-                let resolved = native_theme::theme::Theme::preset("kde-breeze")
-                    .ok()
-                    .and_then(|theme| {
-                        theme
-                            .into_variant(native_theme::theme::ColorMode::Light)
-                            .ok()
-                    })
-                    .and_then(|variant| {
-                        variant
-                            .into_resolved(&native_theme::ResolutionContext::for_tests())
-                            .ok()
-                    });
-                assert!(resolved.is_some(), "kde-breeze resolves");
-                if let Some(r) = resolved {
-                    let prefs = native_theme::AccessibilityPreferences::default();
-                    crate::apply(
-                        crate::to_theme(&r, "kde-breeze", false, &prefs),
-                        &r,
-                        &prefs,
-                        cx,
-                    );
-                }
+            let installed = cx.update(|cx| {
+                use native_theme::next::{Preset, Theme, ThemeContext};
+                let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+                crate::next::apply(&r, cx)
             });
+            assert_eq!(installed, Ok(()), "kde-breeze installs");
             let second = cx.update(|cx| key(cx));
             assert_eq!(second.icon_theme.as_deref(), Some("second"));
             assert!(first != second, "a changed theme is a new key");

@@ -406,6 +406,17 @@ fn a_spinner_of_every_size_is_the_platforms() -> crate::next::Mapped<()> {
         assert!(xsmall.diameter <= small.diameter, "{preset:?}");
         assert!(small.diameter <= medium.diameter, "{preset:?}");
         assert!(medium.diameter <= large.diameter, "{preset:?}");
+        for (look, ratio) in [
+            (xsmall, spinner::XSMALL_RATIO),
+            (small, spinner::SMALL_RATIO),
+            (large, spinner::LARGE_RATIO),
+        ] {
+            assert_eq!(
+                look.diameter,
+                px((s.diameter * ratio).max(s.min_diameter)),
+                "{preset:?}"
+            );
+        }
         assert_eq!(
             at(Size::Size(px(10.)))?.diameter,
             px(10_f32.max(s.min_diameter)),
