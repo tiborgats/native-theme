@@ -41,9 +41,8 @@ pub(crate) struct Sources {
     /// `part_rings[role.index()][variant.index()]`: what the part each role's cell reads
     /// states of its own ring, for a focus that followed no key press and for one that did, at
     /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
-    /// `next::build::part_ring_sources`);
-    /// `None` builds no part's own ring.
-    pub part_rings: Option<PartRingSources>,
+    /// `next::build::part_ring_sources`).
+    pub part_rings: PartRingSources,
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -142,16 +141,13 @@ pub(crate) fn compile_from(
         cells,
         frames,
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
-        part_rings: match &src.part_rings {
-            Some(rings) => rings.each_ref().map(|row| {
-                row.each_ref()
-                    .map(|[pointer, keyboard]| crate::plugin::PartRings {
-                        pointer: pointer.build(notes),
-                        keyboard: keyboard.build(notes),
-                    })
-            }),
-            None => Default::default(),
-        },
+        part_rings: src.part_rings.each_ref().map(|row| {
+            row.each_ref()
+                .map(|[pointer, keyboard]| crate::plugin::PartRings {
+                    pointer: pointer.build(notes),
+                    keyboard: keyboard.build(notes),
+                })
+        }),
         menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
     }
 }

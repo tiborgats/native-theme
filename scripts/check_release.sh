@@ -1543,8 +1543,8 @@ run_check "README versions: self-test" \
 # scripts/check_showcase_parity.py compares the three showcases' layout dumps
 # and captures, which are taken on a display, so that comparison is not part
 # of this script. Its two static modes need neither and run here: `--check-list`
-# validates docs/showcase-elements.toml against docs/property-registry.toml
-# and the `[parity]` exceptions against the list and the presets (an unknown
+# validates docs/showcase-elements.toml (a `leaves` key, the 0.7.2 model's, is
+# refused) and the `[parity]` exceptions against the list and the presets (an unknown
 # element, property, preset or run, an overlapping scope, a group without a
 # reason), and `--self-test` runs the comparator's own scenarios on synthetic
 # dumps and captures, which needs Pillow. CI runs the same two.

@@ -1559,7 +1559,7 @@ pub(crate) fn sources(
         variants: variant_source(r, notes),
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
-        part_rings: Some(part_ring_sources(r, notes)),
+        part_rings: part_ring_sources(r, notes),
     })
 }
 
