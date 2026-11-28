@@ -4378,3 +4378,848 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
     }
     Ok(())
 }
+
+/// A danger, success or warning button under the pointer or pressed takes,
+/// of iced's own class it replaces, what iced changes for the status, and
+/// keeps its role's fill and label for the rest (spec §2, `from_state`;
+/// spec §10, rule 0): the model gives a role a fill and a label and no
+/// state of either, and the neutral button's hovered and pressed fill and
+/// label, which the patch states, are not theirs to borrow.
+#[test]
+fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult {
+    use iced_widget::button::{Status, Style};
+    type Class = fn(&iced_core::theme::Theme, Status) -> Style;
+    let patch = [WidgetState::HOVER, WidgetState::PRESSED].into_iter().fold(
+        ThemePatch::new(),
+        |patch, flag| {
+            patch.button(
+                ButtonRule::new()
+                    .states(flag)
+                    .body(PartPatch::new().fill(Paint::Solid(DISTINCT)))
+                    .label(TextPatch::new().color(LABEL)),
+            )
+        },
+    );
+    let (mut fills, mut labels) = (0, 0);
+    let themes = every_preset()
+        .into_iter()
+        .map(|p| (p, false))
+        .chain(every_preset_with(&patch).into_iter().map(|p| (p, true)));
+    for ((preset, r), patched) in themes {
+        let theme = to_theme(&r)?;
+        if patched {
+            let plain = super::button(&r)?;
+            for status in [Status::Hovered, Status::Pressed] {
+                let style = plain(&theme, status);
+                assert_eq!(
+                    style.background,
+                    Some(Background::Color(to_color(DISTINCT))),
+                    "{preset:?} {status:?}: the patch states the neutral button's fill"
+                );
+                assert_eq!(
+                    style.text_color,
+                    to_color(LABEL),
+                    "{preset:?} {status:?}: the patch states the neutral button's label"
+                );
+            }
+        }
+        let danger = super::button_danger(&r)?;
+        let success = super::button_success(&r)?;
+        let warning = super::button_warning(&r)?;
+        for (what, ours, theirs, role) in [
+            (
+                "button_danger",
+                &danger as &dyn Fn(&iced_core::theme::Theme, Status) -> Style,
+                iced_widget::button::danger as Class,
+                &r.colors.error,
+            ),
+            (
+                "button_success",
+                &success,
+                iced_widget::button::success,
+                &r.colors.success,
+            ),
+            (
+                "button_warning",
+                &warning,
+                iced_widget::button::warning,
+                &r.colors.warning,
+            ),
+        ] {
+            let own_rest = theirs(&theme, Status::Active);
+            for status in [Status::Hovered, Status::Pressed] {
+                let (got, own) = (ours(&theme, status), theirs(&theme, status));
+                let fill = unstated(
+                    Some(Background::Color(to_color(role.fill))),
+                    own_rest.background,
+                    own.background,
+                    &mut fills,
+                );
+                let label = unstated(
+                    to_color(role.foreground),
+                    own_rest.text_color,
+                    own.text_color,
+                    &mut labels,
+                );
+                assert_eq!(got.background, fill, "{preset:?} {what} {status:?}");
+                assert_eq!(got.text_color, label, "{preset:?} {what} {status:?}");
+            }
+        }
+    }
+    assert!(fills > 0, "no class button shows iced's hovered change");
+    Ok(())
+}
+
+/// A tab bar, a sidebar and a selection list each read a subset of
+/// `iced_aw`'s shared `Status`, and the model describes no tab, item or row
+/// in the rest: a tab and a sidebar item `Pressed`, `Focused` and
+/// `Selected`, a list row `Pressed` and `Focused` are `iced_aw`'s own
+/// (iced_aw 0.14.1 `tab_bar::primary`, `sidebar::primary`,
+/// `selection_list::primary`), under the presets and under a patch that
+/// states every part those widgets read in every state.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn an_aw_widget_takes_the_statuses_it_never_receives_from_iced_aw() -> TestResult {
+    use iced_aw::style::Status;
+    use native_theme::next::{ListRule, SidebarRule, TabRule};
+    let patch = ThemePatch::new()
+        .tab(
+            TabRule::new()
+                .bar(every_state())
+                .tab(every_state())
+                .label(TextPatch::new().color(LABEL)),
+        )
+        .sidebar(
+            SidebarRule::new()
+                .container(every_state())
+                .item(every_state())
+                .item_label(TextPatch::new().color(LABEL)),
+        )
+        .list(
+            ListRule::new()
+                .container(every_state())
+                .highlight(every_state())
+                .item_label(TextPatch::new().color(LABEL)),
+        );
+    let mut checks = 0;
+    for (preset, r) in every_preset().into_iter().chain(every_preset_with(&patch)) {
+        let theme = to_theme(&r)?;
+        let tab = super::aw::tab_bar(&r)?;
+        let sidebar = super::aw::sidebar(&r)?;
+        for status in [Status::Pressed, Status::Focused, Status::Selected] {
+            let (got, own) = (
+                tab(&theme, status),
+                iced_aw::style::tab_bar::primary(&theme, status),
+            );
+            assert_eq!(
+                got.tab_label_background, own.tab_label_background,
+                "{preset:?} tab {status:?}"
+            );
+            assert_eq!(got.text_color, own.text_color, "{preset:?} tab {status:?}");
+            assert_eq!(got.icon_color, own.icon_color, "{preset:?} tab {status:?}");
+            let (got, own) = (
+                sidebar(&theme, status),
+                iced_aw::style::sidebar::primary(&theme, status),
+            );
+            assert_eq!(
+                got.tab_label_background, own.tab_label_background,
+                "{preset:?} sidebar {status:?}"
+            );
+            assert_eq!(
+                got.text_color, own.text_color,
+                "{preset:?} sidebar {status:?}"
+            );
+            assert_eq!(
+                got.icon_color, own.icon_color,
+                "{preset:?} sidebar {status:?}"
+            );
+            checks += 6;
+        }
+        let list = super::aw::selection_list(&r)?;
+        for status in [Status::Pressed, Status::Focused] {
+            let (got, own) = (
+                list(&theme, status),
+                iced_aw::style::selection_list::primary(&theme, status),
+            );
+            assert_eq!(got.background, own.background, "{preset:?} list {status:?}");
+            assert_eq!(got.text_color, own.text_color, "{preset:?} list {status:?}");
+            checks += 2;
+        }
+    }
+    println!("iced_aw widgets vs iced_aw's own classes: {checks} field checks");
+    Ok(())
+}
+
+/// The fill and the label iced's own `button::primary` paints in `status`
+/// from the primary pair (spec §10, rule 0, and `button_primary`'s doc):
+/// where the theme states the primary fill, under a theme whose primary
+/// family iced generates from that fill against the window's background
+/// and text, as it generates its palette's (iced_core 0.14.0
+/// `theme/palette.rs`, `Extended::generate`, `Primary::generate`), lettered
+/// in the primary label the theme states, else in `theme`'s; where it
+/// states none, `button::primary` under `theme`, lettered in the stated
+/// label where there is one.
+fn primary_from_its_pair(
+    theme: &iced_core::theme::Theme,
+    r: &ResolvedTheme,
+    status: iced_widget::button::Status,
+) -> Result<(Option<Background>, IcedColor), Box<dyn std::error::Error>> {
+    use native_theme::next::ButtonQuery;
+    let label = super::super::text_color_of(&r.button.label(ButtonQuery::primary()));
+    let Some(fill) = super::super::fill_color(&r.button.body(ButtonQuery::primary())) else {
+        let own = iced_widget::button::primary(theme, status);
+        return Ok((own.background, label.unwrap_or(own.text_color)));
+    };
+    let window = &r.colors.window;
+    let (Some(background), Some(text)) = (window.background, window.foreground) else {
+        return Err("the theme states no window background or foreground".into());
+    };
+    let palette = iced_core::theme::Palette {
+        background: to_color(background),
+        text: to_color(text),
+        primary: fill,
+        ..theme.palette()
+    };
+    let label = label.unwrap_or(theme.extended_palette().primary.base.text);
+    let oracle = iced_core::theme::Theme::custom_with_fn("primary pair", palette, |palette| {
+        let mut extended = iced_core::theme::palette::Extended::generate(palette);
+        extended.primary.base.text = label;
+        extended
+    });
+    assert_eq!(
+        oracle.extended_palette().primary.base.color,
+        fill,
+        "the oracle's primary slot must hold the primary fill"
+    );
+    let own = iced_widget::button::primary(&oracle, status);
+    Ok((own.background, own.text_color))
+}
+
+/// Where `button_primary(r)` under `theme` at rest, hovered and pressed
+/// differs from [`primary_from_its_pair`], one line per field, and how many
+/// fields were compared.
+fn primary_vs_iced(
+    what: &str,
+    theme: &iced_core::theme::Theme,
+    r: &ResolvedTheme,
+) -> Result<(Vec<String>, usize), Box<dyn std::error::Error>> {
+    use iced_widget::button::Status;
+    let style = super::button_primary(r)?;
+    let mut failures = Vec::new();
+    let mut checks = 0;
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        let got = style(theme, status);
+        let (background, text_color) = primary_from_its_pair(theme, r, status)?;
+        checks += 2;
+        if got.background != background {
+            failures.push(format!(
+                "{what}: button_primary.background ({status:?}) is {:?}, \
+                 button::primary from the primary pair gives {background:?}",
+                got.background
+            ));
+        }
+        if got.text_color != text_color {
+            failures.push(format!(
+                "{what}: button_primary.text_color ({status:?}) is {:?}, \
+                 button::primary from the primary pair gives {text_color:?}",
+                got.text_color
+            ));
+        }
+    }
+    Ok((failures, checks))
+}
+
+/// A primary button whose fill is not the accent hovers and presses from
+/// its own fill, not from the palette slot the accent fills, and is
+/// lettered in its own label, not the accent's. windows-11 dark, its
+/// primary pair stated as the error role's, whose label differs from the
+/// accent's there.
+#[test]
+fn a_primary_button_that_is_not_the_accent_hovers_from_its_own_fill() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::next::ButtonQuery;
+    let ctx = ThemeContext::dark();
+    let error = Theme::preset(Preset::Windows11).resolve(&ctx).colors.error;
+    let patch = ThemePatch::new().button(
+        ButtonRule::new()
+            .variant(ButtonVariant::Primary)
+            .body(PartPatch::new().fill(Paint::Solid(error.fill)))
+            .label(TextPatch::new().color(error.foreground)),
+    );
+    let r = Theme::preset(Preset::Windows11)
+        .with_patch(patch)
+        .resolve(&ctx);
+    let fill = super::super::fill_color(&r.button.body(ButtonQuery::primary()));
+    let label = super::super::text_color_of(&r.button.label(ButtonQuery::primary()));
+    assert_eq!(
+        fill,
+        Some(to_color(error.fill)),
+        "the patch states the fill"
+    );
+    assert_eq!(
+        label,
+        Some(to_color(error.foreground)),
+        "the patch states the label"
+    );
+    assert_ne!(
+        fill,
+        Some(to_color(r.colors.accent.fill)),
+        "the primary fill must differ from the accent, or this proves nothing"
+    );
+    assert_ne!(
+        label,
+        Some(to_color(r.colors.accent.foreground)),
+        "the primary label must differ from the accent's, or this proves nothing"
+    );
+    let theme = to_theme(&r)?;
+    let (failures, checks) = primary_vs_iced("windows-11/dark, edited", &theme, &r)?;
+    assert!(
+        failures.is_empty(),
+        "{} of {checks} primary-button fields differ from iced's own class \
+         painted from the primary pair:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_ne!(
+        super::button_primary(&r)?(&theme, Status::Hovered).background,
+        iced_widget::button::primary(&theme, Status::Hovered).background,
+        "the hovered fill must not be iced's strengthened accent"
+    );
+    Ok(())
+}
+
+/// The theme states no hovered and no pressed primary fill, so those two
+/// states are iced's derivation applied to the primary pair, not to the
+/// palette slot the accent fills: iced's own `button::primary` painted from
+/// that pair ([`primary_from_its_pair`]), at rest as well, under every
+/// preset in both schemes.
+#[test]
+fn a_primary_button_takes_its_hovered_and_pressed_states_from_its_own_fill() -> TestResult {
+    use native_theme::next::ButtonQuery;
+    let mut failures = Vec::new();
+    let (mut checks, mut stated) = (0, 0);
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        stated +=
+            usize::from(super::super::fill_color(&r.button.body(ButtonQuery::primary())).is_some());
+        let (failed, compared) =
+            primary_vs_iced(&format!("{preset:?} {:?}", r.context.scheme), &theme, &r)?;
+        failures.extend(failed);
+        checks += compared;
+    }
+    assert!(stated > 0, "no preset states the primary fill");
+    assert!(
+        failures.is_empty(),
+        "{} of {checks} primary-button fields differ from iced's own class \
+         painted from the primary pair:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    Ok(())
+}
+
+/// The `Scrollbar` the theme asks for, built from its widths and its
+/// overlay flag by the rule `scrollbar`'s doc states: the groove's
+/// thickness across a vertical bar through `width`, the thumb's through
+/// `scroller_width`, each iced's own where unstated, and a spacing where
+/// the bar does not float.
+fn native_scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
+    use native_theme::next::{Orientation, StyleQuery};
+    let s = &r.scrollbar;
+    let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let mut bar = iced_widget::scrollable::Scrollbar::new();
+    if let [Some(width), _] = s.track(vertical).min_size {
+        bar = bar.width(width);
+    }
+    if let [Some(width), _] = s.thumb(vertical).min_size {
+        bar = bar.scroller_width(width);
+    }
+    if s.overlay_mode {
+        bar
+    } else {
+        bar.spacing(0.0)
+    }
+}
+
+/// `scrollbar` is the platform's, as far as iced 0.14 lets it be read:
+/// `scrollable::Scrollbar` keeps its fields private and offers no getters,
+/// so the one handle is the `PartialEq` it derives, and the expected value
+/// is [`native_scrollbar`]'s, compared whole. That catches a wrong width, a
+/// wrong overlay mode, and the two width setters swapped where the two
+/// widths differ, so the presets that can see a swap are counted and the
+/// test fails the day none can.
+#[test]
+fn the_scrollbar_is_the_platforms() -> TestResult {
+    use native_theme::next::{Orientation, StyleQuery};
+    let mut failures = Vec::new();
+    let mut distinguishing = Vec::new();
+    let (mut embedded, mut floating) = (Vec::new(), Vec::new());
+    for (preset, r) in every_preset() {
+        let label = format!("{preset:?} {:?}", r.context.scheme);
+        let expected = native_scrollbar(&r);
+        let actual = super::scrollbar(&r);
+        if actual != expected {
+            failures.push(format!("{label}: {actual:?}, native gives {expected:?}"));
+        }
+        let s = &r.scrollbar;
+        let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+        if let ([Some(groove), _], [Some(thumb), _]) =
+            (s.track(vertical).min_size, s.thumb(vertical).min_size)
+        {
+            let swapped = iced_widget::scrollable::Scrollbar::new()
+                .width(thumb)
+                .scroller_width(groove);
+            let swapped = if s.overlay_mode {
+                swapped
+            } else {
+                swapped.spacing(0.0)
+            };
+            if swapped != expected {
+                distinguishing.push(format!("{label}: groove {groove} thumb {thumb}"));
+            }
+        }
+        if s.overlay_mode {
+            floating.push(label);
+        } else {
+            embedded.push(label);
+        }
+    }
+    println!(
+        "scrollbar widths: {} combinations state a groove and a thumb of \
+         different widths:\n{}",
+        distinguishing.len(),
+        distinguishing.join("\n")
+    );
+    println!(
+        "scrollbar overlay mode: floating: {}\n  embedded: {}",
+        floating.join(", "),
+        embedded.join(", ")
+    );
+    assert!(
+        !distinguishing.is_empty(),
+        "every combination now states one width for both, so this test can no \
+         longer tell `width` from `scroller_width`"
+    );
+    assert!(
+        failures.is_empty(),
+        "{} scrollbars are not the platform's:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    Ok(())
+}
+
+/// Both branches of the overlay flag, whatever the presets state: one
+/// resolved theme, its flag set and then cleared, and the two answers
+/// required to differ and to be exactly what the rule gives: iced's own
+/// `Scrollbar` while it floats, and that same scrollbar with a spacing once
+/// it does not (iced_widget 0.14.2 `src/scrollable.rs`,
+/// `Scrollbar::spacing`).
+#[test]
+fn a_scrollbar_that_is_not_an_overlay_is_embedded() -> TestResult {
+    use native_theme::next::{Orientation, StyleQuery};
+    let mut r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let mut floating = iced_widget::scrollable::Scrollbar::new();
+    if let [Some(width), _] = r.scrollbar.track(vertical).min_size {
+        floating = floating.width(width);
+    }
+    if let [Some(width), _] = r.scrollbar.thumb(vertical).min_size {
+        floating = floating.scroller_width(width);
+    }
+    let embedded = floating.spacing(0.0);
+    assert_ne!(
+        floating, embedded,
+        "a spacing no longer changes a `Scrollbar`, so this test proves nothing"
+    );
+    r.scrollbar.overlay_mode = true;
+    assert_eq!(
+        super::scrollbar(&r),
+        floating,
+        "an overlay scrollbar keeps iced's floating default, which is no \
+         spacing at all"
+    );
+    r.scrollbar.overlay_mode = false;
+    assert_eq!(
+        super::scrollbar(&r),
+        embedded,
+        "a scrollbar the platform does not overlay is embedded, which iced \
+         spells as a spacing"
+    );
+    Ok(())
+}
+
+/// A floating scrollbar is hidden at rest: iced 0.14 has no auto-hide and
+/// draws a floating bar in every status (iced_widget 0.14.2
+/// `src/scrollable.rs`, `draw`), so where the theme says the bar floats
+/// (macos-tahoe's), both rails and their scrollers are transparent while
+/// the scrollable is `Active`, and shown once the pointer is over it: the
+/// scroller in its stated hovered fill, the rails in the track's fill, here
+/// a patch's opaque one, so that a rail shown at rest is seen. A bar that
+/// does not float is shown at rest, its scroller in the fill the theme
+/// states at rest, else iced's own (macos-tahoe states none for a floating
+/// knob at rest).
+#[test]
+fn a_floating_scrollbar_is_hidden_at_rest() -> TestResult {
+    use iced_widget::scrollable::Status;
+    let patch = ThemePatch::new()
+        .scrollbar(ScrollbarRule::new().track(PartPatch::new().fill(Paint::Solid(DISTINCT))));
+    let mut r = Theme::preset(Preset::MacosTahoe)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert!(
+        r.scrollbar.overlay_mode,
+        "macos-tahoe's scrollbar no longer floats, so this test proves nothing"
+    );
+    let s = &r.scrollbar;
+    let hover = s.thumb(WidgetState::HOVER);
+    let Some(hovered) = hover
+        .from_state
+        .contains(PartStated::FILL)
+        .then(|| super::super::fill_color(&hover))
+        .flatten()
+    else {
+        return Err("macos-tahoe states no hovered thumb fill".into());
+    };
+    let track = to_color(DISTINCT);
+    let stated_thumb = super::super::fill_color(&s.thumb(WidgetState::NONE));
+    let theme = to_theme(&r)?;
+    let rest = Status::Active {
+        is_horizontal_scrollbar_disabled: false,
+        is_vertical_scrollbar_disabled: false,
+    };
+    let thumb = match stated_thumb {
+        Some(fill) => Background::Color(fill),
+        None => {
+            iced_widget::scrollable::default(&theme, rest)
+                .vertical_rail
+                .scroller
+                .background
+        }
+    };
+    let alpha = |b: Option<Background>| match b {
+        Some(Background::Color(c)) => Some(c.a),
+        _ => None,
+    };
+    let at_rest = super::scrollable(&r, WidgetState::NONE)?(&theme, rest);
+    for (what, a) in [
+        ("vertical rail", alpha(at_rest.vertical_rail.background)),
+        (
+            "vertical scroller",
+            alpha(Some(at_rest.vertical_rail.scroller.background)),
+        ),
+        ("horizontal rail", alpha(at_rest.horizontal_rail.background)),
+        (
+            "horizontal scroller",
+            alpha(Some(at_rest.horizontal_rail.scroller.background)),
+        ),
+    ] {
+        assert_eq!(a, Some(0.0), "a floating bar at rest: the {what} shows");
+    }
+    let under_pointer = super::scrollable(&r, WidgetState::NONE)?(
+        &theme,
+        Status::Hovered {
+            is_horizontal_scrollbar_hovered: false,
+            is_vertical_scrollbar_hovered: true,
+            is_horizontal_scrollbar_disabled: false,
+            is_vertical_scrollbar_disabled: false,
+        },
+    );
+    assert_eq!(
+        under_pointer.vertical_rail.scroller.background,
+        Background::Color(hovered),
+        "a floating bar under the pointer shows its scroller"
+    );
+    assert_eq!(
+        under_pointer.horizontal_rail.background,
+        Some(Background::Color(track)),
+        "a floating bar under the pointer shows its rails"
+    );
+    r.scrollbar.overlay_mode = false;
+    let embedded = super::scrollable(&r, WidgetState::NONE)?(&theme, rest);
+    assert_eq!(
+        embedded.vertical_rail.scroller.background, thumb,
+        "a bar that does not float shows at rest"
+    );
+    assert_ne!(
+        alpha(Some(thumb)),
+        Some(0.0),
+        "the scroller at rest is transparent, so this test proves nothing"
+    );
+    Ok(())
+}
+
+/// kde-breeze states Breeze's highlight as the button's hovered and pressed
+/// stroke in both schemes (`docs/platform-facts.md` §2.3,
+/// `hover_border_color`): the plain and the primary button are outlined in
+/// it under the pointer and pressed, and in their own stroke at rest.
+#[test]
+fn a_kde_breeze_button_hovers_and_presses_in_the_selection_border() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::next::ButtonQuery;
+    let selection = IcedColor::from_rgb8(0x3d, 0xae, 0xe9);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let plain = super::button(&r)?;
+        let primary = super::button_primary(&r)?;
+        for (name, style, rest) in [
+            (
+                "button",
+                plain(&theme, Status::Active),
+                super::super::stroke_color_of(&r.button.body(WidgetState::NONE)),
+            ),
+            (
+                "button_primary",
+                primary(&theme, Status::Active),
+                super::super::stroke_color_of(&r.button.body(ButtonQuery::primary())),
+            ),
+        ] {
+            assert_eq!(
+                Some(style.border.color),
+                rest,
+                "{name} at rest, {:?}",
+                ctx.scheme
+            );
+        }
+        for status in [Status::Hovered, Status::Pressed] {
+            assert_eq!(
+                plain(&theme, status).border.color,
+                selection,
+                "button {status:?}, {:?}",
+                ctx.scheme
+            );
+            assert_eq!(
+                primary(&theme, status).border.color,
+                selection,
+                "button_primary {status:?}, {:?}",
+                ctx.scheme
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The expander states no disabled opacity of its own, so a disabled header
+/// fades by the theme's `colors.disabled_opacity`, which adwaita states
+/// below 1: its label and its outline's colour, each alpha multiplied.
+#[test]
+fn a_disabled_expander_header_fades_by_the_defaults_opacity() -> TestResult {
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let opacity = r.colors.disabled_opacity;
+    assert!(
+        opacity < 1.0,
+        "adwaita no longer fades a disabled widget, so this test proves nothing"
+    );
+    let dim = |c: IcedColor| IcedColor {
+        a: c.a * opacity,
+        ..c
+    };
+    let (Some(label), Some(edge)) = (
+        super::super::text_color_of(&r.expander.header_label(WidgetState::NONE)),
+        super::super::stroke_color_of(&r.expander.container(WidgetState::NONE)),
+    ) else {
+        return Err("adwaita states no expander label or frame stroke".into());
+    };
+    let theme = to_theme(&r)?;
+    let style = super::expander(&r)?(&theme, iced_widget::button::Status::Disabled);
+    assert_eq!(
+        style.text_color,
+        dim(label),
+        "a disabled header's label is expander.header_label(NONE)'s colour \
+         faded by colors.disabled_opacity"
+    );
+    assert_eq!(
+        style.border.color,
+        dim(edge),
+        "a disabled header's outline is faded by colors.disabled_opacity"
+    );
+    Ok(())
+}
+
+/// An expander header draws no outline, whether the theme states the
+/// expander unframed (kde-breeze, `frame_enabled = false`: KCollapsibleGroupBox
+/// paints the arrow and the title and nothing else) or states nothing of
+/// its frame (macos-tahoe, whose facts give `frame_enabled` as "(none)"):
+/// an outline round the header alone is no platform's
+/// (`docs/platform-facts.md` §2.27), though each states a frame stroke.
+#[test]
+fn an_expander_header_draws_no_border_unframed_or_with_no_stated_frame() -> TestResult {
+    use iced_widget::button::Status;
+    for (preset, frame) in [(Preset::KdeBreeze, Some(false)), (Preset::MacosTahoe, None)] {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(
+            r.expander.frame_enabled, frame,
+            "{preset:?} no longer states this frame, so this test proves nothing"
+        );
+        assert!(
+            matches!(
+                super::super::stroke_width_of(&r.expander.container(WidgetState::NONE)),
+                Some(width) if width > 0.0
+            ),
+            "{preset:?}'s expander frame has no width, so this test proves nothing"
+        );
+        let theme = to_theme(&r)?;
+        let header = super::expander(&r)?;
+        for status in [
+            Status::Active,
+            Status::Hovered,
+            Status::Pressed,
+            Status::Disabled,
+        ] {
+            assert_eq!(
+                header(&theme, status).border.width,
+                0.0,
+                "{preset:?}: the header is outlined ({status:?})"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Where the theme states no fill of its own for the default button, it is
+/// the primary button in every status, iced's derivation included.
+#[test]
+fn button_default_is_the_primary_where_no_fill_is_stated() -> TestResult {
+    use iced_widget::button::Status;
+    let mut checked = 0;
+    for (preset, r) in every_preset() {
+        let default = r.button.body(WidgetState::DEFAULT);
+        if default.from_state.contains(PartStated::FILL) {
+            continue;
+        }
+        let theme = to_theme(&r)?;
+        let (default, primary) = (super::button_default(&r)?, super::button_primary(&r)?);
+        for status in [
+            Status::Active,
+            Status::Hovered,
+            Status::Pressed,
+            Status::Disabled,
+        ] {
+            checked += 1;
+            assert_eq!(
+                format!("{:?}", default(&theme, status)),
+                format!("{:?}", primary(&theme, status)),
+                "{preset:?} {:?} {status:?}",
+                r.context.scheme
+            );
+        }
+    }
+    assert!(
+        checked > 0,
+        "no bundled combination leaves button.body(DEFAULT)'s fill unstated"
+    );
+    Ok(())
+}
+
+/// Where the theme states the default button's fill, under the pointer the
+/// button keeps its resting fill and label, and pressed it is the plain
+/// button's pressed fill and label.
+#[test]
+fn button_default_hovers_and_presses_as_stated() -> TestResult {
+    use iced_widget::button::Status;
+    let mut checked = 0;
+    for (preset, r) in every_preset() {
+        if !r
+            .button
+            .body(WidgetState::DEFAULT)
+            .from_state
+            .contains(PartStated::FILL)
+        {
+            continue;
+        }
+        checked += 1;
+        let theme = to_theme(&r)?;
+        let (default, plain) = (super::button_default(&r)?, super::button(&r)?);
+        let label = format!("{preset:?} {:?}", r.context.scheme);
+        let active = default(&theme, Status::Active);
+        let hovered = default(&theme, Status::Hovered);
+        assert_eq!(
+            (hovered.background, hovered.text_color),
+            (active.background, active.text_color),
+            "{label}: hovered"
+        );
+        let pressed = default(&theme, Status::Pressed);
+        let plain_pressed = plain(&theme, Status::Pressed);
+        assert_eq!(
+            (pressed.background, pressed.text_color),
+            (plain_pressed.background, plain_pressed.text_color),
+            "{label}: pressed"
+        );
+    }
+    assert!(
+        checked > 0,
+        "no bundled combination states button.body(DEFAULT)'s fill"
+    );
+    Ok(())
+}
+
+/// `iced_aw::SelectionList::new_with` takes `style: impl Fn(&Theme, Status)
+/// -> Style + 'a + Clone` (iced_aw 0.14.1 `selection_list.rs`, `new_with`),
+/// the only constructor that styles the rows as well as the list. An `impl
+/// Trait` return type leaks only auto traits and `Clone` is not one, so
+/// every style closure says `+ Clone` itself. Nothing is asserted at run
+/// time: the bound is the test, and a closure that stopped being `Clone`
+/// fails to compile on its own line here.
+#[test]
+fn every_style_closure_is_clone() -> TestResult {
+    fn assert_clone<T: Clone>(_: &T) {}
+    let r = &Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let backdrop = IcedColor::WHITE;
+
+    assert_clone(&super::button(r)?);
+    assert_clone(&super::button_toggle(r, true)?);
+    assert_clone(&super::toolbar_button(r, true)?);
+    assert_clone(&super::button_primary(r)?);
+    assert_clone(&super::button_default(r)?);
+    assert_clone(&super::button_danger(r)?);
+    assert_clone(&super::button_success(r)?);
+    assert_clone(&super::button_warning(r)?);
+    assert_clone(&super::button_link(r)?);
+    assert_clone(&super::text_input(r)?);
+    assert_clone(&super::text_editor(r)?);
+    assert_clone(&super::checkbox(r)?);
+    assert_clone(&super::checkbox_over(r, backdrop)?);
+    assert_clone(&super::radio(r)?);
+    assert_clone(&super::toggler(r)?);
+    assert_clone(&super::toggler_over(r, backdrop)?);
+    assert_clone(&super::pick_list(r)?);
+    assert_clone(&super::menu(r)?);
+    assert_clone(&super::slider(r)?);
+    assert_clone(&super::vertical_slider(r)?);
+    assert_clone(&super::scrollable(r, WidgetState::NONE)?);
+    assert_clone(&super::segmented_control(r, false)?);
+    assert_clone(&super::segment_separator(r, false)?);
+    assert_clone(&super::segment(
+        r,
+        true,
+        crate::styles::SegmentPosition::First,
+    )?);
+    assert_clone(&super::expander(r)?);
+    assert_clone(&super::expander_frame(r)?);
+    assert_clone(&super::progress_bar(r)?);
+    assert_clone(&super::rule(r));
+    assert_clone(&super::toolbar_rule(r)?);
+    assert_clone(&super::pane_grid(r)?);
+    assert_clone(&super::tooltip(r)?);
+    assert_clone(&super::container_card(r)?);
+    assert_clone(&super::dialog(r)?);
+    assert_clone(&super::toolbar(r)?);
+    assert_clone(&super::application(r)?);
+
+    // `scrollbar` returns a value rather than a closure, and
+    // `iced_widget::scrollable::Scrollbar` derives `Clone` and `Copy`
+    // upstream, so it needs nothing from us.
+    assert_clone(&super::scrollbar(r));
+
+    #[cfg(feature = "iced_aw")]
+    {
+        assert_clone(&super::aw::card(r)?);
+        assert_clone(&super::aw::menu(r)?);
+        assert_clone(&super::aw::tab_bar(r)?);
+        assert_clone(&super::aw::sidebar(r)?);
+        assert_clone(&super::aw::selection_list(r)?);
+        assert_clone(&super::aw::spinner(r));
+    }
+    Ok(())
+}
