@@ -2252,29 +2252,13 @@ pub(crate) fn layout_metric(v: Option<f32>) -> Option<Pixels> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::colors::rgba_to_hsla;
     use crate::next::{self, Mapped};
-    use crate::{ColorMode, ResolvedTheme, Theme};
     use gpui::{AbsoluteLength, DefiniteLength, Length};
-    use native_theme::AccessibilityPreferences;
     use native_theme::next::{
         ButtonRule, Preset, ResolvedTheme as NextResolved, TextPatch, TextStyle,
-        Theme as NextTheme, ThemeContext, ThemePatch, WidgetState,
+        Theme as NextTheme, ThemeContext, ThemePatch, WidgetState, WindowState,
     };
 
-    fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
-        Theme::preset(preset)
-            .expect("preset")
-            .into_variant(mode)
-            .expect("variant")
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("resolves")
-    }
-    fn scaled(factor: f32) -> AccessibilityPreferences {
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = factor;
-        prefs
-    }
     fn len(v: f32) -> Option<Length> {
         Some(px(v).into())
     }
@@ -2288,134 +2272,9 @@ mod tests {
     fn side(v: Option<f32>) -> Option<DefiniteLength> {
         v.map(|v| px(v).into())
     }
-    /// Asserts the refinement carries exactly the stated sides, and returns
-    /// how many sides were stated: comparing `None` with `None` checks nothing,
-    /// so a caller has to see that some side was compared as `Some`.
-    #[must_use]
-    fn assert_padding(out: &StyleRefinement, p: &ResolvedPadding, what: &str) -> usize {
-        assert_eq!(out.padding.top, side(p.top), "{what}: top");
-        assert_eq!(out.padding.right, side(p.right), "{what}: right");
-        assert_eq!(out.padding.bottom, side(p.bottom), "{what}: bottom");
-        assert_eq!(out.padding.left, side(p.left), "{what}: left");
-        [p.top, p.right, p.bottom, p.left]
-            .iter()
-            .filter(|v| v.is_some())
-            .count()
-    }
-    /// The stated values a test's assertions compared, per builder and kind,
-    /// over its cases: padding sides through [`assert_padding`], optional
-    /// heights through [`assert_height_rule`].
-    #[derive(Default)]
-    struct Stated(std::collections::BTreeMap<(String, &'static str), usize>);
-    impl Stated {
-        fn padding(&mut self, out: &StyleRefinement, p: &ResolvedPadding, what: &str) {
-            *self.0.entry((what.to_owned(), "padding side")).or_default() +=
-                assert_padding(out, p, what);
-        }
-        fn height(
-            &mut self,
-            out: &StyleRefinement,
-            r: &ResolvedTheme,
-            stated: Option<f32>,
-            s: f32,
-            what: &str,
-        ) {
-            assert_height_rule(out, r, stated, s, what);
-            *self.0.entry((what.to_owned(), "height")).or_default() +=
-                usize::from(stated.is_some());
-        }
-        /// Fails for a builder whose cases stated none of a kind: its
-        /// assertions of that kind compared `None` with `None` and tested
-        /// nothing.
-        fn assert_each_compared(&self) {
-            for ((what, kind), n) in &self.0 {
-                assert!(
-                    *n > 0,
-                    "{what}: no case states a {kind}, so the builder's {kind} \
-                     was compared with nothing; add a case that states one"
-                );
-            }
-        }
-    }
-    /// The control-height rule: the platform's line height; the stated
-    /// height at s <= 1, above 1 a stated minimum and an automatic height.
-    fn assert_height_rule(
-        out: &StyleRefinement,
-        r: &ResolvedTheme,
-        stated: Option<f32>,
-        s: f32,
-        what: &str,
-    ) {
-        assert_eq!(
-            out.text.line_height,
-            Some(relative(r.defaults.line_height)),
-            "{what}: the platform's line height"
-        );
-        let Some(stated) = stated else {
-            assert_eq!(out.size.height, None, "{what}: no stated height");
-            assert_eq!(out.min_size.height, None, "{what}: no stated minimum");
-            return;
-        };
-        if s <= 1.0 {
-            assert_eq!(out.size.height, len(stated), "{what}: height");
-            assert_eq!(out.min_size.height, None, "{what}: no minimum");
-        } else {
-            assert_eq!(
-                out.min_size.height,
-                len(stated),
-                "{what}: min height above 1"
-            );
-            assert_eq!(
-                out.size.height,
-                Some(Length::Auto),
-                "{what}: automatic height above 1"
-            );
-        }
-    }
-
-    /// The catppuccin pair states no padding, `row_height` or `item_gap`;
-    /// windows-11 and kde-breeze state padding sides, windows-11 the list's
-    /// row height and adwaita the menu's, so each builder is compared with
-    /// stated values as well as with unstated ones.
-    const CASES: &[(&str, ColorMode)] = &[
-        ("catppuccin-mocha", ColorMode::Dark),
-        ("catppuccin-latte", ColorMode::Light),
-        ("windows-11", ColorMode::Light),
-        ("kde-breeze", ColorMode::Dark),
-        ("adwaita", ColorMode::Light),
-    ];
+    /// The text scales the builders are compared at: 1, one above and one
+    /// below it, for the control-height rule's two arms.
     const FACTORS: &[f32] = &[1.0, 1.5, 0.8];
-
-    /// Runs `check` for every case and every factor with a `Native` view.
-    fn for_each_case(mut check: impl FnMut(&ResolvedTheme, f32, Native<'_>)) {
-        for (preset, mode) in CASES {
-            let r = resolved(preset, *mode);
-            for &s in FACTORS {
-                let prefs = scaled(s);
-                check(
-                    &r,
-                    s,
-                    Native {
-                        resolved: &r,
-                        accessibility: &prefs,
-                    },
-                );
-            }
-        }
-    }
-
-    /// A family, text size, weight, style and the platform's line height,
-    /// which every builder that sets a text size carries.
-    fn assert_text(out: &StyleRefinement, r: &ResolvedTheme, font: &ResolvedFontSpec, s: f32) {
-        assert_eq!(out.text.font_family, Some(crate::font_family(&font.family)));
-        assert_eq!(out.text.font_size, abs(font.size * s));
-        assert_eq!(out.text.line_height, Some(relative(r.defaults.line_height)));
-        assert_eq!(
-            out.text.font_weight,
-            Some(FontWeight(f32::from(font.weight)))
-        );
-        assert_eq!(out.text.font_style, Some(crate::font_style(font.style)));
-    }
 
     /// Every bundled preset in both schemes at every factor of [`FACTORS`],
     /// resolved by the 0.8.0 model at that text scale, with its label and
@@ -2448,8 +2307,10 @@ mod tests {
         cases
     }
 
-    /// [`assert_padding`] of the 0.8.0 model's sides, top, right, bottom,
-    /// left, each where stated.
+    /// Asserts the refinement carries exactly the stated sides of `p`, top,
+    /// right, bottom, left, each `Some` where stated, and returns how many
+    /// sides were stated: comparing `None` with `None` checks nothing, so a
+    /// caller has to see that some side was compared as `Some`.
     #[must_use]
     fn assert_sides(out: &StyleRefinement, p: [Option<f32>; 4], what: &str) -> usize {
         let [top, right, bottom, left] = p;
@@ -2460,8 +2321,9 @@ mod tests {
         p.iter().filter(|v| v.is_some()).count()
     }
 
-    /// [`assert_height_rule`] at the 0.8.0 model's line height,
-    /// `typography.line_height_multiplier`.
+    /// The control-height rule: the platform's line height,
+    /// `typography.line_height_multiplier`; the stated height at s <= 1,
+    /// above 1 a stated minimum and an automatic height.
     fn assert_next_height_rule(
         out: &StyleRefinement,
         r: &NextResolved,
@@ -2496,7 +2358,9 @@ mod tests {
         }
     }
 
-    /// [`Stated`] of the 0.8.0 model.
+    /// The stated values a test's assertions compared, per builder and kind,
+    /// over its cases: padding sides through [`assert_sides`], optional
+    /// heights through [`assert_next_height_rule`].
     #[derive(Default)]
     struct NextStated(std::collections::BTreeMap<(String, &'static str), usize>);
     impl NextStated {
@@ -2516,7 +2380,9 @@ mod tests {
             *self.0.entry((what.to_owned(), "height")).or_default() +=
                 usize::from(stated.is_some());
         }
-        /// [`Stated::assert_each_compared`].
+        /// Fails for a builder whose cases stated none of a kind: its
+        /// assertions of that kind compared `None` with `None` and tested
+        /// nothing.
         fn assert_each_compared(&self) {
             for ((what, kind), n) in &self.0 {
                 assert!(
@@ -2528,8 +2394,9 @@ mod tests {
         }
     }
 
-    /// [`assert_text`] of a 0.8.0 text style, whose size the theme's text
-    /// scale has already scaled.
+    /// A family, text size, weight, style and the platform's line height,
+    /// which every builder that sets a text size carries, of a 0.8.0 text
+    /// style, whose size the theme's text scale has already scaled.
     fn assert_next_text(out: &StyleRefinement, r: &NextResolved, text: &TextStyle, what: &str) {
         assert_eq!(
             out.text.font_family,
@@ -2952,215 +2819,274 @@ mod tests {
         )
     }
 
-    /// Where the inactive pair is the active one, the inactive form draws
+    /// Every bundled preset in both schemes at a text scale of 1, with its
+    /// label, and the same theme resolved for an inactive window
+    /// (`ThemeContext::window_active` false).
+    fn next_with_inactive() -> Vec<(String, NextResolved, NextResolved)> {
+        let mut cases = Vec::new();
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let at = format!("{preset:?}/{:?}", ctx.scheme);
+                let mut inactive = ctx.clone();
+                inactive.window_active = false;
+                cases.push((
+                    at,
+                    NextTheme::preset(preset).resolve(&ctx),
+                    NextTheme::preset(preset).resolve(&inactive),
+                ));
+            }
+        }
+        cases
+    }
+
+    /// Where the inactive pair is the active one -- the theme resolved for
+    /// an active window given as the inactive one -- the inactive form draws
     /// what upstream draws for the active bar -- its gradient from the
     /// installed `title_bar` and `background` tokens -- under the active
     /// text colour, so the bar does not change on a focus change.
     #[test]
-    fn an_inactive_bar_with_the_active_pair_is_the_active_bar() {
+    fn an_inactive_bar_with_the_active_pair_is_the_active_bar() -> Mapped<()> {
         use gpui::Refineable as _;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let mut r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                r.window.inactive_title_bar_background = r.window.title_bar_background;
-                r.window.inactive_title_bar_text_color = r.window.title_bar_font.color;
-                let n = Native::unscaled(&r);
-                let tc = crate::colors::to_theme_color(&r, mode == ColorMode::Dark, false);
-                let active = title_bar(n).bg(upstream_bar(tc.title_bar, tc.background));
-                let mut inactive = title_bar(n);
-                inactive.refine(&title_bar_inactive(n));
-                assert_eq!(inactive, active, "{at}");
-            }
+        for (at, r) in next_unscaled() {
+            let tc = next::theme_color(&r)?;
+            let active =
+                next::geometry::title_bar(&r)?.bg(upstream_bar(tc.title_bar, tc.background));
+            let mut inactive = next::geometry::title_bar(&r)?;
+            inactive.refine(&next::geometry::title_bar_inactive(&r, &r)?);
+            assert_eq!(inactive, active, "{at}");
         }
+        Ok(())
     }
 
-    /// `title_bar_inactive` is the window's inactive title-bar pair, the fill
-    /// as upstream's gradient, and nothing else; the pair differs from the
-    /// active one in some preset, or the builder would change nothing.
+    /// `title_bar_inactive` is the inactive window's title-bar pair,
+    /// `window.title_bar(normal).fill` and `window.title(normal).color` of the
+    /// theme resolved for an inactive window, the fill as upstream's gradient
+    /// over the window's `window.frame(normal).fill`, and nothing else; the
+    /// pair differs from the active one in some preset, or the builder would
+    /// change nothing.
     #[test]
-    fn title_bar_inactive_is_the_platforms_inactive_pair() {
+    fn title_bar_inactive_is_the_platforms_inactive_pair() -> Mapped<()> {
+        let normal = WindowState::default();
+        let bar = |t: &NextResolved| {
+            next::fill(&t.window.title_bar(normal), "window.title_bar(normal).fill")
+        };
+        let title = |t: &NextResolved| {
+            next::text_color(&t.window.title(normal), "window.title(normal).color")
+        };
         let mut differs = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                let w = &r.window;
-                assert_eq!(
-                    title_bar_inactive(Native::unscaled(&r)),
-                    StyleRefinement::default()
-                        .bg(upstream_bar(
-                            rgba_to_hsla(w.inactive_title_bar_background),
-                            rgba_to_hsla(w.background_color)
-                        ))
-                        .text_color(rgba_to_hsla(w.inactive_title_bar_text_color)),
-                    "{at}"
-                );
-                differs += usize::from(
-                    w.inactive_title_bar_background != w.title_bar_background
-                        || w.inactive_title_bar_text_color != w.title_bar_font.color,
-                );
-            }
+        for (at, r, inactive) in next_with_inactive() {
+            let window = next::fill(&r.window.frame(normal), "window.frame(normal).fill")?;
+            assert_eq!(
+                next::geometry::title_bar_inactive(&r, &inactive)?,
+                StyleRefinement::default()
+                    .bg(upstream_bar(bar(&inactive)?, window))
+                    .text_color(title(&inactive)?),
+                "{at}"
+            );
+            differs += usize::from(bar(&inactive)? != bar(&r)? || title(&inactive)? != title(&r)?);
         }
         assert!(
             differs > 0,
             "no preset's inactive title bar differs from its active one"
         );
+        Ok(())
     }
 
-    /// `combo_box_fill` is `combo_box.background_color`, or for a disabled
-    /// trigger `combo_box.disabled_background` (the enabled fill where none
-    /// is stated) and `combo_box.disabled_text_color`, faded by
-    /// `combo_box.disabled_opacity`; it carries nothing else.
+    /// `combo_box_fill` is `combo_box.field(NONE).fill`, or for a disabled
+    /// trigger `combo_box.field(DISABLED).fill` where a rule states it (the
+    /// enabled fill where none does) and `combo_box.label(DISABLED).color`,
+    /// faded by `combo_box.disabled_opacity`; it carries nothing else.
     #[test]
-    fn combo_box_fill_is_the_platforms_in_either_state() {
+    fn combo_box_fill_is_the_platforms_in_either_state() -> Mapped<()> {
         let mut stated_disabled = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let n = Native::unscaled(&r);
-                let at = format!("{}/{mode:?}", info.key);
-                let c = &r.combo_box;
-                let enabled = combo_box_fill(n, false);
-                assert_eq!(
-                    enabled,
-                    StyleRefinement::default().bg(rgba_to_hsla(c.background_color)),
-                    "{at}: enabled, the fill alone"
-                );
-                let disabled = combo_box_fill(n, true);
-                assert_eq!(
-                    disabled.background,
-                    Some(rgba_to_hsla(c.disabled_background.unwrap_or(c.background_color)).into()),
-                    "{at}: disabled fill"
-                );
-                assert_eq!(
-                    disabled.text.color,
-                    Some(rgba_to_hsla(c.disabled_text_color)),
-                    "{at}: disabled text"
-                );
-                assert_eq!(
-                    disabled.opacity,
-                    Some(c.disabled_opacity),
-                    "{at}: disabled fade"
-                );
-                stated_disabled += usize::from(c.disabled_background.is_some());
-                let bare = StyleRefinement {
-                    background: None,
-                    opacity: None,
-                    text: Default::default(),
-                    ..disabled
-                };
-                assert_eq!(
-                    bare,
-                    StyleRefinement::default(),
-                    "{at}: only the fill, the text colour and the fade"
-                );
-            }
+        for (at, r) in next_unscaled() {
+            let c = &r.combo_box;
+            let rest = next::fill(&c.field(WidgetState::NONE), "combo_box.field(NONE).fill")?;
+            assert_eq!(
+                next::geometry::combo_box_fill(&r, false)?,
+                StyleRefinement::default().bg(rest),
+                "{at}: enabled, the fill alone"
+            );
+            let disabled = next::geometry::combo_box_fill(&r, true)?;
+            let disabled_fill = next::state_fill_of(
+                &c.field(WidgetState::DISABLED),
+                "combo_box.field(DISABLED).fill",
+            )?;
+            assert_eq!(
+                disabled.background,
+                Some(disabled_fill.unwrap_or(rest).into()),
+                "{at}: disabled fill"
+            );
+            assert_eq!(
+                disabled.text.color,
+                Some(next::text_color(
+                    &c.label(WidgetState::DISABLED),
+                    "combo_box.label(DISABLED).color"
+                )?),
+                "{at}: disabled text"
+            );
+            assert_eq!(
+                disabled.opacity,
+                Some(next::stated(
+                    c.disabled_opacity,
+                    "combo_box.disabled_opacity"
+                )?),
+                "{at}: disabled fade"
+            );
+            stated_disabled += usize::from(disabled_fill.is_some());
+            let bare = StyleRefinement {
+                background: None,
+                opacity: None,
+                text: Default::default(),
+                ..disabled
+            };
+            assert_eq!(
+                bare,
+                StyleRefinement::default(),
+                "{at}: only the fill, the text colour and the fade"
+            );
         }
         assert!(
             stated_disabled > 0,
             "no preset states a disabled combo box fill"
         );
+        Ok(())
     }
 
-    /// `button_disabled` is `button.disabled_background` (or
-    /// `button.background_color` where none is stated) and
-    /// `button.disabled_text_color`, and carries nothing else.
+    /// `button_disabled` is `button.body(DISABLED).fill` where a rule states
+    /// it (the fill at rest where none does), lettered in
+    /// `button.label(DISABLED).color` and faded by `button.disabled_opacity`,
+    /// with the border colour `button.body(DISABLED).stroke.color` where a
+    /// rule states it, and carries nothing else.
     #[test]
-    fn button_disabled_is_the_platforms_disabled_pair() {
+    fn button_disabled_is_the_platforms_disabled_pair() -> Mapped<()> {
         let mut stated_fill = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                let b = &r.button;
-                let out = button_disabled(Native::unscaled(&r));
-                let fill = b.disabled_background.unwrap_or(b.background_color);
-                assert_eq!(
-                    out.background,
-                    Some(rgba_to_hsla(fill).into()),
-                    "{at}: disabled fill"
-                );
-                assert_eq!(
-                    out.text.color,
-                    Some(rgba_to_hsla(b.disabled_text_color)),
-                    "{at}: disabled label"
-                );
-                assert_eq!(out.opacity, Some(b.disabled_opacity), "{at}: disabled fade");
-                stated_fill += usize::from(b.disabled_background.is_some());
-                let bare = StyleRefinement {
-                    background: None,
-                    text: Default::default(),
-                    opacity: None,
-                    ..out
-                };
-                assert_eq!(
-                    bare,
-                    StyleRefinement::default(),
-                    "{at}: only the pair and the fade"
-                );
-            }
+        for (at, r) in next_unscaled() {
+            let b = &r.button;
+            let body = b.body(WidgetState::DISABLED);
+            let out = next::geometry::button_disabled(&r)?;
+            let rest = next::fill(&b.body(WidgetState::NONE), "button.body(NONE).fill")?;
+            let ruled = next::state_fill_of(&body, "button.body(DISABLED).fill")?;
+            assert_eq!(
+                out.background,
+                Some(ruled.unwrap_or(rest).into()),
+                "{at}: disabled fill"
+            );
+            assert_eq!(
+                out.text.color,
+                Some(next::text_color(
+                    &b.label(WidgetState::DISABLED),
+                    "button.label(DISABLED).color"
+                )?),
+                "{at}: disabled label"
+            );
+            assert_eq!(
+                out.opacity,
+                Some(next::stated(b.disabled_opacity, "button.disabled_opacity")?),
+                "{at}: disabled fade"
+            );
+            assert_eq!(
+                out.border_color,
+                next::state_stroke_color(&body, "button.body(DISABLED).stroke.color")?,
+                "{at}: disabled edge"
+            );
+            stated_fill += usize::from(ruled.is_some());
+            let bare = StyleRefinement {
+                background: None,
+                text: Default::default(),
+                opacity: None,
+                border_color: None,
+                ..out
+            };
+            assert_eq!(
+                bare,
+                StyleRefinement::default(),
+                "{at}: only the pair, the edge and the fade"
+            );
         }
         assert!(stated_fill > 0, "no preset states a disabled button fill");
+        Ok(())
     }
 
-    /// `button_checked` is `button.checked_background` and
-    /// `.checked_text_color`, the pressed pair where the theme states none
-    /// (docs/platform-facts.md §2.3), and nothing else.
+    /// `button_checked` is `button.body(CHECKED).fill` and
+    /// `button.label(CHECKED).color`, each where a rule states it for
+    /// `CHECKED`, else unset: not the pressed pair the 0.7.2 builder stood in
+    /// with (spec §10, rule 0a); with the border colour
+    /// `button.body(CHECKED).stroke.color` where a rule states it, and
+    /// nothing else.
     #[test]
-    fn button_checked_is_the_platforms_checked_pair() {
+    fn button_checked_is_the_platforms_checked_pair() -> Mapped<()> {
         let mut stated = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                let b = &r.button;
-                let out = button_checked(Native::unscaled(&r));
-                assert_eq!(
-                    out.background,
-                    b.checked_background
-                        .or(b.active_background)
-                        .map(|fill| rgba_to_hsla(fill).into()),
-                    "{at}: checked fill"
-                );
-                assert_eq!(
-                    out.text.color,
-                    Some(rgba_to_hsla(
-                        b.checked_text_color.unwrap_or(b.active_text_color)
-                    )),
-                    "{at}: checked label"
-                );
-                stated += usize::from(b.checked_background.is_some());
-                let bare = StyleRefinement {
-                    background: None,
-                    text: Default::default(),
-                    ..out
-                };
-                assert_eq!(bare, StyleRefinement::default(), "{at}: only the pair");
-            }
+        for (at, r) in next_unscaled() {
+            let b = &r.button;
+            let body = b.body(WidgetState::CHECKED);
+            let out = next::geometry::button_checked(&r)?;
+            let fill = next::state_fill_of(&body, "button.body(CHECKED).fill")?;
+            assert_eq!(out.background, fill.map(Into::into), "{at}: checked fill");
+            assert_eq!(
+                out.text.color,
+                next::state_text_color(
+                    &b.label(WidgetState::CHECKED),
+                    "button.label(CHECKED).color"
+                )?,
+                "{at}: checked label"
+            );
+            assert_eq!(
+                out.border_color,
+                next::state_stroke_color(&body, "button.body(CHECKED).stroke.color")?,
+                "{at}: checked edge"
+            );
+            stated += usize::from(fill.is_some());
+            let bare = StyleRefinement {
+                background: None,
+                text: Default::default(),
+                border_color: None,
+                ..out
+            };
+            assert_eq!(
+                bare,
+                StyleRefinement::default(),
+                "{at}: only the pair and the edge"
+            );
         }
         assert!(stated > 0, "no preset states a checked button fill");
+        Ok(())
     }
 
     /// `toolbar_button_rest` keeps a tool button's padding box: under
-    /// kde-breeze light, which states the toolbar's hover outline, each side
-    /// is the stated 6 less `button.border.line_width`, the border that wide
-    /// and transparent, the fill transparent; under macos-tahoe, which states
-    /// no outline, the refinement is empty.
+    /// kde-breeze light, which states the toolbar's hover outline,
+    /// `toolbar.button(HOVER).stroke.color`, each side is the stated 6 of
+    /// `button.body(NONE)`'s padding less its stroke width, the border that
+    /// wide and transparent, the fill transparent; under macos-tahoe, which
+    /// states no outline, it sets no padding and no border, only the toolbar
+    /// button's capsule (`a_macos_toolbar_button_takes_its_rest_and_disabled_capsule`).
     #[test]
-    fn toolbar_button_rest_keeps_the_padding_box() {
-        let r = resolved("kde-breeze", ColorMode::Light);
-        let b = &r.button;
-        assert!(r.toolbar.button_hover_border_color.is_some());
-        let p = &b.border.padding;
+    fn toolbar_button_rest_keeps_the_padding_box() -> Mapped<()> {
+        let hover_outline = |r: &NextResolved| {
+            next::state_stroke_color(
+                &r.toolbar.button(WidgetState::HOVER),
+                "toolbar.button(HOVER).stroke.color",
+            )
+        };
+        let r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let body = r.button.body(WidgetState::NONE);
+        assert!(hover_outline(&r)?.is_some());
         assert_eq!(
-            [p.top, p.right, p.bottom, p.left],
+            next::padding_of(&body),
             [Some(6.0); 4],
             "kde-breeze's stated button padding"
         );
-        let w = b.border.line_width;
+        assert_eq!(
+            next::fill_of(
+                &r.toolbar.button(WidgetState::NONE),
+                "toolbar.button(NONE).fill"
+            )?,
+            None,
+            "kde-breeze states no toolbar button fill at rest"
+        );
+        let w = next::stroke_width(&body, "button.body(NONE).stroke.width")?;
         assert!(w > 0.0, "a border width of 0 would prove nothing");
-        let out = toolbar_button_rest(Native::unscaled(&r));
+        let out = next::geometry::toolbar_button_rest(&r)?;
         let inside = def(6.0 - w);
         assert_eq!(out.padding.top, inside, "top");
         assert_eq!(out.padding.right, inside, "right");
@@ -3173,462 +3099,567 @@ mod tests {
         assert_eq!(out.border_color, Some(Hsla::transparent_black()));
         assert_eq!(out.background, Some(Hsla::transparent_black().into()));
 
-        let r = resolved("macos-tahoe", ColorMode::Light);
-        assert!(r.toolbar.button_hover_border_color.is_none());
-        assert_eq!(
-            toolbar_button_rest(Native::unscaled(&r)),
-            StyleRefinement::default()
-        );
+        let r = NextTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+        assert!(hover_outline(&r)?.is_none());
+        let out = next::geometry::toolbar_button_rest(&r)?;
+        assert_eq!(out.padding, StyleRefinement::default().padding);
+        assert_eq!(out.border_widths, StyleRefinement::default().border_widths);
+        assert_eq!(out.border_color, None);
+        Ok(())
     }
 
     /// `toolbar_button_checked` fills a checked toolbar button with
-    /// `toolbar.button_checked_background` and letters it in
-    /// `button.checked_text_color`, or `button.active_text_color` where that
-    /// is unset; with no checked fill stated it fills with
-    /// `toolbar.button_active_background`, else `button.active_background`,
-    /// and sets no text colour; under a theme that states no toolbar fill nor
-    /// `button.active_background` it sets nothing.
+    /// `toolbar.button(CHECKED).fill` where a rule states it and letters it
+    /// in `toolbar.button_label(CHECKED).color`, else
+    /// `button.label(CHECKED).color`, where a rule states either; with no
+    /// checked fill stated it fills with gpui-component's own selected
+    /// ghost's, the flat button's pressed fill `secondary_active`, and sets
+    /// no text colour: not the pressed fills and label the 0.7.2 builder
+    /// stood in with (spec §10, rule 0a). windows-11, both schemes, and
+    /// kde-breeze light state the checked fill and label.
     #[test]
-    fn toolbar_button_checked_letters_in_the_checked_text() {
-        use native_theme::color::Rgba;
-        let cases = [
-            (
-                "windows-11",
-                ColorMode::Light,
-                Rgba::new(0x00, 0x67, 0xc0, 0xff),
-                Rgba::new(0xff, 0xff, 0xff, 0xff),
-            ),
-            (
-                "windows-11",
-                ColorMode::Dark,
-                Rgba::new(0x4c, 0xc2, 0xff, 0xff),
-                Rgba::new(0x00, 0x00, 0x00, 0xff),
-            ),
-            (
-                "kde-breeze",
-                ColorMode::Light,
-                Rgba::new(0x23, 0x26, 0x29, 0x20),
-                Rgba::new(0x23, 0x26, 0x29, 0xff),
-            ),
-        ];
-        for (preset, mode, fill, text) in cases {
-            let r = resolved(preset, mode);
-            let out = toolbar_button_checked(Native::unscaled(&r));
+    fn toolbar_button_checked_letters_in_the_checked_text() -> Mapped<()> {
+        let (mut own_label, mut button_label, mut unlettered, mut own_fill) = (0, 0, 0, 0);
+        for (at, r) in next_unscaled() {
+            let fill = next::state_fill_of(
+                &r.toolbar.button(WidgetState::CHECKED),
+                "toolbar.button(CHECKED).fill",
+            )?;
+            let toolbar_text = next::state_text_color(
+                &r.toolbar.button_label(WidgetState::CHECKED),
+                "toolbar.button_label(CHECKED).color",
+            )?;
+            let text = match toolbar_text {
+                Some(color) => Some(color),
+                None => next::state_text_color(
+                    &r.button.label(WidgetState::CHECKED),
+                    "button.label(CHECKED).color",
+                )?,
+            };
+            let (_, selected_ghost) = next::flat_button_states(&r)?;
+            let out = next::geometry::toolbar_button_checked(&r)?;
             assert_eq!(
                 out.background,
-                Some(rgba_to_hsla(fill).into()),
-                "{preset} {mode:?}: fill"
+                Some(fill.unwrap_or(selected_ghost).into()),
+                "{at}: fill"
             );
-            assert_eq!(
-                out.text.color,
-                Some(rgba_to_hsla(text)),
-                "{preset} {mode:?}: text"
+            assert_eq!(out.text.color, fill.and(text), "{at}: text");
+            match (fill, toolbar_text, text) {
+                (None, _, _) => own_fill += 1,
+                (Some(_), Some(_), _) => own_label += 1,
+                (Some(_), None, Some(_)) => button_label += 1,
+                (Some(_), None, None) => unlettered += 1,
+            }
+        }
+        for (preset, ctx) in [
+            (Preset::Windows11, ThemeContext::light()),
+            (Preset::Windows11, ThemeContext::dark()),
+            (Preset::KdeBreeze, ThemeContext::light()),
+        ] {
+            let r = NextTheme::preset(preset).resolve(&ctx);
+            let out = next::geometry::toolbar_button_checked(&r)?;
+            assert!(
+                out.text.color.is_some(),
+                "{preset:?}/{:?}: states the checked fill and label",
+                ctx.scheme
             );
         }
-
-        let r = resolved("macos-tahoe", ColorMode::Light);
-        assert_eq!(
-            toolbar_button_checked(Native::unscaled(&r)),
-            StyleRefinement::default(),
-            "macos-tahoe states none of the three fills"
+        assert!(own_fill > 0, "no preset leaves the checked fill unstated");
+        assert!(
+            own_label + button_label > 0,
+            "no preset states a checked fill and label"
         );
-
-        let mut r = resolved("windows-11", ColorMode::Light);
-        assert_ne!(
-            r.button.checked_text_color,
-            Some(r.button.active_text_color),
-            "windows-11's checked and pressed texts differ, or the fallback proves nothing"
-        );
-        r.button.checked_text_color = None;
-        assert_eq!(
-            toolbar_button_checked(Native::unscaled(&r)).text.color,
-            Some(rgba_to_hsla(r.button.active_text_color)),
-            "windows-11 with button.checked_text_color cleared"
-        );
-
-        let mut r = resolved("windows-11", ColorMode::Light);
-        let pressed = Rgba::new(0x00, 0x00, 0x00, 0x06);
-        assert_eq!(r.toolbar.button_active_background, Some(pressed));
-        assert_ne!(
-            r.button.active_background,
-            Some(pressed),
-            "windows-11's toolbar and button pressed fills differ, or the fallback proves nothing"
-        );
-        r.toolbar.button_checked_background = None;
-        let out = toolbar_button_checked(Native::unscaled(&r));
-        assert_eq!(
-            out.background,
-            Some(rgba_to_hsla(pressed).into()),
-            "windows-11 with toolbar.button_checked_background cleared: fill"
-        );
-        assert_eq!(
-            out.text.color, None,
-            "windows-11 with toolbar.button_checked_background cleared: text"
-        );
-
-        let r = resolved("material-3", ColorMode::Light);
-        assert_eq!(
-            [
-                r.toolbar.button_checked_background,
-                r.toolbar.button_active_background
-            ],
-            [None, None],
-            "material-3 states no toolbar fill"
-        );
-        let pressed = Rgba::new(0xd0, 0xc6, 0xdf, 0xff);
-        assert_eq!(r.button.active_background, Some(pressed));
-        let out = toolbar_button_checked(Native::unscaled(&r));
-        assert_eq!(
-            out.background,
-            Some(rgba_to_hsla(pressed).into()),
-            "material-3 light: fill"
-        );
-        assert_eq!(out.text.color, None, "material-3 light: text");
+        // Each arm of the label's fallback, where no bundled preset reaches it.
+        let pick = |checked_text_color, background: Option<Hsla>| {
+            toolbar_button_checked_from(&ToolbarChecked {
+                button_checked_background: background,
+                button_active_background: None,
+                button_checked_border_color: None,
+                checked_text_color,
+                active_text_color: None,
+                active_background: Some(Hsla::blue()),
+            })
+        };
+        if unlettered == 0 {
+            assert_eq!(
+                pick(None, Some(Hsla::red())),
+                StyleRefinement::default().bg(Hsla::red())
+            );
+        }
+        if button_label == 0 || own_label == 0 {
+            assert_eq!(
+                pick(Some(Hsla::green()), Some(Hsla::red())),
+                StyleRefinement::default()
+                    .text_color(Hsla::green())
+                    .bg(Hsla::red())
+            );
+        }
+        Ok(())
     }
 
-    /// A checked toolbar Button takes `toolbar.button_checked_border_color`
-    /// as its border colour where the theme states it (kde-breeze light), and
-    /// no border colour where it is cleared.
+    /// A checked toolbar Button takes `toolbar.button(CHECKED).stroke.color`
+    /// as its border colour where a rule states it (kde-breeze light), and no
+    /// border colour where none does.
     #[test]
-    fn toolbar_button_checked_takes_the_checked_pen() {
-        let mut r = resolved("kde-breeze", ColorMode::Light);
-        let pen = r.toolbar.button_checked_border_color;
-        assert!(pen.is_some(), "kde-breeze states the checked pen");
-        assert_eq!(
-            toolbar_button_checked(Native::unscaled(&r)).border_color,
-            pen.map(rgba_to_hsla),
-            "kde-breeze light: the checked pen"
+    fn toolbar_button_checked_takes_the_checked_pen() -> Mapped<()> {
+        let pen_of = |r: &NextResolved| {
+            next::state_stroke_color(
+                &r.toolbar.button(WidgetState::CHECKED),
+                "toolbar.button(CHECKED).stroke.color",
+            )
+        };
+        let breeze = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        assert!(
+            pen_of(&breeze)?.is_some(),
+            "kde-breeze states the checked pen"
         );
-        r.toolbar.button_checked_border_color = None;
-        assert_eq!(
-            toolbar_button_checked(Native::unscaled(&r)).border_color,
-            None,
-            "the checked pen cleared: no border colour"
+        let (mut penned, mut bare) = (0usize, 0usize);
+        for (at, r) in next_unscaled() {
+            let pen = pen_of(&r)?;
+            assert_eq!(
+                next::geometry::toolbar_button_checked(&r)?.border_color,
+                pen,
+                "{at}: the checked pen"
+            );
+            penned += usize::from(pen.is_some());
+            bare += usize::from(pen.is_none());
+        }
+        assert!(
+            penned > 0 && bare > 0,
+            "both arms must be exercised: {penned} with a pen, {bare} without"
         );
+        Ok(())
     }
 
-    /// No bundled preset states the toolbar's hover outline without its
-    /// checked fill: `toolbar_button_rest`'s transparent fill is replayed over
-    /// the selected state, so `toolbar_button_checked` must have a fill to set.
+    /// Every bundled preset that states the toolbar's hover outline gives a
+    /// checked toolbar button a fill: `toolbar_button_rest`'s transparent
+    /// fill is replayed over the selected state, so `toolbar_button_checked`
+    /// must have a fill to set, the stated one or gpui-component's selected
+    /// ghost's.
     #[test]
-    fn every_preset_with_a_toolbar_outline_states_its_checked_fill() {
+    fn every_preset_with_a_toolbar_outline_states_its_checked_fill() -> Mapped<()> {
         let mut outlined = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                if r.toolbar.button_hover_border_color.is_none() {
-                    continue;
-                }
-                outlined += 1;
-                assert!(
-                    r.toolbar.button_checked_background.is_some(),
-                    "{}/{mode:?}: a checked toolbar button would show no fill in gpui \
-                     (toolbar_button_rest's transparent fill is replayed over the selected state)",
-                    info.key
-                );
+        for (at, r) in next_unscaled() {
+            if next::state_stroke_color(
+                &r.toolbar.button(WidgetState::HOVER),
+                "toolbar.button(HOVER).stroke.color",
+            )?
+            .is_none()
+            {
+                continue;
             }
+            outlined += 1;
+            assert!(
+                next::geometry::toolbar_button_checked(&r)?
+                    .background
+                    .is_some(),
+                "{at}: a checked toolbar button would show no fill in gpui \
+                 (toolbar_button_rest's transparent fill is replayed over the selected state)"
+            );
         }
         assert!(
             outlined > 0,
             "no preset states the outline, so this proves nothing"
         );
+        Ok(())
     }
 
-    /// `default_button_rest` is the stated fill and frame: under kde-breeze
-    /// light #d6ecf8 framed #87c0dd; with `button.default_button_border_color`
-    /// cleared, the frame is `button.border.color`; under adwaita light, which
-    /// states no fill, it is `None`.
+    /// `default_button_rest` is the stated fill and frame: the default body's
+    /// fill, `button.body(DEFAULT).fill` where a rule states it, framed in
+    /// `button.body(DEFAULT).stroke.color` where a rule states it, else in
+    /// `button.body(NONE).stroke.color`; `None` where no rule states the
+    /// fill. kde-breeze light states the fill and the frame, adwaita light no
+    /// fill.
     #[test]
-    fn default_button_rest_is_the_stated_fill_and_frame() {
-        use native_theme::color::Rgba;
-        let mut r = resolved("kde-breeze", ColorMode::Light);
-        let out = default_button_rest(Native::unscaled(&r));
-        assert!(out.is_some(), "kde-breeze light states the fill");
-        let Some(out) = out else {
-            return;
+    fn default_button_rest_is_the_stated_fill_and_frame() -> Mapped<()> {
+        let (mut framed, mut unframed, mut none) = (0usize, 0usize, 0usize);
+        for (at, r) in next_unscaled() {
+            let b = &r.button;
+            let default = b.body(WidgetState::DEFAULT);
+            let fill = next::state_fill_of(&default, "button.body(DEFAULT).fill")?;
+            let frame = next::state_stroke_color(&default, "button.body(DEFAULT).stroke.color")?;
+            let border =
+                next::stroke_color(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")?;
+            let out = next::geometry::default_button_rest(&r)?;
+            match fill {
+                Some(fill) => {
+                    assert_eq!(
+                        out,
+                        Some(
+                            StyleRefinement::default()
+                                .bg(fill)
+                                .border_color(frame.unwrap_or(border))
+                        ),
+                        "{at}"
+                    );
+                    framed += usize::from(frame.is_some());
+                    unframed += usize::from(frame.is_none());
+                }
+                None => {
+                    none += 1;
+                    assert_eq!(out, None, "{at}: no default fill");
+                }
+            }
+        }
+        let fill_of = |preset, ctx: &ThemeContext| {
+            let r = NextTheme::preset(preset).resolve(ctx);
+            next::state_fill_of(
+                &r.button.body(WidgetState::DEFAULT),
+                "button.body(DEFAULT).fill",
+            )
         };
-        assert_eq!(
-            out.background,
-            Some(rgba_to_hsla(Rgba::rgb(0xd6, 0xec, 0xf8)).into()),
-            "kde-breeze light: fill"
+        assert!(
+            fill_of(Preset::KdeBreeze, &ThemeContext::light())?.is_some(),
+            "kde-breeze light states the fill"
         );
         assert_eq!(
-            out.border_color,
-            Some(rgba_to_hsla(Rgba::rgb(0x87, 0xc0, 0xdd))),
-            "kde-breeze light: frame"
-        );
-
-        assert_ne!(
-            r.button.default_button_border_color,
-            Some(r.button.border.color),
-            "kde-breeze's frame is its border colour, so the fallback proves nothing"
-        );
-        r.button.default_button_border_color = None;
-        assert_eq!(
-            default_button_rest(Native::unscaled(&r)).and_then(|out| out.border_color),
-            Some(rgba_to_hsla(r.button.border.color)),
-            "kde-breeze light with button.default_button_border_color cleared"
-        );
-
-        let r = resolved("adwaita", ColorMode::Light);
-        assert_eq!(r.button.default_button_background, None);
-        assert_eq!(
-            default_button_rest(Native::unscaled(&r)),
+            fill_of(Preset::Adwaita, &ThemeContext::light())?,
             None,
             "adwaita light"
         );
+        assert!(framed > 0 && none > 0, "a framed and an unfilled preset");
+        // The frame's fallback, where no bundled preset reaches it.
+        if unframed == 0 {
+            assert_eq!(
+                default_button_rest_from(Some(Hsla::red()), None, Hsla::blue()),
+                Some(
+                    StyleRefinement::default()
+                        .bg(Hsla::red())
+                        .border_color(Hsla::blue())
+                )
+            );
+        }
+        Ok(())
     }
 
     /// `list_item_selected` letters a selected row in
-    /// `list.selection_text_color` and carries nothing else: upstream changes
-    /// only a selected row's fill (`list/list_item.rs:257-264`), so its text
-    /// stays the `foreground` set before the refinement (`:205` → `:209`), or
-    /// [`list_item`]'s `list.item_font.color`, which the platforms' selected
-    /// text differs from.
+    /// `list.item_label(SELECTED).color` and carries nothing else: upstream
+    /// changes only a selected row's fill (`list/list_item.rs:257-264`), so
+    /// its text stays the `foreground` set before the refinement (`:205` →
+    /// `:209`), or [`list_item`]'s `list.item_label(NONE).color`, which the
+    /// platforms' selected text differs from.
     #[test]
-    fn a_selected_list_row_is_lettered_in_the_platforms_selection_colour() {
+    fn a_selected_list_row_is_lettered_in_the_platforms_selection_colour() -> Mapped<()> {
         let mut differs = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                let out = list_item_selected(Native::unscaled(&r));
-                assert_eq!(
-                    out.text.color,
-                    Some(rgba_to_hsla(r.list.selection_text_color)),
-                    "{at}: selected row text"
-                );
-                let bare = StyleRefinement {
-                    text: Default::default(),
-                    ..out
-                };
-                assert_eq!(bare, StyleRefinement::default(), "{at}: only the text");
-                differs += usize::from(r.list.selection_text_color != r.list.item_font.color);
-            }
+        for (at, r) in next_unscaled() {
+            let selected = next::text_color(
+                &r.list.item_label(WidgetState::SELECTED),
+                "list.item_label(SELECTED).color",
+            )?;
+            let out = next::geometry::list_item_selected(&r)?;
+            assert_eq!(out.text.color, Some(selected), "{at}: selected row text");
+            let bare = StyleRefinement {
+                text: Default::default(),
+                ..out
+            };
+            assert_eq!(bare, StyleRefinement::default(), "{at}: only the text");
+            differs += usize::from(
+                selected
+                    != next::text_color(
+                        &r.list.item_label(WidgetState::NONE),
+                        "list.item_label(NONE).color",
+                    )?,
+            );
         }
         assert!(
             differs > 0,
             "no preset's selected row text differs from its row text any more, \
              so this test proves nothing"
         );
+        Ok(())
     }
 
-    /// `link` carries the link's font, and removes upstream's
-    /// resting underline exactly where `link.underline_enabled` is false
-    /// (material-3 states it false, the others true).
+    /// `link` carries the link's font, `link.label(NONE)`, its fill
+    /// `link.container(NONE).fill`, and removes upstream's resting underline
+    /// exactly where the label's stated decoration is none.
     #[test]
-    fn a_link_is_underlined_exactly_where_the_platform_underlines_it() {
+    fn a_link_is_underlined_exactly_where_the_platform_underlines_it() -> Mapped<()> {
+        use native_theme::next::DecorationKind;
         let mut seen = [false, false];
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let n = Native::unscaled(&r);
-                let at = format!("{}/{mode:?}", info.key);
-                let out = link(n);
-                assert_text(&out, &r, &r.link.font, 1.0);
-                assert_eq!(
-                    out.background,
-                    Some(rgba_to_hsla(r.link.background_color).into()),
-                    "{at}: fill"
-                );
-                let thickness = out.text.underline.as_ref().map(|u| u.thickness);
-                if r.link.underline_enabled {
-                    assert_eq!(thickness, None, "{at}: upstream's underline stands");
-                } else {
-                    assert_eq!(thickness, Some(px(0.)), "{at}: no underline");
-                }
-                seen[usize::from(r.link.underline_enabled)] = true;
+        for (at, r) in next_unscaled() {
+            let label = r.link.label(WidgetState::NONE);
+            let out = next::geometry::link(&r)?;
+            assert_next_text(&out, &r, &label, &at);
+            assert_eq!(
+                out.background,
+                Some(
+                    next::fill(
+                        &r.link.container(WidgetState::NONE),
+                        "link.container(NONE).fill"
+                    )?
+                    .into()
+                ),
+                "{at}: fill"
+            );
+            let underlined = label.decoration.kind == DecorationKind::Underline;
+            let thickness = out.text.underline.as_ref().map(|u| u.thickness);
+            if underlined {
+                assert_eq!(thickness, None, "{at}: upstream's underline stands");
+            } else {
+                assert_eq!(thickness, Some(px(0.)), "{at}: no underline");
             }
+            seen[usize::from(underlined)] = true;
         }
         assert_eq!(seen, [true, true], "both kinds of platform are compared");
+        Ok(())
     }
 
     /// `input_height` is the height rule [`input`] applies, and nothing else
     /// of its refinement.
     #[test]
-    fn input_height_is_the_height_rule_alone() {
-        for_each_case(|r, s, n| {
-            let out = input_height(n);
-            assert_height_rule(&out, r, Some(r.input.min_height), s, "input_height");
-            let full = input(n);
-            assert_eq!(out.size.height, full.size.height);
-            assert_eq!(out.min_size.height, full.min_size.height);
-            assert_eq!(out.text.line_height, full.text.line_height);
-            assert_eq!(out.padding, StyleRefinement::default().padding);
-            assert_eq!(out.text.font_size, None);
-            assert_eq!(out.border_widths, StyleRefinement::default().border_widths);
-            assert_eq!(out.corner_radii, StyleRefinement::default().corner_radii);
-        });
+    fn input_height_is_the_height_rule_alone() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        for (at, r, s) in next_cases() {
+            let out = next::geometry::input_height(&r)?;
+            let field = r.input.field(WidgetState::NONE);
+            stated.height(&out, &r, field.min_size[1], s, "input_height");
+            let full = next::geometry::input(&r)?;
+            assert_eq!(out.size.height, full.size.height, "{at}");
+            assert_eq!(out.min_size.height, full.min_size.height, "{at}");
+            assert_eq!(out.text.line_height, full.text.line_height, "{at}");
+            assert_eq!(out.padding, StyleRefinement::default().padding, "{at}");
+            assert_eq!(out.text.font_size, None, "{at}");
+            assert_eq!(
+                out.border_widths,
+                StyleRefinement::default().border_widths,
+                "{at}"
+            );
+            assert_eq!(
+                out.corner_radii,
+                StyleRefinement::default().corner_radii,
+                "{at}"
+            );
+        }
+        stated.assert_each_compared();
+        Ok(())
     }
 
-    /// `menu_item`'s height where the theme states `menu.min_row_height`:
-    /// kde-breeze's 29 as a least height and no fixed one; with
-    /// `menu.row_height` 30 stated too, the fixed 30 and no least height (a
-    /// stated row height wins); adwaita's stated 32, no least height.
+    /// `menu_item`'s height where the theme states a least row height,
+    /// `menu.item(NONE).min_size[1]`, and no exact one,
+    /// `menu.item(NONE).max_size[1]`: kde-breeze's 29 as a least height and no
+    /// fixed one; with an exact 30 stated too, the fixed 30 and no least
+    /// height (a stated row height wins); adwaita's exact 32, no least height.
     #[test]
-    fn menu_item_takes_the_least_row_height() {
-        let mut r = resolved("kde-breeze", ColorMode::Light);
+    fn menu_item_takes_the_least_row_height() -> Mapped<()> {
+        use native_theme::next::{MenuRule, PartPatch};
+        let item = |r: &NextResolved| {
+            let item = r.menu.item(WidgetState::NONE);
+            (item.max_size[1], item.min_size[1])
+        };
+        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         assert_eq!(
-            (r.menu.row_height, r.menu.min_row_height),
+            item(&r),
             (None, Some(29.)),
             "kde-breeze states a least menu row height of 29 and no fixed one"
         );
-        let out = menu_item(Native::unscaled(&r));
+        let out = next::geometry::menu_item(&r)?;
         assert_eq!(out.min_size.height, len(29.), "kde-breeze: least height");
         assert_eq!(out.size.height, None, "kde-breeze: no fixed height");
-        r.menu.row_height = Some(30.);
-        let out = menu_item(Native::unscaled(&r));
+        r.apply_patch(
+            &ThemePatch::new().menu(
+                MenuRule::new().item(
+                    PartPatch::new()
+                        .min_size([None, Some(30.)])
+                        .max_size([None, Some(30.)]),
+                ),
+            ),
+        );
+        assert_eq!(item(&r), (Some(30.), Some(30.)), "the patch did not take");
+        let out = next::geometry::menu_item(&r)?;
         assert_eq!(
             out.size.height,
             len(30.),
-            "row_height 30 stated too: height"
+            "row height 30 stated too: height"
         );
         assert_eq!(
             out.min_size.height, None,
-            "row_height 30 stated too: no least height"
+            "row height 30 stated too: no least height"
         );
-        let r = resolved("adwaita", ColorMode::Light);
-        assert_eq!(
-            r.menu.min_row_height, None,
-            "adwaita states no least height"
-        );
-        let out = menu_item(Native::unscaled(&r));
-        assert_eq!(out.size.height, len(32.), "adwaita: its stated row_height");
+        let r = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        assert_eq!(item(&r).0, Some(32.), "adwaita states an exact 32");
+        let out = next::geometry::menu_item(&r)?;
+        assert_eq!(out.size.height, len(32.), "adwaita: its stated row height");
         assert_eq!(out.min_size.height, None, "adwaita: no least height");
+        Ok(())
+    }
+
+    /// The row's inset as [`next::geometry::list_item`] reads it, the
+    /// highlight's stated margin plus the row's stated padding per side.
+    fn list_row_inset(r: &NextResolved) -> [Option<f32>; 4] {
+        crate::next::builders::row_inset(
+            &r.list.row(WidgetState::NONE),
+            &r.list.highlight(WidgetState::NONE),
+        )
     }
 
     #[test]
-    fn menu_and_list_items_match_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
+    fn menu_and_list_items_match_theme_values() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        for (at, r, s) in next_cases() {
             let m = &r.menu;
-            let out = menu_item(n);
-            match (m.row_height, m.min_row_height) {
+            let item = m.item(WidgetState::NONE);
+            let out = next::geometry::menu_item(&r)?;
+            match (item.max_size[1], item.min_size[1]) {
                 (None, Some(least)) => {
-                    assert_eq!(out.min_size.height, len(least), "menu_item: least height");
-                    assert_eq!(out.size.height, None, "menu_item: no fixed height");
+                    assert_eq!(
+                        out.min_size.height,
+                        len(least),
+                        "{at}: menu_item: least height"
+                    );
+                    assert_eq!(out.size.height, None, "{at}: menu_item: no fixed height");
                 }
-                _ => stated.height(&out, r, m.row_height, s, "menu_item"),
+                (exact, _) => stated.height(&out, &r, exact, s, "menu_item"),
             }
-            stated.padding(&out, &m.border.padding, "menu_item");
-            assert_eq!(out.gap.width, def(m.icon_text_gap));
-            assert_eq!(out.gap.height, None, "gap_x sets the column gap only");
-            assert_text(&out, r, &m.font, s);
+            stated.padding(&out, next::padding_of(&item), "menu_item");
+            assert_eq!(out.gap.width, def(m.icon_text_gap), "{at}");
+            assert_eq!(out.gap.height, None, "{at}: gap_x sets the column gap only");
+            assert_next_text(&out, &r, &m.item_label(WidgetState::NONE), &at);
 
             let l = &r.list;
-            let out = list_item(n);
-            stated.height(&out, r, l.row_height, s, "list_item");
-            stated.padding(&out, &l.border.padding, "list_item");
-            assert_text(&out, r, &l.item_font, s);
-        });
+            let out = next::geometry::list_item(&r)?;
+            stated.height(
+                &out,
+                &r,
+                l.row(WidgetState::NONE).min_size[1],
+                s,
+                "list_item",
+            );
+            stated.padding(&out, list_row_inset(&r), "list_item");
+            assert_next_text(&out, &r, &l.item_label(WidgetState::NONE), &at);
+        }
         stated.assert_each_compared();
+        Ok(())
     }
 
     #[test]
-    fn tooltip_popover_status_bar_match_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
+    fn tooltip_popover_status_bar_match_theme_values() -> Mapped<()> {
+        use native_theme::next::PartStated;
+        let mut stated = NextStated::default();
+        let mut shadowed = [false, false];
+        for (at, r, _) in next_cases() {
             let t = &r.tooltip;
-            let out = tooltip(n);
+            let panel = &t.panel;
+            let out = next::geometry::tooltip(&r)?;
             // The width is the content element's, not the bubble's: a bubble
             // that states it clamps itself and not its text.
-            assert_eq!(out.max_size.width, None);
-            let upstream = TOOLTIP_UPSTREAM_PX_REM * r.defaults.font.size * s;
+            assert_eq!(out.max_size.width, None, "{at}");
+            let upstream = TOOLTIP_UPSTREAM_PX_REM * r.typography.body.size_px;
+            let [_, right, _, left] = next::padding_of(panel);
+            let w = next::stroke_width(panel, "tooltip.panel.stroke.width")?;
             assert_eq!(
-                tooltip_content(n).max_size.width,
-                len((t.max_width
-                    - t.border.padding.left.unwrap_or(upstream)
-                    - t.border.padding.right.unwrap_or(upstream)
-                    - 2.0 * t.border.line_width)
-                    .max(0.0))
+                next::geometry::tooltip_content(&r)?.max_size.width,
+                len(
+                    (next::stated(panel.max_size[0], "tooltip.panel.max_size[0]")?
+                        - left.unwrap_or(upstream)
+                        - right.unwrap_or(upstream)
+                        - 2.0 * w)
+                        .max(0.0)
+                ),
+                "{at}"
             );
-            stated.padding(&out, &t.border.padding, "tooltip");
+            stated.padding(&out, next::padding_of(panel), "tooltip");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(t.border.corner_radius.max(0.0))
+                abs(next::radius(panel, "tooltip.panel.corners")?.max(0.0)),
+                "{at}"
             );
-            assert_text(&out, r, &t.font, s);
+            assert_next_text(&out, &r, &t.text, &at);
             assert_eq!(
                 out.background,
-                Some(rgba_to_hsla(t.background_color).into()),
-                "the tooltip's own fill, not the popover's"
+                Some(next::fill(panel, "tooltip.panel.fill")?.into()),
+                "{at}: the tooltip's own fill, not the popover's"
             );
-            assert_eq!(out.border_color, Some(rgba_to_hsla(t.border.color)));
-            assert_eq!(out.border_widths.top, abs(t.border.line_width));
+            assert_eq!(
+                out.border_color,
+                Some(next::stroke_color(panel, "tooltip.panel.stroke.color")?),
+                "{at}"
+            );
+            assert_eq!(out.border_widths.top, abs(w), "{at}");
             let shadow = out.box_shadow.clone().unwrap_or_default();
+            let upstreams = !panel.stated.contains(PartStated::SHADOWS);
+            shadowed[usize::from(upstreams)] = true;
             assert_eq!(
                 shadow.len(),
-                if t.border.shadow_enabled {
-                    TOOLTIP_SHADOW.len()
-                } else {
-                    0
-                },
-                "tooltip.border.shadow_enabled"
+                if upstreams { TOOLTIP_SHADOW.len() } else { 0 },
+                "{at}: the panel's shadows unstated, upstream's; stated as none, none"
             );
             assert!(
                 shadow
                     .iter()
-                    .all(|l| l.color == rgba_to_hsla(r.defaults.shadow_color)),
-                "the tooltip's shadow is not defaults.shadow_color"
+                    .all(|l| l.color == next::hsla(r.colors.shadow)),
+                "{at}: the tooltip's shadow is not colors.shadow"
             );
 
-            let p = &r.popover;
-            let out = popover(n);
-            stated.padding(&out, &p.border.padding, "popover");
+            let p = &r.popover.panel;
+            let out = next::geometry::popover(&r)?;
+            stated.padding(&out, next::padding_of(p), "popover");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(p.border.corner_radius.max(0.0))
+                abs(next::radius(p, "popover.panel.corners")?.max(0.0)),
+                "{at}"
             );
-            assert_eq!(out.border_widths.top, abs(p.border.line_width));
-            assert_eq!(out.border_color, Some(rgba_to_hsla(p.border.color)));
+            assert_eq!(
+                out.border_widths.top,
+                abs(next::stroke_width(p, "popover.panel.stroke.width")?),
+                "{at}"
+            );
+            assert_eq!(
+                out.border_color,
+                Some(next::stroke_color(p, "popover.panel.stroke.color")?),
+                "{at}"
+            );
 
             let sb = &r.status_bar;
-            let out = status_bar(n);
-            stated.padding(&out, &sb.border.padding, "status_bar");
-            assert_text(&out, r, &sb.font, s);
-        });
+            let out = next::geometry::status_bar(&r)?;
+            stated.padding(&out, next::padding_of(&sb.bar), "status_bar");
+            assert_next_text(&out, &r, &sb.label, &at);
+        }
         stated.assert_each_compared();
+        // Each arm of the shadow, where no bundled preset reaches it.
+        if !shadowed[0] {
+            assert_eq!(
+                with_tooltip_shadow(StyleRefinement::default(), None).box_shadow,
+                Some(Vec::new())
+            );
+        }
+        assert!(
+            shadowed[1],
+            "no preset leaves the tooltip's shadows to upstream"
+        );
+        Ok(())
     }
 
     /// The gutter is the width the base layer installed, and only where the
-    /// platform's scrollbars are not overlays. Over every preset in both modes,
-    /// because the `CASES` names are all on one side of that line; both sides
-    /// have to occur, or the builder's condition is never exercised.
+    /// platform's scrollbars are not overlays, over every preset in both
+    /// schemes; both sides have to occur, or the builder's condition is never
+    /// exercised.
     #[test]
-    fn the_scrollbar_gutter_is_the_installed_groove_where_bars_are_not_overlays() {
+    fn the_scrollbar_gutter_is_the_installed_groove_where_bars_are_not_overlays() -> Mapped<()> {
         let (mut overlaid, mut embedded) = (0usize, 0usize);
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let prefs = scaled(1.0);
-                let n = Native {
-                    resolved: &r,
-                    accessibility: &prefs,
-                };
-                let at = format!("{}/{mode:?}", info.key);
-                let out = scrollbar_gutter(n);
-                if r.scrollbar.overlay_mode {
-                    overlaid += 1;
-                    assert_eq!(out.padding.right, None, "{at}: an overlay bar took width");
-                } else {
-                    embedded += 1;
-                    assert_eq!(
-                        out.padding.right,
-                        Some(crate::base_layer::scrollbar_geometry(&r).track_width.into()),
-                        "{at}: the gutter is not the track width the base layer installed"
-                    );
-                }
-                // Nothing else: the gutter is one edge, not a layout.
-                assert_eq!(out.padding.left, None, "{at}");
-                assert_eq!(out.padding.top, None, "{at}");
-                assert_eq!(out.padding.bottom, None, "{at}");
+        for (at, r) in next_unscaled() {
+            let out = next::geometry::scrollbar_gutter(&r)?;
+            if r.scrollbar.overlay_mode {
+                overlaid += 1;
+                assert_eq!(out.padding.right, None, "{at}: an overlay bar took width");
+            } else {
+                embedded += 1;
+                assert_eq!(
+                    out.padding.right,
+                    Some(next::base_layer::scrollbar_geometry(&r)?.track_width.into()),
+                    "{at}: the gutter is not the track width the base layer installed"
+                );
             }
+            // Nothing else: the gutter is one edge, not a layout.
+            assert_eq!(out.padding.left, None, "{at}");
+            assert_eq!(out.padding.top, None, "{at}");
+            assert_eq!(out.padding.bottom, None, "{at}");
         }
         assert!(
             overlaid > 0 && embedded > 0,
             "every preset is on the same side of overlay_mode ({overlaid} overlaid, \
              {embedded} embedded), so one arm of the builder is never reached"
         );
+        Ok(())
     }
 
     /// A builder carries the platform's text colour only where the colour
@@ -3636,169 +3667,160 @@ mod tests {
     /// upstream either sets a token of its own on the very element the
     /// refinement lands on and re-applies its state colours after it, or sets
     /// no colour on that element at all. Ten are checked here, over every
-    /// preset in both modes, not just the `CASES` names; [`input`] and
-    /// [`text_area`] in `a_field_draws_its_text_in_the_platforms_input_colour`.
+    /// preset in both schemes; [`input`] and [`text_area`] in
+    /// `a_field_draws_its_text_in_the_platforms_input_colour`.
     ///
-    /// The `assert_ne!`s below are the reason the first three exist: each of
-    /// those native colours differs from the token upstream would otherwise
-    /// paint, so leaving the colour out left the widget labelled with a colour
-    /// the platform did not state.
+    /// The `assert_ne!` and the counts below are the reason the first three
+    /// exist: each of those native colours differs from the token upstream
+    /// would otherwise paint, so leaving the colour out left the widget
+    /// labelled with a colour the platform did not state.
     ///
     /// The other seven -- `list_item`, `radio`, `select`, `title_bar`,
-    /// `dialog_title`, `accordion_title`, `toolbar` -- get no
-    /// such `assert_ne!`, and deliberately: their native font colour equals
-    /// `defaults.text_color` in 32 of the 34 combinations today (ios-13's
-    /// select is the exception, its `combo_box.font.color` the accent), because
-    /// a preset that states no `font.color` for a widget inherits the window's
-    /// (docs/inheritance-rules.toml:121-142), and `foreground` is fed from
-    /// `defaults.text_color`. The colour is carried anyway because nothing
-    /// stands in its way -- upstream labels the first three with `foreground`
-    /// one refinement earlier and mutes the disabled state on a child
-    /// afterwards, an open accordion title with `foreground` and no disabled
-    /// colour at all, and it labels the title bar, a dialog's title and a
-    /// toolbar with nothing at all (`title_bar.rs:332-349`,
-    /// `dialog/title.rs:39-46`, `toolbar.rs:243-257`) -- so
-    /// the day a source states
-    /// `list.item_font.color`, or `window.title_bar_font.color` as the KDE
-    /// reader does from `[WM] activeForeground`, the element is painted with it
-    /// instead of silently keeping the window's.
+    /// `dialog_title`, `accordion_title`, `toolbar` -- get no such check: the
+    /// colour is carried because nothing stands in its way -- upstream labels
+    /// the first three with `foreground` one refinement earlier and mutes the
+    /// disabled state on a child afterwards, an open accordion title with
+    /// `foreground` and no disabled colour at all, and it labels the title
+    /// bar, a dialog's title and a toolbar with nothing at all
+    /// (`title_bar.rs:332-349`, `dialog/title.rs:39-46`,
+    /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
+    /// for one of them, the element is painted with it instead of silently
+    /// keeping the window's.
     ///
     /// `checkbox` and `combobox` do not carry it although upstream paints them
     /// from `foreground` too: the route is blocked at the other end, which
     /// `checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route`
     /// spells out.
     #[test]
-    fn text_colour_is_the_platforms_wherever_upstream_would_override_it() {
+    fn text_colour_is_the_platforms_wherever_upstream_would_override_it() -> Mapped<()> {
         let mut tooltip_differs = 0usize;
         let mut dialog_body_differs = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let prefs = scaled(1.0);
-                let n = Native {
-                    resolved: &r,
-                    accessibility: &prefs,
-                };
-                let at = format!(
-                    "{}/{}",
-                    info.key,
-                    if mode == ColorMode::Dark {
-                        "dark"
-                    } else {
-                        "light"
-                    }
-                );
+        let normal = WindowState::default();
+        for (at, r) in next_unscaled() {
+            let ink = |text: &TextStyle, home| next::text_color(text, home).map(Some);
+            let status = ink(&r.status_bar.label, "status_bar.label.color")?;
+            assert_eq!(
+                next::geometry::status_bar(&r)?.text.color,
+                status,
+                "{at}: status bar text"
+            );
+            let tip = ink(&r.tooltip.text, "tooltip.text.color")?;
+            assert_eq!(
+                next::geometry::tooltip(&r)?.text.color,
+                tip,
+                "{at}: tooltip text"
+            );
+            let body = ink(&r.dialog.body, "dialog.body.color")?;
+            assert_eq!(
+                next::geometry::dialog_description(&r)?.text.color,
+                body,
+                "{at}: dialog description text"
+            );
 
-                assert_eq!(
-                    status_bar(n).text.color,
-                    Some(rgba_to_hsla(r.status_bar.font.color)),
-                    "{at}: status bar text"
-                );
-                assert_eq!(
-                    tooltip(n).text.color,
-                    Some(rgba_to_hsla(r.tooltip.font.color)),
-                    "{at}: tooltip text"
-                );
-                assert_eq!(
-                    dialog_description(n).text.color,
-                    Some(rgba_to_hsla(r.dialog.body_font.color)),
-                    "{at}: dialog description text"
-                );
+            // The same mechanism, upstream's `foreground` one refinement
+            // earlier and its disabled colour on a child afterwards:
+            // `list/list_item.rs:205` -> `:209`, `radio.rs:220` -> `:231`
+            // (child muted at `:261-262`) and `select.rs:573` -> `:580`
+            // (through `input_style`, `input/input.rs:126`; the title child
+            // re-mutes at `select.rs:511-513`).
+            assert_eq!(
+                next::geometry::list_item(&r)?.text.color,
+                ink(
+                    &r.list.item_label(WidgetState::NONE),
+                    "list.item_label(NONE).color"
+                )?,
+                "{at}: list item text"
+            );
+            assert_eq!(
+                next::geometry::radio(&r)?.text.color,
+                ink(
+                    &r.checkbox.label(WidgetState::NONE),
+                    "checkbox.label(NONE).color"
+                )?,
+                "{at}: radio label text (platform-facts §2.5: the checkbox's)"
+            );
+            assert_eq!(
+                next::geometry::select(&r)?.text.color,
+                ink(
+                    &r.combo_box.label(WidgetState::NONE),
+                    "combo_box.label(NONE).color"
+                )?,
+                "{at}: select text"
+            );
+            // Upstream sets no colour on the bar at all
+            // (`title_bar.rs:332-349`), so the route is open and nothing
+            // is displaced.
+            assert_eq!(
+                next::geometry::title_bar(&r)?.text.color,
+                ink(&r.window.title(normal), "window.title(normal).color")?,
+                "{at}: title bar text"
+            );
+            assert_eq!(
+                next::geometry::dialog_title(&r)?.text.color,
+                ink(&r.dialog.title, "dialog.title.color")?,
+                "{at}: dialog title text"
+            );
+            assert_eq!(
+                next::geometry::accordion_title(&r)?.text.color,
+                ink(
+                    &r.expander.header_label(WidgetState::NONE),
+                    "expander.header_label(NONE).color"
+                )?,
+                "{at}: accordion title text"
+            );
+            assert_eq!(
+                next::geometry::toolbar(&r)?.text.color,
+                ink(
+                    &r.toolbar.button_label(WidgetState::NONE),
+                    "toolbar.button_label(NONE).color"
+                )?,
+                "{at}: toolbar text"
+            );
 
-                // The same mechanism, upstream's `foreground` one refinement
-                // earlier and its disabled colour on a child afterwards:
-                // `list/list_item.rs:205` -> `:209`, `radio.rs:220` -> `:231`
-                // (child muted at `:261-262`) and `select.rs:573` -> `:580`
-                // (through `input_style`, `input/input.rs:126`; the title child
-                // re-mutes at `select.rs:511-513`).
-                assert_eq!(
-                    list_item(n).text.color,
-                    Some(rgba_to_hsla(r.list.item_font.color)),
-                    "{at}: list item text"
-                );
-                assert_eq!(
-                    radio(n).text.color,
-                    Some(rgba_to_hsla(r.checkbox.font.color)),
-                    "{at}: radio label text (platform-facts §2.5: the checkbox's)"
-                );
-                assert_eq!(
-                    select(n).text.color,
-                    Some(rgba_to_hsla(r.combo_box.font.color)),
-                    "{at}: select text"
-                );
-                // Upstream sets no colour on the bar at all
-                // (`title_bar.rs:332-349`), so the route is open and nothing
-                // is displaced -- and the KDE reader does state the field,
-                // from `[WM] activeForeground` (`native-theme/src/kde/colors.rs`).
-                assert_eq!(
-                    title_bar(n).text.color,
-                    Some(rgba_to_hsla(r.window.title_bar_font.color)),
-                    "{at}: title bar text"
-                );
-                assert_eq!(
-                    dialog_title(n).text.color,
-                    Some(rgba_to_hsla(r.dialog.title_font.color)),
-                    "{at}: dialog title text"
-                );
-                assert_eq!(
-                    accordion_title(n).text.color,
-                    Some(rgba_to_hsla(r.expander.font.color)),
-                    "{at}: accordion title text"
-                );
-                assert_eq!(
-                    toolbar(n).text.color,
-                    Some(rgba_to_hsla(r.toolbar.font.color)),
-                    "{at}: toolbar text"
-                );
+            // The two the route is blocked for; the guard below says why.
+            assert_eq!(
+                next::geometry::checkbox(&r)?.text.color,
+                None,
+                "{at}: checkbox label text must stay upstream's"
+            );
+            assert_eq!(
+                next::geometry::combobox(&r)?.text.color,
+                None,
+                "{at}: combobox text must stay upstream's"
+            );
 
-                // The two the route is blocked for; the guard below says why.
-                assert_eq!(
-                    checkbox(n).text.color,
-                    None,
-                    "{at}: checkbox label text must stay upstream's"
-                );
-                assert_eq!(
-                    combobox(n).text.color,
-                    None,
-                    "{at}: combobox text must stay upstream's"
-                );
-
-                // What upstream paints without the refinement: muted_foreground
-                // on the status bar (`status_bar.rs:95`) and on a dialog's
-                // description (`dialog/description.rs:50`), popover_foreground
-                // on a tooltip (`tooltip.rs:120`).
-                assert_ne!(
-                    r.status_bar.font.color, r.defaults.muted_color,
-                    "{at}: status bar colour no longer differs from upstream's \
-                     muted_foreground, so this builder's colour proves nothing"
-                );
-                if r.dialog.body_font.color != r.defaults.muted_color {
-                    dialog_body_differs += 1;
-                }
-                if r.tooltip.font.color != r.popover.font.color {
-                    tooltip_differs += 1;
-                }
-            }
+            // What upstream paints without the refinement: muted_foreground
+            // on the status bar (`status_bar.rs:95`) and on a dialog's
+            // description (`dialog/description.rs:50`), popover_foreground
+            // on a tooltip (`tooltip.rs:120`), which the connector fills from
+            // `colors.window.foreground_muted` and `popover.text.color`.
+            let muted = r.colors.window.foreground_muted.map(next::hsla);
+            assert_ne!(
+                status, muted,
+                "{at}: status bar colour no longer differs from upstream's \
+                 muted_foreground, so this builder's colour proves nothing"
+            );
+            dialog_body_differs += usize::from(body != muted);
+            tooltip_differs += usize::from(tip != ink(&r.popover.text, "popover.text.color")?);
         }
         assert!(
             tooltip_differs > 0,
             "no preset states a tooltip colour of its own any more, so the \
              tooltip builder's colour proves nothing"
         );
-        // Material's dialog body is `on-surface-variant`, its muted colour
-        // too (docs/platform-facts.md §2.22, §2.1.3); the others differ.
         assert!(
             dialog_body_differs > 0,
             "no preset's dialog body colour differs from upstream's \
              muted_foreground any more, so the dialog builder's colour proves \
              nothing"
         );
+        Ok(())
     }
 
     /// The combinations whose preset states a combo box text colour of its own,
     /// which gpui-component 0.9.1 gives no route for (Tier U): an iOS select's
     /// text is systemBlue (WebKit html.css@31adf9d1:1099).
-    const STATED_COMBO_TEXT: [&str; 2] = ["ios-13/light", "ios-13/dark"];
+    const STATED_COMBO_TEXT: [&str; 2] = ["Ios13/Light", "Ios13/Dark"];
 
     /// `geometry::checkbox` and `geometry::combobox` carry no colour although
     /// upstream paints both from `foreground`: the route is blocked past the
@@ -3812,268 +3834,372 @@ mod tests {
     ///
     /// The run therefore also guards the preconditions: every preset states
     /// for both widgets exactly the colour upstream already paints there
-    /// (`defaults.text_color` -> `foreground`), so the two builders lose
+    /// (`colors.window.foreground` -> `foreground`), so the two builders lose
     /// nothing today, except the combinations in [`STATED_COMBO_TEXT`].
     #[test]
-    fn checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!(
-                    "{}/{}",
-                    info.key,
-                    if mode == ColorMode::Dark {
-                        "dark"
-                    } else {
-                        "light"
-                    }
+    fn checkbox_and_combobox_carry_no_colour_because_upstream_leaves_no_route() -> Mapped<()> {
+        for (at, r) in next_unscaled() {
+            let window = r.colors.window.foreground.map(next::hsla);
+            let checkbox_ink = next::text_color(
+                &r.checkbox.label(WidgetState::NONE),
+                "checkbox.label(NONE).color",
+            )?;
+            let combo_ink = next::text_color(
+                &r.combo_box.label(WidgetState::NONE),
+                "combo_box.label(NONE).color",
+            )?;
+            assert_eq!(
+                next::geometry::checkbox(&r)?.text.color,
+                None,
+                "{at}: geometry::checkbox set a text colour; upstream's \
+                 label wrapper paints `foreground` itself \
+                 (checkbox.rs:342-347) so it cannot arrive, and the \
+                 disabled hook (checkbox.rs:263-267) would take it instead \
+                 of `muted_foreground`"
+            );
+            assert_eq!(
+                next::geometry::combobox(&r)?.text.color,
+                None,
+                "{at}: geometry::combobox set a text colour; upstream \
+                 applies the disabled `muted_foreground` before this \
+                 refinement (input/input.rs:120-124 -> combobox.rs:1009 -> \
+                 :1016), so it would displace the disabled colour"
+            );
+            assert_eq!(
+                Some(checkbox_ink),
+                window,
+                "{at}: this preset states a checkbox label text colour \
+                 that gpui-component 0.9.1 gives no route for \
+                 (checkbox.rs:342-347) -- record it as a Tier U candidate; \
+                 do NOT carry it in the builder, it would displace the \
+                 disabled colour (checkbox.rs:263-267)"
+            );
+            if STATED_COMBO_TEXT.contains(&at.as_str()) {
+                assert_ne!(
+                    Some(combo_ink),
+                    window,
+                    "{at}: declared in STATED_COMBO_TEXT but no longer \
+                     states a combo box text colour of its own -- remove \
+                     it from the list"
                 );
-                let prefs = scaled(1.0);
-                let n = Native {
-                    resolved: &r,
-                    accessibility: &prefs,
-                };
+            } else {
                 assert_eq!(
-                    checkbox(n).text.color,
-                    None,
-                    "{at}: geometry::checkbox set a text colour; upstream's \
-                     label wrapper paints `foreground` itself \
-                     (checkbox.rs:342-347) so it cannot arrive, and the \
-                     disabled hook (checkbox.rs:263-267) would take it instead \
-                     of `muted_foreground`"
+                    Some(combo_ink),
+                    window,
+                    "{at}: this preset states a combo box text colour that \
+                     gpui-component 0.9.1 gives no route for \
+                     (combobox.rs:1009 -> :1016) -- record it as a Tier U \
+                     candidate; do NOT carry it in the builder, it would \
+                     displace the disabled colour (input/input.rs:120-124)"
                 );
-                assert_eq!(
-                    combobox(n).text.color,
-                    None,
-                    "{at}: geometry::combobox set a text colour; upstream \
-                     applies the disabled `muted_foreground` before this \
-                     refinement (input/input.rs:120-124 -> combobox.rs:1009 -> \
-                     :1016), so it would displace the disabled colour"
-                );
-                assert_eq!(
-                    r.checkbox.font.color, r.defaults.text_color,
-                    "{at}: this preset states a checkbox label text colour \
-                     that gpui-component 0.9.1 gives no route for \
-                     (checkbox.rs:342-347) -- record it as a Tier U candidate; \
-                     do NOT carry it in the builder, it would displace the \
-                     disabled colour (checkbox.rs:263-267)"
-                );
-                if STATED_COMBO_TEXT.contains(&at.as_str()) {
-                    assert_ne!(
-                        r.combo_box.font.color, r.defaults.text_color,
-                        "{at}: declared in STATED_COMBO_TEXT but no longer \
-                         states a combo box text colour of its own -- remove \
-                         it from the list"
-                    );
-                } else {
-                    assert_eq!(
-                        r.combo_box.font.color, r.defaults.text_color,
-                        "{at}: this preset states a combo box text colour that \
-                         gpui-component 0.9.1 gives no route for \
-                         (combobox.rs:1009 -> :1016) -- record it as a Tier U \
-                         candidate; do NOT carry it in the builder, it would \
-                         displace the disabled colour (input/input.rs:120-124)"
-                    );
-                }
             }
         }
+        Ok(())
     }
 
     #[test]
-    fn dialog_family_matches_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
+    fn dialog_family_matches_theme_values() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        let normal = WindowState::default();
+        for (at, r, _) in next_cases() {
             let d = &r.dialog;
-            let out = dialog(n);
-            stated.padding(&out, &d.border.padding, "dialog");
-            assert_eq!(out.min_size.width, len(d.min_width));
-            assert_eq!(out.min_size.height, len(d.min_height));
-            assert_eq!(out.max_size.height, len(d.max_height));
+            let panel = &d.panel;
+            let out = next::geometry::dialog(&r)?;
+            stated.padding(&out, next::padding_of(panel), "dialog");
+            assert_eq!(out.min_size.width, panel.min_size[0].and_then(len), "{at}");
+            assert_eq!(out.min_size.height, panel.min_size[1].and_then(len), "{at}");
+            assert_eq!(out.max_size.height, panel.max_size[1].and_then(len), "{at}");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(d.border.corner_radius.max(0.0))
+                abs(next::radius(panel, "dialog.panel.corners")?.max(0.0)),
+                "{at}"
             );
             assert_eq!(
                 out.background,
-                Some(rgba_to_hsla(d.background_color).into())
+                Some(next::fill(panel, "dialog.panel.fill")?.into()),
+                "{at}"
             );
-            assert_eq!(out.border_color, Some(rgba_to_hsla(d.border.color)));
             assert_eq!(
-                dialog_title(n).text.color,
-                Some(rgba_to_hsla(d.title_font.color))
+                out.border_color,
+                Some(next::stroke_color(panel, "dialog.panel.stroke.color")?),
+                "{at}"
             );
-            assert_eq!(dialog_footer(n).gap.width, def(d.button_gap));
-            assert_eq!(dialog_footer(n).gap.height, def(d.button_gap));
-            assert_text(&dialog_title(n), r, &d.title_font, s);
-            assert_text(&dialog_description(n), r, &d.body_font, s);
-            assert_eq!(dialog_max_width(n), px(d.max_width));
-            assert_text(&table(n), r, &r.list.item_font, s);
-            assert_text(&title_bar(n), r, &r.window.title_bar_font, s);
-        });
+            let title = next::geometry::dialog_title(&r)?;
+            assert_eq!(
+                title.text.color,
+                Some(next::text_color(&d.title, "dialog.title.color")?),
+                "{at}"
+            );
+            let footer = next::geometry::dialog_footer(&r)?;
+            assert_eq!(footer.gap.width, def(d.button_gap), "{at}");
+            assert_eq!(footer.gap.height, def(d.button_gap), "{at}");
+            assert_next_text(&title, &r, &d.title, &at);
+            assert_next_text(&next::geometry::dialog_description(&r)?, &r, &d.body, &at);
+            assert_eq!(
+                next::geometry::dialog_max_width(&r)?,
+                panel.max_size[0].map(px),
+                "{at}"
+            );
+            assert_next_text(
+                &next::geometry::table(&r)?,
+                &r,
+                &r.list.item_label(WidgetState::NONE),
+                &at,
+            );
+            assert_next_text(
+                &next::geometry::title_bar(&r)?,
+                &r,
+                &r.window.title(normal),
+                &at,
+            );
+        }
         stated.assert_each_compared();
+        Ok(())
     }
 
-    /// `list` fills the list view with `list.background_color` in every
-    /// preset and mode: nothing upstream paints a list's fill.
+    /// `list` fills the list view with `list.container(NONE).fill` in every
+    /// preset and scheme: nothing upstream paints a list's fill.
     #[test]
-    fn list_paints_the_list_background() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                assert_eq!(
-                    list(Native::unscaled(&r)).background,
-                    Some(rgba_to_hsla(r.list.background_color).into()),
-                    "{}/{mode:?}",
-                    info.key
-                );
-            }
+    fn list_paints_the_list_background() -> Mapped<()> {
+        for (at, r) in next_unscaled() {
+            assert_eq!(
+                next::geometry::list(&r)?.background,
+                Some(
+                    next::fill(
+                        &r.list.container(WidgetState::NONE),
+                        "list.container(NONE).fill"
+                    )?
+                    .into()
+                ),
+                "{at}"
+            );
         }
+        Ok(())
     }
 
     /// `editor` is the platform's line height and nothing else, in every
-    /// preset and mode: the Editor's font is the theme's mono font already.
+    /// preset and scheme: the Editor's font is the theme's mono font already.
     #[test]
-    fn editor_carries_the_platforms_line_height_alone() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let out = editor(Native::unscaled(&r));
-                let at = format!("{}/{mode:?}", info.key);
-                assert_eq!(
-                    out.text.line_height,
-                    Some(relative(r.defaults.line_height)),
-                    "{at}"
-                );
-                let mut rest = out.clone();
-                rest.text.line_height = None;
-                assert_eq!(
-                    rest,
-                    StyleRefinement::default(),
-                    "{at}: more than the line height"
-                );
-            }
+    fn editor_carries_the_platforms_line_height_alone() -> Mapped<()> {
+        for (at, r) in next_unscaled() {
+            let out = next::geometry::editor(&r)?;
+            assert_eq!(
+                out.text.line_height,
+                Some(relative(r.typography.line_height_multiplier)),
+                "{at}"
+            );
+            let mut rest = out.clone();
+            rest.text.line_height = None;
+            assert_eq!(
+                rest,
+                StyleRefinement::default(),
+                "{at}: more than the line height"
+            );
         }
+        Ok(())
     }
 
-    /// The dialog's radius is its own field, not `radius_lg`: adwaita is where
-    /// the two differ (18 against 15), so it is the discriminating input.
+    /// The dialog's radius is its own, `dialog.panel.corners`, not the
+    /// layout's large radius, `layout.corner_radius_lg`: adwaita is where the
+    /// two differ, so it is the discriminating input.
     #[test]
-    fn dialog_radius_is_the_dialogs_own() {
-        let r = resolved("adwaita", ColorMode::Light);
-        let prefs = scaled(1.0);
-        let n = Native {
-            resolved: &r,
-            accessibility: &prefs,
-        };
+    fn dialog_radius_is_the_dialogs_own() -> Mapped<()> {
+        let r = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let own = next::radius(&r.dialog.panel, "dialog.panel.corners")?;
         assert_ne!(
-            r.dialog.border.corner_radius, r.defaults.border.corner_radius_lg,
+            own, r.layout.corner_radius_lg,
             "adwaita no longer discriminates; pick another preset"
         );
-        assert_eq!(
-            dialog(n).corner_radii.top_left,
-            abs(r.dialog.border.corner_radius)
-        );
+        assert_eq!(next::geometry::dialog(&r)?.corner_radii.top_left, abs(own));
+        Ok(())
     }
 
     /// A button nested in an input group keeps the platform's button radius;
     /// it sets nothing else, because the group sizes it to fit the field.
     #[test]
-    fn input_group_button_carries_only_the_button_radius() {
-        for_each_case(|r, _s, n| {
-            let out = input_group_button(n);
+    fn input_group_button_carries_only_the_button_radius() -> Mapped<()> {
+        for (at, r, _) in next_cases() {
+            let out = next::geometry::input_group_button(&r)?;
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(r.button.border.corner_radius.max(0.0))
+                abs(next::radius(
+                    &r.button.body(WidgetState::NONE),
+                    "button.body(NONE).corners"
+                )?
+                .max(0.0)),
+                "{at}"
             );
-            assert_eq!(out.size.height, None);
-            assert_eq!(out.min_size.width, None);
-            assert_eq!(out.padding.left, None);
-        });
+            assert_eq!(out.size.height, None, "{at}");
+            assert_eq!(out.min_size.width, None, "{at}");
+            assert_eq!(out.padding.left, None, "{at}");
+        }
+        Ok(())
     }
 
     #[test]
-    fn progress_group_box_accordion_match_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, _s, n| {
-            let p = &r.progress_bar;
-            let out = progress(n);
-            assert_eq!(out.size.height, len(p.track_height));
+    fn progress_group_box_accordion_match_theme_values() -> Mapped<()> {
+        use native_theme::next::{PartStated, Stroke};
+        let mut stated = NextStated::default();
+        let (mut stroked_card, mut rounded_card) = (0usize, 0usize);
+        for (at, r, _) in next_cases() {
+            let track = r.progress_bar.track(WidgetState::NONE);
+            let out = next::geometry::progress(&r)?;
+            assert_eq!(
+                out.size.height,
+                len(next::stated(
+                    track.min_size[1],
+                    "progress_bar.track(NONE).min_size[1]"
+                )?),
+                "{at}"
+            );
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(p.border.corner_radius.max(0.0))
+                abs(next::radius(&track, "progress_bar.track(NONE).corners")?.max(0.0)),
+                "{at}"
             );
-            assert_eq!(out.min_size.width, len(p.min_width));
+            assert_eq!(
+                out.min_size.width,
+                len(next::stated(
+                    track.min_size[0],
+                    "progress_bar.track(NONE).min_size[0]"
+                )?),
+                "{at}"
+            );
 
-            let c = &r.card;
-            let out = group_box_content(n);
-            stated.padding(&out, &c.border.padding, "group_box_content");
-            assert_eq!(
-                out.corner_radii.top_left,
-                abs(c.border.corner_radius.max(0.0))
-            );
-            assert_eq!(out.border_widths.top, abs(c.border.line_width));
-            assert_eq!(out.border_color, Some(rgba_to_hsla(c.border.color)));
+            let c = r.card.container(WidgetState::NONE);
+            let out = next::geometry::group_box_content(&r)?;
+            stated.padding(&out, next::padding_of(&c), "group_box_content");
+            if c.stated.contains(PartStated::CORNERS) {
+                rounded_card += 1;
+                assert_eq!(
+                    out.corner_radii.top_left,
+                    abs(next::radius(&c, "card.container(NONE).corners")?.max(0.0)),
+                    "{at}"
+                );
+            } else {
+                assert_eq!(
+                    out.corner_radii,
+                    Default::default(),
+                    "{at}: upstream's radius"
+                );
+            }
+            if c.stated.contains(PartStated::STROKE) {
+                stroked_card += 1;
+                assert_eq!(
+                    out.border_widths.top,
+                    abs(next::stroke_width(&c, "card.container(NONE).stroke.width")?),
+                    "{at}"
+                );
+                assert_eq!(
+                    out.border_color,
+                    Some(next::stroke_color(&c, "card.container(NONE).stroke.color")?),
+                    "{at}"
+                );
+            } else {
+                assert_eq!(
+                    out.border_widths,
+                    Default::default(),
+                    "{at}: upstream's border"
+                );
+                assert_eq!(out.border_color, None, "{at}: upstream's border");
+            }
             assert_eq!(
                 out.background,
-                Some(rgba_to_hsla(c.background_color).into())
+                Some(next::fill(&c, "card.container(NONE).fill")?.into()),
+                "{at}"
             );
 
+            let e = &r.expander;
+            let title = next::geometry::accordion_title(&r)?;
             assert_eq!(
-                accordion_title(n).size.height,
-                len(r.expander.header_height)
+                title.size.height,
+                len(next::stated(
+                    e.header(WidgetState::NONE).min_size[1],
+                    "expander.header(NONE).min_size[1]"
+                )?),
+                "{at}"
             );
             assert_eq!(
-                accordion_title(n).text.color,
-                Some(rgba_to_hsla(r.expander.font.color))
+                title.text.color,
+                Some(next::text_color(
+                    &e.header_label(WidgetState::NONE),
+                    "expander.header_label(NONE).color"
+                )?),
+                "{at}"
             );
+            let container = e.container(WidgetState::NONE);
+            let edge = StyleRefinement::default().border_color(next::stroke_color(
+                &container,
+                "expander.container(NONE).stroke.color",
+            )?);
+            let none = container.stated.contains(PartStated::STROKE)
+                && matches!(container.stroke.prevailing(), Stroke::None);
             assert_eq!(
-                accordion(n),
-                StyleRefinement::default().border_color(rgba_to_hsla(r.expander.border.color))
+                next::geometry::accordion(&r)?,
+                if none { edge.border(px(0.)) } else { edge },
+                "{at}"
             );
-        });
+        }
         stated.assert_each_compared();
+        assert!(
+            stroked_card > 0 && rounded_card > 0,
+            "no preset states the card's stroke or corners"
+        );
+        Ok(())
     }
 
     #[test]
-    fn checkbox_radio_select_match_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
+    fn checkbox_radio_select_match_theme_values() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        for (at, r, s) in next_cases() {
             let c = &r.checkbox;
-            let out = checkbox(n);
-            assert_eq!(out.gap.width, def(c.label_gap));
-            assert_text(&out, r, &c.font, s);
+            let label = c.label(WidgetState::NONE);
+            let out = next::geometry::checkbox(&r)?;
+            assert_eq!(out.gap.width, def(c.label_gap), "{at}");
+            assert_next_text(&out, &r, &label, &at);
             // platform-facts §2.5: radio metrics are the checkbox's.
-            assert_eq!(radio(n).gap.width, def(c.label_gap));
-            assert_text(&radio(n), r, &c.font, s);
+            let radio = next::geometry::radio(&r)?;
+            assert_eq!(radio.gap.width, def(c.label_gap), "{at}");
+            assert_next_text(&radio, &r, &label, &at);
 
             let cb = &r.combo_box;
+            let field = cb.field(WidgetState::NONE);
             // Beside a stated arrow column the right side is upstream's (D2,
             // `select_and_combobox_leave_the_right_side_beside_an_arrow_column`).
+            let [top, right, bottom, left] = next::padding_of(&field);
             let p = match cb.arrow_area_width {
-                Some(_) => ResolvedPadding {
-                    right: None,
-                    ..cb.border.padding
-                },
-                None => cb.border.padding,
+                Some(_) => [top, None, bottom, left],
+                None => [top, right, bottom, left],
             };
-            let out = select(n);
-            assert_height_rule(&out, r, Some(cb.min_height), s, "select");
-            stated.padding(&out, &p, "select");
-            assert_eq!(out.min_size.width, len(cb.min_width));
+            let min_width = len(next::stated(
+                field.min_size[0],
+                "combo_box.field(NONE).min_size[0]",
+            )?);
+            let edge = abs(next::stroke_width(
+                &field,
+                "combo_box.field(NONE).stroke.width",
+            )?);
+            let out = next::geometry::select(&r)?;
+            stated.height(&out, &r, field.min_size[1], s, "select");
+            stated.padding(&out, p, "select");
+            assert_eq!(out.min_size.width, min_width, "{at}");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(cb.border.corner_radius.max(0.0))
+                abs(next::radius(&field, "combo_box.field(NONE).corners")?.max(0.0)),
+                "{at}"
             );
-            assert_text(&out, r, &cb.font, s);
-            // The trigger's edge is `combo_box.border.line_width`, over
+            assert_next_text(&out, &r, &cb.label(WidgetState::NONE), &at);
+            // The trigger's edge is `combo_box.field(NONE).stroke.width`, over
             // upstream's `border_1` (`select.rs:569`, `combobox.rs:1005`).
-            assert_eq!(out.border_widths.top, abs(cb.border.line_width));
-            assert_eq!(combobox(n).border_widths.top, abs(cb.border.line_width));
-            assert_eq!(combobox(n).min_size.width, len(cb.min_width));
-            assert_height_rule(&combobox(n), r, Some(cb.min_height), s, "combobox");
-            stated.padding(&combobox(n), &p, "combobox");
-        });
+            assert_eq!(out.border_widths.top, edge, "{at}");
+            let combobox = next::geometry::combobox(&r)?;
+            assert_eq!(combobox.border_widths.top, edge, "{at}");
+            assert_eq!(combobox.min_size.width, min_width, "{at}");
+            stated.height(&combobox, &r, field.min_size[1], s, "combobox");
+            stated.padding(&combobox, p, "combobox");
+        }
         stated.assert_each_compared();
+        Ok(())
     }
 
     /// D2: where `combo_box.arrow_area_width` is stated, the right side is
@@ -4082,330 +4208,472 @@ mod tests {
     /// sides are the stated ones. Without the column, the right side is
     /// stated to the text and set.
     #[test]
-    fn select_and_combobox_leave_the_right_side_beside_an_arrow_column() {
-        for preset in ["kde-breeze", "windows-11"] {
-            let mut r = resolved(preset, ColorMode::Light);
+    fn select_and_combobox_leave_the_right_side_beside_an_arrow_column() -> Mapped<()> {
+        for preset in [Preset::KdeBreeze, Preset::Windows11] {
+            let mut r = NextTheme::preset(preset).resolve(&ThemeContext::light());
             assert!(
                 r.combo_box.arrow_area_width.is_some(),
-                "{preset} no longer states an arrow column; pick another preset"
+                "{preset:?} no longer states an arrow column; pick another preset"
             );
-            let p = r.combo_box.border.padding;
+            let p = next::padding_of(&r.combo_box.field(WidgetState::NONE));
+            let [top, right, bottom, left] = p;
             assert!(
-                p.right.is_some(),
-                "{preset} no longer states a right side; pick another preset"
+                right.is_some(),
+                "{preset:?} no longer states a right side; pick another preset"
             );
             for (what, out) in [
-                ("select", select(Native::unscaled(&r))),
-                ("combobox", combobox(Native::unscaled(&r))),
+                ("select", next::geometry::select(&r)?),
+                ("combobox", next::geometry::combobox(&r)?),
             ] {
-                assert_eq!(out.padding.right, None, "{preset} {what}: right");
-                assert_eq!(out.padding.top, side(p.top), "{preset} {what}: top");
+                assert_eq!(out.padding.right, None, "{preset:?} {what}: right");
+                assert_eq!(out.padding.top, side(top), "{preset:?} {what}: top");
                 assert_eq!(
                     out.padding.bottom,
-                    side(p.bottom),
-                    "{preset} {what}: bottom"
+                    side(bottom),
+                    "{preset:?} {what}: bottom"
                 );
-                assert_eq!(out.padding.left, side(p.left), "{preset} {what}: left");
+                assert_eq!(out.padding.left, side(left), "{preset:?} {what}: left");
             }
             r.combo_box.arrow_area_width = None;
             for (what, out) in [
-                ("select", select(Native::unscaled(&r))),
-                ("combobox", combobox(Native::unscaled(&r))),
+                ("select", next::geometry::select(&r)?),
+                ("combobox", next::geometry::combobox(&r)?),
             ] {
-                let what = format!("{preset} {what} without the column");
-                assert!(
-                    assert_padding(&out, &p, &what) > 0,
-                    "{what}: no side stated"
-                );
+                let what = format!("{preset:?} {what} without the column");
+                assert!(assert_sides(&out, p, &what) > 0, "{what}: no side stated");
             }
         }
+        Ok(())
     }
 
     #[test]
-    fn size_helpers_use_theme_values() {
-        for_each_case(|r, _s, n| {
-            assert_eq!(spinner_size(n), Size::Size(px(r.spinner.diameter)));
-            let is = &r.defaults.icon_sizes;
-            assert_eq!(icon_size_toolbar(n), Size::Size(px(r.toolbar.icon_size)));
-            assert_eq!(icon_size_small(n), Size::Size(px(is.small)));
-            assert_eq!(icon_size_large(n), Size::Size(px(is.large)));
-            assert_eq!(icon_size_dialog(n), Size::Size(px(is.dialog)));
-            assert_eq!(icon_size_panel(n), Size::Size(px(is.panel)));
-        });
+    fn size_helpers_use_theme_values() -> Mapped<()> {
+        for (at, r, _) in next_cases() {
+            assert_eq!(
+                next::geometry::spinner_size(&r)?,
+                Size::Size(px(r.spinner.diameter)),
+                "{at}"
+            );
+            let is = &r.icons.sizes;
+            let icon = |v: Option<f32>, home| next::stated(v, home).map(|v| Size::Size(px(v)));
+            assert_eq!(
+                next::geometry::icon_size_toolbar(&r)?,
+                Size::Size(px(r.toolbar.button_icon(WidgetState::NONE).size)),
+                "{at}"
+            );
+            assert_eq!(
+                next::geometry::icon_size_small(&r)?,
+                icon(is.small, "icons.sizes.small")?,
+                "{at}"
+            );
+            assert_eq!(
+                next::geometry::icon_size_large(&r)?,
+                icon(is.large, "icons.sizes.large")?,
+                "{at}"
+            );
+            assert_eq!(
+                next::geometry::icon_size_dialog(&r)?,
+                icon(is.dialog, "icons.sizes.dialog")?,
+                "{at}"
+            );
+            assert_eq!(
+                next::geometry::icon_size_panel(&r)?,
+                icon(is.panel, "icons.sizes.panel")?,
+                "{at}"
+            );
+        }
+        Ok(())
     }
 
-    /// Over every preset in both modes: the row is the model's `toolbar`, with
-    /// the bar height as a floor rather than a fixed height, and only where it
-    /// is stated (KDE's toolbar sizes to its content, platform-facts §2.13),
-    /// the minimum reset to `auto` where it is not, and its bottom edge the
-    /// model's `toolbar.border`, on no other side.
+    /// Over every preset in both schemes: the row is the model's toolbar bar,
+    /// `toolbar.bar(NONE)`, lettered in `toolbar.button_label(NONE)`, with the
+    /// bar's height, `min_size[1]`, as a floor rather than a fixed height, and
+    /// only where it is stated (KDE's toolbar sizes to its content,
+    /// platform-facts §2.13), the minimum reset to `auto` where it is not,
+    /// and its bottom edge the bar's stroke, on no other side.
     #[test]
-    fn toolbar_carries_the_models_toolbar() {
+    fn toolbar_carries_the_models_toolbar() -> Mapped<()> {
         let mut stated = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let prefs = scaled(1.0);
-                let n = Native {
-                    resolved: &r,
-                    accessibility: &prefs,
-                };
-                let at = format!("{}/{mode:?}", info.key);
-                let t = &r.toolbar;
-                let out = toolbar(n);
-                assert_eq!(
-                    out.min_size.height,
-                    Some(t.bar_height.map_or(gpui::Length::Auto, |h| px(h).into())),
-                    "{at}: bar height"
-                );
-                assert_eq!(
-                    out.size.height,
-                    Some(gpui::Length::Auto),
-                    "{at}: the toolbar's height is its content's, the bar height a floor"
-                );
-                assert_eq!(out.gap.width, t.item_gap.and_then(def), "{at}: item gap");
-                stated += assert_padding(&out, &t.border.padding, &at);
-                assert_eq!(
-                    out.background,
-                    Some(rgba_to_hsla(t.background_color).into()),
-                    "{at}: background"
-                );
-                assert_text(&out, &r, &t.font, 1.0);
-                assert_eq!(
-                    out.text.color,
-                    Some(rgba_to_hsla(t.font.color)),
-                    "{at}: text colour"
-                );
-                let edge = StyleRefinement::default().border_b(px(t.border.line_width));
-                assert_eq!(out.border_widths, edge.border_widths, "{at}: bottom edge");
-                assert_eq!(
-                    out.border_color,
-                    Some(rgba_to_hsla(t.border.color)),
-                    "{at}: edge colour"
-                );
-            }
+        for (at, r) in next_unscaled() {
+            let t = &r.toolbar;
+            let bar = t.bar(WidgetState::NONE);
+            let label = t.button_label(WidgetState::NONE);
+            let out = next::geometry::toolbar(&r)?;
+            assert_eq!(
+                out.min_size.height,
+                Some(bar.min_size[1].map_or(gpui::Length::Auto, |h| px(h).into())),
+                "{at}: bar height"
+            );
+            assert_eq!(
+                out.size.height,
+                Some(gpui::Length::Auto),
+                "{at}: the toolbar's height is its content's, the bar height a floor"
+            );
+            assert_eq!(out.gap.width, t.item_gap.and_then(def), "{at}: item gap");
+            stated += assert_sides(&out, next::padding_of(&bar), &at);
+            assert_eq!(
+                out.background,
+                Some(next::fill(&bar, "toolbar.bar(NONE).fill")?.into()),
+                "{at}: background"
+            );
+            assert_next_text(&out, &r, &label, &at);
+            assert_eq!(
+                out.text.color,
+                Some(next::text_color(
+                    &label,
+                    "toolbar.button_label(NONE).color"
+                )?),
+                "{at}: text colour"
+            );
+            let edge = StyleRefinement::default().border_b(px(next::stroke_width(
+                &bar,
+                "toolbar.bar(NONE).stroke.width",
+            )?));
+            assert_eq!(out.border_widths, edge.border_widths, "{at}: bottom edge");
+            assert_eq!(
+                out.border_color,
+                Some(next::stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?),
+                "{at}: edge colour"
+            );
         }
         assert!(
             stated > 0,
             "no preset states a toolbar padding side, so the builder's padding \
              was compared with nothing"
         );
+        Ok(())
     }
 
-    /// `toolbar.icon_size` inherits `defaults.icon_sizes.toolbar`, so over the
-    /// bundled presets the two agree; the second half states a toolbar-specific one
-    /// and checks the helper follows the toolbar, not the default.
+    /// `icon_size_toolbar` is the toolbar button's icon size,
+    /// `toolbar.button_icon(NONE).size`, over the bundled presets; the second
+    /// half states a toolbar-specific one apart from `icons.sizes.toolbar` and
+    /// checks the helper follows the toolbar, not the default.
     #[test]
-    fn icon_size_toolbar_reads_the_toolbar() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let mut r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                assert_eq!(
-                    icon_size_toolbar(Native::unscaled(&r)),
-                    Size::Size(px(r.toolbar.icon_size)),
-                    "{at}"
-                );
-                r.toolbar.icon_size = r.defaults.icon_sizes.toolbar + 8.0;
-                assert_eq!(
-                    icon_size_toolbar(Native::unscaled(&r)),
-                    Size::Size(px(r.toolbar.icon_size)),
-                    "{at}: a toolbar icon size of its own"
-                );
-            }
+    fn icon_size_toolbar_reads_the_toolbar() -> Mapped<()> {
+        use native_theme::next::{IconPatch, ToolbarRule};
+        for (at, mut r) in next_unscaled() {
+            let size = |r: &NextResolved| r.toolbar.button_icon(WidgetState::NONE).size;
+            assert_eq!(
+                next::geometry::icon_size_toolbar(&r)?,
+                Size::Size(px(size(&r))),
+                "{at}"
+            );
+            let own = next::stated(r.icons.sizes.toolbar, "icons.sizes.toolbar")? + 8.0;
+            r.apply_patch(
+                &ThemePatch::new()
+                    .toolbar(ToolbarRule::new().button_icon(IconPatch::new().size(own))),
+            );
+            assert_eq!(size(&r), own, "{at}: the patch did not take");
+            assert_eq!(
+                next::geometry::icon_size_toolbar(&r)?,
+                Size::Size(px(own)),
+                "{at}: a toolbar icon size of its own"
+            );
         }
+        Ok(())
     }
 
     #[test]
-    fn layout_accessors_pass_through_option() {
-        let layout = Theme::preset("kde-breeze").expect("preset").layout;
-        assert_eq!(widget_gap(&layout), layout.widget_gap.map(px));
-        assert_eq!(container_margin(&layout), layout.container_margin.map(px));
-        assert_eq!(window_margin(&layout), layout.window_margin.map(px));
-        assert_eq!(section_gap(&layout), layout.section_gap.map(px));
+    fn layout_accessors_pass_through_option() -> Mapped<()> {
+        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let l = r.layout.clone();
+        assert_eq!(next::geometry::widget_gap(&r)?, l.widget_gap.map(px));
+        assert_eq!(
+            next::geometry::container_margin(&r)?,
+            l.container_margin.map(px)
+        );
+        assert_eq!(next::geometry::window_margin(&r)?, l.window_margin.map(px));
+        assert_eq!(next::geometry::section_gap(&r)?, l.section_gap.map(px));
         assert!(
-            widget_gap(&layout).is_some(),
+            next::geometry::widget_gap(&r)?.is_some(),
             "static presets define all four keys (§1.3)"
         );
-        assert_eq!(widget_gap(&LayoutTheme::default()), None);
-    }
-
-    /// A theme whose padding sides are stated on some sides and not on
-    /// others: stated sides of zero and of a number, and unstated ones.
-    fn partly_stated() -> ResolvedTheme {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        let p = ResolvedPadding {
-            top: Some(0.0),
-            right: None,
-            bottom: None,
-            left: Some(7.0),
-        };
-        for b in [
-            &mut r.button.border,
-            &mut r.input.border,
-            &mut r.text_area.border,
-            &mut r.menu.border,
-            &mut r.list.border,
-            &mut r.tooltip.border,
-            &mut r.popover.border,
-            &mut r.status_bar.border,
-            &mut r.dialog.border,
-            &mut r.card.border,
-            &mut r.combo_box.border,
-            &mut r.toolbar.border,
-        ] {
-            b.padding = p;
-        }
-        r
+        r.layout.widget_gap = None;
+        assert_eq!(next::geometry::widget_gap(&r)?, None);
+        Ok(())
     }
 
     /// Every builder that pads sets the sides the theme states and leaves the
-    /// others unset, so the receiving widget keeps its own padding there.
+    /// others unset, so the receiving widget keeps its own padding there: a
+    /// part with a stated zero, a stated side and two unstated ones reads as
+    /// such ([`next::padding_of`]), [`padding`], through which every builder
+    /// sets them, sets those two alone, and the panels a theme holds as one
+    /// part each -- the tooltip's, the popover's, the status bar's and the
+    /// dialog's -- are built so; a part a theme holds as rules cannot be
+    /// stated on some sides alone, so the builders of one (`button`, `input`,
+    /// `menu_item`, `list_item`, `group_box_content`, `select`, `combobox`,
+    /// `toolbar`) are checked at the `_from` half each hands
+    /// [`next::padding_of`]'s sides to.
     #[test]
-    fn each_padding_builder_leaves_unstated_sides_unset() {
-        let r = partly_stated();
-        let n = Native::unscaled(&r);
-        type Builder = fn(Native<'_>) -> StyleRefinement;
-        let builders: [(&str, Builder); 11] = [
-            ("button", button),
-            ("input", input),
-            ("menu_item", menu_item),
-            ("list_item", list_item),
-            ("tooltip", tooltip),
-            ("popover", popover),
-            ("status_bar", status_bar),
-            ("dialog", dialog),
-            ("group_box_content", group_box_content),
-            ("select", select),
-            ("toolbar", toolbar),
-        ];
-        for (what, build) in builders {
-            let out = build(n);
+    fn each_padding_builder_leaves_unstated_sides_unset() -> Mapped<()> {
+        use native_theme::next::{PartStated, PartStyle};
+        let partly = |part: &mut PartStyle| {
+            part.stated = part.stated.difference(
+                PartStated::PADDING_TOP
+                    | PartStated::PADDING_RIGHT
+                    | PartStated::PADDING_BOTTOM
+                    | PartStated::PADDING_LEFT,
+            ) | PartStated::PADDING_TOP
+                | PartStated::PADDING_LEFT;
+            part.padding.top = 0.0;
+            part.padding.left = 7.0;
+        };
+        let assert_partly = |out: &StyleRefinement, what: &str| {
             assert_eq!(out.padding.top, def(0.0), "{what}: a stated zero is set");
             assert_eq!(out.padding.left, def(7.0), "{what}: a stated side is set");
             assert_eq!(out.padding.right, None, "{what}: an unstated side is set");
             assert_eq!(out.padding.bottom, None, "{what}: an unstated side is set");
+        };
+        let mut part = PartStyle::default();
+        partly(&mut part);
+        assert_eq!(next::padding_of(&part), [Some(0.0), None, None, Some(7.0)]);
+        assert_partly(
+            &padding(StyleRefinement::default(), next::padding_of(&part)),
+            "padding",
+        );
+        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+        partly(&mut r.tooltip.panel);
+        partly(&mut r.popover.panel);
+        partly(&mut r.status_bar.bar);
+        partly(&mut r.dialog.panel);
+        assert_partly(&next::geometry::tooltip(&r)?, "tooltip");
+        assert_partly(&next::geometry::popover(&r)?, "popover");
+        assert_partly(&next::geometry::status_bar(&r)?, "status_bar");
+        assert_partly(&next::geometry::dialog(&r)?, "dialog");
+        let sides = next::padding_of(&part);
+        let label = r.button.label(WidgetState::NONE);
+        let font = crate::next::uncoloured_font(&label, "button.label(NONE)")?;
+        let lh = r.typography.line_height_multiplier;
+        let ink = Hsla::black();
+        let field = FieldFrame {
+            min_height: None,
+            padding: sides,
+            radius: 1.0,
+            border_width: 1.0,
+        };
+        let combo = ComboFrame {
+            field: FieldFrame { ..field },
+            arrow_area: false,
+            min_width: 1.0,
+        };
+        for (what, out) in [
+            (
+                "button",
+                button_from(&ButtonFrame {
+                    line_height: lh,
+                    text_scale: 1.0,
+                    min_width: 1.0,
+                    min_height: None,
+                    padding: sides,
+                    radius: 1.0,
+                    border_width: 1.0,
+                    border_color: ink,
+                    weight: label.weight,
+                }),
+            ),
+            ("input", input_from(&field, &font, lh, 1.0)),
+            (
+                "menu_item",
+                menu_item_from(
+                    &MenuRow {
+                        row_height: None,
+                        min_row_height: None,
+                        padding: sides,
+                        icon_text_gap: 1.0,
+                    },
+                    &font,
+                    lh,
+                    1.0,
+                ),
+            ),
+            ("list_item", list_item_from(None, sides, &font, lh, 1.0)),
+            (
+                "group_box_content",
+                group_box_content_from(&CardFrame {
+                    padding: sides,
+                    radius: None,
+                    border_width: None,
+                    border_color: None,
+                    background: ink,
+                }),
+            ),
+            ("select", select_from(&combo, &font, lh, 1.0)),
+            ("combobox", combobox_from(&combo, &font, lh, 1.0)),
+            (
+                "toolbar",
+                toolbar_from(
+                    &ToolbarFrame {
+                        bar_height: None,
+                        item_gap: None,
+                        padding: sides,
+                        background: ink,
+                        border_width: 1.0,
+                        border_color: ink,
+                    },
+                    &font,
+                    lh,
+                ),
+            ),
+        ] {
+            assert_partly(&out, what);
         }
-        let out = combobox(n);
-        assert_eq!(out.padding.right, None, "combobox: an unstated side is set");
-        assert_eq!(out.padding.left, def(7.0), "combobox");
+        Ok(())
     }
 
     /// The multi-line field's root pads by the rest of each stated side past
     /// the editor padding upstream gives a Textarea (`Size::Medium`: 10
     /// across, 8 down), nothing below it, and leaves an unstated side unset.
     #[test]
-    fn the_text_area_pads_the_root_by_the_rest_of_each_side() {
-        let mut r = partly_stated();
-        r.text_area.border.padding = ResolvedPadding {
-            top: Some(5.0),
-            right: None,
-            bottom: Some(9.0),
-            left: Some(12.0),
-        };
-        let out = text_area(Native::unscaled(&r));
+    fn the_text_area_pads_the_root_by_the_rest_of_each_side() -> Mapped<()> {
+        let r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let field = r.text_area.field(WidgetState::NONE);
+        let text = r.input.text(WidgetState::NONE);
+        let out = text_area_from(
+            &FieldFrame {
+                min_height: None,
+                padding: [Some(5.0), None, Some(9.0), Some(12.0)],
+                radius: next::radius(&field, "text_area.field(NONE).corners")?,
+                border_width: next::stroke_width(&field, "text_area.field(NONE).stroke.width")?,
+            },
+            &crate::next::uncoloured_font(&text, "input.text(NONE)")?,
+            r.typography.line_height_multiplier,
+        );
         assert_eq!(out.padding.top, def(0.0), "5 down, below the editor's 8");
         assert_eq!(out.padding.bottom, def(1.0), "9 down: 9 − 8");
         assert_eq!(out.padding.left, def(2.0), "12 across: 12 − 10");
         assert_eq!(out.padding.right, None, "an unstated side is upstream's");
+        Ok(())
     }
 
-    /// Without a stated bar height the minimum is reset to `auto`, so the bar
-    /// is its content's height, whatever upstream's `Toolbar` sets.
+    /// Without a stated bar height, `toolbar.bar(NONE).min_size[1]`, the
+    /// minimum is reset to `auto`, so the bar is its content's height,
+    /// whatever upstream's `Toolbar` sets.
     #[test]
-    fn toolbar_resets_the_min_height_without_a_bar_height() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.toolbar.bar_height = None;
+    fn toolbar_resets_the_min_height_without_a_bar_height() -> Mapped<()> {
+        use native_theme::next::{PartPatch, ToolbarRule};
+        let Some((at, mut r)) = next_unscaled()
+            .into_iter()
+            .find(|(_, r)| r.toolbar.bar(WidgetState::NONE).min_size[1].is_none())
+        else {
+            return Err(next::Unmapped("a preset with no toolbar bar height"));
+        };
         r.toolbar.item_gap = None;
-        let out = toolbar(Native::unscaled(&r));
-        assert_eq!(out.min_size.height, Some(gpui::Length::Auto));
-        assert_eq!(out.size.height, Some(gpui::Length::Auto));
-        assert_eq!(out.gap.width, None, "an unstated gap is the row's own");
-        r.toolbar.bar_height = Some(40.0);
-        assert_eq!(toolbar(Native::unscaled(&r)).min_size.height, len(40.0));
+        let out = next::geometry::toolbar(&r)?;
+        assert_eq!(out.min_size.height, Some(gpui::Length::Auto), "{at}");
+        assert_eq!(out.size.height, Some(gpui::Length::Auto), "{at}");
+        assert_eq!(
+            out.gap.width, None,
+            "{at}: an unstated gap is the row's own"
+        );
+        r.apply_patch(
+            &ThemePatch::new()
+                .toolbar(ToolbarRule::new().bar(PartPatch::new().min_size([None, Some(40.0)]))),
+        );
+        assert_eq!(
+            next::geometry::toolbar(&r)?.min_size.height,
+            len(40.0),
+            "{at}"
+        );
+        Ok(())
     }
 
+    /// A menu item and a list row whose theme states no row height leave
+    /// the height unset, at the platform's line height; a stated one is set.
     #[test]
-    fn menu_and_list_items_leave_height_unset_without_a_row_height() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.menu.row_height = None;
-        r.list.row_height = None;
-        for out in [
-            menu_item(Native::unscaled(&r)),
-            list_item(Native::unscaled(&r)),
-        ] {
-            assert_eq!(out.size.height, None);
-            assert_eq!(out.min_size.height, None);
-            assert_eq!(out.text.line_height, Some(relative(r.defaults.line_height)));
+    fn menu_and_list_items_leave_height_unset_without_a_row_height() -> Mapped<()> {
+        use native_theme::next::{ListRule, MenuRule, PartPatch};
+        let menu_unstated = |r: &NextResolved| {
+            let item = r.menu.item(WidgetState::NONE);
+            item.max_size[1].is_none() && item.min_size[1].is_none()
+        };
+        let list_unstated = |r: &NextResolved| r.list.row(WidgetState::NONE).min_size[1].is_none();
+        let (mut menus, mut lists) = (0usize, 0usize);
+        for (at, mut r) in next_unscaled() {
+            let checks = [
+                (menu_unstated(&r), next::geometry::menu_item(&r)?),
+                (list_unstated(&r), next::geometry::list_item(&r)?),
+            ];
+            for (_, out) in checks.iter().filter(|(unstated, _)| *unstated) {
+                assert_eq!(out.size.height, None, "{at}");
+                assert_eq!(out.min_size.height, None, "{at}");
+                assert_eq!(
+                    out.text.line_height,
+                    Some(relative(r.typography.line_height_multiplier)),
+                    "{at}"
+                );
+            }
+            menus += usize::from(menu_unstated(&r));
+            lists += usize::from(list_unstated(&r));
+            r.apply_patch(
+                &ThemePatch::new()
+                    .menu(
+                        MenuRule::new().item(
+                            PartPatch::new()
+                                .min_size([None, Some(22.0)])
+                                .max_size([None, Some(22.0)]),
+                        ),
+                    )
+                    .list(ListRule::new().row(PartPatch::new().min_size([None, Some(24.0)]))),
+            );
+            assert_eq!(
+                next::geometry::menu_item(&r)?.size.height,
+                len(22.0),
+                "{at}"
+            );
+            assert_eq!(
+                next::geometry::list_item(&r)?.size.height,
+                len(24.0),
+                "{at}"
+            );
         }
-        r.menu.row_height = Some(22.0);
-        r.list.row_height = Some(24.0);
-        assert_eq!(menu_item(Native::unscaled(&r)).size.height, len(22.0));
-        assert_eq!(list_item(Native::unscaled(&r)).size.height, len(24.0));
+        assert!(
+            menus > 0 && lists > 0,
+            "no preset leaves a menu row ({menus}) or a list row ({lists}) unsized"
+        );
+        Ok(())
     }
 
     /// An unstated tooltip side is upstream's `px_2`, 0.5 rem at the rem this
-    /// connector installs (`defaults.font.size` × the text-scaling factor);
-    /// a stated side is the platform's.
+    /// connector installs (`typography.body.size_px`, which the text scale
+    /// has scaled); a stated side is the platform's.
     #[test]
-    fn tooltip_content_uses_upstreams_rem_padding_for_an_unstated_side() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.tooltip.border.padding = ResolvedPadding {
-            top: None,
-            right: None,
-            bottom: None,
-            left: Some(3.0),
-        };
+    fn tooltip_content_uses_upstreams_rem_padding_for_an_unstated_side() -> Mapped<()> {
+        use native_theme::next::PartStated;
         for s in [1.0, 2.0] {
-            let prefs = scaled(s);
-            let n = Native {
-                resolved: &r,
-                accessibility: &prefs,
-            };
-            let rem = r.defaults.font.size * s;
+            let mut r = NextTheme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::dark().with_text_scale(s));
+            assert_eq!(r.context.text_scale, s, "the resolved text scale");
+            let panel = &mut r.tooltip.panel;
+            panel.stated = panel.stated.difference(
+                PartStated::PADDING_TOP | PartStated::PADDING_RIGHT | PartStated::PADDING_BOTTOM,
+            ) | PartStated::PADDING_LEFT;
+            panel.padding.left = 3.0;
+            let max = next::stated(panel.max_size[0], "tooltip.panel.max_size[0]")?;
+            let w = next::stroke_width(panel, "tooltip.panel.stroke.width")?;
+            let rem = r.typography.body.size_px;
             assert_eq!(
-                tooltip_content(n).max_size.width,
-                len(r.tooltip.max_width - 3.0 - 0.5 * rem - 2.0 * r.tooltip.border.line_width),
+                next::geometry::tooltip_content(&r)?.max_size.width,
+                len(max - 3.0 - 0.5 * rem - 2.0 * w),
                 "at s = {s}"
             );
         }
-    }
-
-    /// A factor that overflows the rem leaves the unstated sides at upstream's
-    /// 0.5 rem of the unscaled font size, so the text keeps its width.
-    #[test]
-    fn tooltip_content_takes_the_unscaled_rem_where_the_factor_overflows_it() {
-        let mut r = resolved("catppuccin-mocha", ColorMode::Dark);
-        r.tooltip.border.padding = ResolvedPadding {
-            top: None,
-            right: None,
-            bottom: None,
-            left: None,
-        };
-        assert!((r.defaults.font.size * f32::MAX).is_infinite());
-        let prefs = scaled(f32::MAX);
-        let n = Native {
-            resolved: &r,
-            accessibility: &prefs,
-        };
-        let rem = r.defaults.font.size;
-        let expected = r.tooltip.max_width - 2.0 * 0.5 * rem - 2.0 * r.tooltip.border.line_width;
-        assert!(expected > 0.0);
-        assert_eq!(tooltip_content(n).max_size.width, len(expected));
+        Ok(())
     }
 
     /// At s <= 1 the stated height is exact; above 1 it is a floor and the
-    /// height is laid out. The boundary is exactly 1.
+    /// height is laid out. The boundary is exactly 1. windows-11 states a
+    /// button height (kde-breeze leaves it to the toolkit).
     #[test]
-    fn the_height_rule_switches_above_a_text_scale_of_one() {
-        let r = resolved("kde-breeze", ColorMode::Light);
+    fn the_height_rule_switches_above_a_text_scale_of_one() -> Mapped<()> {
         for (s, laid_out) in [(0.5, false), (1.0, false), (1.01, true), (2.0, true)] {
-            let prefs = scaled(s);
-            let n = Native {
-                resolved: &r,
-                accessibility: &prefs,
-            };
-            let out = button(n);
+            let r = NextTheme::preset(Preset::Windows11)
+                .resolve(&ThemeContext::light().with_text_scale(s));
+            assert_eq!(r.context.text_scale, s, "the resolved text scale");
+            assert!(
+                r.button.body(WidgetState::NONE).min_size[1].is_some(),
+                "windows-11 no longer states a button height; pick another preset"
+            );
+            let out = next::geometry::button(&r)?;
             assert_eq!(
                 out.size.height == Some(Length::Auto),
                 laid_out,
@@ -4413,30 +4681,42 @@ mod tests {
                 out.size.height
             );
         }
+        Ok(())
     }
 
-    /// The KDE reader states a family and a style for `menu.font`,
-    /// `toolbar.font` and `window.title_bar_font` (native-theme
-    /// `src/kde/fonts.rs`), whose only receivers are [`menu_item`],
-    /// [`toolbar`] and [`title_bar`]: each carries both, the family through
-    /// the path the installed theme's own takes.
+    /// A family and a style stated for the menu item's label, the toolbar
+    /// button's label and the window title, whose only receivers are
+    /// [`menu_item`], [`toolbar`] and [`title_bar`]: each carries both, the
+    /// family through the path the installed theme's own takes. The window
+    /// title takes no rule, so its family is the theme's own font family
+    /// patched (`ThemePatch::font_family`), and its style the one stated.
     #[test]
-    fn the_builders_carry_a_stated_family_and_style() {
+    fn the_builders_carry_a_stated_family_and_style() -> Mapped<()> {
+        use native_theme::next::{FontStyle, MenuRule, ToolbarRule};
         let family: std::sync::Arc<str> = std::sync::Arc::from("Noto Serif");
-        let mut r = resolved("kde-breeze", ColorMode::Light);
-        for font in [
-            &mut r.menu.font,
-            &mut r.toolbar.font,
-            &mut r.window.title_bar_font,
-        ] {
-            font.family = family.clone();
-            font.style = native_theme::theme::FontStyle::Italic;
-        }
-        let n = Native::unscaled(&r);
-        for (what, out) in [
-            ("menu_item", menu_item(n)),
-            ("toolbar", toolbar(n)),
-            ("title_bar", title_bar(n)),
+        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let italic = TextPatch::new()
+            .family(family.clone())
+            .style(FontStyle::Italic);
+        r.apply_patch(
+            &ThemePatch::new()
+                .font_family(family.clone())
+                .menu(MenuRule::new().item_label(italic.clone()))
+                .toolbar(ToolbarRule::new().button_label(italic)),
+        );
+        let title = r.window.title(WindowState::default());
+        assert_eq!(
+            title.family, family,
+            "the family patch did not reach the title"
+        );
+        for (what, out, style) in [
+            (
+                "menu_item",
+                next::geometry::menu_item(&r)?,
+                FontStyle::Italic,
+            ),
+            ("toolbar", next::geometry::toolbar(&r)?, FontStyle::Italic),
+            ("title_bar", next::geometry::title_bar(&r)?, title.style),
         ] {
             assert_eq!(
                 out.text.font_family,
@@ -4445,16 +4725,10 @@ mod tests {
             );
             assert_eq!(
                 out.text.font_style,
-                Some(gpui::FontStyle::Italic),
+                crate::next::font_style(style),
                 "{what}: style"
             );
         }
-    }
-
-    #[test]
-    fn unscaled_view_scales_nothing() {
-        let r = resolved("catppuccin-mocha", ColorMode::Dark);
-        let n = Native::unscaled(&r);
-        assert_eq!(input(n).text.font_size, abs(r.input.font.size));
+        Ok(())
     }
 }
