@@ -182,8 +182,11 @@ fn demo_files() -> impl Iterator<Item = (&'static str, &'static str)> {
         .filter(|(path, _)| *path != TEST_MODULE)
 }
 
-/// The two modules whose public surface the showcase must cover.
+/// The functions the 0.8.0 builders hand the theme's values to, which
+/// [`text_builders`] follows from next/builders.rs.
 const GEOMETRY: &str = include_str!("geometry.rs");
+/// The module whose public surface the showcase must cover beside
+/// next/geometry.rs's builders.
 const VARIANTS: &str = include_str!("variants.rs");
 
 /// The 0.8.0 model's builders, `next::geometry`, whose notes

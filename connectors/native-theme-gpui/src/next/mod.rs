@@ -3,9 +3,9 @@
 //! hands to gpui, computed from a [`native_theme::next::ResolvedTheme`].
 //!
 //! [`to_theme`] builds the whole gpui-component theme, as [`crate::to_theme`]
-//! does; [`geometry`], [`variants`] and [`base_layer`] hold one function for
-//! each public function of [`crate::geometry`], [`crate::variants`] and
-//! [`crate::base_layer`] that reads the native theme, of the same name. Each
+//! does; [`geometry`] holds the per-widget builders; [`variants`] and
+//! [`base_layer`] one function for each public function of [`crate::variants`]
+//! and [`crate::base_layer`] that reads the native theme, of the same name. Each
 //! takes the 0.8.0 resolved theme, which carries its name, its scheme and
 //! the context it was resolved for (text scale, reduced transparency), so no
 //! name, mode or accessibility preferences are passed; and each returns
@@ -2293,8 +2293,8 @@ mod tests {
 
     /// The `next::geometry` builders that return a [`super::Mapped`], each
     /// after `geometry::`: each entry `name -> Type;` of the source `src`'s
-    /// `builders!` invocation, which declares one apiece, and each of its
-    /// [`mapped_fns`].
+    /// `builders!` invocation, which declares one apiece, the entries' doc
+    /// comments aside, and each of its [`mapped_fns`].
     fn geometry_fns(src: &str) -> Vec<String> {
         let invoked = src
             .split_once("\nbuilders! {\n")
@@ -2302,7 +2302,9 @@ mod tests {
             .map_or("", |(entries, _)| entries);
         invoked
             .lines()
-            .filter_map(|line| line.trim().split_once(" -> "))
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .filter_map(|line| line.split_once(" -> "))
             .map(|(name, _)| format!("geometry::{name}"))
             .chain(mapped_fns("geometry", src))
             .collect()

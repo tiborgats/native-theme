@@ -1,11 +1,11 @@
 //! The `geometry` builders, and the values the connector feeds its
 //! `variants` with, from the 0.8.0 model: each
-//! reads what its 0.7.2 builder reads, at its home in the table of homes, and
-//! hands it to the function that builder hands its own reads to.
+//! reads what its 0.7.2 builder read, at its home in the table of homes, and
+//! hands it to the [`crate::geometry`] function that builder handed it to.
 //!
 //! The text sizes are the model's, which the theme's text scale has already
 //! scaled; the control-height rule takes that scale from the theme's
-//! context, where the 0.7.2 builders take it from the accessibility
+//! context, where the 0.7.2 builders took it from the accessibility
 //! preferences.
 
 use gpui::{Hsla, Pixels, StyleRefinement, Styled as _, px};
@@ -29,7 +29,7 @@ fn line_height(r: &ResolvedTheme) -> f32 {
     r.typography.line_height_multiplier
 }
 
-/// [`crate::geometry::button`]. `button.min_height` is the body's minimum
+/// [`super::geometry::button`]. `button.min_height` is the body's minimum
 /// height, which a theme may leave unstated (issue #4, Z1); the button then
 /// keeps the toolkit's own height, as the builder does for every control
 /// whose height the theme does not state.
@@ -52,7 +52,7 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     }))
 }
 
-/// [`crate::geometry::button_label`].
+/// [`super::geometry::button_label`].
 pub(crate) fn button_label(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let label = r.button.label(WidgetState::NONE);
     Ok(geometry::text(
@@ -62,12 +62,12 @@ pub(crate) fn button_label(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::toggle`].
+/// [`super::geometry::toggle`].
 pub(crate) fn toggle(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     button_label(r)
 }
 
-/// [`crate::geometry::button_disabled`], and the border colour
+/// [`super::geometry::button_disabled`], and the border colour
 /// `button.body(DISABLED).stroke.color` where a rule states it for
 /// `DISABLED` (module doc of `next`), else unset, so [`button`]'s border at
 /// rest, which upstream replays over its disabled style, stands (spec §10,
@@ -92,7 +92,7 @@ pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )
 }
 
-/// [`crate::geometry::button_checked`]: `button.checked_text_color` and
+/// [`super::geometry::button_checked`]: `button.checked_text_color` and
 /// `button.checked_background`, soft options, where a rule states them for
 /// `CHECKED` (module doc of `next`), else unset, so gpui-component's own
 /// selected label and fill stand (gpui-component 0.10.0 `button/button.rs`,
@@ -132,7 +132,7 @@ pub(crate) fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )
 }
 
-/// [`crate::geometry::default_button_rest`].
+/// [`super::geometry::default_button_rest`].
 pub(crate) fn default_button_rest(r: &ResolvedTheme) -> Mapped<Option<StyleRefinement>> {
     let b = &r.button;
     let default = b.body(WidgetState::DEFAULT);
@@ -143,7 +143,7 @@ pub(crate) fn default_button_rest(r: &ResolvedTheme) -> Mapped<Option<StyleRefin
     ))
 }
 
-/// [`crate::geometry::checkbox`].
+/// [`super::geometry::checkbox`].
 pub(crate) fn checkbox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let label = r.checkbox.label(WidgetState::NONE);
     Ok(geometry::text(
@@ -153,7 +153,7 @@ pub(crate) fn checkbox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::radio`]: the 0.7.2 builder reads `checkbox.*`, which
+/// [`super::geometry::radio`]: the 0.7.2 builder reads `checkbox.*`, which
 /// serves the checkbox and the radio, so this reads the checkbox's homes too.
 pub(crate) fn radio(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let label = r.checkbox.label(WidgetState::NONE);
@@ -164,7 +164,7 @@ pub(crate) fn radio(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::list`].
+/// [`super::geometry::list`].
 pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.list.container(WidgetState::NONE);
     Ok(geometry::list_from(
@@ -175,7 +175,7 @@ pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::table`].
+/// [`super::geometry::table`].
 pub(crate) fn table(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let label = r.list.item_label(WidgetState::NONE);
     Ok(geometry::text(
@@ -211,7 +211,7 @@ pub(crate) fn row_inset(row: &PartStyle, highlight: &PartStyle) -> [Option<f32>;
     [sum(mt, pt), sum(mr, pr), sum(mb, pb), sum(ml, pl)]
 }
 
-/// [`crate::geometry::list_item`]: `list.row_height` at the row's height,
+/// [`super::geometry::list_item`]: `list.row_height` at the row's height,
 /// `list.border.padding` as [`row_inset`] reads it, `list.item_font` at the
 /// item label.
 pub(crate) fn list_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -226,7 +226,7 @@ pub(crate) fn list_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::list_item_selected`].
+/// [`super::geometry::list_item_selected`].
 pub(crate) fn list_item_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::list_item_selected_from(text_color(
         &r.list.item_label(WidgetState::SELECTED),
@@ -234,7 +234,7 @@ pub(crate) fn list_item_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
-/// [`crate::geometry::data_table_size`].
+/// [`super::geometry::data_table_size`].
 pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
     let l = &r.list;
     Ok(geometry::data_table_size_from(
@@ -248,7 +248,7 @@ pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
     ))
 }
 
-/// [`crate::geometry::list_header_height`].
+/// [`super::geometry::list_header_height`].
 pub(crate) fn list_header_height(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     let l = &r.list;
     Ok(geometry::list_header_height_from(
@@ -262,7 +262,7 @@ pub(crate) fn list_header_height(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     ))
 }
 
-/// [`crate::geometry::tooltip`]. `tooltip.border.shadow_enabled` is the
+/// [`super::geometry::tooltip`]. `tooltip.border.shadow_enabled` is the
 /// panel's `SHADOWS` bit unstated (true) or stated with no shadows (false);
 /// stated shadow layers are a geometry the builder has no form for.
 pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -286,7 +286,7 @@ pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::tooltip_content`].
+/// [`super::geometry::tooltip_content`].
 pub(crate) fn tooltip_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.tooltip.panel;
     let [_, right, _, left] = padding_of(panel);
@@ -298,7 +298,7 @@ pub(crate) fn tooltip_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::icon_size_small`].
+/// [`super::geometry::icon_size_small`].
 pub(crate) fn icon_size_small(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::icon_size(stated(
         r.icons.sizes.small,
@@ -306,7 +306,7 @@ pub(crate) fn icon_size_small(r: &ResolvedTheme) -> Mapped<Size> {
     )?))
 }
 
-/// [`crate::geometry::icon_size_large`].
+/// [`super::geometry::icon_size_large`].
 pub(crate) fn icon_size_large(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::icon_size(stated(
         r.icons.sizes.large,
@@ -314,7 +314,7 @@ pub(crate) fn icon_size_large(r: &ResolvedTheme) -> Mapped<Size> {
     )?))
 }
 
-/// [`crate::geometry::icon_size_dialog`].
+/// [`super::geometry::icon_size_dialog`].
 pub(crate) fn icon_size_dialog(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::icon_size(stated(
         r.icons.sizes.dialog,
@@ -322,7 +322,7 @@ pub(crate) fn icon_size_dialog(r: &ResolvedTheme) -> Mapped<Size> {
     )?))
 }
 
-/// [`crate::geometry::icon_size_panel`].
+/// [`super::geometry::icon_size_panel`].
 pub(crate) fn icon_size_panel(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::icon_size(stated(
         r.icons.sizes.panel,
@@ -330,7 +330,7 @@ pub(crate) fn icon_size_panel(r: &ResolvedTheme) -> Mapped<Size> {
     )?))
 }
 
-/// [`crate::geometry::scrollbar_gutter`].
+/// [`super::geometry::scrollbar_gutter`].
 pub(crate) fn scrollbar_gutter(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::scrollbar_gutter_from(
         r.scrollbar.overlay_mode,
@@ -338,7 +338,7 @@ pub(crate) fn scrollbar_gutter(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::input_group_button`]: `button.border.corner_radius`.
+/// [`super::geometry::input_group_button`]: `button.border.corner_radius`.
 pub(crate) fn input_group_button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::input_group_button_from(radius(
         &r.button.body(WidgetState::NONE),
@@ -346,7 +346,7 @@ pub(crate) fn input_group_button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
-/// [`crate::geometry::editor`]: `defaults.line_height` alone.
+/// [`super::geometry::editor`]: `defaults.line_height` alone.
 pub(crate) fn editor(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::line_height_of(
         StyleRefinement::default(),
@@ -354,27 +354,27 @@ pub(crate) fn editor(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::widget_gap`].
+/// [`super::geometry::widget_gap`].
 pub(crate) fn widget_gap(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     Ok(geometry::layout_metric(r.layout.widget_gap))
 }
 
-/// [`crate::geometry::container_margin`].
+/// [`super::geometry::container_margin`].
 pub(crate) fn container_margin(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     Ok(geometry::layout_metric(r.layout.container_margin))
 }
 
-/// [`crate::geometry::window_margin`].
+/// [`super::geometry::window_margin`].
 pub(crate) fn window_margin(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     Ok(geometry::layout_metric(r.layout.window_margin))
 }
 
-/// [`crate::geometry::section_gap`].
+/// [`super::geometry::section_gap`].
 pub(crate) fn section_gap(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     Ok(geometry::layout_metric(r.layout.section_gap))
 }
 
-/// [`crate::geometry::input`].
+/// [`super::geometry::input`].
 pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.input.field(WidgetState::NONE);
     Ok(geometry::input_from(
@@ -390,7 +390,7 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::text_area`]: the multi-line field's frame, the
+/// [`super::geometry::text_area`]: the multi-line field's frame, the
 /// single-line field's font, as the 0.7.2 builder reads them.
 pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.text_area.field(WidgetState::NONE);
@@ -406,7 +406,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::input_height`].
+/// [`super::geometry::input_height`].
 pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::input_height_from(
         r.input.field(WidgetState::NONE).min_size[1],
@@ -415,7 +415,7 @@ pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::input_fill`]: `input.disabled_background`, a soft
+/// [`super::geometry::input_fill`]: `input.disabled_background`, a soft
 /// option, where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the fill at rest stands in as on the 0.7.2 path.
 pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
@@ -437,8 +437,8 @@ pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefin
     ))
 }
 
-/// The combo box trigger's frame, as [`crate::geometry::select`] and
-/// [`crate::geometry::combobox`] read it.
+/// The combo box trigger's frame, as [`super::geometry::select`] and
+/// [`super::geometry::combobox`] read it.
 fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
     let c = &r.combo_box;
     let field = c.field(WidgetState::NONE);
@@ -454,7 +454,7 @@ fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
     })
 }
 
-/// [`crate::geometry::select`].
+/// [`super::geometry::select`].
 pub(crate) fn select(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::select_from(
         &combo_frame(r)?,
@@ -467,7 +467,7 @@ pub(crate) fn select(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::combobox`].
+/// [`super::geometry::combobox`].
 pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::combobox_from(
         &combo_frame(r)?,
@@ -480,7 +480,7 @@ pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::combo_box_fill`]: `combo_box.disabled_background` as
+/// [`super::geometry::combo_box_fill`]: `combo_box.disabled_background` as
 /// [`input_fill`] reads the input's.
 pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefinement> {
     let c = &r.combo_box;
@@ -501,7 +501,7 @@ pub(crate) fn combo_box_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleR
     ))
 }
 
-/// [`crate::geometry::menu_item`]: `menu.row_height` at the item's maximum
+/// [`super::geometry::menu_item`]: `menu.row_height` at the item's maximum
 /// height, an exact height being stated as both, and `menu.min_row_height`
 /// at its minimum, which the height rule takes only where no exact height is
 /// stated, as 0.7.2's builder does.
@@ -521,7 +521,7 @@ pub(crate) fn menu_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::popover`].
+/// [`super::geometry::popover`].
 pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.popover.panel;
     Ok(geometry::popover_from(
@@ -532,7 +532,7 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::dialog`]: the panel's sizes where stated, and its
+/// [`super::geometry::dialog`]: the panel's sizes where stated, and its
 /// edge's colour and width (spec §10, rule 2: none is 0 wide), on every
 /// side, where upstream draws one (`src/dialog/dialog.rs:783`, `border_1`).
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -557,7 +557,7 @@ fn no_line_width(part: &PartStyle) -> Option<f32> {
         .then_some(0.0)
 }
 
-/// [`crate::geometry::dialog_entrance`]: the two styles 0.7.2 has as its
+/// [`super::geometry::dialog_entrance`]: the two styles 0.7.2 has as its
 /// builder maps them, and the two it lacks as the gpui-component entrances
 /// that draw them (gpui-component 0.10.0 `src/dialog/entrance.rs:14-27`):
 /// `Fade`, a fade in place, as `DialogEntrance::Fade`, and `None`, no
@@ -575,12 +575,12 @@ pub(crate) fn dialog_entrance(r: &ResolvedTheme) -> Mapped<Option<DialogEntrance
     }
 }
 
-/// [`crate::geometry::dialog_footer`].
+/// [`super::geometry::dialog_footer`].
 pub(crate) fn dialog_footer(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::dialog_footer_from(r.dialog.button_gap))
 }
 
-/// [`crate::geometry::dialog_title`].
+/// [`super::geometry::dialog_title`].
 pub(crate) fn dialog_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::coloured_text(
         StyleRefinement::default(),
@@ -589,7 +589,7 @@ pub(crate) fn dialog_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::dialog_description`].
+/// [`super::geometry::dialog_description`].
 pub(crate) fn dialog_description(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::coloured_text(
         StyleRefinement::default(),
@@ -598,14 +598,14 @@ pub(crate) fn dialog_description(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::dialog_max_width`]; `None` where the theme states no
+/// [`super::geometry::dialog_max_width`]; `None` where the theme states no
 /// maximum width (`dialog.panel.max_size[0]`), and the dialog keeps
 /// gpui-component's own.
 pub(crate) fn dialog_max_width(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     Ok(r.dialog.panel.max_size[0].map(px))
 }
 
-/// [`crate::geometry::status_bar`].
+/// [`super::geometry::status_bar`].
 pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let s = &r.status_bar;
     Ok(geometry::status_bar_from(
@@ -615,7 +615,7 @@ pub(crate) fn status_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::title_bar`].
+/// [`super::geometry::title_bar`].
 pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::coloured_text(
         StyleRefinement::default(),
@@ -624,7 +624,7 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::title_bar_inactive`]: the title bar's fill and the
+/// [`super::geometry::title_bar_inactive`]: the title bar's fill and the
 /// title's colour of `inactive`, the theme resolved for an inactive window
 /// (`ThemeContext::window_active` false, spec §3), over the window's fill of
 /// `r`, the theme resolved for the context the connector shows.
@@ -649,7 +649,7 @@ pub(crate) fn title_bar_inactive(
     ))
 }
 
-/// [`crate::geometry::toolbar`]: the bar's frame, the toolbar button's label.
+/// [`super::geometry::toolbar`]: the bar's frame, the toolbar button's label.
 pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let t = &r.toolbar;
     let bar = t.bar(WidgetState::NONE);
@@ -670,7 +670,7 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::icon_size_toolbar`].
+/// [`super::geometry::icon_size_toolbar`].
 pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
     let icon = r.toolbar.button_icon(WidgetState::NONE);
     if !icon.stated.contains(IconStated::SIZE) {
@@ -679,7 +679,7 @@ pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::icon_size(icon.size))
 }
 
-/// [`crate::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the
+/// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the
 /// hovered toolbar button's stroke, a soft option, where a rule states it for the state (module
 /// doc of `next`); the push button's stroke width and padding; in [`toolbar_capsule`].
 pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -696,7 +696,7 @@ pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> 
     toolbar_capsule(r, style)
 }
 
-/// [`crate::geometry::toolbar_button_checked`]: each soft option where a rule
+/// [`super::geometry::toolbar_button_checked`]: each soft option where a rule
 /// states it for its state (module doc of `next`), else unset; an unstated
 /// checked fill is gpui-component's own selected ghost's, `secondary_active`
 /// (gpui-component 0.10.0 `button/button.rs:1346`), from [`super::apply`], and
@@ -747,7 +747,7 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
     })
 }
 
-/// [`crate::geometry::progress`]: `progress_bar.track_height` at the track's
+/// [`super::geometry::progress`]: `progress_bar.track_height` at the track's
 /// minimum height, an exact height being stated as its minimum and maximum.
 pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let track = r.progress_bar.track(WidgetState::NONE);
@@ -758,7 +758,7 @@ pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::group_box_content`]. A card whose stroke or corners
+/// [`super::geometry::group_box_content`]. A card whose stroke or corners
 /// the theme leaves unstated gets no border or no radius from the
 /// refinement, and the group box keeps gpui-component's own.
 pub(crate) fn group_box_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -780,7 +780,7 @@ pub(crate) fn group_box_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     }))
 }
 
-/// [`crate::geometry::accordion_title`].
+/// [`super::geometry::accordion_title`].
 pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let e = &r.expander;
     Ok(geometry::accordion_title_from(
@@ -795,7 +795,7 @@ pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::accordion`]: the edge's colour, and its width only
+/// [`super::geometry::accordion`]: the edge's colour, and its width only
 /// where the stroke is stated as none, 0 (spec §10, rule 2). A stated
 /// visible width is not set: the one refinement lands on the `Accordion`,
 /// edged on every side, and on each `AccordionItem`, edged at the bottom
@@ -810,7 +810,7 @@ pub(crate) fn accordion(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`crate::geometry::accordion_hover`]: `expander.hover_background`, a soft
+/// [`super::geometry::accordion_hover`]: `expander.hover_background`, a soft
 /// option, where a rule states it for `HOVER` (module doc of `next`), else
 /// unset.
 pub(crate) fn accordion_hover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
@@ -820,12 +820,12 @@ pub(crate) fn accordion_hover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
-/// [`crate::geometry::spinner_size`].
+/// [`super::geometry::spinner_size`].
 pub(crate) fn spinner_size(r: &ResolvedTheme) -> Mapped<Size> {
     Ok(geometry::spinner_size_from(r.spinner.diameter))
 }
 
-/// [`crate::geometry::link`]: `link.underline_enabled` at the label's
+/// [`super::geometry::link`]: `link.underline_enabled` at the label's
 /// decoration, an underline or none, stated.
 pub(crate) fn link(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let l = &r.link;

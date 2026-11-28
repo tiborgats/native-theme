@@ -1,129 +1,24 @@
-//! Per-widget geometry for gpui-component widgets.
-//!
-//! Every builder is a pure function of a [`Native`] view and returns a
-//! [`StyleRefinement`] the application applies with
-//! `gpui_component::StyledExt::refine_style`; the four layout accessors,
-//! [`widget_gap`], [`container_margin`], [`window_margin`] and
-//! [`section_gap`], take a `LayoutTheme` instead and return a length:
-//!
-//! ```no_run
-//! use gpui_kit::component::{StyledExt, button::Button};
-//! use native_theme_gpui::{ActiveNativeTheme, geometry};
-//! # fn f(cx: &gpui_kit::App) {
-//! let button = Button::new("save").label("Save");
-//! let button = match cx.native() { Some(n) => button.refine_style(&geometry::button(n)), None => button };
-//! # }
-//! ```
-//!
-//! Each widget applies the caller's refinement after its own geometry at the
-//! cited upstream line, so the values here win. Text sizes carry the
-//! accessibility text-scaling factor; widths, paddings, radii and icon sizes
-//! do not, as in the platform toolkits. Every builder that sets a text size also sets the
-//! platform's `defaults.line_height` and the font's family, weight and style.
-//! Every value is a `ResolvedTheme` field or the one
-//! derivation, a font size times the text-scaling factor
-//! (`scaled_text_size`), with two conversions the
-//! receiving widget forces: [`tooltip_content`] turns the platform's outer
-//! tooltip width into the inner box its text wraps in, and
-//! [`scrollbar_gutter`] turns the scrollbar groove width the base layer
-//! installs into the strip a non-overlay bar needs beside the content.
-//!
-//! **Padding is per side, and only what is stated.** A builder that pads sets
-//! a side (`pt`, `pr`, `pb`, `pl`) only where the theme states it
-//! (`ResolvedPadding`); an unstated side leaves the widget's own padding in
-//! place.
-//!
-//! **Control heights.** [`button`], [`input`], [`select`], [`combobox`],
-//! [`menu_item`] and [`list_item`] share one rule. Each applies the
-//! platform's `defaults.line_height` as the control's line height, so text
-//! lays out with the platform's metrics, and takes its stated height (`h`)
-//! at a text-scaling factor of 1 or less, in place of upstream's own (for a
-//! Select or Combobox trigger, `h_8` for `Size::Medium`, `sizing.rs:256-257`,
-//! `:281-284`). Above 1 each takes the stated height as a minimum and an
-//! automatic height, so layout grows the control around its drawn text and
-//! padding. `tests/seams.rs` lays each control out under every native preset,
-//! at its platform's DPI, and checks that the text lies inside it at factors
-//! 1, 1.1 and 2. Where the theme states no height (`menu.row_height` and
-//! `list.row_height` are optional, and KDE states neither), the builder sets
-//! the line height alone and the row keeps the toolkit's own height. The rule
-//! is for single-line controls. A `DataTable` row and header follow it through
-//! [`data_table_size`] and [`list_header_height`], which compute the growth
-//! themselves, a `Size` being a fixed height.
-//!
-//! Geometry, with one exception that is not geometry: twelve builders also
-//! carry the platform's text colour. A builder carries it only where the
-//! carried colour actually reaches the text and upstream's state colours
-//! (disabled, muted) still win — either because upstream labels the very
-//! element the refinement lands on with a token of its own one refinement
-//! earlier and applies its state colours after the refinement or on a child,
-//! or because upstream sets no colour on that element at all, so there is
-//! nothing to displace. Five of the twelve displace a visibly different colour
-//! today — [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`, and
-//! [`input`] and [`text_area`] the window's `foreground`, which the field's
-//! text inherits and the macOS presets' `input.font.color` differs from —
-//! four displace `foreground`: [`list_item`], [`radio`], [`select`] and
-//! [`accordion_title`], and [`title_bar`], [`dialog_title`] and [`toolbar`]
-//! displace nothing (`title_bar.rs:332-349` paints the fill and the border,
-//! then refines; `dialog/title.rs:39-46` and `toolbar.rs:243-257` set no
-//! colour). Those seven change no pixel over the bundled presets but one --
-//! ios-13's [`select`], whose `combo_box.font.color` is the accent -- because
-//! a widget that states no `font.color` inherits the window's
-//! (`docs/inheritance-rules.toml`) and `foreground` is fed from the same
-//! field; they carry it so a source that does state one is honoured rather
-//! than silently overridden — the KDE reader states
-//! `window.title_bar_font.color` from `[WM] activeForeground`, which a colour
-//! scheme may contrast with the window's own text.
-//!
-//! [`checkbox`] and [`combobox`] are the two upstream paints from `foreground`
-//! that still take no colour, because the second half of the rule fails for
-//! them: a `Checkbox::label` is re-coloured by its own wrapper and both apply
-//! their disabled colour before the refinement, so a carried colour would
-//! either never arrive or displace the disabled one (`checkbox.rs:342-347` and
-//! `:263-267`, `input/input.rs:120-124` through `combobox.rs:1016`).
-//!
-//! `tests/seams.rs` lays real gpui-component widgets out headlessly, with and
-//! without a builder's refinement, and checks what arrives: the heights of
-//! [`button`], [`input`], [`select`], [`combobox`], [`list_item`] and
-//! [`progress`]; [`tooltip`] and [`tooltip_content`] keeping a tooltip's text
-//! inside its bubble, its wrapped lines at the platform's line height; and,
-//! under every native preset at its own DPI, the drawn left padding of an
-//! [`input`], a [`select`] and a [`combobox`], an [`input`]'s right padding,
-//! a Textarea refined by [`input`] with its padding cleared, six single-line
-//! controls -- a Button, an Input, a Select, a Combobox, a ListItem and an
-//! application-drawn row under [`menu_item`] -- at their stated height with
-//! their text inside them at text scales 1, 1.1 and 2, and a `DataTable` row
-//! under [`data_table_size`] holding its cell's text at the same scales. It
-//! also checks that [`select`] and [`combobox`]
-//! keep upstream's right padding beside a stated arrow column and apply a
-//! stated one without it. The other builders rest on the source citations in
-//! their doc comments.
+//! The functions the per-widget builders of [`crate::next::geometry`] hand
+//! the theme's values to: each takes the values it is made of, read from a
+//! resolved theme by [`crate::next`], and returns the refinement or the size
+//! the builder of its name returns. The rules they follow are
+//! [`crate::next::geometry`]'s module doc's.
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
 //! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
 
 use gpui::{BoxShadow, FontWeight, Hsla, Pixels, StyleRefinement, Styled, px, relative};
 use gpui_component::Size;
-use gpui_component::dialog::DialogEntrance;
-use native_theme::theme::{DialogEntranceStyle, LayoutTheme, ResolvedFontSpec, ResolvedPadding};
-
-use crate::Native;
-use crate::colors::rgba_to_hsla;
-
-/// `font.size × s` (spec §9.4).
-fn scaled_text_size(font: &ResolvedFontSpec, n: Native<'_>) -> f32 {
-    crate::scaled_text_size(font.size, n.accessibility)
-}
 
 /// A CSS weight (100–900) as GPUI's `FontWeight`.
 pub(crate) fn css_weight(weight: u16) -> FontWeight {
     FontWeight(f32::from(weight))
 }
 
-/// A font as the builders set it, read from a 0.7.2 resolved theme by
-/// [`font_of`] and from the 0.8.0 model by the connector's `next` module:
-/// the family as the theme states it, the size already scaled by the
-/// text-scaling factor, the CSS weight, the slant and the colour.
+/// A font as the builders set it, read from the 0.8.0 model by the
+/// connector's `next` module: the family as the theme states it, the size
+/// already scaled by the text-scaling factor, the CSS weight, the slant and
+/// the colour.
 pub(crate) struct Font<'a> {
     pub(crate) family: &'a std::sync::Arc<str>,
     pub(crate) size: f32,
@@ -132,30 +27,13 @@ pub(crate) struct Font<'a> {
     pub(crate) color: Hsla,
 }
 
-/// The [`Font`] of a 0.7.2 font spec, its size scaled by `n`'s factor.
-fn font_of<'a>(font: &'a ResolvedFontSpec, n: Native<'_>) -> Font<'a> {
-    Font {
-        family: &font.family,
-        size: scaled_text_size(font, n),
-        weight: font.weight,
-        style: crate::font_style(font.style),
-        color: rgba_to_hsla(font.color),
-    }
-}
-
-/// A 0.7.2 padding's four sides, top, right, bottom, left.
-fn sides_of(p: &ResolvedPadding) -> [Option<f32>; 4] {
-    [p.top, p.right, p.bottom, p.left]
-}
-
-/// Family, text size, weight and style from a font spec, at the platform's
-/// `defaults.line_height`.
+/// Family, text size, weight and style of a [`Font`], at the platform's line
+/// height `line_height`.
 ///
 /// The family goes through [`crate::font_family`], the path the installed
 /// theme's own `font_family` takes, so a widget whose font is the window's
-/// gets the very family the window cascades; a family of its own (the KDE
-/// reader states one for `menu.font`, `toolbar.font` and
-/// `window.title_bar_font`) arrives in its place.
+/// gets the very family the window cascades; a family of its own arrives in
+/// its place.
 ///
 /// The line height goes wherever a text size does: gpui's own default is the
 /// golden ratio (gpui-pre `src/style.rs:494`), which upstream leaves in place
@@ -163,11 +41,6 @@ fn sides_of(p: &ResolvedPadding) -> [Option<f32>; 4] {
 /// and replaces with `relative(1.25)` on a dialog title before the caller's
 /// refinement (`src/dialog/title.rs:44` → `:45`), so wrapped text would
 /// otherwise be spaced by a metric of gpui's or upstream's own.
-fn with_text(r: StyleRefinement, font: &ResolvedFontSpec, n: Native<'_>) -> StyleRefinement {
-    text(r, &font_of(font, n), n.resolved.defaults.line_height)
-}
-
-/// [`with_text`] of a [`Font`] at the line height `line_height`.
 pub(crate) fn text(r: StyleRefinement, font: &Font<'_>, line_height: f32) -> StyleRefinement {
     let mut r = line_height_of(r.text_size(px(font.size)), line_height)
         .font_family(crate::font_family(font.family))
@@ -176,19 +49,16 @@ pub(crate) fn text(r: StyleRefinement, font: &Font<'_>, line_height: f32) -> Sty
     r
 }
 
-/// The platform's `defaults.line_height` alone: [`with_text`]'s, for the
-/// builders that set a control's line height and no text size, [`button`],
-/// [`input_height`] and [`editor`].
-fn with_line_height(r: StyleRefinement, n: Native<'_>) -> StyleRefinement {
-    line_height_of(r, n.resolved.defaults.line_height)
-}
-
-/// [`with_line_height`] of the line height `line_height`.
+/// The platform's line height `line_height` alone: [`text`]'s, for the
+/// builders that set a control's line height and no text size,
+/// [`crate::next::geometry::button`], [`crate::next::geometry::input_height`]
+/// and [`crate::next::geometry::editor`].
 pub(crate) fn line_height_of(r: StyleRefinement, line_height: f32) -> StyleRefinement {
     r.line_height(relative(line_height))
 }
 
-/// Family, text size, weight, style and colour from a font spec.
+/// Family, text size, weight, style and colour of a [`Font`], at the line
+/// height `line_height`.
 ///
 /// For the widgets upstream labels with a token of its own *before* applying
 /// the caller's refinement, on the very element the refinement lands on, and
@@ -196,17 +66,8 @@ pub(crate) fn line_height_of(r: StyleRefinement, line_height: f32) -> StyleRefin
 /// after it or on a child: there the refinement is the only carrier the
 /// platform's own text colour has, because no `ThemeColor` field maps to it
 /// and upstream's token would otherwise stand. Every other widget takes
-/// [`with_text`], so a builder never hands an element a colour upstream did
+/// [`text`], so a builder never hands an element a colour upstream did
 /// not leave a place for, and never displaces a disabled colour.
-fn with_coloured_text(
-    r: StyleRefinement,
-    font: &ResolvedFontSpec,
-    n: Native<'_>,
-) -> StyleRefinement {
-    coloured_text(r, &font_of(font, n), n.resolved.defaults.line_height)
-}
-
-/// [`with_coloured_text`] of a [`Font`] at the line height `line_height`.
 pub(crate) fn coloured_text(
     r: StyleRefinement,
     font: &Font<'_>,
@@ -240,10 +101,11 @@ pub(crate) fn padding(
     }
 }
 
-/// The control-height rule (module doc, rationale §5 point 3).
+/// The control-height rule ([`crate::next::geometry`]'s module doc, rationale
+/// §5 point 3).
 ///
-/// The platform's `defaults.line_height` is the control's line height, which
-/// [`with_text`] sets, or [`with_line_height`] where no text size is: each
+/// The platform's line height is the control's line height, which
+/// [`text`] sets, or [`line_height_of`] where no text size is: each
 /// receiving widget takes the refinement after its own line height
 /// (`button/button.rs:763` → `:764`, `input/input.rs:788` → `:808`) or sets
 /// none (`list/list_item.rs:198-209`, `select.rs:569-580`,
@@ -267,27 +129,7 @@ pub(crate) fn height_rule(
     }
 }
 
-/// `Button` (gpui-component `src/button/button.rs:694-731` → refined at `:764`).
-/// The label's text size is set on an inner element (`:774-782`): upstream work.
-///
-/// Height by the control-height rule (module doc), through `h`.
-#[must_use]
-pub fn button(n: Native<'_>) -> StyleRefinement {
-    let b = &n.resolved.button;
-    button_from(&ButtonFrame {
-        line_height: n.resolved.defaults.line_height,
-        text_scale: n.accessibility.text_scale_factor(),
-        min_width: b.min_width,
-        min_height: Some(b.min_height),
-        padding: sides_of(&b.border.padding),
-        radius: b.border.corner_radius,
-        border_width: b.border.line_width,
-        border_color: rgba_to_hsla(b.border.color),
-        weight: b.font.weight,
-    })
-}
-
-/// The theme's values [`button`] is made of, read from either model.
+/// The theme's values [`crate::next::geometry::button`] is made of.
 pub(crate) struct ButtonFrame {
     pub(crate) line_height: f32,
     pub(crate) text_scale: f32,
@@ -301,7 +143,7 @@ pub(crate) struct ButtonFrame {
     pub(crate) weight: u16,
 }
 
-/// [`button`] of `b`.
+/// [`crate::next::geometry::button`] of `b`.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = height_rule(
         line_height_of(StyleRefinement::default(), b.line_height),
@@ -323,118 +165,16 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
         // which is worse than not setting it; that remainder is
         // `content_style`, `pub(crate)` upstream (Tier U). Since 0.7.1 the
         // size it would shadow is `text_sm` at Medium (`sizing.rs:337-343`);
-        // [`button_label`] gives a child label the platform's size.
+        // `next::geometry::button_label` gives a child label the platform's
+        // size.
         .font_weight(css_weight(b.weight))
 }
 
-/// The text of a `Button`'s label, passed as the button's child: `button.font`'s
-/// family, size, weight and style, and the platform's line height.
-///
-/// gpui-component sets the label's size from the `Size` enum on the content
-/// element (`button_text_size`, `src/sizing.rs:337-343`, applied at
-/// `src/button/button.rs:782`) after the button's own refinement (`:764`), so
-/// a size given to [`button`] would be shadowed; that size is `text_sm` at
-/// `Size::Medium`, 0.875 of the platform font. The content
-/// element's children are the one public route under it (`:805`): a label
-/// passed as a child, built like upstream's own label element (`:796-804`)
-/// and refined with this. The name upstream derives from `.label()`
-/// (`:768-771`) is then given explicitly:
-///
-/// ```no_run
-/// use gpui_kit::{ParentElement, Styled, component::{StyledExt, button::Button}, div};
-/// use native_theme_gpui::geometry;
-/// # fn f(n: native_theme_gpui::Native<'_>) {
-/// Button::new("save")
-///     .refine_style(&geometry::button(n))
-///     .child(
-///         div().min_w_0().whitespace_nowrap().text_ellipsis()
-///             .refine_style(&geometry::button_label(n))
-///             .child("Save"),
-///     )
-///     .accessibility_label("Save");
-/// # }
-/// ```
-///
-/// It carries the line height [`button`] gives the button, so it is complete
-/// on a Button that does not take [`button`] (a `ButtonGroup`'s child). No
-/// colour: the label takes the button's state colours (idle, hovered,
-/// pressed, disabled, selected) from the root, as `.label()`'s does. Labels of
-/// Buttons that gpui-component's own widgets build are out of reach.
-#[must_use]
-pub fn button_label(n: Native<'_>) -> StyleRefinement {
-    with_text(StyleRefinement::default(), &n.resolved.button.font, n)
-}
-
-/// `Toggle` (`src/button/toggle.rs:182-187` → `:227`): [`button_label`]'s
-/// text — `button.font`'s family, size, weight and style and the platform's
-/// line height.
-///
-/// gpui-component sets `text_sm` on a `Size::Medium` Toggle's root before
-/// the caller's refinement (0.875 of the platform font), so this
-/// size wins. Only the text: a `Toggle` is `Ghost` by default (`:15-16`), a
-/// flat button, and the model states no flat-button frame, so upstream's own
-/// stands. The platform's segmented control is the segmented `TabBar`, not a
-/// `ToggleGroup`.
-#[must_use]
-pub fn toggle(n: Native<'_>) -> StyleRefinement {
-    button_label(n)
-}
-
-/// `Input` root (`src/input/input.rs:793-803` → `:808`).
-///
-/// Height by the control-height rule (module doc), through `h`. The rule is
-/// for a single-line field: a multi-line `Input` sets its own height before
-/// this refinement (`input/input.rs:795-798`), which the rule's `h` would
-/// replace, so a caller that wants a multi-line height sets it after this
-/// builder, fully qualified as `Styled::h(input, height)`. Method syntax
-/// reaches `Input::h` instead (`input/input.rs:313-317`, "Multi-line only"),
-/// which shadows `Styled::h` and only records the height that upstream
-/// applies at `:797`, before the caller's refinement at `:808`, so the
-/// rule's `h` would still replace it. The padding is a single-line field's too:
-/// upstream pads only a single-line root (`input/input.rs:789-791`), so a
-/// caller that refines a multi-line `Input` or a `Textarea` uses
-/// [`text_area`] instead, or clears this refinement's padding as well.
-///
-/// The stated padding sides reach the root: upstream pads a single-line
-/// field (`input_px`/`input_py`, `input/input.rs:790`) before the refinement
-/// at `:808`, so the refinement wins, and the field's text element has no
-/// padding of its own to double it. One exception: an `Input` with a suffix
-/// takes its right padding from upstream *after* the refinement
-/// (`input/input.rs:825`, `this.pr(self.size.input_px())`), so there the
-/// platform's right side does not arrive.
-///
-/// When refining an `InputGroup` or `NumberInput` frame, clear the padding
-/// sides: the inner Input already pads (`input/group.rs:272-293` and
-/// `input/number_input.rs:173-180` each render an `Input`, which pads itself
-/// at `input/input.rs:789-791`).
-///
-/// The text is `input.font.color`. The root sets no text colour of its own
-/// (`input/input.rs:715-808`; `input_style`'s foreground is dropped at
-/// `:715`), and gpui-base paints the field's text in the colour the root
-/// inherits (gpui-base `input/base/element.rs:3182-3185`), so without the
-/// refinement it is the window's `foreground`. gpui-base halves that
-/// colour's alpha in a disabled field (`:3184-3185`): [`input_fill`] for a
-/// disabled field gives it `input.disabled_text_color` to halve.
-#[must_use]
-pub fn input(n: Native<'_>) -> StyleRefinement {
-    let i = &n.resolved.input;
-    input_from(
-        &FieldFrame {
-            min_height: Some(i.min_height),
-            padding: sides_of(&i.border.padding),
-            radius: i.border.corner_radius,
-            border_width: i.border.line_width,
-        },
-        &font_of(&i.font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// The theme's values a field's frame is made of, read from either model:
-/// its stated height ([`input`], [`select`], [`combobox`]; none for
-/// [`text_area`]), the padding sides it states, its corner radius and its
-/// border width.
+/// The theme's values a field's frame is made of: its stated height
+/// ([`crate::next::geometry::input`], [`crate::next::geometry::select`],
+/// [`crate::next::geometry::combobox`]; none for
+/// [`crate::next::geometry::text_area`]), the padding sides it states, its
+/// corner radius and its border width.
 pub(crate) struct FieldFrame {
     pub(crate) min_height: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
@@ -450,7 +190,7 @@ fn field_frame(r: StyleRefinement, f: &FieldFrame, text_scale: f32) -> StyleRefi
         .border(px(f.border_width))
 }
 
-/// [`input`] of the frame `f` and the font `font`.
+/// [`crate::next::geometry::input`] of the frame `f` and the font `font`.
 pub(crate) fn input_from(
     f: &FieldFrame,
     font: &Font<'_>,
@@ -464,46 +204,7 @@ pub(crate) fn input_from(
     )
 }
 
-/// A multi-line `Input` or a `Textarea` root (`src/input/input.rs:793-803`
-/// → `:808`).
-///
-/// [`input`]'s refinement for the multi-line field: `text_area.border`'s
-/// padding, corner radius and line width in place of the input's (the
-/// frame's inherit the input's, docs/platform-facts.md §2.29), the input's
-/// font at `defaults.line_height`, its colour included as in [`input`], and no
-/// height -- the rows the field's
-/// state holds size it (gpui-base `input/base/state.rs`,
-/// `InputBaseState::auto_grow`).
-///
-/// **Padding.** Upstream pads a multi-line field's editor, inside the root,
-/// by its `Size`'s `input_px` and `input_py`, from render, where no caller
-/// reaches it (`input/input.rs:597-611`), and pads no multi-line root
-/// (`:789-791`). A `Textarea` renders its `Input` at its own `Size`
-/// (`input/textarea.rs:172-177, 205`), `Size::Medium` unless the caller sizes
-/// it (`:74`), whose editor padding is 10 across and 8 down
-/// (`sizing.rs:147-166`); this refinement assumes that default, so a
-/// textarea sized otherwise keeps its own size's editor padding under the
-/// root's. This refinement pads the
-/// root by the rest of each stated side, so a side at least the editor's
-/// sits the stated distance inside the border; a stated side below it --
-/// KDE's 5, GNOME's 0 -- stays the editor's, the one part of the platform's
-/// padding no seam reaches; an unstated side is upstream's own.
-#[must_use]
-pub fn text_area(n: Native<'_>) -> StyleRefinement {
-    let a = &n.resolved.text_area;
-    text_area_from(
-        &FieldFrame {
-            min_height: None,
-            padding: sides_of(&a.border.padding),
-            radius: a.border.corner_radius,
-            border_width: a.border.line_width,
-        },
-        &font_of(&n.resolved.input.font, n),
-        n.resolved.defaults.line_height,
-    )
-}
-
-/// [`text_area`] of the frame `f`, whose padding is the stated one, and the
+/// [`crate::next::geometry::text_area`] of the frame `f`, whose padding is the stated one, and the
 /// font `font`; `f`'s height is not read.
 pub(crate) fn text_area_from(f: &FieldFrame, font: &Font<'_>, line_height: f32) -> StyleRefinement {
     let [top, right, bottom, left] = f.padding;
@@ -527,49 +228,7 @@ pub(crate) fn text_area_from(f: &FieldFrame, font: &Font<'_>, line_height: f32) 
     )
 }
 
-/// The code `Editor`'s line height: the platform's `defaults.line_height`,
-/// over the `relative(1.5)` upstream sets on the editor's `Input` first
-/// (`src/input/editor.rs:157`); the `Editor` refines the caller's style last
-/// (`:174`), so this one wins.
-///
-/// The font is upstream's choice and already the platform's: the editor is
-/// lettered in `Theme::mono_font_family` at `mono_font_size` (`:155-156`),
-/// which [`to_theme`](crate::to_theme) fills from `defaults.mono_font`,
-/// scaled. Its fill and its gutter's are the highlight theme's, which
-/// `to_theme` gives `input.background_color`, and the gutter, where that
-/// fill is translucent, the fill over `window.background_color`.
-#[must_use]
-pub fn editor(n: Native<'_>) -> StyleRefinement {
-    with_line_height(StyleRefinement::default(), n)
-}
-
-/// A menu row the application draws with its own elements
-/// (`src/menu/menu_item.rs:117-119` → `:125`).
-///
-/// No gpui-component widget takes this style: upstream's `MenuItemElement` is
-/// crate-private in a private module (`src/menu/menu_item.rs:10-11`,
-/// `src/menu/mod.rs:6`) and `PopupMenu` builds its own rows, so the receiver
-/// the v0.5.8 documentation named does not exist.
-///
-/// Height by the control-height rule (module doc), through `h`, where
-/// `menu.row_height` is stated, else at least `menu.min_row_height`.
-#[must_use]
-pub fn menu_item(n: Native<'_>) -> StyleRefinement {
-    let m = &n.resolved.menu;
-    menu_item_from(
-        &MenuRow {
-            row_height: m.row_height,
-            min_row_height: m.min_row_height,
-            padding: sides_of(&m.border.padding),
-            icon_text_gap: m.icon_text_gap,
-        },
-        &font_of(&m.font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// The theme's values [`menu_item`] is made of, read from either model.
+/// The theme's values [`crate::next::geometry::menu_item`] is made of.
 pub(crate) struct MenuRow {
     pub(crate) row_height: Option<f32>,
     pub(crate) min_row_height: Option<f32>,
@@ -577,7 +236,7 @@ pub(crate) struct MenuRow {
     pub(crate) icon_text_gap: f32,
 }
 
-/// [`menu_item`] of the row `m` and the font `font`.
+/// [`crate::next::geometry::menu_item`] of the row `m` and the font `font`.
 pub(crate) fn menu_item_from(
     m: &MenuRow,
     font: &Font<'_>,
@@ -592,29 +251,7 @@ pub(crate) fn menu_item_from(
     )
 }
 
-/// `ListItem` (`src/list/list_item.rs:201-203` → `:209`).
-///
-/// The colour is carried because upstream labels the row with `foreground`
-/// (`:205`) one line before it applies this refinement. Today
-/// `list.item_font.color` is the window's text colour in every bundled preset,
-/// so this changes no pixel; it is what honours a preset that states a row
-/// colour of its own.
-///
-/// Height by the control-height rule (module doc), through `h`, where
-/// `list.row_height` is stated.
-#[must_use]
-pub fn list_item(n: Native<'_>) -> StyleRefinement {
-    let l = &n.resolved.list;
-    list_item_from(
-        l.row_height,
-        sides_of(&l.border.padding),
-        &font_of(&l.item_font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// [`list_item`] of the stated row height `row_height`, the padding's sides
+/// [`crate::next::geometry::list_item`] of the stated row height `row_height`, the padding's sides
 /// `sides` (top, right, bottom, left), the row's font `font`, the line height
 /// `line_height` and the text-scaling factor `text_scale`.
 pub(crate) fn list_item_from(
@@ -628,57 +265,8 @@ pub(crate) fn list_item_from(
     coloured_text(padding(r, sides), font, line_height)
 }
 
-/// Application-built `Tooltip` (`src/tooltip.rs:125-130` → `:131`).
-///
-/// No width: `tooltip.max_width` is the bubble's outer width, which the
-/// application gives the bubble or the text. For a tooltip without a key
-/// binding either is the same bubble: the box the text sits in has no
-/// minimum width and clips (gpui-component 0.10.0 `src/tooltip.rs:134-144`),
-/// so `Tooltip::new(text)` given `max_w(tooltip.max_width)` wraps its text
-/// inside the bubble, and the conversion [`tooltip_content`] makes is not
-/// needed (`tests/seams.rs`).
-/// With a key binding beside the text the two differ: [`tooltip_content`]
-/// holds the text to the inner width and the bubble grows past
-/// `tooltip.max_width` by the key and the gap before it, while a `max_w` on
-/// the bubble keeps it within `tooltip.max_width` and wraps the text beside
-/// the key. A tooltip with a key binding therefore keeps to the platform's
-/// width only as `Tooltip::new(text)` given `max_w(tooltip.max_width)`.
-///
-/// The colours are carried because upstream paints a tooltip as a popover:
-/// its text `popover_foreground` (`:120`) and its fill `tokens.popover`
-/// (`:119`, `:121`), which this connector fills from `popover.font.color` and
-/// `popover.background_color`, and its border `border` (`:123`), from
-/// `defaults.border.color` -- all before this refinement. 18 of the 34
-/// bundled preset/mode combinations state a different text colour for a
-/// tooltip than for a popover, and more a different fill: kde-breeze's
-/// tooltip is `#f7f7f7` on an `#eff0f1` popover, adwaita's dark on a light
-/// one.
-///
-/// The edge is `tooltip.border.line_width` wide, over upstream's `border_1`
-/// (`:122`). The drop shadow is upstream's `shadow_md` (`:124`) where
-/// `tooltip.border.shadow_enabled` holds -- its two layers
-/// (`TOOLTIP_SHADOW`), the model stating no shadow geometry -- in
-/// `defaults.shadow_color`, and none where it does not.
-#[must_use]
-pub fn tooltip(n: Native<'_>) -> StyleRefinement {
-    let t = &n.resolved.tooltip;
-    let frame = tooltip_frame(&TooltipFrame {
-        padding: sides_of(&t.border.padding),
-        radius: t.border.corner_radius,
-        background: rgba_to_hsla(t.background_color),
-        border_width: t.border.line_width,
-        border_color: rgba_to_hsla(t.border.color),
-    });
-    with_tooltip_shadow(
-        with_coloured_text(frame, &t.font, n),
-        t.border
-            .shadow_enabled
-            .then(|| rgba_to_hsla(n.resolved.defaults.shadow_color)),
-    )
-}
-
-/// The theme's values [`tooltip`]'s bubble is made of, read from either
-/// model.
+/// The theme's values [`crate::next::geometry::tooltip`]'s bubble is made
+/// of.
 pub(crate) struct TooltipFrame {
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
@@ -687,7 +275,8 @@ pub(crate) struct TooltipFrame {
     pub(crate) border_color: Hsla,
 }
 
-/// [`tooltip`]'s bubble of `t`, before its text and shadow.
+/// [`crate::next::geometry::tooltip`]'s bubble of `t`, before its text and
+/// shadow.
 pub(crate) fn tooltip_frame(t: &TooltipFrame) -> StyleRefinement {
     padding(StyleRefinement::default(), t.padding)
         .rounded(px(t.radius))
@@ -696,7 +285,8 @@ pub(crate) fn tooltip_frame(t: &TooltipFrame) -> StyleRefinement {
         .border_color(t.border_color)
 }
 
-/// `r` with [`tooltip`]'s shadow in the colour `ink`, where the theme gives
+/// `r` with [`crate::next::geometry::tooltip`]'s shadow in the colour `ink`,
+/// where the theme gives
 /// the tooltip a shadow, and with no shadow where `ink` is `None`.
 pub(crate) fn with_tooltip_shadow(mut r: StyleRefinement, ink: Option<Hsla>) -> StyleRefinement {
     let shadow = match ink {
@@ -719,53 +309,9 @@ pub(crate) fn with_tooltip_shadow(mut r: StyleRefinement, ink: Option<Hsla>) -> 
 /// pixels (gpui-pre-macros 0.3.12 `src/styles.rs:445-448`).
 const TOOLTIP_SHADOW: [(f32, f32, f32); 2] = [(4., 6., -1.), (2., 4., -2.)];
 
-/// The element an application passes to `Tooltip::element`
-/// (`src/tooltip.rs:133-136`): `tooltip.max_width` less the bubble's own
-/// horizontal paddings and its edge, `tooltip.border.line_width` on each
-/// side ([`tooltip`]), which is the inner box the text wraps in.
-///
-/// Given to the content, the width is what the text wraps at, and the bubble
-/// grows to exactly `tooltip.max_width` around it. For a tooltip without a
-/// key binding it is not needed: gpui-component 0.10.0 gives the box the
-/// content sits in a zero minimum width and clips it (gpui-component 0.10.0
-/// `src/tooltip.rs:134-144`), so the same width on the bubble wraps the text
-/// too, into the same bubble (`tests/seams.rs`). Up to 0.9.1 that box was
-/// a bare `div()`, a flex item with an automatic minimum size, and gpui
-/// measures text under `AvailableSpace::MinContent` without wrapping it -- a
-/// wrap width is taken only from a *definite* available width (gpui-pre
-/// `src/elements/text.rs:656-663`) -- so the bubble stopped at the platform's
-/// width and the text carried on past it. With a key binding the width here
-/// counts the text alone: the key and the gap before it are laid beside it,
-/// and the bubble grows past `tooltip.max_width` by them. [`tooltip`] on
-/// `Tooltip::new(text)` given `max_w(tooltip.max_width)` keeps to the width,
-/// the text wrapping beside the key (`tests/seams.rs`).
-///
-/// A side the platform does not state is upstream's own `px_2`
-/// (`src/tooltip.rs:128`), which is 0.5 rem (gpui-pre-macros
-/// `src/styles.rs:949-950`), converted at the font size this connector
-/// installs as the rem: `defaults.font.size` scaled by
-/// [`crate::scaled_text_size`] (`theme.font_size` in [`crate::to_theme`],
-/// which gpui-component's `WindowState` root plugin sets as the window's rem
-/// size, `src/root.rs:725`).
-///
-/// Never negative: a platform that states a width narrower than its own
-/// paddings leaves nothing for the text rather than a width gpui would reject.
-///
-/// Verified against a real `Tooltip` in `tests/seams.rs`.
-#[must_use]
-pub fn tooltip_content(n: Native<'_>) -> StyleRefinement {
-    let t = &n.resolved.tooltip;
-    tooltip_content_from(
-        t.max_width,
-        [t.border.padding.left, t.border.padding.right],
-        t.border.line_width,
-        crate::scaled_text_size(n.resolved.defaults.font.size, n.accessibility),
-    )
-}
-
-/// [`tooltip_content`] of a tooltip `max_width` wide with the given left and
-/// right paddings and an edge `border_width` wide, under the rem `rem`, the
-/// scaled `defaults.font.size`.
+/// [`crate::next::geometry::tooltip_content`] of a tooltip `max_width` wide
+/// with the given left and right paddings and an edge `border_width` wide,
+/// under the rem `rem`, the installed theme's font size.
 pub(crate) fn tooltip_content_from(
     max_width: f32,
     [left, right]: [Option<f32>; 2],
@@ -784,30 +330,7 @@ pub(crate) fn tooltip_content_from(
 /// `src/styles.rs:949-950`).
 const TOOLTIP_UPSTREAM_PX_REM: f32 = 0.5;
 
-/// `Popover` (`src/popover.rs:308` → `:360`). An unstated side keeps
-/// upstream's `p_3` (`:308`).
-///
-/// The edge is `popover.border.color` at `popover.border.line_width`, the
-/// popover's as the theme states it. Upstream draws no border on a popover:
-/// its edge is a 1px ring of `foreground` at low alpha in the shadow
-/// (`styled.rs:36-38`, `:186-194`), outside the surface (`:63-67`), and it
-/// stays, so the border lies inside it. With `Popover::arrow(true)` the
-/// border opens at the arrow's base: upstream paints the background over
-/// 1 px on either side of the surface edge there (`popover.rs:384-387`,
-/// `arrow_join_bounds` `:473-487`), and strokes the arrow's two slopes in
-/// the ring's colour, not `popover.border.color` (`:388-395`).
-#[must_use]
-pub fn popover(n: Native<'_>) -> StyleRefinement {
-    let p = &n.resolved.popover;
-    popover_from(
-        sides_of(&p.border.padding),
-        p.border.corner_radius,
-        p.border.line_width,
-        rgba_to_hsla(p.border.color),
-    )
-}
-
-/// [`popover`] of the padding sides, radius and border it is made of.
+/// [`crate::next::geometry::popover`] of the padding sides, radius and border it is made of.
 pub(crate) fn popover_from(
     sides: [Option<f32>; 4],
     radius: f32,
@@ -820,23 +343,7 @@ pub(crate) fn popover_from(
         .border_color(border_color)
 }
 
-/// `StatusBar` (`src/status_bar.rs:88-90` → `:96`).
-///
-/// The colour is carried because upstream labels the bar with
-/// `muted_foreground` (`:95`), one line before it applies this refinement, and
-/// every preset states a status-bar colour of its own that `ThemeColor` has no
-/// field for. An unstated side keeps upstream's `px_2 py_1` (`:89-90`).
-#[must_use]
-pub fn status_bar(n: Native<'_>) -> StyleRefinement {
-    let s = &n.resolved.status_bar;
-    status_bar_from(
-        sides_of(&s.border.padding),
-        &font_of(&s.font, n),
-        n.resolved.defaults.line_height,
-    )
-}
-
-/// [`status_bar`] of the padding sides and the font it is made of.
+/// [`crate::next::geometry::status_bar`] of the padding sides and the font it is made of.
 pub(crate) fn status_bar_from(
     sides: [Option<f32>; 4],
     font: &Font<'_>,
@@ -849,55 +356,7 @@ pub(crate) fn status_bar_from(
     )
 }
 
-/// `Dialog` (`src/dialog/dialog.rs:692-702, 779-783` → `:787`); width through
-/// [`dialog_max_width`] and `Dialog::max_w`. The radius is the dialog's own
-/// (`dialog.border.corner_radius`), which upstream would otherwise take from
-/// `radius_lg` (`:782`); the two differ on Adwaita. The fill and the edge are
-/// the dialog's own too, `dialog.background_color` and `dialog.border.color`,
-/// over the window's `background` and `border` tokens upstream paints the
-/// dialog with before the refinement (`:779`, `:781`).
-///
-/// `max_h` does not reach upstream's `Dialog`: it clamps the dialog to what
-/// is left of the viewport *after* applying this style -- in
-/// 0.9.1 the view's height less twice the `lg` spacing token and the layer's
-/// offset (`:667-689`), set by `max_h` at `:792`, after the refinement at
-/// `:787`.
-/// `min_h` and the paddings still arrive, because `min_h_24()` runs before the
-/// refinement. Kept here for an application-drawn dialog and for the day
-/// upstream takes a `max_h` prop
-/// (`docs/archive/todo_v0.5.9_gpui-kit-0.6.4-spec.md`).
-///
-/// `min_w` arrives too: upstream sets the dialog's width after the
-/// refinement (`w` at `:790`), a property apart, so the dialog keeps
-/// upstream's width and is at least `dialog.min_width` wide. It holds in a
-/// window narrower than `dialog.min_width` plus twice the `lg` spacing too:
-/// upstream's shrink-to-fit width (`:662-687`) stops at `dialog.min_width`,
-/// and gpui-base's positioner keeps the dialog's left edge inside the
-/// window (gpui-base `src/positioner.rs:314-316`).
-///
-/// Upstream reads the four padding sides back out of this style
-/// (`dialog/dialog.rs:694-706`), starting from 16px on each side, so
-/// an unstated side keeps that 16px. It also reuses them as gaps: the gap
-/// between the dialog's sections is `max(top, 8px)` (`:786`), and a
-/// `DialogContent`'s gap is the bottom padding (`:817`). A platform that
-/// states 32 top and 24 bottom, as GNOME does (docs/platform-facts.md §2.22),
-/// therefore also spaces the sections by 32 and the content by 24.
-#[must_use]
-pub fn dialog(n: Native<'_>) -> StyleRefinement {
-    let d = &n.resolved.dialog;
-    dialog_from(&DialogFrame {
-        padding: sides_of(&d.border.padding),
-        min_width: Some(d.min_width),
-        min_height: Some(d.min_height),
-        max_height: Some(d.max_height),
-        radius: d.border.corner_radius,
-        background: rgba_to_hsla(d.background_color),
-        border_color: rgba_to_hsla(d.border.color),
-        border_width: None,
-    })
-}
-
-/// The theme's values [`dialog`] is made of, read from either model; a size
+/// The theme's values [`crate::next::geometry::dialog`] is made of; a size
 /// the theme leaves unstated is `None`, and the dialog keeps upstream's.
 pub(crate) struct DialogFrame {
     pub(crate) padding: [Option<f32>; 4],
@@ -912,7 +371,7 @@ pub(crate) struct DialogFrame {
     pub(crate) border_width: Option<f32>,
 }
 
-/// [`dialog`] of the frame `d`.
+/// [`crate::next::geometry::dialog`] of the frame `d`.
 pub(crate) fn dialog_from(d: &DialogFrame) -> StyleRefinement {
     let mut r = padding(StyleRefinement::default(), d.padding)
         .rounded(px(d.radius))
@@ -933,125 +392,19 @@ pub(crate) fn dialog_from(d: &DialogFrame) -> StyleRefinement {
     r
 }
 
-/// For `Dialog::entrance` and `AlertDialog::entrance`
-/// (`src/dialog/dialog.rs:549`, `src/dialog/alert_dialog.rs:284`): the
-/// entrance closest to `dialog.entrance` that gpui-component draws, or `None`
-/// where the theme states none, so the dialog keeps upstream's default,
-/// `DialogEntrance::SlideDown`.
-///
-/// Both styles are approximations, and both become `DialogEntrance::Fade`, a
-/// fade in place as the dialog opens and out as it closes, over the motion tokens'
-/// `duration_normal` both ways (`src/dialog/dialog.rs:558-568`, `:570-580`):
-///
-/// - `ScaleFade` (Windows, GNOME, Material) loses its scale: gpui-component
-///   has no scaling entrance (`src/dialog/entrance.rs:14-27`).
-/// - `FadeRise` (KDE) loses its rise: gpui-component has no rising entrance,
-///   and its `FadeSlide` settles from just above the final position, the
-///   opposite direction.
-///
-/// Reduced motion skips every entrance and every exit upstream (`:558-562`).
-#[must_use]
-pub fn dialog_entrance(n: Native<'_>) -> Option<DialogEntrance> {
-    n.resolved.dialog.entrance.map(|style| match style {
-        DialogEntranceStyle::ScaleFade | DialogEntranceStyle::FadeRise => DialogEntrance::Fade,
-    })
-}
-
-/// `InputGroupButton` (`src/input/group.rs:602-605` → `:608`): the platform's
-/// button radius, and nothing else.
-///
-/// gpui-component scales a control's radius with its size — an in-group
-/// button is `XSmall` and gets `radius / 2`, `Button` does the same for its
-/// small and large roundings (`src/button/button.rs:661-663`) — where
-/// native-theme records one radius per widget, whatever its size. [`button`]
-/// already restores it for a `Button`; this does the same for the button
-/// nested in a field, whose height, width and padding the group sets so that
-/// it fits, and which [`button`]'s own height would push out of the field.
-#[must_use]
-pub fn input_group_button(n: Native<'_>) -> StyleRefinement {
-    input_group_button_from(n.resolved.button.border.corner_radius)
-}
-
-/// [`input_group_button`] of the button radius `radius`.
+/// [`crate::next::geometry::input_group_button`] of the button radius
+/// `radius`.
 pub(crate) fn input_group_button_from(radius: f32) -> StyleRefinement {
     StyleRefinement::default().rounded(px(radius))
 }
 
-/// `DialogFooter` (`src/dialog/footer.rs:52` → `:56`).
-#[must_use]
-pub fn dialog_footer(n: Native<'_>) -> StyleRefinement {
-    dialog_footer_from(n.resolved.dialog.button_gap)
-}
-
-/// [`dialog_footer`] of the gap between the buttons `gap`.
+/// [`crate::next::geometry::dialog_footer`] of the gap between the buttons
+/// `gap`.
 pub(crate) fn dialog_footer_from(gap: f32) -> StyleRefinement {
     StyleRefinement::default().gap(px(gap))
 }
 
-/// `DialogTitle` (`src/dialog/title.rs:42-43` → `:45`): the platform's line
-/// height in place of upstream's `relative(1.25)` (`:44`).
-///
-/// The colour is carried because upstream sets none on the title
-/// (`:39-46`), so it takes the dialog's text colour and the platform's
-/// `dialog.title_font.color` displaces nothing. Today every preset's title
-/// colour is the window's text colour, so this changes no pixel; it is what
-/// honours a source that states a title colour of its own.
-#[must_use]
-pub fn dialog_title(n: Native<'_>) -> StyleRefinement {
-    with_coloured_text(StyleRefinement::default(), &n.resolved.dialog.title_font, n)
-}
-
-/// `DialogDescription` (`src/dialog/description.rs:49` → `:51`).
-///
-/// The colour is carried because upstream labels the description with
-/// `muted_foreground` (`:50`), and every preset states a dialog body colour
-/// that is not the window's muted colour.
-#[must_use]
-pub fn dialog_description(n: Native<'_>) -> StyleRefinement {
-    with_coloured_text(StyleRefinement::default(), &n.resolved.dialog.body_font, n)
-}
-
-/// The frame and the fill of a list view: `list.border`'s line width, colour
-/// and radius, a clip to that radius, and `list.background_color`.
-///
-/// Neither `List` (`src/list/list.rs`, `RenderOnce for List<D>`) nor `Tree`
-/// (`src/tree.rs`, `RenderOnce for Tree`) paints a border or a fill of its
-/// own: each refines a plain `div()` and leaves both to the application, where
-/// `DataTable` draws one from `Theme::radius` and `Theme::border` when it is
-/// `bordered` (`src/table/data_table.rs:248-252`). Apply this to a `List` or a
-/// `Tree` — both are `Styled` and the refinement lands on that outer `div` —
-/// or to the box an application draws around one, and the three agree. There
-/// is no tree theme in the model: a tree is a list view, and reads
-/// `resolved.list`.
-///
-/// The fill is this builder's because nothing upstream paints one: a
-/// `ListItem` fills only a hovered and a selected row
-/// (`src/list/list_item.rs:225-233`, `:257-264`), and `ThemeColor::list`,
-/// which the connector fills with the same colour, has no reader outside the
-/// theme schema's fallbacks (`src/theme/schema.rs:985-986`, `:1020`).
-///
-/// The clip keeps the rows inside the frame; how it meets the rounded corners
-/// depends on the core. GPUI Fast clips the children of a rounded box that
-/// clips both axes to its curved padding edge (gpui-fast 0.1.15
-/// `src/fast/rounded_clip.rs:68-104`), so a row's square fill is cut at the
-/// curve. gpui-pre clips them to the frame's rectangle (gpui-pre 0.3.12
-/// `src/window.rs:2453-2461`, `ContentMask`: "only rectangular content masks
-/// are supported"), so a square fill at a corner shows past the curve there.
-/// The application rounds a fill that meets the frame by its inner radius,
-/// `corner_radius` less `line_width`: [`list_item`] sets no radius.
-#[must_use]
-pub fn list(n: Native<'_>) -> StyleRefinement {
-    let l = &n.resolved.list;
-    let b = &l.border;
-    list_from(
-        b.line_width,
-        rgba_to_hsla(b.color),
-        b.corner_radius,
-        rgba_to_hsla(l.background_color),
-    )
-}
-
-/// [`list`] of an edge `border_width` wide in `border_color`, corners of
+/// [`crate::next::geometry::list`] of an edge `border_width` wide in `border_color`, corners of
 /// `radius` and the fill `background`.
 pub(crate) fn list_from(
     border_width: f32,
@@ -1067,22 +420,7 @@ pub(crate) fn list_from(
         .overflow_hidden()
 }
 
-/// Declarative `Table` (`src/table/table.rs:111` → `:114`); the rows are inner
-/// elements, out of the caller's reach, which only upstream can change.
-#[must_use]
-pub fn table(n: Native<'_>) -> StyleRefinement {
-    with_text(StyleRefinement::default(), &n.resolved.list.item_font, n)
-}
-
-/// `Progress` (`src/progress/progress.rs:128-129` → `:130`); the fill copies
-/// the caller's radii (`:92-94, 137, 147`), so height and radius are exact.
-#[must_use]
-pub fn progress(n: Native<'_>) -> StyleRefinement {
-    let p = &n.resolved.progress_bar;
-    progress_from(p.track_height, p.border.corner_radius, p.min_width)
-}
-
-/// [`progress`] of the track's height, corner radius and minimum width.
+/// [`crate::next::geometry::progress`] of the track's height, corner radius and minimum width.
 pub(crate) fn progress_from(height: f32, radius: f32, min_width: f32) -> StyleRefinement {
     StyleRefinement::default()
         .h(px(height))
@@ -1090,27 +428,8 @@ pub(crate) fn progress_from(height: f32, radius: f32, min_width: f32) -> StyleRe
         .min_w(px(min_width))
 }
 
-/// For `GroupBox::content_style` (`src/group_box.rs:107`), applied to the
-/// content surface (`:172-177`), which 0.9.1 nests in a column that also
-/// holds the optional footer (`:167-168`).
-///
-/// The fill is `card.background_color` on every variant: the refinement
-/// comes last (`:177`), over the Fill variant's `group_box` token (`:145`),
-/// and on a Normal or Outline box, which paints none of its own (`:144`,
-/// `:146`).
-#[must_use]
-pub fn group_box_content(n: Native<'_>) -> StyleRefinement {
-    let c = &n.resolved.card;
-    group_box_content_from(&CardFrame {
-        padding: sides_of(&c.border.padding),
-        radius: Some(c.border.corner_radius),
-        border_width: Some(c.border.line_width),
-        border_color: Some(rgba_to_hsla(c.border.color)),
-        background: rgba_to_hsla(c.background_color),
-    })
-}
-
-/// The theme's values [`group_box_content`] is made of, read from either model.
+/// The theme's values [`crate::next::geometry::group_box_content`] is made
+/// of.
 pub(crate) struct CardFrame {
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: Option<f32>,
@@ -1119,7 +438,8 @@ pub(crate) struct CardFrame {
     pub(crate) background: Hsla,
 }
 
-/// [`group_box_content`] of the card `c`; unstated, its border and radius are gpui-component's.
+/// [`crate::next::geometry::group_box_content`] of the card `c`; unstated,
+/// its border and radius are gpui-component's.
 pub(crate) fn group_box_content_from(c: &CardFrame) -> StyleRefinement {
     let r = padding(StyleRefinement::default(), c.padding);
     let r = c.radius.into_iter().fold(r, |r, v| r.rounded(px(v)));
@@ -1129,43 +449,15 @@ pub(crate) fn group_box_content_from(c: &CardFrame) -> StyleRefinement {
     }
 }
 
-/// For `AccordionItem::title_style` (`src/accordion.rs:220`, applied `:301-307`).
-///
-/// The title's colour is carried because upstream sets `foreground` on an
-/// open item's title row one line before the refinement (`:306` → `:307`)
-/// and none on a closed one's, and draws no disabled colour of its own:
-/// `expander.font.color` displaces `foreground` there and nothing here. Today
-/// every preset's expander text is the window's text colour, so this changes
-/// no pixel; it is what honours a source that states a colour of its own.
-#[must_use]
-pub fn accordion_title(n: Native<'_>) -> StyleRefinement {
-    let e = &n.resolved.expander;
-    accordion_title_from(e.header_height, rgba_to_hsla(e.font.color))
-}
-
-/// [`accordion_title`] of the header's height and text colour.
+/// [`crate::next::geometry::accordion_title`] of the header's height and
+/// text colour.
 pub(crate) fn accordion_title_from(height: f32, text: Hsla) -> StyleRefinement {
     StyleRefinement::default().h(px(height)).text_color(text)
 }
 
-/// The edge of an `Accordion` and of each of its `AccordionItem`s:
-/// `expander.border.color`, which each takes through `Styled`.
-///
-/// A bordered `Accordion` (upstream's default, `src/accordion.rs:37`) draws
-/// one rounded card around its items, and each item but the last a line
-/// under it, both in the `border` token and before the caller's refinement
-/// (`:108-113` → `:114` on the Accordion, `:380-382` → `:384` on the item),
-/// so the platform's colour wins on both. Only the colour: where no edge is
-/// drawn -- an unbordered Accordion, the last item -- it colours nothing.
-/// Today every preset's expander edge is the window's border colour, so this
-/// changes no pixel; it is what honours a source that states one of its own.
-#[must_use]
-pub fn accordion(n: Native<'_>) -> StyleRefinement {
-    accordion_from(rgba_to_hsla(n.resolved.expander.border.color), None)
-}
-
-/// [`accordion`] of the expander's border colour, and of its edge's width
-/// where the theme draws no line, 0 (`None` keeps upstream's).
+/// [`crate::next::geometry::accordion`] of the expander's border colour, and
+/// of its edge's width where the theme draws no line, 0 (`None` keeps
+/// upstream's).
 pub(crate) fn accordion_from(border: Hsla, width: Option<f32>) -> StyleRefinement {
     let style = StyleRefinement::default().border_color(border);
     match width {
@@ -1174,19 +466,8 @@ pub(crate) fn accordion_from(border: Hsla, width: Option<f32>) -> StyleRefinemen
     }
 }
 
-/// For `AccordionItem::hover` (`src/accordion.rs:230-233`): the title row's
-/// fill under the pointer, `expander.hover_background`, which the item lays
-/// over the row there (`:322-324`), or nothing where the theme states none,
-/// so the row stays as it is at rest. gpui-component draws no hover of its
-/// own (`:227-229`), and none on a disabled item (`:322`). Pass it as
-/// `item.hover(|_| geometry::accordion_hover(n))`.
-#[must_use]
-pub fn accordion_hover(n: Native<'_>) -> StyleRefinement {
-    accordion_hover_from(n.resolved.expander.hover_background.map(rgba_to_hsla))
-}
-
-/// [`accordion_hover`] of the hovered header's fill, `None` where the theme
-/// states none.
+/// [`crate::next::geometry::accordion_hover`] of the hovered header's fill,
+/// `None` where the theme states none.
 pub(crate) fn accordion_hover_from(fill: Option<Hsla>) -> StyleRefinement {
     match fill {
         Some(fill) => StyleRefinement::default().bg(fill),
@@ -1194,108 +475,24 @@ pub(crate) fn accordion_hover_from(fill: Option<Hsla>) -> StyleRefinement {
     }
 }
 
-/// The metrics `Checkbox` and `Radio` share; platform-facts §2.5 defines radio
-/// metrics as the checkbox's with a circular indicator, so reading the
-/// checkbox's fields for a radio is what the platform states rather than one
-/// widget's value standing in for another's. Only the text colour separates
-/// the two.
-fn checkbox_metrics(n: Native<'_>) -> StyleRefinement {
-    label_gap(n.resolved.checkbox.label_gap)
-}
-
-/// [`checkbox_metrics`] of the gap `gap` between the indicator and the label.
+/// The metrics `Checkbox` and `Radio` share
+/// ([`crate::next::geometry::checkbox`], [`crate::next::geometry::radio`]):
+/// the gap `gap` between the indicator and the label.
 pub(crate) fn label_gap(gap: f32) -> StyleRefinement {
     StyleRefinement::default().gap(px(gap))
 }
 
-/// `Checkbox` (`src/checkbox.rs:281-293` → `:294`); the indicator is an inner
-/// element, out of the caller's reach: upstream work (ROADMAP.md, *Upstream
-/// receivers for the gpui connector*). The text size replaces upstream's
-/// `input_text_size` (`:286-289`: XSmall `text_xs`, Small and Medium
-/// `text_sm`, Large `text_base`).
-///
-/// No colour, although upstream does label the row with `foreground` (`:285`)
-/// before this refinement: a `Checkbox::label` is wrapped in a div that sets
-/// `foreground` itself (`:342-347`), so a carried colour would never reach it,
-/// and the disabled hook applies `muted_foreground` and only *then* the
-/// refinement (`:263-267`), so a carried colour would displace the disabled
-/// colour of custom children. [`radio`], whose label child sets no colour of
-/// its own, carries it.
-///
-/// The platform's line height lands on the row, over upstream's
-/// `relative(1.)` (`:284`); the label column sets its own `relative(1.25)`
-/// (`:337`), which stands, and on which upstream centres the indicator
-/// (`:301-302`).
-#[must_use]
-pub fn checkbox(n: Native<'_>) -> StyleRefinement {
-    with_text(checkbox_metrics(n), &n.resolved.checkbox.font, n)
-}
-
-/// `Radio` (`src/radio.rs:218-230` → `:231`): [`checkbox`]'s metrics, and the
-/// colour [`checkbox`] cannot take. The text size replaces upstream's
-/// `input_text_size` (`:227-230`), the same ladder as [`checkbox`]'s.
-///
-/// The colour is carried for the same reason as [`list_item`]: upstream labels
-/// the row with `foreground` (`:220`) before applying this refinement, and its
-/// disabled muting is on the label child (`:261-262`), which wins over
-/// whatever the row carries. The line height, as for [`checkbox`], lands on
-/// the row (over `:222`), and the label column keeps its own `relative(1.25)`
-/// (`:255`).
-#[must_use]
-pub fn radio(n: Native<'_>) -> StyleRefinement {
-    with_coloured_text(checkbox_metrics(n), &n.resolved.checkbox.font, n)
-}
-
-/// The metrics `Select` and `Combobox` share; only the text colour separates
-/// the two.
-///
-/// Height by the control-height rule (module doc): the stated height at a
-/// text-scaling factor of 1 or less replaces upstream's own `h_8` for
-/// `Size::Medium` (`input_size`, `sizing.rs:256-257`, `:281-284`), which the
-/// trigger sets before the refinement (`select.rs:578` → `:580`,
-/// `combobox.rs:1014` → `:1016`).
-///
-/// The stated padding sides reach the trigger: upstream pads it
-/// (`input_size`, `select.rs:578`, `combobox.rs:1014`) before the refinement
-/// (`select.rs:580`, `combobox.rs:1016`), so the refinement wins, and no inner
-/// element pads again. The right side is the exception where the theme
-/// states `combo_box.arrow_area_width`: the platform then measures its right
-/// side to a separate arrow column (WinUI's 38px column, Breeze's 20px one;
-/// docs/platform-facts.md §2.24), and gpui's trigger has none — its caret
-/// sits inside the padded row (`select.rs:626-627` in the row at
-/// `:591-633`, `combobox.rs:673-674` in the row at `:1027-1046`). A right
-/// side measured to a column the trigger does not have is not applied, and
-/// upstream's own right padding (`input_px`, `select.rs:578`,
-/// `combobox.rs:1014`) stands. Without an arrow column the stated right side
-/// is measured to the text, and is applied like the others.
-///
-/// The edge is `combo_box.border.line_width` wide, over upstream's `border_1`
-/// (`select.rs:569`, `combobox.rs:1005`): a platform whose trigger has no line
-/// at rest (adwaita's 0, `docs/platform-facts.md` §2.24) draws none.
-fn combo_box_metrics(n: Native<'_>) -> ComboFrame {
-    let c = &n.resolved.combo_box;
-    ComboFrame {
-        field: FieldFrame {
-            min_height: Some(c.min_height),
-            padding: sides_of(&c.border.padding),
-            radius: c.border.corner_radius,
-            border_width: c.border.line_width,
-        },
-        arrow_area: c.arrow_area_width.is_some(),
-        min_width: c.min_width,
-    }
-}
-
-/// The theme's values a combo box trigger's frame is made of, read from
-/// either model: the field's frame, whether the theme states an arrow
-/// column, and the minimum width.
+/// The theme's values a combo box trigger's frame is made of, the metrics
+/// [`crate::next::geometry::select`] and [`crate::next::geometry::combobox`]
+/// share: the field's frame, whether the theme states an arrow column, and
+/// the minimum width.
 pub(crate) struct ComboFrame {
     pub(crate) field: FieldFrame,
     pub(crate) arrow_area: bool,
     pub(crate) min_width: f32,
 }
 
-/// [`combo_box_metrics`]' refinement of the frame `c`.
+/// The refinement of the trigger's frame `c`.
 fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
     let [top, right, bottom, left] = c.field.padding;
     let right = if c.arrow_area { None } else { right };
@@ -1306,7 +503,7 @@ fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
     field_frame(StyleRefinement::default(), &f, text_scale).min_w(px(c.min_width))
 }
 
-/// [`select`] of the frame `c` and the font `font`.
+/// [`crate::next::geometry::select`] of the frame `c` and the font `font`.
 pub(crate) fn select_from(
     c: &ComboFrame,
     font: &Font<'_>,
@@ -1316,7 +513,7 @@ pub(crate) fn select_from(
     coloured_text(combo_frame(c, text_scale), font, line_height)
 }
 
-/// [`combobox`] of the frame `c` and the font `font`.
+/// [`crate::next::geometry::combobox`] of the frame `c` and the font `font`.
 pub(crate) fn combobox_from(
     c: &ComboFrame,
     font: &Font<'_>,
@@ -1326,109 +523,8 @@ pub(crate) fn combobox_from(
     text(combo_frame(c, text_scale), font, line_height)
 }
 
-/// `Select` (`src/select.rs:569-579` → `:580`); the arrow is an inner element,
-/// out of the caller's reach: upstream work (ROADMAP.md, *Upstream receivers
-/// for the gpui connector*).
-/// Height by the control-height rule (module doc), through `h`, in place of
-/// upstream's `h_8` at a text-scaling factor of 1 or less.
-///
-/// The stated padding sides reach the trigger: upstream pads it
-/// (`input_size`, `select.rs:578`) before the refinement (`:580`), so the
-/// refinement wins, and no inner element pads again. Where the theme states
-/// `combo_box.arrow_area_width`, the right side is not applied and
-/// upstream's own stands: the platform measures it to an arrow column, and
-/// the caret sits inside the padded trigger (`select.rs:626-627`, in the row
-/// at `:591-633`), which has none (see the shared metrics, and
-/// docs/platform-facts.md §2.24).
-///
-/// The colour is carried for the same reason as [`list_item`]: upstream labels
-/// the trigger with `foreground` through `input_style`
-/// (`src/input/input.rs:126`, applied at `select.rs:573`) before applying this
-/// refinement. It is safe here although the same helper's disabled branch
-/// returns `muted_foreground` before the refinement too
-/// (`src/input/input.rs:120-124`), because `Select` re-mutes its title *child*
-/// when disabled (`select.rs:511-513`) and a child wins over the trigger.
-#[must_use]
-pub fn select(n: Native<'_>) -> StyleRefinement {
-    select_from(
-        &combo_box_metrics(n),
-        &font_of(&n.resolved.combo_box.font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// `Combobox` (`src/combobox.rs:999-1015` → `:1016`): [`select`]'s metrics, and
-/// the colour [`select`] can take but this cannot.
-///
-/// The metrics are the height and the padding sides, and the right side
-/// follows the same rule: beside a stated `combo_box.arrow_area_width` it is
-/// upstream's own, because the caret sits inside the padded trigger
-/// (`combobox.rs:673-674`, in the row at `:1027-1046`).
-///
-/// Upstream labels the trigger with the same `input_style` `foreground`
-/// (`:1009`), but its disabled branch (`src/input/input.rs:120-124`) delivers
-/// `muted_foreground` through that same call, before the refinement at `:1016`,
-/// and the selected-title child (`:603-609`) sets no colour to re-mute with —
-/// so a carried colour would beat the disabled colour instead of yielding to
-/// it. A disabled trigger takes the platform's disabled text colour from
-/// [`combo_box_fill`] instead.
-#[must_use]
-pub fn combobox(n: Native<'_>) -> StyleRefinement {
-    combobox_from(
-        &combo_box_metrics(n),
-        &font_of(&n.resolved.combo_box.font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// `TitleBar` (`src/title_bar.rs:339` → `:349`); the height has no theme field.
-///
-/// Upstream sets no text colour on the bar (`:332-349` paints the fill and the
-/// border, then refines), so the route is open and the carried colour displaces
-/// nothing. It is worth carrying: the KDE reader states
-/// `window.title_bar_font.color` from `[WM] activeForeground`, which a colour
-/// scheme is free to contrast with the window's own text.
-#[must_use]
-pub fn title_bar(n: Native<'_>) -> StyleRefinement {
-    with_coloured_text(
-        StyleRefinement::default(),
-        &n.resolved.window.title_bar_font,
-        n,
-    )
-}
-
-/// A `TitleBar` of a window that is not the active one: the fill
-/// `window.inactive_title_bar_background` and the text
-/// `window.inactive_title_bar_text_color`. Apply it after [`title_bar`] while
-/// gpui's `Window::is_window_active` is false (gpui-pre `src/window.rs:3204`);
-/// gpui redraws the window when that changes (`:2181-2195`).
-///
-/// Colour, carried because neither `TitleBar` nor `ThemeColor` knows of a
-/// window's activation: upstream paints every bar the same, a gradient from
-/// `title_bar` mixed with `background` down to `title_bar`
-/// (`src/title_bar.rs:22-37`, painted at `:345-348` and refined at `:349`).
-/// The refinement's fill is that gradient drawn from the inactive fill in
-/// place of `title_bar` -- `background` is `window.background_color`, as the
-/// connector installs it -- so an inactive bar has the active one's shape,
-/// and a theme whose inactive pair is the active one draws the same bar in
-/// both states; its text colour replaces [`title_bar`]'s. A separate
-/// builder, not a parameter of [`title_bar`], as [`button_disabled`] and
-/// [`button_checked`] are for a Button's states: [`title_bar`]'s signature
-/// stays, and an active bar takes nothing more.
-#[must_use]
-pub fn title_bar_inactive(n: Native<'_>) -> StyleRefinement {
-    let w = &n.resolved.window;
-    title_bar_inactive_from(
-        rgba_to_hsla(w.inactive_title_bar_background),
-        rgba_to_hsla(w.background_color),
-        rgba_to_hsla(w.inactive_title_bar_text_color),
-    )
-}
-
-/// [`title_bar_inactive`] of the inactive bar's fill `bar` and text colour
-/// `text`, over the window's fill `background`.
+/// [`crate::next::geometry::title_bar_inactive`] of the inactive bar's fill
+/// `bar` and text colour `text`, over the window's fill `background`.
 pub(crate) fn title_bar_inactive_from(bar: Hsla, background: Hsla, text: Hsla) -> StyleRefinement {
     StyleRefinement::default()
         .bg(title_bar_gradient(bar, background))
@@ -1462,55 +558,7 @@ fn title_bar_gradient(bar: gpui::Hsla, background: gpui::Hsla) -> gpui::Backgrou
     )
 }
 
-/// A toolbar row (docs/platform-facts.md §2.13), the application's own or
-/// gpui-component's `Toolbar`: its height the content's, at least
-/// `toolbar.bar_height` where the platform states one -- KDE's and GNOME's
-/// toolbars size to their content and state none (platform-facts.md:1390),
-/// and a fixed height would be an invention there, so the refinement sets
-/// the height to `auto`, and replaces the `min_h_8` gpui-component's
-/// `Toolbar` sets at its Small size (toolbar.rs:253-255) with
-/// `toolbar.bar_height` where the theme states one and with `auto`, the
-/// content's height, where it states none; an application that wants a
-/// fixed height or a floor sets one after the refinement --,
-/// `toolbar.item_gap` between items where the theme states one, the
-/// `toolbar.border` padding sides the platform states,
-/// `toolbar.background_color`, and `toolbar.font`. An unstated side or gap
-/// is left to the application.
-///
-/// The edge is the bar's bottom rule, `toolbar.border.color` at
-/// `toolbar.border.line_width`, inside the bar, between it and the content
-/// under it, as the theme states it: a width of 0 draws none. Neither
-/// gpui-component's `Toolbar` nor gpui-base's draws an edge of its own
-/// (`toolbar.rs:243-257`). Bottom only, not a frame, for parity:
-/// docs/platform-facts.md §2.13 has no border row, and the other two
-/// connectors draw the toolbar's border as one line under the bar -- egui's
-/// toolbar role strokes it as the top panel's separator
-/// (native-theme-egui `src/style/roles.rs:128-141`), and the iced connector's
-/// `styles::toolbar_rule` is a `toolbar.border.line_width` rule under the
-/// bar (native-theme-iced `src/styles.rs`, `toolbar_rule`).
-///
-/// The text colour displaces nothing: neither gpui-component's `Toolbar`
-/// nor gpui-base's sets a colour on the row (`toolbar.rs:243-257`). Today
-/// every preset's toolbar text is the window's text colour, so this changes
-/// no pixel; it is what honours a source that states one of its own.
-#[must_use]
-pub fn toolbar(n: Native<'_>) -> StyleRefinement {
-    let t = &n.resolved.toolbar;
-    toolbar_from(
-        &ToolbarFrame {
-            bar_height: t.bar_height,
-            item_gap: t.item_gap,
-            padding: sides_of(&t.border.padding),
-            background: rgba_to_hsla(t.background_color),
-            border_width: t.border.line_width,
-            border_color: rgba_to_hsla(t.border.color),
-        },
-        &font_of(&t.font, n),
-        n.resolved.defaults.line_height,
-    )
-}
-
-/// The theme's values [`toolbar`] is made of, read from either model.
+/// The theme's values [`crate::next::geometry::toolbar`] is made of.
 pub(crate) struct ToolbarFrame {
     pub(crate) bar_height: Option<f32>,
     pub(crate) item_gap: Option<f32>,
@@ -1520,7 +568,7 @@ pub(crate) struct ToolbarFrame {
     pub(crate) border_color: Hsla,
 }
 
-/// [`toolbar`] of the bar `t` and the font `font`.
+/// [`crate::next::geometry::toolbar`] of the bar `t` and the font `font`.
 pub(crate) fn toolbar_from(t: &ToolbarFrame, font: &Font<'_>, line_height: f32) -> StyleRefinement {
     let r = coloured_text(StyleRefinement::default(), font, line_height).h_auto();
     let r = match t.bar_height {
@@ -1539,48 +587,14 @@ pub(crate) fn toolbar_from(t: &ToolbarFrame, font: &Font<'_>, line_height: f32) 
 
 // --- Size helpers (spec §9.3) -------------------------------------------------
 
-/// `Spinner::with_size` (`src/spinner.rs:53-65` → `Icon`, `src/icon.rs:226`;
-/// 0.6.4 merged the two sizing arms 0.6.0 had at `:166` and `:195`).
-#[must_use]
-pub fn spinner_size(n: Native<'_>) -> Size {
-    spinner_size_from(n.resolved.spinner.diameter)
-}
-
-/// [`spinner_size`] of the spinner's diameter.
+/// [`crate::next::geometry::spinner_size`] of the spinner's diameter.
 pub(crate) fn spinner_size_from(diameter: f32) -> Size {
     Size::Size(px(diameter))
 }
 
-/// `DataTable::with_size`: `list.row_height` as `Size::Size`, or upstream's own
-/// Medium row height where the theme states none. Above a text-scaling factor
-/// of 1 the row is at least the scaled `list.item_font`'s line box at
-/// `defaults.line_height`, rounded up, upstream's own top and bottom cell
-/// padding (`Size::table_cell_padding`, `src/sizing.rs:89-94`) and the row's
-/// 1 px bottom border (`border_b_1`, `src/table/state.rs:2375`): the
-/// control-height rule (module doc), computed here because upstream gives
-/// every row this height (`src/table/state.rs:2344`, `:2373`), its border
-/// inside it, and clips each cell to it (`:1567-1573`).
-///
-/// Under `Size::Size` gpui-component sets the row height verbatim
-/// (`src/sizing.rs:57-64`) and the cells no text size (`:323-333`), so they
-/// inherit — refine the table's container with [`table`] and they take
-/// `list.item_font`. The Medium cell padding stands (`:89-94`). At
-/// `Size::Medium` the cells are `text_sm`: 0.875 of the platform
-/// font.
-#[must_use]
-pub fn data_table_size(n: Native<'_>) -> Size {
-    let l = &n.resolved.list;
-    data_table_size_from(
-        l.row_height,
-        scaled_text_size(&l.item_font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// [`data_table_size`] of the stated row height `row_height`, the scaled
-/// size `font_size` of `list.item_font`, the line height `line_height` and
-/// the text-scaling factor `text_scale`.
+/// [`crate::next::geometry::data_table_size`] of the stated row height
+/// `row_height`, the scaled size `font_size` of the row's label, the line
+/// height `line_height` and the text-scaling factor `text_scale`.
 pub(crate) fn data_table_size_from(
     row_height: Option<f32>,
     font_size: f32,
@@ -1591,30 +605,8 @@ pub(crate) fn data_table_size_from(
     Size::Size(row_height_fit(stated, font_size, line_height, text_scale))
 }
 
-/// For `DataTable::header_row_height` (`src/table/data_table.rs:151`):
-/// `list.header_height`, grown above a text-scaling factor of 1 as
-/// [`data_table_size`] grows a row, or `None` where the theme states none, so
-/// the header keeps the body rows' height, which upstream gives an unset
-/// header (`src/table/state.rs:840-844`) and [`data_table_size`] sets.
-///
-/// It grows with `list.item_font`, the font the header's text is drawn in: a
-/// `Size::Size` header cell sets no text size (`src/table/state.rs:1940`
-/// through `render_cell`, `src/sizing.rs:323-333`), so it inherits the
-/// container's, which [`table`] sets; `list.header_font` reaches only the
-/// header's text colour (`ThemeColor::table_head_foreground`).
-#[must_use]
-pub fn list_header_height(n: Native<'_>) -> Option<Pixels> {
-    let l = &n.resolved.list;
-    list_header_height_from(
-        l.header_height,
-        scaled_text_size(&l.item_font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// [`list_header_height`] of the stated header height `header_height`, with
-/// [`data_table_size_from`]'s other inputs.
+/// [`crate::next::geometry::list_header_height`] of the stated header height
+/// `header_height`, with [`data_table_size_from`]'s other inputs.
 pub(crate) fn list_header_height_from(
     header_height: Option<f32>,
     font_size: f32,
@@ -1629,10 +621,11 @@ pub(crate) fn list_header_height_from(
 /// the header's `:2187-2188`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
 const TABLE_ROW_BORDER: f32 = 1.0;
 
-/// A `DataTable` row's height by the control-height rule (module doc): at a
-/// text-scaling factor of 1 or less `stated`, verbatim; above 1 at least the
-/// line box of the scaled font size `font_size` at the line height
-/// `line_height` (`defaults.line_height`), rounded up, upstream's own top and
+/// A `DataTable` row's height by the control-height rule
+/// ([`crate::next::geometry`]'s module doc): at a text-scaling factor of 1
+/// or less `stated`, verbatim; above 1 at least the line box of the scaled
+/// font size `font_size` at the line height `line_height`
+/// (`typography.line_height_multiplier`), rounded up, upstream's own top and
 /// bottom cell padding for `Size::Size` and the row's bottom border
 /// ([`TABLE_ROW_BORDER`]). A `Size` is a number, so the growth the
 /// single-line controls get from an automatic height is computed here.
@@ -1646,37 +639,6 @@ fn row_height_fit(stated: Pixels, font_size: f32, line_height: f32, text_scale: 
     px(f32::from(stated).max(fit))
 }
 
-/// `Icon::with_size` for toolbar icons: `toolbar.icon_size`, which inherits
-/// `defaults.icon_sizes.toolbar` where a platform states no toolbar-specific size.
-#[must_use]
-pub fn icon_size_toolbar(n: Native<'_>) -> Size {
-    icon_size(n.resolved.toolbar.icon_size)
-}
-
-/// `Icon::with_size` for small icons (`defaults.icon_sizes.small`).
-#[must_use]
-pub fn icon_size_small(n: Native<'_>) -> Size {
-    icon_size(n.resolved.defaults.icon_sizes.small)
-}
-
-/// `Icon::with_size` for large icons (`defaults.icon_sizes.large`).
-#[must_use]
-pub fn icon_size_large(n: Native<'_>) -> Size {
-    icon_size(n.resolved.defaults.icon_sizes.large)
-}
-
-/// `Icon::with_size` for dialog icons (`defaults.icon_sizes.dialog`).
-#[must_use]
-pub fn icon_size_dialog(n: Native<'_>) -> Size {
-    icon_size(n.resolved.defaults.icon_sizes.dialog)
-}
-
-/// `Icon::with_size` for panel icons (`defaults.icon_sizes.panel`).
-#[must_use]
-pub fn icon_size_panel(n: Native<'_>) -> Size {
-    icon_size(n.resolved.defaults.icon_sizes.panel)
-}
-
 /// The `Size` of an icon `size` pixels square.
 pub(crate) fn icon_size(size: f32) -> Size {
     Size::Size(px(size))
@@ -1684,39 +646,7 @@ pub(crate) fn icon_size(size: f32) -> Size {
 
 // --- Scroll containers --------------------------------------------------------
 
-/// The strip a vertical scrollbar needs beside the content it scrolls: the
-/// platform's groove width as right padding where its scrollbars are not
-/// overlays, and nothing where they are.
-///
-/// gpui-component overlays its scrollbar on the scroll area whatever the
-/// platform does — `Scrollable` "renders the original element as the scroll
-/// area and overlays scrollbars" (`src/scroll/scrollable.rs`) — and gpui-base
-/// draws the vertical track flush with that area's right edge, at the track
-/// width this connector installed for it (gpui-base
-/// `src/scrollbar.rs:1427-1451`). Where `scrollbar.overlay_mode` is false —
-/// every bundled preset but adwaita, ios-13, macos-monterey and macos-tahoe:
-/// kde-breeze, windows-11, material-3 and the community themes — [`crate::apply`]
-/// also asks for an always-visible bar, so a content element that fills the
-/// scroll area runs underneath it. Where the theme states no track as well (a
-/// transparent `scrollbar.track_color`: kde-breeze, windows-11), that content
-/// shows through the bar, a row's hover fill and text or cells that reach the
-/// edge among it; the gutter keeps it clear of the bar. The width
-/// is read back from [`crate::base_layer::scrollbar_geometry`], the one that
-/// was written onto gpui-base, so the two cannot drift apart.
-///
-/// Apply it to the element the container scrolls, not around the container:
-/// `overflow_y_scrollbar` keeps the caller's own element as the scroll content
-/// (`src/scroll/scrollable.rs`, `Scrollable::render`), so padding on it is
-/// padding inside the scrolled box and the bar lands beside it.
-#[must_use]
-pub fn scrollbar_gutter(n: Native<'_>) -> StyleRefinement {
-    scrollbar_gutter_from(
-        n.resolved.scrollbar.overlay_mode,
-        crate::base_layer::scrollbar_geometry(n.resolved).track_width,
-    )
-}
-
-/// [`scrollbar_gutter`] of scrollbars that are overlays where `overlay`, in
+/// [`crate::next::geometry::scrollbar_gutter`] of scrollbars that are overlays where `overlay`, in
 /// a track `track_width` wide.
 pub(crate) fn scrollbar_gutter_from(overlay: bool, track_width: Pixels) -> StyleRefinement {
     if overlay {
@@ -1727,31 +657,7 @@ pub(crate) fn scrollbar_gutter_from(overlay: bool, track_width: Pixels) -> Style
 
 // --- Builder helpers (spec §9.3) ----------------------------------------------
 
-/// For `Dialog::max_w` (`src/dialog/dialog.rs:519`).
-#[must_use]
-pub fn dialog_max_width(n: Native<'_>) -> Pixels {
-    px(n.resolved.dialog.max_width)
-}
-
-/// An `Input`'s height rule alone: the line height and height [`input`]
-/// sets, and nothing else of its refinement.
-///
-/// A single-line `Input` takes it through `StyledExt::refine_style`, the
-/// caller's style, which `Input` refines its root with last
-/// (`src/input/input.rs:808`). Above a text-scaling factor of 1 the rule's
-/// height is automatic, so the field then grows around its own drawn text
-/// and padding -- upstream's, unless the caller also gives it the
-/// platform's.
-#[must_use]
-pub fn input_height(n: Native<'_>) -> StyleRefinement {
-    input_height_from(
-        Some(n.resolved.input.min_height),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
-/// [`input_height`] of the stated height `min_height`.
+/// [`crate::next::geometry::input_height`] of the stated height `min_height`.
 pub(crate) fn input_height_from(
     min_height: Option<f32>,
     line_height: f32,
@@ -1764,50 +670,9 @@ pub(crate) fn input_height_from(
     )
 }
 
-/// The fill of an `Input` root (`src/input/input.rs:715-726`, painted at
-/// `:800`, refined at `:808`), for a field built with `disabled`: the
-/// platform's `input.background_color`, or disabled its
-/// `input.disabled_background` and its text in `input.disabled_text_color`.
-/// Apply it after [`input`].
-///
-/// Colour, not geometry, and carried for the reason the builders that carry a
-/// text colour carry it (module doc): no `ThemeColor` field maps to it. Upstream fills an enabled
-/// field with `Theme::input_background`, which is the window's `background`
-/// in a light theme and `input` mixed with transparent in a dark one
-/// (`theme/mod.rs:493-499`), and a disabled one with `input` mixed with
-/// transparent at half opacity (`input/input.rs:119-122`, `:722-726`); the
-/// `input` token is the field's border (`contract.rs`'s `input` row), so
-/// neither fill can be the platform's. The fill is painted before the
-/// caller's refinement, so the refinement's wins -- in either state, which is
-/// why the caller passes the state the field is built with: a field refined
-/// with the enabled fill would lose its disabled look. Disabled, the field is
-/// also faded by `input.disabled_opacity`: a platform dims by its disabled
-/// colours or by that opacity, and its data makes the other an identity
-/// (docs/platform-facts.md §2.1.6), so a platform that states no disabled
-/// fill (`input.disabled_background` is `None`) gets the enabled fill, faded.
-///
-/// The disabled text colour replaces [`input`]'s `input.font.color` on the
-/// root, whose colour gpui-base paints the field's text in; it feeds
-/// gpui-base's dim rather than replacing it, since the editor halves the
-/// alpha of a disabled field's text whatever its colour (gpui-base
-/// `input/base/element.rs:3184-3185`), and the field's
-/// `input.disabled_opacity` fades it with the rest of the field.
-#[must_use]
-pub fn input_fill(n: Native<'_>, disabled: bool) -> StyleRefinement {
-    let i = &n.resolved.input;
-    field_fill(
-        &FieldFill {
-            rest: rgba_to_hsla(i.background_color),
-            disabled_fill: i.disabled_background.map(rgba_to_hsla),
-            disabled_text: rgba_to_hsla(i.disabled_text_color),
-            disabled_opacity: i.disabled_opacity,
-        },
-        disabled,
-    )
-}
-
-/// The theme's values a field's fill is made of ([`input_fill`],
-/// [`combo_box_fill`]), read from either model: the fill at rest, the
+/// The theme's values a field's fill is made of
+/// ([`crate::next::geometry::input_fill`],
+/// [`crate::next::geometry::combo_box_fill`]): the fill at rest, the
 /// disabled fill where the theme states one, the disabled text colour and
 /// opacity.
 pub(crate) struct FieldFill {
@@ -1817,7 +682,8 @@ pub(crate) struct FieldFill {
     pub(crate) disabled_opacity: f32,
 }
 
-/// [`input_fill`] and [`combo_box_fill`] of the fill `f`.
+/// [`crate::next::geometry::input_fill`] and
+/// [`crate::next::geometry::combo_box_fill`] of the fill `f`.
 pub(crate) fn field_fill(f: &FieldFill, disabled: bool) -> StyleRefinement {
     if disabled {
         StyleRefinement::default()
@@ -1827,45 +693,6 @@ pub(crate) fn field_fill(f: &FieldFill, disabled: bool) -> StyleRefinement {
     } else {
         StyleRefinement::default().bg(f.rest)
     }
-}
-
-/// The fill of a `Select` or `Combobox` trigger (`src/select.rs:572`,
-/// `src/combobox.rs:1008`, refined at `select.rs:580` and `combobox.rs:1016`),
-/// for a trigger built with `disabled`: `combo_box.background_color`, or
-/// disabled `combo_box.disabled_background` (the enabled fill where the theme
-/// states none) and the text in `combo_box.disabled_text_color`, faded by
-/// `combo_box.disabled_opacity`. Apply it after [`select`] or [`combobox`].
-///
-/// Colour, carried for the reason [`input_fill`] is: upstream fills an
-/// enabled trigger with `Theme::input_background` and a disabled one with the
-/// `input` token mixed toward transparent (`input_style`,
-/// `src/input/input.rs:118-128`), and no `ThemeColor` field maps to the
-/// platform's combo box fill. Disabled, the fade replaces upstream's
-/// `opacity(0.5)` on the trigger (`select.rs:574`, `combobox.rs:1010`), both
-/// set before the refinement: a platform dims by its disabled colours or by
-/// that opacity, and its data makes the other an identity
-/// (docs/platform-facts.md §2.1.6).
-///
-/// The disabled text colour reaches a `Combobox`'s selected text: its
-/// trigger takes `muted_foreground` from `input_style` before the refinement
-/// (`input/input.rs:120-124` → `combobox.rs:1009` → `:1016`), and the title
-/// elements set none (`combobox.rs:588-609`). It does not reach a `Select`'s
-/// title, which re-mutes itself when disabled (`select.rs:511-512`), nor the
-/// placeholder or the caret of either, which are `muted_foreground` on
-/// elements of their own (`select.rs:479`, `:624-627`; `combobox.rs:575`,
-/// `:670-674`).
-#[must_use]
-pub fn combo_box_fill(n: Native<'_>, disabled: bool) -> StyleRefinement {
-    let c = &n.resolved.combo_box;
-    field_fill(
-        &FieldFill {
-            rest: rgba_to_hsla(c.background_color),
-            disabled_fill: c.disabled_background.map(rgba_to_hsla),
-            disabled_text: rgba_to_hsla(c.disabled_text_color),
-            disabled_opacity: c.disabled_opacity,
-        },
-        disabled,
-    )
 }
 
 /// An opacity for gpui: clamped to 0–1, and 1 (no fade) where it is not a
@@ -1878,33 +705,7 @@ fn unit(opacity: f32) -> f32 {
     }
 }
 
-/// The fill and label colour of a disabled `Button`: the platform's
-/// `button.disabled_background`, or `button.background_color` where it states
-/// none, and `button.disabled_text_color`, the whole button faded by
-/// `button.disabled_opacity` (docs/platform-facts.md §2.1.6: the data makes
-/// the mechanism the platform does not use an identity). Apply it after
-/// [`button`], to a Button built disabled, only.
-///
-/// Colour, not geometry, carried because no `ThemeColor` field reaches it:
-/// upstream paints a disabled Default button with `input_background()` at
-/// half opacity and its label with `muted_foreground` at half opacity
-/// (`src/button/button.rs:1358-1404`, the label at `:1369`), literals of its
-/// own. Its disabled
-/// style replays the caller's refinement over its own (`:830-836`), so the
-/// refinement's colours win there -- and at rest too (`:764`), which is why
-/// an enabled Button must not take it.
-#[must_use]
-pub fn button_disabled(n: Native<'_>) -> StyleRefinement {
-    let b = &n.resolved.button;
-    button_disabled_from(
-        b.disabled_background.map(rgba_to_hsla),
-        rgba_to_hsla(b.background_color),
-        rgba_to_hsla(b.disabled_text_color),
-        b.disabled_opacity,
-    )
-}
-
-/// [`button_disabled`] of the disabled fill `fill` (`None` where the theme
+/// [`crate::next::geometry::button_disabled`] of the disabled fill `fill` (`None` where the theme
 /// states none), the resting fill `rest`, the label colour `text` and the
 /// opacity `opacity`.
 pub(crate) fn button_disabled_from(
@@ -1919,32 +720,7 @@ pub(crate) fn button_disabled_from(
         .opacity(unit(opacity))
 }
 
-/// The fill and label colour of a toggle `Button` that is on
-/// (`Button::selected(true)`): `button.checked_background` and
-/// `button.checked_text_color`, or, where the theme states none, the pressed
-/// pair, `button.active_background` and `button.active_text_color`
-/// (docs/platform-facts.md §2.3: Breeze, WinUI, libadwaita and Material state
-/// a checked pair, AppKit none). Where neither fill is stated the refinement
-/// sets none, and upstream's selected fill stands.
-///
-/// Colour, not geometry, carried because no `ThemeColor` field reaches it:
-/// upstream fills a selected Default button with its `button_active` token
-/// and letters it in `button_foreground` (`src/button/button.rs`,
-/// `ButtonVariant::selected`), and replays the caller's refinement over that
-/// state, so the refinement's colours win. Apply it after [`button`], to a
-/// selected Button only.
-#[must_use]
-pub fn button_checked(n: Native<'_>) -> StyleRefinement {
-    let b = &n.resolved.button;
-    button_checked_from(
-        b.checked_text_color.map(rgba_to_hsla),
-        Some(rgba_to_hsla(b.active_text_color)),
-        b.checked_background.map(rgba_to_hsla),
-        b.active_background.map(rgba_to_hsla),
-    )
-}
-
-/// [`button_checked`] of the checked label colour and fill, each `None`
+/// [`crate::next::geometry::button_checked`] of the checked label colour and fill, each `None`
 /// where the theme states none, and the pressed ones, which stand in for
 /// them there; where neither label is given the refinement sets no text
 /// colour, and upstream's selected label stands. The 0.8.0 builder gives no
@@ -1965,38 +741,7 @@ pub(crate) fn button_checked_from(
     }
 }
 
-/// The rest state of a toolbar `Button` built on
-/// [`variants::toolbar_button`](crate::next::variants::toolbar_button): where the
-/// theme states `toolbar.button_hover_border_color`, a transparent fill, a
-/// transparent border `button.border.line_width` wide, as [`button`] sets the
-/// width, and each side of `button.border.padding` the theme states less that
-/// width, floored at 0; nothing where it states no outline (the variant's
-/// colour then stays transparent, as `ghost_button`'s).
-///
-/// Where the theme states the outline, the variant's colour is the edge
-/// colour, which upstream draws as the border in every state and mixes
-/// toward transparent into the fill at rest (gpui-component 0.10.0
-/// `src/button/button.rs:1044`), with no border width for a custom variant
-/// (`:727-732`): this hides both at rest and gives the edge its width. gpui
-/// lays the border out, so the padding is reduced by it and the button keeps
-/// its size. It assumes the caller pads the button with
-/// `button.border.padding`, as [`button`] and the showcase's tool buttons do:
-/// on a button padded otherwise it replaces the padding of each stated side
-/// with that side less the width. A side the theme leaves unstated is not
-/// set, and the border makes the button that much wider there. Upstream
-/// replays the refinement over the selected and disabled states too
-/// (`:836-850`). Apply it before [`toolbar_button_checked`].
-#[must_use]
-pub fn toolbar_button_rest(n: Native<'_>) -> StyleRefinement {
-    let b = &n.resolved.button;
-    toolbar_button_rest_from(
-        n.resolved.toolbar.button_hover_border_color.is_some(),
-        b.border.line_width,
-        sides_of(&b.border.padding),
-    )
-}
-
-/// [`toolbar_button_rest`] where the theme states the hover outline
+/// [`crate::next::geometry::toolbar_button_rest`] where the theme states the hover outline
 /// (`outlined`), of the button's border width `w` and padding sides.
 pub(crate) fn toolbar_button_rest_from(
     outlined: bool,
@@ -2014,36 +759,9 @@ pub(crate) fn toolbar_button_rest_from(
         .border_color(Hsla::transparent_black())
 }
 
-/// The fill, text colour and pen of a toolbar Button that is on
-/// (`Button::selected(true)`), over [`variants::toolbar_button`](crate::next::variants::toolbar_button):
-/// `toolbar.button_checked_background`, lettered `button.checked_text_color`
-/// (`button.active_text_color` where that is `None`); with no checked fill the
-/// pressed one, `toolbar.button_active_background`, else `button.active_background`,
-/// as [`button_checked`] falls back, the text the custom variant's one foreground;
-/// with none of the three no fill (the variant's selected one, or none after
-/// [`toolbar_button_rest`], whose transparent fill upstream replays). The pen is
-/// `toolbar.button_checked_border_color` where stated, at [`toolbar_button_rest`]'s
-/// width. A selected Button takes no hover or press style (gpui-component 0.10.0
-/// `src/button/button.rs:733`, `:758`), so the pen stays under the pointer and
-/// pressed. Apply it after [`toolbar_button_rest`], to a selected toolbar Button
-/// only: upstream replays the refinement at rest too.
-#[must_use]
-pub fn toolbar_button_checked(n: Native<'_>) -> StyleRefinement {
-    let t = &n.resolved.toolbar;
-    let b = &n.resolved.button;
-    toolbar_button_checked_from(&ToolbarChecked {
-        button_checked_background: t.button_checked_background.map(rgba_to_hsla),
-        button_active_background: t.button_active_background.map(rgba_to_hsla),
-        button_checked_border_color: t.button_checked_border_color.map(rgba_to_hsla),
-        checked_text_color: b.checked_text_color.map(rgba_to_hsla),
-        active_text_color: Some(rgba_to_hsla(b.active_text_color)),
-        active_background: b.active_background.map(rgba_to_hsla),
-    })
-}
-
-/// The theme's values [`toolbar_button_checked`] is made of, read from either
-/// model, each named after its 0.7.2 field and `None` where the theme states
-/// none: the toolbar's (`toolbar.button_*`) and the push button's
+/// The theme's values [`crate::next::geometry::toolbar_button_checked`] is
+/// made of, each named after its 0.7.2 field and `None` where the theme
+/// states none: the toolbar's (`toolbar.button_*`) and the push button's
 /// (`button.checked_text_color`, `button.active_text_color`,
 /// `button.active_background`). The 0.8.0 builder takes no fill or label of
 /// another state (spec §10, rule 0a): it gives no `button_active_background`
@@ -2058,7 +776,8 @@ pub(crate) struct ToolbarChecked {
     pub(crate) active_background: Option<Hsla>,
 }
 
-/// [`toolbar_button_checked`] of the values `t`: with a checked fill, the text
+/// [`crate::next::geometry::toolbar_button_checked`] of the values `t`: with
+/// a checked fill, the text
 /// colour `checked_text_color`, else `active_text_color`, else none set, so
 /// the variant's own foreground letters it.
 pub(crate) fn toolbar_button_checked_from(t: &ToolbarChecked) -> StyleRefinement {
@@ -2079,28 +798,7 @@ pub(crate) fn toolbar_button_checked_from(t: &ToolbarChecked) -> StyleRefinement
     }
 }
 
-/// The rest look of a dialog's default Button where the theme gives it one
-/// of its own (`button.default_button_background`, KDE): that fill, and a
-/// border in `button.default_button_border_color`, else `button.border.color`
-/// (docs/platform-facts.md §2.3). `None` where the theme states no fill: the
-/// default button is then the primary one, `.primary()`. Apply it after
-/// [`button`], which sets the border's width, over
-/// [`variants::default_button`](crate::next::variants::default_button): upstream applies the refinement at rest,
-/// under the variant's hover and press styles. An enabled Button only: a
-/// disabled one takes [`button_disabled`] instead, since upstream replays a
-/// refinement in the disabled state too and [`button_disabled`] sets no
-/// border colour, so this frame would stand there.
-#[must_use]
-pub fn default_button_rest(n: Native<'_>) -> Option<StyleRefinement> {
-    let b = &n.resolved.button;
-    default_button_rest_from(
-        b.default_button_background.map(rgba_to_hsla),
-        b.default_button_border_color.map(rgba_to_hsla),
-        rgba_to_hsla(b.border.color),
-    )
-}
-
-/// [`default_button_rest`] of the default button's fill and frame, each
+/// [`crate::next::geometry::default_button_rest`] of the default button's fill and frame, each
 /// `None` where the theme states none, and the ordinary button's frame
 /// `border`, which stands in for the default one there.
 pub(crate) fn default_button_rest_from(
@@ -2116,11 +814,11 @@ pub(crate) fn default_button_rest_from(
     )
 }
 
-/// A row's height for [`menu_item`]: `stated`, a fixed height, by the
-/// control-height rule ([`height_rule`]); where it is `None`, at least
-/// `least`, a least height the content grows past (`min_h` is the border
-/// box); nothing where both are `None`. A stated `menu.row_height` wins over
-/// `menu.min_row_height` (docs/platform-facts.md §2.6).
+/// A row's height for [`crate::next::geometry::menu_item`]: `stated`, a fixed
+/// height, by the control-height rule ([`height_rule`]); where it is `None`,
+/// at least `least`, a least height the content grows past (`min_h` is the
+/// border box); nothing where both are `None`. A stated fixed height wins
+/// over the least one (docs/platform-facts.md §2.6).
 fn row_height_rule(stated: Option<f32>, least: Option<f32>, text_scale: f32) -> StyleRefinement {
     match (stated, least) {
         (None, Some(least)) => StyleRefinement::default().min_h(px(least)),
@@ -2128,10 +826,11 @@ fn row_height_rule(stated: Option<f32>, least: Option<f32>, text_scale: f32) -> 
     }
 }
 
-/// `r` with a checked toolbar Button's pen ([`toolbar_button_checked`]): its
-/// border colour `toolbar.button_checked_border_color` where the theme states
-/// it, drawn at the width [`toolbar_button_rest`] gives the border; `r` as it
-/// is where the theme states none.
+/// `r` with a checked toolbar Button's pen
+/// ([`crate::next::geometry::toolbar_button_checked`]): its border colour
+/// `button_checked_border_color` where the theme states it, drawn at the
+/// width [`crate::next::geometry::toolbar_button_rest`] gives the border; `r`
+/// as it is where the theme states none.
 fn checked_pen(r: StyleRefinement, t: &ToolbarChecked) -> StyleRefinement {
     match t.button_checked_border_color {
         Some(pen) => r.border_color(pen),
@@ -2139,63 +838,13 @@ fn checked_pen(r: StyleRefinement, t: &ToolbarChecked) -> StyleRefinement {
     }
 }
 
-/// The text colour of a selected `ListItem` (`ListItem::selected(true)`):
-/// `list.selection_text_color`. Apply it after [`list_item`], to a selected
-/// row only.
-///
-/// Colour, not geometry, carried because no `ThemeColor` field reaches it:
-/// upstream marks a selected row by its fill alone, `list_active` (or
-/// `accent`), painted after the refinement (`src/list/list_item.rs:257-264`),
-/// which the `list_active` row gives `list.selection_background`, and leaves
-/// its text the `foreground` it set before the refinement (`:205` → `:209`)
-/// -- or [`list_item`]'s `list.item_font.color` -- which a platform that
-/// letters its selected rows in a colour of their own (Breeze's white on its
-/// accent) does not. A row that is not selectable is muted after the
-/// refinement (`:235-237`), so its colour still wins.
-///
-/// The fill is `list_active` only while gpui-component's
-/// `Theme::list.active_highlight` is true (gpui-component 0.9.1
-/// `list_item.rs:258-259`), its default (gpui-base 0.9.1 `list_settings.rs:15`),
-/// which this connector leaves alone. An application that turns it off gets
-/// `accent`, the menu hover fill (`menu.hover_background`), lettered
-/// `accent_foreground` (`menu.hover_text_color`), both set by upstream after the
-/// refinement (0.9.1 `:260-262`), so this builder's colour does not reach that
-/// row. Apply it only while `active_highlight` is on.
-#[must_use]
-pub fn list_item_selected(n: Native<'_>) -> StyleRefinement {
-    list_item_selected_from(rgba_to_hsla(n.resolved.list.selection_text_color))
-}
-
-/// [`list_item_selected`] of the selected row's text colour `text`.
+/// [`crate::next::geometry::list_item_selected`] of the selected row's text
+/// colour `text`.
 pub(crate) fn list_item_selected_from(text: Hsla) -> StyleRefinement {
     StyleRefinement::default().text_color(text)
 }
 
-/// `Link` (`src/link.rs:70-90`): `link.underline_enabled`, and the link's
-/// font: its family, size, weight and style.
-///
-/// Upstream underlines a link at rest (`text_decoration_1`, `link.rs:77-78`)
-/// before the caller's refinement (`:90`). Where the platform draws its links
-/// without an underline (`link.underline_enabled` false), the refinement sets
-/// the underline's thickness to zero, so none is painted; where it underlines
-/// them, upstream's underline stands. The underline's colour, and the one
-/// upstream adds on hover and press (`:79-88`), are upstream's: the model
-/// states neither. The text colour is `ThemeColor::link`, the
-/// `link.font.color` row. The fill is `link.background_color`: upstream paints
-/// none (`link.rs:73-90`), so it displaces nothing, and every preset states a
-/// transparent one, as inline links have none (`docs/inheritance-rules.toml:405`).
-#[must_use]
-pub fn link(n: Native<'_>) -> StyleRefinement {
-    let l = &n.resolved.link;
-    link_from(
-        &font_of(&l.font, n),
-        n.resolved.defaults.line_height,
-        rgba_to_hsla(l.background_color),
-        l.underline_enabled,
-    )
-}
-
-/// [`link`] of the font `font`, the fill `background`, and whether the link
+/// [`crate::next::geometry::link`] of the font `font`, the fill `background`, and whether the link
 /// is underlined at rest.
 pub(crate) fn link_from(
     font: &Font<'_>,
@@ -2207,43 +856,8 @@ pub(crate) fn link_from(
     if underlined { r } else { r.text_decoration_0() }
 }
 
-// --- Layout accessors (spec §9.5) ---------------------------------------------
-// The input is `Theme::layout` on the preset path and `SystemTheme.layout` on
-// the system path. There is no receiver to map these into: gpui-component's
-// `Theme::spacing_tokens()` returns `SpacingTokens::default()` with no field
-// behind it (gpui-component `theme/mod.rs:596-598`), so its readers get that
-// default whatever a theme says: a `Dialog`'s viewport margin (gpui-component
-// `dialog/dialog.rs:667`), a `GridLayout`'s gap (gpui-component
-// `grid_layout.rs:65`) and, through `Theme::semantic_tokens`, a
-// `Questionnaire`'s metrics (gpui-component
-// `questionnaire/components.rs:87-88`, `:1219`).
-// `None` means the platform specifies nothing (platform-facts §2.20).
-
-/// Space between adjacent widgets.
-#[must_use]
-pub fn widget_gap(layout: &LayoutTheme) -> Option<Pixels> {
-    layout_metric(layout.widget_gap)
-}
-
-/// Padding inside containers.
-#[must_use]
-pub fn container_margin(layout: &LayoutTheme) -> Option<Pixels> {
-    layout_metric(layout.container_margin)
-}
-
-/// Padding inside the main window.
-#[must_use]
-pub fn window_margin(layout: &LayoutTheme) -> Option<Pixels> {
-    layout_metric(layout.window_margin)
-}
-
-/// Space between major content sections.
-#[must_use]
-pub fn section_gap(layout: &LayoutTheme) -> Option<Pixels> {
-    layout_metric(layout.section_gap)
-}
-
-/// One of the four layout metrics above, `None` where the theme states none.
+/// One of the four layout metrics ([`crate::next::geometry::widget_gap`] and
+/// the three beside it), `None` where the theme states none.
 pub(crate) fn layout_metric(v: Option<f32>) -> Option<Pixels> {
     v.map(px)
 }

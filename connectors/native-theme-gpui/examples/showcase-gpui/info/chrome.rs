@@ -818,7 +818,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     .not_themeable(
         "menu items",
         format!(
-            "PopupMenu builds its own; geometry::menu_item has no receiver here (geometry.rs, menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius up to 8px (menu/popup_menu.rs, RenderOptions)",
+            "PopupMenu builds its own; geometry::menu_item has no receiver here (native-theme-gpui/next/geometry.rs, menu_item; menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius up to 8px (menu/popup_menu.rs, RenderOptions)",
             super::rems_text(crate::demo::MENU_ROW_HEIGHT, t)
         ),
     )
@@ -1435,7 +1435,7 @@ pub fn preset_combobox(
         ))
         .not_themeable(
             "font colour",
-            "Tier U, not an absence: combo_box.font.color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/geometry.rs, geometry::combobox)",
+            "Tier U, not an absence: combo_box.font.color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/next/geometry.rs, combobox)",
         )
         .not_themeable(
             "rows",
