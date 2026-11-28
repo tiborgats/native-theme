@@ -92,7 +92,7 @@ pub fn native_separator(t: &Theme, look: &SeparatorLook, room: bool) -> WidgetIn
             "line",
             "separator.color",
             look.color,
-            "native-theme-gpui/widgets/separator.rs:45",
+            "native-theme-gpui/widgets/separator.rs:32",
         ))
         .config(
             "thickness",
@@ -1079,38 +1079,38 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
             "bar",
             "tab.bar(NONE).fill",
             fill_of(&r.tab.bar(WidgetState::NONE), "tab.bar(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:286",
+            "native-theme-gpui/widgets/tab_bar.rs:237",
         ))
         .colors(stated_claim(
             "unselected tab",
             "tab.tab(NONE).fill",
             fill_of(&r.tab.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:287",
+            "native-theme-gpui/widgets/tab_bar.rs:238",
         ))
         .colors(stated_claim(
             "label",
             "tab.label(NONE).color",
             text_color_of(&r.tab.label(WidgetState::NONE)),
-            "native-theme-gpui/widgets/tab_bar.rs:288",
+            "native-theme-gpui/widgets/tab_bar.rs:239",
         ))
         .colors(stated_claim(
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:291",
+            "native-theme-gpui/widgets/tab_bar.rs:242",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:294",
+            "native-theme-gpui/widgets/tab_bar.rs:245",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:404",
+            "native-theme-gpui/widgets/tab_bar.rs:355",
         ))
         .color(claim(
             "rule under the bar",
@@ -1122,7 +1122,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
             "hovered unselected tab, in place of its fill, over the bar",
             "tab.tab(HOVER).fill",
             state_fill_of(&r.tab.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:289",
+            "native-theme-gpui/widgets/tab_bar.rs:240",
         ))
         .colors(
             // With no rule for HOVER, gpui-component's own hovered label,
@@ -1132,13 +1132,13 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:290",
+                    "native-theme-gpui/widgets/tab_bar.rs:241",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:420",
+                    "native-theme-gpui/widgets/tab_bar.rs:371",
                 ),
             },
         )
@@ -1151,7 +1151,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:310",
+            "native-theme-gpui/widgets/tab_bar.rs:261",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>, drawn: Pixels| match stated {
@@ -1302,14 +1302,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:523",
+            "native-theme-gpui/widgets/mod.rs:506",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:524",
+                "native-theme-gpui/widgets/mod.rs:507",
             )
         }))
     } else {

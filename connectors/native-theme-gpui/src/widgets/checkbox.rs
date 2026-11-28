@@ -14,9 +14,8 @@ use gpui_base::{
 use gpui_component::{
     ActiveTheme as _, Disableable as _, IconName, IconNamed as _, StyledExt as _,
 };
-use native_theme::theme::ResolvedTheme;
 
-use super::{Part, PartBounds, ThemeSource, color, faded, finite, length, over, part_bounds};
+use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
 use crate::next::Mapped;
 
 /// The group name the indicator's hover style listens to: the whole row
@@ -80,118 +79,20 @@ pub struct CheckboxLook {
 }
 
 impl CheckboxLook {
-    /// The look of a control `checked` or not, `disabled` or not, or `None`
-    /// when a length the theme gives is not finite (the widget then falls
-    /// back to gpui-component's).
-    ///
-    /// The reading of `CheckboxTheme` is the iced connector's
-    /// (`native-theme-iced` `styles::checkbox`), so the two draw one control:
-    /// an unstated unchecked fill copies `background_color`, and an unstated
-    /// hover leaves that fill at rest; a checked box is bordered in
-    /// `border.color`, an unchecked one in `unchecked_border_color`; a stated
-    /// hover border recolours the border under the pointer;
-    /// `disabled_background` replaces the fill in either state, and there the
-    /// mark takes `disabled_text_color`, because `indicator_color` is the
-    /// colour stated for a foreground on the accent the disabled fill no longer
-    /// shows. Where no disabled fill is stated the platform dims by opacity
-    /// alone, and a disabled box is its enabled self. Either way a disabled
-    /// control is faded by `checkbox.disabled_opacity` (docs/platform-facts.md
-    /// §2.1.6).
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme, checked: bool, disabled: bool) -> Option<Self> {
-        Self::sized(
-            resolved,
-            checked,
-            disabled,
-            resolved.checkbox.indicator_width,
-        )
-    }
-
-    /// A radio's look: [`CheckboxLook::of`]'s, its circle
-    /// `checkbox.radio_indicator_width` across where the theme states it
-    /// (Material's radio is 20, its checkbox 18), `indicator_width` where it
-    /// does not (docs/platform-facts.md §2.5).
-    #[must_use]
-    pub fn radio(resolved: &ResolvedTheme, checked: bool, disabled: bool) -> Option<Self> {
-        let c = &resolved.checkbox;
-        let width = c.radio_indicator_width.unwrap_or(c.indicator_width);
-        Self::sized(resolved, checked, disabled, width)
-    }
-
-    fn sized(
-        resolved: &ResolvedTheme,
-        checked: bool,
-        disabled: bool,
-        indicator_width: f32,
-    ) -> Option<Self> {
-        let c = &resolved.checkbox;
-        let unchecked = color(c.unchecked_background.unwrap_or(c.background_color));
-        let enabled_fill = if checked {
-            color(c.checked_background)
-        } else {
-            unchecked
-        };
-        let fill = match (disabled, c.disabled_background) {
-            (true, Some(fill)) => color(fill),
-            _ => enabled_fill,
-        };
-        let hover_fill = (!checked && !disabled).then(|| {
-            c.hover_background
-                .map_or(unchecked, |hover| over(unchecked, color(hover)))
-        });
-        let border = if checked {
-            color(c.border.color)
-        } else {
-            color(c.unchecked_border_color.unwrap_or(c.border.color))
-        };
-        let (mark, label) = match (disabled, c.disabled_background) {
-            (true, Some(_)) => (color(c.disabled_text_color), color(c.disabled_text_color)),
-            (true, None) => (color(c.indicator_color), color(c.disabled_text_color)),
-            (false, _) => (color(c.indicator_color), color(c.font.color)),
-        };
-        let opacity = super::disabled_opacity(disabled, c.disabled_opacity);
-        let hover_border = c.hover_border_color.filter(|_| !disabled).map(color);
-        let indicator = length(indicator_width)?;
-        let border_width = length(c.border.line_width)?;
-        let p = &c.border.padding;
-        let inset = |side: Option<f32>| {
-            side.filter(|v| v.is_finite() && *v >= 0.0)
-                .unwrap_or(c.border.line_width)
-        };
-        let across = indicator_width - inset(p.left) - inset(p.right);
-        let down = indicator_width - inset(p.top) - inset(p.bottom);
-        let mark_size = length(across.min(down).max(0.0))?;
-        let mark_padded = [p.top, p.right, p.bottom, p.left]
-            .iter()
-            .any(Option::is_some);
-        Some(Self {
-            indicator,
-            dot: c.radio_dot_diameter.and_then(length),
-            radius: length(c.border.corner_radius)?,
-            border_width,
-            fill,
-            hover_fill,
-            hover_border,
-            border,
-            mark,
-            mark_stroke: c.check_mark_stroke_width.and_then(length),
-            mark_size,
-            mark_padded,
-            label,
-            label_gap: length(c.label_gap)?,
-            opacity,
-        })
-    }
-
     /// The look of a check box of a 0.8.0 theme, `checked` or not, `disabled`
-    /// or not, as [`CheckboxLook::of`] reads its 0.7.2 fields, each at its home
-    /// in `checkbox` ([`CheckboxLook::next_radio`] says where).
+    /// or not, each field at its home in `checkbox`
+    /// ([`CheckboxLook::next_radio`] says where). An unstated hover leaves the
+    /// unchecked fill at rest; a checked box is bordered in its checked
+    /// stroke, an unchecked one in its stroke at rest; a stated hover stroke
+    /// recolours the border under the pointer; a disabled control is faded by
+    /// `checkbox.disabled_opacity` where the theme states one
+    /// (docs/platform-facts.md §2.1.6).
     ///
     /// # Errors
     ///
     /// [`Unmapped`](crate::next::Unmapped) where the theme leaves one of them
     /// unstated, states it in a form gpui cannot draw, or gives a length that
-    /// is not finite.
+    /// is not finite (the widget then falls back to gpui-component's).
     pub fn next_of(
         r: &native_theme::next::ResolvedTheme,
         checked: bool,
@@ -200,8 +101,7 @@ impl CheckboxLook {
         Self::next_sized(r, false, checked, disabled)
     }
 
-    /// A radio's look of a 0.8.0 theme, as [`CheckboxLook::radio`] reads its
-    /// 0.7.2 fields: the indicator's minimum width, an exact width being
+    /// A radio's look of a 0.8.0 theme: the indicator's minimum width, an exact width being
     /// stated as its minimum and maximum, its fill at rest, checked, hovered
     /// where a rule states it for `HOVER`, and disabled where one states it
     /// for `DISABLED` (at the control's checked state), its stroke at rest
@@ -646,30 +546,19 @@ impl Parts {
             return Err(Box::new(self));
         };
         let looks = if round {
-            theme.look(
-                |r| CheckboxLook::radio(r, checked, disabled),
-                |r| CheckboxLook::next_radio(r, checked, disabled),
-            )
+            theme.look(|r| CheckboxLook::next_radio(r, checked, disabled))
         } else if self.indeterminate {
-            theme.look(
-                |r| CheckboxLook::of(r, true, disabled),
-                |r| CheckboxLook::next_mixed(r, disabled),
-            )
+            theme.look(|r| CheckboxLook::next_mixed(r, disabled))
         } else {
-            theme.look(
-                |r| CheckboxLook::of(r, checked, disabled),
-                |r| CheckboxLook::next_of(r, checked, disabled),
-            )
+            theme.look(|r| CheckboxLook::next_of(r, checked, disabled))
         };
         let font = if round {
             theme.label_font(
-                |r| &r.checkbox.font,
                 |r| r.radio.label(native_theme::next::WidgetState::NONE),
                 "radio.label(NONE)",
             )
         } else {
             theme.label_font(
-                |r| &r.checkbox.font,
                 |r| r.checkbox.label(native_theme::next::WidgetState::NONE),
                 "checkbox.label(NONE)",
             )

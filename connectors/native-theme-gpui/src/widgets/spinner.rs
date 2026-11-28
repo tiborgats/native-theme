@@ -21,7 +21,6 @@ use native_theme::detect::{system_icon_set, system_icon_theme};
 use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, MAX_ICON_SIZE, TransformAnimation, load_icon_indicator,
 };
-use native_theme::theme::ResolvedTheme;
 
 use super::{ThemeSource, color, finite, length, rgba};
 use crate::NativeTheme;
@@ -66,34 +65,6 @@ pub struct SpinnerLook {
 }
 
 impl SpinnerLook {
-    /// The look of a Medium spinner, or `None` when a length the theme gives
-    /// is not finite.
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme) -> Option<Self> {
-        Self::of_size(resolved, Size::Medium)
-    }
-
-    /// The look of a spinner of `size`, or `None` when a length the theme
-    /// gives, or a `Size::Size`, is not finite and non-negative.
-    #[must_use]
-    pub fn of_size(resolved: &ResolvedTheme, size: Size) -> Option<Self> {
-        let s = &resolved.spinner;
-        let medium = length(s.diameter)?;
-        let min = length(s.min_diameter)?;
-        let diameter = match size {
-            Size::Size(own) => length(f32::from(own))?,
-            Size::XSmall => px(f32::from(medium) * XSMALL_RATIO),
-            Size::Small => px(f32::from(medium) * SMALL_RATIO),
-            Size::Medium => medium,
-            Size::Large => px(f32::from(medium) * LARGE_RATIO),
-        };
-        Some(Self {
-            diameter: diameter.max(min),
-            stroke: length(s.stroke_width)?,
-            color: color(s.fill_color),
-        })
-    }
-
     /// The radius of the stroke's centre line: the model gives the diameter
     /// as the ring's outer size, and the stroke is centred on its path. No
     /// less than 0: a stroke wider than the diameter fills the disc, as
@@ -459,25 +430,16 @@ impl Sizable for Spinner {
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Some((fill, text, look)) = ThemeSource::of(cx).and_then(|t| {
-            t.look(
-                |r| {
-                    Some((
-                        r.spinner.fill_color,
-                        r.defaults.text_color,
-                        SpinnerLook::of_size(r, self.size)?,
-                    ))
-                },
-                |r| {
-                    Ok((
-                        rgba(r.spinner.color),
-                        rgba(crate::next::stated(
-                            r.colors.window.foreground,
-                            "colors.window.foreground",
-                        )?),
-                        SpinnerLook::next_of_size(r, self.size)?,
-                    ))
-                },
-            )
+            t.look(|r| {
+                Ok((
+                    rgba(r.spinner.color),
+                    rgba(crate::next::stated(
+                        r.colors.window.foreground,
+                        "colors.window.foreground",
+                    )?),
+                    SpinnerLook::next_of_size(r, self.size)?,
+                ))
+            })
         }) else {
             return div()
                 .child(gpui_component::spinner::Spinner::new().with_size(self.size))
@@ -574,8 +536,7 @@ impl SpinnerLook {
         Self::next_of_size(r, Size::Medium)
     }
 
-    /// The look of a spinner of `size` of a 0.8.0 theme, read at the homes of
-    /// [`SpinnerLook::of_size`]'s fields: `spinner.diameter`,
+    /// The look of a spinner of `size` of a 0.8.0 theme: `spinner.diameter`,
     /// `spinner.min_diameter`, `spinner.stroke_width` and `spinner.color`.
     ///
     /// # Errors

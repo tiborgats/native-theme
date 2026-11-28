@@ -23,9 +23,9 @@
 //! separator joins them because gpui-component's draws its line a literal
 //! `px(1.)` thick (`separator.rs:78-82`).
 //!
-//! Each widget reads the variant [`apply`](crate::apply) or
-//! [`next::apply`](crate::next::apply) installed for the current mode at
-//! render, of either model (`ThemeSource`). With none installed, a length
+//! Each widget reads the variant [`next::apply`](crate::next::apply)
+//! installed for the current mode at render (`ThemeSource`). With none
+//! installed, a length
 //! that is not finite, or a value the look needs that a 0.8.0 theme leaves
 //! unstated, it renders gpui-component's own control instead, so nothing here
 //! ever paints a value no source gives.
@@ -103,9 +103,7 @@ use gpui::{
     SharedString, Styled as _, Window, accesskit, canvas, div, px, relative,
 };
 use native_theme::color::Rgba;
-use native_theme::theme::ResolvedFontSpec;
 
-use crate::Native;
 use crate::colors::over;
 
 /// A part of a theme-drawn control, as [`PartBounds`] names it.
@@ -310,12 +308,11 @@ fn color(rgba: Rgba) -> Hsla {
 ///
 /// The ring is placed as the model places one (spec §2, `FocusIndicator`, CSS's
 /// `outline` and `outline-offset`): its base line is the element's edge moved
-/// out by `defaults.focus_ring_offset` (`focus_ring.offset`; inward where
-/// negative), its corners `focus_ring.corners` where the theme states them,
-/// else the element's grown by the offset, floored at 0. The ring is a band
-/// `defaults.focus_ring_width` wide outward from that line in
-/// `defaults.focus_ring_color` (`focus_ring.stroke`'s width and colour), alpha
-/// included, and the second ring `focus_ring.inner_stroke` states a band of its
+/// out by `focus_ring.offset` (inward where negative), its corners
+/// `focus_ring.corners` where the theme states them, else the element's grown
+/// by the offset, floored at 0. The ring is a band `focus_ring.stroke`'s width
+/// wide outward from that line in its colour, alpha included, and the second
+/// ring `focus_ring.inner_stroke` states a band of its
 /// width inward from it; each band's far edge is concentric. Each band is an
 /// absolute child laid out against the element's padding box, so it moves
 /// nothing (as upstream's `focus_ring`), which puts its edges at the border
@@ -337,39 +334,25 @@ fn color(rgba: Rgba) -> Hsla {
 /// transparent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FocusRing {
-    /// `defaults.focus_ring_color` (`focus_ring.stroke`'s colour), as stated.
+    /// `focus_ring.stroke`'s colour, as stated.
     color: Hsla,
-    /// `defaults.focus_ring_width` (`focus_ring.stroke`'s width): positive
-    /// and finite.
+    /// `focus_ring.stroke`'s width: positive and finite.
     width: f32,
-    /// `defaults.focus_ring_offset`: finite.
+    /// `focus_ring.offset`: finite.
     offset: f32,
     /// The second ring, inward from the base line: `focus_ring.inner_stroke`'s
     /// colour and its positive, finite width; `None` where the theme states
-    /// none (0.7.2 states none).
+    /// none.
     inner: Option<(Hsla, f32)>,
     /// The base line's corners, `focus_ring.corners`, top left, top right,
-    /// bottom right, bottom left; `None` where the theme states none (0.7.2
-    /// states none), and the element's grown by the offset are drawn.
+    /// bottom right, bottom left; `None` where the theme states none, and the
+    /// element's grown by the offset are drawn.
     corners: Option<[f32; 4]>,
 }
 
 impl FocusRing {
-    /// The ring `resolved` states, or `None` where it states none.
-    fn of(resolved: &native_theme::theme::ResolvedTheme) -> Option<Self> {
-        let d = &resolved.defaults;
-        let (width, offset) = (d.focus_ring_width, d.focus_ring_offset);
-        (width.is_finite() && offset.is_finite() && width > 0.0).then(|| Self {
-            color: color(d.focus_ring_color),
-            width,
-            offset,
-            inner: None,
-            corners: None,
-        })
-    }
-
-    /// The ring a 0.8.0 theme states, as [`FocusRing::of`] reads it from the
-    /// homes of its fields: `focus_ring.stroke`'s colour and width, its offset
+    /// The ring a 0.8.0 theme states, read from the homes of its fields:
+    /// `focus_ring.stroke`'s colour and width, its offset
     /// (`focus_ring.offset`), the second ring inside it
     /// (`focus_ring.inner_stroke`) and the corners of its base line
     /// (`focus_ring.corners`); `Ok(None)` where the ring has no stroke, or one
@@ -704,7 +687,7 @@ struct FocusVisible {
 /// focus followed a key press, which [`ThemeSource::ring`] takes for its rings.
 ///
 /// Where the theme says the platform shows its ring for keyboard focus only
-/// (`defaults.focus_ring_keyboard_only`), a control draws it only for a focus that
+/// (`focus_ring.trigger`, keyboard-only), a control draws it only for a focus that
 /// followed a key press, decided when it gets the focus and kept until it loses it. The
 /// answer is taken at render, so a control that loses the focus and gets it back with no
 /// frame between keeps the first answer.
@@ -842,18 +825,6 @@ struct LabelFont {
 }
 
 impl LabelFont {
-    /// `font` of a 0.7.2 theme, its size scaled by `n`'s text-scaling factor,
-    /// one line `defaults.line_height` tall.
-    fn old(font: &ResolvedFontSpec, n: Native<'_>) -> Self {
-        Self {
-            family: crate::font_family(&font.family),
-            size: text_size(font.size, n),
-            weight: FontWeight(f32::from(font.weight)),
-            style: crate::font_style(font.style),
-            line_height: n.resolved.defaults.line_height,
-        }
-    }
-
     /// `text` of a 0.8.0 theme, whose size its text scale has already scaled,
     /// one line `line_height` (`typography.line_height_multiplier`) tall; or
     /// `Unmapped(home)` where it leaves its family, size, weight or slant
@@ -881,14 +852,8 @@ impl LabelFont {
     }
 }
 
-/// A font size the text-scaling factor scales, as the `geometry` builders
-/// scale theirs.
-fn text_size(size: f32, n: Native<'_>) -> Pixels {
-    px(crate::scaled_text_size(size, n.accessibility))
-}
-
 // ---------------------------------------------------------------------------
-// The installed theme, of either model
+// The installed theme
 // ---------------------------------------------------------------------------
 
 use native_theme::next::{FocusIndicator, FocusTrigger, TextStyle, WidgetState};
@@ -910,17 +875,13 @@ enum OwnTrigger {
     KeyboardOnly,
 }
 
-/// The theme a theme-drawn control takes its look from: the variant installed
-/// for the current mode, a 0.7.2 one [`apply`](crate::apply) installed, read
-/// through [`ActiveNativeTheme::native`](crate::ActiveNativeTheme::native), or a
-/// 0.8.0 one [`next::apply`](crate::next::apply) installed, read through
-/// [`NativeTheme::next_resolved`](crate::NativeTheme::next_resolved). Every
-/// control reads its look, its focus ring and the ground it is faded over
-/// through it, so each is drawn from the theme of either model.
+/// The theme a theme-drawn control takes its look from: the variant
+/// [`next::apply`](crate::next::apply) installed for the current mode, read
+/// through [`NativeTheme::next_resolved`](crate::NativeTheme::next_resolved).
+/// Every control reads its look, its focus ring and the ground it is faded
+/// over through it.
 #[derive(Clone, Copy, Debug)]
 enum ThemeSource<'a> {
-    /// A 0.7.2 theme, with the preferences that scale its text sizes.
-    Old(Native<'a>),
     /// A 0.8.0 theme, whose text sizes its text scale has already scaled.
     Next(&'a native_theme::next::ResolvedTheme),
 }
@@ -928,49 +889,37 @@ enum ThemeSource<'a> {
 impl<'a> ThemeSource<'a> {
     /// The theme installed for the current mode, or `None` where none is.
     fn of(cx: &'a App) -> Option<Self> {
-        let installed = cx.native_theme()?;
-        match installed.native(cx) {
-            Some(n) => Some(Self::Old(n)),
-            None => installed.next_resolved(cx).map(Self::Next),
-        }
+        cx.native_theme()?.next_resolved(cx).map(Self::Next)
     }
 
-    /// The look `old` gives a 0.7.2 theme, or `next` a 0.8.0 one: `None`
-    /// where the constructor gives none, and the control is then drawn as
-    /// gpui-component's own.
+    /// The look `next` gives the theme: `None` where the constructor gives
+    /// none, and the control is then drawn as gpui-component's own.
     fn look<T>(
         self,
-        old: impl FnOnce(&native_theme::theme::ResolvedTheme) -> Option<T>,
         next: impl FnOnce(&native_theme::next::ResolvedTheme) -> Mapped<T>,
     ) -> Option<T> {
-        match self {
-            Self::Old(n) => old(n.resolved),
-            Self::Next(r) => next(r).ok(),
-        }
+        let Self::Next(r) = self;
+        next(r).ok()
     }
 
     /// The window's background, the ground a control is faded over where its
-    /// caller gives none: `defaults.background_color`
-    /// (`colors.window.background`); `None` where the 0.8.0 theme states none.
+    /// caller gives none: `colors.window.background`; `None` where the theme
+    /// states none.
     fn background(self) -> Option<Hsla> {
-        match self {
-            Self::Old(n) => Some(color(n.resolved.defaults.background_color)),
-            Self::Next(r) => r.colors.window.background.map(crate::next::hsla),
-        }
+        let Self::Next(r) = self;
+        r.colors.window.background.map(crate::next::hsla)
     }
 
     /// The ring a theme-drawn control draws round its part while it has the
     /// focus, `by_key` whether the focus followed a key press ([`focus_seen`]):
-    /// of a 0.7.2 theme, its ring ([`FocusRing::of`]); of a 0.8.0 one, the
-    /// indicator [`part_focus`] picks for the part `part` gives at the focused
-    /// state, `FOCUS_VISIBLE` for a focus that followed a key and `FOCUSED`
-    /// for another ([`FocusRing::next_indicator`]), the part's own fields'
-    /// homes `homes`. `None` where the theme states none the control can draw,
-    /// or one shown for keyboard focus only and the focus followed no key
-    /// (spec §2, `FocusIndicator`'s trigger contract). Where a 0.8.0 ring's
+    /// the indicator [`part_focus`] picks for the part `part` gives at the
+    /// focused state, `FOCUS_VISIBLE` for a focus that followed a key and
+    /// `FOCUSED` for another ([`FocusRing::next_indicator`]), the part's own
+    /// fields' homes `homes`. `None` where the theme states none the control
+    /// can draw, or one shown for keyboard focus only and the focus followed
+    /// no key (spec §2, `FocusIndicator`'s trigger contract). Where a ring's
     /// trigger is unstated, the toolkit's default trigger is `own`, the one
-    /// gpui-component's own control rings by ([`OwnTrigger`]); a 0.7.2 theme
-    /// that does not say draws the ring on any focus, as its model states.
+    /// gpui-component's own control rings by ([`OwnTrigger`]).
     fn ring(
         self,
         by_key: bool,
@@ -981,12 +930,7 @@ impl<'a> ThemeSource<'a> {
         ) -> native_theme::next::PartStyle,
         homes: RingHomes,
     ) -> Option<FocusRing> {
-        let r = match self {
-            Self::Old(n) => {
-                return FocusRing::of(n.resolved).filter(|_| by_key || !self.keyboard_only());
-            }
-            Self::Next(r) => r,
-        };
+        let Self::Next(r) = self;
         let part = part(r, focus_state(by_key));
         let (f, homes) = part_focus(r, &part, homes)?;
         let ring = FocusRing::next_indicator(f, &homes).ok().flatten()?;
@@ -997,59 +941,14 @@ impl<'a> ThemeSource<'a> {
         (by_key || !keyboard_only).then_some(ring)
     }
 
-    /// Whether the platform shows its focus ring for keyboard focus only:
-    /// `defaults.focus_ring_keyboard_only == Some(true)`
-    /// (`focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)`).
-    fn keyboard_only(self) -> bool {
-        match self {
-            Self::Old(n) => n.resolved.defaults.focus_ring_keyboard_only == Some(true),
-            Self::Next(r) => r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly),
-        }
-    }
-
-    /// A label's font: the 0.7.2 font spec `old` picks, or the 0.8.0 text
-    /// style `next` gives, at its home `home` ([`LabelFont`]).
+    /// A label's font: the text style `next` gives, at its home `home`
+    /// ([`LabelFont`]).
     fn label_font(
         self,
-        old: impl FnOnce(&native_theme::theme::ResolvedTheme) -> &ResolvedFontSpec,
         next: impl FnOnce(&native_theme::next::ResolvedTheme) -> TextStyle,
         home: &'static str,
     ) -> Option<LabelFont> {
-        match self {
-            Self::Old(n) => Some(LabelFont::old(old(n.resolved), n)),
-            Self::Next(r) => {
-                LabelFont::next(&next(r), r.typography.line_height_multiplier, home).ok()
-            }
-        }
-    }
-
-    /// The body text's size, line height and weight, for a label `SwitchTheme`
-    /// gives no font of its own: `defaults.font.size`, scaled by the
-    /// text-scaling factor, `defaults.line_height` and `defaults.font.weight`
-    /// (`typography.body.size_px`, `typography.line_height_multiplier`,
-    /// `typography.body.weight`); `None` where the 0.8.0 theme states no body
-    /// size or weight ([`crate::next::body_text_unmapped`]).
-    fn body_text(self) -> Option<(Pixels, f32, FontWeight)> {
-        match self {
-            Self::Old(n) => {
-                let d = &n.resolved.defaults;
-                Some((
-                    text_size(d.font.size, n),
-                    d.line_height,
-                    FontWeight(f32::from(d.font.weight)),
-                ))
-            }
-            Self::Next(r) => {
-                if crate::next::body_text_unmapped(r).is_some() {
-                    return None;
-                }
-                let body = &r.typography.body;
-                Some((
-                    px(body.size_px),
-                    r.typography.line_height_multiplier,
-                    FontWeight(f32::from(body.weight)),
-                ))
-            }
-        }
+        let Self::Next(r) = self;
+        LabelFont::next(&next(r), r.typography.line_height_multiplier, home).ok()
     }
 }

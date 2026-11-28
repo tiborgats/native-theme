@@ -10,9 +10,8 @@ use gpui::{
 };
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
-use native_theme::theme::ResolvedTheme;
 
-use super::{Part, PartBounds, ThemeSource, color, faded, finite, length, over, part_bounds};
+use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
 use crate::next::{
     Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
 };
@@ -88,96 +87,6 @@ pub struct SwitchLook {
 }
 
 impl SwitchLook {
-    /// The look of a switch `checked` or not, `disabled` or not, or `None`
-    /// when a length the theme gives is not finite.
-    ///
-    /// The hover and disabled colours are soft options, as the iced connector
-    /// reads them (`native-theme-iced` `styles::toggler`): a `None` disabled
-    /// colour copies the colour it stands in for (C16), and a `None` hover
-    /// leaves the track at rest. An outline is drawn where the theme states
-    /// both its colour and its width.
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme, checked: bool, disabled: bool) -> Option<Self> {
-        let s = &resolved.switch;
-        let base = if checked {
-            s.checked_background
-        } else {
-            s.unchecked_background
-        };
-        let track = match (checked, disabled) {
-            (true, true) => s.disabled_checked_background.unwrap_or(base),
-            (false, true) => s.disabled_unchecked_background.unwrap_or(base),
-            _ => base,
-        };
-        let hover = if checked {
-            s.hover_checked_background
-        } else {
-            s.hover_unchecked_background
-        };
-        let hover_track =
-            (!disabled).then(|| hover.map_or(color(base), |h| over(color(base), color(h))));
-        let rest_thumb = if checked {
-            s.thumb_background
-        } else {
-            s.unchecked_thumb_background.unwrap_or(s.thumb_background)
-        };
-        let thumb_color = if disabled {
-            s.disabled_thumb_color.unwrap_or(rest_thumb)
-        } else {
-            rest_thumb
-        };
-        let rest_track_border = if checked {
-            s.checked_track_border_color
-        } else {
-            s.unchecked_track_border_color
-        };
-        let track_border = match (checked, disabled) {
-            (true, true) => s.disabled_checked_track_border_color.or(rest_track_border),
-            (false, true) => s
-                .disabled_unchecked_track_border_color
-                .or(rest_track_border),
-            _ => rest_track_border,
-        };
-        let outline = |colour: Option<native_theme::color::Rgba>, width: Option<f32>| match colour
-            .zip(width)
-        {
-            Some((colour, width)) => length(width).map(|width| (Some(color(colour)), width)),
-            None => Some((None, px(0.))),
-        };
-        let (track_border, track_border_width) = outline(track_border, s.track_border_line_width)?;
-        let (thumb_border, thumb_border_width) =
-            outline(s.thumb_border_color, s.thumb_border_line_width)?;
-        let label = if disabled {
-            resolved.defaults.disabled_text_color
-        } else {
-            resolved.defaults.text_color
-        };
-        let track_height = length(s.track_height)?;
-        let thumb = length(if checked {
-            s.thumb_diameter
-        } else {
-            s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter)
-        })?;
-        Some(Self {
-            track_width: length(s.track_width)?,
-            track_height,
-            track_radius: length(s.track_radius)?,
-            thumb,
-            inset: px((f32::from(track_height) - f32::from(thumb)) / 2.),
-            end_inset: px(((f32::from(track_height) - f32::from(thumb)) / 2.).max(0.)),
-            track: color(track),
-            hover_track,
-            track_border,
-            track_border_width,
-            thumb_color: color(thumb_color),
-            thumb_border,
-            thumb_border_width,
-            label: color(label),
-            label_gap: None,
-            opacity: super::disabled_opacity(disabled, s.disabled_opacity),
-        })
-    }
-
     /// The look of a switch of a 0.8.0 theme, `checked` or not, `disabled` or
     /// not, each field read at its home: the track and the thumb at the
     /// switch's state (`switch.track` and `switch.thumb` at `CHECKED` where
@@ -893,39 +802,22 @@ impl Switch {
         let Some(theme) = ThemeSource::of(cx) else {
             return Err(Box::new(self));
         };
-        let looks = theme.look(
-            |r| SwitchLook::of(r, checked, disabled),
-            |r| SwitchLook::next_of(r, checked, disabled),
-        );
+        let looks = theme.look(|r| SwitchLook::next_of(r, checked, disabled));
         let ground = self.backdrop.or_else(|| theme.background());
+        let ThemeSource::Next(r) = theme;
         // One line of the label's font, the line box the model states,
         // centred on the track -- where gpui-component makes the line box the
-        // track's height (switch.rs:301): of a 0.7.2 theme, which states no
-        // label font, the body text's size and weight, by
-        // `defaults.line_height`; of a 0.8.0 one, `switch.label(NONE)`'s
+        // track's height (switch.rs:301): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
-        let text = match theme {
-            ThemeSource::Old(_) => theme.body_text().map(|(size, line, weight)| {
-                div()
-                    .line_height(gpui::relative(line))
-                    .text_size(size)
-                    .font_weight(weight)
-            }),
-            ThemeSource::Next(r) => SwitchLabelFont::next_of(r).ok().map(|font| font.text()),
-        };
-        // Where a 0.8.0 theme places the label (spec §5, the switch's
+        let text = SwitchLabelFont::next_of(r).ok().map(|font| font.text());
+        // Where the theme places the label (spec §5, the switch's
         // label): before the track where `switch.label_side` says leading,
         // else after it, gpui-component's own side (gpui-component 0.10.0
         // switch.rs, `label_side`, `Side::Right`); at the two ends of a row
         // laid out wider than its content where `switch.label_gap_stretches`
         // says so, else together at the gap, as gpui-component keeps them.
-        let (leading, stretches) = match theme {
-            ThemeSource::Old(_) => (false, false),
-            ThemeSource::Next(r) => (
-                r.switch.label_side == Some(native_theme::next::LabelSide::Leading),
-                r.switch.label_gap_stretches == Some(true),
-            ),
-        };
+        let leading = r.switch.label_side == Some(native_theme::next::LabelSide::Leading);
+        let stretches = r.switch.label_gap_stretches == Some(true);
         let (Some(look), Some(ground), Some(text)) = (looks, ground, text) else {
             return Err(Box::new(self));
         };

@@ -13,9 +13,8 @@ use gpui::{
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as BaseTabs};
 use gpui_component::StyledExt as _;
 use native_theme::next::TabIndicatorSide;
-use native_theme::theme::ResolvedTheme;
 
-use super::{Part, PartBounds, ThemeSource, color, length, outer_edge, over, part_bounds_above};
+use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::next::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
 /// A tab's side padding where `tab.border.padding` states none:
@@ -209,54 +208,6 @@ fn side(v: Option<f32>) -> Result<Option<Pixels>, ()> {
 }
 
 impl TabLook {
-    /// The look of a tab bar, or `None` when a length the theme gives is not
-    /// finite.
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme) -> Option<Self> {
-        let t = &resolved.tab;
-        let b = &t.border;
-        let bar = color(t.bar_background);
-        let idle = color(t.background_color);
-        let unstated = px(TAB_PADDING);
-        Some(Self {
-            bar,
-            idle,
-            idle_text: color(t.font.color),
-            hover: t.hover_background.map_or(idle, |h| over(bar, color(h))),
-            hover_text: color(t.hover_text_color),
-            active: color(t.active_background),
-            active_text: color(t.active_text_color),
-            border: color(b.color),
-            border_width: length(b.line_width)?,
-            radius: length(b.corner_radius)?,
-            min_width: length(t.min_width)?,
-            min_height: length(t.min_height)?,
-            padding_left: side(b.padding.left).ok()?.unwrap_or(unstated),
-            padding_right: side(b.padding.right).ok()?.unwrap_or(unstated),
-            padding_top: side(b.padding.top).ok()?,
-            padding_bottom: side(b.padding.bottom).ok()?,
-            gap: side(t.item_gap).ok()?.unwrap_or(px(TAB_GAP)),
-            indicator: match (
-                t.active_indicator_color,
-                side(t.active_indicator_width).ok()?,
-                t.active_indicator_side,
-            ) {
-                (Some(c), Some(width), Some(side)) => Some(TabIndicator {
-                    color: color(c),
-                    width,
-                    side: match side {
-                        native_theme::theme::TabIndicatorSide::Top => TabIndicatorSide::Top,
-                        native_theme::theme::TabIndicatorSide::Bottom => TabIndicatorSide::Bottom,
-                    },
-                }),
-                _ => None,
-            },
-            outward_radius: side(t.active_outward_corner_radius)
-                .ok()?
-                .filter(|r| *r > px(0.)),
-        })
-    }
-
     /// The look of a tab bar of a 0.8.0 theme, each field read at its home:
     /// the bar's `tab.bar(NONE)` fill; an unselected tab's `tab.tab(NONE)`
     /// fill, minimum size and padding and its `tab.label(NONE)` colour; a
@@ -691,8 +642,7 @@ impl Styled for TabBar {
 
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::of, TabLook::next_of))
-        else {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::next_of)) else {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
@@ -748,7 +698,6 @@ impl RenderOnce for TabBar {
             return self.fallback();
         };
         let Some(font) = theme.label_font(
-            |r| &r.tab.font,
             |r| r.tab.label(native_theme::next::WidgetState::NONE),
             "tab.label(NONE)",
         ) else {

@@ -12,9 +12,8 @@ use gpui_base::{
     LogicalStyledExt as _, SliderIndicator, SliderThumb, SliderTrack, TestSupportExt as _,
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
-use native_theme::theme::ResolvedTheme;
 
-use super::{A11yDisabled, Part, PartBounds, ThemeSource, color, faded, length, over, part_bounds};
+use super::{A11yDisabled, Part, PartBounds, ThemeSource, faded, length, over, part_bounds};
 use crate::next::{
     Mapped, Unmapped, fill, state_fill_of, state_stroke_color, stated, stroke_color, stroke_width,
 };
@@ -65,41 +64,6 @@ pub struct SliderLook {
 }
 
 impl SliderLook {
-    /// The look of a slider, `disabled` or not, or `None` when a length the
-    /// theme gives is not finite. Each disabled colour is a soft option whose
-    /// `None` copies the enabled colour (C16).
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme, disabled: bool) -> Option<Self> {
-        let s = &resolved.slider;
-        let (track, fill, thumb) = if disabled {
-            (
-                s.disabled_track_color.unwrap_or(s.track_color),
-                s.disabled_fill_color.unwrap_or(s.fill_color),
-                s.disabled_thumb_color.unwrap_or(s.thumb_color),
-            )
-        } else {
-            (s.track_color, s.fill_color, s.thumb_color)
-        };
-        let hover_thumb = (!disabled).then(|| {
-            s.thumb_hover_color.map_or(color(s.thumb_color), |h| {
-                over(color(s.thumb_color), color(h))
-            })
-        });
-        let track_height = length(s.track_height)?;
-        let thumb_diameter = length(s.thumb_diameter)?;
-        Some(Self {
-            track_height,
-            thumb: thumb_diameter,
-            height: thumb_diameter.max(track_height),
-            track: color(track),
-            fill: color(fill),
-            thumb_color: color(thumb),
-            hover_thumb,
-            outline: color(fill).opacity(THUMB_OUTLINE_ALPHA),
-            opacity: super::disabled_opacity(disabled, s.disabled_opacity),
-        })
-    }
-
     /// This look faded as one control over `ground`, the colour it is drawn
     /// on: where [`opacity`](Self::opacity) is below 1, the rail composited
     /// over `ground`, the fill over the rail, the outline and the thumb over
@@ -156,32 +120,13 @@ pub struct ThumbOutline {
 }
 
 impl ThumbOutline {
-    /// The outline of a slider's thumb, `disabled` or not, or `None` where
-    /// the theme leaves `slider.thumb_border_line_width` unstated (or not
-    /// finite): the thumb then takes [`SliderLook::outline`]'s ring. A
-    /// disabled thumb keeps its rest colour, with no hover or focus.
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme, disabled: bool) -> Option<Self> {
-        let s = &resolved.slider;
-        let width = length(s.thumb_border_line_width?)?;
-        let drawn = |c: Option<native_theme::color::Rgba>| c.filter(|_| width > px(0.)).map(color);
-        let rest = drawn(s.thumb_border_color);
-        let hover = drawn(s.thumb_hover_border_color).or(rest);
-        let focus = drawn(s.thumb_focus_border_color).or(rest);
-        Some(Self {
-            width,
-            rest,
-            hover: hover.filter(|_| !disabled),
-            focus: focus.filter(|_| !disabled),
-        })
-    }
-
-    /// The outline of a slider's thumb of a 0.8.0 theme, `disabled` or not,
-    /// read at the homes of [`ThumbOutline::of`]'s fields: the thumb's stroke
-    /// at rest (`slider.thumb(NONE).stroke`, its width and colour; no stroke
-    /// is a width of 0), and its colour where a rule states it for `HOVER` and
-    /// for `FOCUSED`. `None` where the theme leaves the stroke at rest
-    /// unstated.
+    /// The outline of a slider's thumb of a 0.8.0 theme, `disabled` or not:
+    /// the thumb's stroke at rest (`slider.thumb(NONE).stroke`, its width and
+    /// colour; no stroke is a width of 0), and its colour where a rule states
+    /// it for `HOVER` and for `FOCUSED`. `None` where the theme leaves the
+    /// stroke at rest unstated: the thumb then takes
+    /// [`SliderLook::outline`]'s ring. A disabled thumb keeps its rest
+    /// colour, with no hover or focus.
     ///
     /// # Errors
     ///
@@ -590,20 +535,14 @@ impl RenderOnce for Slider {
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let Some(look) = theme.look(
-            |r| SliderLook::of(r, disabled),
-            |r| SliderLook::next_of(r, disabled),
-        ) else {
+        let Some(look) = theme.look(|r| SliderLook::next_of(r, disabled)) else {
             return self.fallback();
         };
         let Some(ground) = self.backdrop.or_else(|| theme.background()) else {
             return self.fallback();
         };
         let outline = theme
-            .look(
-                |r| Some(ThumbOutline::of(r, disabled)),
-                |r| ThumbOutline::next_of(r, disabled),
-            )
+            .look(|r| ThumbOutline::next_of(r, disabled))
             .flatten()
             .map(|o| o.faded_over(ground, &look));
         let look = look.faded_over(ground);

@@ -3366,12 +3366,6 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 50.);
 }
 
-/// E8: `ThumbOutline::of` follows the theme (S7): kde-breeze light states
-/// the width 1 and the three colours, each a band colour, the disabled
-/// thumb keeping its rest one alone; a hover or focus colour unset is the
-/// rest one; a width of 0 draws no band in any state; the rest colour unset
-/// leaves the band the thumb's own colour (no colour); adwaita states no
-/// width, so the thumb keeps gpui-component's ring.
 /// E8: `ThumbOutline::faded_over` fades the band as the look fades its
 /// ring: kde-breeze light's disabled look at an opacity of 0.5, the rest
 /// colour faded by it over the fill composited on the rail over the
@@ -6402,8 +6396,8 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::next::Mapped<()> {
 }
 
 /// The body text of a 0.8.0 theme: kde-breeze light states its size and
-/// weight, which `ThemeSource::body_text` takes; with either left unstated,
-/// `next::body_text_unmapped` names that home and there is no body text.
+/// weight; with either left unstated, `next::body_text_unmapped` names that
+/// home.
 #[test]
 fn a_next_themes_body_text_is_none_where_its_size_or_weight_is_unstated() {
     use native_theme::next::{Preset, TextStated, ThemeContext};
@@ -6411,15 +6405,6 @@ fn a_next_themes_body_text_is_none_where_its_size_or_weight_is_unstated() {
         || native_theme::next::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let r = theme();
     assert_eq!(crate::next::body_text_unmapped(&r), None);
-    let body = &r.typography.body;
-    assert_eq!(
-        ThemeSource::Next(&r).body_text(),
-        Some((
-            px(body.size_px),
-            r.typography.line_height_multiplier,
-            gpui::FontWeight(f32::from(body.weight)),
-        ))
-    );
     for (unstated, home) in [
         (TextStated::SIZE_PX, "typography.body.size_px"),
         (TextStated::WEIGHT, "typography.body.weight"),
@@ -6427,7 +6412,6 @@ fn a_next_themes_body_text_is_none_where_its_size_or_weight_is_unstated() {
         let mut r = theme();
         r.typography.body.stated = r.typography.body.stated.difference(unstated);
         assert_eq!(crate::next::body_text_unmapped(&r), Some(Unmapped(home)));
-        assert_eq!(ThemeSource::Next(&r).body_text(), None, "{home}");
     }
 }
 

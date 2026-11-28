@@ -5,35 +5,22 @@ use gpui::{
     StyleRefinement, Styled, Window, div, px,
 };
 use gpui_component::StyledExt as _;
-use native_theme::theme::ResolvedTheme;
 
-use super::{ThemeSource, color, finite, length};
+use super::{ThemeSource, finite, length};
 use crate::next::{Mapped, hsla};
 
 /// What a separator paints, from `SeparatorTheme`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SeparatorLook {
-    /// `separator.line_color`.
+    /// `separator.color`.
     pub color: Hsla,
-    /// `separator.line_width`: the line's thickness.
+    /// `separator.thickness`: the line's thickness.
     pub width: Pixels,
 }
 
 impl SeparatorLook {
-    /// The look of a separator, or `None` when the width the theme gives is
-    /// not finite.
-    #[must_use]
-    pub fn of(resolved: &ResolvedTheme) -> Option<Self> {
-        let s = &resolved.separator;
-        Some(Self {
-            color: color(s.line_color),
-            width: length(s.line_width)?,
-        })
-    }
-
-    /// The look of a separator of a 0.8.0 theme, read at the homes of
-    /// [`SeparatorLook::of`]'s fields: `separator.color` and
+    /// The look of a separator of a 0.8.0 theme: `separator.color` and
     /// `separator.thickness`.
     ///
     /// # Errors
@@ -101,9 +88,7 @@ impl Styled for Separator {
 
 impl RenderOnce for Separator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) =
-            ThemeSource::of(cx).and_then(|t| t.look(SeparatorLook::of, SeparatorLook::next_of))
-        else {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(SeparatorLook::next_of)) else {
             return self.fallback();
         };
         // The line is a box filled in its colour, at least one device pixel
