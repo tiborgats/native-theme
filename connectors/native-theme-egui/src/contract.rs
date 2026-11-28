@@ -987,7 +987,8 @@ fn expected(
         (Some("expander"), "normal", None, "spacing.indent") => {
             let border = convert::expander_padding_border(&t.expander);
             let arrow = t.expander.arrow_icon_size;
-            match convert::padding_with_border(&border).left {
+            let [_, _, _, left] = convert::padding_with_border(&border);
+            match left {
                 Some(left) if arrow.is_finite() => {
                     Val::F32(convert::clamp_length(2.0 * left + arrow))
                 }
@@ -1055,7 +1056,8 @@ fn expected(
         // ---- §5's pair rule (§7.2 `to_button_padding`): four sides and the line width. The
         // expander reads `.x` on its trailing side only, so its `.x` is that side alone (§7.4). ----
         (Some("expander"), "normal", None, "spacing.button_padding.x") => {
-            match convert::padding_with_border(&padding_border_of(c, "expander")).right {
+            let [_, right, _, _] = convert::padding_with_border(&padding_border_of(c, "expander"));
+            match right {
                 Some(right) => Val::F32(convert::clamp_length(right)),
                 None => return Ok(None),
             }

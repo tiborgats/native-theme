@@ -4,6 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use native_theme::next::Scheme;
+
 use crate::fonts::FontPlan;
 use crate::style::base::sanitised_size;
 use crate::style::{SchemeInput, Sources, compile_from, egui_preset};
@@ -189,7 +191,7 @@ pub(crate) struct AtlasInner {
     pub(crate) schemes: [SchemeStyles; 2],
     pub(crate) accessibility: AccessibilityPreferences,
     pub(crate) layout: LayoutTheme,
-    pub(crate) os_mode: Option<ColorMode>,
+    pub(crate) os_mode: Option<Scheme>,
     pub(crate) icon_set: IconSet,
     pub(crate) icon_theme: [Option<String>; 2],
     /// The definitions `install` sets (spec §10.3 step 1); `None` when no plan was given.
@@ -405,7 +407,7 @@ impl ThemeAtlas {
     /// [`Builder::os_mode`] carry none. The install plugin feeds it to
     /// egui where the integration reports no OS scheme (spec §3.2, §10.3).
     #[must_use]
-    pub fn os_mode(&self) -> Option<ColorMode> {
+    pub fn os_mode(&self) -> Option<Scheme> {
         self.0.os_mode
     }
 
@@ -786,7 +788,7 @@ pub struct Builder<'a> {
     layout: Option<&'a LayoutTheme>,
     accessibility: Option<&'a AccessibilityPreferences>,
     fonts: Option<FontPlan>,
-    os_mode: Option<ColorMode>,
+    os_mode: Option<Scheme>,
     icon_set: Option<IconSet>,
     icon_theme: [Option<&'a str>; 2],
     style_patch: Option<StylePatch<'a>>,
@@ -876,7 +878,11 @@ impl<'a> Builder<'a> {
     /// (`detect_is_dark_inner`, `:557` on Linux). Without this call a builder atlas leaves the
     /// choice to egui's `Options::fallback_theme` on Linux.
     pub fn os_mode(mut self, mode: ColorMode) -> Self {
-        self.os_mode = Some(mode);
+        self.os_mode = Some(if mode.is_dark() {
+            Scheme::Dark
+        } else {
+            Scheme::Light
+        });
         self
     }
 
@@ -1050,7 +1056,7 @@ pub struct NextBuilder<'a> {
     dark: &'a native_theme::next::ResolvedTheme,
     dark_inactive: &'a native_theme::next::ResolvedTheme,
     fonts: Option<FontPlan>,
-    os_mode: Option<ColorMode>,
+    os_mode: Option<Scheme>,
     style_patch: Option<StylePatch<'a>>,
 }
 
@@ -1089,7 +1095,7 @@ impl<'a> NextBuilder<'a> {
     }
 
     /// The OS colour mode, as [`Builder::os_mode`]; without this call the atlas has none.
-    pub fn os_mode(mut self, mode: ColorMode) -> Self {
+    pub fn os_mode(mut self, mode: Scheme) -> Self {
         self.os_mode = Some(mode);
         self
     }

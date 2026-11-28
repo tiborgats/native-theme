@@ -283,17 +283,11 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
         .unwrap_or(ui.visuals().panel_fill);
     let margin = demo::next_metric(ui, |l| l.container_margin);
     let side = Some(margin.unwrap_or(MENU_BAR_PADDING));
-    let sides = native_theme::theme::ResolvedPadding {
-        left: side,
-        right: side,
-        top: None,
-        bottom: None,
-    };
     let frame = egui::Frame::NONE
         .fill(fill)
         .inner_margin(native_theme_egui::convert::to_margin(
             egui::Margin::ZERO,
-            &sides,
+            [None, side, None, side],
         ));
     let out = egui::Panel::top("menu-bar")
         .frame(frame)
@@ -2008,7 +2002,11 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
     let system = ctx
         .system_theme()
         .map(|theme| theme == egui::Theme::Dark)
-        .or_else(|| app.atlas.os_mode().map(|mode| mode.is_dark()));
+        .or_else(|| {
+            app.atlas
+                .os_mode()
+                .map(|mode| mode == native_theme::next::Scheme::Dark)
+        });
     let modes = ModeChoice::ALL
         .into_iter()
         .map(|mode| {

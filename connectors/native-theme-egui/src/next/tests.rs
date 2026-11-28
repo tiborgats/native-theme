@@ -1951,10 +1951,10 @@ fn the_next_builder_takes_fonts_os_mode_and_a_style_patch() -> Result<(), Box<dy
 
     // the OS colour mode is reported; the style patch reaches every style
     let atlas = builder()
-        .os_mode(crate::ColorMode::Dark)
+        .os_mode(native_theme::next::Scheme::Dark)
         .style_patch(|s| s.spacing.indent = 77.0)
         .build()?;
-    assert_eq!(atlas.os_mode(), Some(crate::ColorMode::Dark));
+    assert_eq!(atlas.os_mode(), Some(native_theme::next::Scheme::Dark));
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
         let styles = atlas.scheme(scheme);
         assert_eq!(styles.base.spacing.indent, 77.0);

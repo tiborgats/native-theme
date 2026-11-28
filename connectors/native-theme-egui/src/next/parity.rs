@@ -534,13 +534,7 @@ fn padding_leaf(home: PaddingHome, new: &ResolvedTheme, over: egui::Vec2) -> Opt
     if [top, right, bottom, left].iter().all(Option::is_none) {
         return None;
     }
-    let padding = native_theme::theme::ResolvedPadding {
-        top,
-        right,
-        bottom,
-        left,
-    };
-    let sum = button_padding_outside(over, &padding_with_line(&padding, width));
+    let sum = button_padding_outside(over, padding_with_line([top, right, bottom, left], width));
     Some(format!("{sum:?}"))
 }
 

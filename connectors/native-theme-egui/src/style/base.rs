@@ -92,16 +92,7 @@ pub(crate) fn margin_of(
             }
         }
     }
-    let [top, right, bottom, left] = sides;
-    to_margin(
-        own,
-        &ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        },
-    )
+    to_margin(own, sides)
 }
 
 /// `Spacing::button_padding` from a widget's padding (§5's pair rule, `to_button_padding`), four
@@ -120,18 +111,11 @@ pub(crate) fn button_padding_of(
             push_note(notes, Note::ValueSanitised { path });
         }
     }
-    let [top, right, bottom, left] = sides;
-    let padding = ResolvedPadding {
-        top,
-        right,
-        bottom,
-        left,
-    };
     let outside = match line_width {
-        Some(width) => padding_with_line(&padding, width),
-        None => padding_with_line(&padding, 0.0),
+        Some(width) => padding_with_line(sides, width),
+        None => padding_with_line(sides, 0.0),
     };
-    button_padding_outside(own, &outside)
+    button_padding_outside(own, outside)
 }
 
 /// §6.15: the theme's line box less epaint's row, floored at egui's `0.0`
@@ -899,7 +883,10 @@ mod tests {
             assert!(!sp.scroll.foreground_color);
             assert_eq!(
                 sp.window_margin,
-                to_margin(own.spacing.window_margin, &t.window.border.padding)
+                to_margin(
+                    own.spacing.window_margin,
+                    crate::convert::sides_of(&t.window.border.padding)
+                )
             );
             assert_eq!(
                 sp.item_spacing, own.spacing.item_spacing,

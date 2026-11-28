@@ -7,8 +7,6 @@
 //! numeric literals are §6.17's structural constants (`0.0`, `1.0`) and its cited exemptions
 //! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `4.0 / 3.0`), each named at its use.
 
-use native_theme::theme::ResolvedPadding;
-
 use crate::convert::{
     Rgba, clamp_length, finite_or, i8_from_f32_saturating, to_color32, to_corner_radius, to_margin,
 };
@@ -326,16 +324,7 @@ fn toolbar_bar_height(style: &mut egui::Style, tb: &ToolbarCell, notes: &mut Vec
     }
     let frame = egui::Frame::side_top_panel(style);
     // A non-finite padding side keeps the preset's; `frames::surface_frame` reports it.
-    let [top, right, bottom, left] = tb.padding.values;
-    let inner = to_margin(
-        frame.inner_margin,
-        &ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        },
-    );
+    let inner = to_margin(frame.inner_margin, tb.padding.values);
     let separator = f32::from(i8_from_f32_saturating(
         style.visuals.widgets.noninteractive.bg_stroke.width,
     ));
@@ -384,7 +373,8 @@ fn expander_leading_padding(style: &mut egui::Style, x: &ExpanderCell, notes: &m
         sanitised(path, notes);
         return;
     }
-    let (Some(left), Some((arrow, _))) = (x.outside_padding().left, x.arrow) else {
+    let [_, _, _, outside_left] = x.outside_padding();
+    let (Some(left), Some((arrow, _))) = (outside_left, x.arrow) else {
         return;
     };
     if arrow.is_finite() {
@@ -954,7 +944,10 @@ mod tests {
         t.toolbar.bar_height = Some(40.0);
         toolbar_bar_height(&mut s, &t, &mut Vec::new());
         let frame = egui::Frame::side_top_panel(&s);
-        let inner = to_margin(frame.inner_margin, &t.toolbar.border.padding);
+        let inner = to_margin(
+            frame.inner_margin,
+            crate::convert::sides_of(&t.toolbar.border.padding),
+        );
         let total_v = f32::from(inner.top)
             + f32::from(inner.bottom)
             + 2.0 * frame.stroke.width

@@ -62,7 +62,7 @@ fn the_atlas_reports_what_the_builder_was_given() {
     assert!(atlas.next_resolved_for(egui::Theme::Light).is_none());
     assert_eq!(atlas.accessibility(), &prefs);
     assert_eq!(atlas.layout(), &layout);
-    assert_eq!(atlas.os_mode(), Some(ColorMode::Dark));
+    assert_eq!(atlas.os_mode(), Some(native_theme::next::Scheme::Dark));
     assert_eq!(atlas.icon_set(), IconSet::Lucide);
     assert_eq!(atlas.icon_theme(egui::Theme::Light), Some("breeze"));
     assert_eq!(atlas.icon_theme(egui::Theme::Dark), Some("breeze-dark"));
@@ -2810,9 +2810,9 @@ mod t18_constructors {
     fn t18_a_from_preset_carries_the_presets_name_and_both_variants() {
         let prefs = AccessibilityPreferences::default();
         let os_mode = if native_theme::detect::system_is_dark() {
-            ColorMode::Dark
+            native_theme::next::Scheme::Dark
         } else {
-            ColorMode::Light
+            native_theme::next::Scheme::Light
         };
         for preset in Theme::list_presets() {
             let spec = Theme::preset(preset.key).unwrap();
@@ -2937,7 +2937,12 @@ mod t18_constructors {
 
         let atlas = sys.to_egui_atlas();
         assert_eq!(atlas.name(), sys.name);
-        assert_eq!(atlas.os_mode(), Some(sys.mode));
+        assert_eq!(
+            atlas
+                .os_mode()
+                .map(|m| m == native_theme::next::Scheme::Dark),
+            Some(sys.mode.is_dark())
+        );
         assert_eq!(atlas.accessibility(), &sys.accessibility);
         assert_eq!(atlas.layout(), &sys.layout);
         assert_eq!(atlas.icon_set(), sys.icon_set);
@@ -2975,7 +2980,12 @@ mod t18_constructors {
         let fresh = SystemTheme::from_system().unwrap();
         let again = &loaded.atlas;
         assert_eq!(again.name(), fresh.name);
-        assert_eq!(again.os_mode(), Some(fresh.mode));
+        assert_eq!(
+            again
+                .os_mode()
+                .map(|m| m == native_theme::next::Scheme::Dark),
+            Some(fresh.mode.is_dark())
+        );
         assert_eq!(loaded.mode, fresh.mode);
         assert_eq!(again.resolved_for(egui::Theme::Light), Some(&fresh.light));
         assert_eq!(again.resolved_for(egui::Theme::Dark), Some(&fresh.dark));

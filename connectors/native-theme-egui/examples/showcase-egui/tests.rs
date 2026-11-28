@@ -3829,9 +3829,9 @@ fn a_mode_switch_installs_nothing() -> Result<(), String> {
 #[test]
 fn a_preset_under_the_system_mode_follows_the_os() {
     let (os_mode, drawn) = if native_theme::detect::system_is_dark() {
-        (native_theme_egui::ColorMode::Dark, egui::Theme::Dark)
+        (native_theme::next::Scheme::Dark, egui::Theme::Dark)
     } else {
-        (native_theme_egui::ColorMode::Light, egui::Theme::Light)
+        (native_theme::next::Scheme::Light, egui::Theme::Light)
     };
     let mut harness = open(
         egui::Theme::Light,
@@ -11674,7 +11674,7 @@ fn only_app_adopt_installs_or_clears_an_atlas() {
 /// `ResolvedFontSpec`), its mode (`ThemeMode`), the connector's install of it (`to_theme`),
 /// and the pipeline's preset guess (`platform_preset_name`). Each is matched as a whole path,
 /// wherever it stands: after `::`, at a crate root, or bare and imported by a `use`.
-/// `ColorMode` is not one: `NextBuilder::os_mode` takes it. What reads no theme (the preset
+/// `ColorMode` is not one: it reads no theme. What reads no theme (the preset
 /// list, `AccessibilityPreferences`) is not a read.
 const OLD_MODEL_THEME_READS: &[&str] = &[
     "SystemTheme",

@@ -11,7 +11,9 @@ use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
 use crate::fonts::WidestGlyph;
 use crate::style::base::Read;
 use crate::style::push_note;
-use crate::{ColorMode, Note, ResolvedTheme, ThemeAtlas};
+use native_theme::next::Scheme;
+
+use crate::{Note, ResolvedTheme, ThemeAtlas};
 
 /// What the focus ring reads, from either model: its colour, width and offset, each `None`
 /// where the theme states none, and whether it shows for the keyboard only.
@@ -627,7 +629,7 @@ pub(crate) fn focus_origins(ctx: &Context) -> Vec<(egui::ViewportId, FocusOrigin
 }
 
 /// The atlas's OS mode, read from `Context` data (spec §10.3 step 3).
-fn os_mode(ctx: &Context) -> Option<ColorMode> {
+fn os_mode(ctx: &Context) -> Option<Scheme> {
     ThemeAtlas::from_ctx(ctx).and_then(|atlas| atlas.os_mode())
 }
 
@@ -659,7 +661,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             atlas.as_ref().and_then(ThemeAtlas::os_mode),
         ) {
             (None, Some(mode)) => {
-                input.system_theme = Some(if mode.is_dark() {
+                input.system_theme = Some(if mode == Scheme::Dark {
                     egui::Theme::Dark
                 } else {
                     egui::Theme::Light
@@ -785,7 +787,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             }
             return;
         };
-        let want = if mode.is_dark() {
+        let want = if mode == Scheme::Dark {
             egui::SystemTheme::Dark
         } else {
             egui::SystemTheme::Light

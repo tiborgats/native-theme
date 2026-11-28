@@ -456,12 +456,12 @@ pub(crate) fn pad_unstated(
     let side = |stated: Option<f32>, fill: f32| stated.is_none().then_some(fill);
     native_theme_egui::convert::to_margin(
         margin,
-        &native_theme::theme::ResolvedPadding {
-            top: side(top, fill_top),
-            right: side(right, fill_right),
-            bottom: side(bottom, fill_bottom),
-            left: side(left, fill_left),
-        },
+        [
+            side(top, fill_top),
+            side(right, fill_right),
+            side(bottom, fill_bottom),
+            side(left, fill_left),
+        ],
     )
 }
 
@@ -508,17 +508,11 @@ fn menu_modifier(
         padding_of(&r.menu.panel(WidgetState::NONE)),
         padding_of(panel),
     );
-    let [top, right, bottom, left] =
+    let padding: [Option<f32>; 4] =
         std::array::from_fn(|side| match (menu.get(side), popover.get(side)) {
             (Some(None), Some(&side)) => side,
             _ => None,
         });
-    let padding = native_theme::theme::ResolvedPadding {
-        top,
-        right,
-        bottom,
-        left,
-    };
     Some(egui::style::StyleModifier::new(
         move |style: &mut egui::Style| {
             use native_theme_egui::convert::{to_corner_radius, to_margin};
@@ -533,7 +527,7 @@ fn menu_modifier(
                 style.visuals.menu_corner_radius =
                     to_corner_radius(style.visuals.menu_corner_radius, radius);
             }
-            style.spacing.menu_margin = to_margin(style.spacing.menu_margin, &padding);
+            style.spacing.menu_margin = to_margin(style.spacing.menu_margin, padding);
             style.spacing.item_spacing.y = 0.0;
         },
     ))

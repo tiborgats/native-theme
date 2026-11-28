@@ -432,9 +432,9 @@ pub(crate) fn default_button_from(
 fn input_cell_margin(button: &Padded, input: &Padded) -> egui::Margin {
     let base = button_padding_outside(
         egui::style::Spacing::default().button_padding,
-        &button.outside(),
+        button.outside(),
     );
-    egui::Margin::from(button_padding_outside(base, &input.outside()))
+    egui::Margin::from(button_padding_outside(base, input.outside()))
 }
 
 /// A widget's padding as the field margins read it, from either model: its four sides, top,
@@ -457,29 +457,22 @@ impl Padded {
 
     /// The padding measured from the outside of the border
     /// ([`padding_with_line`]); a stroke the theme states none of adds no width.
-    fn outside(&self) -> native_theme::theme::ResolvedPadding {
-        let [top, right, bottom, left] = self.sides;
-        let padding = native_theme::theme::ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        };
+    fn outside(&self) -> [Option<f32>; 4] {
         match self.line_width {
-            Some(width) => padding_with_line(&padding, width),
-            None => padding_with_line(&padding, 0.0),
+            Some(width) => padding_with_line(self.sides, width),
+            None => padding_with_line(self.sides, 0.0),
         }
     }
 }
 
 /// [`input_margin`] from the button's and the single-line field's paddings.
 pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin {
-    to_margin(input_cell_margin(button, input), &input.outside())
+    to_margin(input_cell_margin(button, input), input.outside())
 }
 
 /// [`text_area_margin`] from [`input_margin`] and the multi-line field's padding.
 pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> egui::Margin {
-    to_margin(input, &text_area.outside())
+    to_margin(input, text_area.outside())
 }
 
 /// `input.border.padding` as the margin of a single-line `TextEdit`, for `TextEdit::margin`

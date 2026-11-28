@@ -2041,15 +2041,9 @@ fn card(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             return;
         };
         let width = next::stroke_width_of(&card).unwrap_or(frame.stroke.width);
-        let [top, right, bottom, left] =
+        let unstated =
             next::padding_of(&card).map(|stated| stated.is_none().then_some(margin + width));
-        let unstated = native_theme::theme::ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        };
-        frame.inner_margin = to_margin(frame.inner_margin, &unstated);
+        frame.inner_margin = to_margin(frame.inner_margin, unstated);
     };
     ui.scope(|ui| {
         ui.set_max_width(BASIC_WIDE);

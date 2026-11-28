@@ -272,17 +272,10 @@ impl ExpanderCell {
     /// The header's padding measured from the outside of its border: each stated, finite side
     /// plus the border's width where a frame is drawn, the side alone where none is (the header
     /// draws no outline of its own, ledger M9-178; `convert::expander_padding_border`).
-    pub(crate) fn outside_padding(&self) -> native_theme::theme::ResolvedPadding {
-        let [top, right, bottom, left] = self.padding.values;
-        let padding = native_theme::theme::ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        };
+    pub(crate) fn outside_padding(&self) -> [Option<f32>; 4] {
         match self.outline.edge.width {
-            Some(width) if self.framed => padding_with_line(&padding, width),
-            _ => padding_with_line(&padding, 0.0),
+            Some(width) if self.framed => padding_with_line(self.padding.values, width),
+            _ => padding_with_line(self.padding.values, 0.0),
         }
     }
 }

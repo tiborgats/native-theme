@@ -3,8 +3,6 @@
 use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
-use native_theme::theme::ResolvedPadding;
-
 #[cfg(test)]
 use super::BuildInput;
 use super::base::{
@@ -473,17 +471,12 @@ fn menu(
     // where stated, the shortcut and a submenu's arrow then that far from the right edge too
     // (README, *Limits*); else the pair's mean
     let [top, right, bottom, left] = m.padding.values;
-    let items = ResolvedPadding {
-        top,
-        right: left.filter(|v| v.is_finite()).or(right),
-        bottom,
-        left,
-    };
+    let items = [top, left.filter(|v| v.is_finite()).or(right), bottom, left];
     let items = match m.outline.edge.width {
-        Some(width) => padding_with_line(&items, width),
-        None => padding_with_line(&items, 0.0),
+        Some(width) => padding_with_line(items, width),
+        None => padding_with_line(items, 0.0),
     };
-    s.spacing.button_padding.x = button_padding_outside(after_menu_style, &items).x;
+    s.spacing.button_padding.x = button_padding_outside(after_menu_style, items).x;
     // E4: a stated row height is drawn exactly and wins (S2); else a least height, which egui's
     // Button grows past (egui-0.37.0/src/theme/default_style.rs:97-101,
     // src/widgets/button.rs:351); else egui's own
@@ -1310,9 +1303,10 @@ fn expander(
     // a stated side lies inside the border only where the frame is drawn (M9-178)
     let own_padding = own.spacing.button_padding;
     let padding = x.outside_padding();
+    let [_, outside_right, _, _] = padding;
     s.spacing.button_padding = egui::vec2(
-        padding.right.map_or(own_padding.x, clamp_length),
-        button_padding_outside(own_padding, &padding).y,
+        outside_right.map_or(own_padding.x, clamp_length),
+        button_padding_outside(own_padding, padding).y,
     );
     // the header's title is laid out in the Button font
     // (`egui/src/containers/collapsing_header.rs:518-523`)
@@ -2806,7 +2800,7 @@ mod tests {
                 to_button_padding(base.spacing.button_padding, &expander_padding_border(x)).y,
                 "{preset}"
             );
-            let right = crate::convert::padding_with_border(&expander_padding_border(x)).right;
+            let [_, right, _, _] = crate::convert::padding_with_border(&expander_padding_border(x));
             assert_eq!(
                 c.spacing.button_padding.x,
                 right.map_or(base.spacing.button_padding.x, clamp_length),
@@ -2814,7 +2808,7 @@ mod tests {
             );
             // the leading padding: the arrow, centred on `indent / 2`, starts it plus the
             // border's width in; egui's own indent where the side is unstated
-            let left = crate::convert::padding_with_border(&expander_padding_border(x)).left;
+            let [_, _, _, left] = crate::convert::padding_with_border(&expander_padding_border(x));
             assert_eq!(
                 c.spacing.indent,
                 left.map_or(base.spacing.indent, |l| clamp_length(
