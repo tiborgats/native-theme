@@ -1,6 +1,6 @@
 //! The speed of the 0.8.0 model (spec §11, item 2): `Theme::resolve` and part
-//! queries for every bundled preset whose builder is written (`kde-breeze`,
-//! light and dark). Each measurement times many batches of calls, a batch
+//! queries for every bundled preset (`Preset::ALL`), light and dark. Each
+//! measurement times many batches of calls, a batch
 //! long enough for the clock's resolution, and prints the median time per
 //! call with the 10th and the 90th percentile, in nanoseconds. Nothing is
 //! asserted: a timing fails on a loaded machine. The resolved themes are
@@ -25,20 +25,21 @@ const BATCHES: usize = 201;
 const MIN_BATCH: Duration = Duration::from_millis(1);
 
 fn main() {
-    for (scheme, ctx) in [
-        ("light", ThemeContext::light()),
-        ("dark", ThemeContext::dark()),
-    ] {
-        let preset = Preset::KdeBreeze;
-        let name = |what: &str| format!("{} {scheme}: {what}", preset.as_str());
-        measure_resolve(
-            &name("resolve"),
-            &name("drop of the resolved theme"),
-            preset,
-            &ctx,
-        );
-        let theme = Theme::preset(preset).resolve(&ctx);
-        measure_queries(&theme, &name);
+    for &preset in Preset::ALL {
+        for (scheme, ctx) in [
+            ("light", ThemeContext::light()),
+            ("dark", ThemeContext::dark()),
+        ] {
+            let name = |what: &str| format!("{} {scheme}: {what}", preset.as_str());
+            measure_resolve(
+                &name("resolve"),
+                &name("drop of the resolved theme"),
+                preset,
+                &ctx,
+            );
+            let theme = Theme::preset(preset).resolve(&ctx);
+            measure_queries(&theme, &name);
+        }
     }
 }
 
