@@ -2198,46 +2198,65 @@ mod t18_accessors {
     use std::sync::Arc;
 
     use egui::FontId;
-    use native_theme::AccessibilityPreferences;
-    use native_theme::theme::{
-        ColorMode, FontStyle, ResolvedFontSpec, ResolvedPadding, ResolvedTheme,
+    use native_theme::next::{
+        Color, Corners, Edges, FontStyle, InputRule, PartPatch, Preset, ResolvedTheme, Stroke,
+        TextStated, Theme, ThemeContext, ThemePatch, WidgetState, WindowState,
     };
 
-    use super::{pass, resolved};
-    use crate::convert::to_color32;
-    use crate::{
-        NativeThemeUiExt, Note, Role, RoleVariant, TextRole, ThemeAtlas, scaled_text_size,
-    };
+    use super::{TestResult, next_schemes, next_theme_atlas, pass};
+    use crate::accessors::{Padded, input_margin_from, text_area_margin_from};
+    use crate::next::to_color32;
+    use crate::{NativeThemeUiExt, Note, Role, RoleVariant, TextRole, ThemeAtlas};
 
-    /// §4.7's table, spelled out here so the test does not read it through the accessor.
-    fn role_font_mut(t: &mut ResolvedTheme, role: Role) -> &mut ResolvedFontSpec {
-        match role {
-            Role::Button => &mut t.button.font,
-            Role::Input => &mut t.input.font,
-            Role::Checkbox => &mut t.checkbox.font,
-            Role::Menu => &mut t.menu.font,
-            Role::Tooltip => &mut t.tooltip.font,
-            Role::Tab => &mut t.tab.font,
-            Role::Sidebar => &mut t.sidebar.font,
-            Role::Toolbar => &mut t.toolbar.font,
-            Role::StatusBar => &mut t.status_bar.font,
-            Role::Popover => &mut t.popover.font,
-            Role::ComboBox => &mut t.combo_box.font,
-            Role::SegmentedControl => &mut t.segmented_control.font,
-            Role::Expander => &mut t.expander.font,
-            Role::Link => &mut t.link.font,
-            Role::List => &mut t.list.item_font,
-            Role::Dialog => &mut t.dialog.body_font,
-            Role::Window => &mut t.window.title_bar_font,
-            Role::Scrollbar
+    type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+    /// `preset` with each TOML patch of `patches` laid over it, in order.
+    fn with_patches(preset: Preset, patches: &[String]) -> Res<Theme> {
+        let mut theme = Theme::preset(preset);
+        for patch in patches {
+            theme = theme.with_patch(ThemePatch::from_toml(patch)?);
+        }
+        Ok(theme)
+    }
+
+    /// The TOML patch stating `prop = value` on the text `role`'s widget draws, spelled out
+    /// here so the test does not read it through the accessor: the label, text or body at
+    /// rest; `None` for the eight roles that draw the body text (`typography.body`, which no
+    /// patch sets) and for `Role::Window`, whose title no patch reaches (`ThemePatch` takes no
+    /// `widgets.window` table).
+    fn role_text_patch(role: Role, prop: &str, value: &str) -> Option<String> {
+        let (widget, part, ruled) = match role {
+            Role::Button => ("button", "label", true),
+            Role::Input => ("input", "text", true),
+            Role::Checkbox => ("checkbox", "label", true),
+            Role::Menu => ("menu", "item_label", true),
+            Role::Tooltip => ("tooltip", "text", false),
+            Role::Tab => ("tab", "label", true),
+            Role::Sidebar => ("sidebar", "item_label", true),
+            Role::Toolbar => ("toolbar", "button_label", true),
+            Role::StatusBar => ("status_bar", "label", false),
+            Role::Popover => ("popover", "text", false),
+            Role::ComboBox => ("combo_box", "label", true),
+            Role::SegmentedControl => ("segmented_control", "label", true),
+            Role::Expander => ("expander", "header_label", true),
+            Role::Link => ("link", "label", true),
+            Role::List => ("list", "item_label", true),
+            Role::Dialog => ("dialog", "body", false),
+            Role::Window
+            | Role::Scrollbar
             | Role::Slider
             | Role::ProgressBar
             | Role::Splitter
             | Role::Separator
             | Role::Switch
             | Role::Spinner
-            | Role::Card => &mut t.defaults.font,
-        }
+            | Role::Card => return None,
+        };
+        Some(if ruled {
+            format!("[[widgets.{widget}.rules]]\n{part}.{prop} = {value}\n")
+        } else {
+            format!("[widgets.{widget}]\n{part}.{prop} = {value}\n")
+        })
     }
 
     fn reads_the_defaults_font(role: Role) -> bool {
@@ -2254,17 +2273,19 @@ mod t18_accessors {
         )
     }
 
-    /// T18 (a): `default_button` is the theme's default button where it states a fill, and `None`
-    /// where it does not.
+    /// T18 (a): `default_button` is the theme's default button where a rule states its fill
+    /// (`button.body(DEFAULT).fill`), and `None` where none does, a stated label colour
+    /// without a fill included.
     #[test]
-    fn t18_a_default_button_is_the_themes_or_none() {
-        let light = resolved("kde-breeze", ColorMode::Light);
+    fn t18_a_default_button_is_the_themes_or_none() -> TestResult {
+        let [light, ..] = next_schemes(&Theme::preset(Preset::KdeBreeze));
         let rgb = egui::Color32::from_rgb;
-        // kde-breeze light's `[light.button]`, at `[light.defaults.border]`'s `line_width_px`, 1
+        // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at
+        // `[light.defaults.border]`'s `line_width_px`, 1
         let frame = egui::Stroke::new(1.0, rgb(0x87, 0xc0, 0xdd));
         let highlight = egui::Stroke::new(1.0, rgb(0x3d, 0xae, 0xe9));
         assert_eq!(
-            crate::default_button(&light),
+            crate::next::default_button(&light)?,
             Some(crate::DefaultButton {
                 fill: rgb(0xd6, 0xec, 0xf8),
                 text: rgb(0x23, 0x26, 0x29),
@@ -2273,309 +2294,408 @@ mod t18_accessors {
                 focus_stroke: highlight,
             })
         );
+        let [adwaita, ..] = next_schemes(&Theme::preset(Preset::Adwaita));
+        assert_eq!(crate::next::default_button(&adwaita)?, None);
+        let text_only = "[[widgets.button.rules]]\nstates = [\"default\"]\n\
+                         label.color = \"#010203\"\n";
+        let [text_only, ..] = next_schemes(&with_patches(Preset::Adwaita, &[text_only.into()])?);
         assert_eq!(
-            crate::default_button(&resolved("adwaita", ColorMode::Light)),
-            None
+            crate::next::text_color_of(&text_only.button.label(WidgetState::DEFAULT)),
+            Some(rgb(1, 2, 3))
         );
-        let mut text_only = light.clone();
-        text_only.button.default_button_background = None;
-        text_only.button.default_button_border_color = None;
-        assert!(text_only.button.default_button_text_color.is_some());
-        assert_eq!(crate::default_button(&text_only), None);
-
-        // No frame colour of its own: the button's border colour, at the border's width.
-        let mut unframed = light.clone();
-        unframed.button.default_button_border_color = None;
-        let border = egui::Stroke::new(
-            light.button.border.line_width,
-            to_color32(light.button.border.color),
-        );
-        assert_ne!(border, frame);
-        assert_eq!(
-            crate::default_button(&unframed).map(|d| d.stroke),
-            Some(border)
-        );
-        // No label colour of its own: the button's. kde-breeze states the two alike, so the
-        // button's is set apart for the test.
-        let mut unlettered = light.clone();
-        unlettered.button.default_button_text_color = None;
-        unlettered.button.font.color = native_theme::color::Rgba::rgb(1, 2, 3);
-        assert_eq!(
-            crate::default_button(&unlettered).map(|d| d.text),
-            Some(to_color32(unlettered.button.font.color))
-        );
-
-        let mut unfocused = light.clone();
-        unfocused.button.focus_border_color = None;
-        let strokes = |t: &ResolvedTheme| {
-            crate::default_button(t).map(|d| (d.stroke, d.hover_stroke, d.focus_stroke))
-        };
-        assert_eq!(strokes(&unfocused), Some((frame, highlight, highlight)));
-        unfocused.button.hover_border_color = None;
-        assert_eq!(strokes(&unfocused), Some((frame, frame, frame)));
+        assert_eq!(crate::next::default_button(&text_only)?, None);
+        Ok(())
     }
 
     /// T18 (a): `selection_inactive_background`, `selection_inactive_text_color`,
     /// `list_header_hover_background` and `list_header_active_background` return their
     /// leaves.
     #[test]
-    fn t18_a_the_inactive_selection_and_header_accessors_are_their_leaves() {
+    fn t18_a_the_inactive_selection_and_header_accessors_are_their_leaves() -> TestResult {
         let rgb = egui::Color32::from_rgb;
-        // kde-breeze's `[light.defaults]`, `[light.list]`, `[dark.defaults]`, `[dark.list]`;
+        // kde-breeze's unfocused selection and pressed and hovered header section, as 0.7.2's
+        // `[light.defaults]`, `[light.list]`, `[dark.defaults]`, `[dark.list]` state them;
         // adwaita states no header section fill
-        for (preset, mode, inactive, inactive_text, header) in [
+        for (preset, dark, inactive, inactive_text, header) in [
             (
-                "kde-breeze",
-                ColorMode::Light,
+                Preset::KdeBreeze,
+                false,
                 Some(rgb(0xc2, 0xe0, 0xf5)),
                 Some(rgb(0x23, 0x26, 0x29)),
                 Some(rgb(0xd6, 0xec, 0xf8)),
             ),
             (
-                "kde-breeze",
-                ColorMode::Dark,
+                Preset::KdeBreeze,
+                true,
                 Some(rgb(0x1b, 0x41, 0x55)),
                 Some(rgb(0xfc, 0xfc, 0xfc)),
                 Some(rgb(0x2d, 0x46, 0x55)),
             ),
-            ("adwaita", ColorMode::Light, None, None, None),
-            ("adwaita", ColorMode::Dark, None, None, None),
+            (Preset::Adwaita, false, None, None, None),
+            (Preset::Adwaita, true, None, None, None),
         ] {
-            let t = resolved(preset, mode);
-            let at = format!("{preset} {mode:?}");
+            let ctx = if dark {
+                ThemeContext::dark()
+            } else {
+                ThemeContext::light()
+            };
+            let t = Theme::preset(preset).resolve(&ctx);
+            let at = format!("{preset:?} dark={dark}");
+            let selection = &t.colors.selection;
             assert_eq!(
-                crate::selection_inactive_background(&t),
-                to_color32(t.defaults.selection_inactive_background),
+                crate::next::selection_inactive_background(&t).ok(),
+                selection.unfocused_background.map(to_color32),
                 "{at}"
             );
             assert_eq!(
-                crate::selection_inactive_text_color(&t),
-                to_color32(t.defaults.selection_inactive_text_color),
+                crate::next::selection_inactive_text_color(&t).ok(),
+                selection.unfocused_foreground.map(to_color32),
+                "{at}"
+            );
+            let section = |state| crate::next::state_fill_of(&t.list.header(state), "test");
+            assert_eq!(
+                crate::next::list_header_hover_background(&t)?,
+                section(WidgetState::HOVER)?,
                 "{at}"
             );
             assert_eq!(
-                crate::list_header_hover_background(&t),
-                t.list.header_hover_background.map(to_color32),
-                "{at}"
-            );
-            assert_eq!(
-                crate::list_header_active_background(&t),
-                t.list.header_active_background.map(to_color32),
+                crate::next::list_header_active_background(&t)?,
+                section(WidgetState::PRESSED)?,
                 "{at}"
             );
             if let Some(want) = inactive {
-                assert_eq!(crate::selection_inactive_background(&t), want, "{at}");
+                assert_eq!(
+                    crate::next::selection_inactive_background(&t)?,
+                    want,
+                    "{at}"
+                );
             }
             if let Some(want) = inactive_text {
-                assert_eq!(crate::selection_inactive_text_color(&t), want, "{at}");
+                assert_eq!(
+                    crate::next::selection_inactive_text_color(&t)?,
+                    want,
+                    "{at}"
+                );
             }
-            assert_eq!(crate::list_header_hover_background(&t), header, "{at}");
-            assert_eq!(crate::list_header_active_background(&t), header, "{at}");
+            assert_eq!(
+                crate::next::list_header_hover_background(&t)?,
+                header,
+                "{at}"
+            );
+            assert_eq!(
+                crate::next::list_header_active_background(&t)?,
+                header,
+                "{at}"
+            );
         }
+        Ok(())
     }
 
-    /// T18 (b), the multi-line field: `text_area_margin` is `text_area.border`'s padding as
-    /// `input_margin` is the input's, and `text_area_frame` strokes the field at
-    /// `text_area.border.line_width` in `text_area.border.color` at rest, rounded
-    /// `text_area.border.corner_radius`.
+    /// T18 (b), the multi-line field: `text_area_margin` is `text_area.field(NONE)`'s padding
+    /// as `input_margin` is the input's, an unstated side `input_margin`'s, and
+    /// `text_area_frame` strokes the field at its stroke width in its stroke colour at rest,
+    /// rounded by its corner radius. A patch states all four sides of a padding, so the
+    /// unstated side is given to the margin's own reader (`text_area_margin_from`, which
+    /// `next::text_area_margin` reads through).
     #[test]
-    fn t18_b_text_area_margin_and_frame_are_the_text_areas() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        let colour = native_theme::color::Rgba::rgb(1, 2, 3);
-        t.text_area.border.line_width = 2.0;
-        t.text_area.border.corner_radius = 7.0;
-        t.text_area.border.color = colour;
-        t.text_area.border.padding = ResolvedPadding {
-            top: Some(5.0),
-            right: None,
-            bottom: Some(5.0),
-            left: Some(5.0),
-        };
-        let m = crate::text_area_margin(&t);
-        assert_eq!((m.left, m.top, m.bottom), (7, 7, 7), "5 + the 2px line");
+    fn t18_b_text_area_margin_and_frame_are_the_text_areas() -> TestResult {
+        let colour = egui::Color32::from_rgb(1, 2, 3);
+        let field = PartPatch::new()
+            .stroke(Stroke::uniform(2.0, Color::from_hex("#010203")?))
+            .corners(Corners::uniform(7.0))
+            .padding(Edges::all(5.0));
+        let theme = Theme::preset(Preset::Adwaita)
+            .with_patch(ThemePatch::new().text_area(InputRule::new().field(field)));
+        let [t, ..] = next_schemes(&theme);
+        let m = crate::next::text_area_margin(&t)?;
         assert_eq!(
-            m.right,
-            crate::input_margin(&t).right,
+            (m.left, m.top, m.right, m.bottom),
+            (7, 7, 7, 7),
+            "5 + the 2px line"
+        );
+        let input = crate::next::input_margin(&t)?;
+        let one_unstated = text_area_margin_from(
+            input,
+            &Padded {
+                sides: [Some(5.0), None, Some(5.0), Some(5.0)],
+                line_width: Some(2.0),
+            },
+        );
+        assert_eq!(
+            (one_unstated.left, one_unstated.top, one_unstated.bottom),
+            (7, 7, 7)
+        );
+        assert_eq!(
+            one_unstated.right, input.right,
             "input_margin's where unstated"
         );
 
         let ctx = egui::Context::default();
-        let atlas = ThemeAtlas::builder("t18b-area", &t, &t).build();
+        let atlas = next_theme_atlas(&theme)?;
         atlas.install(&ctx);
         let id = egui::Id::unique("t18b-area");
         let mut text = String::new();
         let mut frame = None;
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                let f = crate::text_area_frame(ui, id, &t);
+                let f = crate::next::text_area_frame(ui, id, &t).map(|(f, _)| f);
+                if let Ok(f) = f {
+                    ui.add(egui::TextEdit::multiline(&mut text).id(id).frame(f));
+                }
                 frame = Some(f);
-                ui.add(egui::TextEdit::multiline(&mut text).id(id).frame(f));
             });
         });
-        assert_eq!(
-            frame.map(|f| f.stroke),
-            Some(egui::Stroke::new(2.0, to_color32(colour)))
-        );
-        assert_eq!(
-            frame.map(|f| f.corner_radius),
-            Some(egui::CornerRadius::same(7))
-        );
+        let frame = frame.ok_or("the pass ran")??;
+        assert_eq!(frame.stroke, egui::Stroke::new(2.0, colour));
+        assert_eq!(frame.corner_radius, egui::CornerRadius::same(7));
+        Ok(())
     }
 
     /// T18 (b): a stated side is the side plus the border's line width; `None` and `NaN` take
     /// the «input» cell's `spacing.button_padding` component as egui narrows it to a `Margin`,
     /// the padding egui's own `TextEdit` frame takes in that scope
-    /// (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<TextEditStyle>`).
+    /// (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<TextEditStyle>`). A patch
+    /// states all four sides of a padding, finite, so the unstated and the `NaN` side are given
+    /// to the margin's own reader (`input_margin_from`, which `next::input_margin` reads
+    /// through) over ios-13's button, and the «input» cell those sides make is the one the
+    /// atlas writes from them over ios-13's base style (`style::roles`, `input_role`: the
+    /// sides `padding_with_line`d under the pair rule, `button_padding_outside`); ios-13's own
+    /// input field states no padding, so there every side of `next::input_margin` is its
+    /// built cell's.
     #[test]
-    fn t18_b_input_margin_adds_the_line_width_to_stated_sides_only() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.input.border.line_width = 1.5;
-        t.input.border.padding = ResolvedPadding {
-            top: Some(3.0),
-            right: None,
-            bottom: Some(f32::NAN),
-            left: Some(7.0),
+    fn t18_b_input_margin_adds_the_line_width_to_stated_sides_only() -> TestResult {
+        let field = PartPatch::new()
+            .stroke(Stroke::uniform(1.5, Color::from_hex("#010203")?))
+            .padding(Edges::new(3.0, 4.0, 5.0, 7.0));
+        let theme = Theme::preset(Preset::Adwaita)
+            .with_patch(ThemePatch::new().input(InputRule::new().field(field)));
+        let [t, ..] = next_schemes(&theme);
+        let m = crate::next::input_margin(&t)?;
+        // 7 + 1.5 = 8.5, 3 + 1.5 = 4.5, 4 + 1.5 = 5.5 and 5 + 1.5 = 6.5, each rounded to a
+        // whole point, half away from zero
+        assert_eq!((m.left, m.top, m.right, m.bottom), (9, 5, 6, 7));
+
+        let ios = Theme::preset(Preset::Ios13);
+        let [t, ..] = next_schemes(&ios);
+        assert_eq!(
+            crate::next::padding_of(&t.input.field(WidgetState::NONE)),
+            [None; 4],
+            "ios-13 states no input padding"
+        );
+        let body = t.button.body(WidgetState::NONE);
+        let button = Padded {
+            sides: crate::next::padding_of(&body),
+            line_width: crate::next::stroke_width_of(&body),
         };
-        let m = crate::input_margin(&t);
-        // 7 + 1.5 = 8.5 and 3 + 1.5 = 4.5, each rounded to a whole point, half away from zero
+        let sides = [Some(3.0), None, Some(f32::NAN), Some(7.0)];
+        let m = input_margin_from(
+            &button,
+            &Padded {
+                sides,
+                line_width: Some(1.5),
+            },
+        );
         assert_eq!((m.left, m.top), (9, 5));
-        let cell = egui::Margin::from(
-            ThemeAtlas::builder("t18b-input", &t, &t)
-                .build()
-                .scheme(egui::Theme::Light)
+        let atlas = next_theme_atlas(&ios)?;
+        let styles = atlas.scheme(egui::Theme::Light);
+        let cell = egui::Margin::from(crate::convert::button_padding_outside(
+            styles.base.spacing.button_padding,
+            crate::convert::padding_with_line(sides, 1.5),
+        ));
+        assert_eq!((m.right, m.bottom), (cell.right, cell.bottom));
+        let own = egui::Margin::from(
+            styles
                 .cell(Role::Input, RoleVariant::Normal)
                 .spacing
                 .button_padding,
         );
-        assert_eq!((m.right, m.bottom), (cell.right, cell.bottom));
+        assert_eq!(crate::next::input_margin(&t)?, own);
+        Ok(())
     }
 
-    /// T18 (c): each role's weight is its own font's — `font` for the fourteen, `list.item_font`,
-    /// `dialog.body_font`, `window.title_bar_font`, and `defaults.font` for the other eight.
+    /// `t`'s body text (`typography.body`) stated in `style`.
+    fn set_body_style(t: &mut ResolvedTheme, style: FontStyle) {
+        t.typography.body.style = style;
+        t.typography.body.stated |= TextStated::STYLE;
+    }
+
+    /// T18 (c): each role's weight is the weight of the text its widget draws — the label, text
+    /// or body at rest of the sixteen with a text of their own, the window's title, and the
+    /// body text (`typography.body`) for the other eight.
     #[test]
-    fn t18_c_role_font_weight_reads_the_roles_own_font() {
-        let mut t = resolved("adwaita", ColorMode::Light);
+    fn t18_c_role_font_weight_reads_the_roles_own_font() -> TestResult {
+        let mut patches = Vec::new();
         let mut expected = Vec::new();
         for (i, role) in Role::all().iter().enumerate() {
-            let weight = if reads_the_defaults_font(*role) {
-                900
+            let weight = 100 + u16::try_from(i)?;
+            if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
+                patches.push(patch);
+                expected.push((*role, Some(weight)));
+            } else if reads_the_defaults_font(*role) {
+                expected.push((*role, Some(900)));
             } else {
-                100 + u16::try_from(i).unwrap()
-            };
-            role_font_mut(&mut t, *role).weight = weight;
-            expected.push((*role, weight));
+                expected.push((*role, None));
+            }
         }
-        // fonts no role reads stay out of the way
-        t.list.header_font.weight = 150;
-        t.dialog.title_font.weight = 160;
+        // texts no role reads stay out of the way
+        patches.push("[[widgets.list.rules]]\nheader_label.weight = 150\n".into());
+        patches.push("[widgets.dialog]\ntitle.weight = 160\n".into());
+        let [mut t, ..] = next_schemes(&with_patches(Preset::Adwaita, &patches)?);
+        t.typography.body.weight = 900;
+        t.typography.body.stated |= TextStated::WEIGHT;
+        let title = t.window.title(WindowState::default());
+        assert!(title.stated.contains(TextStated::WEIGHT), "adwaita's title");
+        assert_ne!(title.weight, 900, "the title is not the body text");
         for (role, weight) in expected {
-            assert_eq!(crate::role_font_weight(&t, role), weight, "{role:?}");
+            let want = match weight {
+                Some(w) => w,
+                None => title.weight,
+            };
+            assert_eq!(crate::next::role_font_weight(&t, role)?, want, "{role:?}");
         }
+        Ok(())
     }
 
-    /// T18 (d): `true` exactly when the role's font is slanted and `defaults.font` is upright.
+    /// T18 (d): `true` exactly when the role's text is slanted and the body text is upright.
+    /// The window's title is not slanted here: no patch reaches it.
     #[test]
-    fn t18_d_role_font_is_italic_only_where_the_installed_face_is_upright() {
+    fn t18_d_role_font_is_italic_only_where_the_installed_face_is_upright() -> TestResult {
+        let upright: Vec<String> = Role::all()
+            .iter()
+            .filter_map(|r| role_text_patch(*r, "style", "\"normal\""))
+            .collect();
         for role in Role::all() {
-            let mut t = resolved("adwaita", ColorMode::Light);
-            for r in Role::all() {
-                role_font_mut(&mut t, *r).style = FontStyle::Normal;
-            }
-            t.defaults.font.style = FontStyle::Normal;
+            let [mut t, ..] = next_schemes(&with_patches(Preset::Adwaita, &upright)?);
+            set_body_style(&mut t, FontStyle::Normal);
             assert!(
-                !crate::role_font_is_italic(&t, *role),
-                "{role:?}: every font upright"
+                !crate::next::role_font_is_italic(&t, *role),
+                "{role:?}: every text upright"
             );
-            for slant in [FontStyle::Italic, FontStyle::Oblique] {
-                role_font_mut(&mut t, *role).style = slant;
-                // the eight roles whose font is `defaults.font` slant the installed face itself
-                assert_eq!(
-                    crate::role_font_is_italic(&t, *role),
-                    !reads_the_defaults_font(*role),
+            for (slant, name) in [
+                (FontStyle::Italic, "\"italic\""),
+                (FontStyle::Oblique, "\"oblique\""),
+            ] {
+                let Some(patch) = role_text_patch(*role, "style", name) else {
+                    if reads_the_defaults_font(*role) {
+                        // the eight roles whose text is the body text slant the installed face
+                        // itself
+                        set_body_style(&mut t, slant);
+                        assert!(
+                            !crate::next::role_font_is_italic(&t, *role),
+                            "{role:?} {slant:?}"
+                        );
+                        set_body_style(&mut t, FontStyle::Normal);
+                    }
+                    continue;
+                };
+                let mut patches = upright.clone();
+                patches.push(patch);
+                let [mut s, ..] = next_schemes(&with_patches(Preset::Adwaita, &patches)?);
+                set_body_style(&mut s, FontStyle::Normal);
+                assert!(
+                    crate::next::role_font_is_italic(&s, *role),
                     "{role:?} {slant:?}"
                 );
-                t.defaults.font.style = FontStyle::Oblique;
+                set_body_style(&mut s, FontStyle::Oblique);
                 assert!(
-                    !crate::role_font_is_italic(&t, *role),
-                    "{role:?}: defaults.font slanted"
+                    !crate::next::role_font_is_italic(&s, *role),
+                    "{role:?}: the body text slanted"
                 );
-                t.defaults.font.style = FontStyle::Normal;
-                role_font_mut(&mut t, *role).style = FontStyle::Normal;
             }
         }
+        Ok(())
     }
 
     /// T18 (e): the text accessors return their leaves, `scaled_text_size`d, as `Proportional`
     /// `FontId`s.
     #[test]
-    fn t18_e_the_text_accessors_return_their_leaves_scaled() {
-        let t = resolved("windows-11", ColorMode::Dark);
+    fn t18_e_the_text_accessors_return_their_leaves_scaled() -> TestResult {
+        let theme = Theme::preset(Preset::Windows11);
+        let base = theme.resolve(&ThemeContext::dark());
+        let ty = &base.typography;
+        let title = base.window.title(WindowState::default());
+        let header = base.list.header_label(WidgetState::NONE);
         for factor in [1.0_f32, 2.0] {
-            let mut prefs = AccessibilityPreferences::default();
-            prefs.text_scaling_factor = factor;
-            let s = |size: f32| scaled_text_size(size, &prefs);
+            let ctx = ThemeContext::dark().with_text_scale(factor);
+            let t = theme.resolve(&ctx);
+            let inactive = theme.resolve(&ctx.with_window_active(false));
+            let s = |size: f32| size * factor;
             let roles = [
-                (TextRole::Caption, &t.text_scale.caption),
-                (TextRole::SectionHeading, &t.text_scale.section_heading),
-                (TextRole::DialogTitle, &t.text_scale.dialog_title),
-                (TextRole::Display, &t.text_scale.display),
+                (TextRole::Caption, ty.over_body(ty.caption.as_ref())),
+                (TextRole::SectionHeading, ty.over_body(ty.headline.as_ref())),
+                (TextRole::DialogTitle, ty.over_body(ty.title1.as_ref())),
+                (TextRole::Display, ty.over_body(ty.display.as_ref())),
             ];
             for (role, entry) in roles {
                 assert_eq!(
-                    crate::text_role_font(&t, role, &prefs),
-                    FontId::proportional(s(entry.size)),
+                    crate::next::text_role_font(&t, role),
+                    FontId::proportional(s(entry.size_px)),
                     "{role:?} at {factor}"
                 );
                 assert_eq!(
-                    crate::text_role_line_height(&t, role, &prefs),
+                    crate::next::text_role_line_height(&t, role),
                     s(entry.line_height),
                     "{role:?} at {factor}"
                 );
-                assert_eq!(crate::text_role_weight(&t, role), entry.weight, "{role:?}");
+                assert_eq!(
+                    crate::next::text_role_weight(&t, role),
+                    entry.weight,
+                    "{role:?}"
+                );
             }
             assert_eq!(
-                crate::window_title_bar_font(&t, &prefs),
-                FontId::proportional(s(t.window.title_bar_font.size))
+                crate::next::window_title_bar_font(&t)?,
+                FontId::proportional(s(title.size_px))
+            );
+            let title_color =
+                |r: &ResolvedTheme| to_color32(r.window.title(WindowState::default()).color);
+            assert_eq!(
+                crate::next::window_title_bar_text_color(&t)?,
+                title_color(&base)
             );
             assert_eq!(
-                crate::window_title_bar_text_color(&t, true),
-                to_color32(t.window.title_bar_font.color)
+                crate::next::window_title_bar_text_color(&inactive)?,
+                title_color(&inactive)
+            );
+            assert_ne!(
+                title_color(&inactive),
+                title_color(&base),
+                "windows-11 dims an inactive window's title"
             );
             assert_eq!(
-                crate::window_title_bar_text_color(&t, false),
-                to_color32(t.window.inactive_title_bar_text_color)
+                crate::next::list_header_font(&t)?,
+                FontId::proportional(s(header.size_px))
             );
             assert_eq!(
-                crate::list_header_font(&t, &prefs),
-                FontId::proportional(s(t.list.header_font.size))
+                crate::next::dialog_button_order(&t).ok(),
+                base.dialog.button_order
             );
-            assert_eq!(crate::dialog_button_order(&t), t.dialog.button_order);
-            assert_eq!(crate::font_size(&t, &prefs), s(t.defaults.font.size));
-            assert_eq!(
-                crate::mono_font_size(&t, &prefs),
-                s(t.defaults.mono_font.size)
-            );
+            assert_eq!(crate::next::font_size(&t), s(ty.body.size_px));
+            assert_eq!(crate::next::mono_font_size(&t), s(ty.monospace.size_px));
         }
+        Ok(())
     }
 
-    /// T18 (e): `tooltip_show_delay` is `tooltip.show_delay` as a `Duration` and
-    /// `list_header_height` is `list.header_height`, each `None` where the theme states none.
+    /// T18 (e): `tooltip_show_delay` is `timings.tooltip_show_ms` as a `Duration` and
+    /// `list_header_height` is `list.header(NONE).min_size[1]`, each `None` where the theme
+    /// states none; the values as 0.7.2's presets state `tooltip.show_delay` and
+    /// `list.header_height`.
     #[test]
     fn t18_e_the_delay_and_header_height_accessors_return_their_leaves() {
         for (preset, delay, header) in [
-            ("kde-breeze", Some(700_u64), None),
-            ("adwaita", Some(500), Some(30.0_f32)),
-            ("material-3", Some(0), Some(56.0)),
-            ("macos-monterey", None, Some(28.0)),
+            (Preset::KdeBreeze, Some(700_u64), None),
+            (Preset::Adwaita, Some(500), Some(30.0_f32)),
+            (Preset::Material3, Some(0), Some(56.0)),
+            (Preset::MacosMonterey, None, Some(28.0)),
         ] {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let t = resolved(preset, mode);
+            for t in next_schemes(&Theme::preset(preset)) {
+                let at = format!("{preset:?} {:?}", t.scheme());
                 assert_eq!(
-                    crate::tooltip_show_delay(&t),
+                    crate::next::tooltip_show_delay(&t),
                     delay.map(std::time::Duration::from_millis),
-                    "{preset} {mode:?}"
+                    "{at}"
                 );
-                assert_eq!(crate::list_header_height(&t), header, "{preset} {mode:?}");
+                assert_eq!(crate::next::list_header_height(&t), header, "{at}");
             }
         }
     }
@@ -2640,15 +2760,15 @@ mod t18_accessors {
         out
     }
 
-    /// T18 (f): the closure paints in `expander.arrow_color` in every state the header can be
-    /// in and hands the `Ui` back the `Arc<Style>` it held; with no stated colour it is egui's
-    /// own arrow, in each state's own colour.
+    /// T18 (f): the closure paints in `expander.arrow(NONE).color` in every state the header
+    /// can be in and hands the `Ui` back the `Arc<Style>` it held; with no stated colour
+    /// (macos-tahoe states none) it is egui's own arrow, in each state's own colour.
     #[test]
-    fn t18_f_expander_icon_paints_the_arrow_colour_and_restores_the_style() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.expander.arrow_color = Some(t.defaults.accent_color);
-        let expected = to_color32(t.defaults.accent_color);
-        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
+    fn t18_f_expander_icon_paints_the_arrow_colour_and_restores_the_style() -> TestResult {
+        let arrow = "[[widgets.expander.rules]]\narrow.color = \"#ff00ff\"\n";
+        let [t, ..] = next_schemes(&with_patches(Preset::Adwaita, &[arrow.into()])?);
+        let expected = egui::Color32::from_rgb(0xff, 0, 0xff); // a datum, not a theme value
+        for (state, own, fills, restored) in expander_states(&crate::next::expander_icon(&t)) {
             assert!(restored, "{state}: the style is restored");
             assert_ne!(
                 own, expected,
@@ -2661,8 +2781,9 @@ mod t18_accessors {
             );
         }
 
-        t.expander.arrow_color = None;
-        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
+        let [t, ..] = next_schemes(&Theme::preset(Preset::MacosTahoe));
+        assert_eq!(crate::next::expander_arrow(&t), None, "macos-tahoe's arrow");
+        for (state, own, fills, restored) in expander_states(&crate::next::expander_icon(&t)) {
             assert!(restored, "{state}: the style is untouched");
             assert_eq!(
                 fills,
@@ -2670,6 +2791,7 @@ mod t18_accessors {
                 "{state}: egui's own arrow, in the state's colour"
             );
         }
+        Ok(())
     }
 
     /// One pass with a `TextEdit` of `id` inside the `Role::Input` scope, returning the frame
@@ -2679,28 +2801,33 @@ mod t18_accessors {
         t: &ResolvedTheme,
         id: egui::Id,
         text: &mut String,
-    ) -> egui::Frame {
+    ) -> Res<egui::Frame> {
         let mut frame = None;
         let _ = pass(ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                let f = crate::input_frame(ui, id, t);
+                let f = crate::next::input_frame(ui, id, t);
+                if let Ok(f) = f {
+                    ui.add(egui::TextEdit::singleline(text).id(id).frame(f));
+                }
                 frame = Some(f);
-                ui.add(egui::TextEdit::singleline(text).id(id).frame(f));
             });
         });
-        frame.unwrap()
+        Ok(frame.ok_or("the pass ran")??)
     }
 
-    /// T18 (h): unfocused, the state's `bg_stroke`; focused, `input.focus_border_color` at the
-    /// state's own width; a field focused before its first pass takes `widgets.active`; with
-    /// the leaf `None`, the resting stroke.
+    /// T18 (h): unfocused, the state's `bg_stroke`; focused, the stroke colour a rule states
+    /// for `input.field(FOCUSED)` at the state's own width; a field focused before its first
+    /// pass takes `widgets.active`; with no such rule (the first preset that states none), the
+    /// resting stroke.
     #[test]
-    fn t18_h_input_frame_follows_focus_and_the_state() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.input.focus_border_color = Some(t.defaults.accent_color);
-        let focus = to_color32(t.defaults.accent_color);
+    fn t18_h_input_frame_follows_focus_and_the_state() -> TestResult {
+        let focused_rule = "[[widgets.input.rules]]\nstates = [\"focused\"]\n\
+                            field.stroke = { width = 1.0, color = \"#ff00ff\" }\n";
+        let theme = with_patches(Preset::Adwaita, &[focused_rule.into()])?;
+        let [t, ..] = next_schemes(&theme);
+        let focus = egui::Color32::from_rgb(0xff, 0, 0xff); // a datum, not a theme value
         let ctx = egui::Context::default();
-        let atlas = ThemeAtlas::builder("t18h", &t, &t).build();
+        let atlas = next_theme_atlas(&theme)?;
         atlas.install(&ctx);
         let cell = Arc::clone(
             atlas
@@ -2710,7 +2837,7 @@ mod t18_accessors {
         let id = egui::Id::unique("t18h-field");
         let mut text = String::new();
 
-        let unfocused = input_pass(&ctx, &t, id, &mut text);
+        let unfocused = input_pass(&ctx, &t, id, &mut text)?;
         assert_eq!(unfocused.stroke, cell.visuals.widgets.inactive.bg_stroke);
         assert_eq!(unfocused.fill, cell.visuals.text_edit_bg_color());
         assert_eq!(
@@ -2719,7 +2846,7 @@ mod t18_accessors {
         );
 
         ctx.memory_mut(|m| m.request_focus(id));
-        let focused = input_pass(&ctx, &t, id, &mut text);
+        let focused = input_pass(&ctx, &t, id, &mut text)?;
         let active = &cell.visuals.widgets.active;
         assert_eq!(
             focused.stroke,
@@ -2731,17 +2858,27 @@ mod t18_accessors {
         let first_id = egui::Id::unique("t18h-focused-first");
         ctx.memory_mut(|m| m.request_focus(first_id));
         let mut first_text = String::new();
-        let first = input_pass(&ctx, &t, first_id, &mut first_text);
+        let first = input_pass(&ctx, &t, first_id, &mut first_text)?;
         assert_eq!(
             first.stroke,
             egui::Stroke::new(active.bg_stroke.width, focus)
         );
         assert_eq!(first.corner_radius, active.corner_radius);
 
-        // the soft option `None`: the resting stroke, focused or not
-        let mut t_none = t.clone();
-        t_none.input.focus_border_color = None;
-        let atlas_none = ThemeAtlas::builder("t18h-none", &t_none, &t_none).build();
+        // no rule for the focused stroke: the resting stroke, focused or not
+        let unruled = Preset::ALL
+            .iter()
+            .map(|&p| Theme::preset(p))
+            .find(|theme| {
+                let [t, ..] = next_schemes(theme);
+                !t.input
+                    .field(WidgetState::FOCUSED)
+                    .from_state
+                    .contains(native_theme::next::PartStated::STROKE)
+            })
+            .ok_or("a preset states no focused input stroke")?;
+        let [t_none, ..] = next_schemes(&unruled);
+        let atlas_none = next_theme_atlas(&unruled)?;
         atlas_none.install(&ctx);
         let resting = atlas_none
             .scheme(ctx.theme())
@@ -2752,21 +2889,49 @@ mod t18_accessors {
             .bg_stroke;
         let none_id = egui::Id::unique("t18h-none");
         let mut none_text = String::new();
-        let _ = input_pass(&ctx, &t_none, none_id, &mut none_text);
+        let _ = input_pass(&ctx, &t_none, none_id, &mut none_text)?;
         ctx.memory_mut(|m| m.request_focus(none_id));
-        let focused_none = input_pass(&ctx, &t_none, none_id, &mut none_text);
+        let focused_none = input_pass(&ctx, &t_none, none_id, &mut none_text)?;
         assert_eq!(focused_none.stroke, resting);
+        Ok(())
     }
 
-    /// T18 (h), last clause: with `input.focus_border_color` equal to `input.selection_text_color`
-    /// and a `1.0` line width — egui's selection-stroke width — the field paints exactly the
-    /// shapes egui's own frame paints for the same `TextEdit` given `.margin(input_margin(t))`.
+    /// T18 (h), last clause: with the focused stroke colour a rule states equal to the cell's
+    /// selection stroke colour, egui's own focused frame's, and a `1.0` stroke width — egui's
+    /// selection-stroke width — the field paints exactly the shapes egui's own frame paints for
+    /// the same `TextEdit` given `.margin(input_margin(t))`.
     #[test]
-    fn t18_h_with_egui_s_own_colours_the_frame_is_egui_s_frame() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.input.focus_border_color = Some(t.input.selection_text_color);
-        t.input.border.line_width = 1.0;
-        let atlas = ThemeAtlas::builder("t18h-eq", &t, &t).build();
+    fn t18_h_with_egui_s_own_colours_the_frame_is_egui_s_frame() -> TestResult {
+        let [rest, ..] = next_schemes(&Theme::preset(Preset::Adwaita));
+        let rest_color = crate::next::stroke_color_of(&rest.input.field(WidgetState::NONE))
+            .ok_or("adwaita's input stroke colour")?;
+        let hex = |c: egui::Color32| {
+            let [r, g, b, a] = c.to_srgba_unmultiplied();
+            format!("\"#{r:02x}{g:02x}{b:02x}{a:02x}\"")
+        };
+        let width = format!(
+            "[[widgets.input.rules]]\nfield.stroke = {{ width = 1.0, color = {} }}\n",
+            hex(rest_color)
+        );
+        let selection = next_theme_atlas(&with_patches(
+            Preset::Adwaita,
+            std::slice::from_ref(&width),
+        )?)?
+        .scheme(egui::Theme::Light)
+        .cell(Role::Input, RoleVariant::Normal)
+        .visuals
+        .selection
+        .stroke
+        .color;
+        let focused = format!(
+            "[[widgets.input.rules]]\nstates = [\"focused\"]\n\
+             field.stroke = {{ width = 1.0, color = {} }}\n",
+            hex(selection)
+        );
+        let theme = with_patches(Preset::Adwaita, &[width, focused])?;
+        let [t, ..] = next_schemes(&theme);
+        let atlas = next_theme_atlas(&theme)?;
+        let margin = crate::next::input_margin(&t)?;
         let id = egui::Id::unique("t18h-equal");
         let with_frame = egui::Context::default();
         let with_margin = egui::Context::default();
@@ -2779,9 +2944,12 @@ mod t18_accessors {
                 ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
                     let edit = egui::TextEdit::singleline(text).id(id);
                     let edit = if custom {
-                        edit.frame(crate::input_frame(ui, id, &t))
+                        match crate::next::input_frame(ui, id, &t) {
+                            Ok(frame) => edit.frame(frame),
+                            Err(_) => edit,
+                        }
                     } else {
-                        edit.margin(crate::input_margin(&t))
+                        edit.margin(margin)
                     };
                     ui.add(edit);
                 });
@@ -2799,20 +2967,54 @@ mod t18_accessors {
                 "focused = {focused}"
             );
         }
+        Ok(())
     }
 
-    /// T4 (c), with `0.0` and `-12.0` besides: a text size that is not a positive
-    /// normal `f32` keeps egui's own size for its slot, is a `Note::ValueSanitised`, lays out
-    /// without a panic, and every `FontId` accessor returns a positive normal size.
+    /// T4 (c), with `0.0` and `-12.0` besides: a text size that is not a positive normal `f32`
+    /// keeps egui's own size for its slot, is a `Note::ValueSanitised`, lays out without a
+    /// panic, and every `FontId` accessor returns a positive normal size. The body text's size
+    /// is set on each resolved theme; the button label's and the column header's come through
+    /// a patch, which the core does not apply where the size is not finite (`ThemePatch`: "a
+    /// value that is not finite is not applied"), so there the size stays the preset's own. The
+    /// window's title is the preset's: no patch reaches it.
     #[test]
-    fn t4_c_a_degenerate_text_size_is_sanitised_everywhere() {
-        let prefs = AccessibilityPreferences::default();
+    fn t4_c_a_degenerate_text_size_is_sanitised_everywhere() -> TestResult {
+        use native_theme::next::{ButtonRule, ListRule, TextPatch};
+        let [own, ..] = next_schemes(&Theme::preset(Preset::KdeBreeze));
+        let own_label = own.button.label(WidgetState::NONE).size_px;
+        let own_header = own.list.header_label(WidgetState::NONE).size_px;
+        let positive_normal = |size: f32| size.is_normal() && size > 0.0;
+        assert!(positive_normal(own_label) && positive_normal(own_header));
         for hostile in [f32::NAN, f32::INFINITY, 1e-45_f32, 0.0, -12.0] {
-            let mut t = resolved("kde-breeze", ColorMode::Light);
-            t.defaults.font.size = hostile;
-            t.button.font.size = hostile;
-            let atlas = ThemeAtlas::builder("t4c", &t, &t).build();
-            for path in ["defaults.font.size", "button.font.size"] {
+            let theme = Theme::preset(Preset::KdeBreeze).with_patch(
+                ThemePatch::new()
+                    .button(ButtonRule::new().label(TextPatch::new().size_px(hostile)))
+                    .list(ListRule::new().header_label(TextPatch::new().size_px(hostile))),
+            );
+            let mut schemes = next_schemes(&theme);
+            for t in &mut schemes {
+                t.typography.body.size_px = hostile;
+            }
+            let [t, t_inactive, dark, dark_inactive] = &schemes;
+            let label = t.button.label(WidgetState::NONE).size_px;
+            if hostile.is_finite() {
+                assert_eq!(
+                    label.to_bits(),
+                    hostile.to_bits(),
+                    "{hostile}: the patched label"
+                );
+            } else {
+                assert_eq!(
+                    label, own_label,
+                    "{hostile}: the core keeps the label's own"
+                );
+            }
+            let atlas = ThemeAtlas::next_builder(t, t_inactive, dark, dark_inactive).build()?;
+            let mut paths = vec!["typography.body.size_px"];
+            if hostile.is_finite() {
+                paths.push("button.label(NONE).size_px");
+            }
+            for path in paths {
                 assert!(
                     atlas.notes().contains(&Note::ValueSanitised { path }),
                     "{hostile}: no note for {path}: {:?}",
@@ -2827,21 +3029,23 @@ mod t18_accessors {
                     let _ = ui.button("a button in its scope");
                 });
             });
-            // Every leaf a `FontId` accessor reads is made hostile too, on a copy the atlas above
-            // never saw, so each accessor's own §8.5 fallback runs (the build's scope stays T4 (c)'s).
+            // Every text a `FontId` accessor reads is made hostile too, on a copy the atlas
+            // above never saw, so each accessor's own §8.5 fallback runs (the build's scope
+            // stays T4 (c)'s).
             let mut u = t.clone();
-            for entry in [
-                &mut u.text_scale.caption,
-                &mut u.text_scale.section_heading,
-                &mut u.text_scale.dialog_title,
-                &mut u.text_scale.display,
-            ] {
-                entry.size = hostile;
+            let ty = &mut u.typography;
+            for style in [
+                &mut ty.caption,
+                &mut ty.headline,
+                &mut ty.title1,
+                &mut ty.display,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                style.size_px = hostile;
             }
-            u.window.title_bar_font.size = hostile;
-            u.list.header_font.size = hostile;
-            u.defaults.mono_font.size = hostile;
-            let positive_normal = |size: f32| size.is_normal() && size > 0.0;
+            ty.monospace.size_px = hostile;
             for role in [
                 TextRole::Caption,
                 TextRole::SectionHeading,
@@ -2849,24 +3053,25 @@ mod t18_accessors {
                 TextRole::Display,
             ] {
                 assert!(
-                    positive_normal(crate::text_role_font(&u, role, &prefs).size),
+                    positive_normal(crate::next::text_role_font(&u, role).size),
                     "{hostile} {role:?}"
                 );
             }
             assert!(
-                positive_normal(crate::window_title_bar_font(&u, &prefs).size),
+                positive_normal(crate::next::window_title_bar_font(&u)?.size),
                 "{hostile}"
             );
             assert!(
-                positive_normal(crate::list_header_font(&u, &prefs).size),
+                positive_normal(crate::next::list_header_font(&u)?.size),
                 "{hostile}"
             );
-            assert!(positive_normal(crate::font_size(&u, &prefs)), "{hostile}");
+            assert!(positive_normal(crate::next::font_size(&u)), "{hostile}");
             assert!(
-                positive_normal(crate::mono_font_size(&u, &prefs)),
+                positive_normal(crate::next::mono_font_size(&u)),
                 "{hostile}"
             );
         }
+        Ok(())
     }
 }
 
