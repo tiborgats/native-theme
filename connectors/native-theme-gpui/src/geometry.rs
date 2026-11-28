@@ -1646,17 +1646,6 @@ fn row_height_fit(stated: Pixels, font_size: f32, line_height: f32, text_scale: 
     px(f32::from(stated).max(fit))
 }
 
-/// [`row_height_fit`] of a 0.7.2 font spec under `n`, as the tests state it.
-#[cfg(test)]
-fn table_row_height(stated: Pixels, font: &ResolvedFontSpec, n: Native<'_>) -> Pixels {
-    row_height_fit(
-        stated,
-        scaled_text_size(font, n),
-        n.resolved.defaults.line_height,
-        n.accessibility.text_scale_factor(),
-    )
-}
-
 /// `Icon::with_size` for toolbar icons: `toolbar.icon_size`, which inherits
 /// `defaults.icon_sizes.toolbar` where a platform states no toolbar-specific size.
 #[must_use]
@@ -2264,9 +2253,14 @@ pub(crate) fn layout_metric(v: Option<f32>) -> Option<Pixels> {
 mod tests {
     use super::*;
     use crate::colors::rgba_to_hsla;
+    use crate::next::{self, Mapped};
     use crate::{ColorMode, ResolvedTheme, Theme};
     use gpui::{AbsoluteLength, DefiniteLength, Length};
     use native_theme::AccessibilityPreferences;
+    use native_theme::next::{
+        ButtonRule, Preset, ResolvedTheme as NextResolved, TextPatch, TextStyle,
+        Theme as NextTheme, ThemeContext, ThemePatch, WidgetState,
+    };
 
     fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
         Theme::preset(preset)
@@ -2423,81 +2417,247 @@ mod tests {
         assert_eq!(out.text.font_style, Some(crate::font_style(font.style)));
     }
 
+    /// Every bundled preset in both schemes at every factor of [`FACTORS`],
+    /// resolved by the 0.8.0 model at that text scale, with its label and
+    /// the scale.
+    fn next_cases() -> Vec<(String, NextResolved, f32)> {
+        let mut cases = Vec::new();
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                for &s in FACTORS {
+                    let r = NextTheme::preset(preset).resolve(&ctx.clone().with_text_scale(s));
+                    let at = format!("{preset:?}/{:?} at {s}", ctx.scheme);
+                    assert_eq!(r.context.text_scale, s, "{at}: the resolved text scale");
+                    cases.push((at, r, s));
+                }
+            }
+        }
+        cases
+    }
+
+    /// Every bundled preset in both schemes at a text scale of 1, with its
+    /// label.
+    fn next_unscaled() -> Vec<(String, NextResolved)> {
+        let mut cases = Vec::new();
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let at = format!("{preset:?}/{:?}", ctx.scheme);
+                cases.push((at, NextTheme::preset(preset).resolve(&ctx)));
+            }
+        }
+        cases
+    }
+
+    /// [`assert_padding`] of the 0.8.0 model's sides, top, right, bottom,
+    /// left, each where stated.
+    #[must_use]
+    fn assert_sides(out: &StyleRefinement, p: [Option<f32>; 4], what: &str) -> usize {
+        let [top, right, bottom, left] = p;
+        assert_eq!(out.padding.top, side(top), "{what}: top");
+        assert_eq!(out.padding.right, side(right), "{what}: right");
+        assert_eq!(out.padding.bottom, side(bottom), "{what}: bottom");
+        assert_eq!(out.padding.left, side(left), "{what}: left");
+        p.iter().filter(|v| v.is_some()).count()
+    }
+
+    /// [`assert_height_rule`] at the 0.8.0 model's line height,
+    /// `typography.line_height_multiplier`.
+    fn assert_next_height_rule(
+        out: &StyleRefinement,
+        r: &NextResolved,
+        stated: Option<f32>,
+        s: f32,
+        what: &str,
+    ) {
+        assert_eq!(
+            out.text.line_height,
+            Some(relative(r.typography.line_height_multiplier)),
+            "{what}: the platform's line height"
+        );
+        let Some(stated) = stated else {
+            assert_eq!(out.size.height, None, "{what}: no stated height");
+            assert_eq!(out.min_size.height, None, "{what}: no stated minimum");
+            return;
+        };
+        if s <= 1.0 {
+            assert_eq!(out.size.height, len(stated), "{what}: height");
+            assert_eq!(out.min_size.height, None, "{what}: no minimum");
+        } else {
+            assert_eq!(
+                out.min_size.height,
+                len(stated),
+                "{what}: min height above 1"
+            );
+            assert_eq!(
+                out.size.height,
+                Some(Length::Auto),
+                "{what}: automatic height above 1"
+            );
+        }
+    }
+
+    /// [`Stated`] of the 0.8.0 model.
+    #[derive(Default)]
+    struct NextStated(std::collections::BTreeMap<(String, &'static str), usize>);
+    impl NextStated {
+        fn padding(&mut self, out: &StyleRefinement, p: [Option<f32>; 4], what: &str) {
+            *self.0.entry((what.to_owned(), "padding side")).or_default() +=
+                assert_sides(out, p, what);
+        }
+        fn height(
+            &mut self,
+            out: &StyleRefinement,
+            r: &NextResolved,
+            stated: Option<f32>,
+            s: f32,
+            what: &str,
+        ) {
+            assert_next_height_rule(out, r, stated, s, what);
+            *self.0.entry((what.to_owned(), "height")).or_default() +=
+                usize::from(stated.is_some());
+        }
+        /// [`Stated::assert_each_compared`].
+        fn assert_each_compared(&self) {
+            for ((what, kind), n) in &self.0 {
+                assert!(
+                    *n > 0,
+                    "{what}: no case states a {kind}, so the builder's {kind} \
+                     was compared with nothing; add a case that states one"
+                );
+            }
+        }
+    }
+
+    /// [`assert_text`] of a 0.8.0 text style, whose size the theme's text
+    /// scale has already scaled.
+    fn assert_next_text(out: &StyleRefinement, r: &NextResolved, text: &TextStyle, what: &str) {
+        assert_eq!(
+            out.text.font_family,
+            Some(crate::font_family(&text.family)),
+            "{what}: family"
+        );
+        assert_eq!(out.text.font_size, abs(text.size_px), "{what}: size");
+        assert_eq!(
+            out.text.line_height,
+            Some(relative(r.typography.line_height_multiplier)),
+            "{what}: line height"
+        );
+        assert_eq!(
+            out.text.font_weight,
+            Some(FontWeight(f32::from(text.weight))),
+            "{what}: weight"
+        );
+        assert_eq!(
+            out.text.font_style,
+            crate::next::font_style(text.style),
+            "{what}: style"
+        );
+    }
+
     #[test]
-    fn button_refinement_matches_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
-            let b = &r.button;
-            let out = button(n);
-            assert_height_rule(&out, r, Some(b.min_height), s, "button");
-            assert_eq!(out.min_size.width, len(b.min_width));
-            stated.padding(&out, &b.border.padding, "button");
+    fn button_refinement_matches_theme_values() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        for (at, r, s) in next_cases() {
+            let body = r.button.body(WidgetState::NONE);
+            let label = r.button.label(WidgetState::NONE);
+            let out = next::geometry::button(&r)?;
+            stated.height(&out, &r, body.min_size[1], s, "button");
+            assert_eq!(
+                out.min_size.width,
+                len(next::stated(
+                    body.min_size[0],
+                    "button.body(NONE).min_size[0]"
+                )?),
+                "{at}"
+            );
+            stated.padding(&out, next::padding_of(&body), "button");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(b.border.corner_radius.max(0.0))
+                abs(next::radius(&body, "button.body(NONE).corners")?.max(0.0)),
+                "{at}"
             );
-            assert_eq!(out.border_widths.top, abs(b.border.line_width));
-            assert_eq!(out.border_color, Some(rgba_to_hsla(b.border.color)));
+            assert_eq!(
+                out.border_widths.top,
+                abs(next::stroke_width(&body, "button.body(NONE).stroke.width")?),
+                "{at}"
+            );
+            assert_eq!(
+                out.border_color,
+                Some(next::stroke_color(&body, "button.body(NONE).stroke.color")?),
+                "{at}"
+            );
             assert_eq!(
                 out.text.font_size, None,
-                "button label size is inner (Tier U), not set here"
+                "{at}: button label size is inner (Tier U), not set here"
             );
             // The weight is not inner: nothing on the label's path sets one,
             // so this one cascades. The showcase's ten Button panels called it
             // "hardcoded" for as long as the connector declined to carry it.
             assert_eq!(
                 out.text.font_weight,
-                Some(FontWeight(f32::from(b.font.weight))),
-                "the platform states a button font weight and nothing upstream \
+                Some(FontWeight(f32::from(label.weight))),
+                "{at}: the platform states a button font weight and nothing upstream \
                  overrides it, so the builder carries it"
             );
-        });
+        }
         stated.assert_each_compared();
+        Ok(())
     }
 
     #[test]
-    fn button_label_carries_the_button_font() {
-        for_each_case(|r, s, n| {
-            let out = button_label(n);
-            assert_text(&out, r, &r.button.font, s);
-            assert_eq!(out.text.line_height, Some(relative(r.defaults.line_height)));
+    fn button_label_carries_the_button_font() -> Mapped<()> {
+        for (at, r, _) in next_cases() {
+            let out = next::geometry::button_label(&r)?;
+            assert_next_text(&out, &r, &r.button.label(WidgetState::NONE), &at);
             assert_eq!(
                 out.text.color, None,
-                "the label takes the button's state colours"
+                "{at}: the label takes the button's state colours"
             );
-        });
+        }
+        Ok(())
     }
 
     #[test]
-    fn button_label_follows_the_button_font_not_the_body_font() {
-        let mut r = resolved("kde-breeze", ColorMode::Light);
-        r.button.font.size = r.defaults.font.size + 3.0;
-        let out = button_label(Native::unscaled(&r));
-        assert_eq!(out.text.font_size, abs(r.button.font.size));
+    fn button_label_follows_the_button_font_not_the_body_font() -> Mapped<()> {
+        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let size = r.typography.body.size_px + 3.0;
+        r.apply_patch(
+            &ThemePatch::new().button(ButtonRule::new().label(TextPatch::new().size_px(size))),
+        );
+        assert_eq!(
+            r.button.label(WidgetState::NONE).size_px,
+            size,
+            "the patch did not take"
+        );
+        let out = next::geometry::button_label(&r)?;
+        assert_eq!(out.text.font_size, abs(size));
+        Ok(())
     }
 
     #[test]
-    fn toggle_is_the_button_labels_text() {
-        for_each_case(|_, _, n| {
-            let out = toggle(n);
-            assert_eq!(out, button_label(n));
-            assert_eq!(out.size.height, None);
-            assert_eq!(out.padding, Default::default());
-            assert_eq!(out.corner_radii, Default::default());
-            assert_eq!(out.border_widths, Default::default());
-        });
+    fn toggle_is_the_button_labels_text() -> Mapped<()> {
+        for (at, r, _) in next_cases() {
+            let out = next::geometry::toggle(&r)?;
+            assert_eq!(out, next::geometry::button_label(&r)?, "{at}");
+            assert_eq!(out.size.height, None, "{at}");
+            assert_eq!(out.padding, Default::default(), "{at}");
+            assert_eq!(out.corner_radii, Default::default(), "{at}");
+            assert_eq!(out.border_widths, Default::default(), "{at}");
+        }
+        Ok(())
     }
 
     /// The row the theme states, or upstream's Medium one, grown by
-    /// [`table_row_height`], whose formula `tests/seams.rs` checks against the
+    /// [`row_height_fit`], whose formula `tests/seams.rs` checks against the
     /// drawn row (`a_data_table_row_holds_its_text_at_every_scale`).
     #[test]
-    fn data_table_size_falls_back_to_upstream_medium() {
+    fn data_table_size_falls_back_to_upstream_medium() -> Mapped<()> {
         let mut stated = 0;
         let mut unstated = 0;
         let mut grown = 0;
-        for_each_case(|r, _, n| {
-            let base = match r.list.row_height {
+        for (at, r, s) in next_cases() {
+            let l = &r.list;
+            let base = match l.row(WidgetState::NONE).min_size[1] {
                 Some(h) => {
                     stated += 1;
                     px(h)
@@ -2507,89 +2667,105 @@ mod tests {
                     Size::Medium.table_row_height()
                 }
             };
-            let expected = table_row_height(base, &r.list.item_font, n);
+            let expected = row_height_fit(
+                base,
+                l.item_label(WidgetState::NONE).size_px,
+                r.typography.line_height_multiplier,
+                s,
+            );
             if expected != base {
                 grown += 1;
             }
-            assert!(matches!(data_table_size(n), Size::Size(h) if h == expected));
-        });
+            assert!(
+                matches!(next::geometry::data_table_size(&r)?, Size::Size(h) if h == expected),
+                "{at}"
+            );
+        }
         assert!(
             stated > 0 && unstated > 0 && grown > 0,
             "both branches, and a row grown with its text, must be exercised"
         );
+        Ok(())
     }
 
+    /// The stated header height, `list.header(NONE).min_size[1]`, at a text
+    /// scale of 1, grown with the font the header draws in above it, and
+    /// nothing where the theme states none, so the DataTable keeps its
+    /// header at the row height: adwaita states 30, kde-breeze none.
     #[test]
-    fn list_header_height_is_the_stated_height_or_none() {
-        let adwaita = resolved("adwaita", ColorMode::Light);
-        assert_eq!(adwaita.list.header_height, Some(30.0), "precondition");
+    fn list_header_height_is_the_stated_height_or_none() -> Mapped<()> {
+        let adwaita = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let header = |r: &NextResolved| r.list.header(WidgetState::NONE).min_size[1];
+        assert_eq!(header(&adwaita), Some(30.0), "precondition");
         assert_eq!(
-            list_header_height(Native::unscaled(&adwaita)),
+            next::geometry::list_header_height(&adwaita)?,
             Some(px(30.0))
         );
-        // KDE states none: the DataTable keeps its header at the row height.
-        let breeze = resolved("kde-breeze", ColorMode::Light);
-        assert_eq!(breeze.list.header_height, None, "precondition");
-        assert_eq!(list_header_height(Native::unscaled(&breeze)), None);
-        // The stated height at a text scale of 1, grown with the font the
-        // header draws in above it, and nothing where the theme states none.
-        let mut grown = false;
-        for factor in [1.0, 1.5] {
-            let prefs = scaled(factor);
-            for (preset, stated) in [
-                ("adwaita", Some(30.0)),
-                ("material-3", Some(56.0)),
-                ("windows-11", None),
-                ("catppuccin-mocha", None),
-            ] {
-                for mode in [ColorMode::Light, ColorMode::Dark] {
-                    let r = resolved(preset, mode);
-                    let n = Native {
-                        resolved: &r,
-                        accessibility: &prefs,
-                    };
-                    let expected = stated.map(|h| table_row_height(px(h), &r.list.item_font, n));
-                    grown |= expected != stated.map(px);
-                    assert_eq!(list_header_height(n), expected, "{preset} {mode:?}");
-                }
-            }
+        let breeze = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        assert_eq!(header(&breeze), None, "precondition");
+        assert_eq!(next::geometry::list_header_height(&breeze)?, None);
+        let (mut grown, mut stated, mut unstated) = (false, 0usize, 0usize);
+        for (at, r, s) in next_cases() {
+            let height = header(&r);
+            let expected = height.map(|h| {
+                row_height_fit(
+                    px(h),
+                    r.list.item_label(WidgetState::NONE).size_px,
+                    r.typography.line_height_multiplier,
+                    s,
+                )
+            });
+            grown |= expected != height.map(px);
+            stated += usize::from(height.is_some());
+            unstated += usize::from(height.is_none());
+            assert_eq!(next::geometry::list_header_height(&r)?, expected, "{at}");
         }
         assert!(grown, "no case grows a header with its text");
+        assert!(stated > 0 && unstated > 0, "both arms must be exercised");
+        Ok(())
     }
 
     /// The header text is drawn in the table container's font, which
-    /// [`table`] gives `list.item_font`; `list.header_font` reaches only the
-    /// header's colour (`colors.rs`, `list_header_fg`). A header font smaller
-    /// than the item font must not leave the stated header too short for it.
+    /// [`table`] gives `list.item_label(NONE)`; `list.header_label(NONE)`
+    /// reaches only the header's colour. A header font smaller than the item
+    /// font must not leave the stated header too short for it.
     #[test]
-    fn a_header_grows_with_the_font_it_draws_in() {
-        let mut r = resolved("adwaita", ColorMode::Light);
-        let stated = r
-            .list
-            .header_height
-            .expect("adwaita states a header height");
-        r.list.item_font.size = stated;
-        r.list.header_font.size = 1.0;
+    fn a_header_grows_with_the_font_it_draws_in() -> Mapped<()> {
+        use native_theme::next::ListRule;
         let factor = 2.0;
-        let prefs = scaled(factor);
-        let n = Native {
-            resolved: &r,
-            accessibility: &prefs,
-        };
-        let expected = table_row_height(px(stated), &r.list.item_font, n);
+        let mut r = NextTheme::preset(Preset::Adwaita)
+            .resolve(&ThemeContext::light().with_text_scale(factor));
+        let stated = next::stated(
+            r.list.header(WidgetState::NONE).min_size[1],
+            "list.header(NONE).min_size[1]",
+        )?;
+        r.apply_patch(
+            &ThemePatch::new().list(
+                ListRule::new()
+                    .item_label(TextPatch::new().size_px(stated))
+                    .header_label(TextPatch::new().size_px(1.0)),
+            ),
+        );
+        let expected = row_height_fit(
+            px(stated),
+            r.list.item_label(WidgetState::NONE).size_px,
+            r.typography.line_height_multiplier,
+            factor,
+        );
         assert_ne!(
             expected,
             px(stated),
             "precondition: the item font needs growth"
         );
-        assert_eq!(list_header_height(n), Some(expected));
+        assert_eq!(next::geometry::list_header_height(&r)?, Some(expected));
+        Ok(())
     }
 
     #[test]
-    fn dialog_entrance_maps_each_style_to_a_fade() {
+    fn dialog_entrance_maps_each_style_to_a_fade() -> Mapped<()> {
         use gpui_component::dialog::DialogEntrance;
-        use native_theme::theme::DialogEntranceStyle;
-        let mut r = resolved("adwaita", ColorMode::Light);
+        use native_theme::next::DialogEntranceStyle;
+        let mut r = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
         for (style, expected) in [
             (
                 Some(DialogEntranceStyle::ScaleFade),
@@ -2599,65 +2775,69 @@ mod tests {
                 Some(DialogEntranceStyle::FadeRise),
                 Some(DialogEntrance::Fade),
             ),
+            (Some(DialogEntranceStyle::Fade), Some(DialogEntrance::Fade)),
+            (Some(DialogEntranceStyle::None), Some(DialogEntrance::None)),
             (None, None),
         ] {
             r.dialog.entrance = style;
-            assert_eq!(dialog_entrance(Native::unscaled(&r)), expected, "{style:?}");
+            assert_eq!(next::geometry::dialog_entrance(&r)?, expected, "{style:?}");
         }
-        // A preset without the field keeps upstream's entrance.
-        let mocha = resolved("catppuccin-mocha", ColorMode::Dark);
-        assert_eq!(mocha.dialog.entrance, None, "precondition");
-        assert_eq!(dialog_entrance(Native::unscaled(&mocha)), None);
-        let breeze = resolved("kde-breeze", ColorMode::Light);
-        assert_eq!(
-            breeze.dialog.entrance,
-            Some(DialogEntranceStyle::FadeRise),
-            "precondition"
-        );
-        assert_eq!(
-            dialog_entrance(Native::unscaled(&breeze)),
-            Some(DialogEntrance::Fade)
-        );
+        Ok(())
     }
 
     #[test]
-    fn input_refinement_matches_theme_values() {
-        let mut stated = Stated::default();
-        for_each_case(|r, s, n| {
-            let i = &r.input;
-            let out = input(n);
-            assert_height_rule(&out, r, Some(i.min_height), s, "input");
-            stated.padding(&out, &i.border.padding, "input");
+    fn input_refinement_matches_theme_values() -> Mapped<()> {
+        let mut stated = NextStated::default();
+        for (at, r, s) in next_cases() {
+            let field = r.input.field(WidgetState::NONE);
+            let out = next::geometry::input(&r)?;
+            stated.height(&out, &r, field.min_size[1], s, "input");
+            stated.padding(&out, next::padding_of(&field), "input");
             assert_eq!(
                 out.corner_radii.top_left,
-                abs(i.border.corner_radius.max(0.0))
+                abs(next::radius(&field, "input.field(NONE).corners")?.max(0.0)),
+                "{at}"
             );
-            assert_eq!(out.border_widths.top, abs(i.border.line_width));
-            assert_text(&out, r, &i.font, s);
-        });
+            assert_eq!(
+                out.border_widths.top,
+                abs(next::stroke_width(
+                    &field,
+                    "input.field(NONE).stroke.width"
+                )?),
+                "{at}"
+            );
+            assert_next_text(&out, &r, &r.input.text(WidgetState::NONE), &at);
+        }
         stated.assert_each_compared();
+        Ok(())
     }
 
-    /// `input` and `text_area` letter the field in `input.font.color`: the
-    /// Input root sets no text colour (`input/input.rs:715-808`) and gpui-base
-    /// paints the field's text in the window's (gpui-base
-    /// `input/base/element.rs:3182-3185`), which is `foreground`, fed from
-    /// `defaults.text_color`. macos-monterey and macos-tahoe state another, in
-    /// both modes.
+    /// `input` and `text_area` letter the field in
+    /// `input.text(NONE).color`: the Input root sets no text colour
+    /// (`input/input.rs:715-808`) and gpui-base paints the field's text in
+    /// the window's (gpui-base `input/base/element.rs:3182-3185`), which is
+    /// `foreground`, fed from `colors.window.foreground`. Some preset states
+    /// another.
     #[test]
-    fn a_field_draws_its_text_in_the_platforms_input_colour() {
+    fn a_field_draws_its_text_in_the_platforms_input_colour() -> Mapped<()> {
         let mut differs = Vec::new();
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let n = Native::unscaled(&r);
-                let at = format!("{}/{mode:?}", info.key);
-                let ink = Some(rgba_to_hsla(r.input.font.color));
-                assert_eq!(input(n).text.color, ink, "{at}: input text");
-                assert_eq!(text_area(n).text.color, ink, "{at}: text area text");
-                if r.input.font.color != r.defaults.text_color {
-                    differs.push(at);
-                }
+        for (at, r) in next_unscaled() {
+            let ink = Some(next::text_color(
+                &r.input.text(WidgetState::NONE),
+                "input.text(NONE).color",
+            )?);
+            assert_eq!(
+                next::geometry::input(&r)?.text.color,
+                ink,
+                "{at}: input text"
+            );
+            assert_eq!(
+                next::geometry::text_area(&r)?.text.color,
+                ink,
+                "{at}: text area text"
+            );
+            if ink != r.colors.window.foreground.map(next::hsla) {
+                differs.push(at);
             }
         }
         assert!(
@@ -2665,99 +2845,93 @@ mod tests {
             "no preset states an input text colour other than the window's \
              any more, so this test proves nothing"
         );
+        Ok(())
     }
 
-    /// `input_fill` is `input.background_color`, or for a disabled field
-    /// `input.disabled_background` (the enabled fill where none is stated)
-    /// and `input.disabled_text_color`, faded by `input.disabled_opacity`; it
-    /// carries nothing else.
+    /// `input_fill` is `input.field(NONE).fill`, or for a disabled field
+    /// `input.field(DISABLED).fill` where a rule states it (the enabled fill
+    /// where none does) and `input.text(DISABLED).color`, faded by
+    /// `input.disabled_opacity`; it carries nothing else.
     #[test]
-    fn input_fill_is_the_platforms_in_either_state() {
+    fn input_fill_is_the_platforms_in_either_state() -> Mapped<()> {
         let mut stated_disabled = 0usize;
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let n = Native::unscaled(&r);
-                let at = format!("{}/{mode:?}", info.key);
-                let enabled = input_fill(n, false);
-                assert_eq!(
-                    enabled.background,
-                    Some(rgba_to_hsla(r.input.background_color).into()),
-                    "{at}: enabled fill"
-                );
-                assert_eq!(enabled.opacity, None, "{at}: enabled, no fade");
-                assert_eq!(enabled.text.color, None, "{at}: enabled, input's text");
-                let disabled = input_fill(n, true);
-                assert_eq!(
-                    disabled.background,
-                    Some(
-                        rgba_to_hsla(
-                            r.input
-                                .disabled_background
-                                .unwrap_or(r.input.background_color)
-                        )
-                        .into()
-                    ),
-                    "{at}: disabled fill"
-                );
-                assert_eq!(
-                    disabled.opacity,
-                    Some(r.input.disabled_opacity),
-                    "{at}: disabled fade"
-                );
-                assert_eq!(
-                    disabled.text.color,
-                    Some(rgba_to_hsla(r.input.disabled_text_color)),
-                    "{at}: disabled text"
-                );
-                stated_disabled += usize::from(r.input.disabled_background.is_some());
-                let bare = StyleRefinement {
-                    background: None,
-                    opacity: None,
-                    text: Default::default(),
-                    ..disabled
-                };
-                assert_eq!(
-                    bare,
-                    StyleRefinement::default(),
-                    "{at}: only the fill, the text colour and the fade"
-                );
-            }
+        for (at, r) in next_unscaled() {
+            let i = &r.input;
+            let rest = next::fill(&i.field(WidgetState::NONE), "input.field(NONE).fill")?;
+            let enabled = next::geometry::input_fill(&r, false)?;
+            assert_eq!(enabled.background, Some(rest.into()), "{at}: enabled fill");
+            assert_eq!(enabled.opacity, None, "{at}: enabled, no fade");
+            assert_eq!(enabled.text.color, None, "{at}: enabled, input's text");
+            let disabled = next::geometry::input_fill(&r, true)?;
+            let disabled_fill = next::state_fill_of(
+                &i.field(WidgetState::DISABLED),
+                "input.field(DISABLED).fill",
+            )?;
+            assert_eq!(
+                disabled.background,
+                Some(disabled_fill.unwrap_or(rest).into()),
+                "{at}: disabled fill"
+            );
+            assert_eq!(
+                disabled.opacity,
+                Some(next::stated(i.disabled_opacity, "input.disabled_opacity")?),
+                "{at}: disabled fade"
+            );
+            assert_eq!(
+                disabled.text.color,
+                Some(next::text_color(
+                    &i.text(WidgetState::DISABLED),
+                    "input.text(DISABLED).color"
+                )?),
+                "{at}: disabled text"
+            );
+            stated_disabled += usize::from(disabled_fill.is_some());
+            let bare = StyleRefinement {
+                background: None,
+                opacity: None,
+                text: Default::default(),
+                ..disabled
+            };
+            assert_eq!(
+                bare,
+                StyleRefinement::default(),
+                "{at}: only the fill, the text colour and the fade"
+            );
         }
         assert!(stated_disabled > 0, "no preset states a disabled fill");
+        Ok(())
     }
 
-    /// `accordion_hover` is `expander.hover_background` where the theme
-    /// states one, and nothing where it does not: an unset soft hover is the
-    /// row at rest.
+    /// `accordion_hover` is `expander.header(HOVER).fill` where a rule states
+    /// it, and nothing where none does: an unset soft hover is the row at
+    /// rest.
     #[test]
-    fn accordion_hover_is_the_stated_hover_or_nothing() {
+    fn accordion_hover_is_the_stated_hover_or_nothing() -> Mapped<()> {
         let (mut stated, mut unstated) = (0usize, 0usize);
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let r = resolved(info.key, mode);
-                let at = format!("{}/{mode:?}", info.key);
-                let out = accordion_hover(Native::unscaled(&r));
-                match r.expander.hover_background {
-                    Some(fill) => {
-                        stated += 1;
-                        assert_eq!(
-                            out,
-                            StyleRefinement::default().bg(rgba_to_hsla(fill)),
-                            "{at}"
-                        );
-                    }
-                    None => {
-                        unstated += 1;
-                        assert_eq!(out, StyleRefinement::default(), "{at}");
-                    }
+        for (at, r) in next_unscaled() {
+            let out = next::geometry::accordion_hover(&r)?;
+            match next::state_fill_of(
+                &r.expander.header(WidgetState::HOVER),
+                "expander.header(HOVER).fill",
+            )? {
+                Some(fill) => {
+                    stated += 1;
+                    assert_eq!(out, StyleRefinement::default().bg(fill), "{at}");
+                }
+                None => {
+                    unstated += 1;
+                    assert_eq!(out, StyleRefinement::default(), "{at}");
                 }
             }
         }
-        assert!(
-            stated > 0 && unstated > 0,
-            "both arms must be exercised ({stated} stated, {unstated} unstated)"
-        );
+        assert!(stated > 0, "no preset states the expander's hover");
+        // No bundled preset leaves the hovered expander's fill unstated
+        // (0.7.2's did): the None side is the hover that `state_fill_of`
+        // gives a part without the state's rule, here.
+        if unstated == 0 {
+            assert_eq!(accordion_hover_from(None), StyleRefinement::default());
+        }
+        Ok(())
     }
 
     /// What upstream's `TitleBar` paints for `title_bar` and `background`
