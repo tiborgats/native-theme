@@ -1,7 +1,7 @@
 //! The GNOME settings: accent color, color scheme, contrast, fonts, text
 //! scale, accessibility flags, the caret's blink and the icon theme, read
 //! from the XDG Desktop Portal Settings interface (via ashpd) and gsettings
-//! into [`GnomePortalData`], which the 0.8.0 portal reader
+//! into [`GnomePortalData`](crate::gnome::GnomePortalData), which the 0.8.0 portal reader
 //! (`reader::portal`) turns into the system's settings.
 //!
 //! # Sources
@@ -36,7 +36,8 @@
 //! # Sources not watched
 //!
 //! - `$XDG_SESSION_TYPE`: the session type, which decides whether the
-//!   text-scaling factor is reported ([`toolkit_scale_carries_text_scale`]),
+//!   text-scaling factor is reported
+//!   ([`toolkit_scale_carries_text_scale`](crate::gnome::toolkit_scale_carries_text_scale)),
 //!   fixed for a session.
 
 use ashpd::desktop::Color;
