@@ -15,11 +15,11 @@
 # and a text style's colour written into the resolved theme), is a [homes."<home>"] table:
 #   leaves: the 0.7.2 colour leaves next_homes.toml placed at the home, read back with the
 #           home; absent for a state query it named for none;
-#   moves: each row of the 0.8.0 path (`native_theme_iced::next`) the colours tell apart, as
+#   moves: each row of the 0.8.0 path (`native_theme_iced`) the colours tell apart, as
 #          { row, statuses, except }:
 #     row       a palette slot (`palette.*`, `extended.*`), a colour accessor or the
-#               connector's own widget (`crate::<fn>`: `next::<fn>`), or a field of a style
-#               function's output (`styles::<fn>.<field>`: `next::styles::<fn>`; a border is
+#               connector's own widget (`crate::<fn>`), or a field of a style
+#               function's output (`styles::<fn>.<field>`; a border is
 #               the whole border);
 #     statuses  the widget statuses, as `{:?}` writes them, it moves the row under;
 #               absent for a row that takes no status;
@@ -59,13 +59,13 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.body(CHECKED; variant=Flat).fill"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(CHECKED; variant=Flat).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "button.body(CHECKED; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(DEFAULT).fill"]
 leaves = ["button.default_button_background"]
@@ -132,7 +132,7 @@ why = "an iced button takes no keyboard focus: it implements no `operate` for `F
 named = "UNREAD_HOMES"
 entry = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
 named = "UNREAD_HOMES"
@@ -144,7 +144,7 @@ why = "an iced button takes no keyboard focus: it implements no `operate` for `F
 named = "UNREAD_HOMES"
 entry = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(HOVER).fill"]
 leaves = ["button.hover_background"]
@@ -173,13 +173,13 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.body(HOVER; variant=Flat).fill"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(HOVER; variant=Flat).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "button.body(HOVER; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(HOVER; variant=Primary).stroke.color"]
 moves = [
@@ -202,13 +202,13 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.body(HOVER|CHECKED; variant=Flat).fill"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(HOVER|CHECKED; variant=Flat).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "button.body(HOVER|CHECKED; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(NONE).fill"]
 leaves = ["button.background_color"]
@@ -301,13 +301,13 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.body(PRESSED; variant=Flat).fill"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(PRESSED; variant=Flat).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "button.body(PRESSED; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(PRESSED; variant=Primary).stroke.color"]
 moves = [
@@ -330,49 +330,49 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.body(PRESSED|CHECKED; variant=Flat).fill"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.body(PRESSED|CHECKED; variant=Flat).stroke.color"]
 named = "UNREAD_HOMES"
 entry = "button.body(PRESSED|CHECKED; variant=Flat).stroke.color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(CHECKED; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(HOVER; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(HOVER; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(HOVER|CHECKED; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(HOVER|CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(NONE; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(NONE; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(PRESSED; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(PRESSED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.icon(PRESSED|CHECKED; variant=Flat).color"]
 named = "UNREAD_HOMES"
 entry = "button.icon(PRESSED|CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(CHECKED).color"]
 leaves = ["button.checked_text_color"]
@@ -385,7 +385,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(DEFAULT).color"]
 leaves = ["button.default_button_text_color"]
@@ -418,7 +418,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(HOVER; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(HOVER|CHECKED).color"]
 moves = [
@@ -429,7 +429,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(HOVER|CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(NONE).color"]
 leaves = ["button.font.color"]
@@ -448,7 +448,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(NONE; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(NONE; variant=Primary).color"]
 leaves = ["button.primary_text_color"]
@@ -474,7 +474,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(PRESSED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."button.label(PRESSED|CHECKED).color"]
 moves = [
@@ -485,7 +485,7 @@ moves = [
 named = "UNREAD_HOMES"
 entry = "button.label(PRESSED|CHECKED; variant=Flat).color"
 kind = "no widget"
-why = "no `next::styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
 
 [homes."card.container(NONE).fill"]
 leaves = ["card.background_color"]
@@ -1389,14 +1389,14 @@ leaves = ["checkbox.disabled_background"]
 named = "UNREAD_HOMES"
 entry = "radio.indicator(DISABLED).fill"
 kind = "no receiver"
-why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `next::styles::radio` draws none"
+why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none"
 
 [homes."radio.indicator(DISABLED|CHECKED).fill"]
 leaves = ["checkbox.disabled_background"]
 named = "UNREAD_HOMES"
 entry = "radio.indicator(DISABLED|CHECKED).fill"
 kind = "no receiver"
-why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `next::styles::radio` draws none"
+why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none"
 
 [homes."radio.indicator(HOVER).fill"]
 leaves = ["checkbox.hover_background"]
@@ -1443,7 +1443,7 @@ leaves = ["checkbox.disabled_text_color"]
 named = "UNREAD_HOMES"
 entry = "radio.label(DISABLED).color"
 kind = "no receiver"
-why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `next::styles::radio` draws none"
+why = "iced 0.14's radio has no disabled status (iced_widget 0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none"
 
 [homes."radio.label(NONE).color"]
 leaves = ["checkbox.font.color"]
@@ -1789,28 +1789,28 @@ leaves = ["defaults.font.color"]
 named = "UNREAD_HOMES"
 entry = "switch.label(CHECKED).color"
 kind = "ruled"
-why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`next::styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
+why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
 
 [homes."switch.label(DISABLED).color"]
 leaves = ["defaults.disabled_text_color"]
 named = "UNREAD_HOMES"
 entry = "switch.label(DISABLED).color"
 kind = "ruled"
-why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`next::styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
+why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
 
 [homes."switch.label(DISABLED|CHECKED).color"]
 leaves = ["defaults.disabled_text_color"]
 named = "UNREAD_HOMES"
 entry = "switch.label(DISABLED|CHECKED).color"
 kind = "ruled"
-why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`next::styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
+why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
 
 [homes."switch.label(NONE).color"]
 leaves = ["defaults.font.color"]
 named = "UNREAD_HOMES"
 entry = "switch.label(NONE).color"
 kind = "ruled"
-why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`next::styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
+why = "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own `text_color`, src/styles.rs, `toggler_from`)"
 
 [homes."switch.thumb(CHECKED).fill"]
 leaves = ["switch.thumb_background"]
@@ -2278,7 +2278,7 @@ leaves = ["window.background_color"]
 named = "UNREAD_HOMES"
 entry = "window.frame(normal).fill"
 kind = "no patch"
-why = "`ThemePatch::from_toml` takes no `widgets.window` table (the walk's patch for it does not parse) and `WindowChrome`'s parts are private, so the walk states no colour there; `next::styles::application` reads it (src/next/styles.rs, `application`)"
+why = "`ThemePatch::from_toml` takes no `widgets.window` table (the walk's patch for it does not parse) and `WindowChrome`'s parts are private, so the walk states no colour there; `styles::application` reads it (src/mapping/styles.rs, `application`)"
 
 [homes."window.frame(normal).stroke.color"]
 leaves = ["window.border.color"]

@@ -20,7 +20,7 @@
 //! [`CliArgs::parse`], which ignores what it does not know.
 
 use native_theme::icons::IconSetChoice;
-use native_theme::next::{Palette, Preset};
+use native_theme::{Palette, Preset};
 
 use crate::Kind;
 
@@ -30,7 +30,7 @@ use crate::Kind;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CliArgs {
     /// `--theme <name>`: `default` or a preset of this platform
-    /// ([`next_theme_key`]).
+    /// ([`theme_key`]).
     pub theme: Option<String>,
     /// `--variant <mode>`: `light`, `dark` or `system` ([`color_mode`]).
     pub variant: Option<String>,
@@ -350,7 +350,7 @@ pub enum ThemeKey {
 /// where it is a bundled palette's name (`Palette::BUNDLED_NAMES`) or the
 /// start of one up to a `-` (0.7.2's `gruvbox`: `gruvbox-light` and
 /// `gruvbox-dark`); its text names those palettes.
-pub fn next_theme_key(name: &str) -> Result<ThemeKey, String> {
+pub fn theme_key(name: &str) -> Result<ThemeKey, String> {
     if name == "default" {
         return Ok(ThemeKey::Default);
     }
@@ -875,13 +875,13 @@ mod tests {
     /// own text, which lists what is offered and names no community preset.
     #[test]
     fn the_08_theme_flag_takes_this_platforms_presets_alone() {
-        assert_eq!(next_theme_key("default"), Ok(ThemeKey::Default));
+        assert_eq!(theme_key("default"), Ok(ThemeKey::Default));
         let offered: Vec<&str> = Preset::list_for_platform()
             .into_iter()
             .map(Preset::as_str)
             .collect();
         for key in &offered {
-            assert_eq!(next_theme_key(key), Ok(ThemeKey::Preset(key.to_string())));
+            assert_eq!(theme_key(key), Ok(ThemeKey::Preset(key.to_string())));
         }
         let names = std::iter::once("default")
             .chain(offered.iter().copied())
@@ -893,7 +893,7 @@ mod tests {
             .find(|key| !offered.contains(key))
             .expect("some platform preset is meant for another platform");
         assert_eq!(
-            next_theme_key(foreign),
+            theme_key(foreign),
             Err(format!(
                 "--theme {foreign}: a preset of another platform; only this platform's presets \
                  run here: {names}"
@@ -918,7 +918,7 @@ mod tests {
                 !names.split(", ").any(|name| name == key),
                 "{key} is listed as a preset: {names}"
             );
-            let refused = next_theme_key(key);
+            let refused = theme_key(key);
             assert!(
                 refused
                     .as_ref()
@@ -927,14 +927,14 @@ mod tests {
             );
         }
         assert_eq!(
-            next_theme_key("nord"),
+            theme_key("nord"),
             Err(format!(
                 "--theme nord: the name of a palette, as 0.7.2's community presets are in the \
                  0.8.0 model: lay it over a preset with --palette nord; the presets are: {names}"
             ))
         );
         assert_eq!(
-            next_theme_key("gruvbox"),
+            theme_key("gruvbox"),
             Err(format!(
                 "--theme gruvbox: the name of a palette, as 0.7.2's community presets are in \
                  the 0.8.0 model: lay it over a preset with --palette gruvbox-light or \
@@ -943,7 +943,7 @@ mod tests {
         );
         for unknown in ["no-such-preset", "gruv"] {
             assert_eq!(
-                next_theme_key(unknown),
+                theme_key(unknown),
                 Err(format!(
                     "--theme {unknown}: no such preset; the presets are: {names}"
                 ))

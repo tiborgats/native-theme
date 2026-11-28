@@ -5,15 +5,15 @@
 //! and every face is validated with epaint's own parse before epaint sees it, so epaint's
 //! release-mode parse panic is unreachable (spec §8.2). This crate reads no file itself: the bytes
 //! come from the application ([`FontPlan::face`]) or, with feature `system-fonts`, from
-//! native-theme (`next::font_plan_from_system`, a plain name: an intra-doc link to a feature-gated
+//! native-theme (`font_plan_from_system`, a plain name: an intra-doc link to a feature-gated
 //! item breaks the documentation built without the feature).
 
 use std::sync::Arc;
 
 use egui::epaint::text::{Tag, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
+use native_theme::FontStyle;
 use native_theme::fonts::{FaceTraits, select_face};
-use native_theme::next::FontStyle;
 
 use crate::Note;
 use crate::style::push_note;
@@ -28,7 +28,7 @@ pub enum FontBytes {
     Static(&'static [u8]),
     /// A shared owned buffer. Handed to epaint as a `Blob` that holds a clone of the `Arc`
     /// (`FontData::from_blob`, `epaint-0.37.0/src/text/font_data.rs:40`), so neither
-    /// [`crate::next::font_definitions`] nor epaint's face store (`epaint-0.37.0/src/text/face_store.rs:69`)
+    /// [`crate::font_definitions`] nor epaint's face store (`epaint-0.37.0/src/text/face_store.rs:69`)
     /// copies the bytes. The `Arc` serves a [`FontPlan`] reused across rebuilds and
     /// `native_theme::fonts::SystemFace`'s `Arc<[u8]>`.
     Shared(std::sync::Arc<[u8]>),
@@ -73,8 +73,8 @@ impl PlannedFace {
 pub struct FontPlan {
     faces: Vec<PlannedFace>,
     base: Option<FontDefinitions>,
-    /// The lookup notes of `next::font_plan_from_system`, returned by
-    /// [`crate::next::font_definitions`].
+    /// The lookup notes of `font_plan_from_system`, returned by
+    /// [`crate::font_definitions`].
     notes: Vec<Note>,
 }
 
@@ -110,7 +110,7 @@ impl FontPlan {
         self.face_at(family, None, style, bytes, 0)
     }
 
-    /// Register a face at a collection `index`; the route `next::font_plan_from_system` takes for a
+    /// Register a face at a collection `index`; the route `font_plan_from_system` takes for a
     /// `SystemFace`, and the one T6 (b) uses to address a single face at index `1`.
     pub(crate) fn face_at(
         mut self,
@@ -136,7 +136,7 @@ impl FontPlan {
         self.faces.len()
     }
 
-    /// [`crate::next::font_plan_from_system`] for the two faces `requests` asks for: a chain
+    /// [`crate::font_plan_from_system`] for the two faces `requests` asks for: a chain
     /// asking for none is given none.
     #[cfg(feature = "system-fonts")]
     pub(crate) fn from_system_for(requests: &FaceRequests<'_>) -> Self {
@@ -178,7 +178,7 @@ impl FontPlan {
     }
 
     /// The `FontDefinitions` the plan's faces are prepended to — by [`crate::ThemeAtlas::install`]
-    /// (spec §10.3 step 1) and by [`crate::NextBuilder::build`]'s row height (spec §6.15). Without this call:
+    /// (spec §10.3 step 1) and by [`crate::Builder::build`]'s row height (spec §6.15). Without this call:
     /// `egui::FontDefinitions::default()` under the application's egui features (spec §8.1): egui
     /// 0.37 adds its two emoji faces to it only under `monochrome_emoji_fonts`
     /// (`epaint-0.37.0/src/text/font_definitions.rs:111-171`).
@@ -230,7 +230,7 @@ fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a P
         .copied()
 }
 
-/// [`crate::next::font_definitions`] for the faces `requests` asks for: a chain whose request
+/// [`crate::font_definitions`] for the faces `requests` asks for: a chain whose request
 /// is `None` keeps the base's.
 pub(crate) fn definitions_for(
     requests: &FaceRequests<'_>,
@@ -604,8 +604,8 @@ mod tests {
     #[cfg(feature = "system-fonts")]
     #[test]
     fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location()
-    -> Result<(), crate::next::Unmapped> {
-        use native_theme::next::{Preset, Theme, ThemeContext};
+    -> Result<(), crate::Unmapped> {
+        use native_theme::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
         use skrifa::raw::TableProvider as _;
         #[derive(Default)]
@@ -656,8 +656,7 @@ mod tests {
         ] {
             let key = preset.as_str();
             let t = Theme::preset(preset).resolve(&ThemeContext::light());
-            let (defs, _) =
-                crate::next::font_definitions(&t, &crate::next::font_plan_from_system(&t)?)?;
+            let (defs, _) = crate::font_definitions(&t, &crate::font_plan_from_system(&t)?)?;
             for (name, plan_data) in &defs.font_data {
                 let parsed = skrifa::FontRef::from_index(plan_data.bytes(), plan_data.index);
                 assert!(parsed.is_ok(), "{name}: the plan's face parses");
@@ -750,12 +749,12 @@ mod tests {
     }
 
     #[cfg(feature = "system-fonts")]
-    fn runner_themes() -> Result<Vec<(String, native_theme::next::ResolvedTheme)>, String> {
-        use native_theme::next::{Preset, Scheme, Theme, ThemeContext};
+    fn runner_themes() -> Result<Vec<(String, native_theme::ResolvedTheme)>, String> {
+        use native_theme::{Preset, Scheme, Theme, ThemeContext};
         let mut themes = Vec::new();
         // The reader's path: the live theme, both schemes, in the desktop's own context. On
         // Linux it is never an error: a desktop with no reader is the `adwaita` preset alone
-        // (`next::Theme::from_system`, 0.7.2's `linux_fallback`). Off Linux a build without a
+        // (`Theme::from_system`, 0.7.2's `linux_fallback`). Off Linux a build without a
         // reader feature has none, and the run says so.
         match Theme::from_system() {
             Ok(sys) => {
@@ -789,8 +788,8 @@ mod tests {
     fn system_faces_resolve() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::Arc;
         for (label, t) in runner_themes()? {
-            let plan = crate::next::font_plan_from_system(&t)?;
-            let (_, notes) = crate::next::font_definitions(&t, &plan)?;
+            let plan = crate::font_plan_from_system(&t)?;
+            let (_, notes) = crate::font_definitions(&t, &plan)?;
             let unavailable: Vec<Arc<str>> = notes
                 .iter()
                 .filter_map(|n| match n {
@@ -820,9 +819,9 @@ mod tests {
                 sans,
                 t.typography.body.weight,
                 match t.typography.body.style {
-                    native_theme::next::FontStyle::Italic => FontStyle::Italic,
-                    native_theme::next::FontStyle::Oblique => FontStyle::Oblique,
-                    native_theme::next::FontStyle::Normal => FontStyle::Normal,
+                    native_theme::FontStyle::Italic => FontStyle::Italic,
+                    native_theme::FontStyle::Oblique => FontStyle::Oblique,
+                    native_theme::FontStyle::Normal => FontStyle::Normal,
                     other => {
                         return Err(
                             format!("{label}: a slant egui has no face for: {other:?}").into()
@@ -879,9 +878,9 @@ mod tests {
     fn system_line_spacing() -> Result<(), Box<dyn std::error::Error>> {
         use egui::{FontId, TextStyle};
         for (label, t) in runner_themes()? {
-            let plan = crate::next::font_plan_from_system(&t)?;
-            let (defs, _) = crate::next::font_definitions(&t, &plan)?;
-            let atlas = crate::ThemeAtlas::next_builder(&t, &t, &t, &t)
+            let plan = crate::font_plan_from_system(&t)?;
+            let (defs, _) = crate::font_definitions(&t, &plan)?;
+            let atlas = crate::ThemeAtlas::builder(&t, &t, &t, &t)
                 .fonts(plan)
                 .build()?;
             let ctx = egui::Context::default();

@@ -2,14 +2,14 @@
 //! each `TextEdit` the page builds given `input_frame`; the completion popup and the date picker
 //! in the base style.
 
-use native_theme_egui::{Role, RoleVariant, next};
+use native_theme_egui::{Role, RoleVariant};
 
 use super::{DemoState, Framed, caption, field_frame, input_min_size, text_area_frame};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     // Each `TextEdit` the page builds at least `input.field(NONE).min_size[1]` tall, a single
     // line's row centred in the height the minimum adds, as the platform centres a field's text
@@ -25,7 +25,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         normal,
         "TextEdit (single line)",
         |ui| {
-            let frame = field_frame(ui, id, r, next::input_frame);
+            let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
             ui.add(
                 egui::TextEdit::singleline(&mut state.text)
                     .min_size(min)
@@ -52,7 +52,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     reg.notes_last("frame", &notes);
     let id = ui.make_persistent_id("inputs/password");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (password)", |ui| {
-        let frame = field_frame(ui, id, r, next::input_frame);
+        let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
         ui.add(
             egui::TextEdit::singleline(&mut state.password)
                 .password(true)
@@ -65,7 +65,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     });
     let id = ui.make_persistent_id("inputs/hint");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (hint)", |ui| {
-        let frame = field_frame(ui, id, r, next::input_frame);
+        let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
         ui.add(
             egui::TextEdit::singleline(&mut state.hint)
                 .hint_text("A hint")
@@ -84,7 +84,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         RoleVariant::Disabled,
         "TextEdit (disabled)",
         |ui| {
-            let frame = field_frame(ui, id, r, next::input_frame);
+            let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
             ui.add_enabled(
                 false,
                 egui::TextEdit::singleline(&mut disabled)
@@ -107,7 +107,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     );
     let id = ui.make_persistent_id("inputs/completion");
     demo::scoped(reg, ui, Role::Input, normal, "CompletionPopup", |ui| {
-        let frame = field_frame(ui, id, r, next::input_frame);
+        let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
         egui::CompletionPopup::new(id)
             .show(
                 ui,
@@ -166,7 +166,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
          sides, a stated side with input.field(NONE).stroke.width added, so the mean of the two \
          where the theme states different ones (windows-11), and an unstated side the button's \
          padding, egui's own 8 × 2 (src/style.rs:1568) where button.body(NONE).padding states \
-         neither side of the pair either; next::input_frame pads each side as stated",
+         neither side of the pair either; native_theme_egui::input_frame pads each side as stated",
     );
     demo::scoped(
         reg,
@@ -218,7 +218,7 @@ fn preset_suggestions(word: &str) -> Vec<egui::Suggestion> {
     if word.is_empty() {
         return Vec::new();
     }
-    native_theme::next::Preset::ALL
+    native_theme::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
         .filter(|key| key.starts_with(word))

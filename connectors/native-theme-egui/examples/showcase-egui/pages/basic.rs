@@ -8,12 +8,12 @@
 use egui::Button;
 use egui::class::Classes;
 use egui::widget_style::{ButtonStyle, CheckboxStyle, StyleArgs, TextEditStyle, WidgetState};
+use native_theme::WidgetState as NtState;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
-use native_theme::next::WidgetState as NextState;
-use native_theme::next::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
+use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{Role, RoleVariant, Surface, TextRole, next};
+use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::expander::Expander;
 use native_theme_egui_widgets::fade::fade_as_one;
@@ -169,35 +169,35 @@ pub(crate) struct ColumnRule {
     /// `scrollbar.overlay_mode` where the connector writes the scroll style ([`written_bar`]),
     /// else egui's own `ScrollStyle::floating`, which the style then keeps.
     pub(crate) overlay: bool,
-    /// The scroll bar's groove width, `next::scrollbar_groove_width`, where the connector writes
+    /// The scroll bar's groove width, `native_theme_egui::scrollbar_groove_width`, where the connector writes
     /// the scroll style ([`written_bar`]), else egui's own `ScrollStyle::bar_width`.
     pub(crate) groove: f32,
     /// The widest fixed-width control the theme states on the page: `combo_box.field(NONE)
     /// .min_size[0]`, the two tabs at `tab.tab(NONE).min_size[0]` `tab.item_gap` apart (where
     /// unstated, the page style's `item_spacing.x`, which the tab scope keeps) with room
     /// for both of the selected tab's flares, `2 * tab.active_outward_corner_radius` where the
-    /// tab bar draws them (`demo::next_outward_radius`), `BASIC_WIDE` and `BASIC_WIDTH`.
+    /// tab bar draws them (`demo::outward_radius`), `BASIC_WIDE` and `BASIC_WIDTH`.
     pub(crate) widest: f32,
 }
 
 impl ColumnRule {
     /// The rule of the installed 0.8.0 theme `r`, where `own` is the page's egui style, whose
     /// item spacing, central panel margin and scroll style an unstated length keeps.
-    pub(crate) fn of(r: Option<&native_theme::next::ResolvedTheme>, own: &egui::Style) -> Self {
-        let metric = |read: fn(&native_theme::next::LayoutMetrics) -> Option<f32>, own: f32| {
+    pub(crate) fn of(r: Option<&native_theme::ResolvedTheme>, own: &egui::Style) -> Self {
+        let metric = |read: fn(&native_theme::LayoutMetrics) -> Option<f32>, own: f32| {
             r.and_then(|r| read(&r.layout)).unwrap_or(own)
         };
         let panel = egui::Frame::central_panel(own).inner_margin;
         let rows = own.spacing.item_spacing;
         let scroll = &own.spacing.scroll;
         let tab_min = r
-            .and_then(|r| r.tab.tab(NextState::NONE).min_size[0])
+            .and_then(|r| r.tab.tab(NtState::NONE).min_size[0])
             .unwrap_or_default();
-        // As the tab bar lays its tabs out (`demo::TabLook::next`): the tab scope's
+        // As the tab bar lays its tabs out (`demo::TabLook::of`): the tab scope's
         // `item_spacing.x`, `tab.item_gap` where stated, else the page style's, which the scope
         // keeps.
         let item_gap = r.and_then(|r| r.tab.item_gap).unwrap_or(rows.x);
-        let flare = r.and_then(demo::next_outward_radius).unwrap_or_default();
+        let flare = r.and_then(demo::outward_radius).unwrap_or_default();
         let tabs = tab_min + tab_min + item_gap + flare + flare;
         let bar = r.and_then(written_bar);
         Self {
@@ -215,16 +215,16 @@ impl ColumnRule {
     }
 }
 
-/// `scrollbar.overlay_mode` and the groove width (`next::scrollbar_groove_width`) where the
+/// `scrollbar.overlay_mode` and the groove width (`native_theme_egui::scrollbar_groove_width`) where the
 /// connector writes them into the egui scroll style: only where the theme states both the
 /// groove's and the thumb's width, `scrollbar.track(NONE; orientation=Vertical).min_size[0]` and
 /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]` (the connector's
 /// `style/derived.rs`, `apply_base`); else `None`, and the style keeps egui's own
 /// `ScrollStyle`, its floating and its width both (spec §10, rule 0).
 pub(crate) fn written_bar(r: &ResolvedTheme) -> Option<(bool, f32)> {
-    let vertical = native_theme::next::StyleQuery::<()>::new(NextState::NONE)
-        .orientation(native_theme::next::Orientation::Vertical);
-    let groove = next::scrollbar_groove_width(r).ok()?;
+    let vertical = native_theme::StyleQuery::<()>::new(NtState::NONE)
+        .orientation(native_theme::Orientation::Vertical);
+    let groove = native_theme_egui::scrollbar_groove_width(r).ok()?;
     r.scrollbar.thumb(vertical).min_size[0]?;
     Some((r.scrollbar.overlay_mode, groove))
 }
@@ -324,9 +324,9 @@ pub(crate) fn show(
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
 ) {
-    let rule = ColumnRule::of(atlas.next_shown(ui.ctx()), ui.style());
+    let rule = ColumnRule::of(atlas.shown(ui.ctx()), ui.style());
     let gap = rule.gap;
-    let below = demo::next_metric(ui, |l| l.section_gap).unwrap_or(ui.spacing().item_spacing.y);
+    let below = demo::metric(ui, |l| l.section_gap).unwrap_or(ui.spacing().item_spacing.y);
     let origin = ui.cursor().min;
     let count = column_count(&rule, state.content_width, state.segmented_width);
     let columns = count as f32;
@@ -518,7 +518,7 @@ fn place_parts(
 }
 
 /// A text-only button in the button role's `variant`, the element `id`, its label placed as
-/// `<id>.label`: `make` builds it from its label `text`, one line box tall (`demo::next_lined`), at
+/// `<id>.label`: `make` builds it from its label `text`, one line box tall (`demo::lined`), at
 /// least `min` large.
 fn text_button(
     reg: &mut Registry,
@@ -535,7 +535,7 @@ fn text_button(
         // would wrap it to the room left (`TextWrapMode::Wrap`), where the row wraps before the
         // button instead (`wrap_before`).
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-        let text = demo::next_lined(ui, text, egui::TextStyle::Button);
+        let text = demo::lined(ui, text, egui::TextStyle::Button);
         let button = make(ui, text.clone()).min_size(min);
         let r = ui.add_enabled(enabled, button);
         label = Some(button_label(ui, &r, text));
@@ -587,7 +587,7 @@ fn remember_width(ui: &egui::Ui, key: &str, rect: egui::Rect) {
 /// further line where the column is too narrow for it (`horizontal_wrapped`), as the gpui
 /// (`flex_wrap`) and iced (`Row::wrap`) pages' rows wrap.
 fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     // `button.body(NONE).min_size[0]`, which egui's `Button` never reads from the style: it
     // raises only its height, to `interact_size.y`, the button scope's, so the width is the
@@ -604,13 +604,13 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let primary_was = demo::previous_state(ui, primary_key);
     let primary_at = |(hovered, pressed, focused): (bool, bool, bool)| {
         let state = if focused {
-            NextState::FOCUS_VISIBLE
+            NtState::FOCUS_VISIBLE
         } else if pressed {
-            NextState::PRESSED
+            NtState::PRESSED
         } else if hovered {
-            NextState::HOVER
+            NtState::HOVER
         } else {
-            NextState::NONE
+            NtState::NONE
         };
         move |ui: &egui::Ui, text: egui::RichText| {
             // egui's selected button is filled in the scope's selection fill in every state
@@ -658,7 +658,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
                 }
                 tip.show(|ui| {
                     let text = demo::scoped(reg, ui, Role::Tooltip, normal, "tooltip text", |ui| {
-                        ui.label(demo::next_lined(ui, "A tooltip", egui::TextStyle::Body))
+                        ui.label(demo::lined(ui, "A tooltip", egui::TextStyle::Body))
                     });
                     reg.tag("basic.buttons.tooltip.bubble.text", &text);
                 })
@@ -673,7 +673,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // button (`Button::selected`), with the checked colours [`toggle_on_in`] reads for the state
     // of its previous response laid over it per call where the theme states them, and the
     // checked outline [`toggle_on_pen`] reads likewise (spec §10, rule 0).
-    let checked = native_theme::next::ButtonQuery::new(NextState::CHECKED);
+    let checked = native_theme::ButtonQuery::new(NtState::CHECKED);
     let on = toggle_on_at(r, checked);
     let on_key = egui::Id::unique(("basic state", "basic.buttons.toggle_on"));
     let on_was = demo::previous_state(ui, on_key);
@@ -691,8 +691,8 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let was = demo::previous_state(ui, state_key);
     let (hovered, pressed, focused) = was;
     // `None`, the primary button, also where the theme states the look in a form egui cannot
-    // draw (`next::Unmapped`).
-    let look = r.and_then(|r| next::default_button(r).ok().flatten());
+    // draw (`native_theme_egui::Unmapped`).
+    let look = r.and_then(|r| native_theme_egui::default_button(r).ok().flatten());
     ui.horizontal_wrapped(|ui| {
         let kind = ("basic.buttons.toggle_off", "toggle button (off)", normal);
         text_button(reg, ui, kind, ("Off", min), plain, true);
@@ -808,12 +808,12 @@ impl ToggleOn {
 /// `visuals.selection`'s fill and stroke), as the connector themes it (spec §10, rules 0 and
 /// 0a).
 pub(crate) fn toggle_on_at(
-    r: Option<&native_theme::next::ResolvedTheme>,
-    on: native_theme::next::ButtonQuery,
+    r: Option<&native_theme::ResolvedTheme>,
+    on: native_theme::ButtonQuery,
 ) -> ToggleOn {
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.button.body(on))),
-        text: r.and_then(|r| next::state_text_color_of(&r.button.label(on))),
+        text: r.and_then(|r| native_theme_egui::state_text_color_of(&r.button.label(on))),
     }
 }
 
@@ -829,16 +829,16 @@ pub(crate) fn toggle_on_at(
 /// for `on`, that colour alone, as [`edit_look_at`] takes the edit switch's (rule 0, per
 /// property), and `None` where it states none there, egui's own selected look (rule 0a).
 pub(crate) fn toggle_on_in(
-    r: Option<&native_theme::next::ResolvedTheme>,
-    on: native_theme::next::ButtonQuery,
+    r: Option<&native_theme::ResolvedTheme>,
+    on: native_theme::ButtonQuery,
     (hovered, pressed): (bool, bool),
 ) -> ToggleOn {
-    use native_theme::next::{PartStated, TextStated};
+    use native_theme::{PartStated, TextStated};
     let rest = toggle_on_at(r, on);
     let flag = if pressed {
-        NextState::PRESSED
+        NtState::PRESSED
     } else if hovered {
-        NextState::HOVER
+        NtState::HOVER
     } else {
         return rest;
     };
@@ -853,7 +853,7 @@ pub(crate) fn toggle_on_in(
             .flatten()
             .or(rest.fill),
         text: (rest.text.is_some() || label.from_state.contains(TextStated::COLOR))
-            .then(|| next::text_color_of(&label))
+            .then(|| native_theme_egui::text_color_of(&label))
             .flatten()
             .or(rest.text),
     }
@@ -871,18 +871,18 @@ pub(crate) fn toggle_on_in(
 /// `visuals.widgets.*.bg_stroke`, which egui keeps for a selected button (egui 0.37.0
 /// `src/style.rs`, `Style::interact_selectable`; rule 0a).
 pub(crate) fn toggle_on_pen(
-    r: Option<&native_theme::next::ResolvedTheme>,
-    on: native_theme::next::ButtonQuery,
+    r: Option<&native_theme::ResolvedTheme>,
+    on: native_theme::ButtonQuery,
     (hovered, pressed): (bool, bool),
-) -> Option<(native_theme::next::PartStyle, egui::Stroke)> {
-    use native_theme::next::PartStated;
+) -> Option<(native_theme::PartStyle, egui::Stroke)> {
+    use native_theme::PartStated;
     let r = r?;
     let rest = r.button.body(on);
     let pen = demo::state_pen(&rest);
     let flag = if pressed {
-        NextState::PRESSED
+        NtState::PRESSED
     } else if hovered {
-        NextState::HOVER
+        NtState::HOVER
     } else {
         return pen.map(|pen| (rest, pen));
     };
@@ -899,9 +899,9 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // The page's ground the disabled box fades over: `colors.window.background` of the installed
     // 0.8.0 theme, egui's own panel fill where it states none or none is installed.
     let ground = atlas
-        .next_shown(ui.ctx())
+        .shown(ui.ctx())
         .and_then(|r| r.colors.window.background)
-        .map_or(ui.visuals().panel_fill, next::to_color32);
+        .map_or(ui.visuals().panel_fill, native_theme_egui::to_color32);
     let normal = RoleVariant::Normal;
     // Each control shows one state and is held in it: a click changes a copy made for the pass.
     // One per row, each in its own checkbox scope, whose `interact_size.y` is the indicator.
@@ -938,7 +938,7 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
         let mut value = checked;
         let mut parts = Vec::new();
         let response = demo::scoped(reg, ui, Role::Checkbox, variant, kind, |ui| {
-            let text = demo::next_lined(ui, label, egui::TextStyle::Body);
+            let text = demo::lined(ui, label, egui::TextStyle::Body);
             let r = if !enabled {
                 ui.scope(|ui| {
                     // The check box faded as one over the page (the companion crate's rule,
@@ -981,7 +981,7 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
             normal
         };
         let r = demo::widget(reg, ui, Role::Checkbox, variant, "RadioButton", |ui| {
-            let text = demo::next_lined(ui, label, egui::TextStyle::Body);
+            let text = demo::lined(ui, label, egui::TextStyle::Body);
             ui.add(RadioButton::new(selected, text))
         });
         reg.tag(id, &r);
@@ -999,10 +999,10 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 
 /// What a switch drawn under the 0.8.0 theme `r` notes under *Not themeable*: the state glyphs
 /// `switch.show_state_glyphs` asks for, which the companion crate's switch does not draw
-/// (`Switch::next_glyphs_unmapped`).
+/// (`Switch::glyphs_unmapped`).
 pub(crate) fn note_switch(reg: &mut Registry, r: Option<&ResolvedTheme>) {
     if let Some(native_theme_egui::Note::Unmapped { path: home, .. }) =
-        r.and_then(Switch::next_glyphs_unmapped)
+        r.and_then(Switch::glyphs_unmapped)
     {
         reg.note_last(
             "state glyphs",
@@ -1010,7 +1010,7 @@ pub(crate) fn note_switch(reg: &mut Registry, r: Option<&ResolvedTheme>) {
                 "not mapped: the theme states {home} true, the track's on and off glyphs, \
                  which the switch does not draw: the model states no glyph, nor its size, colour \
                  or place on the track, and egui's own Checkbox draws none \
-                 (native-theme-egui-widgets, switch::Switch::next_glyphs_unmapped)"
+                 (native-theme-egui-widgets, switch::Switch::glyphs_unmapped)"
             ),
         );
     }
@@ -1021,7 +1021,7 @@ pub(crate) fn note_switch(reg: &mut Registry, r: Option<&ResolvedTheme>) {
 /// `switch.label_side`'s side; `.enabled(false)` is the platform's disabled switch. Each is held
 /// in its state, as the check boxes are.
 fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let theme = atlas.next_shown(ui.ctx());
+    let theme = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.switches.heading", "Switches");
     for (label, on, enabled, kind, id) in [
@@ -1042,7 +1042,7 @@ fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
         };
         let mut value = on;
         let r = demo::widget(reg, ui, Role::Switch, variant, kind, |ui| {
-            let text = demo::next_lined(ui, label, egui::TextStyle::Body);
+            let text = demo::lined(ui, label, egui::TextStyle::Body);
             ui.add(Switch::new(&mut value).label(text).enabled(enabled))
         });
         note_switch(reg, theme);
@@ -1061,7 +1061,7 @@ fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
 fn field<'a>(
     text: &'a mut String,
     id: egui::Id,
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     frame: Option<egui::Frame>,
 ) -> egui::TextEdit<'a> {
     egui::TextEdit::singleline(text)
@@ -1075,12 +1075,12 @@ fn field<'a>(
 /// A `TextEdit` of `ui` lays each row out `row_height + extra_text_line_spacing` tall
 /// (`egui/src/widgets/text_edit/builder.rs:488-490`, `:512-514`); the connector writes the
 /// spacing only where the line box, the font's size times the installed 0.8.0 theme's line
-/// height (`next::line_height`), is taller than the font's own row (§6.15). Where the row is
+/// height (`native_theme_egui::line_height`), is taller than the font's own row (§6.15). Where the row is
 /// taller — a face whose row exceeds the theme's line box — the spacing is the negative
 /// difference, written per field, so each row is one line box tall, as a label's is
-/// (`demo::next_lined`). Without an installed 0.8.0 theme, egui's own spacing.
+/// (`demo::lined`). Without an installed 0.8.0 theme, egui's own spacing.
 fn line_box_rows(ui: &mut egui::Ui) {
-    let Some(line_height) = demo::next_value(ui, next::line_height) else {
+    let Some(line_height) = demo::value(ui, native_theme_egui::line_height) else {
         return;
     };
     let font = egui::FontSelection::Default.resolve(ui.style());
@@ -1120,7 +1120,7 @@ fn field_text(
     let inner = inside(field.rect, frame.total_margin());
     let size = text_size(
         ui,
-        demo::next_lined(ui, text, egui::TextStyle::Body),
+        demo::lined(ui, text, egui::TextStyle::Body),
         egui::FontSelection::Default,
     );
     let top = if centred {
@@ -1133,13 +1133,13 @@ fn field_text(
 
 /// A single-line field of the Basic page in `variant` of the input role, the element `id`: its
 /// text placed as `<id>.text`, `shown` the text it holds (or its hint). `add` builds the field
-/// in the frame [`field_frame`] gives in the scope, `next::input_frame` of the installed 0.8.0
+/// in the frame [`field_frame`] gives in the scope, `native_theme_egui::input_frame` of the installed 0.8.0
 /// theme `r`.
 fn text_field(
     reg: &mut Registry,
     ui: &mut egui::Ui,
     (id, kind, variant): (&str, &'static str, RoleVariant),
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     shown: &str,
     add: impl FnOnce(&mut egui::Ui, egui::Id, Option<egui::Frame>) -> egui::Response,
 ) -> egui::Response {
@@ -1147,7 +1147,7 @@ fn text_field(
     let mut text = None;
     let response = demo::scoped(reg, ui, Role::Input, variant, kind, |ui| {
         line_box_rows(ui);
-        let frame = field_frame(ui, edit_id, r, next::input_frame);
+        let frame = field_frame(ui, edit_id, r, native_theme_egui::input_frame);
         let field = add(ui, edit_id, frame).accessible_name(kind);
         let frame = drawn_frame(ui, frame);
         text = Some(field_text(ui, &field, &frame, shown, true));
@@ -1163,13 +1163,13 @@ fn text_field(
 /// Text inputs (the focused one their fourth row), the text area, the slider.
 /// The Text inputs group.
 fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
 
     heading(reg, ui, "basic.text_inputs.heading", "Text inputs");
     let kind = ("basic.text_inputs.placeholder", "TextEdit (hint)", normal);
     text_field(reg, ui, kind, r, "Placeholder", |ui, id, frame| {
-        let hint = demo::next_lined(ui, "Placeholder", egui::TextStyle::Body);
+        let hint = demo::lined(ui, "Placeholder", egui::TextStyle::Body);
         ui.add(field(&mut state.basic_hint, id, r, frame).hint_text(hint))
     });
     let kind = ("basic.text_inputs.filled", "TextEdit (single line)", normal);
@@ -1198,11 +1198,11 @@ fn text_inputs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: 
     }
 }
 
-/// The Text area group: its frame `next::text_area_frame` of the installed 0.8.0 theme
+/// The Text area group: its frame `native_theme_egui::text_area_frame` of the installed 0.8.0 theme
 /// ([`text_area_frame`]), egui's own where the theme states none egui can take, its notes under
 /// *Not themeable*.
 fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.text_area.heading", "Text area");
     let id = ui.make_persistent_id("basic/area");
@@ -1268,9 +1268,9 @@ fn progress_bar(reg: &mut Registry, ui: &mut egui::Ui) {
 
 /// `combo_box.field(NONE).min_size[0]` of the installed 0.8.0 theme `r`, the drop-down's least
 /// width; `None` where it states none or none is installed.
-fn combo_min_width(r: Option<&native_theme::next::ResolvedTheme>) -> Option<f32> {
+fn combo_min_width(r: Option<&native_theme::ResolvedTheme>) -> Option<f32> {
     r.and_then(|r| {
-        let [width, _] = r.combo_box.field(NextState::NONE).min_size;
+        let [width, _] = r.combo_box.field(NtState::NONE).min_size;
         width
     })
 }
@@ -1279,7 +1279,7 @@ fn combo_min_width(r: Option<&native_theme::next::ResolvedTheme>) -> Option<f32>
 /// egui's own `ComboBox` in the combo-box scope, as tall as its text and padding make it, at
 /// least `combo_box.field(NONE).min_size[1]`, where egui's square arrow box would make it taller.
 fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.drop_down.heading", "Drop-down");
     let current = FRUITS.get(state.basic_combo).copied().unwrap_or_default();
@@ -1296,7 +1296,7 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
         "ComboBox",
         |ui, modifier, row, reg| {
             let mut combo = ComboBox::from_id_salt("basic/combo")
-                .selected_text(demo::next_lined(ui, current, egui::TextStyle::Button))
+                .selected_text(demo::lined(ui, current, egui::TextStyle::Button))
                 .width(width);
             if let Some(modifier) = modifier {
                 combo = combo.popup_style(modifier);
@@ -1322,8 +1322,8 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
 /// The Number input group.
 fn number_input(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let [_, height] = atlas
-        .next_shown(ui.ctx())
-        .map_or([None, None], |r| r.input.field(NextState::NONE).min_size);
+        .shown(ui.ctx())
+        .map_or([None, None], |r| r.input.field(NtState::NONE).min_size);
     let normal = RoleVariant::Normal;
 
     // A number input: egui's `DragValue`, the number field egui has, in the input role's
@@ -1384,7 +1384,7 @@ fn segmented(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         normal,
         "segmented control",
         |ui| {
-            let segments = SEGMENTS.map(|s| demo::next_lined(ui, s, egui::TextStyle::Button));
+            let segments = SEGMENTS.map(|s| demo::lined(ui, s, egui::TextStyle::Button));
             ui.add(SegmentedControl::new(&mut state.basic_segment, segments))
         },
     );
@@ -1413,14 +1413,14 @@ fn segmented(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The Tabs group: a tab bar of two tabs, the first selected, on the installed 0.8.0 theme
-/// (`demo::TabLook::next`).
+/// (`demo::TabLook::of`).
 fn tabs(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     heading(reg, ui, "basic.tabs.heading", "Tabs");
     let tabs: Vec<(usize, &'static str)> = TABS.into_iter().enumerate().collect();
     let picked = demo::tab_bar(
         reg,
         ui,
-        &demo::TabLook::next(atlas.next_shown(ui.ctx())),
+        &demo::TabLook::of(atlas.shown(ui.ctx())),
         demo::TabBar {
             kind: "TabBar · Basic",
             tab_kind: "Tab · Basic",
@@ -1465,8 +1465,8 @@ fn typography_line(
     id: &str,
 ) {
     let line = demo::base(reg, ui, "Label (typography)", |ui| match role {
-        Some(role) => ui.label(demo::next_role_text(ui, role, text)),
-        None => ui.label(demo::next_lined(ui, text, egui::TextStyle::Body)),
+        Some(role) => ui.label(demo::role_text(ui, role, text)),
+        None => ui.label(demo::lined(ui, text, egui::TextStyle::Body)),
     });
     reg.tag(id, &line);
 }
@@ -1476,7 +1476,7 @@ fn typography(reg: &mut Registry, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
 
     // One line in each of the theme's text roles: the text-scale roles through
-    // `demo::next_role_text`, the body in the base style's `Body` (`typography.body`), the link
+    // `demo::role_text`, the body in the base style's `Body` (`typography.body`), the link
     // in the link role, the monospace line in the base style's `Monospace`
     // (`typography.monospace`).
     heading(reg, ui, "basic.typography.heading", "Typography");
@@ -1493,7 +1493,7 @@ fn typography(reg: &mut Registry, ui: &mut egui::Ui) {
     // underlined at rest where `link.underline_enabled` says so, which egui's `Link` never
     // reads: it underlines only on hover or focus (`egui/src/widgets/hyperlink.rs:50-54`).
     let link = demo::widget(reg, ui, Role::Link, normal, "Link", |ui| {
-        let link = links::link(ui, demo::next_lined(ui, "Link", egui::TextStyle::Body));
+        let link = links::link(ui, demo::lined(ui, "Link", egui::TextStyle::Body));
         ui.add(link)
     });
     reg.tag("basic.typography.link", &link);
@@ -1512,9 +1512,9 @@ fn typography(reg: &mut Registry, ui: &mut egui::Ui) {
         typography_line(reg, ui, Some(role), text, id);
     }
     // The line box of the monospace font's size at the theme's line height
-    // (`demo::next_lined`), as a body line's is.
+    // (`demo::lined`), as a body line's is.
     let mono = demo::base(reg, ui, "Label (monospace)", |ui| {
-        ui.label(demo::next_lined(ui, "Monospace", egui::TextStyle::Monospace).monospace())
+        ui.label(demo::lined(ui, "Monospace", egui::TextStyle::Monospace).monospace())
     });
     reg.tag("basic.typography.monospace", &mono);
 }
@@ -1563,11 +1563,11 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// press, a focused button taking the pressed entry (`egui-0.37.0/src/style.rs`,
 /// `Widgets::light`; `src/widget_style/mod.rs:212-222`), so an unstated state keeps egui's
 /// treatment of it, not the rest pen (spec §10, rule 0).
-fn primary_pen(r: &ResolvedTheme, state: NextState, fill: egui::Color32) -> Option<egui::Stroke> {
+fn primary_pen(r: &ResolvedTheme, state: NtState, fill: egui::Color32) -> Option<egui::Stroke> {
     let part = r
         .button
-        .body(native_theme::next::ButtonQuery::primary().with_state(state));
-    let pen = if state == NextState::NONE {
+        .body(native_theme::ButtonQuery::primary().with_state(state));
+    let pen = if state == NtState::NONE {
         demo::stated_pen(&part)
     } else {
         demo::state_pen(&part)
@@ -1577,7 +1577,7 @@ fn primary_pen(r: &ResolvedTheme, state: NextState, fill: egui::Color32) -> Opti
 
 /// The outline a rule of the installed 0.8.0 theme `r` states for a toolbar button in `state`
 /// (`toolbar.button(<state>).stroke`, [`demo::state_pen`]).
-fn tool_pen(r: &ResolvedTheme, state: NextState) -> Option<egui::Stroke> {
+fn tool_pen(r: &ResolvedTheme, state: NtState) -> Option<egui::Stroke> {
     demo::state_pen(&r.toolbar.button(state))
 }
 
@@ -1587,7 +1587,7 @@ fn tool_pen(r: &ResolvedTheme, state: NextState) -> Option<egui::Stroke> {
 /// states none, each button's label in place of its icon, which its Widget Info names), in the
 /// toolbar's scope, its items the scope's `item_spacing.x` apart (`toolbar.item_gap`, else the
 /// connector's `layout.widget_gap`, else egui's own), each a toolbar button
-/// ([`demo::next_toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated),
+/// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
 /// previous response ([`demo::tool_icon_color`]). Edit is an edit-mode switch
 /// (`DemoState::basic_edit`), on at start: while on it is egui's selected button
@@ -1596,7 +1596,7 @@ fn tool_pen(r: &ResolvedTheme, state: NextState) -> Option<egui::Stroke> {
 /// lined in the pen a rule states for the checked state at rest (`toolbar.button(CHECKED)`),
 /// under the pointer (`CHECKED | HOVER`) and pressed (`CHECKED | PRESSED`), each unstated one the
 /// scope's own ([`tool_pen`]). Save is disabled, the one that is never enabled, in the toolbar's
-/// Disabled cell ([`demo::next_disabled_toolbar_button`]), its icon loaded in
+/// Disabled cell ([`demo::disabled_toolbar_button`]), its icon loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
 /// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
 /// theme states over its own ([`demo::disabled_tool_tint`], [`demo::role_image_in`]).
@@ -1607,7 +1607,7 @@ fn icon_buttons(
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
 ) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let size = demo::tool_icon_size(r);
     let padding = demo::tool_padding(r);
     let (set, icon_theme) = chosen;
@@ -1653,7 +1653,7 @@ fn icon_buttons(
                         .scope(|ui| {
                             // One line, as `text_button`'s label.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::next_toolbar_button(ui, padding, r);
+                            filled = demo::toolbar_button(ui, padding, r);
                             let tint = demo::tool_icon_color(r, was, false);
                             let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
                             drawn = image.is_some();
@@ -1690,7 +1690,7 @@ fn icon_buttons(
                 let response = ui
                     .scope(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::next_toolbar_button(ui, padding, r);
+                        filled = demo::toolbar_button(ui, padding, r);
                         // E9: while on, the pens a rule states for the checked state at rest,
                         // under the pointer and pressed. `Button::fill` leaves the stroke to the
                         // scope; only `Button::stroke` overrides it
@@ -1698,9 +1698,9 @@ fn icon_buttons(
                         if let Some(r) = r.filter(|_| on) {
                             let w = &mut ui.visuals_mut().widgets;
                             for (entry, state) in [
-                                (&mut w.inactive, NextState::CHECKED),
-                                (&mut w.hovered, NextState::CHECKED.union(NextState::HOVER)),
-                                (&mut w.active, NextState::CHECKED.union(NextState::PRESSED)),
+                                (&mut w.inactive, NtState::CHECKED),
+                                (&mut w.hovered, NtState::CHECKED.union(NtState::HOVER)),
+                                (&mut w.active, NtState::CHECKED.union(NtState::PRESSED)),
                             ] {
                                 if let Some(pen) = tool_pen(r, state) {
                                     entry.bg_stroke = pen;
@@ -1770,7 +1770,7 @@ fn icon_buttons(
                 }
                 // Save, disabled: the one toolbar button that is never enabled, in the toolbar's
                 // Disabled cell, its capsule `toolbar.button(DISABLED)`'s where stated
-                // (`demo::next_disabled_toolbar_button`), added disabled (`Ui::add_enabled`),
+                // (`demo::disabled_toolbar_button`), added disabled (`Ui::add_enabled`),
                 // which egui draws in its resting entry, faded by the cell's `disabled_alpha`.
                 let id = "basic.icons.save";
                 let (mut drawn, mut filled) = (false, false);
@@ -1783,7 +1783,7 @@ fn icon_buttons(
                     "icon button, disabled",
                     |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::next_disabled_toolbar_button(ui, padding, r);
+                        filled = demo::disabled_toolbar_button(ui, padding, r);
                         let tint = r.and_then(demo::disabled_tool_icon_color);
                         // An OS icon theme's icon in the disabled colour the theme states, over
                         // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
@@ -1844,10 +1844,12 @@ fn icon_buttons(
 /// egui's own selected button's, as the toggle's ([`toggle_on_at`], spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
     ToggleOn {
-        fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NextState::CHECKED))),
+        fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
         text: r.and_then(|r| {
-            next::state_text_color_of(&r.toolbar.button_label(NextState::CHECKED))
-                .or_else(|| next::state_text_color_of(&r.button.label(NextState::CHECKED)))
+            native_theme_egui::state_text_color_of(&r.toolbar.button_label(NtState::CHECKED))
+                .or_else(|| {
+                    native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED))
+                })
         }),
     }
 }
@@ -1857,9 +1859,9 @@ pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
 /// the fill for `CHECKED` by spec §2's two queries (`from_state`: a rule for `CHECKED`, or the
 /// state's own query asking `CHECKED`), `(HOVER|CHECKED)`'s under the pointer and
 /// `(PRESSED|CHECKED)`'s pressed, and the labels likewise from `toolbar.button_label`
-/// (`next::toolbar_button_checked`), as egui's selected button takes neither state of its own
+/// (`native_theme_egui::toolbar_button_checked`), as egui's selected button takes neither state of its own
 /// (spec §10, rule 0); each unstated one [`edit_look`]'s, the same in every state, as egui's own
-/// selected look is, and so is each one `next::toolbar_button_checked` reports stated in a form
+/// selected look is, and so is each one `native_theme_egui::toolbar_button_checked` reports stated in a form
 /// egui cannot paint (`Unmapped`, which the Theme tab lists), that colour alone, as
 /// [`toggle_on_in`] takes the On toggle's (spec §10, rule 0, per property).
 pub(crate) fn edit_look_at(
@@ -1867,7 +1869,7 @@ pub(crate) fn edit_look_at(
     (hovered, pressed): (bool, bool),
 ) -> (Option<egui::Color32>, Option<egui::Color32>) {
     let look = edit_look(r);
-    match r.map(next::toolbar_button_checked) {
+    match r.map(native_theme_egui::toolbar_button_checked) {
         Some(checked) => {
             let (fill, text) = checked.at(hovered, pressed);
             (
@@ -1884,13 +1886,13 @@ pub(crate) fn edit_look_at(
 /// a size the theme states none of is not drawn, and a line names it.
 fn icons(
     reg: &mut Registry,
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
 ) {
     use native_theme_egui::icons::IconContext;
     let (set, icon_theme) = chosen;
-    let size = |context| r.and_then(|r| next::icon_size(r, context).ok());
+    let size = |context| r.and_then(|r| native_theme_egui::icon_size(r, context).ok());
     let sizes = [
         (size(IconContext::Small), "small", "basic.icons.small"),
         (size(IconContext::Toolbar), "toolbar", "basic.icons.toolbar"),
@@ -1957,7 +1959,7 @@ fn icons_group(
 ) {
     heading(reg, ui, "basic.icons.heading", "Icons");
     icon_buttons(reg, state, atlas, ui, chosen);
-    icons(reg, atlas.next_shown(ui.ctx()), ui, chosen);
+    icons(reg, atlas.shown(ui.ctx()), ui, chosen);
 }
 
 /// The Expander group.
@@ -1990,11 +1992,11 @@ fn expander(reg: &mut Registry, ui: &mut egui::Ui) {
         ] {
             let mut shown = None;
             let header = demo::scoped(reg, ui, Role::Expander, normal, kind, |ui| {
-                let out = Expander::new(demo::next_lined(ui, title, egui::TextStyle::Button))
+                let out = Expander::new(demo::lined(ui, title, egui::TextStyle::Button))
                     .id_salt(("basic/expander", title))
                     .default_open(open)
                     .show(ui, |ui| {
-                        ui.label(demo::next_lined(ui, body, egui::TextStyle::Body))
+                        ui.label(demo::lined(ui, body, egui::TextStyle::Body))
                     });
                 shown = out.body_returned;
                 out.header_response
@@ -2037,7 +2039,7 @@ fn table_group(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
 /// The Card group: the card surface's frame (`card.container(NONE)`),
 /// `BASIC_WIDE` across its border.
 fn card(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.card.heading", "Card");
     // A side of `card.container(NONE)`'s padding the installed 0.8.0 theme leaves unstated is
@@ -2046,17 +2048,14 @@ fn card(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // egui's own; the border is the stated stroke width, else the frame's own. Without an
     // installed 0.8.0 theme, or a container margin, the surface's frame as it is.
     let pad_unstated = |frame: &mut egui::Frame| {
-        let Some((margin, card)) = r.and_then(|r| {
-            Some((
-                r.layout.container_margin?,
-                r.card.container(NextState::NONE),
-            ))
-        }) else {
+        let Some((margin, card)) =
+            r.and_then(|r| Some((r.layout.container_margin?, r.card.container(NtState::NONE))))
+        else {
             return;
         };
-        let width = next::stroke_width_of(&card).unwrap_or(frame.stroke.width);
-        let unstated =
-            next::padding_of(&card).map(|stated| stated.is_none().then_some(margin + width));
+        let width = native_theme_egui::stroke_width_of(&card).unwrap_or(frame.stroke.width);
+        let unstated = native_theme_egui::padding_of(&card)
+            .map(|stated| stated.is_none().then_some(margin + width));
         frame.inner_margin = to_margin(frame.inner_margin, unstated);
     };
     ui.scope(|ui| {
@@ -2071,7 +2070,7 @@ fn card(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
                 // The room inside the frame: `BASIC_WIDE` less its margins and border.
                 ui.set_min_width(ui.available_width());
                 let text = demo::scoped(reg, ui, Role::Card, normal, "card label", |ui| {
-                    ui.label(demo::next_lined(ui, "Card content", egui::TextStyle::Body))
+                    ui.label(demo::lined(ui, "Card content", egui::TextStyle::Body))
                 });
                 reg.tag("basic.card.text", &text);
             },
@@ -2082,7 +2081,7 @@ fn card(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
 
 /// The query of a row of a list of `variant`, the Basic list's `Plain` or the table's `Table`,
 /// in `state`: a row of either is never an alternate one, as neither is striped.
-pub(crate) fn list_query(variant: ListVariant, state: NextState) -> ListQuery {
+pub(crate) fn list_query(variant: ListVariant, state: NtState) -> ListQuery {
     ListQuery::new(state).variant(ListKind {
         variant,
         alternate: false,
@@ -2095,25 +2094,25 @@ pub(crate) fn list_query(variant: ListVariant, state: NextState) -> ListQuery {
 /// theme; no padding of its own (a row pads its text). With it, the radius of its inside, its
 /// corners' radius less its stroke's width (egui lays a frame's content inside its stroke, and
 /// the frame has no margin), none where that is not a positive length; a pill's inside is a
-/// pill, the same largest radius (`next::radius_of`), which epaint clamps to each fill.
+/// pill, the same largest radius (`native_theme_egui::radius_of`), which epaint clamps to each fill.
 pub(crate) fn list_frame(r: Option<&ResolvedTheme>, variant: ListVariant) -> (egui::Frame, f32) {
     let mut frame = egui::Frame::NONE;
     let own = f32::from(frame.corner_radius.nw);
     let Some(r) = r else {
         return (frame, own);
     };
-    let part = r.list.container(list_query(variant, NextState::NONE));
+    let part = r.list.container(list_query(variant, NtState::NONE));
     if let Some(fill) = demo::drawn_fill(&part) {
         frame = frame.fill(fill);
     }
-    let width = next::stroke_width_of(&part);
-    if let (Some(width), Some(colour)) = (width, next::stroke_color_of(&part)) {
+    let width = native_theme_egui::stroke_width_of(&part);
+    if let (Some(width), Some(colour)) = (width, native_theme_egui::stroke_color_of(&part)) {
         frame = frame.stroke(egui::Stroke::new(width, colour));
     }
-    let radius = next::radius_of(&part).unwrap_or(own);
+    let radius = native_theme_egui::radius_of(&part).unwrap_or(own);
     frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
     let pill = part.stated.contains(PartStated::CORNERS)
-        && matches!(part.corners.radius, native_theme::next::CornerRadius::Pill);
+        && matches!(part.corners.radius, native_theme::CornerRadius::Pill);
     if pill {
         return (frame, radius);
     }
@@ -2138,9 +2137,9 @@ fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::CornerRadius 
 /// stated height, `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`,
 /// else the row's, as a header the theme gives no height is a row), grown above a text scale of
 /// 1 to hold the row's line, its padding and `rule`, the width of a line drawn inside it
-/// (`demo::next_grown`, as gpui's table and list rows grow); else as tall as its content, the
+/// (`demo::grown`, as gpui's table and list rows grow); else as tall as its content, the
 /// platform's "sizes to content" (docs/platform-facts.md §2.15): one line box of `font`, the
-/// font as drawn, in `list.item_label(NONE)` (`list.header_label(NONE)`), `demo::next_line_box`,
+/// font as drawn, in `list.item_label(NONE)` (`list.header_label(NONE)`), `demo::line_box`,
 /// and the part's padding above and below it, its text the part's left padding in. A side the
 /// theme leaves unstated is `own`'s: for the list what egui gives a selectable row there, the
 /// scope's `button_padding` (`egui/src/widgets/button.rs:333-337`); for the table egui_extras'
@@ -2161,7 +2160,7 @@ pub(crate) fn row_metrics(
         }
         Some(r) => {
             let l = &r.list;
-            let q = list_query(variant, NextState::NONE);
+            let q = list_query(variant, NtState::NONE);
             let [_, row_height] = l.row(q).min_size;
             let (part, label, stated) = if header {
                 let part = l.header(q);
@@ -2170,13 +2169,13 @@ pub(crate) fn row_metrics(
             } else {
                 (l.row(q), l.item_label(q), row_height)
             };
-            let [top, _, bottom, left] = next::padding_of(&part);
+            let [top, _, bottom, left] = native_theme_egui::padding_of(&part);
             let padding_y = top.unwrap_or(own.y) + bottom.unwrap_or(own.y);
-            let line = demo::next_line_box(r, &label, font.size);
+            let line = demo::line_box(r, &label, font.size);
             let height = match stated {
                 Some(h) => {
-                    let at_size = demo::next_line_box(r, &label, label.size_px);
-                    demo::next_grown(r, h, at_size, padding_y, rule)
+                    let at_size = demo::line_box(r, &label, label.size_px);
+                    demo::grown(r, h, at_size, padding_y, rule)
                 }
                 None => line + padding_y,
             };
@@ -2289,18 +2288,18 @@ impl RowLook {
         };
         let l = &r.list;
         let view = if ui.ctx().input(|input| input.focused) {
-            NextState::NONE
+            NtState::NONE
         } else {
-            NextState::UNFOCUSED_VIEW
+            NtState::UNFOCUSED_VIEW
         };
-        let label = next::text_color_of(&l.item_label(list_query(variant, view)));
+        let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
         let hovered = response.is_some_and(egui::Response::hovered);
         let mut state = view;
         if selected {
-            state = state.union(NextState::SELECTED);
+            state = state.union(NtState::SELECTED);
         }
         if hovered {
-            state = state.union(NextState::HOVER);
+            state = state.union(NtState::HOVER);
         }
         let q = list_query(variant, state);
         let row = demo::drawn_fill(&l.row(q));
@@ -2315,7 +2314,7 @@ impl RowLook {
                 side(PartStated::MARGIN_LEFT, m.left),
             ]
         };
-        let corners = next::radius_of(&part);
+        let corners = native_theme_egui::radius_of(&part);
         if !selected && !hovered {
             return Self {
                 row,
@@ -2333,7 +2332,7 @@ impl RowLook {
         }
         let fill = demo::drawn_state_fill(&part);
         let stroke = demo::state_pen(&part);
-        let text = next::state_text_color_of(&l.item_label(q));
+        let text = native_theme_egui::state_text_color_of(&l.item_label(q));
         let mut taken = Vec::new();
         for (name, unstated, changed) in [
             ("fill", fill.is_none(), rest.0 != own.0),
@@ -2399,7 +2398,7 @@ impl RowLook {
 /// egui's own selectable
 /// row's, which the row's Widget Info names.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let mut rows_drawn: Vec<egui::Response> = Vec::new();
     let mut labels_drawn: Vec<egui::Rect> = Vec::new();
     let mut bar = None;
@@ -2707,9 +2706,9 @@ impl CellSides {
                 stated: false,
             };
         };
-        let q = list_query(ListVariant::Table, NextState::NONE);
-        let across = |part: &native_theme::next::PartStyle| {
-            let [_, right, _, left] = next::padding_of(part);
+        let q = list_query(ListVariant::Table, NtState::NONE);
+        let across = |part: &native_theme::PartStyle| {
+            let [_, right, _, left] = native_theme_egui::padding_of(part);
             (left, right)
         };
         let (header, body) = (across(&r.list.header(q)), across(&r.list.row(q)));
@@ -2793,9 +2792,9 @@ pub(crate) fn header_section_fill(
     pressed: bool,
 ) -> Option<egui::Color32> {
     let state = if pressed {
-        NextState::HOVER.union(NextState::PRESSED)
+        NtState::HOVER.union(NtState::PRESSED)
     } else if hovered {
-        NextState::HOVER
+        NtState::HOVER
     } else {
         return None;
     };
@@ -2821,7 +2820,7 @@ pub(crate) fn header_section_fill(
 /// the header's share of them in `list.header_separator(NONE).fill` where the theme states it
 /// (E7). Without an installed 0.8.0 theme, egui's own: no fills and no grid.
 fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let table = ListVariant::Table;
     let mut places: Vec<(String, egui::Rect)> = Vec::new();
     let mut own_notes: Vec<String> = Vec::new();
@@ -2834,9 +2833,12 @@ fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
         |ui, _rows, _reg| {
             let item_font = egui::TextStyle::Body.resolve(ui.style());
             let head = TableHeader::of(ui, r);
-            let rest = list_query(table, NextState::NONE);
+            let rest = list_query(table, NtState::NONE);
             let grid = r.map(|r| {
-                egui::Stroke::new(r.separator.thickness, next::to_color32(r.list.grid_color))
+                egui::Stroke::new(
+                    r.separator.thickness,
+                    native_theme_egui::to_color32(r.list.grid_color),
+                )
             });
             let grid_width = grid.map_or(egui::Stroke::NONE.width, |s| s.width);
             let header_fill = r.and_then(|r| demo::drawn_fill(&r.list.header(rest)));

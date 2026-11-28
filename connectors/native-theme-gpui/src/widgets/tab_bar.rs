@@ -12,10 +12,10 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as BaseTabs};
 use gpui_component::StyledExt as _;
-use native_theme::next::TabIndicatorSide;
+use native_theme::TabIndicatorSide;
 
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
-use crate::next::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
+use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
 /// A tab's side padding where `tab.border.padding` states none:
 /// gpui-component's for a tab at the default `Size` (tab/tab.rs:112-118,
@@ -225,8 +225,8 @@ impl TabLook {
     /// [`Unmapped`] where the theme leaves one of the
     /// others unstated, states one in a form gpui cannot draw, or gives a
     /// length that is not finite.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme) -> Mapped<Self> {
-        use native_theme::next::{PartStated, WidgetState};
+    pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        use native_theme::{PartStated, WidgetState};
         let t = &r.tab;
         let tab = t.tab(WidgetState::NONE);
         let selected = t.tab(WidgetState::SELECTED);
@@ -253,7 +253,7 @@ impl TabLook {
                 },
                 min_width: stated(tab.min_size[0], "tab.tab(NONE).min_size[0]")?,
                 min_height: stated(tab.min_size[1], "tab.tab(NONE).min_size[1]")?,
-                padding: crate::next::padding_of(&tab),
+                padding: crate::padding_of(&tab),
                 item_gap: t.item_gap,
                 indicator_color: line
                     .stated
@@ -314,14 +314,14 @@ impl TabLook {
     /// ([`part_ring_unmapped`](super::part_ring_unmapped) names a ring no
     /// theme-drawn control draws).
     #[must_use]
-    pub fn next_ring_unmapped(
-        r: &native_theme::next::ResolvedTheme,
-        part: &native_theme::next::PartStyle,
+    pub fn ring_unmapped(
+        r: &native_theme::ResolvedTheme,
+        part: &native_theme::PartStyle,
     ) -> Vec<Unmapped> {
         let Some((f, homes)) = super::part_focus(r, part, super::RingHomes::TAB) else {
             return Vec::new();
         };
-        let Ok(Some(ring)) = super::FocusRing::next_indicator(f, &homes) else {
+        let Ok(Some(ring)) = super::FocusRing::indicator(f, &homes) else {
             return Vec::new();
         };
         let mut unmapped = Vec::new();
@@ -344,15 +344,15 @@ const TAB_RADIUS: f32 = 0.;
 /// stroke of `tab.tab(SELECTED)` where stated as one; none where the theme
 /// states no stroke or states that it has none, a width of 0 and a colour no
 /// border of no width paints, transparent.
-fn selected_outline(part: &native_theme::next::PartStyle) -> Mapped<(Hsla, f32)> {
-    use native_theme::next::{PartStated, Stroke};
+fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, f32)> {
+    use native_theme::{PartStated, Stroke};
     if !part.stated.contains(PartStated::STROKE) {
         return Ok((transparent_black(), 0.));
     }
     match &part.stroke.prevailing() {
         Stroke::None => Ok((transparent_black(), 0.)),
         Stroke::Uniform { width, .. } => Ok((
-            crate::next::stroke_color(part, "tab.tab(SELECTED).stroke.color")?,
+            crate::stroke_color(part, "tab.tab(SELECTED).stroke.color")?,
             *width,
         )),
         _ => Err(Unmapped("tab.tab(SELECTED).stroke")),
@@ -364,15 +364,15 @@ fn selected_outline(part: &native_theme::next::PartStyle) -> Mapped<(Hsla, f32)>
 /// label, `tab_active_foreground` (gpui-component 0.10.0 tab/tab.rs:219-222,
 /// `TabVariant::hovered`), which the connector colours from the selected
 /// tab's label, `tab.label(SELECTED).color` (spec §10, rule 0).
-fn hover_label(t: &native_theme::next::TabWidget, home: &'static str) -> Mapped<Hsla> {
-    use native_theme::next::WidgetState;
-    match crate::next::state_text_color(&t.label(WidgetState::HOVER), home)? {
+fn hover_label(t: &native_theme::TabWidget, home: &'static str) -> Mapped<Hsla> {
+    use native_theme::WidgetState;
+    match crate::state_text_color(&t.label(WidgetState::HOVER), home)? {
         Some(hover) => Ok(hover),
         None => text_color(&t.label(WidgetState::SELECTED), "tab.label(SELECTED).color"),
     }
 }
 
-/// The values [`TabLook::next_of`] builds the look from; the padding top,
+/// The values [`TabLook::of`] builds the look from; the padding top,
 /// right, bottom, left.
 struct TabReads {
     bar: Hsla,
@@ -494,7 +494,7 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// (`defaults.focus_ring_color`, `focus_ring_width`) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
-/// corners are the inset's ([`TabLook::next_ring_unmapped`]); where the theme says the platform
+/// corners are the inset's ([`TabLook::ring_unmapped`]); where the theme says the platform
 /// shows its ring for keyboard focus only (`defaults.focus_ring_keyboard_only`),
 /// only for a focus that followed a key press, kept until the focus moves, so
 /// through a click on another tab, which moves none; the strip scrolls the tab
@@ -642,7 +642,7 @@ impl Styled for TabBar {
 
 impl RenderOnce for TabBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::next_of)) else {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(TabLook::of)) else {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
@@ -698,14 +698,14 @@ impl RenderOnce for TabBar {
             return self.fallback();
         };
         let Some(font) = theme.label_font(
-            |r| r.tab.label(native_theme::next::WidgetState::NONE),
+            |r| r.tab.label(native_theme::WidgetState::NONE),
             "tab.label(NONE)",
         ) else {
             return self.fallback();
         };
         // A tab's own ring where the theme states one, at the tab's selected
         // state or not; else the global ring.
-        let tab_ring = |at: native_theme::next::WidgetState| {
+        let tab_ring = |at: native_theme::WidgetState| {
             theme.ring(
                 by_key,
                 super::OwnTrigger::KeyboardOnly,
@@ -714,8 +714,8 @@ impl RenderOnce for TabBar {
             )
         };
         let (idle_ring, selected_ring) = (
-            tab_ring(native_theme::next::WidgetState::NONE),
-            tab_ring(native_theme::next::WidgetState::SELECTED),
+            tab_ring(native_theme::WidgetState::NONE),
+            tab_ring(native_theme::WidgetState::SELECTED),
         );
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
@@ -823,7 +823,7 @@ impl RenderOnce for TabBar {
                 // ones (gpui-pre 0.3.12 `src/window.rs`,
                 // `paint_inset_shadows`: the tab's less the spread, floored
                 // at 0). The offset and the corners are the inset's
-                // (`TabLook::next_ring_unmapped`).
+                // (`TabLook::ring_unmapped`).
                 .when_some(
                     if is_selected {
                         selected_ring

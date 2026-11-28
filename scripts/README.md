@@ -733,10 +733,10 @@ python3 scripts/check_widget_coverage.py --self-test
 
 Checks that the iced, gpui and egui connectors offer the same functions under
 one signature. Lists each connector's crate-root `pub fn`s (its `lib.rs`'s
-own and those a `pub use` there re-exports from one of its modules) and those
-of each public module a sibling also declares (`icons` and `next`, compared
-as `module::name`), with their parameters and the paths of the 0.8.0 model
-(`native-theme/src/next/`) each reads, and puts each in a class by what it
+own and those a `pub use` there re-exports from one of its modules, the
+mapping module's among them) and those of each public module a sibling also
+declares (`icons`, compared as `module::name`), with their parameters and the
+paths of the 0.8.0 model (`native-theme/src/`) each reads, and puts each in a class by what it
 reads (one-field, group, multi, inputs, outside, undecided). It requires
 every function of every class to be in every connector, under one signature
 (the parameter types, a toolkit's own type read as `_`), unless
@@ -748,10 +748,11 @@ so the script cannot see what it reads) needs an `undecided` exception. An
 exception is stale, and fails the check, when its function is gone or no
 longer needs it; an unknown kind (the retired `name` among them) is refused.
 Function names are not checked against the model's paths: the 0.7.2 naming
-rule is retired. Every function of each connector's `src/next/` tree has its
+rule is retired. Every function of each connector's mapping tree (`src/mapping.rs` and
+`src/mapping/`) has its
 model reads checked too: a read of a field or method the 0.8.0 model lacks is
 an input error. It prints how many functions it put in each class and the
-names each class holds, per connector, how many `src/next/` functions it
+names each class holds, per connector, how many mapping functions it
 checked, and the public modules no sibling declares, which it lists and does
 not compare (the toolkits' own style builders and conversions). Exits 0 when
 clean, 1 on a violation or a stale exception, 2 on an input it cannot read (a
@@ -896,7 +897,7 @@ python3 scripts/check_todo_citations.py --self-test
 ## check_preset_citations.py
 
 Reads the citations in the 0.8.0 builders' comments,
-`native-theme/src/next/presets/*.rs`: each `` // `key`: source `` comment is
+`native-theme/src/presets/*.rs`: each `` // `key`: source `` comment is
 a citation, counted as `platform-facts.md` (by its sections, in parentheses
 or bare), `0.7.2 <file> (uncited)` or another source. Every
 `platform-facts.md` in a builder's comments must name existing sections and

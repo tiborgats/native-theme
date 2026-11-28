@@ -181,6 +181,7 @@ mod contract;
 pub mod convert;
 mod ext;
 pub mod fonts;
+mod mapping;
 // The freedesktop icon-theme fixture the tests run in a child process.
 #[cfg(all(test, target_os = "linux", feature = "system-icons"))]
 use native_theme_test_fixtures as icon_fixture;
@@ -191,7 +192,6 @@ mod install_tests;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
-pub mod next;
 mod plugin;
 mod roles;
 mod style;
@@ -202,8 +202,9 @@ mod watch;
 
 pub use accessors::DefaultButton;
 pub use atlas::Note;
-pub use atlas::{NextBuilder, ThemeAtlas};
+pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
+pub use mapping::*;
 pub use plugin::register_focus_shape;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 #[cfg(feature = "watch")]
@@ -234,7 +235,7 @@ pub use native_theme;
 //                                         context.rs:252 and :2479)
 pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, IconSet, TransformAnimation};
-pub use native_theme::next::{Error, FontStyle, Result};
+pub use native_theme::{Error, FontStyle, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;

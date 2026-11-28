@@ -2,13 +2,13 @@
 
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
-use native_theme_egui::native_theme::next::{
-    LabelSide, PartStyle, ResolvedTheme as NextResolvedTheme, StyleQuery, TextStated, WidgetState,
+use native_theme_egui::native_theme::{
+    LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
 
 use crate::parts::Parts;
-use crate::{next, scope};
+use crate::{reads, scope};
 
 /// A two-state switch: `switch.*`'s track and thumb, the label after it (or before it, on a
 /// 0.8.0 theme that says so).
@@ -69,7 +69,7 @@ use crate::{next, scope};
 /// end of a switch laid out wider than its content where `switch.label_gap_stretches` states
 /// `true`, the gap the least space between them, else together at the gap; a track or thumb
 /// stroke stated as none is no outline. The on and off glyphs `switch.show_state_glyphs` asks
-/// for are not drawn ([`Switch::next_glyphs_unmapped`]).
+/// for are not drawn ([`Switch::glyphs_unmapped`]).
 ///
 /// With no atlas installed, a switch size that is not finite, or a 0.8.0 theme that states no
 /// track size, checked thumb size, track or checked thumb fill, or corners egui can draw, or
@@ -124,7 +124,7 @@ impl<'a> Switch<'a> {
     /// `Checkbox` draws none. `None` where the theme states none or states that the track
     /// shows none.
     #[must_use]
-    pub fn next_glyphs_unmapped(r: &NextResolvedTheme) -> Option<Note> {
+    pub fn glyphs_unmapped(r: &NtResolvedTheme) -> Option<Note> {
         (r.switch.show_state_glyphs == Some(true))
             .then(|| Note::unmapped("switch.show_state_glyphs"))
     }
@@ -167,7 +167,7 @@ impl Geometry {
     /// where the theme states no track or checked thumb size, corners egui cannot draw as one
     /// radius, or a label size that is not a positive finite number, which sends the switch to
     /// egui's own counterpart.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Option<Self> {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
         let sw = &r.switch;
         let label = sw.label(WidgetState::NONE);
         let label_size = Self::label_size(
@@ -194,12 +194,12 @@ impl Geometry {
         };
         Some(Self {
             track: egui::vec2(width, height),
-            radius: scope::length(next::radius(&track, Some(width), Some(height))?)?,
+            radius: scope::length(reads::radius(&track, Some(width), Some(height))?)?,
             thumb,
             unchecked_thumb,
-            track_border: border(next::stroke_width_of(&track))?,
-            thumb_border: border(next::stroke_width_of(&rest_thumb))?,
-            checked_thumb_border: border(next::stroke_width_of(&checked_thumb))?,
+            track_border: border(reads::stroke_width_of(&track))?,
+            thumb_border: border(reads::stroke_width_of(&rest_thumb))?,
+            checked_thumb_border: border(reads::stroke_width_of(&checked_thumb))?,
             label_gap: border(sw.label_gap)?,
             label_size,
             leading: sw.label_side == Some(LabelSide::Leading),
@@ -295,16 +295,16 @@ impl Look {
     /// `switch.label(<state>|CHECKED)` where the query with that state's flag alone or the one
     /// at `<state>|CHECKED` asking it states it ([`Self::checked_text`] and the fields after
     /// it); the window's background as the ground. A fill stated as layers
-    /// that are all gradients is read as unstated ([`next::fill`]). `None` where the theme
+    /// that are all gradients is read as unstated ([`reads::fill`]). `None` where the theme
     /// states no fill, or one as such layers, at `switch.track(NONE)`, `switch.track(CHECKED)`
     /// or `switch.thumb(CHECKED)`, which sends the switch to egui's own counterpart.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Option<Self> {
-        Self::next_noted(r, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
+        Self::noted(r, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
-    /// theme states as layers that are all gradients, read as unstated ([`next::fill`]).
-    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
+    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]).
+    pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
         let sw = &r.switch;
         let track = |s: WidgetState| sw.track(s);
         let thumb = |s: WidgetState| sw.thumb(s);
@@ -314,27 +314,27 @@ impl Look {
             WidgetState::DISABLED | WidgetState::CHECKED,
         );
         let hover = track(WidgetState::HOVER);
-        let (body, disabled) = (next::body_text(r), next::disabled_text_color(r));
+        let (body, disabled) = (reads::body_text(r), reads::disabled_text_color(r));
         let (text, disabled_text) = Self::label_colors(
-            next::text_color_of(&sw.label(WidgetState::NONE)),
-            next::state_text_color_of(&sw.label(off)),
+            reads::text_color_of(&sw.label(WidgetState::NONE)),
+            reads::state_text_color_of(&sw.label(off)),
             body,
             disabled,
         );
         // An on switch's label in a state: where the theme states it for the state's flag.
         let on_label = |flag: WidgetState| {
-            next::ruled_text(
+            reads::ruled_text(
                 &sw.label(flag),
                 &sw.label(StyleQuery::new(flag | on).asking(flag)),
             )
         };
         let (checked_text, checked_disabled_text) = Self::label_colors(
-            next::text_color_of(&sw.label(on)),
+            reads::text_color_of(&sw.label(on)),
             on_label(off),
             body,
             disabled,
         );
-        let mut fill = |part: &PartStyle, home: &'static str| next::fill(part, home, unmapped);
+        let mut fill = |part: &PartStyle, home: &'static str| reads::fill(part, home, unmapped);
         let checked_background = fill(&track(on), "switch.track(CHECKED).fill");
         let unchecked_background = fill(&track(WidgetState::NONE), "switch.track(NONE).fill");
         let disabled_checked_background =
@@ -345,7 +345,7 @@ impl Look {
         let disabled_thumb_color = fill(&thumb(off), "switch.thumb(DISABLED).fill");
         let disabled_checked_thumb_color =
             fill(&thumb(off_on), "switch.thumb(DISABLED|CHECKED).fill");
-        let hover_checked_background = next::ruled_fill(
+        let hover_checked_background = reads::ruled_fill(
             &hover,
             &sw.track(
                 StyleQuery::new(WidgetState::HOVER | WidgetState::CHECKED)
@@ -355,7 +355,7 @@ impl Look {
             unmapped,
         );
         let hover_unchecked_background =
-            next::ruled_fill(&hover, &hover, "switch.track(HOVER).fill", unmapped);
+            reads::ruled_fill(&hover, &hover, "switch.track(HOVER).fill", unmapped);
         Some(Self {
             checked_background: checked_background?,
             hover_checked_background,
@@ -367,21 +367,21 @@ impl Look {
             unchecked_thumb_background,
             disabled_thumb_color,
             disabled_checked_thumb_color,
-            unchecked_track_border_color: next::stroke_color_of(&track(WidgetState::NONE)),
-            checked_track_border_color: next::stroke_color_of(&track(on)),
-            disabled_unchecked_track_border_color: next::stroke_color_of(&track(off)),
-            disabled_checked_track_border_color: next::stroke_color_of(&track(off_on)),
-            thumb_border_color: next::stroke_color_of(&thumb(WidgetState::NONE)),
-            checked_thumb_border_color: next::stroke_color_of(&thumb(on)),
+            unchecked_track_border_color: reads::stroke_color_of(&track(WidgetState::NONE)),
+            checked_track_border_color: reads::stroke_color_of(&track(on)),
+            disabled_unchecked_track_border_color: reads::stroke_color_of(&track(off)),
+            disabled_checked_track_border_color: reads::stroke_color_of(&track(off_on)),
+            thumb_border_color: reads::stroke_color_of(&thumb(WidgetState::NONE)),
+            checked_thumb_border_color: reads::stroke_color_of(&thumb(on)),
             text,
-            hover_text: next::state_text_color_of(&sw.label(WidgetState::HOVER)),
-            pressed_text: next::state_text_color_of(&sw.label(WidgetState::PRESSED)),
+            hover_text: reads::state_text_color_of(&sw.label(WidgetState::HOVER)),
+            pressed_text: reads::state_text_color_of(&sw.label(WidgetState::PRESSED)),
             disabled_text: Some(disabled_text),
             checked_text,
             checked_hover_text: on_label(WidgetState::HOVER),
             checked_pressed_text: on_label(WidgetState::PRESSED),
             checked_disabled_text: Some(checked_disabled_text),
-            background: next::window_background(r),
+            background: reads::window_background(r),
         })
     }
 
@@ -410,7 +410,7 @@ struct Paint {
     ground: Option<egui::Color32>,
     /// The label's font: [`Geometry::label_size`] in egui's `Proportional` family, which holds
     /// the face the atlas's font plan installed for the body text, as the connector's role fonts
-    /// are (`next::text_role_font`), lowered to the atlas's `text_size_cap`; `None`, egui's own.
+    /// are (`native_theme_egui::text_role_font`), lowered to the atlas's `text_size_cap`; `None`, egui's own.
     font: Option<egui::FontId>,
 }
 
@@ -427,8 +427,8 @@ impl egui::Widget for Switch<'_> {
         let as_one = (!enabled && ui.is_enabled()) || crate::fade::outer_fade(ui).is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let r = atlas.next_resolved_for(theme)?;
-            let (sw, geometry) = (Look::next_of(r)?, Geometry::next_of(r)?);
+            let r = atlas.resolved_for(theme)?;
+            let (sw, geometry) = (Look::of(r)?, Geometry::of(r)?);
             let cap = atlas.text_size_cap();
             Some(Paint {
                 geometry,

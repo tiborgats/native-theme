@@ -10,7 +10,7 @@
 //! keeps the preset's, and a stated one is rounded to a whole point, saturating
 //! (`convert::to_margin`, §7.2).
 //!
-//! The frames read a [`FrameSource`], which `next::build::frame_source` fills from the 0.8.0
+//! The frames read a [`FrameSource`], which `mapping::build::frame_source` fills from the 0.8.0
 //! model's homes, each value `None` where the theme
 //! states none, and the frame then keeps the preset's there (spec §10, rule 0). A stroke that
 //! lies over the frame's fill (`Inside`, `Center`) is drawn over that fill (`style::line`).
@@ -212,14 +212,14 @@ pub(crate) fn surface_frame_from(
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::next::{
+    use native_theme::{
         PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
     };
 
     use super::*;
     use crate::convert::{clamp_length, to_shadow};
-    use crate::next::{fill_of, radius_of, stroke_color_of, stroke_color_over, stroke_width_of};
     use crate::{Note, PanelSide, Surface};
+    use crate::{fill_of, radius_of, stroke_color_of, stroke_color_over, stroke_width_of};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -234,7 +234,7 @@ mod tests {
 
     /// The frames' sources the atlas reads of `themes()`.
     fn source(r: &ResolvedTheme, inactive: &ResolvedTheme) -> FrameSource {
-        crate::next::build::frame_source(r, inactive, &mut Vec::new())
+        crate::mapping::build::frame_source(r, inactive, &mut Vec::new())
     }
 
     fn base() -> egui::Style {

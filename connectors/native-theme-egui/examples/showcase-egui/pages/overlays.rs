@@ -6,11 +6,9 @@ use egui::Button;
 use egui::containers::menu::SubMenuButton;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
-use native_theme::next::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
-use native_theme_egui::next::{
-    dialog_button_order, window_title_bar_font, window_title_bar_text_color,
-};
+use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{Role, RoleVariant, Surface};
+use native_theme_egui::{dialog_button_order, window_title_bar_font, window_title_bar_text_color};
 
 use super::{DemoState, button_min_size, caption, inner_extent};
 use crate::app::OldAtlas;
@@ -55,7 +53,7 @@ pub(crate) fn show(
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
 ) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
     let min = button_min_size(r);
 

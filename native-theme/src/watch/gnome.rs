@@ -66,17 +66,16 @@ fn is_watched(signal: &ashpd::zbus::Message) -> bool {
 /// a setup step failed.
 pub(crate) fn watch_gnome(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::next::Result<super::ThemeSubscription> {
+) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
 
     // The thread hands its bus connection back once it is subscribed, so
     // that the platform shutdown can close it, or the setup step that failed.
-    let (ready_tx, ready_rx) =
-        mpsc::channel::<crate::next::Result<ashpd::zbus::blocking::Connection>>();
+    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<ashpd::zbus::blocking::Connection>>();
 
     let thread = std::thread::spawn(move || {
-        let setup_failed = |step: &str, err: ashpd::zbus::Error| crate::next::Error::ReaderFailed {
-            reader: crate::next::reader_names::GNOME_WATCHER,
+        let setup_failed = |step: &str, err: ashpd::zbus::Error| crate::Error::ReaderFailed {
+            reader: crate::reader_names::GNOME_WATCHER,
             message: format!("{step} failed: {err}"),
         };
 
@@ -143,8 +142,8 @@ pub(crate) fn watch_gnome(
         }
         Err(_) => {
             let _ = thread.join();
-            return Err(crate::next::Error::ReaderFailed {
-                reader: crate::next::reader_names::GNOME_WATCHER,
+            return Err(crate::Error::ReaderFailed {
+                reader: crate::reader_names::GNOME_WATCHER,
                 message: "failed to start GNOME theme watcher thread".to_owned(),
             });
         }

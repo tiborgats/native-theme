@@ -1,74 +1,52 @@
-//! A listed element's Widget Info, in the list's form (the header of
-//! `docs/showcase-elements.toml`, "The Widget Info format"): the title, a
-//! "Theme" row per home with its value and how the toolkit applies it, then
-//! "Not themeable" where the toolkit draws what the theme states nothing
-//! for; and the text Copy copies. Each showcase draws the panel from it in
-//! its own toolkit, in the panel's typography; [`crate::next::info`] makes it
-//! from the 0.8.0 resolved theme.
+//! A listed element's Widget Info: a row per home of the element (the list's
+//! `homes`), its value read from the resolved theme
+//! ([`crate::values::home_value`]) and its swatch in `native_theme::Color`
+//! ([`listed_info`]), in the rows and the Copy text that read no model
+//! ([`InfoRow`], [`ListedInfo`]).
 
-use native_theme::next::Color;
+use native_theme::{Color, ResolvedTheme};
 
-/// One row of the "Theme" section. `C` is the model's colour type:
-/// `native_theme::next::Color` in [`crate::next::info`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct InfoRow<C = Color> {
-    /// The home as the list writes it.
-    pub leaf: String,
-    /// Its value ([`crate::next::values::home_value`]).
-    pub value: String,
-    /// The value's colour, for the row's swatch, where it is one.
-    pub colour: Option<C>,
-    /// How this toolkit applies the home: the muted line under the row.
-    pub how: String,
-}
+use crate::elements::ShowcaseElement;
+use crate::values::{StatedFont, home_value};
 
-impl<C> InfoRow<C> {
-    /// The row's two lines as the panel shows them and Copy copies them:
-    /// `<home> <value>`, then its route indented two spaces.
-    #[must_use]
-    pub fn lines(&self) -> [String; 2] {
-        [
-            format!("{} {}", self.leaf, self.value),
-            format!("  {}", self.how),
-        ]
-    }
-}
+pub use panel::*;
 
-/// A listed element's Widget Info, its colours of type `C` as
-/// [`InfoRow`]'s.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ListedInfo<C = Color> {
-    /// The element's name and the state shown
-    /// ([`crate::elements::ShowcaseElement::title`]).
-    pub title: String,
-    /// A row per home of the element, in the list's order.
-    pub rows: Vec<InfoRow<C>>,
-    /// The "Not themeable" lines, none where the section is not shown.
-    pub not_themeable: Vec<String>,
-}
+mod panel;
 
-impl<C> ListedInfo<C> {
-    /// The text Copy copies, the panel's text: the title, a blank line,
-    /// `Theme`, then per row `<home> <value>` and under it the route indented
-    /// two spaces; then, where there are any, a blank line, `Not themeable`
-    /// and its lines.
-    #[must_use]
-    pub fn copy_text(&self) -> String {
-        let mut text = format!("{}\n\nTheme\n", self.title);
-        for row in &self.rows {
-            for line in row.lines() {
-                text.push_str(&line);
-                text.push('\n');
+/// The Widget Info of `element` under the 0.8.0 resolved theme `theme`,
+/// whose serialised form is `json` (`values::theme_json`): a row per
+/// home of the element, `<home> <value>`, every text style's family as
+/// `family` labels what the toolkit draws ([`home_value`]), and a home of no
+/// known name shown as the error that says so; `route` is the toolkit's
+/// "how" line for a home, and `not_themeable` the widget's own lines.
+pub fn listed_info(
+    element: &ShowcaseElement,
+    theme: &ResolvedTheme,
+    json: &serde_json::Value,
+    family: impl Fn(&str, &StatedFont) -> String,
+    route: impl Fn(&str) -> String,
+    not_themeable: Vec<String>,
+) -> ListedInfo<Color> {
+    let rows = element
+        .homes
+        .iter()
+        .map(|home| {
+            let (value, colour) = match home_value(home, theme, json, &family) {
+                Ok(value) => (value.text, value.colour),
+                Err(error) => (format!("error: {error}"), None),
+            };
+            InfoRow {
+                leaf: home.clone(),
+                value,
+                colour,
+                how: route(home),
             }
-        }
-        if !self.not_themeable.is_empty() {
-            text.push_str("\nNot themeable\n");
-            for line in &self.not_themeable {
-                text.push_str(line);
-                text.push('\n');
-            }
-        }
-        text
+        })
+        .collect();
+    ListedInfo {
+        title: element.title(),
+        rows,
+        not_themeable,
     }
 }
 
@@ -76,51 +54,147 @@ impl<C> ListedInfo<C> {
 mod tests {
     use super::*;
 
-    /// A row of `home`, its value `value` and the route `gpui: <home>`.
-    fn row(home: &str, value: &str) -> InfoRow {
-        InfoRow {
-            leaf: home.to_string(),
-            value: value.to_string(),
-            colour: None,
-            how: format!("gpui: {home}"),
+    use std::collections::BTreeSet;
+    use std::str::FromStr as _;
+
+    use native_theme::{Preset, Theme, ThemeContext};
+
+    use crate::values::theme_json;
+
+    type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    /// A lookup that names every family as stated.
+    fn as_stated(_: &str, font: &StatedFont) -> String {
+        font.family.clone()
+    }
+
+    fn element(homes: &[&str], states: &[&str]) -> ShowcaseElement {
+        ShowcaseElement {
+            id: "basic.buttons.default".into(),
+            name: "Button".into(),
+            parent: "window".into(),
+            homes: homes.iter().map(|home| (*home).to_string()).collect(),
+            states: states.iter().map(|state| (*state).to_string()).collect(),
+            part: false,
+            when: None,
         }
     }
 
-    /// Copy's text: the title, a blank line, `Theme`, each row with its
-    /// route indented under it, then `Not themeable` and its lines after a
-    /// blank line where there are any.
+    /// kde-breeze, resolved for the light scheme's default context, and its
+    /// JSON.
+    fn kde_breeze_light() -> Result<(ResolvedTheme, serde_json::Value)> {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let json = theme_json(&theme)?;
+        Ok((theme, json))
+    }
+
+    /// A row per home in the list's order, its value, swatch and route, a
+    /// home of no known name shown as its error; the title with the state;
+    /// Copy's text in the list's form.
     #[test]
-    fn copy_text_holds_the_panels_lines() {
-        let rows = vec![
-            row("button.body(NONE).fill", "#336699"),
-            row("layout.widget_gap", "not stated"),
+    fn the_rows_follow_the_lists_homes() -> Result {
+        let (theme, json) = kde_breeze_light()?;
+        let homes = [
+            "button.body(NONE).fill",
+            "button.body(NONE).corners",
+            "layout.widget_gap",
+            "button.no_such_part(NONE).fill",
         ];
-        let info = ListedInfo {
-            title: "Button".to_string(),
-            rows: rows.clone(),
-            not_themeable: vec!["focus ring: upstream's ring".to_string()],
-        };
+        let info = listed_info(
+            &element(&homes, &["Normal"]),
+            &theme,
+            &json,
+            as_stated,
+            |home| format!("route of {home}"),
+            vec!["focus ring: upstream's ring".to_string()],
+        );
+        assert_eq!(info.title, "Button · Normal");
+        let rows: Vec<(&str, &str, &str)> = info
+            .rows
+            .iter()
+            .map(|row| (row.leaf.as_str(), row.value.as_str(), row.how.as_str()))
+            .collect();
+        let unknown = "error: `button.no_such_part(NONE).fill` is no home of the model";
+        assert_eq!(
+            rows,
+            [
+                (
+                    "button.body(NONE).fill",
+                    "#fcfcfc",
+                    "route of button.body(NONE).fill"
+                ),
+                (
+                    "button.body(NONE).corners",
+                    "5 px",
+                    "route of button.body(NONE).corners"
+                ),
+                ("layout.widget_gap", "6 px", "route of layout.widget_gap"),
+                (
+                    "button.no_such_part(NONE).fill",
+                    unknown,
+                    "route of button.no_such_part(NONE).fill"
+                ),
+            ]
+        );
+        let colours: Vec<Option<Color>> = info.rows.iter().map(|row| row.colour).collect();
+        assert_eq!(
+            colours,
+            [Some(Color::from_str("#fcfcfc")?), None, None, None]
+        );
         assert_eq!(
             info.copy_text(),
-            "Button\n\nTheme\nbutton.body(NONE).fill #336699\n  gpui: button.body(NONE).fill\n\
-             layout.widget_gap not stated\n  gpui: layout.widget_gap\n\nNot themeable\n\
-             focus ring: upstream's ring\n"
+            format!(
+                "Button · Normal\n\nTheme\nbutton.body(NONE).fill #fcfcfc\n  route of button.body(NONE).fill\n\
+                 button.body(NONE).corners 5 px\n  route of button.body(NONE).corners\n\
+                 layout.widget_gap 6 px\n  route of layout.widget_gap\n\
+                 button.no_such_part(NONE).fill {unknown}\n  route of button.no_such_part(NONE).fill\n\n\
+                 Not themeable\nfocus ring: upstream's ring\n"
+            )
         );
-        assert_eq!(
-            info.rows.first().map(InfoRow::lines),
-            Some([
-                "button.body(NONE).fill #336699".to_string(),
-                "  gpui: button.body(NONE).fill".to_string(),
-            ]),
-            "a row's lines are not the ones Copy copies"
-        );
-        let bare = ListedInfo {
-            title: "Button · Hovered".to_string(),
-            rows,
-            not_themeable: Vec::new(),
-        };
-        assert!(bare.copy_text().starts_with("Button · Hovered\n\nTheme\n"));
-        assert!(!bare.copy_text().contains("Not themeable"));
-        assert!(bare.copy_text().ends_with("  gpui: layout.widget_gap\n"));
+        Ok(())
+    }
+
+    /// Every home of every element of the list evaluates without error on
+    /// each bundled preset and scheme.
+    #[test]
+    fn every_listed_home_evaluates() -> Result {
+        let list = crate::elements::showcase_elements()?;
+        let mut errors = BTreeSet::new();
+        for &preset in Preset::ALL {
+            for context in [ThemeContext::light(), ThemeContext::dark()] {
+                let theme = Theme::preset(preset).resolve(&context);
+                let json = theme_json(&theme)?;
+                for home in list.iter().flat_map(|element| &element.homes) {
+                    if let Err(error) = home_value(home, &theme, &json, &as_stated) {
+                        errors.insert(format!("{preset:?}: {error}"));
+                    }
+                }
+            }
+        }
+        assert!(errors.is_empty(), "homes that do not evaluate: {errors:#?}");
+        Ok(())
+    }
+
+    /// Each of the list's `model_only_homes` is named once and is listed by
+    /// an element, so no entry is stale.
+    #[test]
+    fn the_model_only_homes_are_named_once_and_listed() -> Result {
+        let listed: BTreeSet<String> = crate::elements::showcase_elements()?
+            .into_iter()
+            .flat_map(|element| element.homes)
+            .collect();
+        let mut seen = BTreeSet::new();
+        let mut faults = Vec::new();
+        for entry in crate::elements::model_only_homes()? {
+            if !seen.insert(entry.home.clone()) {
+                faults.push(format!("{}: named twice", entry.home));
+            }
+            if !listed.contains(&entry.home) {
+                faults.push(format!("{}: no element lists it", entry.home));
+            }
+        }
+        assert!(!seen.is_empty(), "the list names no model-only home");
+        assert!(faults.is_empty(), "{faults:#?}");
+        Ok(())
     }
 }

@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{Preset, Theme as NextTheme, ThemeContext};
+use native_theme_egui::native_theme::{Preset, Theme as NtTheme, ThemeContext};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 use native_theme_test_fixtures::sources::{every_section_is_named, rendered_lines};
 
@@ -26,7 +26,7 @@ use crate::slider::Slider;
 use crate::spinner::Spinner;
 use crate::switch::Switch;
 
-mod next_drawn;
+mod drawn;
 
 // ---- harness ----------------------------------------------------------------------------------
 
@@ -212,13 +212,13 @@ fn with_no_atlas_every_widget_is_its_egui_counterpart() {
 
 // ---- the 0.8.0 atlas ---------------------------------------------------------------------------
 
-type NextResolved = native_theme_egui::native_theme::next::ResolvedTheme;
+type Resolved = native_theme_egui::native_theme::ResolvedTheme;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// The atlas of `theme` resolved light and dark, each for an active and an inactive window,
 /// every context passed through `adjust` first, with no font plan.
-fn atlas_of(theme: &NextTheme, adjust: impl Fn(ThemeContext) -> ThemeContext) -> ThemeAtlas {
+fn atlas_of(theme: &NtTheme, adjust: impl Fn(ThemeContext) -> ThemeContext) -> ThemeAtlas {
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -226,14 +226,14 @@ fn atlas_of(theme: &NextTheme, adjust: impl Fn(ThemeContext) -> ThemeContext) ->
         ThemeContext::dark().with_window_active(false),
     ]
     .map(|ctx| theme.resolve(&adjust(ctx)));
-    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+    ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
         .build()
         .unwrap()
 }
 
 /// A context with `theme`'s atlas installed ([`atlas_of`], the contexts as they are), drawn
 /// light, AccessKit on.
-fn installed(theme: &NextTheme) -> egui::Context {
+fn installed(theme: &NtTheme) -> egui::Context {
     installed_atlas(&atlas_of(theme, |ctx| ctx))
 }
 
@@ -247,13 +247,13 @@ fn installed_atlas(atlas: &ThemeAtlas) -> egui::Context {
 }
 
 /// The 0.8.0 `preset` with `patch` laid over it.
-fn patched_theme(preset: Preset, patch: &str) -> NextTheme {
-    let patch = native_theme_egui::native_theme::next::ThemePatch::from_toml(patch).unwrap();
-    NextTheme::preset(preset).with_patch(patch)
+fn patched_theme(preset: Preset, patch: &str) -> NtTheme {
+    let patch = native_theme_egui::native_theme::ThemePatch::from_toml(patch).unwrap();
+    NtTheme::preset(preset).with_patch(patch)
 }
 
 /// `theme` resolved light.
-fn light(theme: &NextTheme) -> NextResolved {
+fn light(theme: &NtTheme) -> Resolved {
     theme.resolve(&ThemeContext::light())
 }
 
@@ -320,8 +320,8 @@ fn click(
 /// which `with_patch` applies unvalidated, a value that is not finite left out (so a resolve
 /// never emits `NaN`); the spinner's lengths are no part's, set on the resolved theme, where a
 /// value that is not finite stays.
-fn hostile(v: f32) -> NextTheme {
-    use native_theme_egui::native_theme::next::{
+fn hostile(v: f32) -> NtTheme {
+    use native_theme_egui::native_theme::{
         Corners, PartPatch, RadioRule, SegmentedControlRule, SliderRule, SwitchRule, ThemePatch,
     };
     let size = PartPatch::new().min_size([Some(v), Some(v)]);
@@ -338,7 +338,7 @@ fn hostile(v: f32) -> NextTheme {
                 .separator(size.clone()),
         )
         .radio(RadioRule::new().dot(size));
-    NextTheme::preset(Preset::KdeBreeze)
+    NtTheme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .with_transform(move |r| {
             r.spinner.diameter = v;
@@ -353,7 +353,7 @@ fn hostile(v: f32) -> NextTheme {
 /// counterpart, is `scope::length`'s (its `a_length_that_is_not_finite_is_none`).
 #[test]
 fn a_hostile_theme_allocates_finite_space() {
-    let stock = crate::switch::Geometry::next_of(&light(&NextTheme::preset(Preset::KdeBreeze)));
+    let stock = crate::switch::Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze)));
     for v in [
         f32::NAN,
         f32::INFINITY,
@@ -366,7 +366,7 @@ fn a_hostile_theme_allocates_finite_space() {
         // whoever draws them (the connector's `clamp_length`).
         if !v.is_finite() {
             assert_eq!(
-                crate::switch::Geometry::next_of(&light(&hostile(v))),
+                crate::switch::Geometry::of(&light(&hostile(v))),
                 stock,
                 "{v}: the switch's geometry"
             );
@@ -387,7 +387,7 @@ fn a_hostile_theme_allocates_finite_space() {
 #[test]
 fn every_widget_reports_its_role() {
     use egui::accesskit;
-    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     let mut ids = Vec::new();
     let out = pass(&ctx, at(0.0), |ui| {
         ids = (0..WIDGETS).map(|i| one_widget(ui, i).id).collect();
@@ -450,8 +450,8 @@ fn every_widget_reports_its_role() {
 #[test]
 fn the_expander_reports_its_role() {
     for (name, ctx) in [
-        ("painted", installed(&NextTheme::preset(Preset::KdeBreeze))),
-        ("own", installed(&NextTheme::preset(Preset::Material3))),
+        ("painted", installed(&NtTheme::preset(Preset::KdeBreeze))),
+        ("own", installed(&NtTheme::preset(Preset::Material3))),
         ("bare", bare()),
     ] {
         let mut id = None;
@@ -473,7 +473,7 @@ fn the_expander_reports_its_role() {
 #[test]
 fn the_off_thumb_is_the_stated_off_thumb() {
     use crate::switch::Geometry;
-    let stock = Geometry::next_of(&light(&NextTheme::preset(Preset::KdeBreeze))).unwrap();
+    let stock = Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze))).unwrap();
     assert_eq!(stock.unchecked_thumb, stock.thumb);
     let (on, off) = (stock.thumb, stock.thumb - 6.0);
     let patch = format!(
@@ -482,7 +482,7 @@ fn the_off_thumb_is_the_stated_off_thumb() {
          [[widgets.switch.rules]]\nstates = [\"checked\"]\nthumb.min_size = [{on:?}, {on:?}]\n"
     );
     let theme = patched_theme(Preset::KdeBreeze, &patch);
-    let g = Geometry::next_of(&light(&theme)).unwrap();
+    let g = Geometry::of(&light(&theme)).unwrap();
     assert_eq!((g.thumb, g.unchecked_thumb), (on, off));
     let ctx = installed(&theme);
     let mut on = false;
@@ -500,8 +500,8 @@ fn the_off_thumb_is_the_stated_off_thumb() {
 #[test]
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() {
     use crate::switch::Geometry;
-    let theme = NextTheme::preset(Preset::KdeBreeze);
-    let g = Geometry::next_of(&light(&theme)).unwrap();
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let g = Geometry::of(&light(&theme)).unwrap();
     assert!(
         g.thumb > g.track.y && g.unchecked_thumb > g.track.y,
         "kde-breeze's thumb no longer overhangs its track"
@@ -553,14 +553,14 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() {
 fn the_switch_draws_the_stated_outlines() {
     use crate::switch::{Geometry, Look};
     for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::Material3] {
-        let theme = NextTheme::preset(preset);
+        let theme = NtTheme::preset(preset);
         for dark in [false, true] {
             let r = theme.resolve(&if dark {
                 ThemeContext::dark()
             } else {
                 ThemeContext::light()
             });
-            let (s, g) = (Look::next_of(&r).unwrap(), Geometry::next_of(&r).unwrap());
+            let (s, g) = (Look::of(&r).unwrap(), Geometry::of(&r).unwrap());
             for (checked, enabled) in [(false, true), (true, true), (false, false), (true, false)] {
                 let state = format!("{preset:?} dark {dark} checked {checked} enabled {enabled}");
                 assert!(
@@ -640,15 +640,15 @@ fn the_switch_draws_the_stated_outlines() {
 #[test]
 fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
     use crate::radio_button::{Geometry, Over};
-    let stock = Geometry::next_of(&light(&NextTheme::preset(Preset::KdeBreeze)));
+    let stock = Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze)));
     let width = stock.width.ok_or("no stated radio width")? + 6.0;
     let patch = format!(
         "[[widgets.radio.rules]]\nstates = []\nindicator.min_size = [{width:?}, {width:?}]\n"
     );
     let theme = patched_theme(Preset::KdeBreeze, &patch);
     let r = light(&theme);
-    assert_eq!(Geometry::next_of(&r).width, Some(width));
-    let fill = Over::next_of(&r, true, false)
+    assert_eq!(Geometry::of(&r).width, Some(width));
+    let fill = Over::of(&r, true, false)
         .rest
         .fill
         .ok_or("no checked circle fill")?;
@@ -669,11 +669,11 @@ fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
 #[test]
 fn the_radio_dot_is_the_themes() -> TestResult {
     use crate::radio_button::{Geometry, Over};
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let g = Geometry::next_of(&r);
+    let g = Geometry::of(&r);
     assert_eq!(g.dot, Some(6.0));
-    let over = Over::next_of(&r, true, false);
+    let over = Over::of(&r, true, false);
     let fill = over.rest.fill.ok_or("no checked circle fill")?;
     let dot_fill = over.rest.dot.ok_or("no checked dot fill")?;
     let ctx = installed(&theme);
@@ -693,8 +693,8 @@ fn the_radio_dot_is_the_themes() -> TestResult {
     // preset that states none.
     let unstated = Preset::ALL
         .iter()
-        .map(|&p| NextTheme::preset(p))
-        .find(|t| Geometry::next_of(&light(t)).dot.is_none())
+        .map(|&p| NtTheme::preset(p))
+        .find(|t| Geometry::of(&light(t)).dot.is_none())
         .ok_or("every preset states the radio's dot size: the test proves nothing")?;
     let ctx = installed(&unstated);
     let (out, _) = response(&ctx, at(0.0), |ui| ui.add(RadioButton::new(true, "Radio")));
@@ -757,8 +757,8 @@ fn title_x(out: &egui::FullOutput, title: &str) -> Option<f32> {
 #[test]
 fn the_expander_is_laid_out_as_stated() -> TestResult {
     use crate::expander::Layout;
-    let theme = NextTheme::preset(Preset::KdeBreeze);
-    let layout = Layout::next_of(&light(&theme));
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let layout = Layout::of(&light(&theme));
     let gap = layout.arrow_gap.ok_or("kde-breeze states no arrow gap")?;
     let indent = layout
         .content_indent
@@ -779,8 +779,8 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
         "an unframed expander strokes nothing"
     );
 
-    let adwaita = NextTheme::preset(Preset::Adwaita);
-    assert_eq!(Layout::next_of(&light(&adwaita)).frame_enabled, Some(true));
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(Layout::of(&light(&adwaita)).frame_enabled, Some(true));
     let (out, header, _, _) = shown_expander(&installed(&adwaita));
     assert!(
         title_x(&out, "Details").is_some_and(|x| x < header.center().x),
@@ -801,10 +801,10 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
 /// `CollapsingHeader` draws it; macos-tahoe states `arrow_side`, so this crate does.
 #[test]
 fn an_expander_with_no_stated_frame_outlines_nothing() -> TestResult {
-    use native_theme_egui::native_theme::next::WidgetState;
-    use native_theme_egui::next::stroke_width_of;
+    use native_theme_egui::native_theme::WidgetState;
+    use native_theme_egui::stroke_width_of;
     for preset in [Preset::MacosTahoe, Preset::Material3] {
-        let theme = NextTheme::preset(preset);
+        let theme = NtTheme::preset(preset);
         let r = theme.resolve(&ThemeContext::dark());
         assert_eq!(r.expander.frame_enabled, None, "{preset:?}");
         assert!(
@@ -866,7 +866,7 @@ fn a_widget_in_the_body_keeps_the_callers_style() {
         ),
         (
             Preset::KdeBreeze,
-            installed(&NextTheme::preset(Preset::KdeBreeze)),
+            installed(&NtTheme::preset(Preset::KdeBreeze)),
         ),
     ] {
         ctx.set_theme(egui::Theme::Dark);
@@ -950,8 +950,8 @@ fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
         Preset::Windows11,
         Preset::Material3,
     ] {
-        let theme = NextTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
-        let colour = native_theme_egui::next::focus_ring_color(&light(&theme));
+        let theme = NtTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
+        let colour = native_theme_egui::focus_ring_color(&light(&theme));
         let ring =
             |add: &mut AddButton<'_>| ring_round_a_focused_button(&installed(&theme), colour, add);
         let plain = ring(&mut |ui, add| add(ui));
@@ -1011,22 +1011,22 @@ fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
 /// stated side of `expander.header(NONE)`'s padding, the scope's `button_padding.y` where
 /// unstated; on egui's own, the scope's `button_padding.y` twice
 /// (`egui/src/containers/collapsing_header.rs`).
-fn header_rule(r: &NextResolved, ctx: &egui::Context, scale: f32) -> Result<f32, String> {
+fn header_rule(r: &Resolved, ctx: &egui::Context, scale: f32) -> Result<f32, String> {
     use crate::expander::Layout;
-    use native_theme_egui::native_theme::next::WidgetState;
+    use native_theme_egui::native_theme::WidgetState;
     let [_, stated] = r.expander.header(WidgetState::NONE).min_size;
     let stated = stated.ok_or("no stated header height")?;
     if scale <= 1.0 {
         return Ok(stated);
     }
-    let layout = Layout::next_of(r);
+    let layout = Layout::of(r);
     let line = layout.line.ok_or("no line box above a text scale of 1")?;
     Ok(stated.max(line + header_padding(r, ctx)))
 }
 
 /// The padding above and below the title ([`header_rule`]).
-fn header_padding(r: &NextResolved, ctx: &egui::Context) -> f32 {
-    let layout = crate::expander::Layout::next_of(r);
+fn header_padding(r: &Resolved, ctx: &egui::Context) -> f32 {
+    let layout = crate::expander::Layout::of(r);
     let mut own = 0.0;
     let _ = pass(ctx, at(0.0), |ui| {
         own = ui
@@ -1043,8 +1043,8 @@ fn header_padding(r: &NextResolved, ctx: &egui::Context) -> f32 {
 }
 
 /// `preset` resolved light at the text scale `scale`, and a context with its atlas resolved so.
-fn scaled(preset: Preset, scale: f32) -> (NextResolved, egui::Context) {
-    let theme = NextTheme::preset(preset);
+fn scaled(preset: Preset, scale: f32) -> (Resolved, egui::Context) {
+    let theme = NtTheme::preset(preset);
     (
         theme.resolve(&ThemeContext::light().with_text_scale(scale)),
         installed_atlas(&atlas_of(&theme, |ctx| ctx.with_text_scale(scale))),
@@ -1054,7 +1054,7 @@ fn scaled(preset: Preset, scale: f32) -> (NextResolved, egui::Context) {
 /// At a text scale of 1 the header is `expander.header(NONE)`'s stated height, on the painted
 /// path (kde-breeze, adwaita) and on egui's own `CollapsingHeader` (material-3), as the gpui
 /// showcase's header is (`geometry::accordion_title`); above 1 it grows by its line box once
-/// (`next_drawn`'s `the_expander_header_grows_by_its_line_box_once`).
+/// (`drawn`'s `the_expander_header_grows_by_its_line_box_once`).
 #[test]
 fn the_header_is_its_stated_height_by_the_row_rule() -> TestResult {
     let mut faults = Vec::new();
@@ -1088,7 +1088,7 @@ fn the_header_is_its_stated_height_by_the_row_rule() -> TestResult {
 /// title with its padding.
 #[test]
 fn a_long_title_is_one_line_inside_the_stated_header() -> TestResult {
-    use native_theme_egui::native_theme::next::ArrowSide;
+    use native_theme_egui::native_theme::ArrowSide;
     let title = "A title far longer than the narrow column it is shown in";
     for scale in [1.0, 1.5] {
         let (r, ctx) = scaled(Preset::Adwaita, scale);
@@ -1167,7 +1167,7 @@ fn a_long_title_is_one_line_inside_the_stated_header() -> TestResult {
 #[test]
 fn a_cut_title_shows_its_whole_text_on_hover() -> TestResult {
     let long = "A title far longer than the narrow column it is shown in";
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     for (title, tip) in [(long, true), ("Details", false)] {
         let ctx = installed(&theme);
         let show = |ui: &mut egui::Ui| {
@@ -1208,7 +1208,7 @@ fn a_cut_title_shows_its_whole_text_on_hover() -> TestResult {
 /// header disabled and unclickable: on the painted path, on egui's own and with no atlas.
 #[test]
 fn the_expander_opens_and_disables_as_told() -> TestResult {
-    let own = NextTheme::preset(Preset::Material3);
+    let own = NtTheme::preset(Preset::Material3);
     let e = light(&own).expander;
     assert!(
         e.arrow_side.is_none()
@@ -1218,7 +1218,7 @@ fn the_expander_opens_and_disables_as_told() -> TestResult {
         "material-3 states none of the painted path's four"
     );
     let contexts = [
-        ("painted", installed(&NextTheme::preset(Preset::KdeBreeze))),
+        ("painted", installed(&NtTheme::preset(Preset::KdeBreeze))),
         ("own", installed(&own)),
         ("bare", bare()),
     ];
@@ -1288,7 +1288,7 @@ fn a_clicked_hyperlink_is_visited() -> TestResult {
         "[[widgets.link.rules]]\nstates = [\"visited\"]\nlabel.color = \"#010203\"\n",
     );
     assert_eq!(
-        crate::links::Look::next_of(&light(&theme)).visited_text_color,
+        crate::links::Look::of(&light(&theme)).visited_text_color,
         Some(visited)
     );
     let ctx = installed(&theme);
@@ -1323,7 +1323,7 @@ fn a_clicked_hyperlink_is_visited() -> TestResult {
 /// T3: a switch focused with Tab has its track ringed, and no widget paints a ring of its own.
 #[test]
 fn the_switch_rings_its_track() -> TestResult {
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut false).label("A long label"));
@@ -1331,7 +1331,7 @@ fn the_switch_rings_its_track() -> TestResult {
     let _ = response(&ctx, tab(), add);
     let (out, resp) = response(&ctx, at(0.0), add);
     assert!(resp.has_focus());
-    let track_fill = crate::switch::Look::next_of(&r)
+    let track_fill = crate::switch::Look::of(&r)
         .ok_or("no look")?
         .unchecked_background;
     let track = rects(&out)
@@ -1343,7 +1343,7 @@ fn the_switch_rings_its_track() -> TestResult {
         track.width() < resp.rect.width(),
         "the track is not the whole switch"
     );
-    let ring = native_theme_egui::next::focus_ring_color(&r);
+    let ring = native_theme_egui::focus_ring_color(&r);
     let rings: Vec<egui::Rect> = rects(&out)
         .into_iter()
         .filter(|s| s.stroke.color == ring && s.stroke.width > 0.0)
@@ -1351,7 +1351,7 @@ fn the_switch_rings_its_track() -> TestResult {
         .collect();
     assert_eq!(
         rings,
-        vec![track.expand(native_theme_egui::next::focus_ring_offset(&r))]
+        vec![track.expand(native_theme_egui::focus_ring_offset(&r))]
     );
     Ok(())
 }
@@ -1359,8 +1359,8 @@ fn the_switch_rings_its_track() -> TestResult {
 // ---- T4: reduced motion ------------------------------------------------------------------------
 
 /// `preset` with an icon set that has no animated indicator, so the spinner paints its arc.
-fn arc_theme(preset: Preset) -> NextTheme {
-    NextTheme::preset(preset).with_transform(|r| {
+fn arc_theme(preset: Preset) -> NtTheme {
+    NtTheme::preset(preset).with_transform(|r| {
         r.icons.set = native_theme_egui::native_theme::icons::IconSet::SfSymbols;
     })
 }
@@ -1370,13 +1370,13 @@ fn arc_theme(preset: Preset) -> NextTheme {
 #[test]
 fn reduced_motion_holds_still() -> TestResult {
     use crate::switch::{Geometry, Look};
-    use native_theme_egui::native_theme::next::MotionPreference;
+    use native_theme_egui::native_theme::MotionPreference;
     let theme = arc_theme(Preset::KdeBreeze);
     let reduced = |ctx: ThemeContext| ctx.with_motion(MotionPreference::Reduced);
     let r = theme.resolve(&reduced(ThemeContext::light()));
     let (look, g) = (
-        Look::next_of(&r).ok_or("no look")?,
-        Geometry::next_of(&r).ok_or("no geometry")?,
+        Look::of(&r).ok_or("no look")?,
+        Geometry::of(&r).ok_or("no geometry")?,
     );
     let ctx = installed_atlas(&atlas_of(&theme, reduced));
     let mut on = false;
@@ -1489,12 +1489,12 @@ fn the_painted_arc_keeps_its_sweep() -> TestResult {
 /// dims by colour alone (no `disabled_opacity` below 1), they are painted as stated.
 #[test]
 fn a_disabled_widget_paints_its_disabled_leaves() -> TestResult {
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     assert!(r.switch.disabled_opacity.is_none_or(|o| o == 1.0));
     assert!(r.slider.disabled_opacity.is_none_or(|o| o == 1.0));
     let ctx = installed(&theme);
-    let sw = crate::switch::Look::next_of(&r).ok_or("no switch look")?;
+    let sw = crate::switch::Look::of(&r).ok_or("no switch look")?;
     let mut on = true;
     let (out, resp) = click(&ctx, |ui| ui.add(Switch::new(&mut on).enabled(false)));
     assert!(on && !resp.changed());
@@ -1507,7 +1507,7 @@ fn a_disabled_widget_paints_its_disabled_leaves() -> TestResult {
         .unwrap_or(sw.thumb_background);
     assert!(circles(&out).iter().any(|c| c.fill == thumb));
 
-    let sl = crate::slider::Look::next_of(&r);
+    let sl = crate::slider::Look::of(&r);
     let mut value = 40.0;
     let (out, _) = click(&ctx, |ui| {
         ui.add(Slider::new(&mut value, 0.0..=100.0).enabled(false))
@@ -1541,9 +1541,9 @@ fn a_disabled_widget_paints_its_disabled_leaves() -> TestResult {
 /// `disabled_alpha`.
 #[test]
 fn a_disabled_widget_fades_by_its_disabled_opacity() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let sw = crate::switch::Look::next_of(&r).ok_or("no look")?;
+    let sw = crate::switch::Look::of(&r).ok_or("no look")?;
     assert!(
         sw.disabled_checked_background
             .is_none_or(|c| c == sw.checked_background),
@@ -1599,8 +1599,8 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> TestResult {
     let r = light(&theme);
     assert_eq!(r.switch.disabled_opacity, Some(0.5));
     let (sw, g) = (
-        Look::next_of(&r).ok_or("no look")?,
-        Geometry::next_of(&r).ok_or("no geometry")?,
+        Look::of(&r).ok_or("no look")?,
+        Geometry::of(&r).ok_or("no geometry")?,
     );
     let edge = egui::Color32::from_rgba_unmultiplied(0, 0, 0, 0x37);
     assert_eq!(sw.unchecked_track_border_color, Some(edge));
@@ -1630,7 +1630,7 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> TestResult {
 fn a_thumb_outline_as_wide_as_its_radius_fills_the_thumb() -> TestResult {
     use crate::switch::Geometry;
     let stock =
-        Geometry::next_of(&light(&NextTheme::preset(Preset::KdeBreeze))).ok_or("no geometry")?;
+        Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze))).ok_or("no geometry")?;
     let width = 0.5 * stock.thumb;
     let theme = patched_theme(
         Preset::KdeBreeze,
@@ -1665,14 +1665,14 @@ fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
         Box::new(|ui| ui.add(RadioButton::new(true, "Radio").enabled(false))),
         Box::new(|ui| ui.add_enabled(false, RadioButton::new(true, "Radio"))),
     ];
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
     let (on, off) = (
-        Over::next_of(&r, true, false),
-        Over::next_of(&r, true, true),
+        Over::of(&r, true, false),
+        Over::of(&r, true, true),
     );
     assert_eq!(off.disabled_opacity, Some(0.5));
-    let ground = Look::next_of(&r).background.ok_or("no window background")?;
+    let ground = Look::of(&r).background.ok_or("no window background")?;
     let fill = ground.blend(on.rest.fill.ok_or("no checked fill")?);
     let circle = ground.lerp_to_gamma(fill, 0.5);
     let dot = ground.lerp_to_gamma(fill.blend(on.rest.dot.ok_or("no checked dot")?), 0.5);
@@ -1684,9 +1684,9 @@ fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
         assert!(shapes.iter().any(|c| c.fill == dot), "{shapes:#?}");
     }
 
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let off = Over::next_of(&r, true, true);
+    let off = Over::of(&r, true, true);
     assert!(off.disabled_opacity.is_none_or(|o| o == 1.0));
     let stated = off.rest.fill.ok_or("kde-breeze states no disabled fill")?;
     let stated_dot = off.rest.dot.ok_or("kde-breeze states no disabled dot")?;
@@ -1709,9 +1709,9 @@ const BACKDROP: egui::Color32 = egui::Color32::from_rgb(0x20, 0x40, 0x60);
 /// shows another through it.
 #[test]
 fn a_disabled_slider_fades_as_one() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let sl = crate::slider::Look::next_of(&r);
+    let sl = crate::slider::Look::of(&r);
     assert_eq!(r.slider.disabled_opacity, Some(0.5));
     assert_eq!(sl.disabled_fill_color, None);
     let ctx = installed(&theme);
@@ -1781,11 +1781,11 @@ fn a_disabled_slider_fades_as_one() -> TestResult {
 /// colour alone.
 #[test]
 fn a_disabled_translucent_knob_fades_over_the_backdrop() -> TestResult {
-    let theme = NextTheme::preset(Preset::MacosTahoe)
+    let theme = NtTheme::preset(Preset::MacosTahoe)
         .with_transform(|r| r.slider.disabled_opacity = Some(0.5));
     let r = theme.resolve(&ThemeContext::dark());
-    let sl = crate::slider::Look::next_of(&r);
-    let g = crate::slider::Geometry::next_of(&r, 1.0).ok_or("no geometry")?;
+    let sl = crate::slider::Look::of(&r);
+    let g = crate::slider::Geometry::of(&r, 1.0).ok_or("no geometry")?;
     assert_eq!(sl.disabled_thumb_color, None);
     let thumb = sl.thumb_color.ok_or("no knob colour")?;
     assert!(thumb.a() < 255, "macos-tahoe's dark knob is translucent");
@@ -1818,7 +1818,7 @@ fn a_disabled_translucent_knob_fades_over_the_backdrop() -> TestResult {
 #[test]
 fn a_disabled_segmented_control_fades_as_one() -> TestResult {
     for (preset, opacity) in [(Preset::Adwaita, 0.5), (Preset::Windows11, 0.55)] {
-        let theme = NextTheme::preset(preset);
+        let theme = NtTheme::preset(preset);
         let r = light(&theme);
         assert_eq!(
             r.segmented_control.disabled_opacity,
@@ -1826,7 +1826,7 @@ fn a_disabled_segmented_control_fades_as_one() -> TestResult {
             "{preset:?}"
         );
         let ctx = installed(&theme);
-        let look = crate::segmented_control::Look::next_of(&r);
+        let look = crate::segmented_control::Look::of(&r);
         let window = look.background.ok_or("no window background")?;
         for (ground, backdrop) in [(window, None), (BACKDROP, Some(BACKDROP))] {
             let mut cell = None;
@@ -1927,14 +1927,14 @@ fn a_disabled_segmented_control_fades_as_one() -> TestResult {
 #[test]
 fn the_progress_bar_is_outlined_as_stated() -> TestResult {
     use crate::progress_bar::Bar;
-    use native_theme_egui::native_theme::next::WidgetState;
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    use native_theme_egui::native_theme::WidgetState;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
-    let (width, colour) = Bar::next_of(&r)
+    let (width, colour) = Bar::of(&r)
         .outline
         .ok_or("kde-breeze's bar has no outline")?;
     let [_, height] = r.progress_bar.track(WidgetState::NONE).min_size;
-    let fill = native_theme_egui::next::fill_of(&r.progress_bar.fill(WidgetState::NONE), "fill")?
+    let fill = native_theme_egui::fill_of(&r.progress_bar.fill(WidgetState::NONE), "fill")?
         .ok_or("no progress fill")?;
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(200.0));
@@ -1950,8 +1950,8 @@ fn the_progress_bar_is_outlined_as_stated() -> TestResult {
     assert_eq!(outline.stroke, egui::Stroke::new(width, colour));
     assert!(rects(&out).iter().any(|r| r.fill == fill));
 
-    let theme = NextTheme::preset(Preset::Adwaita);
-    assert_eq!(Bar::next_of(&light(&theme)).outline, None);
+    let theme = NtTheme::preset(Preset::Adwaita);
+    assert_eq!(Bar::of(&light(&theme)).outline, None);
     let ctx = installed(&theme);
     let (out, _) = response(&ctx, at(0.0), add);
     assert!(rects(&out).iter().all(|r| r.stroke.width == 0.0));
@@ -1966,8 +1966,8 @@ fn the_progress_bar_is_at_least_its_min_width() -> TestResult {
     let column = 50.0;
     let mut wider = 0;
     for preset in [Preset::MacosMonterey, Preset::KdeBreeze] {
-        let theme = NextTheme::preset(preset);
-        let min = crate::progress_bar::Bar::next_of(&light(&theme))
+        let theme = NtTheme::preset(preset);
+        let min = crate::progress_bar::Bar::of(&light(&theme))
             .min_width
             .ok_or("no stated min width")?;
         if min > column {
@@ -1990,13 +1990,11 @@ fn the_progress_bar_is_at_least_its_min_width() -> TestResult {
 /// motion or the bar is not animated.
 #[test]
 fn the_animated_progress_bar_pulses_unless_motion_is_reduced() -> TestResult {
-    use native_theme_egui::native_theme::next::{MotionPreference, WidgetState};
-    let theme = NextTheme::preset(Preset::KdeBreeze);
-    let fill = native_theme_egui::next::fill_of(
-        &light(&theme).progress_bar.fill(WidgetState::NONE),
-        "fill",
-    )?
-    .ok_or("no progress fill")?;
+    use native_theme_egui::native_theme::{MotionPreference, WidgetState};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let fill =
+        native_theme_egui::fill_of(&light(&theme).progress_bar.fill(WidgetState::NONE), "fill")?
+            .ok_or("no progress fill")?;
     let moving = |ctx: ThemeContext| ctx;
     let still = |ctx: ThemeContext| ctx.with_motion(MotionPreference::Reduced);
     type Adjust<'a> = &'a dyn Fn(ThemeContext) -> ThemeContext;
@@ -2052,9 +2050,9 @@ fn moved(pos: egui::Pos2) -> egui::RawInput {
 #[test]
 fn the_slider_paints_the_themes_knob() -> TestResult {
     use crate::slider::{Geometry, Look};
-    use native_theme_egui::native_theme::next::Color;
-    let layer = crate::next::to_color32(Color::from_srgb8(0xf0, 0xa0, 0x14, 0x80));
-    let stock = Look::next_of(&light(&NextTheme::preset(Preset::KdeBreeze)));
+    use native_theme_egui::native_theme::Color;
+    let layer = crate::reads::to_color32(Color::from_srgb8(0xf0, 0xa0, 0x14, 0x80));
+    let stock = Look::of(&light(&NtTheme::preset(Preset::KdeBreeze)));
     assert_ne!(stock.thumb_hover_color, Some(layer));
     let theme = patched_theme(
         Preset::KdeBreeze,
@@ -2062,8 +2060,8 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
     );
     let r = light(&theme);
     let (sl, g) = (
-        Look::next_of(&r),
-        Geometry::next_of(&r, 1.0).ok_or("no geometry")?,
+        Look::of(&r),
+        Geometry::of(&r, 1.0).ok_or("no geometry")?,
     );
     assert_eq!(sl.thumb_hover_color, Some(layer));
     let (diameter, rail_height) = (g.thumb.ok_or("no knob size")?, g.rail.ok_or("no rail")?);
@@ -2123,8 +2121,8 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
     );
     let r = light(&theme);
     let (sl, g) = (
-        Look::next_of(&r),
-        Geometry::next_of(&r, 1.0).ok_or("no geometry")?,
+        Look::of(&r),
+        Geometry::of(&r, 1.0).ok_or("no geometry")?,
     );
     let width = g.outline.ok_or("kde-breeze states no knob outline width")?;
     assert!(width > 0.0);
@@ -2190,11 +2188,11 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
         .iter()
         .copied()
         .find(|&p| {
-            Geometry::next_of(&light(&NextTheme::preset(p)), 1.0)
+            Geometry::of(&light(&NtTheme::preset(p)), 1.0)
                 .is_some_and(|g| g.outline.is_none())
         })
         .ok_or("every preset states the knob's outline width")?;
-    let ctx = installed(&NextTheme::preset(unstated));
+    let ctx = installed(&NtTheme::preset(unstated));
     let mut value = 50.0;
     let mut want = None;
     let (out, _) = response(&ctx, at(0.0), |ui| {
@@ -2239,8 +2237,8 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
          thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n",
     );
     let r = light(&theme);
-    assert!(Look::next_of(&r).thumb_hover_border_color.is_some());
-    let g = Geometry::next_of(&r, 1.0).ok_or("no geometry")?;
+    assert!(Look::of(&r).thumb_hover_border_color.is_some());
+    let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
     assert!(g.outline.is_some_and(|w| w == 0.0), "{g:?}");
     let diameter = g.thumb.ok_or("no knob size")?;
     let ctx = installed(&theme);
@@ -2260,12 +2258,12 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
 fn a_disabled_knob_takes_the_rest_outline_faded() -> TestResult {
     use crate::slider::{Geometry, Look};
     let opacity = 0.5_f32;
-    let theme = NextTheme::preset(Preset::KdeBreeze)
+    let theme = NtTheme::preset(Preset::KdeBreeze)
         .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
     let r = light(&theme);
     let (sl, g) = (
-        Look::next_of(&r),
-        Geometry::next_of(&r, 1.0).ok_or("no geometry")?,
+        Look::of(&r),
+        Geometry::of(&r, 1.0).ok_or("no geometry")?,
     );
     let rest = sl.thumb_border_color.ok_or("no rest outline")?;
     assert_ne!(sl.thumb_hover_border_color, Some(rest));
@@ -2533,7 +2531,7 @@ fn the_segmented_control_is_composed() {
 /// The segmented control scope's visuals of `theme`'s atlas, drawn light, read in a `Context`
 /// of their own, so that the passes of the control a test draws open no scope beside it (a
 /// scope opened before a wrapped control moves the id it keeps its rows under).
-fn segmented_visuals(theme: &NextTheme) -> Result<egui::Visuals, String> {
+fn segmented_visuals(theme: &NtTheme) -> Result<egui::Visuals, String> {
     let ctx = installed(theme);
     let mut visuals = None;
     let _ = pass(&ctx, at(0.0), |ui| {
@@ -2549,8 +2547,8 @@ fn segmented_visuals(theme: &NextTheme) -> Result<egui::Visuals, String> {
 
 /// The colour the control paints its lines in: the dividers' own fill where the theme states
 /// one (`segmented_control.separator(NONE).fill`), else the outline's.
-fn segment_lines(r: &NextResolved, idle: &egui::style::WidgetVisuals) -> egui::Color32 {
-    crate::segmented_control::Look::next_of(r)
+fn segment_lines(r: &Resolved, idle: &egui::style::WidgetVisuals) -> egui::Color32 {
+    crate::segmented_control::Look::of(r)
         .separator
         .unwrap_or(idle.bg_stroke.color)
 }
@@ -2560,10 +2558,10 @@ fn segment_lines(r: &NextResolved, idle: &egui::style::WidgetVisuals) -> egui::C
 /// padding: kde-breeze (no gap, no padding) and material-3 (a gap).
 #[test]
 fn the_segments_are_separator_width_apart() -> TestResult {
-    use native_theme_egui::native_theme::next::WidgetState;
+    use native_theme_egui::native_theme::WidgetState;
     let (mut gapped, mut fitted) = (0, 0);
     for preset in [Preset::KdeBreeze, Preset::Material3] {
-        let theme = NextTheme::preset(preset);
+        let theme = NtTheme::preset(preset);
         let r = light(&theme);
         let sc = &r.segmented_control;
         let ctx = installed(&theme);
@@ -2595,7 +2593,7 @@ fn the_segments_are_separator_width_apart() -> TestResult {
         }
         // No segment padding stated: the scope's, the button's, is narrowed until the segment
         // is its minimum height tall, within egui's layout rounding.
-        if crate::segmented_control::Look::next_of(&r).padded {
+        if crate::segmented_control::Look::of(&r).padded {
             continue;
         }
         fitted += 1;
@@ -2619,7 +2617,7 @@ fn the_segments_are_separator_width_apart() -> TestResult {
 /// inner radius. material-3, whose segments are a divider apart.
 #[test]
 fn the_segments_are_joined() -> TestResult {
-    let theme = NextTheme::preset(Preset::Material3);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     assert!(
         r.segmented_control.separator_width > 0.0,
@@ -2694,9 +2692,9 @@ fn the_segments_are_joined() -> TestResult {
 /// so the inside of an unselected segment is the group over the window.
 #[test]
 fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
-    use native_theme_egui::native_theme::next::WidgetState;
-    use native_theme_egui::next::{fill_of, state_fill_of};
-    let theme = NextTheme::preset(Preset::Windows11);
+    use native_theme_egui::native_theme::WidgetState;
+    use native_theme_egui::{fill_of, state_fill_of};
+    let theme = NtTheme::preset(Preset::Windows11);
     for (scheme, context) in [
         (egui::Theme::Light, ThemeContext::light()),
         (egui::Theme::Dark, ThemeContext::dark()),
@@ -2750,8 +2748,8 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
 /// states one.
 #[test]
 fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
-    let theme = NextTheme::preset(Preset::KdeBreeze);
-    let hover = crate::segmented_control::Look::next_of(&light(&theme))
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let hover = crate::segmented_control::Look::of(&light(&theme))
         .hover
         .ok_or("kde-breeze states no segment hover")?;
     let ctx = installed(&theme);
@@ -2801,7 +2799,7 @@ fn wrapping_width(ctx: &egui::Context, with_margin: bool) -> Result<f32, String>
 /// dividers -- is the line colour. material-3, whose line colour is opaque.
 #[test]
 fn a_wrapped_controls_uncovered_inside_is_the_line_colour() -> TestResult {
-    let theme = NextTheme::preset(Preset::Material3);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     let idle = segmented_visuals(&theme)?.widgets.inactive;
     let ctx = installed(&theme);
@@ -2899,8 +2897,8 @@ fn a_wrapped_controls_uncovered_inside_is_the_line_colour() -> TestResult {
 /// Two segments of different heights in one centred row are one row: a divider between them.
 #[test]
 fn segments_of_two_heights_share_a_row() -> TestResult {
-    use native_theme_egui::native_theme::next::WidgetState;
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    use native_theme_egui::native_theme::WidgetState;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let [_, height] = light(&theme)
         .segmented_control
         .segment(WidgetState::NONE)
@@ -2932,7 +2930,7 @@ fn segments_of_two_heights_share_a_row() -> TestResult {
 /// for a repaint, so the next pass corrects the corners it guessed.
 #[test]
 fn a_wrapped_control_corrects_its_guess_once_shown() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
     let narrow = |ui: &mut egui::Ui, width: f32| {
         ui.allocate_ui(egui::vec2(width, f32::INFINITY), |ui| {
@@ -2993,7 +2991,7 @@ fn a_wrapped_control_corrects_its_guess_once_shown() -> TestResult {
 /// neither the segments' own corners nor the track's padding.
 #[test]
 fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
-    let theme = NextTheme::preset(Preset::Material3);
+    let theme = NtTheme::preset(Preset::Material3);
     let r = light(&theme);
     // A column as wide as the first two segments and the outline: the last two wrap.
     let width = wrapping_width(&installed(&theme), true)?;
@@ -3077,7 +3075,7 @@ fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
 /// (libadwaita rounds every toggle, `_toggle-group.scss:29` at libadwaita 1.10.0).
 #[test]
 fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
     let ctx = installed(&theme);
     let (out, control) = response(&ctx, at(0.0), |ui| {
@@ -3105,7 +3103,7 @@ fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult
     assert_eq!(control.rect.right() - last.right(), 3.0);
     assert_eq!(
         r.segmented_control
-            .segment(native_theme_egui::native_theme::next::WidgetState::NONE)
+            .segment(native_theme_egui::native_theme::WidgetState::NONE)
             .min_size[1],
         Some(28.0)
     );
@@ -3124,7 +3122,7 @@ fn unstated_segment_corners_are_concentric_less_the_track_padding() -> TestResul
                  track.padding = { top = 4.0, right = 3.0, bottom = 1.0, left = 2.0 }\n";
     let theme = patched_theme(Preset::Material3, patch);
     let r = light(&theme);
-    let look = crate::segmented_control::Look::next_of(&r);
+    let look = crate::segmented_control::Look::of(&r);
     assert_eq!(look.segment_radius, None, "the case this covers");
     let idle = segmented_visuals(&theme)?.widgets.inactive;
     let (radius, inset) = (
@@ -3181,7 +3179,7 @@ fn unstated_segment_corners_are_concentric_less_the_track_padding() -> TestResul
 /// #ebebeb / #292929.
 #[test]
 fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestResult {
-    let theme = NextTheme::preset(Preset::Windows11);
+    let theme = NtTheme::preset(Preset::Windows11);
     for (scheme, group, edge) in [
         (egui::Theme::Light, [0xf0, 0xf0, 0xf0], [0xeb, 0xeb, 0xeb]),
         (egui::Theme::Dark, [0x1e, 0x1e, 0x1e], [0x29, 0x29, 0x29]),
@@ -3208,15 +3206,15 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
 /// frame, each as egui's `Shadow` holds it, in both schemes.
 #[test]
 fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Adwaita);
     for (scheme, ctx_of) in [
         (egui::Theme::Light, ThemeContext::light()),
         (egui::Theme::Dark, ThemeContext::dark()),
     ] {
         let r = theme.resolve(&ctx_of);
-        let look = crate::expander::Look::next_of(&r);
+        let look = crate::expander::Look::of(&r);
         let fill = look.fill.ok_or("adwaita states no expander fill")?;
-        let want = crate::expander::next_shadows(&r);
+        let want = crate::expander::shadows(&r);
         assert_eq!(want.len(), 2, "{scheme:?}: {want:?}");
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
@@ -3280,11 +3278,11 @@ fn the_expanders_first_shadow_layer_is_painted_on_top() -> TestResult {
 
 /// The corner radius adwaita's expander frame is drawn with, the scope's `noninteractive` one
 /// (`expander.container(NONE).corners`).
-fn look_radius(r: &crate::connector::native_theme::next::ResolvedTheme) -> egui::CornerRadius {
+fn look_radius(r: &crate::connector::native_theme::ResolvedTheme) -> egui::CornerRadius {
     egui::CornerRadius::same(native_theme_egui::convert::u8_from_f32_saturating(
-        native_theme_egui::next::radius_of(
+        native_theme_egui::radius_of(
             &r.expander
-                .container(native_theme_egui::native_theme::next::WidgetState::NONE),
+                .container(native_theme_egui::native_theme::WidgetState::NONE),
         )
         .unwrap_or_default(),
     ))
@@ -3315,8 +3313,8 @@ fn chevron(out: &egui::FullOutput) -> Result<egui::Rect, String> {
 
 /// The drop-down's stated minimum height (`combo_box.field(NONE)`'s) and its chevron's size
 /// (`combo_box.chevron(NONE).size`).
-fn drop_down_sizes(r: &NextResolved) -> Result<(f32, f32), String> {
-    use native_theme_egui::native_theme::next::{IconStated, WidgetState};
+fn drop_down_sizes(r: &Resolved) -> Result<(f32, f32), String> {
+    use native_theme_egui::native_theme::{IconStated, WidgetState};
     let c = &r.combo_box;
     let [_, min_height] = c.field(WidgetState::NONE).min_size;
     let chevron = c.chevron(WidgetState::NONE);
@@ -3340,7 +3338,7 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
     );
     let r = light(&theme);
     let (min_height, arrow) = drop_down_sizes(&r)?;
-    let c = crate::combo_box::Sides::next_of(&r).ok_or("no sides")?;
+    let c = crate::combo_box::Sides::of(&r).ok_or("no sides")?;
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| {
         ComboBox::from_id_salt("fruit")
@@ -3399,7 +3397,7 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
 /// arrow rectangle of that box.
 #[test]
 fn the_kde_drop_down_is_its_min_height_with_a_chevron() -> TestResult {
-    let theme = NextTheme::preset(Preset::KdeBreeze);
+    let theme = NtTheme::preset(Preset::KdeBreeze);
     let (min_height, arrow) = drop_down_sizes(&light(&theme))?;
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| {
@@ -3434,8 +3432,8 @@ fn painted_text(out: &egui::FullOutput, text: &str) -> Result<egui::epaint::Text
 }
 
 /// The drop-down's label size (`combo_box.label(NONE)`'s) and the body text's.
-fn drop_down_and_body_size(r: &NextResolved) -> (f32, f32) {
-    use native_theme_egui::native_theme::next::WidgetState;
+fn drop_down_and_body_size(r: &Resolved) -> (f32, f32) {
+    use native_theme_egui::native_theme::WidgetState;
     (
         r.combo_box.label(WidgetState::NONE).size_px,
         r.typography.body.size_px,
@@ -3470,13 +3468,13 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
     let same = |a: egui::Rect, b: egui::Rect| {
         (a.min - b.min).length() < 1e-3 && (a.max - b.max).length() < 1e-3
     };
-    let (label, body) = drop_down_and_body_size(&light(&NextTheme::preset(Preset::Material3)));
+    let (label, body) = drop_down_and_body_size(&light(&NtTheme::preset(Preset::Material3)));
     assert_ne!(
         label, body,
         "the case material-3 covers: a drop-down font that is not Body's"
     );
     let border =
-        crate::combo_box::Sides::next_of(&light(&NextTheme::preset(Preset::MacosMonterey)))
+        crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
             .and_then(|s| s.border)
             .ok_or("macos-monterey states no field border")?;
     assert!(
@@ -3484,7 +3482,7 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
         "the case macos-monterey covers: a border off the whole point"
     );
     for preset in [Preset::KdeBreeze, Preset::Material3, Preset::MacosMonterey] {
-        let theme = NextTheme::preset(preset);
+        let theme = NtTheme::preset(preset);
         for (name, ctx) in [("installed", installed(&theme)), ("bare", bare())] {
             for case in [Case::Vertical, Case::Narrow, Case::Horizontal] {
                 for truncate in [false, true] {
@@ -3566,7 +3564,7 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
 /// not its Body font.
 #[test]
 fn the_drop_down_and_its_items_take_the_drop_down_font() -> TestResult {
-    let theme = NextTheme::preset(Preset::Material3);
+    let theme = NtTheme::preset(Preset::Material3);
     let (label, body) = drop_down_and_body_size(&light(&theme));
     assert_ne!(label, body, "the case this covers");
     let ctx = installed(&theme);
@@ -3645,7 +3643,7 @@ fn churning_pass(ctx: &egui::Context, pass_nr: usize) {
 /// those of the last two passes' widgets.
 #[test]
 fn parts_of_widgets_no_longer_drawn_are_not_kept() {
-    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     churning_pass(&ctx, 0);
     let per_pass = crate::parts::stored(&ctx);
     churning_pass(&ctx, 1);
@@ -3661,7 +3659,7 @@ fn parts_of_widgets_no_longer_drawn_are_not_kept() {
 /// two passes that drew other widgets of the crate have gone by without it.
 #[test]
 fn parts_answer_until_two_passes_go_by_without_the_widget() -> TestResult {
-    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     let (_, drawn) = response(&ctx, idle(), |ui| {
         ui.push_id("gone", |ui| ui.add(Switch::new(&mut true)))
             .inner
@@ -3689,7 +3687,7 @@ fn parts_answer_until_two_passes_go_by_without_the_widget() -> TestResult {
 /// viewport egui has closed are let go with it.
 #[test]
 fn parts_of_a_closed_viewport_are_let_go() {
-    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     ctx.set_embed_viewports(false);
     let child = egui::ViewportId::from_hash_of("child");
     let root = |ctx: &egui::Context, open: bool| {
@@ -3743,8 +3741,8 @@ fn parts_of_a_closed_viewport_are_let_go() {
 fn indicator_theme(
     preset: Preset,
     set: native_theme_egui::native_theme::icons::IconSet,
-) -> NextTheme {
-    NextTheme::preset(preset).with_transform(move |r| {
+) -> NtTheme {
+    NtTheme::preset(preset).with_transform(move |r| {
         r.icons.set = set;
         r.icons.theme = None;
     })
@@ -3756,8 +3754,8 @@ fn indicator_theme(
     feature = "material-icons",
     all(target_os = "linux", feature = "system-icons")
 ))]
-fn still_spinner(theme: &NextTheme) -> (egui::Context, ThemeAtlas) {
-    use native_theme_egui::native_theme::next::MotionPreference;
+fn still_spinner(theme: &NtTheme) -> (egui::Context, ThemeAtlas) {
+    use native_theme_egui::native_theme::MotionPreference;
     let atlas = atlas_of(theme, |ctx| ctx.with_motion(MotionPreference::Reduced));
     let ctx = egui::Context::default();
     atlas.install(&ctx);
@@ -3775,7 +3773,7 @@ fn a_kept_spinner_frame_is_forgotten_with_the_icons() -> TestResult {
     use native_theme_egui::native_theme::icons::{IconSet, load_icon_indicator};
 
     let theme = indicator_theme(Preset::KdeBreeze, IconSet::Material);
-    let look = crate::spinner::Look::next_of(&light(&theme));
+    let look = crate::spinner::Look::of(&light(&theme));
     let (ctx, _) = still_spinner(&theme);
     // The frame's URI, made in a `Context` of its own so that it registers nothing here.
     let key = IconKey::name("indicator", IconSet::Material)
@@ -3898,9 +3896,9 @@ fn a_symbolic_freedesktop_indicator_is_drawn_in_the_text_colour() -> TestResult 
 fn the_text_colour_survives_the_tint() -> TestResult {
     for &preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = NextTheme::preset(preset).resolve(&ctx);
+            let r = NtTheme::preset(preset).resolve(&ctx);
             let c = r.colors.window.foreground.ok_or("no window text colour")?;
-            let [red, green, blue, _] = crate::next::to_color32(c).to_srgba_unmultiplied();
+            let [red, green, blue, _] = crate::reads::to_color32(c).to_srgba_unmultiplied();
             let [r8, g8, b8, _] = c.to_srgb8();
             assert_eq!(
                 (red, green, blue),
@@ -3954,29 +3952,29 @@ fn every_section_citation_names_its_document() {
 
 // ---- the widgets' colour reads (docs/archive/todo_closed.md, "Contracts: the connectors' widgets") ----
 
-/// Each widget's colour reads as the coverage tests see them: the look its `next_of` builds of
+/// Each widget's colour reads as the coverage tests see them: the look its `of` builds of
 /// `r`, as text (the progress bar's outline is its `Bar`'s).
-fn next_looks(r: &NextResolved) -> Vec<(&'static str, String)> {
+fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
     vec![
-        ("Spinner", format!("{:?}", crate::spinner::Look::next_of(r))),
-        ("Switch", format!("{:?}", crate::switch::Look::next_of(r))),
-        ("Slider", format!("{:?}", crate::slider::Look::next_of(r))),
-        ("links", format!("{:?}", crate::links::Look::next_of(r))),
+        ("Spinner", format!("{:?}", crate::spinner::Look::of(r))),
+        ("Switch", format!("{:?}", crate::switch::Look::of(r))),
+        ("Slider", format!("{:?}", crate::slider::Look::of(r))),
+        ("links", format!("{:?}", crate::links::Look::of(r))),
         (
             "ProgressBar",
-            format!("{:?}", crate::progress_bar::Bar::next_of(r)),
+            format!("{:?}", crate::progress_bar::Bar::of(r)),
         ),
         (
             "RadioButton",
-            format!("{:?}", crate::radio_button::Look::next_of(r)),
+            format!("{:?}", crate::radio_button::Look::of(r)),
         ),
         (
             "SegmentedControl",
-            format!("{:?}", crate::segmented_control::Look::next_of(r)),
+            format!("{:?}", crate::segmented_control::Look::of(r)),
         ),
         (
             "Expander",
-            format!("{:?}", crate::expander::Look::next_of(r)),
+            format!("{:?}", crate::expander::Look::of(r)),
         ),
     ]
 }
@@ -3988,13 +3986,13 @@ const SPLICES: [[u8; 3]; 2] = [[0x13, 0x57, 0x9b], [0x24, 0x57, 0x9b]];
 /// home (`widget.part(STATES).fill`, `.color` or `.stroke.color`) through a rule for exactly
 /// those states laid over the preset, its stroke 1 px wide; one of the colours no rule holds
 /// set on the resolved theme. `Err` names a home neither way reaches.
-fn next_spliced(
+fn spliced(
     preset: Preset,
     ctx: &ThemeContext,
     home: &str,
     [red, green, blue]: [u8; 3],
-) -> Result<NextResolved, String> {
-    use native_theme_egui::native_theme::next::{Color, TextStated, ThemePatch};
+) -> Result<Resolved, String> {
+    use native_theme_egui::native_theme::{Color, TextStated, ThemePatch};
     let hex = format!("#{red:02x}{green:02x}{blue:02x}");
     if let Some((widget, rest)) = home.split_once('.')
         && let Some((part, rest)) = rest.split_once('(')
@@ -4017,10 +4015,10 @@ fn next_spliced(
             states.join(", ")
         );
         let patch = ThemePatch::from_toml(&patch).map_err(|e| format!("{home}: {e}"))?;
-        return Ok(NextTheme::preset(preset).with_patch(patch).resolve(ctx));
+        return Ok(NtTheme::preset(preset).with_patch(patch).resolve(ctx));
     }
-    use native_theme_egui::native_theme::next::{Paint, PartStated, PartStyle, Stroke, TextStyle};
-    let mut r = NextTheme::preset(preset).resolve(ctx);
+    use native_theme_egui::native_theme::{Paint, PartStated, PartStyle, Stroke, TextStyle};
+    let mut r = NtTheme::preset(preset).resolve(ctx);
     let colour = Color::from_srgb8(red, green, blue, u8::MAX);
     let fill = |p: &mut PartStyle| {
         p.fill = Paint::Solid(colour);
@@ -4065,7 +4063,7 @@ fn next_spliced(
 }
 
 /// The colour homes each widget draws in, beyond the atlas's cells: the 0.8.0 homes its
-/// `next_of` reads (a home of two states is read in the state the widget draws). `ComboBox`
+/// `of` reads (a home of two states is read in the state the widget draws). `ComboBox`
 /// reads no colour of the theme's: its colours are its cell's.
 const WIDGET_READS: &[(&str, &[&str])] = &[
     ("Spinner", &["spinner.color", "colors.window.foreground"]),
@@ -4152,7 +4150,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
 /// states its own value not, which every platform preset states. The widget, the home, and the
 /// test, by its name in the crate's sources. The proof stops at the helper that picks the
 /// fallback: the switch's entries' test calls `Look::label_colors` with the colours given, so
-/// `Look::next_of`'s wiring of `typography.body.color` and `colors.disabled_text` into it is
+/// `Look::of`'s wiring of `typography.body.color` and `colors.disabled_text` into it is
 /// not tested, as no theme can leave `switch.label` unstated today; a test of that wiring waits
 /// for one that can.
 const PROVED_BY_TEST: &[(&str, &str, &str)] = &[
@@ -4188,14 +4186,14 @@ fn defines_test(name: &str) -> std::io::Result<bool> {
 }
 
 /// Every home `WIDGET_READS` lists is read by its widget: spliced with two colours
-/// ([`next_spliced`]) in some platform preset, light or dark, the widget's look
-/// ([`next_looks`]) differs between the two, or, where no splice does, a test the crate's
+/// ([`spliced`]) in some platform preset, light or dark, the widget's look
+/// ([`looks`]) differs between the two, or, where no splice does, a test the crate's
 /// sources define proves it ([`PROVED_BY_TEST`]), an entry no splice needs failing.
 #[test]
 fn every_listed_home_moves_its_widgets_look() -> std::io::Result<()> {
     let schemes = [ThemeContext::light(), ThemeContext::dark()];
-    fn look_of(widget: &str, r: &NextResolved) -> Option<String> {
-        next_looks(r)
+    fn look_of(widget: &str, r: &Resolved) -> Option<String> {
+        looks(r)
             .into_iter()
             .find(|(w, _)| *w == widget)
             .map(|(_, look)| look)
@@ -4209,7 +4207,7 @@ fn every_listed_home_moves_its_widgets_look() -> std::io::Result<()> {
             let mut read = Ok(false);
             'bases: for preset in Preset::ALL {
                 for ctx in &schemes {
-                    let [a, b] = SPLICES.map(|rgb| next_spliced(*preset, ctx, home, rgb));
+                    let [a, b] = SPLICES.map(|rgb| spliced(*preset, ctx, home, rgb));
                     match (a, b) {
                         (Ok(a), Ok(b)) => {
                             let looks = (look_of(widget, &a), look_of(widget, &b));
@@ -4271,8 +4269,8 @@ fn every_listed_home_moves_its_widgets_look() -> std::io::Result<()> {
 }
 
 /// Every widget's colour reads are spliced: the crate's sources define as many
-/// `pub(crate) struct Look ` and `pub(crate) struct Bar ` (the progress bar's) as `next_looks`
-/// reads, and `WIDGET_READS` has a row for each widget `next_looks` names. A look declared
+/// `pub(crate) struct Look ` and `pub(crate) struct Bar ` (the progress bar's) as `looks`
+/// reads, and `WIDGET_READS` has a row for each widget `looks` names. A look declared
 /// another way, or under another name, is not counted.
 #[test]
 fn every_look_is_read_by_the_coverage_test() -> std::io::Result<()> {
@@ -4295,11 +4293,11 @@ fn every_look_is_read_by_the_coverage_test() -> std::io::Result<()> {
         }
     }
     defined.sort();
-    let read = next_looks(&light(&NextTheme::preset(Preset::KdeBreeze)));
+    let read = looks(&light(&NtTheme::preset(Preset::KdeBreeze)));
     assert_eq!(
         defined.len(),
         read.len(),
-        "the looks defined ({defined:?}) are not the ones `next_looks` reads ({:?})",
+        "the looks defined ({defined:?}) are not the ones `looks` reads ({:?})",
         read.iter().map(|(w, _)| *w).collect::<Vec<_>>()
     );
     let mut named: Vec<&str> = read.iter().map(|(w, _)| *w).collect();
@@ -4308,13 +4306,13 @@ fn every_look_is_read_by_the_coverage_test() -> std::io::Result<()> {
     rowed.sort_unstable();
     assert_eq!(
         named, rowed,
-        "a widget `next_looks` reads without its WIDGET_READS row, or the reverse"
+        "a widget `looks` reads without its WIDGET_READS row, or the reverse"
     );
     Ok(())
 }
 
 /// The colour homes of the golden snapshots (`native-theme/tests/snapshots/*.json`), the field
-/// list (spec §11 item 4), each in [`next_spliced`]'s form: every colour property (`fill`,
+/// list (spec §11 item 4), each in [`spliced`]'s form: every colour property (`fill`,
 /// `color`, a stroke's `color`) of a ruled widget's part, at `NONE` and at each state set a
 /// rule of that part requires in some snapshot or [`WIDGET_READS`] lists for it; and every
 /// colour role under `colors`, which [`colour_role_spliced`] splices. The colours of the other
@@ -4442,8 +4440,8 @@ fn colour_role_spliced(
     ctx: &ThemeContext,
     home: &str,
     hex: &str,
-) -> Result<NextResolved, String> {
-    use native_theme_egui::native_theme::next::ThemePatch;
+) -> Result<Resolved, String> {
+    use native_theme_egui::native_theme::ThemePatch;
     let path = home
         .strip_prefix("colors.")
         .ok_or_else(|| format!("{home}: not a colour role"))?;
@@ -4452,14 +4450,14 @@ fn colour_role_spliced(
         None => format!("[colors]\n{path} = \"{hex}\"\n"),
     };
     let patch = ThemePatch::from_toml(&patch).map_err(|e| format!("{home}: {e}"))?;
-    Ok(NextTheme::preset(preset).with_patch(patch).resolve(ctx))
+    Ok(NtTheme::preset(preset).with_patch(patch).resolve(ctx))
 }
 
 /// The widgets' own colour reads are sinks of a coverage test, as the iced `Spinner`'s and
 /// gpui's looks are of theirs: every colour home of the golden snapshots
 /// ([`snapshot_colour_homes`]) is spliced in each platform preset in both schemes with two
 /// colours, and every widget whose look moves must list the home in `WIDGET_READS`; the
-/// globals and static parts no patch reaches are spliced as [`next_spliced`] sets them on the
+/// globals and static parts no patch reaches are spliced as [`spliced`] sets them on the
 /// resolved theme, and one it has no splice for fails the test, so a new one is given a splice
 /// before the test passes.
 #[test]
@@ -4476,7 +4474,7 @@ fn each_widget_draws_in_the_colour_homes_it_lists() -> TestResult {
             .iter()
             .any(|(w, homes)| *w == widget && homes.contains(&home))
     };
-    type Splice<'a> = &'a dyn Fn(Preset, &ThemeContext, [u8; 3]) -> Result<NextResolved, String>;
+    type Splice<'a> = &'a dyn Fn(Preset, &ThemeContext, [u8; 3]) -> Result<Resolved, String>;
     let mut walk = |home: &str, splice: Splice| {
         for preset in Preset::ALL {
             for (scheme, ctx) in &schemes {
@@ -4488,7 +4486,7 @@ fn each_widget_draws_in_the_colour_homes_it_lists() -> TestResult {
                         return;
                     }
                 };
-                for ((widget, before), (_, after)) in next_looks(&a).iter().zip(next_looks(&b)) {
+                for ((widget, before), (_, after)) in looks(&a).iter().zip(looks(&b)) {
                     let unlisted = format!("{widget} draws in {home}");
                     if *before != after
                         && !listed(widget, home)
@@ -4510,13 +4508,13 @@ fn each_widget_draws_in_the_colour_homes_it_lists() -> TestResult {
             });
         } else {
             walk(home, &|preset, ctx, rgb| {
-                next_spliced(preset, ctx, home, rgb)
+                spliced(preset, ctx, home, rgb)
             });
         }
     }
     for home in &others {
         walk(home, &|preset, ctx, rgb| {
-            next_spliced(preset, ctx, home, rgb)
+            spliced(preset, ctx, home, rgb)
         });
     }
     assert!(

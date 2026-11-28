@@ -2,15 +2,15 @@
 
 use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{
-    ArrowSide as NextArrowSide, IconStated, PartStated, ResolvedTheme as NextResolvedTheme,
-    TextStated, WidgetState,
+use native_theme_egui::native_theme::{
+    ArrowSide as NtArrowSide, IconStated, PartStated, ResolvedTheme as NtResolvedTheme, TextStated,
+    WidgetState,
 };
-use native_theme_egui::next::{expander_icon as next_expander_icon, padding_of, stroke_color_over};
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
+use native_theme_egui::{expander_icon, padding_of, stroke_color_over};
 
-use crate::next;
 use crate::parts::Parts;
+use crate::reads;
 use crate::scope;
 
 /// egui's own arrow is a triangle three quarters of its icon box
@@ -68,7 +68,7 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 /// `expander.header(NONE)`, the arrow's size and colour at `expander.arrow(NONE)`, the title's
 /// line box at `expander.header_label(NONE)`'s line height, else its size (which holds the text
 /// scale already) at `typography.line_height_multiplier`; the arrow over egui's own header is
-/// `native_theme_egui::next::expander_icon`'s.
+/// `native_theme_egui::expander_icon`'s.
 #[must_use = "You should call .show()"]
 pub struct Expander {
     title: egui::WidgetText,
@@ -107,21 +107,21 @@ impl Look {
     /// The colours of an expander of a 0.8.0 theme: `expander.arrow(NONE)`'s, and
     /// `expander.container(NONE)`'s fill and stroke colour, where stated. The frame is that
     /// colour, not the scope's `noninteractive` stroke, composited over the frame's own fill
-    /// (`native_theme_egui::next::stroke_color_over`): epaint fills a rectangle inside its
+    /// (`native_theme_egui::stroke_color_over`): epaint fills a rectangle inside its
     /// stroke, so a translucent stroke the theme lays inside the part over the fill is drawn
     /// as that composite, and one over no fill as stated.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
-        Self::next_noted(r, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
+        Self::noted(r, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at the fill's home where the
-    /// theme states it as layers that are all gradients, read as unstated ([`next::fill`]).
-    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at the fill's home where the
+    /// theme states it as layers that are all gradients, read as unstated ([`reads::fill`]).
+    pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let container = r.expander.container(WidgetState::NONE);
-        let fill = next::fill(&container, "expander.container(NONE).fill", unmapped);
+        let fill = reads::fill(&container, "expander.container(NONE).fill", unmapped);
         Self {
-            arrow_color: next::icon(&r.expander.arrow(WidgetState::NONE)),
-            frame: next::stroke_color_of(&container)
+            arrow_color: reads::icon(&r.expander.arrow(WidgetState::NONE)),
+            frame: reads::stroke_color_of(&container)
                 .map(|colour| stroke_color_over(&container, colour, fill)),
             fill,
         }
@@ -134,7 +134,7 @@ impl Look {
 /// a blur and a spread in whole points, saturated, and a colour). egui paints no inset shadow,
 /// so an inset layer is not drawn (the README's limits). None where the theme states none or
 /// nothing, as egui's own `CollapsingHeader` casts none.
-pub(crate) fn next_shadows(r: &NextResolvedTheme) -> Vec<egui::Shadow> {
+pub(crate) fn shadows(r: &NtResolvedTheme) -> Vec<egui::Shadow> {
     let container = r.expander.container(WidgetState::NONE);
     if !container.stated.contains(PartStated::SHADOWS) {
         return Vec::new();
@@ -156,7 +156,7 @@ pub(crate) fn next_shadows(r: &NextResolvedTheme) -> Vec<egui::Shadow> {
                 ],
                 blur: u8_from_f32_saturating(finite(layer.blur)?),
                 spread: u8_from_f32_saturating(finite(layer.spread)?),
-                color: next::to_color32(layer.color),
+                color: reads::to_color32(layer.color),
             })
         })
         .collect()
@@ -178,7 +178,7 @@ pub(crate) struct Layout {
     pub(crate) padding: Padding,
     /// `expander.arrow_icon_size`: the arrow's box.
     pub(crate) arrow_size: Option<f32>,
-    /// The header's line box above a text scale of 1 ([`next_line`]).
+    /// The header's line box above a text scale of 1 ([`line`]).
     pub(crate) line: Option<f32>,
 }
 
@@ -194,13 +194,13 @@ pub(crate) struct Padding {
 impl Layout {
     /// The layout of an expander of a 0.8.0 theme: `expander.arrow_side`, `arrow_gap`,
     /// `content_indent` and `frame_enabled`, `expander.header(NONE)`'s padding and
-    /// `expander.arrow(NONE)`'s size, and the line box ([`next_line`]).
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+    /// `expander.arrow(NONE)`'s size, and the line box ([`line`]).
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         let e = &r.expander;
         let arrow = e.arrow(WidgetState::NONE);
         let [top, right, bottom, left] = padding_of(&e.header(WidgetState::NONE));
         Self {
-            trailing: e.arrow_side.map(|side| side == NextArrowSide::Trailing),
+            trailing: e.arrow_side.map(|side| side == NtArrowSide::Trailing),
             arrow_gap: e.arrow_gap,
             content_indent: e.content_indent,
             frame_enabled: e.frame_enabled,
@@ -214,7 +214,7 @@ impl Layout {
                 .stated
                 .contains(IconStated::SIZE)
                 .then_some(arrow.size),
-            line: next_line(r),
+            line: line(r),
         }
     }
 
@@ -295,8 +295,8 @@ impl Expander {
         };
         let theme = ui.ctx().theme();
         let read = atlas
-            .next_resolved_for(theme)
-            .map(|r| (Layout::next_of(r), Look::next_of(r), r));
+            .resolved_for(theme)
+            .map(|r| (Layout::of(r), Look::of(r), r));
         // An atlas with no theme for the scheme: the role's cell, egui's own header in it.
         let Some((layout, look, model)) = read else {
             return scope::open(ui, Role::Expander, enabled, |ui| {
@@ -308,7 +308,7 @@ impl Expander {
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
-        let shadows = next_shadows(model);
+        let shadows = shadows(model);
         scope::open(ui, Role::Expander, enabled, |ui| {
             painted(ui, self, (layout, look, &shadows), add_body)
         })
@@ -316,16 +316,16 @@ impl Expander {
 }
 
 /// The header's line box above a text scale of 1, by the rule every stated row height takes
-/// (ledger M9-150; the showcases' `next::rows::scaled_height`, the gpui connector's
+/// (ledger M9-150; the showcases' `rows::scaled_height`, the gpui connector's
 /// `geometry::with_height_rule`), of a 0.8.0 theme resolved for a text scale above 1: the
 /// title's line box, `expander.header_label(NONE)`'s own `line_height` where the theme states
 /// one, else its size times `typography.line_height_multiplier`, each of which holds the text
 /// scale already, rounded up. `None` at a text scale of 1 or less, where the stated height is
 /// the header's, and where the theme states neither the title's line height nor its size. The
 /// egui showcase's `the_expander_header_is_its_stated_height_by_the_row_rule` is its drift gate
-/// against `next::rows::scaled_height`: it holds the header this draws and the ones the showcase
+/// against `rows::scaled_height`: it holds the header this draws and the ones the showcase
 /// grows by that function to one expected height.
-fn next_line(r: &NextResolvedTheme) -> Option<f32> {
+fn line(r: &NtResolvedTheme) -> Option<f32> {
     if r.context.text_scale <= 1.0 {
         return None;
     }
@@ -346,7 +346,7 @@ enum Within<'a> {
     /// The expander's scope, which `scope::open` has disabled already where the expander is,
     /// with the theme whose arrow the header draws, `None` for an atlas with no theme for the
     /// scheme, whose header keeps egui's own arrow.
-    Scope(Option<&'a NextResolvedTheme>),
+    Scope(Option<&'a NtResolvedTheme>),
 }
 
 /// egui's own `CollapsingHeader`, with the connector's arrow where a theme is given; above a
@@ -397,7 +397,7 @@ fn own<R>(
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
     let header = match within {
         Within::NoAtlas => header.enabled(enabled),
-        Within::Scope(Some(r)) => header.icon(next_expander_icon(r)),
+        Within::Scope(Some(r)) => header.icon(expander_icon(r)),
         Within::Scope(None) => header,
     };
     let out = header.show(ui, add_body);
@@ -434,8 +434,8 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
 }
 
 /// The expander laid out as `layout` states it, its header's height by its line box
-/// ([`next_line`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
-/// `shadows` ([`next_shadows`]), each painted under it.
+/// ([`line`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
+/// `shadows` ([`shadows`]), each painted under it.
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
@@ -518,7 +518,7 @@ fn painted<R>(
 /// The header row: allocated, sensed and painted, toggling `state` on a click, or to `open`
 /// where that is given; with the `header`, `arrow` and `title` [`Parts`] it painted. Its height
 /// is the scope's `interact_size.y`, the stated one, where the layout's `line` is `None`, a
-/// text scale of 1 or less; else at least `line` and the padding ([`next_line`]).
+/// text scale of 1 or less; else at least `line` and the padding ([`line`]).
 fn header(
     ui: &mut egui::Ui,
     state: &mut egui::collapsing_header::CollapsingState,

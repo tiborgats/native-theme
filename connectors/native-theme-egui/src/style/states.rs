@@ -348,17 +348,17 @@ pub(crate) fn state_borders(
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::next::{Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
+    use native_theme::{Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 
     use super::*;
     use crate::Note;
     use crate::convert::{Rgba, clamp_length, to_color32, to_corner_radius};
-    use crate::next::build::base_source;
-    use crate::next::{
+    use crate::mapping::build::base_source;
+    use crate::style::base::{BaseSource, base_style_from};
+    use crate::{
         fill_of, radius_of, state_fill_of, state_text_color_of, stroke_color_of, stroke_color_over,
         stroke_width_of, text_color_of,
     };
-    use crate::style::base::{BaseSource, base_style_from};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -599,8 +599,7 @@ mod tests {
         let (s, _) = base(egui::Theme::Light, &r);
         let w = &s.visuals.widgets;
         let title_bar = fill_of(
-            &r.window
-                .title_bar(native_theme::next::WindowState::default()),
+            &r.window.title_bar(native_theme::WindowState::default()),
             "window.title_bar(normal).fill",
         )?
         .ok_or("adwaita states its title bar's fill")?;
@@ -696,8 +695,8 @@ mod tests {
     }
 
     /// A colour of the window's the test's preset states.
-    fn to_color32_of(c: Option<native_theme::next::Color>) -> Result<egui::Color32, String> {
-        c.map(crate::next::to_color32)
+    fn to_color32_of(c: Option<native_theme::Color>) -> Result<egui::Color32, String> {
+        c.map(crate::to_color32)
             .ok_or_else(|| "kde-breeze states the window's colours".to_owned())
     }
 
@@ -733,7 +732,7 @@ mod tests {
             .window
             .background
             .ok_or("adwaita states its window fill")?;
-        r.colors.window.background = Some(native_theme::next::Color { a: 0.0, ..window });
+        r.colors.window.background = Some(native_theme::Color { a: 0.0, ..window });
         let (s, notes) = base(egui::Theme::Light, &r);
         assert_eq!(
             s.visuals.widgets.noninteractive.bg_fill,

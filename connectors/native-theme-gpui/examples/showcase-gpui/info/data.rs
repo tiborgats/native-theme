@@ -2,14 +2,14 @@
 
 use gpui_component::{Colorize as _, attachment::AttachmentStatus, theme::Theme};
 
-use native_theme::next::{ResolvedTheme as NextTheme, WidgetState};
-use native_theme_gpui::next::{fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::{fill_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
     ColorClaim, LINE_AT_THE_MULTIPLIER, WidgetInfo,
     chrome::{GhostContent, ghost_colours, input_background},
-    claim, edge_claim, next_drawn_font, next_stated, px_text, radius_of, state_stroke_color_of,
-    stated_claim, stroke_color_of, stroke_width_of,
+    claim, drawn_font, edge_claim, px_text, radius_of, state_stroke_color_of, stated, stated_claim,
+    stroke_color_of, stroke_width_of,
 };
 use crate::demo::{BubbleKind, DataTableRow, ListRowState, inactive_selection_differs};
 use crate::support::SampleIcon;
@@ -51,10 +51,10 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
 
 /// The striped, bordered `DataTable`: its frame and fill. Its rows report
 /// themselves (`data_table_row`). `styled` where a native theme is installed,
-/// so the table takes `next::geometry::data_table_size` and its container
-/// `next::geometry::table`; `header` where the theme states
+/// so the table takes `native_theme_gpui::geometry::data_table_size` and its container
+/// `native_theme_gpui::geometry::table`; `header` where the theme states
 /// `list.header(NONE).min_size[1]`, which the header row takes through
-/// `next::geometry::list_header_height`. Their geometry lines are recorded
+/// `native_theme_gpui::geometry::list_header_height`. Their geometry lines are recorded
 /// where `demo::data_table` applies them.
 pub fn data_table(
     t: &Theme,
@@ -349,9 +349,9 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
 
 /// The Basic page's table frame the showcase draws as the installed 0.8.0
 /// theme `r` states a list (`demo::files_table`), holding a header and
-/// `rows` body rows; `next::geometry::list` frames and fills it, whose line
+/// `rows` body rows; `native_theme_gpui::geometry::list` frames and fills it, whose line
 /// the caller records.
-pub fn native_table_frame(r: &NextTheme, rows: usize) -> WidgetInfo {
+pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
     let width = stroke_width_of(&r.list.container(WidgetState::NONE));
     let info = WidgetInfo::new("Table")
         .variant("drawn by the showcase")
@@ -362,14 +362,14 @@ pub fn native_table_frame(r: &NextTheme, rows: usize) -> WidgetInfo {
                 &r.list.container(WidgetState::NONE),
                 "list.container(NONE).fill",
             ),
-            "native-theme-gpui/next/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:174",
         ))
         .colors(edge_claim(
             "edge",
             "list.container(NONE).stroke.color",
             stroke_color_of(&r.list.container(WidgetState::NONE)),
             width,
-            "native-theme-gpui/next/builders.rs:172",
+            "native-theme-gpui/mapping/builders.rs:172",
         ));
     let info = match width.filter(|width| *width > 0.0) {
         Some(width) => info.config(
@@ -382,7 +382,7 @@ pub fn native_table_frame(r: &NextTheme, rows: usize) -> WidgetInfo {
         None => info.config("edge", "none: list.container(NONE).stroke.width is 0"),
     };
     // The frame clips the rows to its corners whether or not it draws an
-    // edge, at the radius next::geometry::list rounds it with.
+    // edge, at the radius native_theme_gpui::geometry::list rounds it with.
     let info = match radius_of(&r.list.container(WidgetState::NONE)) {
         Some(radius) => info.config(
             "corners",
@@ -400,8 +400,8 @@ pub fn native_table_frame(r: &NextTheme, rows: usize) -> WidgetInfo {
 /// The header row of the Basic page's table the showcase draws as the
 /// installed 0.8.0 theme `r` states a list (`demo::files_table`), reading
 /// `columns`. Its geometry line is recorded where `demo::files_table`
-/// applies `next::geometry::list_header_height`.
-pub fn native_table_header(r: &NextTheme, columns: &str) -> WidgetInfo {
+/// applies `native_theme_gpui::geometry::list_header_height`.
+pub fn native_table_header(r: &NtTheme, columns: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Table header")
         .variant("drawn by the showcase")
         .colors(stated_claim(
@@ -471,7 +471,7 @@ pub fn native_table_header(r: &NextTheme, columns: &str) -> WidgetInfo {
         "font",
         format!(
             "list.header_label(NONE): {}",
-            next_drawn_font(
+            drawn_font(
                 &r.list.header_label(WidgetState::NONE),
                 LINE_AT_THE_MULTIPLIER
             )
@@ -488,7 +488,7 @@ pub fn native_table_header(r: &NextTheme, columns: &str) -> WidgetInfo {
 /// and text it takes under the pointer beside the ones it rests in. Nor does
 /// it follow the window's state: where the theme's unfocused selection has a
 /// fill of its own, the selected row's names that pair beside the list's.
-pub fn native_table_row(r: &NextTheme, t: &Theme, selected: bool, cells: &str) -> WidgetInfo {
+pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Table row").variant(if selected {
         "drawn by the showcase, selected"
     } else {
@@ -520,13 +520,13 @@ pub fn native_table_row(r: &NextTheme, t: &Theme, selected: bool, cells: &str) -
                 .colors(stated_claim(
                     "bg, window not active",
                     "colors.selection.unfocused_background",
-                    r.colors.selection.unfocused_background.map(next_stated),
+                    r.colors.selection.unfocused_background.map(stated),
                     "showcase",
                 ))
                 .colors(stated_claim(
                     "text, window not active",
                     "colors.selection.unfocused_foreground",
-                    r.colors.selection.unfocused_foreground.map(next_stated),
+                    r.colors.selection.unfocused_foreground.map(stated),
                     "showcase",
                 ));
             let text = if r.colors.selection.unfocused_foreground.is_some() {
@@ -639,7 +639,7 @@ pub fn native_table_row(r: &NextTheme, t: &Theme, selected: bool, cells: &str) -
             "font",
             format!(
                 "list.item_label(NONE): {}",
-                next_drawn_font(
+                drawn_font(
                     &r.list.item_label(WidgetState::NONE),
                     LINE_AT_THE_MULTIPLIER
                 )
@@ -651,7 +651,7 @@ pub fn native_table_row(r: &NextTheme, t: &Theme, selected: bool, cells: &str) -
 /// `info` given the claim and the config line of the header's lines in
 /// `list.header_separator(NONE).fill` (`demo::files_table`), where the
 /// theme states it, as [`grid_lines`] gives a body row's.
-fn section_lines(info: WidgetInfo, r: &NextTheme, where_drawn: &str) -> WidgetInfo {
+fn section_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
     if r.separator.thickness > 0.0 {
         info.colors(stated_claim(
             "section line",
@@ -678,12 +678,12 @@ fn section_lines(info: WidgetInfo, r: &NextTheme, where_drawn: &str) -> WidgetIn
 /// `info` given the claim and the config line of the grid lines a row of the
 /// Basic page's table draws, `where_drawn` saying which:
 /// `list.grid_color` at `separator.thickness`, or none at a 0 width.
-fn grid_lines(info: WidgetInfo, r: &NextTheme, where_drawn: &str) -> WidgetInfo {
+fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
     if r.separator.thickness > 0.0 {
         info.color(claim(
             "grid line",
             "list.grid_color",
-            next_stated(r.list.grid_color),
+            stated(r.list.grid_color),
             "showcase",
         ))
         .config(
@@ -788,15 +788,15 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
 const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/list_item.rs, ListItem::render), so the fill of the box around the rows shows through";
 
 /// The fill of the box around a List's or a Tree's rows:
-/// `list.container(NONE).fill`, which `next::geometry::list` paints on it,
+/// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
-fn list_fill(info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInfo {
-    match native.filter(|r| native_theme_gpui::next::geometry::list(r).is_ok()) {
+fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    match native.filter(|r| native_theme_gpui::geometry::list(r).is_ok()) {
         Some(r) => info.colors(stated_claim(
             "fill",
             "list.container(NONE).fill",
             fill_of(&r.list.container(WidgetState::NONE), "list.container(NONE).fill"),
-            "native-theme-gpui/next/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:174",
         )),
         None => info.not_themeable("fill", "none: no native theme is installed, or it states no value gpui can take at a home geometry::list reads, so geometry::list, which paints list.container(NONE).fill on the box around the rows, does not apply, and ThemeColor::list has no reader (list/list_item.rs, ListItem::render)"),
     }
@@ -805,12 +805,12 @@ fn list_fill(info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInfo {
 /// The List, with the box around it that is its frame and its fill. Its
 /// geometry line is recorded where `demo::list` applies the builder; its
 /// rows report themselves (`list_row`).
-pub fn list(rows: usize, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
     let info = list_fill(WidgetInfo::new("List").variant("selectable"), native);
     let info = match native {
         Some(r) => super::own_ring_not_drawn(
             info,
-            &r.list.row(native_theme::next::WidgetState::FOCUSED),
+            &r.list.row(native_theme::WidgetState::FOCUSED),
             "list.row(FOCUSED).focus",
         ),
         None => info,
@@ -837,7 +837,7 @@ fn scrollbar_room(styled: bool, gutter: Option<gpui::Pixels>) -> String {
 
 /// What a `ListItem` row reading `label` paints in `state`, for the List and
 /// the Tree, keeping `gutter` clear for the scrollbar where the theme's is
-/// no overlay. `styled` is whether the row took `next::geometry::list_item`,
+/// no overlay. `styled` is whether the row took `native_theme_gpui::geometry::list_item`,
 /// a native theme being installed and stating what it reads, whose line is
 /// recorded where the row applies it.
 fn list_item(
@@ -954,7 +954,7 @@ pub fn list_row(
 /// The Tree, with the box around it that is its frame. Its geometry line is
 /// recorded where `demo::tree` applies the builder; its rows report
 /// themselves (`tree_row`).
-pub fn tree(native: Option<&NextTheme>) -> WidgetInfo {
+pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
     list_fill(WidgetInfo::new("Tree"), native)
         .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none")
         .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw. The panel used to claim a hardcoded ChevronRight, which is in neither this demo nor upstream")

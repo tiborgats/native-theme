@@ -4,10 +4,8 @@
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use native_theme::icons::{IconSetChoice, default_icon_choice};
-use native_theme::next::{
-    Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext,
-};
 use native_theme::{AccessibilityPreferences, icons::IconSet};
+use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 use native_theme_egui::ThemeAtlas;
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
@@ -17,7 +15,7 @@ use crate::chrome::{self, Action, InspectorTab, PaletteState};
 use crate::{CliArgs, SCREENSHOT_DELAY_S, apply_cli_args, demo, elements, info, pages};
 
 /// The colour mode the Mode row, the Theme menu and `--variant` choose (`cli::color_mode`), and
-/// the theme the Theme row and `--theme` choose (`cli::next_theme_key`): the shared crate's, which
+/// the theme the Theme row and `--theme` choose (`cli::theme_key`): the shared crate's, which
 /// the gpui and iced showcases choose from too.
 pub(crate) use native_theme_showcase_support::cli::{
     ColorModeChoice as ModeChoice, ThemeKey as ThemeChoice,
@@ -336,14 +334,14 @@ pub(crate) const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 
      and the chrome (their padding, gaps, row heights, fonts and the colours they draw \
      themselves) are all read from the 0.8.0 theme with the palette, in the palette's scheme.";
 
-/// The desktop's settings as the 0.8.0 model reads them (`next::Theme::from_system`), or the
+/// The desktop's settings as the 0.8.0 model reads them (`Theme::from_system`), or the
 /// error to report where the read failed. No preset stands in for them.
-pub(crate) type NextSystem = Result<native_theme::next::Theme, String>;
+pub(crate) type System = Result<native_theme::Theme, String>;
 
-/// The 0.8.0 model's read of the desktop ([`NextSystem`]), its error worded as the 0.7.2 read's
+/// The 0.8.0 model's read of the desktop ([`System`]), its error worded as the 0.7.2 read's
 /// is reported.
-pub(crate) fn read_next_system() -> NextSystem {
-    native_theme::next::Theme::from_system().map_err(|e| format!("Failed to load OS theme: {e}"))
+pub(crate) fn read_system() -> System {
+    native_theme::Theme::from_system().map_err(|e| format!("Failed to load OS theme: {e}"))
 }
 
 /// Why an install did not build, as the 0.8.0 model's text to report (a failed desktop read, a
@@ -363,8 +361,8 @@ impl std::error::Error for BuildError {}
 impl BuildError {
     /// The error the watcher's `rebuild` returns: the build's text as the error of the
     /// showcase's rebuild.
-    fn into_native(self) -> native_theme::next::Error {
-        native_theme::next::Error::ReaderFailed {
+    fn into_native(self) -> native_theme::Error {
+        native_theme::Error::ReaderFailed {
             reader: "showcase-egui rebuild",
             message: self.0,
         }
@@ -389,8 +387,8 @@ impl ContrastHeld {
     /// it, tells whether the palette holds `High` back.
     fn of(
         ctx: &ThemeContext,
-        resolved: &native_theme::next::ResolvedTheme,
-        alone: Option<&native_theme::next::Theme>,
+        resolved: &native_theme::ResolvedTheme,
+        alone: Option<&native_theme::Theme>,
     ) -> Option<Self> {
         let (asked, used) = (ctx.contrast, resolved.context.contrast);
         (used != asked).then(|| ContrastHeld {
@@ -442,13 +440,13 @@ pub(crate) fn palette_rows() -> Vec<(Option<&'static str>, String)> {
 
 /// The context a 0.8.0 theme is installed in (spec §6): `base`, the desktop's as the 0.8.0
 /// model read it -- where the read failed, the default context every preset alone is resolved
-/// in (`next::Theme::preset`) -- in `scheme`, for an active window, left to right as the
+/// in (`Theme::preset`) -- in `scheme`, for an active window, left to right as the
 /// showcase lays itself out, with `prefs` as its text scale, motion, contrast and reduced
 /// transparency: the accessibility preferences the theme is installed with, the OS's with the
 /// user's over them ([`App::rebuild_atlas`]). A preference set keeps
 /// the desktop's own level where that is one of its kind (a contrast `Increased`, a motion
-/// `None`), as the gpui and iced showcases' (`Showcase::next_context`, `next_context`).
-pub(crate) fn next_context(
+/// `None`), as the gpui and iced showcases' (`Showcase::context`, `context`).
+pub(crate) fn context(
     base: Option<&ThemeContext>,
     scheme: Scheme,
     prefs: &AccessibilityPreferences,
@@ -473,28 +471,26 @@ pub(crate) fn next_context(
 }
 
 /// The atlas the showcase installs of four 0.8.0 themes, `[light, light_inactive, dark,
-/// dark_inactive]`, built by `ThemeAtlas::next_builder` with the OS colour mode `os_mode` and,
+/// dark_inactive]`, built by `ThemeAtlas::builder` with the OS colour mode `os_mode` and,
 /// where `system-fonts` is on, the OS's faces for the light theme's text
-/// (`next::font_plan_from_system`).
-fn next_atlas(
-    [light, light_inactive, dark, dark_inactive]: [&native_theme::next::ResolvedTheme; 4],
+/// (`native_theme_egui::font_plan_from_system`).
+fn atlas(
+    [light, light_inactive, dark, dark_inactive]: [&native_theme::ResolvedTheme; 4],
     os_mode: Scheme,
 ) -> Result<ThemeAtlas, BuildError> {
-    let builder =
-        ThemeAtlas::next_builder(light, light_inactive, dark, dark_inactive).os_mode(os_mode);
-    let unmapped = |e: native_theme_egui::next::Unmapped| {
+    let builder = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive).os_mode(os_mode);
+    let unmapped = |e: native_theme_egui::Unmapped| {
         BuildError(format!("Theme '{}' cannot be installed: {e}", light.name))
     };
     #[cfg(feature = "system-fonts")]
-    let builder =
-        builder.fonts(native_theme_egui::next::font_plan_from_system(light).map_err(unmapped)?);
+    let builder = builder.fonts(native_theme_egui::font_plan_from_system(light).map_err(unmapped)?);
     builder.build().map_err(unmapped)
 }
 
 /// The 0.8.0 themes an install built beside its atlas, per scheme slot (light, then dark):
 /// each for an inactive window, and why its contrast is lower than asked, where it is.
-struct NextSlots {
-    inactive: [native_theme::next::ResolvedTheme; 2],
+struct Slots {
+    inactive: [native_theme::ResolvedTheme; 2],
     contrast_held: [Option<ContrastHeld>; 2],
 }
 
@@ -502,14 +498,14 @@ struct NextSlots {
 /// window and the contrast each slot holds back; it derefs to the installed atlas.
 ///
 /// [`App::rebuild_atlas`] builds it from the settings' choice: the installed atlas from the
-/// 0.8.0 theme of the choice with its palette (`ThemeAtlas::next_builder`).
+/// 0.8.0 theme of the choice with its palette (`ThemeAtlas::builder`).
 #[derive(Clone)]
 pub(crate) struct OldAtlas {
     atlas: ThemeAtlas,
     /// The accessibility preferences the install asked for, which the 0.8.0 theme's context
     /// reads back lowered where the theme holds a level back.
     asked: AccessibilityPreferences,
-    next: std::sync::Arc<NextSlots>,
+    next: std::sync::Arc<Slots>,
 }
 
 impl std::fmt::Debug for OldAtlas {
@@ -528,16 +524,13 @@ impl OldAtlas {
     }
 
     /// The installed 0.8.0 theme of `theme`'s slot for an active window, `None` where the
-    /// installed atlas holds none (`ThemeAtlas::next_resolved_for`).
-    pub(crate) fn next_resolved(
-        &self,
-        theme: egui::Theme,
-    ) -> Option<&native_theme::next::ResolvedTheme> {
-        self.atlas.next_resolved_for(theme)
+    /// installed atlas holds none (`ThemeAtlas::resolved_for`).
+    pub(crate) fn resolved(&self, theme: egui::Theme) -> Option<&native_theme::ResolvedTheme> {
+        self.atlas.resolved_for(theme)
     }
 
     /// The installed 0.8.0 theme of `theme`'s slot for an inactive window.
-    pub(crate) fn next_inactive(&self, theme: egui::Theme) -> &native_theme::next::ResolvedTheme {
+    pub(crate) fn inactive(&self, theme: egui::Theme) -> &native_theme::ResolvedTheme {
         let [light, dark] = &self.next.inactive;
         match theme {
             egui::Theme::Light => light,
@@ -548,19 +541,16 @@ impl OldAtlas {
     /// The installed 0.8.0 theme a page on the 0.8.0 model reads: the scheme egui draws,
     /// resolved for an inactive window while the viewport reports itself unfocused, else for
     /// an active one.
-    pub(crate) fn next_shown(
-        &self,
-        ctx: &egui::Context,
-    ) -> Option<&native_theme::next::ResolvedTheme> {
+    pub(crate) fn shown(&self, ctx: &egui::Context) -> Option<&native_theme::ResolvedTheme> {
         let theme = ctx.theme();
         if Self::shows_inactive(ctx) {
-            Some(self.next_inactive(theme))
+            Some(self.inactive(theme))
         } else {
-            self.next_resolved(theme)
+            self.resolved(theme)
         }
     }
 
-    /// Whether [`OldAtlas::next_shown`] gives the inactive window's theme: while the viewport
+    /// Whether [`OldAtlas::shown`] gives the inactive window's theme: while the viewport
     /// reports itself unfocused.
     pub(crate) fn shows_inactive(ctx: &egui::Context) -> bool {
         ctx.input(|i| i.viewport().focused) == Some(false)
@@ -586,7 +576,7 @@ impl OldAtlas {
     /// with the same OS colour mode; the preferences asked for and the held contrasts stay as
     /// they are, so a test can make the installed values differ from the unpatched preset's.
     #[cfg(test)]
-    pub(crate) fn patched(&self, patch: &native_theme::next::ThemePatch) -> Result<Self, String> {
+    pub(crate) fn patched(&self, patch: &native_theme::ThemePatch) -> Result<Self, String> {
         self.edited(|r| r.apply_patch(patch))
     }
 
@@ -595,32 +585,32 @@ impl OldAtlas {
     #[cfg(test)]
     pub(crate) fn edited(
         &self,
-        edit: impl Fn(&mut native_theme::next::ResolvedTheme),
+        edit: impl Fn(&mut native_theme::ResolvedTheme),
     ) -> Result<Self, String> {
         let next = &*self.next;
         let os_mode = self
             .atlas
             .os_mode()
             .ok_or("the atlas holds no OS colour mode")?;
-        let patched = |r: &native_theme::next::ResolvedTheme| {
+        let patched = |r: &native_theme::ResolvedTheme| {
             let mut r = r.clone();
             edit(&mut r);
             r
         };
         let active = |theme| {
-            self.next_resolved(theme)
+            self.resolved(theme)
                 .map(patched)
                 .ok_or_else(|| format!("no 0.8.0 theme of the {theme:?} slot"))
         };
         let (light, dark) = (active(egui::Theme::Light)?, active(egui::Theme::Dark)?);
         let [light_inactive, dark_inactive] = &next.inactive;
         let (light_inactive, dark_inactive) = (patched(light_inactive), patched(dark_inactive));
-        let atlas = next_atlas([&light, &light_inactive, &dark, &dark_inactive], os_mode)
+        let atlas = atlas([&light, &light_inactive, &dark, &dark_inactive], os_mode)
             .map_err(|error| error.to_string())?;
         Ok(Self {
             atlas,
             asked: self.asked.clone(),
-            next: std::sync::Arc::new(NextSlots {
+            next: std::sync::Arc::new(Slots {
                 inactive: [light_inactive, dark_inactive],
                 contrast_held: next.contrast_held.clone(),
             }),
@@ -641,14 +631,14 @@ pub(crate) struct App {
     pub(crate) atlas: OldAtlas,
     pub(crate) settings: Settings,
     /// The platform preset `default` builds on, the 0.8.0 model's read of the desktop's
-    /// (`next::Theme::preset_id`) since the last read of the OS: the name the Theme row, the command palette and the status bar give `default`,
+    /// (`Theme::preset_id`) since the last read of the OS: the name the Theme row, the command palette and the status bar give `default`,
     /// "default (kde-breeze)", as the gpui showcase's `default_label`
     /// (`showcase-gpui/app.rs:1972-1976`).
     pub(crate) default_preset: String,
-    /// The desktop's settings as the 0.8.0 model last read them ([`read_next_system`]): read
+    /// The desktop's settings as the 0.8.0 model last read them ([`read_system`]): read
     /// again at each install of `default`, and where none is kept;
     /// Reload System Theme and a rebuild of the watcher's let it go.
-    pub(crate) next_system: Option<NextSystem>,
+    pub(crate) system: Option<System>,
     /// The OS's semibold face of the theme's family, registered after each install.
     pub(crate) semibold: demo::Semibold,
     pub(crate) theme_error: Option<String>,
@@ -736,7 +726,7 @@ pub(crate) struct App {
     /// The system icon theme's detection, `native_theme::detect::system_icon_theme`, which the
     /// Icon theme drop-down's hover text and the Icons page's label read; a test replaces it
     /// with one that fails or names a theme, as it cannot change the desktop's.
-    pub(crate) detect_icon_theme: fn() -> native_theme::next::Result<String>,
+    pub(crate) detect_icon_theme: fn() -> native_theme::Result<String>,
 }
 
 impl App {
@@ -751,10 +741,10 @@ impl App {
         let mut settings = Settings::initial();
         apply_cli_args(&mut settings, cli);
         let mut default_preset = Preset::detect().as_str().to_owned();
-        let next_system = read_next_system();
+        let system = read_system();
         // Where the choice does not build, the platform's preset in its place, which the Theme
         // row then shows: a fallback is never labelled the desktop's own theme.
-        let (atlas, theme_error) = match Self::rebuild_atlas(&settings, &next_system) {
+        let (atlas, theme_error) = match Self::rebuild_atlas(&settings, &system) {
             Ok((atlas, preset)) => {
                 if let Some(preset) = preset {
                     default_preset = preset;
@@ -763,7 +753,7 @@ impl App {
             }
             Err(error) => {
                 settings.theme = ThemeChoice::Preset(default_preset.clone());
-                let (atlas, _) = Self::rebuild_atlas(&settings, &next_system)?;
+                let (atlas, _) = Self::rebuild_atlas(&settings, &system)?;
                 (
                     atlas,
                     Some(format!("{error}. Using {default_preset} fallback.")),
@@ -785,7 +775,7 @@ impl App {
             atlas: atlas.clone(),
             settings,
             default_preset,
-            next_system: Some(next_system),
+            system: Some(system),
             semibold: demo::Semibold::default(),
             theme_error: None,
             registry: demo::Registry::default(),
@@ -878,22 +868,22 @@ impl App {
     /// The atlas `settings` select, the one place that builds it from the theme settings'
     /// choice ([`OldAtlas`], §10.4). The 0.8.0 theme of the choice -- `default`, the
     /// desktop's own as the 0.8.0 model read it (`system`), or a preset alone -- with the
-    /// palette chosen laid over it (`next::Theme::with_palette`, which locks the scheme to the
-    /// palette's), is resolved per scheme slot in [`next_context`] (on the desktop's context
+    /// palette chosen laid over it (`Theme::with_palette`, which locks the scheme to the
+    /// palette's), is resolved per scheme slot in [`context`] (on the desktop's context
     /// where it was read) with the OS's accessibility preferences, those of the desktop's
     /// context ([`preferences_of`]) -- where the read failed, the detection cache's, which
     /// `ReloadTheme` and the watcher clear -- with the user's over them
     /// ([`effective_preferences`]), and for an inactive window beside it; the atlas installed is
-    /// built from those four themes by `ThemeAtlas::next_builder`, with the OS's faces for the
-    /// light theme's text where `system-fonts` is on (`next::font_plan_from_system`), and the
+    /// built from those four themes by `ThemeAtlas::builder`, with the OS's faces for the
+    /// light theme's text where `system-fonts` is on (`native_theme_egui::font_plan_from_system`), and the
     /// OS colour mode: the desktop's scheme where the 0.8.0 model read it, else
     /// `detect::system_is_dark`. With the atlas comes, for `default`, the platform preset it
-    /// builds on (`next::Theme::preset_id`). It reads `theme`, `palette` and `prefs` alone, not
+    /// builds on (`Theme::preset_id`). It reads `theme`, `palette` and `prefs` alone, not
     /// `mode`, which the watcher's selection relies on: a mode switch publishes nothing to it,
     /// as the atlas holds a theme for each scheme.
     pub(crate) fn rebuild_atlas(
         settings: &Settings,
-        system: &NextSystem,
+        system: &System,
     ) -> Result<(OldAtlas, Option<String>), BuildError> {
         let (alone, preset) = match &settings.theme {
             ThemeChoice::Default => {
@@ -902,7 +892,7 @@ impl App {
                 (system, Some(preset))
             }
             ThemeChoice::Preset(name) => (
-                native_theme::next::Theme::preset(Preset::from_name(name).ok_or_else(|| {
+                native_theme::Theme::preset(Preset::from_name(name).ok_or_else(|| {
                     BuildError(format!(
                         "Failed to load preset '{name}': the 0.8.0 model has no preset of that name"
                     ))
@@ -928,7 +918,7 @@ impl App {
         );
         let asked = effective_preferences(&os, settings.prefs.as_ref());
         let slot = |scheme| {
-            let ctx = next_context(base.as_ref(), scheme, &asked);
+            let ctx = context(base.as_ref(), scheme, &asked);
             let resolved = theme.resolve(&ctx);
             let mut inactive_ctx = ctx.clone();
             inactive_ctx.window_active = false;
@@ -943,11 +933,11 @@ impl App {
             None => native_theme::detect::system_is_dark(),
         };
         let os_mode = if os_dark { Scheme::Dark } else { Scheme::Light };
-        let atlas = next_atlas([&light, &light_inactive, &dark, &dark_inactive], os_mode)?;
+        let atlas = atlas([&light, &light_inactive, &dark, &dark_inactive], os_mode)?;
         let pair = OldAtlas {
             atlas,
             asked,
-            next: std::sync::Arc::new(NextSlots {
+            next: std::sync::Arc::new(Slots {
                 inactive: [light_inactive, dark_inactive],
                 contrast_held: [light_held, dark_held],
             }),
@@ -966,9 +956,9 @@ impl App {
         let rebuilds = self.rebuilds();
         if self.settings.theme == ThemeChoice::Default {
             native_theme::detect::invalidate_caches();
-            self.next_system = None;
+            self.system = None;
         }
-        let system = self.next_system.get_or_insert_with(read_next_system);
+        let system = self.system.get_or_insert_with(read_system);
         match Self::rebuild_atlas(&self.settings, system) {
             Ok((atlas, preset)) => {
                 if let Some(preset) = preset {
@@ -1039,13 +1029,13 @@ impl App {
     /// What the Theme row and the command palette offer, as `(choice, display name)`: the
     /// shared crate's preset rows (`rows::preset_rows`), `default` named by the preset it builds
     /// on, then this platform's presets the 0.8.0 model has a `Preset` of, by their display
-    /// names, as the gpui and iced showcases offer them (`cli::next_theme_key`). The community
+    /// names, as the gpui and iced showcases offer them (`cli::theme_key`). The community
     /// presets of the 0.7.2 model are not offered: their colours are palettes in the 0.8.0
     /// model, chosen in the Palette row ([`palette_rows`]) over any preset.
     pub(crate) fn theme_rows(&self) -> Vec<(ThemeChoice, String)> {
         rows::preset_rows(&self.default_preset)
             .into_iter()
-            .filter_map(|row| Some((cli::next_theme_key(&row.key).ok()?, row.display_name)))
+            .filter_map(|row| Some((cli::theme_key(&row.key).ok()?, row.display_name)))
             .collect()
     }
 
@@ -1142,7 +1132,7 @@ impl App {
     #[cfg(feature = "watch")]
     pub(crate) fn watcher_started(
         &mut self,
-        started: native_theme::next::Result<native_theme_egui::ThemeWatcher>,
+        started: native_theme::Result<native_theme_egui::ThemeWatcher>,
     ) {
         match started {
             Ok(watcher) => self.watcher = Some(watcher),
@@ -1158,13 +1148,13 @@ impl App {
     pub(crate) fn rebuild_selected(
         selection: &RwLock<Selection>,
         rebuilt: &Mutex<Rebuilt>,
-    ) -> native_theme::next::Result<ThemeAtlas> {
+    ) -> native_theme::Result<ThemeAtlas> {
         let (generation, settings) = {
             let guard = selection.read().unwrap_or_else(PoisonError::into_inner);
             (guard.generation, guard.settings.clone())
         };
         native_theme::detect::invalidate_caches();
-        let result = App::rebuild_atlas(&settings, &read_next_system()).map(|(atlas, _)| atlas);
+        let result = App::rebuild_atlas(&settings, &read_system()).map(|(atlas, _)| atlas);
         App::record_rebuild(rebuilt, generation, result)
     }
 
@@ -1175,7 +1165,7 @@ impl App {
         rebuilt: &Mutex<Rebuilt>,
         generation: u64,
         result: Result<OldAtlas, BuildError>,
-    ) -> native_theme::next::Result<ThemeAtlas> {
+    ) -> native_theme::Result<ThemeAtlas> {
         let mut record = rebuilt.lock().unwrap_or_else(PoisonError::into_inner);
         record.rebuilds = record.rebuilds.saturating_add(1);
         match result {
@@ -1207,7 +1197,7 @@ impl App {
             return;
         };
         // The desktop the rebuild read may have changed since the read kept.
-        self.next_system = None;
+        self.system = None;
         if generation == self.generation() {
             self.adopt_pair(ctx, atlas);
             self.installed_rebuild = number;
@@ -1322,7 +1312,7 @@ impl App {
             Action::OpenCommandPalette => self.palette = Some(PaletteState::default()),
             Action::ReloadTheme => {
                 native_theme::detect::invalidate_caches();
-                self.next_system = None;
+                self.system = None;
                 self.install(ctx);
             }
             Action::SetMode(mode) => self.set_mode(mode, ctx),

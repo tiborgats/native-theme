@@ -2,7 +2,7 @@
 """Check that the connectors offer the same functions, under one signature.
 
 The iced, gpui and egui connectors each offer free functions, many of which
-read a value of the 0.8.0 model's `ResolvedTheme` (native-theme/src/next/).
+read a value of the 0.8.0 model's `ResolvedTheme` (native-theme/src/).
 A function one connector offers should be in its siblings too, under one
 signature. So this script lists each connector's `pub fn`s, their
 parameters and the model paths each reads, and fails on a function present
@@ -69,7 +69,7 @@ The type names a signature keeps are every `pub struct`, `enum`, `trait` and
 
 The model and its reads
 -----------------------
-The 0.8.0 model is read from native-theme/src/next/: each `pub struct`'s
+The 0.8.0 model is read from native-theme/src/: each `pub struct`'s
 `pub` fields, and the methods a connector can call on it (an inherent
 `impl`'s `pub fn`s, a trait impl's `fn`s), each with its type where that is
 one plain type. A chain on a value of a model struct
@@ -80,7 +80,8 @@ removed or renamed field, a renamed getter, a crate-private rule set) is an
 input error, so a renamed model field cannot leave the script matching
 nothing.
 
-Every function of a connector's `src/next/` module tree, outside test code
+Every function of a connector's mapping module tree (`src/mapping.rs`
+and `src/mapping/`), outside test code
 and of any visibility, has its reads checked so: each parameter whose type
 is a struct of the model (`r: &ResolvedTheme`, `part: &PartStyle`) is a
 root, and so is each local bound to a struct a root reaches
@@ -380,8 +381,8 @@ def is_prefs_type(text):
 # The 0.8.0 model, which every scanned function is read against
 # ---------------------------------------------------------------------------
 
-NEXT_SOURCES = "native-theme/src/next"
-NEXT_MODULE = "next"
+NEXT_SOURCES = "native-theme/src"
+NEXT_MODULE = "mapping"
 FIELD_RE = re.compile(r"^\s*pub (\w+)\s*:\s*([^,]+),", re.M)
 NEXT_STRUCT_RE = re.compile(r"\bpub struct (\w+)\s*(?:<[^{;()]*>)?\s*\{")
 IMPL_RE = re.compile(r"^\s*impl\b", re.M)
@@ -553,7 +554,7 @@ def strip_test_mods(text):
 
 def next_reads(model, source, label):
     """Check every read of the 0.8.0 model in one source file under a
-    connector's `src/next/`: in each function outside test code, of any
+    connector's mapping module tree: in each function outside test code, of any
     visibility, each parameter whose type is a struct of the model
     (`r: &ResolvedTheme`, `part: &PartStyle`) is a root its chains walk.
     Returns the number of functions it read through."""
@@ -592,10 +593,11 @@ def next_reads(model, source, label):
 
 
 def next_files(src, read_rel):
-    """[(path, source)] of the module tree under `src/next/` (its `mod.rs`
-    and every module it declares, recursively), test modules left out."""
+    """[(path, source)] of a connector's mapping module tree (`src/mapping.rs`
+    and every module it declares under `src/mapping/`, recursively), test
+    modules left out."""
     out = []
-    pending = [(os.path.join(src, NEXT_MODULE), "mod.rs")]
+    pending = [(src, NEXT_MODULE + ".rs")]
     while pending:
         folder, file = pending.pop()
         rel = os.path.join(folder, file)
@@ -908,7 +910,7 @@ def gather(model, read_rel, libs=CONNECTORS):
     (files, functions)}): the functions compared, the crate root's and those
     of each public module a sibling publishes too; the public modules no
     sibling publishes; and, for each connector with a `next` module, how
-    many files under `src/next/` and functions in them `next_reads` read
+    many files of its mapping module tree and functions in them `next_reads` read
     against the 0.8.0 model `model`."""
     roots, modules, reads = {}, {}, {}
     for connector, lib in libs.items():
@@ -966,7 +968,7 @@ def run(root, exceptions_path, verbose):
                 print(f"  {connector} {f.cls:9s} {f.key}{signature(f, shared)}  {what}")
     print("\n".join(report))
     for connector, (files, fns) in reads.items():
-        print(f"{connector:5s} src/next/: {fns} functions in {files} files read the 0.8.0 model, "
+        print(f"{connector:5s} src/mapping: {fns} functions in {files} files read the 0.8.0 model, "
               "every read a field or method it has")
     print("\nWhat each class holds (a public module's functions as `module::name`):")
     print("\n".join(class_lines(connectors)))
@@ -1378,7 +1380,7 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
     _, violations, _ = check(escaping, {})
     expect("an undecided crate-root function without an exception fails",
            sum("`is_dark`" in v for v in violations), 3)
-    in_module = merge(scan(model, SELF_ICED + ESCAPING, "next", NEXT_MODULE))
+    in_module = merge(scan(model, SELF_ICED + ESCAPING, "styles", "styles"))
     _, violations, stale = check({c: in_module for c in ("iced", "gpui", "egui")}, {})
     expect("an undecided function of a public module needs no exception", (violations, stale),
            ([], []))
@@ -1393,7 +1395,7 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
             "exception"])
 
     # a read the model lacks is an input error, not a silent miss: at the
-    # crate root as under `next`
+    # crate root as in a module
     try:
         scan(model, "pub fn x(r: &ResolvedTheme) -> f32 { r.layout.no_such_leaf }", "t")
         failures.append("an unknown field at the crate root: no error")
@@ -1415,18 +1417,18 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
     except Failure:
         pass
 
-    # the 0.8.0 model: a `next` file's reads are its fields and getters
+    # the 0.8.0 model: a mapping file's reads are its fields and getters
     expect("next model: a crate-private field is not read, its getter is",
            (sorted(model["ScrollbarWidget"]["fields"]), model["ScrollbarWidget"]["methods"]),
            (["min_thumb_length"], {"track": "PartStyle"}))
-    next_fns = merge(scan(model, SELF_NEXT, "next", NEXT_MODULE))
-    expect("next: classes and paths",
+    next_fns = merge(scan(model, SELF_NEXT, "mapping", "styles"))
+    expect("mapping: classes and paths",
            {n: (f.cls, sorted(f.leaves | f.groups)) for n, f in next_fns.items()}, {
-               "next::name": ("one-field", ["name"]),
-               "next::groove": ("one-field", ["scrollbar.track().min_size"]),
-               "next::track": ("group", ["scrollbar.track()"]),
-               "next::corners": ("multi", ["is_dark()", "layout.corner_radius"]),
-               "next::to_theme": ("undecided", []),
+               "styles::name": ("one-field", ["name"]),
+               "styles::groove": ("one-field", ["scrollbar.track().min_size"]),
+               "styles::track": ("group", ["scrollbar.track()"]),
+               "styles::corners": ("multi", ["is_dark()", "layout.corner_radius"]),
+               "styles::to_theme": ("undecided", []),
            })
     expect("next: every function outside test code is read",
            next_reads(model, SELF_NEXT, "next"), 6)
@@ -1448,15 +1450,15 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
         except Failure:
             pass
 
-    # the module tree under `next/` is read, its test modules left out; a
-    # `next` function is held in every connector, one without a `next`
-    # module too
+    # the mapping module tree is read, its test modules left out, whether or
+    # not the crate re-exports it; a function its glob re-export puts at the
+    # crate root is held in every connector, one without a mapping too
     next_tree = {
         "iced/src/lib.rs": SELF_ICED,
-        "gpui/src/lib.rs": "pub mod next;\n" + SELF_ICED,
-        "gpui/src/next/mod.rs": "mod inner;\n#[cfg(test)]\nmod parity;\n" + SELF_NEXT,
-        "gpui/src/next/inner.rs": "fn f(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }",
-        "gpui/src/next/parity.rs": "fn f(r: &ResolvedTheme) -> f32 { r.defaults.line_height }",
+        "gpui/src/lib.rs": "mod mapping;\n" + SELF_ICED,
+        "gpui/src/mapping.rs": "mod inner;\n#[cfg(test)]\nmod parity;\n" + SELF_NEXT,
+        "gpui/src/mapping/inner.rs": "fn f(r: &ResolvedTheme) -> f32 { r.layout.corner_radius }",
+        "gpui/src/mapping/parity.rs": "fn f(r: &ResolvedTheme) -> f32 { r.defaults.line_height }",
         "egui/src/lib.rs": SELF_ICED,
     }
 
@@ -1466,22 +1468,26 @@ pub fn to_weight(css: u16) -> Weight { Weight::from(css) }
         return next_tree[rel]
 
     gathered, unshared, reads = gather(model, read_next_tree, libs)
-    expect("a `next` only one connector publishes is listed, its files read",
-           ({c: sorted(m) for c, m in unshared.items()}, reads), ({"gpui": ["next"]}, {"gpui": (2, 7)}))
-    next_tree["egui/src/lib.rs"] = "pub mod next;\n" + SELF_ICED
-    next_tree["egui/src/next/mod.rs"] = SELF_NEXT.replace("pub fn corners", "fn corners")
+    _, violations, _ = check(gathered, {})
+    expect("a mapping not re-exported is not compared, its files are read",
+           (unshared, reads, violations), ({}, {"gpui": (2, 7)}, []))
+    next_tree["gpui/src/lib.rs"] = "mod mapping;\npub use mapping::*;\n" + SELF_ICED
+    next_tree["egui/src/lib.rs"] = "mod mapping;\npub use mapping::*;\n" + SELF_ICED
+    next_tree["egui/src/mapping.rs"] = SELF_NEXT.replace("pub fn corners", "fn corners")
+    next_tree["iced/src/lib.rs"] = "mod mapping;\npub use mapping::*;\n" + SELF_ICED
+    next_tree["iced/src/mapping.rs"] = ""
     gathered, unshared, _ = gather(model, read_next_tree, libs)
     _, violations, _ = check(gathered, {})
-    expect("a `next` function a sibling lacks fails, in a connector without `next` too",
-           (sorted(v for v in violations if v.startswith("egui")),
-            sorted(v.split("`")[1] for v in violations if v.startswith("iced"))),
-           (["egui: no `next::corners`, the multi function `next::corners(&_)` gpui offer(s); "
-             "add it or except it with its reason"],
-            ["next::corners", "next::groove", "next::name", "next::to_theme", "next::track"]))
-    next_tree["gpui/src/next/inner.rs"] = "fn f(r: &ResolvedTheme) -> f32 { r.layout.radius }"
+    named = {c: sorted(v.split("`")[1] for v in violations if v.startswith(c))
+             for c in ("iced", "gpui", "egui")}
+    expect("a re-exported mapping function a sibling lacks fails, in a connector whose "
+           "mapping is empty too; an undecided one at the root needs an exception",
+           named, {"iced": ["corners", "name", "to_theme", "track"], "gpui": ["to_theme"],
+                   "egui": ["corners", "to_theme"]})
+    next_tree["gpui/src/mapping/inner.rs"] = "fn f(r: &ResolvedTheme) -> f32 { r.layout.radius }"
     try:
         gather(model, read_next_tree, libs)
-        failures.append("a bad read in a private module under next/: no error")
+        failures.append("a bad read in a private module under mapping/: no error")
     except Failure:
         pass
 

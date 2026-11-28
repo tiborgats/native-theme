@@ -2,11 +2,9 @@
 
 use gpui::Hsla;
 use gpui_component::{Colorize as _, Size, theme::Theme};
-use native_theme::next::{
-    ButtonQuery, PartStated, PartStyle, ResolvedTheme as NextTheme, WidgetState,
-};
-use native_theme_gpui::next::geometry::button_disabled;
-use native_theme_gpui::next::{
+use native_theme::{ButtonQuery, PartStated, PartStyle, ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::geometry::button_disabled;
+use native_theme_gpui::{
     self, Unmapped, fill_of, padding_of, state_fill_of, state_text_color_of, text_color_of,
 };
 
@@ -125,7 +123,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:63",
+            "native-theme-gpui/toolkit/variants.rs:63",
         )],
         ButtonKind::Bordered => vec![
             claim("bg", "button", t.button, "showcase"),
@@ -133,7 +131,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "native-theme-gpui/variants.rs:78",
+                "native-theme-gpui/toolkit/variants.rs:78",
             ),
         ],
         ButtonKind::Link => vec![claim(
@@ -280,13 +278,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover bg",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/variants.rs:64",
+                "native-theme-gpui/toolkit/variants.rs:64",
             ),
             claim(
                 "active bg",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/variants.rs:65",
+                "native-theme-gpui/toolkit/variants.rs:65",
             ),
         ],
         ButtonKind::Bordered => vec![
@@ -294,13 +292,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/variants.rs:79",
+                "native-theme-gpui/toolkit/variants.rs:79",
             ),
             claim(
                 "active",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/variants.rs:80",
+                "native-theme-gpui/toolkit/variants.rs:80",
             ),
         ],
         ButtonKind::Link => vec![
@@ -366,7 +364,7 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
 /// outlined Button have (button/button.rs:724-729), or, refined from
 /// `native`, the resting body's stroke at rest and upstream's colour under
 /// the pointer at that stroke's width, which replaces upstream's: none at 0.
-fn edge(t: &Theme, kind: ButtonKind, native: Option<&NextTheme>) -> Vec<ColorClaim> {
+fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim> {
     if kind == ButtonKind::Ghost && ghost_outline(native).is_some() {
         return Vec::new();
     }
@@ -380,7 +378,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NextTheme>) -> Vec<ColorCla
             "button.body(NONE).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::NONE)),
             width,
-            "native-theme-gpui/next/builders.rs:50",
+            "native-theme-gpui/mapping/builders.rs:50",
         )
     });
     let hovered = match (kind, native.is_some()) {
@@ -390,7 +388,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NextTheme>) -> Vec<ColorCla
                 "button.body(HOVER).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
                 width,
-                "native-theme-gpui/next/builders.rs:865",
+                "native-theme-gpui/mapping/builders.rs:865",
             )
         }),
         (ButtonKind::Default | ButtonKind::DefaultOutline, true) => Some(claim(
@@ -424,14 +422,14 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NextTheme>) -> Vec<ColorCla
 
 /// `info`, [`button`]'s for a Default Button at rest under `native`, made the
 /// toggle that is on (`demo::toggle_button`): a selected Button, refined by
-/// `next::geometry::button_checked` where it applies. Its edge claims and
+/// `native_theme_gpui::geometry::button_checked` where it applies. Its edge claims and
 /// line are replaced by the edge it draws, where `geometry::button` gives
 /// one: `button.body(CHECKED).stroke.color` where a rule states it, which
 /// `button_checked` sets at `geometry::button`'s width, else the border at
 /// rest. A selected Button takes no hover or press style (gpui-component
 /// 0.10.0 button/button.rs:733, :758), so no hovered or pressed edge is
 /// claimed.
-pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInfo {
+pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
     let Some(r) = native else {
         return info;
     };
@@ -443,7 +441,7 @@ pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NextTheme>) -
     }
     info.colors.retain(|c| !c.role.starts_with("border"));
     info.not_themeable.retain(|note| note.what != "edge");
-    let applied = next::geometry::button_checked(r).is_ok();
+    let applied = native_theme_gpui::geometry::button_checked(r).is_ok();
     let pen = applied && state_stroke_color_of(&r.button.body(WidgetState::CHECKED)).is_some();
     if pen {
         info.colors(edge_claim(
@@ -451,11 +449,11 @@ pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NextTheme>) -
                 "button.body(CHECKED).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::CHECKED)),
                 width,
-                "native-theme-gpui/next/builders.rs:128",
+                "native-theme-gpui/mapping/builders.rs:128",
             ))
             .not_themeable(
                 "edge",
-                "button.body(CHECKED).stroke.color, which next::geometry::button_checked sets on geometry::button's border at its width; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
+                "button.body(CHECKED).stroke.color, which native_theme_gpui::geometry::button_checked sets on geometry::button's border at its width; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
             )
     } else {
         info.colors(edge_claim(
@@ -463,24 +461,24 @@ pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NextTheme>) -
                 "button.body(NONE).stroke.color",
                 stroke_color_of(&r.button.body(WidgetState::NONE)),
                 width,
-                "native-theme-gpui/next/builders.rs:50",
+                "native-theme-gpui/mapping/builders.rs:50",
             ))
             .not_themeable(
                 "edge",
-                "button.body(NONE).stroke.color, geometry::button's border at rest, which upstream replays over its selected style: no rule states button.body(CHECKED).stroke.color, or next::geometry::button_checked is not applied; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
+                "button.body(NONE).stroke.color, geometry::button's border at rest, which upstream replays over its selected style: no rule states button.body(CHECKED).stroke.color, or native_theme_gpui::geometry::button_checked is not applied; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
             )
     }
 }
 
 /// The outline of a Ghost Button built with
-/// `native_theme_gpui::next::variants::ghost_button` under `native` and
-/// refined by `next::geometry::ghost_button_rest` (or, keeping its own
+/// `native_theme_gpui::variants::ghost_button` under `native` and
+/// refined by `native_theme_gpui::geometry::ghost_button_rest` (or, keeping its own
 /// padding, `ghost_button_rest_own_padding`), as its colour and width:
 /// `button.body(HOVER; variant=Flat).stroke.color` where a rule states it
 /// for the state, the variant's colour, at the refinement's width, the
 /// hovered flat body's stroke width; `None` where no rule states it, or the
 /// width is 0.
-pub(crate) fn ghost_outline(native: Option<&NextTheme>) -> Option<(Hsla, f32)> {
+pub(crate) fn ghost_outline(native: Option<&NtTheme>) -> Option<(Hsla, f32)> {
     let hovered = native?
         .button
         .body(ButtonQuery::flat().state(WidgetState::HOVER));
@@ -493,12 +491,12 @@ pub(crate) fn ghost_outline(native: Option<&NextTheme>) -> Option<(Hsla, f32)> {
 /// pressed (button/button.rs, ButtonVariant::border_color, Custom arm), and
 /// the refinement makes it transparent at rest. A line, not a claim: the
 /// claim gates read no query with axis values.
-fn ghost_outline_line(info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInfo {
+fn ghost_outline_line(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
     match ghost_outline(native) {
         Some((colour, width)) => info.config(
             "outline",
             format!(
-                "button.body(HOVER; variant=Flat).stroke.color {}, {}px wide, under the pointer and while pressed: next::variants::ghost_button's colour, which upstream paints as the border (button/button.rs, ButtonVariant::border_color, Custom arm), at next::geometry::ghost_button_rest's width; none at rest, where that refinement makes the border transparent",
+                "button.body(HOVER; variant=Flat).stroke.color {}, {}px wide, under the pointer and while pressed: native_theme_gpui::variants::ghost_button's colour, which upstream paints as the border (button/button.rs, ButtonVariant::border_color, Custom arm), at native_theme_gpui::geometry::ghost_button_rest's width; none at rest, where that refinement makes the border transparent",
                 super::as_rgba(colour),
                 px_text(width)
             ),
@@ -509,12 +507,7 @@ fn ghost_outline_line(info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInf
 
 /// `info` with what a Button of `kind` paints at rest, its [`edge`], and
 /// what it paints under the pointer.
-fn colours(
-    info: WidgetInfo,
-    t: &Theme,
-    kind: ButtonKind,
-    native: Option<&NextTheme>,
-) -> WidgetInfo {
+fn colours(info: WidgetInfo, t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> WidgetInfo {
     let info = at_rest(t, kind).into_iter().fold(info, WidgetInfo::color);
     let info = info.colors(edge(t, kind, native));
     under_the_pointer(t, kind)
@@ -615,7 +608,7 @@ pub(crate) fn size_name(size: Size) -> &'static str {
 /// is built without `geometry::button`; every other Button is built at the
 /// default size and refined by it from `native`, the installed 0.8.0 theme,
 /// where the builder applies (it states every value `geometry::button`
-/// reads). Its geometry line is recorded by `next_native_info` where
+/// reads). Its geometry line is recorded by `native_info` where
 /// `demo::button` applies the builder.
 pub fn button(
     t: &Theme,
@@ -624,7 +617,7 @@ pub fn button(
     icon: bool,
     default_spinner: bool,
     size: Option<Size>,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let styled = native.is_some();
     // The theme whose disabled pair `geometry::button_disabled` gives: one
@@ -666,7 +659,7 @@ pub fn button(
     };
     let info = if styled {
         info.not_themeable("edge", match (state, native) {
-                (_, native) if kind == ButtonKind::Ghost && ghost_outline(native).is_some() => "none at rest: next::geometry::ghost_button_rest, refined after geometry::button, replaces its border with a transparent one of the hovered flat body's stroke width, which upstream replays over the selected and disabled styles; under the pointer and pressed the variant's colour, button.body(HOVER; variant=Flat).stroke.color (button/button.rs, ButtonVariant::border_color, Custom arm; RenderOnce for Button)".to_string(),
+                (_, native) if kind == ButtonKind::Ghost && ghost_outline(native).is_some() => "none at rest: native_theme_gpui::geometry::ghost_button_rest, refined after geometry::button, replaces its border with a transparent one of the hovered flat body's stroke width, which upstream replays over the selected and disabled styles; under the pointer and pressed the variant's colour, button.body(HOVER; variant=Flat).stroke.color (button/button.rs, ButtonVariant::border_color, Custom arm; RenderOnce for Button)".to_string(),
                 (_, Some(r)) if stroke_width_of(&r.button.body(WidgetState::NONE)).is_some_and(|width| width <= 0.0) => "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)".to_string(),
                 (ButtonState::Idle, _) => format!("button.body(NONE).stroke.color at rest: geometry::button gives every variant a border, and upstream's hover and press styles repaint it {} -- gpui applies a hover style after the refinement (gpui-pre/elements/div.rs, hover_style)", match kind {
                     ButtonKind::Default | ButtonKind::DefaultOutline => "input",
@@ -677,7 +670,7 @@ pub fn button(
                     ButtonKind::Warning => "button_warning",
                     ButtonKind::Info => "button_info",
                     ButtonKind::Ghost | ButtonKind::Link | ButtonKind::Text => "transparent, so it vanishes under the pointer",
-                    ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/next/builders.rs, hover_border)",
+                    ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/mapping/builders.rs, hover_border)",
                 }),
                 (ButtonState::Disabled, _) => "button.body(NONE).stroke.color, as at rest: upstream's disabled style sets an edge colour of its own and then replays the caller's style over it, so geometry::button's colour wins (button/button.rs, RenderOnce for Button)".to_string(),
                 (ButtonState::Loading, _) => "button.body(NONE).stroke.color, and it stays: a loading Button takes no hover or press style, so nothing repaints it (button/button.rs, Button::interactive). It is painted at 80% all the same: while loading, the whole element fades, border included (button/button.rs, Button::render: line 861, the opacity(0.8))".to_string(),
@@ -687,11 +680,11 @@ pub fn button(
     };
     let info = match kind {
         ButtonKind::Ghost => info,
-        ButtonKind::Bordered => info.not_themeable("shadow", "none: variants::bordered_button builds its custom variant with .shadow(false), and upstream's Default variant has none (native-theme-gpui/variants.rs, bordered_button; button/button.rs, ButtonVariant::shadow)"),
+        ButtonKind::Bordered => info.not_themeable("shadow", "none: variants::bordered_button builds its custom variant with .shadow(false), and upstream's Default variant has none (native-theme-gpui/toolkit/variants.rs, bordered_button; button/button.rs, ButtonVariant::shadow)"),
         _ => info.not_themeable("shadow", "none on a standard variant: Theme::shadow, which the connector sets from border.shadow_enabled, reaches only a ButtonCustomVariant built with .shadow(true) (button/button.rs, ButtonVariant::shadow)"),
     };
     let info = if styled {
-        next_styled_label_notes(info)
+        styled_label_notes(info)
     } else {
         info.not_themeable("label size", "a fixed ratio of the platform's base, not a value of its own: the label takes button_text_size (sizing.rs, button_text_size), which is text_xs for XSmall, text_sm for Small and Medium, and text_base for Large and Size::Size -- all rems -- and gpui-component's WindowState root plugin sets the rem to Theme::font_size (gpui-component/root.rs, WindowState::prepare set_rem_size), which this connector fills from the platform font. So it scales with font.size and cannot be set apart from it: button_text_size has no Size::Size arm")
     };
@@ -748,7 +741,7 @@ pub fn button(
     let info = match native {
         Some(r) => super::own_ring_not_drawn(
             info,
-            &r.button.body(native_theme::next::WidgetState::FOCUSED),
+            &r.button.body(native_theme::WidgetState::FOCUSED),
             "button.body(FOCUSED).focus",
         ),
         None => info,
@@ -773,12 +766,12 @@ pub fn button(
 }
 
 /// A dialog's default Button built through
-/// `native_theme_gpui::next::variants::default_button` under a theme that
+/// `native_theme_gpui::variants::default_button` under a theme that
 /// gives it a look of its own, `r` (`demo::dialog_default_button`): at rest
-/// `next::geometry::default_button_rest`'s fill and frame, under the pointer
+/// `native_theme_gpui::geometry::default_button_rest`'s fill and frame, under the pointer
 /// the variant's hover fill and its colour as the frame, pressed the plain
 /// button's `button_active` in that frame, and one label in every state.
-pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
+pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
     let width = stroke_width_of(&r.button.body(WidgetState::NONE));
     let info = WidgetInfo::new("Button").variant("Dialog default");
     let info = info
@@ -789,20 +782,20 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/next/builders.rs:140",
+            "native-theme-gpui/mapping/builders.rs:140",
         ))
         .colors(stated_claim(
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/next/builders.rs:898",
+            "native-theme-gpui/mapping/builders.rs:898",
         ));
     let rest = edge_claim(
         "border at rest",
         "button.body(DEFAULT).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
         width,
-        "native-theme-gpui/next/builders.rs:141",
+        "native-theme-gpui/mapping/builders.rs:141",
     )
     .or_else(|| {
         edge_claim(
@@ -810,7 +803,7 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
             "button.body(NONE).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::NONE)),
             width,
-            "native-theme-gpui/next/builders.rs:142",
+            "native-theme-gpui/mapping/builders.rs:142",
         )
     });
     let hovered = edge_claim(
@@ -818,7 +811,7 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
         "button.body(HOVER).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
         width,
-        "native-theme-gpui/next/builders.rs:874",
+        "native-theme-gpui/mapping/builders.rs:874",
     )
     .or_else(|| {
         edge_claim(
@@ -826,7 +819,7 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
             "button.body(DEFAULT).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
             width,
-            "native-theme-gpui/next/builders.rs:876",
+            "native-theme-gpui/mapping/builders.rs:876",
         )
     });
     let info = info.colors(rest).colors(hovered);
@@ -838,37 +831,37 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/next/builders.rs:891",
+            "native-theme-gpui/mapping/builders.rs:891",
         ))
         .color(claim(
             "active",
             "button_active",
             t.button_active,
-            "native-theme-gpui/variants.rs:143",
+            "native-theme-gpui/toolkit/variants.rs:143",
         ));
     let edge_note = if width.is_some_and(|width| width <= 0.0) {
         "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)"
     } else {
         "button.body(DEFAULT).stroke.color at rest where a rule states it for DEFAULT (button.body(NONE).stroke.color where not), from geometry::default_button_rest after geometry::button, which gives the border button.body(NONE).stroke.width; hovered and pressed the variant's colour, button.body(HOVER).stroke.color where a rule states it for HOVER, else the default body's stroke -- gpui applies a hover style after the refinement (gpui-pre/elements/div.rs, hover_style)"
     };
-    next_styled_label_notes(info)
+    styled_label_notes(info)
         .not_themeable("edge", edge_note)
-        .not_themeable("shadow", "none: next::variants::default_button builds its custom variant with .shadow(false) (native-theme-gpui/variants.rs, default_button_from; button/button.rs, ButtonVariant::shadow)")
-        .instance("variant", "native_theme_gpui::next::variants::default_button: a custom variant with the default button's hover fill (button.body(DEFAULT).fill), label (button.label(DEFAULT).color) and hovered and pressed frame and the plain button's pressed fill (button_active); its rest fill and frame are next::geometry::default_button_rest's, refined after next::geometry::button")
+        .not_themeable("shadow", "none: native_theme_gpui::variants::default_button builds its custom variant with .shadow(false) (native-theme-gpui/toolkit/variants.rs, default_button_from; button/button.rs, ButtonVariant::shadow)")
+        .instance("variant", "native_theme_gpui::variants::default_button: a custom variant with the default button's hover fill (button.body(DEFAULT).fill), label (button.label(DEFAULT).color) and hovered and pressed frame and the plain button's pressed fill (button_active); its rest fill and frame are native_theme_gpui::geometry::default_button_rest's, refined after native_theme_gpui::geometry::button")
 }
 
 /// `info` with the label's two config lines of a Button the installed 0.8.0
-/// theme styles through `next::geometry::button`: the weight it carries,
-/// and the size `next::geometry::button_label` gives the label
+/// theme styles through `native_theme_gpui::geometry::button`: the weight it carries,
+/// and the size `native_theme_gpui::geometry::button_label` gives the label
 /// (`demo::labelled`, which every labelled Button goes through).
-fn next_styled_label_notes(info: WidgetInfo) -> WidgetInfo {
-    next_label_size_note(info.config("font-weight", "geometry::button carries button.label(NONE).weight. The label is a child that sets its own size from the Size enum (sizing.rs, button_text_size) and would overrule a size from here, but it sets no weight and neither does anything else on that path, so the platform's weight cascades (button/button.rs, Button::render)"))
+fn styled_label_notes(info: WidgetInfo) -> WidgetInfo {
+    label_size_note(info.config("font-weight", "geometry::button carries button.label(NONE).weight. The label is a child that sets its own size from the Size enum (sizing.rs, button_text_size) and would overrule a size from here, but it sets no weight and neither does anything else on that path, so the platform's weight cascades (button/button.rs, Button::render)"))
 }
 
 /// `info` with the label size line of a Button labelled through
-/// `demo::labelled`, which reads `next::geometry::button_label`.
-fn next_label_size_note(info: WidgetInfo) -> WidgetInfo {
-    info.config("label size", "button.label(NONE).size_px through next::geometry::button_label on the label, which the showcase passes as the Button's child: upstream sizes a .label() from the Size enum on the content element (sizing.rs, button_text_size; button/button.rs, Button::render), which a style on the Button does not reach and a child's own size overrules")
+/// `demo::labelled`, which reads `native_theme_gpui::geometry::button_label`.
+fn label_size_note(info: WidgetInfo) -> WidgetInfo {
+    info.config("label size", "button.label(NONE).size_px through native_theme_gpui::geometry::button_label on the label, which the showcase passes as the Button's child: upstream sizes a .label() from the Size enum on the content element (sizing.rs, button_text_size; button/button.rs, Button::render), which a style on the Button does not reach and a child's own size overrules")
 }
 
 /// `info` with the flat button's keyboard focus stroke,
@@ -886,7 +879,7 @@ fn next_label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// colour or none (spec §2, `from_state`). `info` as it is where no rule
 /// states the stroke for the state, or where both agree with what upstream
 /// draws.
-pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
+pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     let home = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color";
     let keyed = r
         .button
@@ -957,7 +950,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NextTheme) -> W
 }
 
 /// `info` with the hovered label of a Button built on a custom variant over
-/// `native_theme_gpui::variants::ghost_button`, whose label is `hovered`'s
+/// `native_theme_gpui::toolkit::variants::ghost_button`, whose label is `hovered`'s
 /// home where a rule states it: the variant's one foreground in every state,
 /// where gpui-component's own ghost letters `accent_foreground` under the
 /// pointer.
@@ -969,16 +962,16 @@ fn one_label(info: WidgetInfo, hovered: &str) -> WidgetInfo {
 }
 
 /// The variant line of a Ghost Button built with
-/// `native_theme_gpui::next::variants::ghost_button`, and its one label.
+/// `native_theme_gpui::variants::ghost_button`, and its one label.
 fn ghost_variant(info: WidgetInfo) -> WidgetInfo {
-    one_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::next::variants::ghost_button: native_theme_gpui::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.hover_background / active_background, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take, variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.hover_background`), not a button hover")
+    one_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.hover_background / active_background, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.hover_background`), not a button hover")
 }
 
 /// `info` with what the page's Ghost Button paints, unrefined but for
-/// `next::geometry::ghost_button_rest`, under the installed 0.8.0 theme
+/// `native_theme_gpui::geometry::ghost_button_rest`, under the installed 0.8.0 theme
 /// `native`, and its variant line: the status bar's side-panel toggle is
 /// that Ghost too, and takes it from here so the two cannot drift apart.
-pub(super) fn native_ghost(info: WidgetInfo, t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub(super) fn native_ghost(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     ghost_outline_line(
         ghost_variant(colours(info, t, ButtonKind::Ghost, None)),
         native,
@@ -986,30 +979,30 @@ pub(super) fn native_ghost(info: WidgetInfo, t: &Theme, native: Option<&NextThem
 }
 
 /// The variant line of a tool Button built with
-/// `native_theme_gpui::next::variants::toolbar_button`, and its one label.
+/// `native_theme_gpui::variants::toolbar_button`, and its one label.
 fn toolbar_variant(info: WidgetInfo) -> WidgetInfo {
-    one_label(info, "toolbar.button_label(HOVER).color").instance("variant", "native_theme_gpui::next::variants::toolbar_button: native_theme_gpui::variants::ghost_button with the platform's toolbar button states where a rule of the theme states them for the state, toolbar.button(HOVER).fill, toolbar.button(PRESSED).fill and the outline toolbar.button(HOVER).stroke.color; for each fill it leaves unstated gpui-component's own toolbar button's, the ghost one a Toolbar makes of a Button it takes by child (accent, at half alpha in dark mode, under the pointer, button_active pressed; button/button.rs, Button::prepare_for_toolbar and ButtonVariant::hovered / active, Ghost arms), not the flat button's; and no edge where it states no outline (support::toolbar_variant). It goes into a Toolbar by content, not child, which would make it a .ghost() again (toolbar.rs, ToolbarItem), whose hover would recolour the label too")
+    one_label(info, "toolbar.button_label(HOVER).color").instance("variant", "native_theme_gpui::variants::toolbar_button: native_theme_gpui::toolkit::variants::ghost_button with the platform's toolbar button states where a rule of the theme states them for the state, toolbar.button(HOVER).fill, toolbar.button(PRESSED).fill and the outline toolbar.button(HOVER).stroke.color; for each fill it leaves unstated gpui-component's own toolbar button's, the ghost one a Toolbar makes of a Button it takes by child (accent, at half alpha in dark mode, under the pointer, button_active pressed; button/button.rs, Button::prepare_for_toolbar and ButtonVariant::hovered / active, Ghost arms), not the flat button's; and no edge where it states no outline (support::toolbar_variant). It goes into a Toolbar by content, not child, which would make it a .ghost() again (toolbar.rs, ToolbarItem), whose hover would recolour the label too")
 }
 
 /// What a tool Button built from the theme's toolbar states
 /// ([`ToolVariant::Toolbar`]) is filled with under the pointer where no rule
 /// states `toolbar.button(HOVER).fill`: gpui-component's own toolbar
 /// button's, the ghost's accent, at half alpha in dark mode
-/// (`next::variants::toolbar_button`).
+/// (`native_theme_gpui::variants::toolbar_button`).
 fn own_toolbar_hover(t: &Theme) -> ColorClaim {
     if t.is_dark() {
         claim(
             "hover bg",
             "accent",
             t.accent.opacity(0.5),
-            "native-theme-gpui/next/variants.rs:112",
+            "native-theme-gpui/mapping/variants.rs:112",
         )
     } else {
         claim(
             "hover bg",
             "accent",
             t.accent,
-            "native-theme-gpui/next/variants.rs:110",
+            "native-theme-gpui/mapping/variants.rs:110",
         )
     }
 }
@@ -1017,33 +1010,33 @@ fn own_toolbar_hover(t: &Theme) -> ColorClaim {
 /// What a tool Button built from the theme's toolbar states
 /// ([`ToolVariant::Toolbar`]) is filled with while pressed where no rule
 /// states `toolbar.button(PRESSED).fill`: gpui-component's own toolbar
-/// button's, the ghost's `button_active` (`next::variants::toolbar_button`).
+/// button's, the ghost's `button_active` (`native_theme_gpui::variants::toolbar_button`).
 fn own_toolbar_active(t: &Theme) -> ColorClaim {
     claim(
         "active bg",
         "button_active",
         t.button_active,
-        "native-theme-gpui/next/variants.rs:119",
+        "native-theme-gpui/mapping/variants.rs:119",
     )
 }
 
 /// `info` with what a tool Button built with
-/// `native_theme_gpui::next::variants::toolbar_button` paints, and its
+/// `native_theme_gpui::variants::toolbar_button` paints, and its
 /// variant line: the hover and pressed fills `toolbar.button(HOVER).fill`
 /// and `toolbar.button(PRESSED).fill` where a rule of `native` states them
 /// for the state, else gpui-component's own toolbar button's
 /// ([`own_toolbar_hover`], [`own_toolbar_active`]), and the outline under
 /// the pointer and while pressed, `toolbar.button(HOVER).stroke.color`, at
-/// the width `next::geometry::toolbar_button_rest` gives the border
+/// the width `native_theme_gpui::geometry::toolbar_button_rest` gives the border
 /// ([`rest_border`]). Each state's colour is the theme's or gpui-component's
 /// own only where the variant is built from it (`from`); where it fell back
-/// on `variants::ghost_button`, the flat button's tokens.
+/// on `toolkit::variants::ghost_button`, the flat button's tokens.
 /// The window's toolbar buttons, the Buttons page's toolbar items and the
 /// Basic page's icon buttons take it from here so they cannot drift apart.
 pub(super) fn native_toolbar(
     info: WidgetInfo,
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     from: ToolVariant,
 ) -> WidgetInfo {
     let states = from.states(native);
@@ -1051,7 +1044,7 @@ pub(super) fn native_toolbar(
         "text",
         "secondary_foreground",
         t.secondary_foreground,
-        "native-theme-gpui/variants.rs:63",
+        "native-theme-gpui/toolkit/variants.rs:63",
     ));
     let hover = states
         .map(|r| {
@@ -1062,7 +1055,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::HOVER),
                     "toolbar.button(HOVER).fill",
                 ),
-                "native-theme-gpui/next/builders.rs:741",
+                "native-theme-gpui/mapping/builders.rs:741",
             )
         })
         .unwrap_or_default();
@@ -1073,7 +1066,7 @@ pub(super) fn native_toolbar(
             "hover bg",
             "secondary_hover",
             t.secondary_hover,
-            "native-theme-gpui/variants.rs:64",
+            "native-theme-gpui/toolkit/variants.rs:64",
         )
     }));
     let active = states
@@ -1085,7 +1078,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::PRESSED),
                     "toolbar.button(PRESSED).fill",
                 ),
-                "native-theme-gpui/next/builders.rs:745",
+                "native-theme-gpui/mapping/builders.rs:745",
             )
         })
         .unwrap_or_default();
@@ -1096,7 +1089,7 @@ pub(super) fn native_toolbar(
             "active bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:65",
+            "native-theme-gpui/toolkit/variants.rs:65",
         )
     }));
     let edge = edge_claim(
@@ -1104,30 +1097,31 @@ pub(super) fn native_toolbar(
         "toolbar.button(HOVER).stroke.color",
         states.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER))),
         rest_border(native),
-        "native-theme-gpui/next/builders.rs:742",
+        "native-theme-gpui/mapping/builders.rs:742",
     );
     from.line(info.colors(edge))
 }
 
-/// The width of the transparent border `next::geometry::toolbar_button_rest`
+/// The width of the transparent border `native_theme_gpui::geometry::toolbar_button_rest`
 /// gives a tool Button under `native`, `button.body(NONE).stroke.width`,
 /// where a rule states the toolbar's outline,
 /// `toolbar.button(HOVER).stroke.color`, and the builder applies; `None`
 /// where it gives none.
-pub(super) fn rest_border(native: Option<&NextTheme>) -> Option<f32> {
+pub(super) fn rest_border(native: Option<&NtTheme>) -> Option<f32> {
     native
-        .filter(|r| next::geometry::toolbar_button_rest(r).is_ok())
+        .filter(|r| native_theme_gpui::geometry::toolbar_button_rest(r).is_ok())
         .filter(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER)).is_some())
         .and_then(|r| stroke_width_of(&r.button.body(WidgetState::NONE)))
 }
 
-/// The fill and corner radius `next::geometry::toolbar_button_rest` lays
+/// The fill and corner radius `native_theme_gpui::geometry::toolbar_button_rest` lays
 /// over a tool Button at rest under `native`, `toolbar.button(NONE)`'s, each
 /// where stated; each `None` where unstated, or where that refinement cannot
 /// be built and is not applied. Upstream replays the refinement over the
 /// selected and disabled styles (button/button.rs, RenderOnce for Button).
-pub(super) fn rest_capsule(native: Option<&NextTheme>) -> (Option<Hsla>, Option<f32>) {
-    let Some(r) = native.filter(|r| next::geometry::toolbar_button_rest(r).is_ok()) else {
+pub(super) fn rest_capsule(native: Option<&NtTheme>) -> (Option<Hsla>, Option<f32>) {
+    let Some(r) = native.filter(|r| native_theme_gpui::geometry::toolbar_button_rest(r).is_ok())
+    else {
         return (None, None);
     };
     let rest = r.toolbar.button(WidgetState::NONE);
@@ -1138,13 +1132,13 @@ pub(super) fn rest_capsule(native: Option<&NextTheme>) -> (Option<Hsla>, Option<
 /// outcome, which its colour claims follow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToolVariant {
-    /// `next::variants::toolbar_button`: the installed theme's toolbar
-    /// states over `variants::ghost_button`, gpui-component's own toolbar
+    /// `native_theme_gpui::variants::toolbar_button`: the installed theme's toolbar
+    /// states over `toolkit::variants::ghost_button`, gpui-component's own toolbar
     /// button's fill for each state they leave unstated.
     Toolbar,
-    /// `variants::ghost_button` alone, with no state of the theme's over it:
+    /// `toolkit::variants::ghost_button` alone, with no state of the theme's over it:
     /// no 0.8.0 theme is installed (`None`), or it states the home it holds
-    /// in a form gpui cannot take, which `next::variants::toolbar_button`
+    /// in a form gpui cannot take, which `native_theme_gpui::variants::toolbar_button`
     /// needs.
     Ghost(Option<Unmapped>),
 }
@@ -1152,7 +1146,7 @@ pub(crate) enum ToolVariant {
 impl ToolVariant {
     /// The theme whose toolbar states the variant draws: `native` where the
     /// variant is built from it, else none.
-    fn states(self, native: Option<&NextTheme>) -> Option<&NextTheme> {
+    fn states(self, native: Option<&NtTheme>) -> Option<&NtTheme> {
         match self {
             Self::Toolbar => native,
             Self::Ghost(_) => None,
@@ -1160,24 +1154,24 @@ impl ToolVariant {
     }
 
     /// `info` with the variant's line: `toolbar_button`'s, or, where it fell
-    /// back, which home it lacked (`WidgetInfo::next_variant_unmapped`).
+    /// back, which home it lacked (`WidgetInfo::variant_unmapped`).
     fn line(self, info: WidgetInfo) -> WidgetInfo {
         match self {
-            Self::Ghost(Some(unstated)) => info.next_variant_unmapped("toolbar_button", unstated),
+            Self::Ghost(Some(unstated)) => info.variant_unmapped("toolbar_button", unstated),
             Self::Toolbar | Self::Ghost(None) => toolbar_variant(info),
         }
     }
 }
 
 /// The "fill" note of a tool Button built with
-/// `native_theme_gpui::next::variants::toolbar_button`: what it fills with
+/// `native_theme_gpui::variants::toolbar_button`: what it fills with
 /// at rest, `toolbar.button(NONE).fill` where stated ([`rest_capsule`]),
 /// under the pointer and while pressed under `native`, each state
 /// the toolbar's home where a rule of `native` states it and the variant is
 /// built from it (`from`), else, where the variant is built from the
 /// theme, gpui-component's own toolbar button's token, and where it fell
 /// back, the flat button's, as [`native_toolbar`] claims them.
-pub(super) fn toolbar_fill(native: Option<&NextTheme>, from: ToolVariant) -> String {
+pub(super) fn toolbar_fill(native: Option<&NtTheme>, from: ToolVariant) -> String {
     let states = from.states(native);
     let ruled =
         |state| states.is_some_and(|r| drawn_state_fill(&r.toolbar.button(state)).is_some());
@@ -1196,11 +1190,11 @@ pub(super) fn toolbar_fill(native: Option<&NextTheme>, from: ToolVariant) -> Str
     };
     if rest_capsule(native).0.is_some() {
         format!(
-            "toolbar.button(NONE).fill at rest: next::geometry::toolbar_button_rest's fill, in place of the variant's own, its colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color); under the pointer {hover}, and pressed {pressed}"
+            "toolbar.button(NONE).fill at rest: native_theme_gpui::geometry::toolbar_button_rest's fill, in place of the variant's own, its colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color); under the pointer {hover}, and pressed {pressed}"
         )
     } else if rest_border(native).is_some() {
         format!(
-            "none at rest: next::geometry::toolbar_button_rest's transparent fill replaces the variant's own, its colour toolbar.button(HOVER).stroke.color mixed toward transparent (button/button.rs, ButtonVariant::bg_color); under the pointer {hover}, and pressed {pressed}"
+            "none at rest: native_theme_gpui::geometry::toolbar_button_rest's transparent fill replaces the variant's own, its colour toolbar.button(HOVER).stroke.color mixed toward transparent (button/button.rs, ButtonVariant::bg_color); under the pointer {hover}, and pressed {pressed}"
         )
     } else {
         format!(
@@ -1210,7 +1204,7 @@ pub(super) fn toolbar_fill(native: Option<&NextTheme>, from: ToolVariant) -> Str
 }
 
 /// `info` with what a selected Button built with
-/// `native_theme_gpui::variants::ghost_button` paints, and its variant line.
+/// `native_theme_gpui::toolkit::variants::ghost_button` paints, and its variant line.
 /// Upstream fills a selected Button with its variant's selected style,
 /// which for a custom variant is the variant's active colour and its
 /// foreground (button/button.rs, ButtonVariant::selected), and gives it no
@@ -1223,13 +1217,13 @@ pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "selected bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:65",
+            "native-theme-gpui/toolkit/variants.rs:65",
         ))
         .color(claim(
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:63",
+            "native-theme-gpui/toolkit/variants.rs:63",
         )),
     )
 }
@@ -1238,7 +1232,7 @@ pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
 /// `demo::checked_toggle`'s outcome, which its colour claims follow.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum GhostChecked {
-    /// `demo::ghost_checked_variant`: `next::variants::ghost_button` with
+    /// `demo::ghost_checked_variant`: `native_theme_gpui::variants::ghost_button` with
     /// `fill`, `button.body(CHECKED; variant=Flat).fill`, as its active
     /// colour and `text`, `button.label(CHECKED; variant=Flat).color`, as
     /// its foreground, each `None` where no rule states it for the state.
@@ -1286,7 +1280,7 @@ pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChec
             "selected bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:65",
+            "native-theme-gpui/toolkit/variants.rs:65",
         )),
     };
     let info = match text {
@@ -1301,7 +1295,7 @@ pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChec
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:63",
+            "native-theme-gpui/toolkit/variants.rs:63",
         )),
     };
     ghost_variant(info)
@@ -1316,10 +1310,10 @@ pub(crate) enum CheckedFill {
     /// `toolbar.button(PRESSED).fill`, under the variant's text.
     Pressed,
     /// gpui-component's own selected ghost's fill, `secondary_active`, which
-    /// `next::geometry::toolbar_button_checked` sets where no rule states the
+    /// `native_theme_gpui::geometry::toolbar_button_checked` sets where no rule states the
     /// checked fill, under the variant's text.
     Own,
-    /// `next::geometry::toolbar_button_rest`'s fill, `toolbar.button(NONE).fill`
+    /// `native_theme_gpui::geometry::toolbar_button_rest`'s fill, `toolbar.button(NONE).fill`
     /// where stated, else its transparent one, which gpui-component replays
     /// over the selected style (button/button.rs, RenderOnce for Button) and
     /// no checked fill replaces.
@@ -1334,13 +1328,13 @@ pub(crate) enum CheckedFill {
 /// The fill [`toolbar_checked`] claims for a checked tool Button from the
 /// parts it reads -- `checked`, `toolbar.button(CHECKED)`; `pressed`,
 /// `toolbar.button(PRESSED)` --
-/// `applied` being whether `next::geometry::toolbar_button_checked` applies,
-/// `cleared` whether `next::geometry::toolbar_button_rest` gives the Button
+/// `applied` being whether `native_theme_gpui::geometry::toolbar_button_checked` applies,
+/// `cleared` whether `native_theme_gpui::geometry::toolbar_button_rest` gives the Button
 /// a fill, its transparent one ([`rest_border`]) or `toolbar.button(NONE).fill`
 /// ([`rest_capsule`]), `states` whether the variant is
 /// built from the theme's toolbar states ([`ToolVariant::Toolbar`]): where
 /// the builder applies, the checked fill where its rules state it, else
-/// gpui-component's own selected ghost's (`next::builders::toolbar_button_checked`);
+/// gpui-component's own selected ghost's (`native_theme_gpui::builders::toolbar_button_checked`);
 /// else, where the rest refinement gives the fill, its fill; else the
 /// variant's selected fill, its pressed one (button/button.rs,
 /// ButtonVariant::selected): the toolbar's pressed fill where the variant
@@ -1369,12 +1363,12 @@ pub(crate) fn checked_fill(
 
 /// The fill and text a checked tool Button claims under `native`, as
 /// [`toolbar_checked`] says, `applied` being whether
-/// `next::geometry::toolbar_button_checked` applies under it, `from` what
+/// `native_theme_gpui::geometry::toolbar_button_checked` applies under it, `from` what
 /// the variant is built from.
 fn toolbar_checked_colors(
     info: WidgetInfo,
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     applied: bool,
     from: ToolVariant,
 ) -> WidgetInfo {
@@ -1396,7 +1390,7 @@ fn toolbar_checked_colors(
                     &r.toolbar.button(WidgetState::CHECKED),
                     "toolbar.button(CHECKED).fill",
                 ),
-                "native-theme-gpui/next/builders.rs:720",
+                "native-theme-gpui/mapping/builders.rs:720",
             );
             // The toolbar's checked label, else the push button's, else none
             // set, so the variant's one foreground letters it.
@@ -1404,14 +1398,14 @@ fn toolbar_checked_colors(
                 "checked text",
                 "toolbar.button_label(CHECKED).color",
                 state_text_color_of(&r.toolbar.button_label(WidgetState::CHECKED)),
-                "native-theme-gpui/next/builders.rs:710",
+                "native-theme-gpui/mapping/builders.rs:710",
             )
             .or_else(|| {
                 stated_claim(
                     "checked text",
                     "button.label(CHECKED).color",
                     state_text_color_of(&r.button.label(WidgetState::CHECKED)),
-                    "native-theme-gpui/next/builders.rs:715",
+                    "native-theme-gpui/mapping/builders.rs:715",
                 )
             })
             .or_else(|| {
@@ -1419,7 +1413,7 @@ fn toolbar_checked_colors(
                     "checked text",
                     "secondary_foreground",
                     t.secondary_foreground,
-                    "native-theme-gpui/variants.rs:63",
+                    "native-theme-gpui/toolkit/variants.rs:63",
                 ))
             });
             info.colors(fill).colors(text)
@@ -1437,7 +1431,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/next/builders.rs:745",
+                    "native-theme-gpui/mapping/builders.rs:745",
                 ),
                 // `checked_fill` gives `Rest` only where `toolbar_button_rest`
                 // applies, which lays this fill over the selected style.
@@ -1450,13 +1444,13 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/next/builders.rs:982",
+                    "native-theme-gpui/mapping/builders.rs:982",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/next/mod.rs:746",
+                    "native-theme-gpui/mapping.rs:748",
                 )),
                 _ => None,
             };
@@ -1464,26 +1458,26 @@ fn toolbar_checked_colors(
                 (Some(active), _) => info.color(active),
                 (None, CheckedFill::Rest) => info.not_themeable(
                     "selected bg",
-                    "none: next::geometry::toolbar_button_rest's transparent fill, which gpui-component replays over the selected style (button/button.rs, RenderOnce for Button) and next::geometry::toolbar_button_checked replaces only where it applies",
+                    "none: native_theme_gpui::geometry::toolbar_button_rest's transparent fill, which gpui-component replays over the selected style (button/button.rs, RenderOnce for Button) and native_theme_gpui::geometry::toolbar_button_checked replaces only where it applies",
                 ),
                 (None, _) if from == ToolVariant::Toolbar => info.color(claim(
                     "selected bg",
                     "button_active",
                     t.button_active,
-                    "native-theme-gpui/next/variants.rs:119",
+                    "native-theme-gpui/mapping/variants.rs:119",
                 )),
                 (None, _) => info.color(claim(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/variants.rs:65",
+                    "native-theme-gpui/toolkit/variants.rs:65",
                 )),
             };
             info.color(claim(
                 "text",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "native-theme-gpui/variants.rs:63",
+                "native-theme-gpui/toolkit/variants.rs:63",
             ))
         }
     }
@@ -1491,7 +1485,7 @@ fn toolbar_checked_colors(
 
 /// `info` with what a checked tool Button paints, in place of what
 /// [`native_toolbar`] claims for an unchecked one:
-/// `next::geometry::toolbar_button_checked`'s fill and text where a rule of
+/// `native_theme_gpui::geometry::toolbar_button_checked`'s fill and text where a rule of
 /// `native` states the toolbar's checked fill, `toolbar.button(CHECKED).fill`;
 /// else the selected fill that builder sets, `toolbar.button(PRESSED).fill`,
 /// else `button.body(PRESSED).fill`, or, as [`native_ghost_selected`] says,
@@ -1504,10 +1498,10 @@ fn toolbar_checked_colors(
 fn toolbar_checked(
     info: WidgetInfo,
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     from: ToolVariant,
 ) -> WidgetInfo {
-    let applied = native.filter(|r| next::geometry::toolbar_button_checked(r).is_ok());
+    let applied = native.filter(|r| native_theme_gpui::geometry::toolbar_button_checked(r).is_ok());
     let info = toolbar_checked_colors(info, t, native, applied.is_some(), from);
     // The pen's width is toolbar_button_rest's, which sets one only where the
     // toolbar's hover outline is stated.
@@ -1516,7 +1510,7 @@ fn toolbar_checked(
         "toolbar.button(CHECKED).stroke.color",
         applied.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED))),
         rest_border(native),
-        "native-theme-gpui/next/builders.rs:724",
+        "native-theme-gpui/mapping/builders.rs:724",
     ));
     info.not_themeable(
         "hover outline while checked",
@@ -1558,7 +1552,7 @@ pub(crate) fn tool_button_size(
     info: WidgetInfo,
     size: ToolSize,
     icon_child: bool,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     outline: Option<Edge>,
 ) -> WidgetInfo {
     tool_box_size(info, size, icon_child, native.map(ToolBox::of), outline)
@@ -1577,40 +1571,40 @@ pub(crate) struct Edge {
 }
 
 impl Edge {
-    /// `next::geometry::toolbar_button_rest`'s transparent border, `width`
+    /// `native_theme_gpui::geometry::toolbar_button_rest`'s transparent border, `width`
     /// wide, where the theme states the toolbar's outline ([`rest_border`]).
     pub(crate) fn toolbar_rest(width: f32) -> Self {
         Self {
             width,
             home: "button.body(NONE).stroke.width",
-            border: "the transparent border next::geometry::toolbar_button_rest gives the Button",
+            border: "the transparent border native_theme_gpui::geometry::toolbar_button_rest gives the Button",
         }
     }
 
-    /// `next::geometry::ghost_button_checked`'s border on a selected flat
+    /// `native_theme_gpui::geometry::ghost_button_checked`'s border on a selected flat
     /// Button, in the checked flat body's pen where a rule states it for
     /// `CHECKED` and the refinement can be built under `native`.
-    pub(crate) fn ghost_checked(native: Option<&NextTheme>) -> Option<Self> {
+    pub(crate) fn ghost_checked(native: Option<&NtTheme>) -> Option<Self> {
         Self::flat(
             native,
-            next::geometry::ghost_button_checked,
+            native_theme_gpui::geometry::ghost_button_checked,
             WidgetState::CHECKED,
             "button.body(CHECKED; variant=Flat).stroke.width",
-            "the border in the checked flat pen next::geometry::ghost_button_checked gives the selected Button",
+            "the border in the checked flat pen native_theme_gpui::geometry::ghost_button_checked gives the selected Button",
         )
     }
 
-    /// `next::geometry::ghost_button_rest`'s transparent border on a flat
+    /// `native_theme_gpui::geometry::ghost_button_rest`'s transparent border on a flat
     /// Button at rest, of the hovered flat body's stroke width, where a rule
     /// states that stroke for `HOVER` and the refinement can be built under
     /// `native`.
-    pub(crate) fn ghost_rest(native: Option<&NextTheme>) -> Option<Self> {
+    pub(crate) fn ghost_rest(native: Option<&NtTheme>) -> Option<Self> {
         Self::flat(
             native,
-            next::geometry::ghost_button_rest,
+            native_theme_gpui::geometry::ghost_button_rest,
             WidgetState::HOVER,
             "button.body(HOVER; variant=Flat).stroke.width",
-            "the transparent border next::geometry::ghost_button_rest gives the Button",
+            "the transparent border native_theme_gpui::geometry::ghost_button_rest gives the Button",
         )
     }
 
@@ -1618,8 +1612,8 @@ impl Edge {
     /// can be built and a rule states `button.body(state; variant=Flat)`'s
     /// stroke for `state`: that stroke's width, read at `home`.
     fn flat(
-        native: Option<&NextTheme>,
-        refinement: fn(&NextTheme) -> next::Mapped<gpui::StyleRefinement>,
+        native: Option<&NtTheme>,
+        refinement: fn(&NtTheme) -> native_theme_gpui::Mapped<gpui::StyleRefinement>,
         state: WidgetState,
         home: &'static str,
         border: &'static str,
@@ -1636,14 +1630,14 @@ impl Edge {
 }
 
 /// [`tool_button_size`] of a toolbar Button, refined by
-/// `next::geometry::toolbar_button_rest` after its box: its outline
+/// `native_theme_gpui::geometry::toolbar_button_rest` after its box: its outline
 /// [`rest_border`], and its corners `toolbar.button(NONE).corners` where
 /// stated ([`ToolBox::of_toolbar`]).
 pub(crate) fn toolbar_button_size(
     info: WidgetInfo,
     size: ToolSize,
     icon_child: bool,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     tool_box_size(
         info,
@@ -1657,7 +1651,7 @@ pub(crate) fn toolbar_button_size(
 /// What a 0.8.0 theme states of the box `demo::tool_box_of` gives a tool
 /// button: `button.body(NONE)`'s padding sides (top, right, bottom, left)
 /// and its corner radius, and for a toolbar Button its own corner radius,
-/// `toolbar.button(NONE).corners`, which `next::geometry::toolbar_button_rest`
+/// `toolbar.button(NONE).corners`, which `native_theme_gpui::geometry::toolbar_button_rest`
 /// sets after the box ([`rest_capsule`]), each `None` where unstated or in a
 /// form gpui cannot draw.
 #[derive(Clone, Copy, Debug)]
@@ -1669,7 +1663,7 @@ pub(crate) struct ToolBox {
 
 impl ToolBox {
     /// The box `r` states, of a Button no toolbar refinement reaches.
-    pub(crate) fn of(r: &NextTheme) -> Self {
+    pub(crate) fn of(r: &NtTheme) -> Self {
         let body = r.button.body(WidgetState::NONE);
         Self {
             sides: padding_of(&body),
@@ -1679,7 +1673,7 @@ impl ToolBox {
     }
 
     /// The box `r` states, of a toolbar Button.
-    pub(crate) fn of_toolbar(r: &NextTheme) -> Self {
+    pub(crate) fn of_toolbar(r: &NtTheme) -> Self {
         Self {
             capsule: rest_capsule(Some(r)).1,
             ..Self::of(r)
@@ -1731,7 +1725,7 @@ pub(crate) fn tool_box_size(
     let vertical = top.is_some() || bottom.is_some();
     let radius = match (capsule, radius) {
         (Some(capsule), _) => format!(
-            "toolbar.button(NONE).corners, {}px, which next::geometry::toolbar_button_rest sets over the box's radius",
+            "toolbar.button(NONE).corners, {}px, which native_theme_gpui::geometry::toolbar_button_rest sets over the box's radius",
             px_text(capsule.max(0.))
         ),
         (None, Some(radius)) => {
@@ -1944,12 +1938,12 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
 }
 
 /// The Buttons page's component `Toolbar` (spec §8.2): gpui-component's own
-/// at its default Small Size, refined by `next::geometry::toolbar`, whose
+/// at its default Small Size, refined by `native_theme_gpui::geometry::toolbar`, whose
 /// line `demo::component_toolbar` records; `item_gap` is the
 /// `toolbar.item_gap` the theme states, and `native` the installed 0.8.0
 /// theme the builder refined it from, where it applies. Its Buttons report
 /// themselves (`toolbar_item`).
-pub fn toolbar(item_gap: Option<f32>, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn toolbar(item_gap: Option<f32>, native: Option<&NtTheme>) -> WidgetInfo {
     let group_gap = match item_gap {
         Some(g) => format!("{}px, toolbar.item_gap", px_text(g)),
         None => "gap_1, the Toolbar's own Small gap, which the showcase gives each group: the theme states no toolbar.item_gap, and a ToolbarGroup spaces nothing itself (gpui-base/toolbar.rs, RenderOnce for ToolbarGroup)".to_string(),
@@ -1958,7 +1952,7 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NextTheme>) -> WidgetInfo 
         .variant("Small, two ToolbarGroups")
         .not_themeable(
             "size",
-            "min_h_8, p_1, gap_1 and text_sm at its default Small Size (gpui-component/toolbar.rs, RenderOnce for Toolbar), set before the caller's style, so next::geometry::toolbar sets the height to the content's and the minimum to toolbar.bar(NONE).min_size[1] where stated, else to auto, and replaces each other one the theme states: the gap by toolbar.item_gap; the padding by toolbar.bar(NONE)'s stated sides; the text by toolbar.button_label(NONE)'s size and weight",
+            "min_h_8, p_1, gap_1 and text_sm at its default Small Size (gpui-component/toolbar.rs, RenderOnce for Toolbar), set before the caller's style, so native_theme_gpui::geometry::toolbar sets the height to the content's and the minimum to toolbar.bar(NONE).min_size[1] where stated, else to auto, and replaces each other one the theme states: the gap by toolbar.item_gap; the padding by toolbar.bar(NONE)'s stated sides; the text by toolbar.button_label(NONE)'s size and weight",
         )
         .not_themeable(
             "items",
@@ -1967,7 +1961,7 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NextTheme>) -> WidgetInfo 
     let info = match native {
         Some(_) => info.config(
             "fill",
-            "toolbar.bar(NONE).fill, through next::geometry::toolbar: upstream's Toolbar is transparent and leaves its surface to the caller (gpui-component/toolbar.rs, Toolbar)",
+            "toolbar.bar(NONE).fill, through native_theme_gpui::geometry::toolbar: upstream's Toolbar is transparent and leaves its surface to the caller (gpui-component/toolbar.rs, Toolbar)",
         ),
         None => info.not_themeable(
             "fill",
@@ -1979,13 +1973,13 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NextTheme>) -> WidgetInfo 
         (Some(_), Some(width)) if width > 0.0 => info.config(
             "edge",
             format!(
-                "the bar's bottom rule, toolbar.bar(NONE).stroke.color at toolbar.bar(NONE).stroke.width, {}px, inside the bar, through next::geometry::toolbar: upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
+                "the bar's bottom rule, toolbar.bar(NONE).stroke.color at toolbar.bar(NONE).stroke.width, {}px, inside the bar, through native_theme_gpui::geometry::toolbar: upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
                 px_text(width)
             ),
         ),
         (Some(_), _) => info.config(
             "edge",
-            "none: toolbar.bar(NONE).stroke.width is 0, so next::geometry::toolbar draws no rule, and upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
+            "none: toolbar.bar(NONE).stroke.width is 0, so native_theme_gpui::geometry::toolbar draws no rule, and upstream's Toolbar draws no edge of its own (gpui-component/toolbar.rs, RenderOnce for Toolbar)",
         ),
         (None, _) => info.not_themeable(
             "edge",
@@ -2005,18 +1999,18 @@ pub fn toolbar(item_gap: Option<f32>, native: Option<&NextTheme>) -> WidgetInfo 
 /// radius and stated padding sides by the showcase (`demo::tool_box_of`)
 /// where one is installed, as [`tool_button_size`] says -- not
 /// `geometry::button`, so it has no edge at rest; where `native` states the
-/// toolbar's outline, `next::geometry::toolbar_button_rest` gives it a
+/// toolbar's outline, `native_theme_gpui::geometry::toolbar_button_rest` gives it a
 /// transparent one, coloured under the pointer and while pressed. `checked`
 /// is `Some(on)` for the edit-mode switch (`Showcase::basic_edit`), `None`
 /// for a button that switches nothing; while on, the Button is selected and
-/// refined by `next::geometry::toolbar_button_checked`, and claims only what
+/// refined by `native_theme_gpui::geometry::toolbar_button_checked`, and claims only what
 /// that paints ([`toolbar_checked`]). `from` is what its variant is built
 /// from (`support::toolbar_variant`).
 pub fn icon_button(
     t: &Theme,
     drawn: bool,
     checked: Option<bool>,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     from: ToolVariant,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Button").variant(match (checked, drawn) {
@@ -2033,18 +2027,18 @@ pub fn icon_button(
     };
     let outlined = rest_border(native).is_some();
     let pen = native
-        .filter(|r| next::geometry::toolbar_button_checked(r).is_ok())
+        .filter(|r| native_theme_gpui::geometry::toolbar_button_checked(r).is_ok())
         .is_some_and(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED)).is_some());
     let info = match (outlined, checked) {
         (true, Some(true)) if pen => info.config(
             "edge",
-            "the checked pen, toolbar.button(CHECKED).stroke.color, which next::geometry::toolbar_button_checked sets on next::geometry::toolbar_button_rest's border, button.body(NONE).stroke.width wide, and which stays under the pointer and while pressed (the hover outline while checked)",
+            "the checked pen, toolbar.button(CHECKED).stroke.color, which native_theme_gpui::geometry::toolbar_button_checked sets on native_theme_gpui::geometry::toolbar_button_rest's border, button.body(NONE).stroke.width wide, and which stays under the pointer and while pressed (the hover outline while checked)",
         ),
         _ => info.not_themeable(
             "edge",
             match (outlined, checked) {
-                (true, Some(true)) => "none: next::geometry::toolbar_button_rest's border is transparent, button.body(NONE).stroke.width wide, and stays so while checked (the hover outline while checked)",
-                (true, _) => "none at rest: next::geometry::toolbar_button_rest's border is transparent, button.body(NONE).stroke.width wide, and takes the variant's colour under the pointer and while pressed (the border, hovered or pressed)",
+                (true, Some(true)) => "none: native_theme_gpui::geometry::toolbar_button_rest's border is transparent, button.body(NONE).stroke.width wide, and stays so while checked (the hover outline while checked)",
+                (true, _) => "none at rest: native_theme_gpui::geometry::toolbar_button_rest's border is transparent, button.body(NONE).stroke.width wide, and takes the variant's colour under the pointer and while pressed (the border, hovered or pressed)",
                 (false, _) => "none: upstream gives a border width only to a Default or an outlined Button, and a Ghost is a custom variant (button/button.rs, RenderOnce for Button); the showcase sets none",
             },
         ),
@@ -2065,7 +2059,7 @@ pub fn toolbar_item(
     t: &Theme,
     icon: &ChromeIcon,
     set: &str,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     from: ToolVariant,
 ) -> WidgetInfo {
     let drawn = !matches!(icon, ChromeIcon::Missing(_) | ChromeIcon::Unlisted(_));

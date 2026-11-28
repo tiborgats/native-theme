@@ -183,27 +183,27 @@ fn demo_files() -> impl Iterator<Item = (&'static str, &'static str)> {
 }
 
 /// The functions the 0.8.0 builders hand the theme's values to, which
-/// [`text_builders`] follows from next/builders.rs.
-const GEOMETRY: &str = include_str!("geometry.rs");
+/// [`text_builders`] follows from mapping/builders.rs.
+const TOOLKIT_GEOMETRY: &str = include_str!("toolkit/geometry.rs");
 /// The module whose public surface the showcase must cover beside
-/// next/geometry.rs's builders.
-const VARIANTS: &str = include_str!("variants.rs");
+/// mapping/geometry.rs's builders.
+const TOOLKIT_VARIANTS: &str = include_str!("toolkit/variants.rs");
 
-/// The 0.8.0 model's builders, `next::geometry`, whose notes
-/// `NEXT_GEOMETRY_NOTES` holds.
-const NEXT_GEOMETRY: &str = include_str!("next/geometry.rs");
+/// The 0.8.0 model's builders, `geometry`, whose notes
+/// `GEOMETRY_NOTES` holds.
+const GEOMETRY: &str = include_str!("mapping/geometry.rs");
 
-/// The 0.8.0 model's variants, `next::variants`.
-const NEXT_VARIANTS: &str = include_str!("next/variants.rs");
+/// The 0.8.0 model's variants, `variants`.
+const VARIANTS: &str = include_str!("mapping/variants.rs");
 
-/// The bodies of the 0.8.0 builders and variants, which `next::geometry`'s
-/// `builders!` entries and `next::variants`' functions call by their names.
-const NEXT_BUILDERS: &str = include_str!("next/builders.rs");
+/// The bodies of the 0.8.0 builders and variants, which `geometry`'s
+/// `builders!` entries and `variants`' functions call by their names.
+const BUILDERS: &str = include_str!("mapping/builders.rs");
 
-/// The builders `next/geometry.rs` declares: each `pub fn` and each entry
+/// The builders `mapping/geometry.rs` declares: each `pub fn` and each entry
 /// `name -> Type;` of its `builders!` invocation, which declares one apiece,
 /// the entries' doc comments aside.
-fn next_builder_fns(source: &str) -> Vec<&str> {
+fn builder_fns(source: &str) -> Vec<&str> {
     let mut names = public_fns(source);
     let invoked = source
         .split_once("\nbuilders! {\n")
@@ -220,13 +220,13 @@ fn next_builder_fns(source: &str) -> Vec<&str> {
     names
 }
 
-/// The fewest builders [`next_builder_fns`] reads from `next/geometry.rs`:
+/// The fewest builders [`builder_fns`] reads from `mapping/geometry.rs`:
 /// the 51 entries of its `builders!` invocation and its 11 explicit
 /// functions, so a scan that reads none of either fails the tests that
 /// walk them.
-const LEAST_NEXT_BUILDERS: usize = 62;
+const LEAST_BUILDERS: usize = 62;
 
-/// The fewest builders of next/geometry.rs [`text_builders`] finds to set a
+/// The fewest builders of mapping/geometry.rs [`text_builders`] finds to set a
 /// font's text: the 18 it found among geometry.rs's 0.7.2 builders, which
 /// bore the same names, before they went.
 const LEAST_TEXT_BUILDERS: usize = 18;
@@ -423,7 +423,7 @@ fn references(haystack: &str, module: &str, name: &str) -> bool {
     })
 }
 
-/// Spec §6a.4: every builder of `next::geometry` and every public `variants`
+/// Spec §6a.4: every builder of `geometry` and every public `variants`
 /// function is exercised by the showcase.
 #[test]
 fn the_showcase_exercises_every_builder() {
@@ -433,16 +433,12 @@ fn the_showcase_exercises_every_builder() {
         .collect();
     let mut missing = Vec::new();
     let mut checked = 0usize;
-    let mut variants = public_fns(VARIANTS);
-    variants.extend(public_fns(NEXT_VARIANTS));
+    let mut variants = public_fns(TOOLKIT_VARIANTS);
+    variants.extend(public_fns(VARIANTS));
     variants.sort_unstable();
     variants.dedup();
     for (module, declared, least) in [
-        (
-            "geometry",
-            next_builder_fns(NEXT_GEOMETRY),
-            LEAST_NEXT_BUILDERS,
-        ),
+        ("geometry", builder_fns(GEOMETRY), LEAST_BUILDERS),
         ("variants", variants, 1),
     ] {
         assert!(
@@ -475,39 +471,39 @@ fn the_showcase_exercises_every_builder() {
 // ---------------------------------------------------------------------------
 //
 // Showcase spec §3.3 and §5.2. A widget's "geometry" line is not written by
-// hand: `WidgetInfo::next_geometry` takes it from `NEXT_GEOMETRY_NOTES` in
+// hand: `WidgetInfo::geometry` takes it from `GEOMETRY_NOTES` in
 // `info/mod.rs`, which says what each builder carries, and
-// `next_native_info` applies a builder and records it in one call. Two
+// `native_info` applies a builder and records it in one call. Two
 // things can still drift. The table can fall behind the builders -- a
 // builder added has no line, one renamed or removed leaves a line about
-// nothing -- and a `next_native_info` call takes the builder it applies and
+// nothing -- and a `native_info` call takes the builder it applies and
 // the name it records as two separate arguments, which nothing but this ties
 // together.
 
-/// The showcase file that holds `NEXT_GEOMETRY_NOTES`.
-const NEXT_GEOMETRY_NOTES_FILE: &str = "info/mod.rs";
+/// The showcase file that holds `GEOMETRY_NOTES`.
+const GEOMETRY_NOTES_FILE: &str = "info/mod.rs";
 
-/// The declaration of the table, `NEXT_GEOMETRY_NOTES`, up to the `[` its
-/// entries follow, which `next_native_value` and `WidgetInfo::next_geometry`
+/// The declaration of the table, `GEOMETRY_NOTES`, up to the `[` its
+/// entries follow, which `native_value` and `WidgetInfo::geometry`
 /// take a widget's geometry line from.
-const NEXT_GEOMETRY_NOTES_OPEN: &str = "pub const NEXT_GEOMETRY_NOTES: &[(&str, &str)] = &[";
+const GEOMETRY_NOTES_OPEN: &str = "pub const GEOMETRY_NOTES: &[(&str, &str)] = &[";
 
 /// The byte offset of `inner` in `outer`, which it is a slice of.
 fn offset_in(outer: &str, inner: &str) -> usize {
     (inner.as_ptr() as usize).saturating_sub(outer.as_ptr() as usize)
 }
 
-/// The text of the file that holds `NEXT_GEOMETRY_NOTES`, or nothing if
-/// `SHOWCASE_FILES` has lost it -- which `next_geometry_note_entries`
+/// The text of the file that holds `GEOMETRY_NOTES`, or nothing if
+/// `SHOWCASE_FILES` has lost it -- which `geometry_note_entries`
 /// reports.
 fn geometry_notes_source() -> &'static str {
     SHOWCASE_FILES
         .iter()
-        .find(|(path, _)| *path == NEXT_GEOMETRY_NOTES_FILE)
+        .find(|(path, _)| *path == GEOMETRY_NOTES_FILE)
         .map_or("", |(_, text)| *text)
 }
 
-/// Every `NEXT_GEOMETRY_NOTES` entry as the line it is on, the builder it
+/// Every `GEOMETRY_NOTES` entry as the line it is on, the builder it
 /// names and its text as written, and a line for every part of the table that
 /// could not be read: every geometry line a widget can show.
 ///
@@ -515,12 +511,12 @@ fn geometry_notes_source() -> &'static str {
 /// wherever rustfmt breaks its lines; anything else in the array is reported,
 /// so an entry the parse cannot see is never silently missing. The text is
 /// `""` for an entry that has none, which leaves nothing to cite.
-fn next_geometry_note_entries(info: &str) -> (Vec<(usize, &str, &str)>, Vec<String>) {
-    note_table_entries(info, NEXT_GEOMETRY_NOTES_OPEN)
+fn geometry_note_entries(info: &str) -> (Vec<(usize, &str, &str)>, Vec<String>) {
+    note_table_entries(info, GEOMETRY_NOTES_OPEN)
 }
 
 /// The entries of the table `table_open` declares, as
-/// [`next_geometry_note_entries`] reads them.
+/// [`geometry_note_entries`] reads them.
 fn note_table_entries<'a>(
     info: &'a str,
     table_open: &str,
@@ -529,15 +525,13 @@ fn note_table_entries<'a>(
     let mut entries = Vec::new();
     let mut unreadable = Vec::new();
     let Some(open) = info.find(table_open) else {
-        unreadable.push(format!(
-            "{NEXT_GEOMETRY_NOTES_FILE}: no `{table_open}` found"
-        ));
+        unreadable.push(format!("{GEOMETRY_NOTES_FILE}: no `{table_open}` found"));
         return (entries, unreadable);
     };
     let bracket = open + table_open.len() - 1;
     let Some(table) = call_args(info, bracket) else {
         unreadable.push(format!(
-            "{NEXT_GEOMETRY_NOTES_FILE}:{}: the table never closes",
+            "{GEOMETRY_NOTES_FILE}:{}: the table never closes",
             line_at(&starts, bracket)
         ));
         return (entries, unreadable);
@@ -562,7 +556,7 @@ fn note_table_entries<'a>(
                 entries.push((line, name, text));
             }
             None => unreadable.push(format!(
-                "{NEXT_GEOMETRY_NOTES_FILE}:{line}: not a (\"builder\", \"what\") entry: {}",
+                "{GEOMETRY_NOTES_FILE}:{line}: not a (\"builder\", \"what\") entry: {}",
                 entry.trim()
             )),
         }
@@ -621,8 +615,8 @@ fn code_calls(raw: &str, name: &str) -> Vec<usize> {
     out
 }
 
-/// The builders of next/geometry.rs that no geometry line records, so no
-/// `NEXT_GEOMETRY_NOTES` entry describes, each with why.
+/// The builders of mapping/geometry.rs that no geometry line records, so no
+/// `GEOMETRY_NOTES` entry describes, each with why.
 const UNNOTED_BUILDERS: &[(&str, &str)] = &[
     (
         "toolbar_button_icon_color",
@@ -638,35 +632,35 @@ const UNNOTED_BUILDERS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Spec §3.3: every builder of next/geometry.rs has an entry in
-/// `NEXT_GEOMETRY_NOTES`, the table of the 0.8.0 model's builders
-/// (`next::geometry`); the table has no entry for anything but a builder of
-/// next/geometry.rs, nor two for one builder -- the value builders as well
+/// Spec §3.3: every builder of mapping/geometry.rs has an entry in
+/// `GEOMETRY_NOTES`, the table of the 0.8.0 model's builders
+/// (`geometry`); the table has no entry for anything but a builder of
+/// mapping/geometry.rs, nor two for one builder -- the value builders as well
 /// as the refinements, because an icon size or a gap is recorded through
-/// `next_native_value` too. The builders of [`UNNOTED_BUILDERS`] aside.
+/// `native_value` too. The builders of [`UNNOTED_BUILDERS`] aside.
 #[test]
 fn every_geometry_builder_has_a_note() {
-    let builders = next_builder_fns(NEXT_GEOMETRY);
+    let builders = builder_fns(GEOMETRY);
     assert!(
-        builders.len() >= LEAST_NEXT_BUILDERS
+        builders.len() >= LEAST_BUILDERS
             && builders.contains(&"button")
             && builders.contains(&"input_fill"),
-        "next/geometry.rs's builders could not be read, at least {LEAST_NEXT_BUILDERS} \
+        "mapping/geometry.rs's builders could not be read, at least {LEAST_BUILDERS} \
          expected, so this test would pass vacuously: {builders:?}"
     );
-    let (next_entries, mut findings) = next_geometry_note_entries(geometry_notes_source());
-    let next_noted: Vec<(usize, &str)> = next_entries
+    let (next_entries, mut findings) = geometry_note_entries(geometry_notes_source());
+    let noted: Vec<(usize, &str)> = next_entries
         .into_iter()
         .map(|(line, name, _)| (line, name))
         .collect();
     assert!(
-        !next_noted.is_empty(),
-        "NEXT_GEOMETRY_NOTES has no entry, so this test would pass vacuously for it"
+        !noted.is_empty(),
+        "GEOMETRY_NOTES has no entry, so this test would pass vacuously for it"
     );
     for (name, _) in UNNOTED_BUILDERS {
         if !builders.contains(name) {
             findings.push(format!(
-                "UNNOTED_BUILDERS names geometry::{name}, which next/geometry.rs does not declare"
+                "UNNOTED_BUILDERS names geometry::{name}, which mapping/geometry.rs does not declare"
             ));
         }
     }
@@ -675,8 +669,8 @@ fn every_geometry_builder_has_a_note() {
         if UNNOTED_BUILDERS.iter().any(|(name, _)| name == builder) {
             continue;
         }
-        if !next_noted.iter().any(|(_, name)| name == builder) {
-            let at = NEXT_GEOMETRY
+        if !noted.iter().any(|(_, name)| name == builder) {
+            let at = GEOMETRY
                 .lines()
                 .position(|l| {
                     l.strip_prefix("pub fn ")
@@ -687,47 +681,43 @@ fn every_geometry_builder_has_a_note() {
                             .is_some_and(|(name, _)| name == *builder)
                 })
                 .map_or_else(
-                    || "next/geometry.rs".to_string(),
-                    |ix| format!("next/geometry.rs:{}", ix + 1),
+                    || "mapping/geometry.rs".to_string(),
+                    |ix| format!("mapping/geometry.rs:{}", ix + 1),
                 );
             findings.push(format!(
-                "{at}: geometry::{builder} has no NEXT_GEOMETRY_NOTES entry"
+                "{at}: geometry::{builder} has no GEOMETRY_NOTES entry"
             ));
         }
     }
-    for (ix, (line, name)) in next_noted.iter().enumerate() {
+    for (ix, (line, name)) in noted.iter().enumerate() {
         if !builders.contains(name) {
             findings.push(format!(
-                "{NEXT_GEOMETRY_NOTES_FILE}:{line}: a NEXT_GEOMETRY_NOTES entry for geometry::{name}, \
-                 which next/geometry.rs does not declare"
+                "{GEOMETRY_NOTES_FILE}:{line}: a GEOMETRY_NOTES entry for geometry::{name}, \
+                 which mapping/geometry.rs does not declare"
             ));
-        } else if next_noted
-            .iter()
-            .take(ix)
-            .any(|(_, earlier)| earlier == name)
-        {
+        } else if noted.iter().take(ix).any(|(_, earlier)| earlier == name) {
             findings.push(format!(
-                "{NEXT_GEOMETRY_NOTES_FILE}:{line}: a second NEXT_GEOMETRY_NOTES entry for geometry::{name}"
+                "{GEOMETRY_NOTES_FILE}:{line}: a second GEOMETRY_NOTES entry for geometry::{name}"
             ));
         }
     }
 
     assert!(
         findings.is_empty(),
-        "NEXT_GEOMETRY_NOTES and next/geometry.rs disagree, so a widget's geometry line \
+        "GEOMETRY_NOTES and mapping/geometry.rs disagree, so a widget's geometry line \
          would describe the wrong builder or none:\n  {}",
         findings.join("\n  ")
     );
 }
 
-/// The builders of next/geometry.rs whose refinement sets a font's text:
-/// each whose body in next/builders.rs calls `text`, the function of
+/// The builders of mapping/geometry.rs whose refinement sets a font's text:
+/// each whose body in mapping/builders.rs calls `text`, the function of
 /// geometry.rs that `coloured_text` hands a font to as well, or calls another
 /// function of either file that does, public or not (`toggle` is
 /// `button_label`'s, `input` is `geometry::input_from`'s), in the order
-/// next/geometry.rs declares them.
+/// mapping/geometry.rs declares them.
 fn text_builders() -> Vec<&'static str> {
-    let sources = [GEOMETRY, NEXT_BUILDERS];
+    let sources = [TOOLKIT_GEOMETRY, BUILDERS];
     let codes: Vec<String> = sources.iter().map(|raw| blanked(raw)).collect();
     let items: Vec<(&str, &str)> = sources
         .iter()
@@ -760,7 +750,7 @@ fn text_builders() -> Vec<&'static str> {
         }
         found.extend(more);
     }
-    next_builder_fns(NEXT_GEOMETRY)
+    builder_fns(GEOMETRY)
         .into_iter()
         .filter(|name| found.contains(name))
         .collect()
@@ -786,7 +776,7 @@ fn understated_font_notes(entries: &[(usize, &str, &str)], builders: &[&str]) ->
         })
         .map(|(line, name, _)| {
             format!(
-                "{NEXT_GEOMETRY_NOTES_FILE}:{line}: geometry::{name} sets its font's {WHOLE_FONT} \
+                "{GEOMETRY_NOTES_FILE}:{line}: geometry::{name} sets its font's {WHOLE_FONT} \
                  (geometry.rs, text), but its note names only some of them"
             )
         })
@@ -795,7 +785,7 @@ fn understated_font_notes(entries: &[(usize, &str, &str)], builders: &[&str]) ->
 
 /// A builder that sets a font's text sets all of it -- geometry.rs's `text`
 /// gives the family, size, weight and style (and `coloured_text` the colour) --
-/// so its `NEXT_GEOMETRY_NOTES` entry, where it lists the font's parts at all (it
+/// so its `GEOMETRY_NOTES` entry, where it lists the font's parts at all (it
 /// names the family, the weight or the style), lists every one: a note that
 /// names a size and a weight alone hides the family the KDE reader states
 /// for the menu, toolbar and title-bar fonts (M9-039). A note naming the
@@ -806,14 +796,14 @@ fn every_text_builders_note_names_the_whole_font() {
     let builders = text_builders();
     assert!(
         builders.len() >= LEAST_TEXT_BUILDERS,
-        "{} builders of next/geometry.rs found to set a font's text, at least \
+        "{} builders of mapping/geometry.rs found to set a font's text, at least \
          {LEAST_TEXT_BUILDERS} expected, so this test would pass vacuously: {builders:?}",
         builders.len()
     );
-    let (entries, unreadable) = next_geometry_note_entries(geometry_notes_source());
+    let (entries, unreadable) = geometry_note_entries(geometry_notes_source());
     assert!(
         unreadable.is_empty(),
-        "NEXT_GEOMETRY_NOTES could not be read:\n  {}",
+        "GEOMETRY_NOTES could not be read:\n  {}",
         unreadable.join("\n  ")
     );
     let findings = understated_font_notes(&entries, &builders);
@@ -842,7 +832,7 @@ fn the_font_note_rule_does_its_job() {
     let caught: Vec<usize> = understated_font_notes(&planted, &builders)
         .iter()
         .filter_map(|line| {
-            line.strip_prefix(&format!("{NEXT_GEOMETRY_NOTES_FILE}:"))
+            line.strip_prefix(&format!("{GEOMETRY_NOTES_FILE}:"))
                 .and_then(|rest| rest.split(':').next())
                 .and_then(|n| n.parse().ok())
         })
@@ -882,18 +872,18 @@ fn the_text_builder_reader_does_its_job() {
 }
 
 /// The tooltip builders' notes name what geometry.rs sets beyond the font
-/// and the colours: `next::geometry::tooltip` draws the edge
+/// and the colours: `native_theme_gpui::geometry::tooltip` draws the edge
 /// `tooltip.panel.stroke.width` wide over upstream's `border_1`, and
 /// `shadow_md`'s layers in `colors.shadow` where `tooltip.panel` states no
-/// shadows; `next::geometry::tooltip_content` subtracts that width on each
+/// shadows; `native_theme_gpui::geometry::tooltip_content` subtracts that width on each
 /// side, which a `1px border` would misstate under any other (material-3
 /// states 0) (M9-038, M9-039).
 #[test]
 fn the_tooltip_notes_name_the_edge_and_the_shadow() {
-    let (entries, unreadable) = next_geometry_note_entries(geometry_notes_source());
+    let (entries, unreadable) = geometry_note_entries(geometry_notes_source());
     assert!(
         unreadable.is_empty(),
-        "NEXT_GEOMETRY_NOTES could not be read:\n  {}",
+        "GEOMETRY_NOTES could not be read:\n  {}",
         unreadable.join("\n  ")
     );
     let note = |builder: &str| {
@@ -915,19 +905,19 @@ fn the_tooltip_notes_name_the_edge_and_the_shadow() {
     .collect();
     assert!(
         missing.is_empty(),
-        "next::geometry::tooltip's note does not name {missing:?}: {tooltip}"
+        "native_theme_gpui::geometry::tooltip's note does not name {missing:?}: {tooltip}"
     );
     let content = note("tooltip_content");
     assert!(
         content.contains("tooltip.panel.stroke.width on each side")
             && !content.contains("1px border"),
-        "next::geometry::tooltip_content's note does not subtract tooltip.panel.stroke.width on each side: {content}"
+        "native_theme_gpui::geometry::tooltip_content's note does not subtract tooltip.panel.stroke.width on each side: {content}"
     );
 }
 
-/// Spec §5.2: every `next_native_info(w, cx, next::geometry::X, "Y", info)`
-/// and `next_native_value(cx, next::geometry::X, "Y", info)` records the
-/// builder it applies, `X == Y`, and every `next_built(cx, next::geometry::X,
+/// Spec §5.2: every `native_info(w, cx, native_theme_gpui::geometry::X, "Y", info)`
+/// and `native_value(cx, native_theme_gpui::geometry::X, "Y", info)` records the
+/// builder it applies, `X == Y`, and every `built(cx, native_theme_gpui::geometry::X,
 /// "Y")`, whose value records it later, too.
 #[test]
 fn native_info_names_the_builder_it_applies() {
@@ -936,27 +926,21 @@ fn native_info_names_the_builder_it_applies() {
     for (file, raw) in SHOWCASE_FILES {
         let starts = line_offsets(raw);
         // Each call and the index of its builder argument.
-        let opens = [
-            ("next_native_info", 2),
-            ("next_native_value", 1),
-            ("next_built", 1),
-        ]
-        .into_iter()
-        .flat_map(|(name, at)| {
-            code_calls(raw, name)
-                .into_iter()
-                .map(move |open| (open, at))
-        });
+        let opens = [("native_info", 2), ("native_value", 1), ("built", 1)]
+            .into_iter()
+            .flat_map(|(name, at)| {
+                function_calls(raw, name)
+                    .into_iter()
+                    .map(move |open| (open, at))
+            });
         for (open, at) in opens {
             calls += usize::from(*file != TEST_MODULE);
             let args = call_args(raw, open).unwrap_or_default();
             let applied = args.get(at).map(|a| a.trim());
             let recorded = args.get(at + 1).map(|a| a.trim());
-            // `next_native_info` and `next_native_value` hand their own
+            // `native_info` and `native_value` hand their own
             // builder and name on.
-            if *file == NEXT_GEOMETRY_NOTES_FILE
-                && applied == Some("build")
-                && recorded == Some("name")
+            if *file == GEOMETRY_NOTES_FILE && applied == Some("build") && recorded == Some("name")
             {
                 continue;
             }
@@ -987,63 +971,59 @@ fn native_info_names_the_builder_it_applies() {
 }
 
 /// Every call in `raw` that records a builder on the 0.8.0 model, which takes
-/// its line from `NEXT_GEOMETRY_NOTES`: a `.next_geometry(` method call, and
-/// a `next_native_info`, `next_native_value` or `next_built` call, as the
+/// its line from `GEOMETRY_NOTES`: a `.geometry(` method call, and
+/// a `native_info`, `native_value` or `built` call, as the
 /// line it is on, what it is, and the name it records when that is a single
-/// string literal. `next_native_info` and `next_native_value` hand their own
+/// string literal. `native_info` and `native_value` hand their own
 /// `name` on, which yields `None`.
-fn next_geometry_line_calls(raw: &str) -> Vec<(usize, &'static str, Option<&str>)> {
+fn geometry_line_calls(raw: &str) -> Vec<(usize, &'static str, Option<&str>)> {
     let starts = &line_offsets(raw);
-    let method = method_calls(raw, "next_geometry").into_iter().map(|open| {
+    let method = method_calls(raw, "geometry").into_iter().map(|open| {
         let literal = call_args(raw, open)
             .filter(|args| args.len() == 1)
             .and_then(|args| args.first().copied())
             .and_then(unquote);
-        (line_at(starts, open), ".next_geometry", literal)
+        (line_at(starts, open), ".geometry", literal)
     });
-    let applied = [
-        ("next_native_info", 3),
-        ("next_native_value", 2),
-        ("next_built", 2),
-    ]
-    .into_iter()
-    .flat_map(|(name, at)| {
-        code_calls(raw, name).into_iter().map(move |open| {
-            let literal = call_args(raw, open)
-                .and_then(|args| args.get(at).copied())
-                .and_then(|arg| unquote(arg.trim()));
-            (line_at(starts, open), name, literal)
-        })
-    });
+    let applied = [("native_info", 3), ("native_value", 2), ("built", 2)]
+        .into_iter()
+        .flat_map(|(name, at)| {
+            function_calls(raw, name).into_iter().map(move |open| {
+                let literal = call_args(raw, open)
+                    .and_then(|args| args.get(at).copied())
+                    .and_then(|arg| unquote(arg.trim()));
+                (line_at(starts, open), name, literal)
+            })
+        });
     method.chain(applied).collect()
 }
 
-/// Spec §3.3: a builder recorded (`.next_geometry("x")`, `next_native_info`,
-/// `next_native_value`) names a `NEXT_GEOMETRY_NOTES` entry, so
-/// "(no NEXT_GEOMETRY_NOTES entry)" never reaches the inspector.
+/// Spec §3.3: a builder recorded (`.geometry("x")`, `native_info`,
+/// `native_value`) names a `GEOMETRY_NOTES` entry, so
+/// "(no GEOMETRY_NOTES entry)" never reaches the inspector.
 ///
 /// The test module is left out: it names a builder that does not exist on
 /// purpose, to see that line.
 #[test]
 fn every_recorded_builder_has_a_note() {
-    let (next_entries, next_unreadable) = next_geometry_note_entries(geometry_notes_source());
+    let (next_entries, next_unreadable) = geometry_note_entries(geometry_notes_source());
     assert!(
         next_unreadable.is_empty() && !next_entries.is_empty(),
-        "NEXT_GEOMETRY_NOTES could not be read, so no builder recorded on the 0.8.0 \
+        "GEOMETRY_NOTES could not be read, so no builder recorded on the 0.8.0 \
          model can be checked against it:\n  {}",
         next_unreadable.join("\n  ")
     );
     let mut findings = Vec::new();
     let mut next_recorded = 0usize;
     for (file, raw) in demo_files() {
-        for (line, call, literal) in next_geometry_line_calls(raw) {
+        for (line, call, literal) in geometry_line_calls(raw) {
             next_recorded += usize::from(literal.is_some());
             if let Some(name) = literal
                 && !next_entries.iter().any(|(_, noted, _)| *noted == name)
             {
                 findings.push(format!(
                     "{file}:{line}: {call} records \"{name}\", which names no \
-                     NEXT_GEOMETRY_NOTES entry"
+                     GEOMETRY_NOTES entry"
                 ));
             }
         }
@@ -1055,16 +1035,17 @@ fn every_recorded_builder_has_a_note() {
     );
     assert!(
         findings.is_empty(),
-        "a widget records a builder NEXT_GEOMETRY_NOTES does not describe, so its \
-         geometry line reads \"(no NEXT_GEOMETRY_NOTES entry)\":\n  {}",
+        "a widget records a builder GEOMETRY_NOTES does not describe, so its \
+         geometry line reads \"(no GEOMETRY_NOTES entry)\":\n  {}",
         findings.join("\n  ")
     );
 }
 
 /// Whether `code` -- with comments and strings removed -- names the builder
-/// `name` of the 0.8.0 model, `next::geometry::<name>`, or (`next` false) of
-/// 0.7.2's, `geometry::<name>` with no `next::` before it.
-fn names_builder(code: &str, name: &str, next: bool) -> bool {
+/// `name`, `geometry::<name>` (`native_theme_gpui::geometry::<name>` or a
+/// `geometry` the file imported), not `toolkit::geometry::<name>`, whose
+/// module holds the functions a builder hands its values to.
+fn names_builder(code: &str, name: &str) -> bool {
     let path = format!("geometry::{name}");
     code.match_indices(path.as_str()).any(|(at, m)| {
         let head = code.get(..at).unwrap_or("");
@@ -1076,28 +1057,28 @@ fn names_builder(code: &str, name: &str, next: bool) -> bool {
                 .get(at + m.len()..)
                 .and_then(|t| t.chars().next())
                 .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
-        whole && head.ends_with("next::") == next
+        whole && !head.ends_with("toolkit::")
     })
 }
 
-/// Every note has a caller of its model in a demo: a `NEXT_GEOMETRY_NOTES`
-/// entry a `next::geometry::<name>`. A note whose builder no demo calls any
+/// Every note has a caller of its model in a demo: a `GEOMETRY_NOTES`
+/// entry a `geometry::<name>`. A note whose builder no demo calls any
 /// more describes nothing the inspector can show, and goes.
 #[test]
 fn every_geometry_note_has_a_caller_of_its_model() {
-    let (next_entries, mut findings) = next_geometry_note_entries(geometry_notes_source());
+    let (next_entries, mut findings) = geometry_note_entries(geometry_notes_source());
     assert!(
         !next_entries.is_empty(),
-        "NEXT_GEOMETRY_NOTES has no entry, so this test would pass vacuously"
+        "GEOMETRY_NOTES has no entry, so this test would pass vacuously"
     );
     let code: Vec<String> = demo_files()
         .map(|(_, raw)| without_comments_or_strings(raw))
         .collect();
     for (line, name, _) in next_entries {
-        if !code.iter().any(|text| names_builder(text, name, true)) {
+        if !code.iter().any(|text| names_builder(text, name)) {
             findings.push(format!(
-                "{NEXT_GEOMETRY_NOTES_FILE}:{line}: the NEXT_GEOMETRY_NOTES entry for {name}, \
-                 which no demo calls as next::geometry::{name}"
+                "{GEOMETRY_NOTES_FILE}:{line}: the GEOMETRY_NOTES entry for {name}, \
+                 which no demo calls as geometry::{name}"
             ));
         }
     }
@@ -1108,21 +1089,18 @@ fn every_geometry_note_has_a_caller_of_its_model() {
     );
 }
 
-/// [`names_builder`] tells the two models' paths apart and takes no longer
-/// name for the one asked for.
+/// [`names_builder`] finds a builder by its path, takes no longer name for
+/// the one asked for, and no function of `toolkit::geometry`.
 #[test]
-fn names_builder_tells_the_models_apart() {
-    let code = "let a = geometry::button(&n); let b = next::geometry::input_fill(&r, false);\n\
-                use native_theme_gpui::next::geometry::button_disabled;\n\
-                let c = geometry::button_label(&n);";
-    assert!(names_builder(code, "button", false));
-    assert!(!names_builder(code, "button", true));
-    assert!(names_builder(code, "input_fill", true));
-    assert!(!names_builder(code, "input_fill", false));
-    assert!(names_builder(code, "button_disabled", true));
-    assert!(!names_builder(code, "input", true));
-    assert!(names_builder(code, "button_label", false));
-    assert!(!names_builder(code, "button_label", true));
+fn names_builder_takes_the_builders_path_only() {
+    let code = "let b = native_theme_gpui::geometry::input_fill(&r, false);\n\
+                use native_theme_gpui::geometry::button_disabled;\n\
+                let c = toolkit::geometry::button_label(&n);";
+    assert!(names_builder(code, "input_fill"));
+    assert!(names_builder(code, "button_disabled"));
+    assert!(!names_builder(code, "button"));
+    assert!(!names_builder(code, "input"));
+    assert!(!names_builder(code, "button_label"));
 }
 
 /// The parsers above have to see what they are meant to: a table entry in
@@ -1136,7 +1114,7 @@ fn the_geometry_note_parsers_do_their_jobs() {
             .map(|(line, name, _)| (line, name))
             .collect::<Vec<_>>()
     };
-    let table = "pub const NEXT_GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
+    let table = "pub const GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
                  \x20   (\"button\", \"a, b (c)\"),\n\
                  \x20   (\n\
                  \x20       \"input\",\n\
@@ -1145,54 +1123,51 @@ fn the_geometry_note_parsers_do_their_jobs() {
                  \x20   \"stray\",\n\
                  ];\n";
     assert_eq!(
-        names(next_geometry_note_entries(table)),
+        names(geometry_note_entries(table)),
         vec![(2, "button"), (3, "input")]
     );
     assert_eq!(
-        next_geometry_note_entries(table).1,
+        geometry_note_entries(table).1,
         vec!["info/mod.rs:7: not a (\"builder\", \"what\") entry: \"stray\"".to_string()]
     );
 
-    let source = "pub fn next_native_info<W>(w: W) -> W { w }\n\
-                  fn next_native_info(w: W) -> W { w }\n\
-                  // next_native_info(w, cx, next::geometry::button, \"input\", info)\n\
-                  let s = \"next_native_info(w)\";\n\
-                  my_next_native_info(w);\n\
-                  let w = next_native_info(w, cx, next::geometry::button, \"button\", &mut info);\n";
-    let calls = code_calls(source, "next_native_info");
+    let source = "pub fn native_info<W>(w: W) -> W { w }\n\
+                  fn native_info(w: W) -> W { w }\n\
+                  // native_info(w, cx, native_theme_gpui::geometry::button, \"input\", info)\n\
+                  let s = \"native_info(w)\";\n\
+                  my_native_info(w);\n\
+                  let w = native_info(w, cx, native_theme_gpui::geometry::button, \"button\", &mut info);\n";
+    let calls = code_calls(source, "native_info");
     let starts = line_offsets(source);
     let lines: Vec<usize> = calls.iter().map(|&at| line_at(&starts, at)).collect();
     assert_eq!(lines, vec![6]);
 
-    let next = "pub fn next_geometry(self, builder: &'static str) -> Self {\n\
-                \x20   *info = std::mem::take(info).next_geometry(name);\n\
+    let recording = "pub fn geometry(self, builder: &'static str) -> Self {\n\
+                \x20   *info = std::mem::take(info).geometry(name);\n\
                 }\n\
-                // info.next_geometry(\"commented\")\n\
-                let a = info.next_geometry(\"button_disabled\");\n\
-                let b = next_native_info(w, cx, next::geometry::button, \"button\", &mut info);\n\
-                let c = next_native_value(cx, next::geometry::icon_size_small, \"icon_size_small\", &mut info);\n\
-                let d = info.geometry(\"button\");\n\
-                let e = info::next_built(cx, next::geometry::dialog, \"dialog\");\n";
+                // info.geometry(\"commented\")\n\
+                let a = info.geometry(\"button_disabled\");\n\
+                let b = native_info(w, cx, native_theme_gpui::geometry::button, \"button\", &mut info);\n\
+                let c = native_value(cx, native_theme_gpui::geometry::icon_size_small, \"icon_size_small\", &mut info);\n\
+                let d = info.geometry_note(\"button\");\n\
+                let e = info::built(cx, native_theme_gpui::geometry::dialog, \"dialog\");\n";
     assert_eq!(
-        next_geometry_line_calls(next),
+        geometry_line_calls(recording),
         vec![
-            (2, ".next_geometry", None),
-            (5, ".next_geometry", Some("button_disabled")),
-            (6, "next_native_info", Some("button")),
-            (7, "next_native_value", Some("icon_size_small")),
-            (9, "next_built", Some("dialog")),
+            (2, ".geometry", None),
+            (5, ".geometry", Some("button_disabled")),
+            (6, "native_info", Some("button")),
+            (7, "native_value", Some("icon_size_small")),
+            (9, "built", Some("dialog")),
         ]
     );
     let table = "pub const OTHER_NOTES: &[(&str, &str)] = &[\n\
                  \x20   (\"button\", \"a\"),\n\
                  ];\n\
-                 pub const NEXT_GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
+                 pub const GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
                  \x20   (\"toggle\", \"b\"),\n\
                  ];\n";
-    assert_eq!(
-        names(next_geometry_note_entries(table)),
-        vec![(5, "toggle")]
-    );
+    assert_eq!(names(geometry_note_entries(table)), vec![(5, "toggle")]);
 }
 
 // ---------------------------------------------------------------------------
@@ -2949,6 +2924,18 @@ fn method_calls(raw: &str, name: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The [`code_calls`] of the function `name` that are not method calls of
+/// that name (`kind.built(cx)` is no call of the function `built`).
+fn function_calls(raw: &str, name: &str) -> Vec<usize> {
+    code_calls(raw, name)
+        .into_iter()
+        .filter(|&open| {
+            raw.get(..open.saturating_sub(name.len()))
+                .is_none_or(|before| !before.trim_end().ends_with('.'))
+        })
+        .collect()
+}
+
 /// The name of the last function declared above byte offset `at`, or `"?"`:
 /// what a message calls the widget a claim or a note belongs to, since each
 /// kind's claims sit in a function of its own (spec §3.4).
@@ -3704,7 +3691,7 @@ fn the_omission_report() {
                 .flat_map(|(_, what, text)| [what, text]),
         );
     }
-    let (notes, _) = next_geometry_note_entries(geometry_notes_source());
+    let (notes, _) = geometry_note_entries(geometry_notes_source());
     said.extend(notes.into_iter().map(|(_, _, text)| text));
     let said = said.join("\n");
 
@@ -4196,7 +4183,7 @@ fn the_prose_citation_readers_do_their_jobs() {
 ///
 /// A note written as a call is read whichever section it fills -- a config
 /// line or an instance note citing upstream is as exposed to a deletion -- and
-/// so is every `NEXT_GEOMETRY_NOTES` text, which reaches the inspector as a config
+/// so is every `GEOMETRY_NOTES` text, which reaches the inspector as a config
 /// line, and every `HOW` line, which Widget Info shows under a listed leaf.
 /// Both forms are read: `file.rs, Symbol` holds where exactly one file of
 /// that name has the symbol, `file.rs:N-M, Symbol` where exactly one has the
@@ -4236,14 +4223,14 @@ fn every_prose_citation_still_exists() {
     // call of its own (spec §3.3).
     let info = geometry_notes_source();
     let starts = line_offsets(info);
-    let (notes, _) = next_geometry_note_entries(info);
+    let (notes, _) = geometry_note_entries(info);
     let geometry_citations: usize = notes
         .iter()
         .map(|(_, _, text)| prose_citations(text).len())
         .sum();
     for (_, name, text) in notes {
         let line = line_at(&starts, offset_in(info, text));
-        prose.push((NEXT_GEOMETRY_NOTES_FILE, line, name, text));
+        prose.push((GEOMETRY_NOTES_FILE, line, name, text));
     }
     // The route lines, which a listed element's info shows under each leaf.
     let how = how_lines(how_source());
@@ -4315,7 +4302,7 @@ fn every_prose_citation_still_exists() {
     );
     assert!(
         geometry_citations > 0,
-        "no `file.rs, Symbol` citation found in NEXT_GEOMETRY_NOTES, so its texts \
+        "no `file.rs, Symbol` citation found in GEOMETRY_NOTES, so its texts \
          went unchecked"
     );
     assert!(
@@ -4627,13 +4614,17 @@ fn home_field(home: &str) -> &str {
     bare.split('(').next().unwrap_or(bare)
 }
 
-/// The identifiers that follow `module::` in `text`, in order.
+/// The identifiers that follow `module::` in `text`, in order, where the
+/// module is the connector's own: named bare or as `native_theme_gpui::`'s,
+/// not as another path's (`toolkit::variants::`).
 fn paths_after<'a>(text: &'a str, module: &str) -> Vec<&'a str> {
     let open = format!("{module}::");
     text.match_indices(&open)
         .filter(|(ix, _)| {
-            text.get(..*ix)
-                .and_then(|t| t.chars().next_back())
+            let head = text.get(..*ix).unwrap_or("");
+            let head = head.strip_suffix("native_theme_gpui::").unwrap_or(head);
+            head.chars()
+                .next_back()
                 .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == ':'))
         })
         .map(|(ix, _)| leading_ident(text.get(ix + open.len()..).unwrap_or("")))
@@ -4662,7 +4653,7 @@ fn impl_bodies(code: &str, name: &str) -> Vec<std::ops::Range<usize>> {
 
 /// The connector's 0.8.0 module: its read helpers (`fill_of`, `padding_of`,
 /// `radius_of`), through which a builder reads a part's field.
-const NEXT_MOD: &str = include_str!("next/mod.rs");
+const MOD: &str = include_str!("mapping.rs");
 
 /// Every function with a body in `sources`, as (its name, its [`blanked`]
 /// body), in source order.
@@ -4697,7 +4688,7 @@ fn called_names(code: &str) -> Vec<&str> {
 
 /// `start` with the body of every function of `table` it calls, directly or
 /// through another, as one text: what a route runs, where it reads a field
-/// through a read helper (`next::fill_of`) or another builder rather than in
+/// through a read helper (`fill_of`) or another builder rather than in
 /// its own body.
 fn reach(start: String, table: &[(String, String)]) -> String {
     let mut seen: Vec<&str> = Vec::new();
@@ -4725,7 +4716,7 @@ fn reach(start: String, table: &[(String, String)]) -> String {
 /// What a `HOW` line says applies its leaf: each showcase function it names
 /// (`demo::name`, or a `demo::Type`'s methods), each showcase file it names
 /// whole (`(inspector.rs)`), each 0.8.0 builder or variant of the connector
-/// (`next::geometry::name`, `next::variants::name`, read in `next/builders.rs`
+/// (`geometry::name`, `variants::name`, read in `mapping/builders.rs`
 /// where its body is, else in its own module) and
 /// each connector control (`widgets::Name`, its file), as (the route, its
 /// code). A function's code is what it [`reach`]es in `table`. A route this
@@ -4771,8 +4762,8 @@ fn how_routes(
         }
     }
     for (module, sources) in [
-        ("next::geometry", [NEXT_BUILDERS, NEXT_GEOMETRY]),
-        ("next::variants", [NEXT_VARIANTS, NEXT_BUILDERS]),
+        ("geometry", [BUILDERS, GEOMETRY]),
+        ("variants", [VARIANTS, BUILDERS]),
     ] {
         for name in paths_after(text, module) {
             let body = sources.iter().find_map(|source| {
@@ -4810,7 +4801,7 @@ fn how_routes(
 /// function, file, builder or control -- whether that code, with what its
 /// functions call in demo.rs and the connector's `next` module ([`reach`]),
 /// reads the leaf's field. Every route is found, and every 0.8.0 builder or
-/// variant a line names (`next::geometry::`, `next::variants::`) reads the
+/// variant a line names (`geometry::`, `variants::`) reads the
 /// field of each of its homes: those fail the test. For the other routes it
 /// is evidence for the reviewer: a route's text is prose and a read is a
 /// substring, so a line that reads it by coincidence passes and one that
@@ -4844,7 +4835,7 @@ fn every_how_route_reads_its_leaf() {
         .iter()
         .find(|(path, _)| *path == "demo.rs")
         .map_or("", |(_, raw)| *raw);
-    let table = fn_bodies(&[demo, NEXT_BUILDERS, NEXT_GEOMETRY, NEXT_VARIANTS, NEXT_MOD]);
+    let table = fn_bodies(&[demo, BUILDERS, GEOMETRY, VARIANTS, MOD]);
     let mut read = Vec::new();
     let mut unread = Vec::new();
     let mut failed = Vec::new();
@@ -4862,7 +4853,9 @@ fn every_how_route_reads_its_leaf() {
                     Some(code) if mentions(code, field) => {
                         read.push(format!("{at}: {route} reads `{field}`"));
                     }
-                    Some(_) if route.starts_with("next::") => {
+                    Some(_)
+                        if route.starts_with("geometry::") || route.starts_with("variants::") =>
+                    {
                         failed.push(format!("{at}: {route} does not read `{field}`"));
                     }
                     Some(_) => unread.push(format!("{at}: {route} does not read `{field}`")),
@@ -5073,7 +5066,7 @@ config("free", "fn, not a method");
         .collect();
     assert_eq!(cited, vec![("tag.rs", "Tag"), ("tag.rs", "Tag::render")]);
 
-    let table = "pub const NEXT_GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
+    let table = "pub const GEOMETRY_NOTES: &[(&str, &str)] = &[\n\
                  \x20   (\"button\", \"a (button.rs, Button)\"),\n\
                  \x20   (\n\
                  \x20       \"input\",\n\
@@ -5081,7 +5074,7 @@ config("free", "fn, not a method");
                  \x20   ),\n\
                  \x20   (\"bare\"),\n\
                  ];\n";
-    let (entries, unreadable) = next_geometry_note_entries(table);
+    let (entries, unreadable) = geometry_note_entries(table);
     assert_eq!(
         entries,
         vec![
@@ -5535,7 +5528,7 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
     ));
     // A global is named by a line that reads it at its path off a theme
     // binding; a query home only by its spelling.
-    let ring = "            color: crate::next::hsla(r.colors.focus_ring),";
+    let ring = "            color: crate::hsla(r.colors.focus_ring),";
     assert!(names_home(ring, "colors.focus_ring"));
     assert!(names_home(cited, "button.body(DEFAULT).fill"));
     assert!(names_home("hsla(resolved.colors.caret)", "colors.caret"));

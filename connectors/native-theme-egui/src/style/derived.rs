@@ -436,13 +436,13 @@ fn combo_box_arrow_area(style: &mut egui::Style, area: Read<f32>, notes: &mut Ve
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::next::{Preset, ResolvedTheme, Theme, ThemeContext};
+    use native_theme::{Preset, ResolvedTheme, Theme, ThemeContext};
 
     use super::*;
+    use crate::Unmapped;
     use crate::atlas::SchemeStyles;
     use crate::convert::{clamp_length, to_color32, to_margin, to_shadow};
-    use crate::next::Unmapped;
-    use crate::next::build::{base_source, cell_source, sources};
+    use crate::mapping::build::{base_source, cell_source, sources};
     use crate::style::base::base_style_from;
     use crate::style::{SchemeInput, compile_from};
     use crate::{AccessibilityPreferences, Note, Role, RoleVariant, Surface};
@@ -465,7 +465,7 @@ mod tests {
         Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
     }
 
-    /// Each formula's reads of `theme()`, as `next::build` hands them to `apply_base` and
+    /// Each formula's reads of `theme()`, as `mapping::build` hands them to `apply_base` and
     /// `apply_role`.
     fn cells() -> CellSource {
         cell_source(&theme(), &mut Vec::new())

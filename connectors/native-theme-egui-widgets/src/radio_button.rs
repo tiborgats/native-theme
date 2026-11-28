@@ -2,15 +2,15 @@
 
 use native_theme_egui::convert::{clamp_length, unit_interval};
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{
-    PartStated, PartStyle, ResolvedTheme as NextResolvedTheme, Stroke as NextStroke, StrokeAlign,
+use native_theme_egui::native_theme::{
+    PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, Stroke as NtStroke, StrokeAlign,
     StyleQuery, TextStated, WidgetState,
 };
-use native_theme_egui::next::{stroke_color_of, stroke_width_of, text_color_of};
 use native_theme_egui::{Note, Role, ThemeAtlas};
+use native_theme_egui::{stroke_color_of, stroke_width_of, text_color_of};
 
 use crate::parts::Parts;
-use crate::{next, scope};
+use crate::{reads, scope};
 
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
@@ -160,14 +160,14 @@ impl Over {
     /// among them, are read where the theme states them for `DISABLED` by the same two queries,
     /// the scope's disabled cell elsewhere (its disabled colours, faded as egui fades a
     /// disabled widget).
-    pub(crate) fn next_of(r: &NextResolvedTheme, checked: bool, disabled: bool) -> Self {
-        Self::next_noted(r, checked, disabled, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme, checked: bool, disabled: bool) -> Self {
+        Self::noted(r, checked, disabled, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
-    /// theme states as layers that are all gradients, read as unstated ([`next::fill`]).
-    pub(crate) fn next_noted(
-        r: &NextResolvedTheme,
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
+    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]).
+    pub(crate) fn noted(
+        r: &NtResolvedTheme,
         checked: bool,
         disabled: bool,
         unmapped: &mut Vec<Note>,
@@ -195,13 +195,13 @@ impl Over {
                     || own.from_state.contains(bit)
             };
             let stroke = match (&indicator.stroke.prevailing(), stroke_color_of(&indicator)) {
-                (NextStroke::Uniform { align, .. }, Some(colour)) => Some((colour, *align)),
+                (NtStroke::Uniform { align, .. }, Some(colour)) => Some((colour, *align)),
                 _ => None,
             };
             let (fill_home, dot_home) = homes;
             Entry {
                 fill: if at(&ruled, &indicator, PartStated::FILL) {
-                    next::fill(&indicator, fill_home, unmapped)
+                    reads::fill(&indicator, fill_home, unmapped)
                 } else {
                     None
                 },
@@ -216,7 +216,7 @@ impl Over {
                 // `fallback_text_color = visuals.text_color()`; `WidgetVisuals::text_color` is
                 // `fg_stroke.color`, `src/style.rs`), so it takes no checked dot's colour.
                 dot: if checked && at(&ruled_dot, &dot, PartStated::FILL) {
-                    next::fill(&dot, dot_home, unmapped)
+                    reads::fill(&dot, dot_home, unmapped)
                 } else {
                     None
                 },
@@ -416,9 +416,9 @@ pub(crate) struct Look {
 impl Look {
     /// The colours of a radio button of a 0.8.0 theme: the window's background
     /// (`colors.window.background`), where stated.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         Self {
-            background: next::window_background(r),
+            background: reads::window_background(r),
         }
     }
 }
@@ -437,7 +437,7 @@ pub(crate) struct Geometry {
 impl Geometry {
     /// The sizes of a radio button of a 0.8.0 theme: `radio.dot` and `radio.indicator`'s
     /// minimum widths at rest and `radio.label_gap`, each where stated and finite.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         let [dot, _] = r.radio.dot(WidgetState::NONE).min_size;
         let [width, _] = r.radio.indicator(WidgetState::NONE).min_size;
         Self {
@@ -461,8 +461,8 @@ impl egui::Widget for RadioButton {
         };
         let theme = ui.ctx().theme();
         let read = atlas
-            .next_resolved_for(theme)
-            .map(|r| (Look::next_of(r), Geometry::next_of(r), r));
+            .resolved_for(theme)
+            .map(|r| (Look::of(r), Geometry::of(r), r));
         let Some((look, geometry, r)) = read else {
             return scope::open_faded(ui, Role::Checkbox, checked, enabled, None, |ui| {
                 ui.add(egui::RadioButton::new(checked, text))
@@ -476,7 +476,7 @@ impl egui::Widget for RadioButton {
         let ground = backdrop.or(look.background);
         let over = |ui: &mut egui::Ui, disabled: bool| {
             let stock = ui.ctx().theme().default_visuals().widgets;
-            Over::next_of(r, checked, disabled).lay(ui.visuals_mut(), &stock);
+            Over::of(r, checked, disabled).lay(ui.visuals_mut(), &stock);
         };
         scope::open_faded_with(ui, Role::Checkbox, checked, enabled, ground, over, |ui| {
             if let Some(gap) = label_gap {

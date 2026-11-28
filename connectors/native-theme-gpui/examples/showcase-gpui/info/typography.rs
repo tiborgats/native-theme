@@ -120,7 +120,7 @@ pub fn muted_text(t: &Theme) -> WidgetInfo {
 /// `typography.monospace` where a 0.8.0 theme is installed and states a
 /// font gpui can letter it in (`demo::mono_sample`), the mono family and
 /// nothing else otherwise.
-pub fn mono_text(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) -> WidgetInfo {
+pub fn mono_text(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Text").variant("monospace").color(claim(
         "text, inherited",
         "foreground",
@@ -131,7 +131,7 @@ pub fn mono_text(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) 
         let style = &r.typography.monospace;
         (
             r,
-            native_theme_gpui::next::label_font_unmapped(style, "typography.monospace"),
+            native_theme_gpui::label_font_unmapped(style, "typography.monospace"),
         )
     });
     let own = |info: WidgetInfo, why: String| {
@@ -154,7 +154,7 @@ pub fn mono_text(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) 
                 "mono font",
                 format!(
                     "typography.monospace: {}",
-                    super::next_drawn_font(
+                    super::drawn_font(
                         &r.typography.monospace,
                         &line_box_text(&r.typography, &r.typography.monospace)
                     )
@@ -163,7 +163,7 @@ pub fn mono_text(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) 
             .config(
                 "size",
                 format!(
-                    "{}px: typography.monospace.size_px, which the theme's text scale has already scaled, the size the sample sets, which is Theme::mono_font_size (native-theme-gpui next/mod.rs, theme_scalars)",
+                    "{}px: typography.monospace.size_px, which the theme's text scale has already scaled, the size the sample sets, which is Theme::mono_font_size (native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
                     px_text(t.mono_font_size.as_f32())
                 ),
             ),
@@ -179,17 +179,14 @@ pub fn mono_text(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) 
 }
 
 /// The line box of a text style of the installed 0.8.0 theme as the
-/// showcase letters plain text in it (`demo::next_text_in`,
+/// showcase letters plain text in it (`demo::text_in`,
 /// `demo::line_box`), the `line` of its info's font line
-/// (`super::next_drawn_font`).
+/// (`super::drawn_font`).
 pub fn line_box_text(
-    typography: &native_theme::next::Typography,
-    style: &native_theme::next::TextStyle,
+    typography: &native_theme::Typography,
+    style: &native_theme::TextStyle,
 ) -> String {
-    let line = if style
-        .stated
-        .contains(native_theme::next::TextStated::LINE_HEIGHT)
-    {
+    let line = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
         "its line_height"
     } else {
         "its size by typography.line_height_multiplier, as it states no line_height (spec §4)"
@@ -203,10 +200,10 @@ pub fn line_box_text(
 /// A `Link`, wherever the showcase shows one; the caller adds what it reads
 /// and where it goes. `underline` is whether
 /// `link.label(NONE).decoration` underlines the resting Link, as
-/// `next::geometry::link` refined it, `None` where no 0.8.0 theme is
+/// `native_theme_gpui::geometry::link` refined it, `None` where no 0.8.0 theme is
 /// installed or the builder took none of it (its geometry line names the
 /// home the theme leaves without a value gpui can take).
-pub fn next_link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
+pub fn link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
     let info = link_colours(t, underline);
     let info = match underline {
         Some(true) => info.config("underline", "at rest, as upstream draws it: link.label(NONE).decoration is an underline, so geometry::link leaves the underline gpui-component sets on the base style before the caller's refinement (gpui-component/link.rs, RenderOnce for Link)"),

@@ -9,15 +9,15 @@
 )]
 
 use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface, ThemeAtlas};
-use native_theme::next::{
-    Preset, ResolvedTheme as NextResolved, Scheme, Theme as NextTheme, ThemeContext, ThemePatch,
+use native_theme::{
+    Preset, ResolvedTheme as NtResolved, Scheme, Theme as NtTheme, ThemeContext, ThemePatch,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// A 0.8.0 theme resolved for each scheme, for an active and an inactive window: light, light
-/// inactive, dark, dark inactive, as `next::to_theme` takes them.
-pub(crate) fn next_schemes(theme: &NextTheme) -> [NextResolved; 4] {
+/// inactive, dark, dark inactive, as `to_theme` takes them.
+pub(crate) fn schemes(theme: &NtTheme) -> [NtResolved; 4] {
     [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -27,33 +27,33 @@ pub(crate) fn next_schemes(theme: &NextTheme) -> [NextResolved; 4] {
     .map(|ctx| theme.resolve(&ctx))
 }
 
-/// A bundled preset's atlas on the 0.8.0 model: `next::to_theme` of the preset resolved for
+/// A bundled preset's atlas on the 0.8.0 model: `to_theme` of the preset resolved for
 /// each scheme, for an active and an inactive window.
-pub(crate) fn next_atlas(preset: Preset) -> Result<ThemeAtlas, crate::next::Unmapped> {
-    next_theme_atlas(&NextTheme::preset(preset))
+pub(crate) fn preset_atlas(preset: Preset) -> Result<ThemeAtlas, crate::Unmapped> {
+    theme_atlas(&NtTheme::preset(preset))
 }
 
-/// [`next_atlas`] of a theme a test made.
-pub(crate) fn next_theme_atlas(theme: &NextTheme) -> Result<ThemeAtlas, crate::next::Unmapped> {
-    let [light, light_inactive, dark, dark_inactive] = next_schemes(theme);
-    crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)
+/// [`preset_atlas`] of a theme a test made.
+pub(crate) fn theme_atlas(theme: &NtTheme) -> Result<ThemeAtlas, crate::Unmapped> {
+    let [light, light_inactive, dark, dark_inactive] = schemes(theme);
+    crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)
 }
 
 /// A bundled preset's atlas on the 0.8.0 model through the builder, with the OS colour mode
-/// `mode` (`NextBuilder::os_mode`, §4.3).
-pub(crate) fn next_atlas_with_os_mode(
+/// `mode` (`Builder::os_mode`, §4.3).
+pub(crate) fn atlas_with_os_mode(
     preset: Preset,
     mode: Scheme,
-) -> Result<ThemeAtlas, crate::next::Unmapped> {
-    let [light, light_inactive, dark, dark_inactive] = next_schemes(&NextTheme::preset(preset));
-    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+) -> Result<ThemeAtlas, crate::Unmapped> {
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(preset));
+    ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
         .os_mode(mode)
         .build()
 }
 
 /// A bundled preset on the 0.8.0 model with the TOML theme patch `patch` laid over it.
-fn patched(preset: Preset, patch: &str) -> Result<NextTheme, Box<dyn std::error::Error>> {
-    Ok(NextTheme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
+fn patched(preset: Preset, patch: &str) -> Result<NtTheme, Box<dyn std::error::Error>> {
+    Ok(NtTheme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
 }
 
 /// One pass of `f` on `ctx`; the texture delta is dropped unapplied, as egui's own tests do
@@ -72,23 +72,23 @@ pub(crate) fn pass(
 #[test]
 fn the_atlas_reports_what_the_builder_was_given() -> TestResult {
     let scaled = |ctx: ThemeContext| ctx.with_text_scale(1.5);
-    let breeze = NextTheme::preset(Preset::KdeBreeze);
-    let adwaita = NextTheme::preset(Preset::Adwaita);
+    let breeze = NtTheme::preset(Preset::KdeBreeze);
+    let adwaita = NtTheme::preset(Preset::Adwaita);
     let light = breeze.resolve(&scaled(ThemeContext::light()));
     let light_inactive = breeze.resolve(&scaled(ThemeContext::light().with_window_active(false)));
     let dark = adwaita.resolve(&ThemeContext::dark());
     let dark_inactive = adwaita.resolve(&ThemeContext::dark().with_window_active(false));
-    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
         .os_mode(Scheme::Dark)
         .build()?;
     assert_ne!(light.name, dark.name, "or the name check proves nothing");
     assert_eq!(atlas.name(), &*light.name);
-    assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
-    assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
+    assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&light));
+    assert_eq!(atlas.resolved_for(egui::Theme::Dark), Some(&dark));
     let mut prefs = AccessibilityPreferences::default();
     prefs.text_scaling_factor = 1.5;
     assert_eq!(atlas.accessibility(), &prefs);
-    let gaps = |r: &NextResolved| {
+    let gaps = |r: &NtResolved| {
         (
             r.layout.widget_gap,
             r.layout.container_margin,
@@ -110,24 +110,24 @@ fn the_atlas_reports_what_the_builder_was_given() -> TestResult {
     assert_eq!(atlas.icon_theme(egui::Theme::Dark), dark_icons);
     // kde-breeze light's `toolbar.button(CHECKED).fill`, #23262920
     assert_eq!(
-        crate::next::toolbar_button_checked_background(&light),
+        crate::toolbar_button_checked_background(&light),
         Ok(Some(egui::Color32::from_rgba_unmultiplied(
             0x23, 0x26, 0x29, 0x20
         )))
     );
     // and its `toolbar.button(CHECKED).stroke.color`, #d1d1d2 (E9)
     assert_eq!(
-        crate::next::toolbar_button_checked_border_color(&light),
+        crate::toolbar_button_checked_border_color(&light),
         Ok(Some(egui::Color32::from_rgb(0xd1, 0xd1, 0xd2)))
     );
     // ios-13 states neither for `CHECKED`
-    let unstated = NextTheme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let unstated = NtTheme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     assert_eq!(
-        crate::next::toolbar_button_checked_background(&unstated),
+        crate::toolbar_button_checked_background(&unstated),
         Ok(None)
     );
     assert_eq!(
-        crate::next::toolbar_button_checked_border_color(&unstated),
+        crate::toolbar_button_checked_border_color(&unstated),
         Ok(None)
     );
     Ok(())
@@ -137,9 +137,8 @@ fn the_atlas_reports_what_the_builder_was_given() -> TestResult {
 /// plan, and the preferences of a context that asks for none.
 #[test]
 fn the_builder_defaults_are_the_documented_ones() -> TestResult {
-    let [light, light_inactive, dark, dark_inactive] =
-        next_schemes(&NextTheme::preset(Preset::KdeBreeze));
-    let build = || ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build();
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let build = || ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build();
     let atlas = build()?;
     assert_eq!(atlas.accessibility(), &AccessibilityPreferences::default());
     assert_eq!(atlas.os_mode(), None);
@@ -165,7 +164,7 @@ fn the_atlas_is_send_and_sync() {
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
 fn surface_frame_is_total_over_both_themes() -> TestResult {
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         for surface in Surface::all() {
             let frame = atlas.surface_frame(theme, *surface);
@@ -179,7 +178,7 @@ fn surface_frame_is_total_over_both_themes() -> TestResult {
 /// application's `TextStyle::Name` keys into the replacement.
 #[test]
 fn role_modifier_replaces_the_style_and_carries_the_applications_name_keys() -> TestResult {
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     let key = egui::TextStyle::Name("app-caption".into());
     let font = egui::FontId::proportional(11.0);
     let mut style = egui::Style::default();
@@ -225,7 +224,7 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> Tes
         out.expect("the pass ran")
     };
     assert_eq!(free(&ctx), None, "nothing installed");
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let mut styles = Vec::new();
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -254,14 +253,14 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> Tes
 /// modifier gives the cell as it is.
 #[test]
 fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let rgb = egui::Color32::from_rgb;
     let breeze = rgb(0x3d, 0xae, 0xe9);
     let open = rgb(0xf0, 0xa0, 0x14);
-    let stock = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let stock = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     for state in [WidgetState::HOVER, WidgetState::OPEN] {
         assert_eq!(
-            crate::next::state_fill_of(&stock.menu_bar.item(state), "menu_bar.item.fill"),
+            crate::state_fill_of(&stock.menu_bar.item(state), "menu_bar.item.fill"),
             Ok(Some(breeze)),
             "{state:?}"
         );
@@ -270,7 +269,7 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
         Preset::KdeBreeze,
         "[[widgets.menu_bar.rules]]\nstates = [\"open\"]\nitem.fill = \"#f0a014\"\n",
     )?;
-    let atlas = next_theme_atlas(&theme)?;
+    let atlas = theme_atlas(&theme)?;
     let mut bar = egui::Style::default();
     atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
     let mut cell = egui::Style::default();
@@ -294,7 +293,7 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 
-    let atlas = next_atlas(Preset::Adwaita)?;
+    let atlas = preset_atlas(Preset::Adwaita)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut bar = egui::Style::default();
         atlas.menu_bar_modifier(theme).apply(&mut bar);
@@ -317,7 +316,7 @@ fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
         Preset::Adwaita,
         "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\nitem.fill = \"#f0a014\"\n",
     )?;
-    let atlas = next_theme_atlas(&theme)?;
+    let atlas = theme_atlas(&theme)?;
     let mut bar = egui::Style::default();
     atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
     let mut cell = egui::Style::default();
@@ -338,7 +337,7 @@ fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
 /// merges from holds no `Name` key the cell lacks, and copies only otherwise.
 #[test]
 fn carry_name_keys_copies_only_when_a_name_key_is_missing() -> TestResult {
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     let cell = atlas
         .scheme(egui::Theme::Light)
         .cell(Role::Button, RoleVariant::Normal);
@@ -379,7 +378,7 @@ pub(crate) fn bare_context() -> egui::Context {
 #[test]
 fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() -> TestResult {
     let ctx = bare_context();
-    let breeze = next_atlas(Preset::KdeBreeze)?;
+    let breeze = preset_atlas(Preset::KdeBreeze)?;
     breeze.install(&ctx);
     for n in 0..3 {
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
@@ -394,7 +393,7 @@ fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() -> Tes
             );
         }
     }
-    let adwaita = next_atlas(Preset::Adwaita)?;
+    let adwaita = preset_atlas(Preset::Adwaita)?;
     adwaita.install(&ctx);
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         assert!(Arc::ptr_eq(
@@ -418,7 +417,7 @@ fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() -> Tes
 #[test]
 fn install_requests_a_repaint() -> TestResult {
     let ctx = bare_context();
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let mut settled = false;
     for _ in 0..10 {
@@ -432,7 +431,7 @@ fn install_requests_a_repaint() -> TestResult {
         settled,
         "a pass that shows nothing must stop asking for repaints"
     );
-    next_atlas(Preset::Adwaita)?.install(&ctx);
+    preset_atlas(Preset::Adwaita)?.install(&ctx);
     assert!(
         ctx.has_requested_repaint(),
         "install ends with a repaint request (§10.3 step 6)"
@@ -460,9 +459,8 @@ fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() -> TestR
     let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let handle_id = texture_id(&uri(&icon));
-    let [light, light_inactive, dark, dark_inactive] =
-        next_schemes(&NextTheme::preset(Preset::KdeBreeze));
-    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+    let [light, light_inactive, dark, dark_inactive] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
         .fonts(crate::fonts::FontPlan::new().with_base(egui::FontDefinitions::empty()))
         .build()?;
     // The application's own fonts, set after the first install: a family and no face, so no
@@ -522,7 +520,7 @@ fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() -> TestR
 #[test]
 fn a_second_install_of_the_installed_atlas_restores_a_reset_style() -> TestResult {
     let ctx = bare_context();
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let key = egui::TextStyle::Name("app-caption".into());
     let font = egui::FontId::proportional(11.0);
@@ -577,7 +575,7 @@ fn without_an_atlas_every_seam_is_egui_s_own() -> TestResult {
         });
     };
     check(&ctx);
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     ThemeAtlas::clear(&ctx);
     check(&ctx);
     Ok(())
@@ -587,7 +585,7 @@ fn without_an_atlas_every_seam_is_egui_s_own() -> TestResult {
 #[test]
 fn a_nested_scope_takes_the_inner_role_and_gives_the_outer_back() -> TestResult {
     let ctx = bare_context();
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let _ = pass(&ctx, egui::RawInput::default(), |ui| {
         let theme = ui.ctx().theme();
@@ -768,9 +766,9 @@ fn in_window(
 /// An installed atlas and a probe registered after it.
 fn ring_harness(
     preset: Preset,
-) -> Result<(egui::Context, ThemeAtlas, LayerProbe), crate::next::Unmapped> {
+) -> Result<(egui::Context, ThemeAtlas, LayerProbe), crate::Unmapped> {
     let ctx = bare_context();
-    let atlas = next_atlas(preset)?;
+    let atlas = preset_atlas(preset)?;
     atlas.install(&ctx);
     let probe = LayerProbe::default();
     ctx.add_plugin(probe.clone());
@@ -825,8 +823,8 @@ fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
     let (ctx, atlas, probe) = ring_harness(Preset::Adwaita)?;
     let theme = ctx.theme();
     assert_eq!(
-        atlas.next_resolved_for(theme).and_then(|t| {
-            crate::next::stroke_width_of(&t.input.field(native_theme::next::WidgetState::NONE))
+        atlas.resolved_for(theme).and_then(|t| {
+            crate::stroke_width_of(&t.input.field(native_theme::WidgetState::NONE))
         }),
         Some(0.0),
         "adwaita's field has no rest line"
@@ -868,10 +866,10 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
         .focus_ring(theme)
         .ok_or("kde-breeze states a focus ring")?;
     let stated = atlas
-        .next_resolved_for(theme)
+        .resolved_for(theme)
         .and_then(|t| match t.focus_ring.stroke {
-            native_theme::next::Stroke::Uniform { width, color, .. } => {
-                Some((crate::next::to_color32(color), width, t.focus_ring.offset))
+            native_theme::Stroke::Uniform { width, color, .. } => {
+                Some((crate::to_color32(color), width, t.focus_ring.offset))
             }
             _ => None,
         });
@@ -983,8 +981,8 @@ fn keyboard_only_ring(
     theme: egui::Theme,
 ) -> Result<egui::Stroke, Box<dyn std::error::Error>> {
     assert_eq!(
-        atlas.next_resolved_for(theme).map(|t| t.focus_ring.trigger),
-        Some(Some(native_theme::next::FocusTrigger::KeyboardOnly)),
+        atlas.resolved_for(theme).map(|t| t.focus_ring.trigger),
+        Some(Some(native_theme::FocusTrigger::KeyboardOnly)),
         "kde-breeze says keyboard only, or the test proves nothing"
     );
     let ring = atlas
@@ -1026,8 +1024,8 @@ fn a_click_into_a_text_edit_draws_the_ring_where_not_keyboard_only() -> TestResu
     let (ctx, atlas, probe) = ring_harness(Preset::Ios13)?;
     let theme = ctx.theme();
     assert_eq!(
-        atlas.next_resolved_for(theme).map(|t| t.focus_ring.trigger),
-        Some(Some(native_theme::next::FocusTrigger::Always)),
+        atlas.resolved_for(theme).map(|t| t.focus_ring.trigger),
+        Some(Some(native_theme::FocusTrigger::Always)),
         "ios-13 says any focus, or the test proves nothing"
     );
     let ring = atlas
@@ -1208,7 +1206,7 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
 /// `reset_style`, and a registered shape. Each case is a fresh harness on `adwaita`.
 #[test]
 fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
-    let picker = next_atlas(Preset::Adwaita)?;
+    let picker = preset_atlas(Preset::Adwaita)?;
     let theme = bare_context().theme();
     let base = picker
         .scheme(theme)
@@ -1340,7 +1338,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
 
     // A Linux-shaped integration: `system_theme: None` every pass.
     let ctx = bare_context();
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Light, vec![SystemTheme::Light]),
@@ -1356,7 +1354,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
         (Theme::Dark, vec![]),
         "a scheme the integration reports is left alone"
     );
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Dark)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Dark)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![SystemTheme::Dark]),
@@ -1376,7 +1374,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
         (Theme::Dark, vec![SystemTheme::Dark]),
         "System again: the OS mode, never SystemDefault"
     );
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     ctx.set_theme(Theme::Dark);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
@@ -1386,7 +1384,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
 
     // An integration that reports the scheme: egui's own `SystemDefault` passes through.
     let ctx = bare_context();
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(Some(Theme::Dark))),
         (Theme::Dark, vec![SystemTheme::SystemDefault])
@@ -1394,7 +1392,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
 
     // No OS mode: egui's fallback (`egui/src/memory/mod.rs:331`) and egui's own command.
     let ctx = bare_context();
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![SystemTheme::SystemDefault])
@@ -1403,7 +1401,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
     // `Options::sync_window_theme` off: no pass carries a `SetTheme`.
     let ctx = bare_context();
     ctx.options_mut(|o| o.sync_window_theme = false);
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     for _ in 0..2 {
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
@@ -1417,7 +1415,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
     // output hook must still know that the root's input was filled.
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = with_system_theme(None);
         input.viewport_id = viewport.ids.this;
@@ -1453,21 +1451,21 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestR
 }
 
 /// M7-02: once an atlas with an OS mode has told the title bar its scheme, an atlas with none
-/// (a builder atlas without `NextBuilder::os_mode`) or `ThemeAtlas::clear` hands the window back
+/// (a builder atlas without `Builder::os_mode`) or `ThemeAtlas::clear` hands the window back
 /// to egui's own `SystemDefault`, once, so the title bar follows the scheme egui draws in.
 #[test]
 fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() -> TestResult {
     use egui::{SystemTheme, Theme};
 
     type Leave<'a> = &'a dyn Fn(&egui::Context);
-    let plain = next_atlas(Preset::KdeBreeze)?;
+    let plain = preset_atlas(Preset::KdeBreeze)?;
     let leave: [(&str, Leave<'_>); 2] = [
         ("a preset atlas", &|ctx| plain.install(ctx)),
         ("clear", &ThemeAtlas::clear),
     ];
     for (name, leave) in leave {
         let ctx = bare_context();
-        next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+        atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
             (Theme::Light, vec![SystemTheme::Light]),
@@ -1484,7 +1482,7 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() -> TestResult {
             (Theme::Dark, vec![]),
             "{name}: sent once"
         );
-        next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+        atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
             (Theme::Light, vec![SystemTheme::Light]),
@@ -1494,7 +1492,7 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() -> TestResult {
 
     // A pinned preference: egui's own command reached the window, and the plugin sends none.
     let ctx = bare_context();
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     let _ = pass_theme(&ctx, with_system_theme(None));
     ctx.set_theme(Theme::Dark);
     plain.install(&ctx);
@@ -1522,7 +1520,7 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() -> TestResult {
 #[test]
 fn after_clear_the_plugin_is_inert() -> TestResult {
     let (ctx, _, probe) = ring_harness(Preset::Adwaita)?;
-    let atlas = next_atlas_with_os_mode(Preset::Adwaita, Scheme::Light)?;
+    let atlas = atlas_with_os_mode(Preset::Adwaita, Scheme::Light)?;
     atlas.install(&ctx);
     let stroke = atlas
         .focus_ring(ctx.theme())
@@ -1548,18 +1546,18 @@ mod t6_fonts {
     use std::sync::Arc;
 
     use egui::{FontData, FontDefinitions, FontFamily, FontId, TextStyle};
-    use native_theme::next::FontStyle;
-    use native_theme::next::{
-        FontStyle as NextSlant, Preset, ResolvedTheme, TextStyle as NextText, Theme, ThemeContext,
+    use native_theme::FontStyle;
+    use native_theme::{
+        FontStyle as NtSlant, Preset, ResolvedTheme, TextStyle as NtText, Theme, ThemeContext,
         WidgetState,
     };
 
-    use super::{TestResult, next_schemes, pass};
+    use super::{TestResult, pass, schemes};
     use crate::convert::clamp_length;
     use egui::epaint::text::{Tag, VariationCoords};
 
+    use crate::font_definitions;
     use crate::fonts::{FontBytes, FontPlan};
-    use crate::next::font_definitions;
     use crate::{Note, Role, RoleVariant, ThemeAtlas};
 
     /// A bundled preset on the 0.8.0 model resolved for the light scheme.
@@ -1568,17 +1566,17 @@ mod t6_fonts {
     }
 
     /// A 0.8.0 slant as the font plan takes it.
-    fn slant(style: NextSlant) -> Result<FontStyle, &'static str> {
+    fn slant(style: NtSlant) -> Result<FontStyle, &'static str> {
         match style {
-            NextSlant::Normal => Ok(FontStyle::Normal),
-            NextSlant::Italic => Ok(FontStyle::Italic),
-            NextSlant::Oblique => Ok(FontStyle::Oblique),
+            NtSlant::Normal => Ok(FontStyle::Normal),
+            NtSlant::Italic => Ok(FontStyle::Italic),
+            NtSlant::Oblique => Ok(FontStyle::Oblique),
             _ => Err("a slant the font plan has no face for"),
         }
     }
 
     /// `text`'s family, weight and slant set to these.
-    fn set_face(text: &mut NextText, family: &str, weight: u16, style: NextSlant) {
+    fn set_face(text: &mut NtText, family: &str, weight: u16, style: NtSlant) {
         text.family = Arc::from(family);
         text.weight = weight;
         text.style = style;
@@ -1620,11 +1618,7 @@ mod t6_fonts {
     }
 
     /// `plan` with a face of `bytes` for `text`'s family, weight and slant.
-    fn face_for(
-        plan: FontPlan,
-        text: &NextText,
-        bytes: FontBytes,
-    ) -> Result<FontPlan, &'static str> {
+    fn face_for(plan: FontPlan, text: &NtText, bytes: FontBytes) -> Result<FontPlan, &'static str> {
         Ok(plan.face(&text.family, text.weight, slant(text.style)?, bytes))
     }
 
@@ -1640,7 +1634,7 @@ mod t6_fonts {
     /// T6 (a): never a `FontFamily::Name`; the emoji tail survives; an empty plan is a no-op.
     #[test]
     fn t6_a_never_a_name_family_and_an_empty_plan_is_a_no_op() -> TestResult {
-        let [t, t_inactive, dark, dark_inactive] = next_schemes(&Theme::preset(Preset::KdeBreeze));
+        let [t, t_inactive, dark, dark_inactive] = schemes(&Theme::preset(Preset::KdeBreeze));
         let (defs, notes) = font_definitions(&t, &FontPlan::new())?;
         assert_eq!(defs, FontDefinitions::default());
         assert!(notes.is_empty());
@@ -1667,7 +1661,7 @@ mod t6_fonts {
             );
         }
 
-        let atlas = ThemeAtlas::next_builder(&t, &t_inactive, &dark, &dark_inactive)
+        let atlas = ThemeAtlas::builder(&t, &t_inactive, &dark, &dark_inactive)
             .fonts(plan)
             .build()?;
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -1697,7 +1691,7 @@ mod t6_fonts {
     fn t6_b_an_invalid_face_is_dropped_with_a_note() -> TestResult {
         let mut t = light(Preset::Adwaita);
         let family: Arc<str> = Arc::clone(&t.typography.body.family);
-        set_face(&mut t.typography.body, &family, 400, NextSlant::Normal);
+        set_face(&mut t.typography.body, &family, 400, NtSlant::Normal);
         let short: Arc<[u8]> = Arc::from(hack().get(..200).ok_or("Hack's first 200 bytes")?);
         let cases: Vec<(&str, FontPlan)> = vec![
             (
@@ -1773,12 +1767,12 @@ mod t6_fonts {
     #[test]
     fn t6_b_every_face_is_validated_before_one_is_chosen() -> TestResult {
         let mut t = light(Preset::Adwaita);
-        set_face(&mut t.typography.body, "Probe", 400, NextSlant::Normal);
+        set_face(&mut t.typography.body, "Probe", 400, NtSlant::Normal);
         set_face(
             &mut t.typography.monospace,
             "Probe Mono",
             400,
-            NextSlant::Normal,
+            NtSlant::Normal,
         );
         let garbage = FontBytes::Static(b"this is not a font file");
         let plan = FontPlan::new()
@@ -1884,8 +1878,8 @@ mod t6_fonts {
         let mono: Arc<str> = Arc::from(format!("native-theme-egui-no-such-mono-{pid}"));
         t.typography.body.family = Arc::clone(&sans);
         t.typography.monospace.family = Arc::clone(&mono);
-        let plan = crate::next::font_plan_from_system(&t)?;
-        let substituted = |text: &NextText| -> Result<_, &'static str> {
+        let plan = crate::font_plan_from_system(&t)?;
+        let substituted = |text: &NtText| -> Result<_, &'static str> {
             let style = slant(text.style)?;
             Ok(
                 native_theme::fonts::substitute_family_cached(&text.family).and_then(
@@ -1984,12 +1978,12 @@ mod t6_fonts {
     #[test]
     fn t6_d_the_chosen_faces_head_the_chains_at_the_asked_weight() -> TestResult {
         let mut t = light(Preset::Adwaita);
-        set_face(&mut t.typography.body, "Plan Sans", 700, NextSlant::Normal);
+        set_face(&mut t.typography.body, "Plan Sans", 700, NtSlant::Normal);
         set_face(
             &mut t.typography.monospace,
             "Plan Mono",
             400,
-            NextSlant::Normal,
+            NtSlant::Normal,
         );
         let plan = FontPlan::new()
             .face(
@@ -2071,10 +2065,8 @@ mod t6_fonts {
     fn t5_line_spacing_matches_egui_row_height_with_and_without_a_plan() -> TestResult {
         for &preset in Preset::ALL {
             for with_plan in [false, true] {
-                let [light, light_inactive, dark, dark_inactive] =
-                    next_schemes(&Theme::preset(preset));
-                let builder =
-                    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
+                let [light, light_inactive, dark, dark_inactive] = schemes(&Theme::preset(preset));
+                let builder = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
                 let (atlas, defs) = if with_plan {
                     let plan = plan_for(&light, hack())?;
                     let (defs, _) = font_definitions(&light, &plan)?;
@@ -2138,8 +2130,8 @@ mod t6_fonts {
     /// T14 (a)'s font-plan clause: an install whose plan found no face restores egui's chain.
     #[test]
     fn t14_a_an_install_whose_plan_found_no_face_restores_egui_s_chain() -> TestResult {
-        let [t, t_inactive, dark, dark_inactive] = next_schemes(&Theme::preset(Preset::Adwaita));
-        let builder = || ThemeAtlas::next_builder(&t, &t_inactive, &dark, &dark_inactive);
+        let [t, t_inactive, dark, dark_inactive] = schemes(&Theme::preset(Preset::Adwaita));
+        let builder = || ThemeAtlas::builder(&t, &t_inactive, &dark, &dark_inactive);
         let ctx = egui::Context::default();
         ctx.set_fonts(FontDefinitions::empty());
         let with_face = builder().fonts(plan_for(&t, hack())?).build()?;
@@ -2184,14 +2176,14 @@ mod t18_accessors {
     use std::sync::Arc;
 
     use egui::FontId;
-    use native_theme::next::{
+    use native_theme::{
         Color, Corners, Edges, FontStyle, InputRule, PartPatch, Preset, ResolvedTheme, Stroke,
         TextStated, Theme, ThemeContext, ThemePatch, WidgetState, WindowState,
     };
 
-    use super::{TestResult, next_schemes, next_theme_atlas, pass};
+    use super::{TestResult, pass, schemes, theme_atlas};
     use crate::accessors::{Padded, input_margin_from, text_area_margin_from};
-    use crate::next::to_color32;
+    use crate::to_color32;
     use crate::{NativeThemeUiExt, Note, Role, RoleVariant, TextRole, ThemeAtlas};
 
     type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -2264,14 +2256,14 @@ mod t18_accessors {
     /// without a fill included.
     #[test]
     fn t18_a_default_button_is_the_themes_or_none() -> TestResult {
-        let [light, ..] = next_schemes(&Theme::preset(Preset::KdeBreeze));
+        let [light, ..] = schemes(&Theme::preset(Preset::KdeBreeze));
         let rgb = egui::Color32::from_rgb;
         // kde-breeze light's default button, as 0.7.2's `[light.button]` states it, at
         // `[light.defaults.border]`'s `line_width_px`, 1
         let frame = egui::Stroke::new(1.0, rgb(0x87, 0xc0, 0xdd));
         let highlight = egui::Stroke::new(1.0, rgb(0x3d, 0xae, 0xe9));
         assert_eq!(
-            crate::next::default_button(&light)?,
+            crate::default_button(&light)?,
             Some(crate::DefaultButton {
                 fill: rgb(0xd6, 0xec, 0xf8),
                 text: rgb(0x23, 0x26, 0x29),
@@ -2280,16 +2272,16 @@ mod t18_accessors {
                 focus_stroke: highlight,
             })
         );
-        let [adwaita, ..] = next_schemes(&Theme::preset(Preset::Adwaita));
-        assert_eq!(crate::next::default_button(&adwaita)?, None);
+        let [adwaita, ..] = schemes(&Theme::preset(Preset::Adwaita));
+        assert_eq!(crate::default_button(&adwaita)?, None);
         let text_only = "[[widgets.button.rules]]\nstates = [\"default\"]\n\
                          label.color = \"#010203\"\n";
-        let [text_only, ..] = next_schemes(&with_patches(Preset::Adwaita, &[text_only.into()])?);
+        let [text_only, ..] = schemes(&with_patches(Preset::Adwaita, &[text_only.into()])?);
         assert_eq!(
-            crate::next::text_color_of(&text_only.button.label(WidgetState::DEFAULT)),
+            crate::text_color_of(&text_only.button.label(WidgetState::DEFAULT)),
             Some(rgb(1, 2, 3))
         );
-        assert_eq!(crate::next::default_button(&text_only)?, None);
+        assert_eq!(crate::default_button(&text_only)?, None);
         Ok(())
     }
 
@@ -2329,50 +2321,34 @@ mod t18_accessors {
             let at = format!("{preset:?} dark={dark}");
             let selection = &t.colors.selection;
             assert_eq!(
-                crate::next::selection_inactive_background(&t).ok(),
+                crate::selection_inactive_background(&t).ok(),
                 selection.unfocused_background.map(to_color32),
                 "{at}"
             );
             assert_eq!(
-                crate::next::selection_inactive_text_color(&t).ok(),
+                crate::selection_inactive_text_color(&t).ok(),
                 selection.unfocused_foreground.map(to_color32),
                 "{at}"
             );
-            let section = |state| crate::next::state_fill_of(&t.list.header(state), "test");
+            let section = |state| crate::state_fill_of(&t.list.header(state), "test");
             assert_eq!(
-                crate::next::list_header_hover_background(&t)?,
+                crate::list_header_hover_background(&t)?,
                 section(WidgetState::HOVER)?,
                 "{at}"
             );
             assert_eq!(
-                crate::next::list_header_active_background(&t)?,
+                crate::list_header_active_background(&t)?,
                 section(WidgetState::PRESSED)?,
                 "{at}"
             );
             if let Some(want) = inactive {
-                assert_eq!(
-                    crate::next::selection_inactive_background(&t)?,
-                    want,
-                    "{at}"
-                );
+                assert_eq!(crate::selection_inactive_background(&t)?, want, "{at}");
             }
             if let Some(want) = inactive_text {
-                assert_eq!(
-                    crate::next::selection_inactive_text_color(&t)?,
-                    want,
-                    "{at}"
-                );
+                assert_eq!(crate::selection_inactive_text_color(&t)?, want, "{at}");
             }
-            assert_eq!(
-                crate::next::list_header_hover_background(&t)?,
-                header,
-                "{at}"
-            );
-            assert_eq!(
-                crate::next::list_header_active_background(&t)?,
-                header,
-                "{at}"
-            );
+            assert_eq!(crate::list_header_hover_background(&t)?, header, "{at}");
+            assert_eq!(crate::list_header_active_background(&t)?, header, "{at}");
         }
         Ok(())
     }
@@ -2382,7 +2358,7 @@ mod t18_accessors {
     /// `text_area_frame` strokes the field at its stroke width in its stroke colour at rest,
     /// rounded by its corner radius. A patch states all four sides of a padding, so the
     /// unstated side is given to the margin's own reader (`text_area_margin_from`, which
-    /// `next::text_area_margin` reads through).
+    /// `text_area_margin` reads through).
     #[test]
     fn t18_b_text_area_margin_and_frame_are_the_text_areas() -> TestResult {
         let colour = egui::Color32::from_rgb(1, 2, 3);
@@ -2392,14 +2368,14 @@ mod t18_accessors {
             .padding(Edges::all(5.0));
         let theme = Theme::preset(Preset::Adwaita)
             .with_patch(ThemePatch::new().text_area(InputRule::new().field(field)));
-        let [t, ..] = next_schemes(&theme);
-        let m = crate::next::text_area_margin(&t)?;
+        let [t, ..] = schemes(&theme);
+        let m = crate::text_area_margin(&t)?;
         assert_eq!(
             (m.left, m.top, m.right, m.bottom),
             (7, 7, 7, 7),
             "5 + the 2px line"
         );
-        let input = crate::next::input_margin(&t)?;
+        let input = crate::input_margin(&t)?;
         let one_unstated = text_area_margin_from(
             input,
             &Padded {
@@ -2417,14 +2393,14 @@ mod t18_accessors {
         );
 
         let ctx = egui::Context::default();
-        let atlas = next_theme_atlas(&theme)?;
+        let atlas = theme_atlas(&theme)?;
         atlas.install(&ctx);
         let id = egui::Id::unique("t18b-area");
         let mut text = String::new();
         let mut frame = None;
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                let f = crate::next::text_area_frame(ui, id, &t).map(|(f, _)| f);
+                let f = crate::text_area_frame(ui, id, &t).map(|(f, _)| f);
                 if let Ok(f) = f {
                     ui.add(egui::TextEdit::multiline(&mut text).id(id).frame(f));
                 }
@@ -2442,11 +2418,11 @@ mod t18_accessors {
     /// the padding egui's own `TextEdit` frame takes in that scope
     /// (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<TextEditStyle>`). A patch
     /// states all four sides of a padding, finite, so the unstated and the `NaN` side are given
-    /// to the margin's own reader (`input_margin_from`, which `next::input_margin` reads
+    /// to the margin's own reader (`input_margin_from`, which `input_margin` reads
     /// through) over ios-13's button, and the «input» cell those sides make is the one the
     /// atlas writes from them over ios-13's base style (`style::roles`, `input_role`: the
     /// sides `padding_with_line`d under the pair rule, `button_padding_outside`); ios-13's own
-    /// input field states no padding, so there every side of `next::input_margin` is its
+    /// input field states no padding, so there every side of `input_margin` is its
     /// built cell's.
     #[test]
     fn t18_b_input_margin_adds_the_line_width_to_stated_sides_only() -> TestResult {
@@ -2455,23 +2431,23 @@ mod t18_accessors {
             .padding(Edges::new(3.0, 4.0, 5.0, 7.0));
         let theme = Theme::preset(Preset::Adwaita)
             .with_patch(ThemePatch::new().input(InputRule::new().field(field)));
-        let [t, ..] = next_schemes(&theme);
-        let m = crate::next::input_margin(&t)?;
+        let [t, ..] = schemes(&theme);
+        let m = crate::input_margin(&t)?;
         // 7 + 1.5 = 8.5, 3 + 1.5 = 4.5, 4 + 1.5 = 5.5 and 5 + 1.5 = 6.5, each rounded to a
         // whole point, half away from zero
         assert_eq!((m.left, m.top, m.right, m.bottom), (9, 5, 6, 7));
 
         let ios = Theme::preset(Preset::Ios13);
-        let [t, ..] = next_schemes(&ios);
+        let [t, ..] = schemes(&ios);
         assert_eq!(
-            crate::next::padding_of(&t.input.field(WidgetState::NONE)),
+            crate::padding_of(&t.input.field(WidgetState::NONE)),
             [None; 4],
             "ios-13 states no input padding"
         );
         let body = t.button.body(WidgetState::NONE);
         let button = Padded {
-            sides: crate::next::padding_of(&body),
-            line_width: crate::next::stroke_width_of(&body),
+            sides: crate::padding_of(&body),
+            line_width: crate::stroke_width_of(&body),
         };
         let sides = [Some(3.0), None, Some(f32::NAN), Some(7.0)];
         let m = input_margin_from(
@@ -2482,7 +2458,7 @@ mod t18_accessors {
             },
         );
         assert_eq!((m.left, m.top), (9, 5));
-        let atlas = next_theme_atlas(&ios)?;
+        let atlas = theme_atlas(&ios)?;
         let styles = atlas.scheme(egui::Theme::Light);
         let cell = egui::Margin::from(crate::convert::button_padding_outside(
             styles.base.spacing.button_padding,
@@ -2495,7 +2471,7 @@ mod t18_accessors {
                 .spacing
                 .button_padding,
         );
-        assert_eq!(crate::next::input_margin(&t)?, own);
+        assert_eq!(crate::input_margin(&t)?, own);
         Ok(())
     }
 
@@ -2526,7 +2502,7 @@ mod t18_accessors {
         // texts no role reads stay out of the way
         patches.push("[[widgets.list.rules]]\nheader_label.weight = 150\n".into());
         patches.push("[widgets.dialog]\ntitle.weight = 160\n".into());
-        let [mut t, ..] = next_schemes(&with_patches(Preset::Adwaita, &patches)?);
+        let [mut t, ..] = schemes(&with_patches(Preset::Adwaita, &patches)?);
         t.typography.body.weight = 900;
         t.typography.body.stated |= TextStated::WEIGHT;
         let title = t.window.title(WindowState::default());
@@ -2537,7 +2513,7 @@ mod t18_accessors {
                 Some(w) => w,
                 None => title.weight,
             };
-            assert_eq!(crate::next::role_font_weight(&t, role)?, want, "{role:?}");
+            assert_eq!(crate::role_font_weight(&t, role)?, want, "{role:?}");
         }
         Ok(())
     }
@@ -2551,10 +2527,10 @@ mod t18_accessors {
             .filter_map(|r| role_text_patch(*r, "style", "\"normal\""))
             .collect();
         for role in Role::all() {
-            let [mut t, ..] = next_schemes(&with_patches(Preset::Adwaita, &upright)?);
+            let [mut t, ..] = schemes(&with_patches(Preset::Adwaita, &upright)?);
             set_body_style(&mut t, FontStyle::Normal);
             assert!(
-                !crate::next::role_font_is_italic(&t, *role),
+                !crate::role_font_is_italic(&t, *role),
                 "{role:?}: every text upright"
             );
             for (slant, name) in [
@@ -2566,25 +2542,19 @@ mod t18_accessors {
                         // the eight roles whose text is the body text slant the installed face
                         // itself
                         set_body_style(&mut t, slant);
-                        assert!(
-                            !crate::next::role_font_is_italic(&t, *role),
-                            "{role:?} {slant:?}"
-                        );
+                        assert!(!crate::role_font_is_italic(&t, *role), "{role:?} {slant:?}");
                         set_body_style(&mut t, FontStyle::Normal);
                     }
                     continue;
                 };
                 let mut patches = upright.clone();
                 patches.push(patch);
-                let [mut s, ..] = next_schemes(&with_patches(Preset::Adwaita, &patches)?);
+                let [mut s, ..] = schemes(&with_patches(Preset::Adwaita, &patches)?);
                 set_body_style(&mut s, FontStyle::Normal);
-                assert!(
-                    crate::next::role_font_is_italic(&s, *role),
-                    "{role:?} {slant:?}"
-                );
+                assert!(crate::role_font_is_italic(&s, *role), "{role:?} {slant:?}");
                 set_body_style(&mut s, FontStyle::Oblique);
                 assert!(
-                    !crate::next::role_font_is_italic(&s, *role),
+                    !crate::role_font_is_italic(&s, *role),
                     "{role:?}: the body text slanted"
                 );
             }
@@ -2616,33 +2586,26 @@ mod t18_accessors {
             ];
             for (role, entry) in roles {
                 assert_eq!(
-                    crate::next::text_role_font(&t, role),
+                    crate::text_role_font(&t, role),
                     FontId::proportional(s(entry.size_px)),
                     "{role:?} at {factor}"
                 );
                 assert_eq!(
-                    crate::next::text_role_line_height(&t, role),
+                    crate::text_role_line_height(&t, role),
                     s(entry.line_height),
                     "{role:?} at {factor}"
                 );
-                assert_eq!(
-                    crate::next::text_role_weight(&t, role),
-                    entry.weight,
-                    "{role:?}"
-                );
+                assert_eq!(crate::text_role_weight(&t, role), entry.weight, "{role:?}");
             }
             assert_eq!(
-                crate::next::window_title_bar_font(&t)?,
+                crate::window_title_bar_font(&t)?,
                 FontId::proportional(s(title.size_px))
             );
             let title_color =
                 |r: &ResolvedTheme| to_color32(r.window.title(WindowState::default()).color);
+            assert_eq!(crate::window_title_bar_text_color(&t)?, title_color(&base));
             assert_eq!(
-                crate::next::window_title_bar_text_color(&t)?,
-                title_color(&base)
-            );
-            assert_eq!(
-                crate::next::window_title_bar_text_color(&inactive)?,
+                crate::window_title_bar_text_color(&inactive)?,
                 title_color(&inactive)
             );
             assert_ne!(
@@ -2651,15 +2614,15 @@ mod t18_accessors {
                 "windows-11 dims an inactive window's title"
             );
             assert_eq!(
-                crate::next::list_header_font(&t)?,
+                crate::list_header_font(&t)?,
                 FontId::proportional(s(header.size_px))
             );
             assert_eq!(
-                crate::next::dialog_button_order(&t).ok(),
+                crate::dialog_button_order(&t).ok(),
                 base.dialog.button_order
             );
-            assert_eq!(crate::next::font_size(&t), s(ty.body.size_px));
-            assert_eq!(crate::next::mono_font_size(&t), s(ty.monospace.size_px));
+            assert_eq!(crate::font_size(&t), s(ty.body.size_px));
+            assert_eq!(crate::mono_font_size(&t), s(ty.monospace.size_px));
         }
         Ok(())
     }
@@ -2676,14 +2639,14 @@ mod t18_accessors {
             (Preset::Material3, Some(0), Some(56.0)),
             (Preset::MacosMonterey, None, Some(28.0)),
         ] {
-            for t in next_schemes(&Theme::preset(preset)) {
+            for t in schemes(&Theme::preset(preset)) {
                 let at = format!("{preset:?} {:?}", t.scheme());
                 assert_eq!(
-                    crate::next::tooltip_show_delay(&t),
+                    crate::tooltip_show_delay(&t),
                     delay.map(std::time::Duration::from_millis),
                     "{at}"
                 );
-                assert_eq!(crate::next::list_header_height(&t), header, "{at}");
+                assert_eq!(crate::list_header_height(&t), header, "{at}");
             }
         }
     }
@@ -2754,9 +2717,9 @@ mod t18_accessors {
     #[test]
     fn t18_f_expander_icon_paints_the_arrow_colour_and_restores_the_style() -> TestResult {
         let arrow = "[[widgets.expander.rules]]\narrow.color = \"#ff00ff\"\n";
-        let [t, ..] = next_schemes(&with_patches(Preset::Adwaita, &[arrow.into()])?);
+        let [t, ..] = schemes(&with_patches(Preset::Adwaita, &[arrow.into()])?);
         let expected = egui::Color32::from_rgb(0xff, 0, 0xff); // a datum, not a theme value
-        for (state, own, fills, restored) in expander_states(&crate::next::expander_icon(&t)) {
+        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
             assert!(restored, "{state}: the style is restored");
             assert_ne!(
                 own, expected,
@@ -2769,9 +2732,9 @@ mod t18_accessors {
             );
         }
 
-        let [t, ..] = next_schemes(&Theme::preset(Preset::MacosTahoe));
-        assert_eq!(crate::next::expander_arrow(&t), None, "macos-tahoe's arrow");
-        for (state, own, fills, restored) in expander_states(&crate::next::expander_icon(&t)) {
+        let [t, ..] = schemes(&Theme::preset(Preset::MacosTahoe));
+        assert_eq!(crate::expander_arrow(&t), None, "macos-tahoe's arrow");
+        for (state, own, fills, restored) in expander_states(&crate::expander_icon(&t)) {
             assert!(restored, "{state}: the style is untouched");
             assert_eq!(
                 fills,
@@ -2793,7 +2756,7 @@ mod t18_accessors {
         let mut frame = None;
         let _ = pass(ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                let f = crate::next::input_frame(ui, id, t);
+                let f = crate::input_frame(ui, id, t);
                 if let Ok(f) = f {
                     ui.add(egui::TextEdit::singleline(text).id(id).frame(f));
                 }
@@ -2812,10 +2775,10 @@ mod t18_accessors {
         let focused_rule = "[[widgets.input.rules]]\nstates = [\"focused\"]\n\
                             field.stroke = { width = 1.0, color = \"#ff00ff\" }\n";
         let theme = with_patches(Preset::Adwaita, &[focused_rule.into()])?;
-        let [t, ..] = next_schemes(&theme);
+        let [t, ..] = schemes(&theme);
         let focus = egui::Color32::from_rgb(0xff, 0, 0xff); // a datum, not a theme value
         let ctx = egui::Context::default();
-        let atlas = next_theme_atlas(&theme)?;
+        let atlas = theme_atlas(&theme)?;
         atlas.install(&ctx);
         let cell = Arc::clone(
             atlas
@@ -2858,15 +2821,15 @@ mod t18_accessors {
             .iter()
             .map(|&p| Theme::preset(p))
             .find(|theme| {
-                let [t, ..] = next_schemes(theme);
+                let [t, ..] = schemes(theme);
                 !t.input
                     .field(WidgetState::FOCUSED)
                     .from_state
-                    .contains(native_theme::next::PartStated::STROKE)
+                    .contains(native_theme::PartStated::STROKE)
             })
             .ok_or("a preset states no focused input stroke")?;
-        let [t_none, ..] = next_schemes(&unruled);
-        let atlas_none = next_theme_atlas(&unruled)?;
+        let [t_none, ..] = schemes(&unruled);
+        let atlas_none = theme_atlas(&unruled)?;
         atlas_none.install(&ctx);
         let resting = atlas_none
             .scheme(ctx.theme())
@@ -2890,8 +2853,8 @@ mod t18_accessors {
     /// the same `TextEdit` given `.margin(input_margin(t))`.
     #[test]
     fn t18_h_with_egui_s_own_colours_the_frame_is_egui_s_frame() -> TestResult {
-        let [rest, ..] = next_schemes(&Theme::preset(Preset::Adwaita));
-        let rest_color = crate::next::stroke_color_of(&rest.input.field(WidgetState::NONE))
+        let [rest, ..] = schemes(&Theme::preset(Preset::Adwaita));
+        let rest_color = crate::stroke_color_of(&rest.input.field(WidgetState::NONE))
             .ok_or("adwaita's input stroke colour")?;
         let hex = |c: egui::Color32| {
             let [r, g, b, a] = c.to_srgba_unmultiplied();
@@ -2901,7 +2864,7 @@ mod t18_accessors {
             "[[widgets.input.rules]]\nfield.stroke = {{ width = 1.0, color = {} }}\n",
             hex(rest_color)
         );
-        let selection = next_theme_atlas(&with_patches(
+        let selection = theme_atlas(&with_patches(
             Preset::Adwaita,
             std::slice::from_ref(&width),
         )?)?
@@ -2917,9 +2880,9 @@ mod t18_accessors {
             hex(selection)
         );
         let theme = with_patches(Preset::Adwaita, &[width, focused])?;
-        let [t, ..] = next_schemes(&theme);
-        let atlas = next_theme_atlas(&theme)?;
-        let margin = crate::next::input_margin(&t)?;
+        let [t, ..] = schemes(&theme);
+        let atlas = theme_atlas(&theme)?;
+        let margin = crate::input_margin(&t)?;
         let id = egui::Id::unique("t18h-equal");
         let with_frame = egui::Context::default();
         let with_margin = egui::Context::default();
@@ -2932,7 +2895,7 @@ mod t18_accessors {
                 ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
                     let edit = egui::TextEdit::singleline(text).id(id);
                     let edit = if custom {
-                        match crate::next::input_frame(ui, id, &t) {
+                        match crate::input_frame(ui, id, &t) {
                             Ok(frame) => edit.frame(frame),
                             Err(_) => edit,
                         }
@@ -2969,8 +2932,8 @@ mod t18_accessors {
     /// values.
     #[test]
     fn t4_c_a_degenerate_text_size_is_sanitised_everywhere() -> TestResult {
-        use native_theme::next::{ButtonRule, ListRule, TextPatch};
-        let [own, ..] = next_schemes(&Theme::preset(Preset::KdeBreeze));
+        use native_theme::{ButtonRule, ListRule, TextPatch};
+        let [own, ..] = schemes(&Theme::preset(Preset::KdeBreeze));
         let own_label = own.button.label(WidgetState::NONE).size_px;
         let own_header = own.list.header_label(WidgetState::NONE).size_px;
         let positive_normal = |size: f32| size.is_normal() && size > 0.0;
@@ -2981,7 +2944,7 @@ mod t18_accessors {
                     .button(ButtonRule::new().label(TextPatch::new().size_px(hostile)))
                     .list(ListRule::new().header_label(TextPatch::new().size_px(hostile))),
             );
-            let mut schemes = next_schemes(&theme);
+            let mut schemes = schemes(&theme);
             for t in &mut schemes {
                 t.typography.body.size_px = hostile;
             }
@@ -2999,7 +2962,7 @@ mod t18_accessors {
                     "{hostile}: the core keeps the label's own"
                 );
             }
-            let atlas = ThemeAtlas::next_builder(t, t_inactive, dark, dark_inactive).build()?;
+            let atlas = ThemeAtlas::builder(t, t_inactive, dark, dark_inactive).build()?;
             let mut paths = vec!["typography.body.size_px"];
             if hostile.is_finite() {
                 paths.push("button.label(NONE).size_px");
@@ -3043,12 +3006,12 @@ mod t18_accessors {
                 TextRole::Display,
             ] {
                 assert!(
-                    positive_normal(crate::next::text_role_font(&u, role).size),
+                    positive_normal(crate::text_role_font(&u, role).size),
                     "{hostile} {role:?}"
                 );
             }
             assert!(
-                positive_normal(crate::next::list_header_font(&u)?.size),
+                positive_normal(crate::list_header_font(&u)?.size),
                 "{hostile}"
             );
             // The window's title and a non-finite column header are not hostile in `u`, so
@@ -3064,11 +3027,8 @@ mod t18_accessors {
                     "{hostile} {slot:?}"
                 );
             }
-            assert!(positive_normal(crate::next::font_size(&u)), "{hostile}");
-            assert!(
-                positive_normal(crate::next::mono_font_size(&u)),
-                "{hostile}"
-            );
+            assert!(positive_normal(crate::font_size(&u)), "{hostile}");
+            assert!(positive_normal(crate::mono_font_size(&u)), "{hostile}");
         }
         Ok(())
     }
@@ -3076,9 +3036,9 @@ mod t18_accessors {
 
 /// §13 T18 (g).
 mod t18_constructors {
-    use native_theme::next::{Preset, Theme};
+    use native_theme::{Preset, Theme};
 
-    use super::{TestResult, next_schemes};
+    use super::{TestResult, schemes};
     use crate::ThemeAtlas;
     use crate::style_diff::atlas_diff;
 
@@ -3092,22 +3052,22 @@ mod t18_constructors {
         true
     }
 
-    /// T18 (g), last clause: `next::to_theme(light, light_inactive, dark, dark_inactive)` is
-    /// `ThemeAtlas::next_builder` over the same four themes, built — with feature
-    /// `system-fonts` given `next::font_plan_from_system(light)` — style for style, with
+    /// T18 (g), last clause: `to_theme(light, light_inactive, dark, dark_inactive)` is
+    /// `ThemeAtlas::builder` over the same four themes, built — with feature
+    /// `system-fonts` given `font_plan_from_system(light)` — style for style, with
     /// `light`'s name, each scheme's theme and no OS colour mode.
     #[test]
     fn t18_g_to_theme_is_the_builder_over_one_variant() -> TestResult {
         let [light, light_inactive, dark, dark_inactive] =
-            next_schemes(&Theme::preset(Preset::KdeBreeze));
-        let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
-        let builder = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
+            schemes(&Theme::preset(Preset::KdeBreeze));
+        let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let builder = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
         #[cfg(feature = "system-fonts")]
-        let builder = builder.fonts(crate::next::font_plan_from_system(&light)?);
+        let builder = builder.fonts(crate::font_plan_from_system(&light)?);
         let direct = builder.build()?;
         assert_eq!(atlas.name(), &*light.name);
-        assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
-        assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
+        assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&light));
+        assert_eq!(atlas.resolved_for(egui::Theme::Dark), Some(&dark));
         assert_eq!(atlas.os_mode(), None);
         assert_eq!(atlas.fonts(), direct.fonts());
         assert!(same_styles(&atlas, &direct));
@@ -3121,14 +3081,14 @@ mod t18_constructors {
 fn install_leaves_no_stored_icon_texture_handle() -> TestResult {
     use crate::icons::{IconKey, IconRegistry, handles_key, texture_id, to_image_source, uri};
     let ctx = egui::Context::default();
-    next_atlas(Preset::Adwaita)?.install(&ctx);
+    preset_atlas(Preset::Adwaita)?.install(&ctx);
     let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let before = ctx.tex_manager().read().num_allocated();
     let _ = to_image_source(&ctx, &key, &icon).ok_or("an image source")?;
     let handle_id = texture_id(&uri(&icon));
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_some()));
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_none()));
     assert!(ctx.data(|d| d.get_temp::<IconRegistry>(handles_key()).is_none()));
     assert_eq!(ctx.tex_manager().read().num_allocated(), before);
@@ -3141,7 +3101,7 @@ fn install_leaves_no_stored_icon_texture_handle() -> TestResult {
 fn clear_leaves_no_stored_icon_texture_handle() -> TestResult {
     use crate::icons::{IconKey, IconRegistry, handles_key, texture_id, to_image_source, uri};
     let ctx = egui::Context::default();
-    next_atlas(Preset::Adwaita)?.install(&ctx);
+    preset_atlas(Preset::Adwaita)?.install(&ctx);
     let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let before = ctx.tex_manager().read().num_allocated();
@@ -3163,7 +3123,7 @@ fn clear_leaves_no_stored_icon_texture_handle() -> TestResult {
 #[test]
 fn t8a_named_text_styles_survive_every_seam() -> TestResult {
     use egui::{FontId, TextStyle, Theme};
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     let key = TextStyle::Name("app-caption".into());
     let font = FontId::proportional(11.0);
 
@@ -3237,9 +3197,9 @@ fn t8a_named_text_styles_survive_every_seam() -> TestResult {
 #[test]
 fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
     use egui::Shape;
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-        let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+        let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
         assert!(!t.scrollbar.overlay_mode, "{scheme:?}");
     }
     let ctx = egui::Context::default();
@@ -3258,13 +3218,10 @@ fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
     let thumb = base.visuals.widgets.inactive.bg_fill; // scrollbar.thumb(UNFOCUSED_VIEW).fill
     let home = "scrollbar.thumb(UNFOCUSED_VIEW).fill";
     assert_eq!(
-        atlas
-            .next_resolved_for(scheme)
-            .map(|t| crate::next::fill_of(
-                &t.scrollbar
-                    .thumb(native_theme::next::WidgetState::UNFOCUSED_VIEW),
-                home
-            )),
+        atlas.resolved_for(scheme).map(|t| crate::fill_of(
+            &t.scrollbar.thumb(native_theme::WidgetState::UNFOCUSED_VIEW),
+            home
+        )),
         Some(Ok(Some(thumb)))
     );
     assert_ne!(
@@ -3320,9 +3277,7 @@ fn t8b_a_window_scrollbar_keeps_the_base_radius() -> TestResult {
 /// §13 T13, T16 and T5 at a factor of 2.0 (spec §4.3, §6.6, §6.15).
 mod t13_accessibility {
     use egui::{FontId, TextStyle};
-    use native_theme::next::{
-        MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState,
-    };
+    use native_theme::{MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 
     use super::{TestResult, pass};
     use crate::convert::clamp_length;
@@ -3345,13 +3300,13 @@ mod t13_accessibility {
         .map(|c| theme.resolve(&ctx(c)))
     }
 
-    /// The atlas `ThemeAtlas::next_builder` builds from [`schemes`].
+    /// The atlas `ThemeAtlas::builder` builds from [`schemes`].
     fn atlas(
         theme: &Theme,
         ctx: impl Fn(ThemeContext) -> ThemeContext,
-    ) -> Result<ThemeAtlas, crate::next::Unmapped> {
+    ) -> Result<ThemeAtlas, crate::Unmapped> {
         let [light, light_inactive, dark, dark_inactive] = schemes(theme, ctx);
-        ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()
+        ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()
     }
 
     /// The context unchanged: the text at its theme's size, full motion.
@@ -3375,7 +3330,7 @@ mod t13_accessibility {
     /// theme's text sizes (`ThemeContext::text_scale`) by each platform's own rule — KDE rounds
     /// to whole pixels, iOS takes the nearest content size category — so the scaled atlas is not
     /// the unscaled one's image under the factor: every size it writes is larger than the
-    /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`next::
+    /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`mapping::
     /// build::base_source`: `typography.caption`, `.body`, `.monospace`, `button.label(NONE)`,
     /// `typography.headline`, the last two over the body), so the connector scales nothing again.
     /// `all_styles` lists both atlases in one order: the base and the 25 × 3 cells per scheme.
@@ -3414,7 +3369,7 @@ mod t13_accessibility {
             // And the theme's own sizes once, directly, in the base style (§8.5, §8.6).
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 let t = twice
-                    .next_resolved_for(scheme)
+                    .resolved_for(scheme)
                     .ok_or("an atlas of the 0.8.0 model")?;
                 assert_eq!(t.context.text_scale, SCALE);
                 let ty = &t.typography;
@@ -3448,8 +3403,8 @@ mod t13_accessibility {
     }
 
     /// The text sizes each role's cell writes, with the text it reads them from at rest
-    /// (`next::build::cell_source`'s homes; `style::roles`' `override_font` and `slot_size`).
-    fn cell_sizes(t: &ResolvedTheme, role: Role) -> Vec<(SizeSink, native_theme::next::TextStyle)> {
+    /// (`mapping::build::cell_source`'s homes; `style::roles`' `override_font` and `slot_size`).
+    fn cell_sizes(t: &ResolvedTheme, role: Role) -> Vec<(SizeSink, native_theme::TextStyle)> {
         use SizeSink::{Override, Slot};
         let none = WidgetState::NONE;
         match role {
@@ -3482,12 +3437,12 @@ mod t13_accessibility {
     /// of every cell, in every variant, both schemes, every bundled preset.
     #[test]
     fn t13a_every_cell_text_size_is_the_scaled_themes() -> TestResult {
-        use native_theme::next::TextStated;
+        use native_theme::TextStated;
         for &preset in Preset::ALL {
             let twice = atlas(&Theme::preset(preset), scaled)?;
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 let t = twice
-                    .next_resolved_for(scheme)
+                    .resolved_for(scheme)
                     .ok_or("an atlas of the 0.8.0 model")?;
                 assert_eq!(t.context.text_scale, SCALE);
                 let styles = twice.scheme(scheme);
@@ -3638,7 +3593,7 @@ mod t13_accessibility {
             let t = at_raw_scale(&theme, factor);
             assert_eq!(t, want, "factor {factor}");
             assert_eq!(
-                crate::next::font_size(&t),
+                crate::font_size(&t),
                 want.typography.body.size_px,
                 "factor {factor}"
             );
@@ -3677,7 +3632,7 @@ mod t13_accessibility {
             atlas.notes()
         );
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
             assert_eq!(t.context.text_scale, largest, "{scheme:?}");
             let body = atlas
                 .scheme(scheme)
@@ -3687,7 +3642,7 @@ mod t13_accessibility {
                 .map(|f| f.size);
             assert_eq!(body, Some(t.typography.body.size_px), "{scheme:?}");
             assert!(body.is_some_and(f32::is_finite), "{scheme:?}");
-            assert_eq!(Some(crate::next::font_size(t)), body, "{scheme:?}");
+            assert_eq!(Some(crate::font_size(t)), body, "{scheme:?}");
         }
         Ok(())
     }
@@ -3702,8 +3657,7 @@ mod t13_accessibility {
         for &preset in Preset::ALL {
             let [light, light_inactive, dark, dark_inactive] =
                 schemes(&Theme::preset(preset), plain);
-            let builder =
-                || ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
+            let builder = || ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
             let unpatched = builder().build()?;
             let patched = builder()
                 .style_patch(|s| s.explanation_tooltips = true)
@@ -3736,8 +3690,8 @@ mod t13_accessibility {
     /// installs, at the Body size the atlas writes (the core's scaled `typography.body.size_px`).
     #[test]
     fn t5_line_spacing_and_slider_expansion_at_factor_two() -> TestResult {
-        use native_theme::next::FontStyle as NextSlant;
-        use native_theme::next::FontStyle;
+        use native_theme::FontStyle as NtSlant;
+        use native_theme::FontStyle;
         let hack = epaint_default_fonts::HACK_REGULAR;
         for &preset in Preset::ALL {
             let [light, light_inactive, dark, dark_inactive] =
@@ -3745,13 +3699,13 @@ mod t13_accessibility {
             let key = format!("{preset:?}");
             for with_plan in [false, true] {
                 let mut builder =
-                    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
+                    ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
                 if with_plan {
                     let body = &light.typography.body;
                     let style = match body.style {
-                        NextSlant::Normal => FontStyle::Normal,
-                        NextSlant::Italic => FontStyle::Italic,
-                        NextSlant::Oblique => FontStyle::Oblique,
+                        NtSlant::Normal => FontStyle::Normal,
+                        NtSlant::Italic => FontStyle::Italic,
+                        NtSlant::Oblique => FontStyle::Oblique,
                         _ => return Err("a slant the font plan has no face for".into()),
                     };
                     let plan = FontPlan::new().face(
@@ -3767,7 +3721,7 @@ mod t13_accessibility {
                 let defs = atlas.fonts().cloned().unwrap_or_default();
                 for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                     let t = atlas
-                        .next_resolved_for(scheme)
+                        .resolved_for(scheme)
                         .ok_or("an atlas of the 0.8.0 model")?;
                     let size = atlas
                         .scheme(scheme)
@@ -3834,17 +3788,17 @@ mod t13_accessibility {
 /// M7-04: kde-breeze on the 0.8.0 model with its body text (`typography.body.size_px`, set on
 /// each resolved theme) and its button label (a rule's `label.size_px`) at 30000 px in both
 /// schemes, which a patch accepts (it rejects only a negative size), built with no font plan.
-fn huge_text_atlas() -> Result<ThemeAtlas, crate::next::Unmapped> {
-    use native_theme::next::{ButtonRule, TextPatch};
-    let theme = NextTheme::preset(Preset::KdeBreeze).with_patch(
+fn huge_text_atlas() -> Result<ThemeAtlas, crate::Unmapped> {
+    use native_theme::{ButtonRule, TextPatch};
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
         ThemePatch::new().button(ButtonRule::new().label(TextPatch::new().size_px(30000.0))),
     );
-    let mut schemes = next_schemes(&theme);
+    let mut schemes = schemes(&theme);
     for t in &mut schemes {
         t.typography.body.size_px = 30000.0;
     }
     let [light, light_inactive, dark, dark_inactive] = &schemes;
-    ThemeAtlas::next_builder(light, light_inactive, dark, dark_inactive).build()
+    ThemeAtlas::builder(light, light_inactive, dark, dark_inactive).build()
 }
 
 /// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes. epaint rasterises a
@@ -3856,7 +3810,7 @@ fn a_huge_stated_text_size_draws() -> TestResult {
     let atlas = huge_text_atlas()?;
     assert_eq!(
         atlas
-            .next_resolved_for(egui::Theme::Light)
+            .resolved_for(egui::Theme::Light)
             .map(|t| t.typography.body.size_px),
         Some(30000.0)
     );
@@ -4107,7 +4061,7 @@ fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
     use crate::NativeThemeUiExt as _;
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = egui::RawInput {
             viewport_id: viewport.ids.this,
@@ -4160,7 +4114,7 @@ fn a_parent_in_its_first_pass_keeps_its_focus_entry() -> TestResult {
     use crate::NativeThemeUiExt as _;
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = egui::RawInput {
             viewport_id: viewport.ids.this,
@@ -4259,7 +4213,7 @@ fn a_focus_entry_written_before_the_install_is_let_go() -> TestResult {
         0,
         "egui closed the child"
     );
-    next_atlas(Preset::KdeBreeze)?.install(&ctx);
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
     root(&ctx, false);
     assert_eq!(entries(&ctx), 0);
     Ok(())
@@ -4271,7 +4225,7 @@ fn a_focus_entry_written_before_the_install_is_let_go() -> TestResult {
 fn a_closed_viewport_s_last_sent_theme_is_let_go() -> TestResult {
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
+    atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = with_system_theme(None);
         input.viewport_id = viewport.ids.this;
@@ -4408,7 +4362,7 @@ fn the_focus_origin_is_kept_per_viewport() -> TestResult {
 /// same `Arc` before and after it.
 #[test]
 fn a_pass_under_the_cap_writes_no_style() -> TestResult {
-    let atlas = next_atlas(Preset::KdeBreeze)?;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
     let _ = pass(&ctx, input_at(1.0), |_| {});
@@ -4468,14 +4422,14 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
 /// growth of the row.
 #[test]
 fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let mut faults = Vec::new();
     let mut checked = 0;
     for &preset in Preset::ALL {
         let name = format!("{preset:?}");
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.next_resolved_for(scheme).cloned() else {
+            let Some(t) = atlas.resolved_for(scheme).cloned() else {
                 faults.push(format!("{name} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
@@ -4517,21 +4471,21 @@ fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() -> TestResult {
 /// keeps the stated padding round it: macos-monterey's 3.
 #[test]
 fn above_a_text_scale_of_one_the_row_padding_is_the_themes() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
         ThemeContext::dark(),
         ThemeContext::dark().with_window_active(false),
     ]
-    .map(|c| NextTheme::preset(Preset::MacosMonterey).resolve(&c.with_text_scale(1.5)));
-    let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+    .map(|c| NtTheme::preset(Preset::MacosMonterey).resolve(&c.with_text_scale(1.5)));
+    let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
     let mut own = egui::Style::default();
     egui::containers::menu::menu_style(&mut own);
     let item = light.menu.item(WidgetState::NONE);
-    let sides = crate::next::padding_of(&item);
+    let sides = crate::padding_of(&item);
     // a stroke the theme states none of adds no width, as `accessors::Padded` measures it
-    let outside = match crate::next::stroke_width_of(&item) {
+    let outside = match crate::stroke_width_of(&item) {
         Some(w) => crate::convert::padding_with_line(sides, w),
         None => crate::convert::padding_with_line(sides, 0.0),
     };
@@ -4582,30 +4536,30 @@ fn drawn_header_height(atlas: &ThemeAtlas, scheme: egui::Theme) -> (f32, f32) {
 /// padding has nothing left to give, and the header is the title's height.
 #[test]
 fn a_stated_header_height_is_the_drawn_header_at_a_text_scale_of_one() -> TestResult {
-    use native_theme::next::WidgetState;
-    let header = |t: &NextResolved| t.expander.header(WidgetState::NONE).min_size[1];
+    use native_theme::WidgetState;
+    let header = |t: &NtResolved| t.expander.header(WidgetState::NONE).min_size[1];
     let mut atlases = Vec::new();
     for &preset in Preset::ALL {
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
             atlases.push((format!("{preset:?}"), scheme, atlas.clone()));
         }
     }
-    let [m3, ..] = next_schemes(&NextTheme::preset(Preset::Material3));
+    let [m3, ..] = schemes(&NtTheme::preset(Preset::Material3));
     assert_eq!(header(&m3), Some(48.0), "material-3's stated header");
-    let low = NextTheme::preset(Preset::Material3).with_patch(ThemePatch::from_toml(
+    let low = NtTheme::preset(Preset::Material3).with_patch(ThemePatch::from_toml(
         "[[widgets.expander.rules]]\nheader.min_size = [\"none\", 24.0]\n",
     )?);
-    let [low_light, ..] = next_schemes(&low);
+    let [low_light, ..] = schemes(&low);
     assert_eq!(header(&low_light), Some(24.0), "material-3 at 24");
     atlases.push((
         "material-3 at 24".to_string(),
         egui::Theme::Light,
-        next_theme_atlas(&low)?,
+        theme_atlas(&low)?,
     ));
     let mut faults = Vec::new();
     for (name, scheme, atlas) in &atlases {
-        let Some(stated) = atlas.next_resolved_for(*scheme).and_then(header) else {
+        let Some(stated) = atlas.resolved_for(*scheme).and_then(header) else {
             faults.push(format!("{name} {scheme:?}: no stated header height"));
             continue;
         };
@@ -4639,11 +4593,11 @@ struct FieldInsets {
 }
 
 /// The field of [`FieldInsets`] under `atlas` in `scheme`, drawn plain (`framed` false) or with
-/// `next::input_frame`, after the passes that load its fonts; drawn plain where `input_frame`
+/// `input_frame`, after the passes that load its fonts; drawn plain where `input_frame`
 /// is `Unmapped`, which the caller checks first.
 fn field_insets(
     atlas: &ThemeAtlas,
-    t: &NextResolved,
+    t: &NtResolved,
     scheme: egui::Theme,
     framed: bool,
 ) -> FieldInsets {
@@ -4658,7 +4612,7 @@ fn field_insets(
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
                 let edit = egui::TextEdit::singleline(&mut text).id(id);
-                let edit = match crate::next::input_frame(ui, id, t) {
+                let edit = match crate::input_frame(ui, id, t) {
                     Ok(frame) if framed => edit.frame(frame),
                     _ => edit,
                 };
@@ -4694,19 +4648,19 @@ fn field_insets(
 #[test]
 fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
     use egui::emath::GuiRounding as _;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     const SIDES_DIFFER: &[Preset] = &[Preset::Windows11];
     let mut faults = Vec::new();
     let mut differ = Vec::new();
     for &preset in Preset::ALL {
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.next_resolved_for(scheme) else {
+            let Some(t) = atlas.resolved_for(scheme) else {
                 faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
             let field = t.input.field(WidgetState::NONE);
-            if let Err(e) = crate::next::input_margin(t) {
+            if let Err(e) = crate::input_margin(t) {
                 faults.push(format!("{preset:?} {scheme:?}: {e}"));
                 continue;
             }
@@ -4721,8 +4675,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
                 .apply_stroke_and_expansion_without_layout_shift(state.bg_stroke, state.expansion)
                 .total_margin()
             };
-            let p = crate::next::padding_of(&field);
-            let w = crate::next::stroke_width_of(&field);
+            let p = crate::padding_of(&field);
+            let w = crate::stroke_width_of(&field);
             // each stated, finite side plus the stroke width, none where no stroke is stated
             let [top, right, bottom, left] = match w {
                 Some(w) => crate::convert::padding_with_line(p, w),
@@ -4822,8 +4776,8 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
     Ok(())
 }
 
-/// E6: on every bundled preset in both modes, a side [`crate::next::input_margin`] or
-/// [`crate::next::text_area_margin`] takes from no stated padding is the «input» cell's
+/// E6: on every bundled preset in both modes, a side [`crate::input_margin`] or
+/// [`crate::text_area_margin`] takes from no stated padding is the «input» cell's
 /// `spacing.button_padding` component as egui's own `TextEdit` frame narrows it to a `Margin`
 /// (`Margin::from(Vec2)`, `egui-0.37.0/src/theme/default_style.rs`,
 /// `StyleProvider<TextEditStyle>`); an unstated `text_area` side is `input_margin`'s; and the
@@ -4835,12 +4789,12 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
 /// their mean there.
 #[test]
 fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let mut faults = Vec::new();
     for &preset in Preset::ALL {
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.next_resolved_for(scheme) else {
+            let Some(t) = atlas.resolved_for(scheme) else {
                 faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
@@ -4851,13 +4805,13 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
                     .spacing
                     .button_padding,
             );
-            let input = crate::next::input_margin(t)?;
-            let area = crate::next::text_area_margin(t)?;
+            let input = crate::input_margin(t)?;
+            let area = crate::text_area_margin(t)?;
             let stated = |v: Option<f32>| v.is_some_and(f32::is_finite);
             let [ip_top, ip_right, ip_bottom, ip_left] =
-                crate::next::padding_of(&t.input.field(WidgetState::NONE));
+                crate::padding_of(&t.input.field(WidgetState::NONE));
             let [ap_top, ap_right, ap_bottom, ap_left] =
-                crate::next::padding_of(&t.text_area.field(WidgetState::NONE));
+                crate::padding_of(&t.text_area.field(WidgetState::NONE));
             let tag = format!("{preset:?} {scheme:?}");
             let sides = [
                 ("left", ip_left, ap_left, input.left, area.left, cell.left),
@@ -4933,15 +4887,14 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> T
 /// the presets give both kinds (ios-13 states none).
 #[test]
 fn egui_s_own_button_padding_stands_where_the_theme_states_none() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let own = egui::Style::default().spacing.button_padding;
     let (mut own_seen, mut stated_seen) = (false, false);
     for &preset in Preset::ALL {
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
-            let [top, right, bottom, left] =
-                crate::next::padding_of(&t.button.body(WidgetState::NONE));
+            let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            let [top, right, bottom, left] = crate::padding_of(&t.button.body(WidgetState::NONE));
             let base = atlas.scheme(scheme).base.spacing.button_padding;
             let at = format!("{preset:?} {scheme:?}");
             let (x_unstated, y_unstated) = (
@@ -4966,13 +4919,13 @@ fn egui_s_own_button_padding_stands_where_the_theme_states_none() -> TestResult 
 /// schemes against `egui::Style::default()`, the presets giving both kinds for each role.
 #[test]
 fn egui_s_own_row_height_stands_where_the_theme_states_none() -> TestResult {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let own = egui::Style::default().spacing.interact_size.y;
     let mut seen = [(false, false); 3];
     for &preset in Preset::ALL {
-        let atlas = next_atlas(preset)?;
+        let atlas = preset_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            let t = atlas.resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
             let none = WidgetState::NONE;
             let item = t.menu.item(none);
             let unstated = [
@@ -5001,11 +4954,11 @@ fn egui_s_own_row_height_stands_where_the_theme_states_none() -> TestResult {
 }
 
 /// The 0.8.0 kde-breeze with `patch` laid over it, its atlas installed with a probe after it.
-fn next_ring_harness(
-    patch: native_theme::next::ThemePatch,
+fn patched_ring_harness(
+    patch: native_theme::ThemePatch,
 ) -> Result<(egui::Context, ThemeAtlas, LayerProbe), Box<dyn std::error::Error>> {
-    use native_theme::next::{Preset, ThemeContext};
-    let theme = native_theme::next::Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    use native_theme::{Preset, ThemeContext};
+    let theme = native_theme::Theme::preset(Preset::KdeBreeze).with_patch(patch);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -5013,7 +4966,7 @@ fn next_ring_harness(
         ThemeContext::dark().with_window_active(false),
     ]
     .map(|ctx| theme.resolve(&ctx));
-    let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+    let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
     let ctx = bare_context();
     atlas.install(&ctx);
     let probe = LayerProbe::default();
@@ -5023,21 +4976,21 @@ fn next_ring_harness(
 
 /// A ring of `width` in magenta at `offset`, of `kind`.
 fn magenta_ring(
-    kind: native_theme::next::FocusKind,
+    kind: native_theme::FocusKind,
     width: f32,
     offset: f32,
-) -> Option<Arc<native_theme::next::FocusIndicator>> {
+) -> Option<Arc<native_theme::FocusIndicator>> {
     triggered_ring(kind, width, offset, None)
 }
 
 /// [`magenta_ring`] shown as `trigger` says.
 fn triggered_ring(
-    kind: native_theme::next::FocusKind,
+    kind: native_theme::FocusKind,
     width: f32,
     offset: f32,
-    trigger: Option<native_theme::next::FocusTrigger>,
-) -> Option<Arc<native_theme::next::FocusIndicator>> {
-    use native_theme::next::{Color, FocusIndicator, Stroke};
+    trigger: Option<native_theme::FocusTrigger>,
+) -> Option<Arc<native_theme::FocusIndicator>> {
+    use native_theme::{Color, FocusIndicator, Stroke};
     Some(Arc::new(FocusIndicator::new(
         kind,
         Stroke::uniform(width, Color::new(1.0, 0.0, 1.0, 1.0)),
@@ -5057,9 +5010,7 @@ fn triggered_ring(
 fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn std::error::Error>>
 {
     use crate::plugin::PartRing;
-    use native_theme::next::{
-        ButtonRule, CheckboxRule, FocusKind, PartPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonRule, CheckboxRule, FocusKind, PartPatch, ThemePatch, WidgetState};
     let patch = || {
         ThemePatch::new()
             .button(
@@ -5079,7 +5030,7 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
         Some(Role::Checkbox),
         None,
     ] {
-        let (ctx, atlas, probe) = next_ring_harness(patch())?;
+        let (ctx, atlas, probe) = patched_ring_harness(patch())?;
         let theme = ctx.theme();
         let global = *atlas
             .focus_ring(theme)
@@ -5143,9 +5094,7 @@ fn a_parts_own_ring_is_drawn_in_place_of_the_global_one() -> Result<(), Box<dyn 
 #[test]
 fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::error::Error>> {
     use crate::plugin::PartRing;
-    use native_theme::next::{
-        ButtonRule, CheckboxRule, FocusKind, PartPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonRule, CheckboxRule, FocusKind, PartPatch, ThemePatch, WidgetState};
     let ring = |kind| PartPatch::new().focus(magenta_ring(kind, 2.0, 0.0));
     let patch = ThemePatch::new()
         .button(
@@ -5159,11 +5108,11 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
                 .indicator(ring(FocusKind::Ring)),
         )
         .tab(
-            native_theme::next::TabRule::new()
+            native_theme::TabRule::new()
                 .states(WidgetState::FOCUSED)
                 .tab(ring(FocusKind::Fill)),
         );
-    let (ctx, atlas, _) = next_ring_harness(patch)?;
+    let (ctx, atlas, _) = patched_ring_harness(patch)?;
     let rings = |role, variant| atlas.scheme(ctx.theme()).part_rings(role, variant);
     let own = |ring: PartRing| matches!(ring, PartRing::Own(Some(_)));
     let button = rings(Role::Button, RoleVariant::Normal);
@@ -5210,7 +5159,7 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
 /// kde-breeze notes neither of.
 #[test]
 fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::next::{FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState};
+    use native_theme::{FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState};
     let noted = |atlas: &ThemeAtlas, path: &str| {
         atlas
             .notes()
@@ -5221,7 +5170,7 @@ fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error
         "radio.indicator(FOCUSED).focus",
         "radio.indicator(FOCUS_VISIBLE).focus",
     ];
-    let (_, bare, _) = next_ring_harness(ThemePatch::new())?;
+    let (_, bare, _) = patched_ring_harness(ThemePatch::new())?;
     assert!(
         !noted(&bare, pointer) && !noted(&bare, keyboard),
         "the unpatched kde-breeze states no radio ring"
@@ -5231,7 +5180,7 @@ fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (_, atlas, _) = next_ring_harness(patch)?;
+    let (_, atlas, _) = patched_ring_harness(patch)?;
     assert!(noted(&atlas, keyboard), "{keyboard} noted unmapped");
     assert!(!noted(&atlas, pointer), "{pointer} is not stated");
     Ok(())
@@ -5262,14 +5211,12 @@ fn click_into_input(ctx: &egui::Context, probe: &LayerProbe) -> egui::Response {
 /// keyboard-only global ring, the same click draws the field's own ring.
 #[test]
 fn a_parts_own_ring_is_shown_as_its_trigger_says() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::next::{
-        FocusKind, FocusTrigger, InputRule, PartPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{FocusKind, FocusTrigger, InputRule, PartPatch, ThemePatch, WidgetState};
     for (trigger, drawn) in [(FocusTrigger::KeyboardOnly, 0), (FocusTrigger::Always, 1)] {
         let patch = ThemePatch::new().input(InputRule::new().states(WidgetState::FOCUSED).field(
             PartPatch::new().focus(triggered_ring(FocusKind::Ring, 3.0, 1.0, Some(trigger))),
         ));
-        let (ctx, atlas, probe) = next_ring_harness(patch)?;
+        let (ctx, atlas, probe) = patched_ring_harness(patch)?;
         let theme = ctx.theme();
         let global = atlas
             .focus_ring(theme)

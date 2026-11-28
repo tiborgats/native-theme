@@ -4,18 +4,18 @@
 use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::next::{FocusTrigger, IconStated, PartStated, TextStated, TextStyle};
-use native_theme::next::{ResolvedTheme as NextTheme, Stroke, WidgetState};
-use native_theme_gpui::next::{fill_of, padding_of, state_fill_of, text_color_of};
+use native_theme::{FocusTrigger, IconStated, PartStated, TextStated, TextStyle};
+use native_theme::{ResolvedTheme as NtTheme, Stroke, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
+use native_theme_gpui::{fill_of, padding_of, state_fill_of, text_color_of};
 
 #[cfg(feature = "widgets")]
-use super::{LINE_AT_THE_MULTIPLIER, next_drawn_font, next_stated, percent_text};
+use super::{LINE_AT_THE_MULTIPLIER, drawn_font, percent_text, stated};
 use super::{
     WidgetInfo, chrome::input_background, claim, edge_claim, px_text, state_stroke_color_of,
     stated_claim, stroke_color_of, stroke_width_of,
@@ -29,7 +29,7 @@ use crate::support::drawn_state_fill;
 /// field (`demo::text_field`), its line `width` wide: `r`'s
 /// `input.field(NONE).fill` framed by that part's stroke, and under the
 /// pointer by `input.field(HOVER).stroke.color` where a rule states it.
-pub fn input_surface(info: WidgetInfo, r: &NextTheme, width: f32) -> WidgetInfo {
+pub fn input_surface(info: WidgetInfo, r: &NtTheme, width: f32) -> WidgetInfo {
     let info = info
         .colors(edge_claim(
             "edge",
@@ -70,7 +70,7 @@ pub fn input_surface(info: WidgetInfo, r: &NextTheme, width: f32) -> WidgetInfo 
 /// (`demo::textarea`, `demo::rows_textarea`), its line `width` wide:
 /// [`input_surface`]'s, of the text area's own field,
 /// `text_area.field(NONE)` and `text_area.field(HOVER)`.
-pub fn text_area_surface(info: WidgetInfo, r: &NextTheme, width: f32) -> WidgetInfo {
+pub fn text_area_surface(info: WidgetInfo, r: &NtTheme, width: f32) -> WidgetInfo {
     let info = info
         .colors(edge_claim(
             "edge",
@@ -131,7 +131,7 @@ fn surface(info: WidgetInfo, width: f32, unstroked: bool, widget: &str) -> Widge
 /// `info` of a disabled field over its surface (`demo::faded_surface`),
 /// edged by `r`'s `input.field(NONE)` stroke and faded with it by `fade`,
 /// the opacity `geometry::input_fill` gives the surface.
-pub fn disabled_input_surface(info: WidgetInfo, r: &NextTheme, fade: Option<f32>) -> WidgetInfo {
+pub fn disabled_input_surface(info: WidgetInfo, r: &NtTheme, fade: Option<f32>) -> WidgetInfo {
     let edge = edge_claim(
         "edge, faded with the field by input.disabled_opacity",
         "input.field(NONE).stroke.color",
@@ -337,7 +337,7 @@ pub fn rows_textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
 /// recorded where `demo::input_groups` applies the builders. `native` is
 /// the installed 0.8.0 theme, whose flat hovered outline edges the Copy
 /// button (`super::buttons::ghost_outline`).
-pub fn input_groups(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn input_groups(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("InputGroup")
         .color(claim(
             "border",
@@ -365,7 +365,7 @@ pub fn input_groups(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
         Some((colour, width)) => info.config(
             "addon button outline",
             format!(
-                "button.body(HOVER; variant=Flat).stroke.color {}, {}px wide, on the Copy button under the pointer and while pressed: next::variants::ghost_button's colour, which upstream paints as the border (button/button.rs, ButtonVariant::border_color, Custom arm), at next::geometry::ghost_button_rest_own_padding's width, around the padding the group gives the button (input/group.rs, InputGroupButton::render_in_group); none at rest, where that refinement makes the border transparent",
+                "button.body(HOVER; variant=Flat).stroke.color {}, {}px wide, on the Copy button under the pointer and while pressed: native_theme_gpui::variants::ghost_button's colour, which upstream paints as the border (button/button.rs, ButtonVariant::border_color, Custom arm), at native_theme_gpui::geometry::ghost_button_rest_own_padding's width, around the padding the group gives the button (input/group.rs, InputGroupButton::render_in_group); none at rest, where that refinement makes the border transparent",
                 super::as_rgba(colour),
                 px_text(width)
             ),
@@ -382,10 +382,10 @@ pub fn input_groups(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
             "addon button hover",
             "secondary_hover",
             t.secondary_hover,
-            "native-theme-gpui/variants.rs:64",
+            "native-theme-gpui/toolkit/variants.rs:64",
         ))
         .not_themeable("addon padding", "inner (Tier U)")
-        .not_themeable("addon button", "native_theme_gpui::next::variants::ghost_button (support::ghost_variant): flat idle, hover = secondary_hover (the platform's button.hover_background), edged in the flat button's hovered outline where a rule states it; native_theme_gpui::variants::ghost_button where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take. The theme states no padding for it, so it keeps the group's. Upstream's own in-group ghost would hover with muted (input/group.rs, InputGroupButton::render_in_group)")
+        .not_themeable("addon button", "native_theme_gpui::variants::ghost_button (support::ghost_variant): flat idle, hover = secondary_hover (the platform's button.hover_background), edged in the flat button's hovered outline where a rule states it; native_theme_gpui::toolkit::variants::ghost_button where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take. The theme states no padding for it, so it keeps the group's. Upstream's own in-group ghost would hover with muted (input/group.rs, InputGroupButton::render_in_group)")
         .instance("groups", "a Search icon of the chosen icon theme before the field, a Copy button after it, and a note under a textarea. geometry::input refines the two single-line groups; the textarea group keeps upstream's frame")
         .instance("padding", "none from geometry::input: the showcase leaves out its padding sides, because the refinement lands on the group's frame and the Input inside it keeps its own padding (input/group.rs, render_control) -- padding the frame too would inset the field twice")
         .instance("copy", "puts the second group's text on the clipboard and says so in a notification")
@@ -441,7 +441,7 @@ pub(crate) struct StepGlyph {
 impl StepGlyph {
     /// The glyphs' sizes under `r`, or the home `r` leaves without a value
     /// they need.
-    pub(crate) fn of(r: &NextTheme) -> Result<Self, &'static str> {
+    pub(crate) fn of(r: &NtTheme) -> Result<Self, &'static str> {
         let field = r.input.field(WidgetState::NONE);
         let height = field.min_size[1].ok_or("input.field(NONE).min_size[1]")?;
         let line = stroke_width_of(&field).ok_or("input.field(NONE).stroke.width")?;
@@ -473,7 +473,7 @@ impl StepGlyph {
 /// builders.
 #[allow(clippy::too_many_arguments)]
 pub fn native_number_input(
-    r: &NextTheme,
+    r: &NtTheme,
     t: &Theme,
     focused: bool,
     up: &SampleIcon,
@@ -777,7 +777,7 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
     };
     let info = info
         .config("indicator radius", format!("radius, capped at 4px: {}px", t.radius.as_f32().min(4.0)))
-        .not_themeable("font colour", "carried as size and weight only. Upstream wraps a Checkbox label in a div that sets foreground itself and re-sets muted_foreground there when disabled (gpui-component/checkbox.rs, Checkbox::render), and the disabled hook applies muted_foreground before this refinement, so a carried colour would never reach the label and would displace the disabled colour of custom children (native-theme-gpui/next/geometry.rs, checkbox)")
+        .not_themeable("font colour", "carried as size and weight only. Upstream wraps a Checkbox label in a div that sets foreground itself and re-sets muted_foreground there when disabled (gpui-component/checkbox.rs, Checkbox::render), and the disabled hook applies muted_foreground before this refinement, so a carried colour would never reach the label and would displace the disabled colour of custom children (native-theme-gpui/mapping/geometry.rs, checkbox)")
         .not_themeable("unchecked fill", "input_background(), as an Input's: the window background in light mode, input faded toward transparent in dark (gpui-component/checkbox.rs, Checkbox::render)")
         .not_themeable("indicator size", "rems(0.75 / 0.875 / 1 / 1.125) per Size (gpui-component/checkbox.rs, Checkbox::render indicator_size), so the box already scales with the platform font -- the rem is Theme::font_size. What has no route is checkbox.indicator_width, which the model states in absolute px: Size::Size falls into the same catch-all arm as Medium. Tier U for the px, not for the scaling")
         .instance("label", label);
@@ -833,18 +833,18 @@ pub fn radio_column(t: &Theme, labels: &[&'static str], selected: Option<usize>)
 
 /// A `Switch` reading `label`, `checked` or not, `disabled` or not, its
 /// checked track handed `native`'s `switch.track(CHECKED).fill` through
-/// `next::variants::switch_color` where a 0.8.0 theme it maps is installed.
+/// `native_theme_gpui::variants::switch_color` where a 0.8.0 theme it maps is installed.
 pub fn switch(
     t: &Theme,
     label: &'static str,
     checked: bool,
     disabled: bool,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Switch");
     // The theme whose checked track the showcase hands `Switch::color`
     // (`demo::switch`): one `variants::switch_color` maps.
-    let native = native.filter(|r| native_theme_gpui::next::variants::switch_color(r).is_ok());
+    let native = native.filter(|r| native_theme_gpui::variants::switch_color(r).is_ok());
     // A disabled Switch fades its track alone, to half alpha (switch.rs:190);
     // the disabled style is resolved after the checked one (gpui-base
     // switch.rs:117-127). The checked track is the colour `Switch::color`
@@ -1019,23 +1019,23 @@ const DRAWN_BY: &str = "native_theme_gpui::widgets, on gpui-base's headless prim
 /// gpui-component's own control in its place
 /// (native-theme-gpui/widgets/mod.rs, `ThemeSource::background`).
 #[cfg(feature = "widgets")]
-fn next_ground(r: &NextTheme) -> Option<Hsla> {
-    r.colors.window.background.map(next_stated)
+fn ground(r: &NtTheme) -> Option<Hsla> {
+    r.colors.window.background.map(stated)
 }
 
 /// The home a theme-drawn checkbox's or radio's label font is read at,
 /// `home`, where the theme gives no font gpui can letter it in there: the
 /// widget then draws gpui-component's own control in its place
-/// (native-theme-gpui/widgets/mod.rs, `LabelFont::next`, through the
-/// connector's own check, `next::label_font_unmapped`); `None` where it
+/// (native-theme-gpui/widgets/mod.rs, `LabelFont::of`, through the
+/// connector's own check, `native_theme_gpui::label_font_unmapped`); `None` where it
 /// gives one.
 #[cfg(feature = "widgets")]
 fn unstated_label_font(text: &TextStyle, home: &'static str) -> Option<&'static str> {
-    native_theme_gpui::next::label_font_unmapped(text, home).map(|unstated| unstated.home())
+    native_theme_gpui::label_font_unmapped(text, home).map(|unstated| unstated.home())
 }
 
 /// The `label font` line of a theme-drawn switch: each property of `font`
-/// (`SwitchLabelFont::next_of`) at `switch.label(NONE)` where the theme
+/// (`SwitchLabelFont::of`) at `switch.label(NONE)` where the theme
 /// states it, else gpui-component's own, its switch's label setting no
 /// family, weight or slant and the size `input_text_size(Size::Medium)`.
 #[cfg(feature = "widgets")]
@@ -1060,18 +1060,18 @@ fn switch_label_font_text(font: Option<&SwitchLabelFont>) -> String {
         |style| format!("switch.label(NONE).style {style:?}"),
     );
     format!(
-        "{family}, {size}, {weight}, {style}, one line typography.line_height_multiplier {} tall (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::next_of; gpui-component/switch.rs, Switch::render)",
+        "{family}, {size}, {weight}, {style}, one line typography.line_height_multiplier {} tall (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::of; gpui-component/switch.rs, Switch::render)",
         font.line_height
     )
 }
 
 /// Whether a theme-drawn switch, `checked` or not, is hovered in a colour
-/// of its own, as `SwitchLook::next_of` reads it: where a rule states the
+/// of its own, as `SwitchLook::of` reads it: where a rule states the
 /// hovered track's fill, as spec §2's two queries say ([`two_queries`]), an
 /// unchecked one in `switch.track(HOVER).fill`, a checked one in
 /// `switch.track(HOVER|CHECKED).fill`, whatever its value.
 #[cfg(feature = "widgets")]
-pub(crate) fn switch_hover_stated(r: &NextTheme, checked: bool) -> bool {
+pub(crate) fn switch_hover_stated(r: &NtTheme, checked: bool) -> bool {
     let hover = r.switch.track(WidgetState::HOVER);
     if checked {
         two_queries(
@@ -1090,14 +1090,8 @@ pub(crate) fn switch_hover_stated(r: &NextTheme, checked: bool) -> bool {
 /// and at `at` asking `flag`; the theme states a property for `flag` where
 /// either has its bit.
 #[cfg(feature = "widgets")]
-pub(crate) fn two_queries(
-    flag: WidgetState,
-    at: WidgetState,
-) -> [native_theme::next::StyleQuery; 2] {
-    [
-        flag.into(),
-        native_theme::next::StyleQuery::new(at).asking(flag),
-    ]
+pub(crate) fn two_queries(flag: WidgetState, at: WidgetState) -> [native_theme::StyleQuery; 2] {
+    [flag.into(), native_theme::StyleQuery::new(at).asking(flag)]
 }
 
 /// What a theme-drawn checkbox or radio is drawn from: its `look`, where the
@@ -1142,11 +1136,11 @@ fn length_text(length: Pixels) -> String {
 /// A theme-drawn `widgets::Checkbox` (spec §2.1 of
 /// docs/archive/todo_gpui-widgets-spec.md) reading `label`, `checked` or not,
 /// `disabled` or not, under the installed 0.8.0 theme `r`: what
-/// `CheckboxLook::next_of` gives it, the one source the widget draws from,
+/// `CheckboxLook::of` gives it, the one source the widget draws from,
 /// faded as the widget fades a disabled one.
 #[cfg(feature = "widgets")]
 pub fn native_checkbox(
-    r: &NextTheme,
+    r: &NtTheme,
     label: &'static str,
     checked: bool,
     disabled: bool,
@@ -1159,7 +1153,7 @@ pub fn native_checkbox(
 /// gpui-component's dash in place of the check (native-theme-gpui
 /// widgets/checkbox.rs, `Checkbox::indeterminate`).
 #[cfg(feature = "widgets")]
-pub fn native_mixed_checkbox(r: &NextTheme, label: &'static str) -> WidgetInfo {
+pub fn native_mixed_checkbox(r: &NtTheme, label: &'static str) -> WidgetInfo {
     drawn_checkbox(r, label, true, false, true)
 }
 
@@ -1169,27 +1163,27 @@ pub fn native_mixed_checkbox(r: &NextTheme, label: &'static str) -> WidgetInfo {
 /// can take, and the widget draws gpui-component's own in its place.
 #[cfg(feature = "widgets")]
 pub(crate) fn checkbox_drawn(
-    r: &NextTheme,
+    r: &NtTheme,
     checked: bool,
     disabled: bool,
 ) -> Result<(CheckboxLook, Hsla), &'static str> {
     drawn_or_upstream(
-        CheckboxLook::next_of(r, checked, disabled).map_err(|unstated| unstated.home()),
-        next_ground(r),
+        CheckboxLook::of(r, checked, disabled).map_err(|unstated| unstated.home()),
+        ground(r),
         unstated_label_font(&r.checkbox.label(WidgetState::NONE), "checkbox.label(NONE)"),
     )
 }
 
 /// [`checkbox_drawn`] of a mixed `widgets::Checkbox`, whose look is
-/// `CheckboxLook::next_mixed`'s.
+/// `CheckboxLook::mixed`'s.
 #[cfg(feature = "widgets")]
 pub(crate) fn mixed_checkbox_drawn(
-    r: &NextTheme,
+    r: &NtTheme,
     disabled: bool,
 ) -> Result<(CheckboxLook, Hsla), &'static str> {
     drawn_or_upstream(
-        CheckboxLook::next_mixed(r, disabled).map_err(|unstated| unstated.home()),
-        next_ground(r),
+        CheckboxLook::mixed(r, disabled).map_err(|unstated| unstated.home()),
+        ground(r),
         unstated_label_font(&r.checkbox.label(WidgetState::NONE), "checkbox.label(NONE)"),
     )
 }
@@ -1197,7 +1191,7 @@ pub(crate) fn mixed_checkbox_drawn(
 /// [`native_checkbox`], `mixed` or not.
 #[cfg(feature = "widgets")]
 fn drawn_checkbox(
-    r: &NextTheme,
+    r: &NtTheme,
     label: &'static str,
     checked: bool,
     disabled: bool,
@@ -1249,7 +1243,7 @@ fn drawn_checkbox(
             "label font",
             format!(
                 "checkbox.label(NONE): {}",
-                next_drawn_font(&text, LINE_AT_THE_MULTIPLIER)
+                drawn_font(&text, LINE_AT_THE_MULTIPLIER)
             ),
         );
     let inside = if look.mark_padded {
@@ -1272,7 +1266,7 @@ fn drawn_checkbox(
         (None, true) => info.not_themeable("mixed mark", super::own_icons("Minus, the dash gpui-component's own checkbox draws in the mixed state (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws through the application's icon resolver where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke, in the mixed look's mark colour")),
     };
     let info = if mixed {
-        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:354-358), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::next_mixed)")
+        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:354-358), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
     } else {
         info
     };
@@ -1295,7 +1289,7 @@ fn drawn_checkbox(
         } else {
             WidgetState::FOCUSED
         };
-        next_focus_ring(
+        focus_ring(
             info,
             r,
             "row",
@@ -1358,7 +1352,7 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
 }
 
 /// The focus ring a theme-drawn control draws round its `part` while focused
-/// under the installed 0.8.0 theme, as `FocusRing::next_of` reads it
+/// under the installed 0.8.0 theme, as `FocusRing::of` reads it
 /// (native-theme-gpui/widgets/mod.rs): `focus_ring.stroke`'s colour, a band
 /// of its width outward from the base line, the part's edge moved out by
 /// `focus_ring.offset`, its corners `focus_ring.corners` where stated, else
@@ -1374,11 +1368,11 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
 /// `own_part` (`widgets::part_focus`), and none where it states the part has
 /// none.
 #[cfg(feature = "widgets")]
-fn next_focus_ring(
+fn focus_ring(
     info: WidgetInfo,
-    r: &NextTheme,
+    r: &NtTheme,
     part: &str,
-    own: &native_theme::next::PartStyle,
+    own: &native_theme::PartStyle,
     own_part: &str,
     homes: RingHomes,
 ) -> WidgetInfo {
@@ -1401,7 +1395,7 @@ fn next_focus_ring(
         return info.config(
             "focus ring",
             format!(
-                "none: the theme states no value gpui can take at {} (native-theme-gpui/widgets/mod.rs, FocusRing::next_indicator)",
+                "none: the theme states no value gpui can take at {} (native-theme-gpui/widgets/mod.rs, FocusRing::indicator)",
                 unmapped.home()
             ),
         );
@@ -1419,7 +1413,7 @@ fn next_focus_ring(
         return info.config(
             "focus ring",
             format!(
-                "none: the theme states no ring, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/mod.rs, FocusRing::next_indicator)"
+                "none: the theme states no ring, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/mod.rs, FocusRing::indicator)"
             ),
         );
     };
@@ -1450,7 +1444,7 @@ fn next_focus_ring(
         info.config(
             "focus ring",
             format!(
-                "the {own_part}'s own ring in place of the global one: {} and, where stated, {}, as stated (native-theme-gpui/widgets/mod.rs, part_focus, FocusRing::next_indicator)",
+                "the {own_part}'s own ring in place of the global one: {} and, where stated, {}, as stated (native-theme-gpui/widgets/mod.rs, part_focus, FocusRing::indicator)",
                 homes.stroke, homes.inner_stroke
             ),
         )
@@ -1480,21 +1474,21 @@ fn next_focus_ring(
 }
 
 /// The indicator's colours for a checkbox, or a `radio`, in this state,
-/// `look`'s, each claim naming the home `CheckboxLook::next_of` (or
-/// `next_radio`) reads it at in that state and citing the line that names it
-/// (widgets/checkbox.rs, `CheckboxLook::next_sized`), the fill at rest where
+/// `look`'s, each claim naming the home `CheckboxLook::of` (or
+/// `radio`) reads it at in that state and citing the line that names it
+/// (widgets/checkbox.rs, `CheckboxLook::sized`), the fill at rest where
 /// no rule states the hovered one. The mark is claimed where it is painted:
 /// the widget fades it out while unchecked.
 #[cfg(feature = "widgets")]
 fn native_indicator(
     info: WidgetInfo,
-    r: &NextTheme,
+    r: &NtTheme,
     radio: bool,
     look: &CheckboxLook,
     checked: bool,
     disabled: bool,
 ) -> WidgetInfo {
-    let indicator = |state: native_theme::next::StyleQuery| {
+    let indicator = |state: native_theme::StyleQuery| {
         if radio {
             r.radio.indicator(state)
         } else {
@@ -1516,7 +1510,7 @@ fn native_indicator(
     // A disabled fill a rule states replaces the box's;
     // with none the fill is gpui-component's own disabled one, a checked
     // box's and a radio's the enabled fill at half alpha, an unchecked box's
-    // the enabled fill (CheckboxLook::next_of).
+    // the enabled fill (CheckboxLook::of).
     let stated_disabled = disabled && ruled(PartStated::FILL);
     let dimmed = disabled && !stated_disabled && (checked || radio);
     let info = info.color(match (radio, stated_disabled, checked) {
@@ -1524,70 +1518,70 @@ fn native_indicator(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "checkbox.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:231",
+            "native-theme-gpui/widgets/checkbox.rs:223",
         ),
         (true, false, true) if dimmed => claim(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "radio.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:232",
+            "native-theme-gpui/widgets/checkbox.rs:224",
         ),
         (true, false, false) if dimmed => claim(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "radio.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:225",
+            "native-theme-gpui/widgets/checkbox.rs:217",
         ),
         (false, true, false) => claim(
             "fill",
             "checkbox.indicator(DISABLED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:176",
+            "native-theme-gpui/widgets/checkbox.rs:168",
         ),
         (false, true, true) => claim(
             "fill",
             "checkbox.indicator(DISABLED|CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:177",
+            "native-theme-gpui/widgets/checkbox.rs:169",
         ),
         (true, true, false) => claim(
             "fill",
             "radio.indicator(DISABLED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:178",
+            "native-theme-gpui/widgets/checkbox.rs:170",
         ),
         (true, true, true) => claim(
             "fill",
             "radio.indicator(DISABLED|CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:179",
+            "native-theme-gpui/widgets/checkbox.rs:171",
         ),
         (false, false, true) => claim(
             "fill",
             "checkbox.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:231",
+            "native-theme-gpui/widgets/checkbox.rs:223",
         ),
         (true, false, true) => claim(
             "fill",
             "radio.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:232",
+            "native-theme-gpui/widgets/checkbox.rs:224",
         ),
         (false, false, false) => claim(
             "fill",
             "checkbox.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:224",
+            "native-theme-gpui/widgets/checkbox.rs:216",
         ),
         (true, false, false) => claim(
             "fill",
             "radio.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:225",
+            "native-theme-gpui/widgets/checkbox.rs:217",
         ),
     });
-    // An unset hover is the box at rest (CheckboxLook::next_of); the swatch
+    // An unset hover is the box at rest (CheckboxLook::of); the swatch
     // is the fill drawn under the pointer, the layer composited over the
     // fill.
     // Checked, the fill resolved at HOVER|CHECKED, claimed where it is not the
@@ -1598,37 +1592,37 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:721",
+            "native-theme-gpui/widgets/checkbox.rs:713",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:723",
+            "native-theme-gpui/widgets/checkbox.rs:715",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:720",
+            "native-theme-gpui/widgets/checkbox.rs:712",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:722",
+            "native-theme-gpui/widgets/checkbox.rs:714",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
             "checkbox.indicator(NONE).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:224",
+            "native-theme-gpui/widgets/checkbox.rs:216",
         ),
         (true, false) => stated_claim(
             "hover, none stated: the fill at rest",
             "radio.indicator(NONE).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:225",
+            "native-theme-gpui/widgets/checkbox.rs:217",
         ),
     });
     let width = Some(f32::from(look.border_width));
@@ -1638,33 +1632,33 @@ fn native_indicator(
             "checkbox.indicator(HOVER).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:189",
+            "native-theme-gpui/widgets/checkbox.rs:181",
         ),
         (false, true) => edge_claim(
             "hovered edge",
             "checkbox.indicator(HOVER|CHECKED).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:190",
+            "native-theme-gpui/widgets/checkbox.rs:182",
         ),
         (true, false) => edge_claim(
             "hovered edge",
             "radio.indicator(HOVER).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:191",
+            "native-theme-gpui/widgets/checkbox.rs:183",
         ),
         (true, true) => edge_claim(
             "hovered edge",
             "radio.indicator(HOVER|CHECKED).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:192",
+            "native-theme-gpui/widgets/checkbox.rs:184",
         ),
     });
     // Disabled, the stroke a rule states for `DISABLED`; with none
     // gpui-component's own disabled border, the enabled one at half alpha
-    // (CheckboxLook::next_of).
+    // (CheckboxLook::of).
     let stroked_disabled = disabled && ruled(PartStated::STROKE);
     let info = info.colors(match (radio, checked, disabled, stroked_disabled) {
         (false, false, _, true) => edge_claim(
@@ -1672,89 +1666,89 @@ fn native_indicator(
             "checkbox.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:330",
+            "native-theme-gpui/widgets/checkbox.rs:322",
         ),
         (false, true, _, true) => edge_claim(
             "border",
             "checkbox.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:332",
+            "native-theme-gpui/widgets/checkbox.rs:324",
         ),
         (true, false, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:334",
+            "native-theme-gpui/widgets/checkbox.rs:326",
         ),
         (true, true, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:335",
+            "native-theme-gpui/widgets/checkbox.rs:327",
         ),
         (false, true, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "checkbox.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:246",
+            "native-theme-gpui/widgets/checkbox.rs:238",
         ),
         (true, true, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "radio.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:247",
+            "native-theme-gpui/widgets/checkbox.rs:239",
         ),
         (false, false, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "checkbox.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:253",
+            "native-theme-gpui/widgets/checkbox.rs:245",
         ),
         (true, false, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "radio.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:254",
+            "native-theme-gpui/widgets/checkbox.rs:246",
         ),
         (false, true, false, _) => edge_claim(
             "border",
             "checkbox.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:246",
+            "native-theme-gpui/widgets/checkbox.rs:238",
         ),
         (true, true, false, _) => edge_claim(
             "border",
             "radio.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:247",
+            "native-theme-gpui/widgets/checkbox.rs:239",
         ),
         (false, false, false, _) => edge_claim(
             "border",
             "checkbox.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:253",
+            "native-theme-gpui/widgets/checkbox.rs:245",
         ),
         (true, false, false, _) => edge_claim(
             "border",
             "radio.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:254",
+            "native-theme-gpui/widgets/checkbox.rs:246",
         ),
     });
     // Disabled, the mark a rule states for `DISABLED`; with none,
     // gpui-component's own disabled mark, the enabled one at half alpha
-    // (CheckboxLook::next_of).
+    // (CheckboxLook::of).
     let mark_ruled = disabled
         && two_queries(
             WidgetState::DISABLED,
@@ -1776,41 +1770,41 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:663",
+            "native-theme-gpui/widgets/checkbox.rs:655",
         ),
         (true, true, true) => stated_claim(
             "mark",
             "radio.dot(DISABLED|CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:313",
+            "native-theme-gpui/widgets/checkbox.rs:305",
         ),
         (false, true, false) => stated_claim(
             "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
             "checkbox.checkmark(CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:206",
+            "native-theme-gpui/widgets/checkbox.rs:198",
         ),
         (true, true, false) => stated_claim(
             "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
             "radio.dot(CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:201",
+            "native-theme-gpui/widgets/checkbox.rs:193",
         ),
         (false, false, _) => stated_claim(
             "mark",
             "checkbox.checkmark(CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:206",
+            "native-theme-gpui/widgets/checkbox.rs:198",
         ),
         (true, false, _) => stated_claim(
             "mark",
             "radio.dot(CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:201",
+            "native-theme-gpui/widgets/checkbox.rs:193",
         ),
     });
     // Disabled, the label a rule states for `DISABLED`; with none,
-    // gpui-component's own muted_foreground (CheckboxLook::next_of).
+    // gpui-component's own muted_foreground (CheckboxLook::of).
     let label_ruled = two_queries(WidgetState::DISABLED, off)
         .into_iter()
         .any(|query| {
@@ -1827,54 +1821,54 @@ fn native_indicator(
             "label, disabled, none stated: gpui-component's own muted_foreground",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:700",
+            "native-theme-gpui/widgets/checkbox.rs:692",
         ),
         (false, true, true, false) => claim(
             "label",
             "checkbox.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:274",
+            "native-theme-gpui/widgets/checkbox.rs:266",
         ),
         (false, true, true, true) => claim(
             "label",
             "checkbox.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:275",
+            "native-theme-gpui/widgets/checkbox.rs:267",
         ),
         (true, true, true, false) => claim(
             "label",
             "radio.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:276",
+            "native-theme-gpui/widgets/checkbox.rs:268",
         ),
         (true, true, true, true) => claim(
             "label",
             "radio.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:277",
+            "native-theme-gpui/widgets/checkbox.rs:269",
         ),
         (false, false, _, _) => claim(
             "label",
             "checkbox.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:261",
+            "native-theme-gpui/widgets/checkbox.rs:253",
         ),
         (true, false, _, _) => claim(
             "label",
             "radio.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:261",
+            "native-theme-gpui/widgets/checkbox.rs:253",
         ),
     })
 }
 
 /// A column of theme-drawn `widgets::Radio`s reading `labels`, the one at
 /// `selected` selected (spec §2.2), under the installed 0.8.0 theme `r`:
-/// what `CheckboxLook::next_radio` gives a selected radio and an unselected
+/// what `CheckboxLook::radio` gives a selected radio and an unselected
 /// one, the one source the widget draws from.
 #[cfg(feature = "widgets")]
 pub fn native_radio_column(
-    r: &NextTheme,
+    r: &NtTheme,
     labels: &[&'static str],
     selected: Option<usize>,
 ) -> WidgetInfo {
@@ -1884,10 +1878,10 @@ pub fn native_radio_column(
     let info = WidgetInfo::new("RadioGroup").variant("vertical");
     let radios = labels.join(", ");
     let drawn = drawn_or_upstream(
-        CheckboxLook::next_radio(r, true, false)
-            .and_then(|on| CheckboxLook::next_radio(r, false, false).map(|off| (on, off)))
+        CheckboxLook::radio(r, true, false)
+            .and_then(|on| CheckboxLook::radio(r, false, false).map(|off| (on, off)))
             .map_err(|unstated| unstated.home()),
-        next_ground(r),
+        ground(r),
         unstated_label_font(&r.radio.label(WidgetState::NONE), "radio.label(NONE)"),
     );
     let ((on, off), ground) = match drawn {
@@ -1914,7 +1908,7 @@ pub fn native_radio_column(
         "unselected fill",
         "radio.indicator(NONE).fill",
         unselected.fill,
-        "native-theme-gpui/widgets/checkbox.rs:225",
+        "native-theme-gpui/widgets/checkbox.rs:217",
     ));
     let width = Some(f32::from(unselected.border_width));
     let info = info.colors(edge_claim(
@@ -1922,7 +1916,7 @@ pub fn native_radio_column(
         "radio.indicator(NONE).stroke.color",
         Some(unselected.border),
         width,
-        "native-theme-gpui/widgets/checkbox.rs:254",
+        "native-theme-gpui/widgets/checkbox.rs:246",
     ));
     let info = info.colors(
         if drawn_state_fill(&r.radio.indicator(WidgetState::HOVER)).is_some() {
@@ -1930,14 +1924,14 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:722",
+                "native-theme-gpui/widgets/checkbox.rs:714",
             )
         } else {
             stated_claim(
                 "unselected hover, none stated: an unselected fill at rest",
                 "radio.indicator(NONE).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:225",
+                "native-theme-gpui/widgets/checkbox.rs:217",
             )
         },
     );
@@ -1967,7 +1961,7 @@ pub fn native_radio_column(
     } else {
         WidgetState::FOCUSED
     };
-    next_focus_ring(
+    focus_ring(
         info.instance("selected", chosen),
         r,
         "row",
@@ -1995,20 +1989,20 @@ pub(crate) fn switch_by_upstream(
 
 /// A theme-drawn `widgets::Switch` reading `label`, `checked` or not,
 /// `disabled` or not (spec §2.3), under the installed 0.8.0 theme `r`: what
-/// `SwitchLook::next_of` gives it, the one source the widget draws from,
+/// `SwitchLook::of` gives it, the one source the widget draws from,
 /// faded as the widget fades a disabled one.
 #[cfg(feature = "widgets")]
 pub fn native_switch(
-    r: &NextTheme,
+    r: &NtTheme,
     label: &'static str,
     checked: bool,
     disabled: bool,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Switch");
-    let font = SwitchLabelFont::next_of(r);
+    let font = SwitchLabelFont::of(r);
     let drawn = drawn_or_upstream(
-        SwitchLook::next_of(r, checked, disabled).map_err(|unstated| unstated.home()),
-        next_ground(r),
+        SwitchLook::of(r, checked, disabled).map_err(|unstated| unstated.home()),
+        ground(r),
         font.as_ref().err().map(|unstated| unstated.home()),
     );
     let (rest, ground) = match drawn {
@@ -2017,9 +2011,9 @@ pub fn native_switch(
     };
     let look = rest.faded_over(ground);
     let info = info.config("drawn by", DRAWN_BY);
-    // Each claim names the home SwitchLook::next_of reads in this state and
+    // Each claim names the home SwitchLook::of reads in this state and
     // cites the line that spells it (widgets/switch.rs,
-    // SwitchLook::next_of); a state no rule states reads as the switch at
+    // SwitchLook::of); a state no rule states reads as the switch at
     // rest. A disabled track no rule states is gpui-component's own, the
     // enabled track at half alpha.
     let off = WidgetState::DISABLED
@@ -2036,37 +2030,37 @@ pub fn native_switch(
             "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
             "switch.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:171",
+            "native-theme-gpui/widgets/switch.rs:167",
         ),
         (true, true, _) => claim(
             "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
             "switch.track(CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:172",
+            "native-theme-gpui/widgets/switch.rs:168",
         ),
         (false, false, false) => claim(
             "track",
             "switch.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:171",
+            "native-theme-gpui/widgets/switch.rs:167",
         ),
         (true, false, false) => claim(
             "track",
             "switch.track(CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:172",
+            "native-theme-gpui/widgets/switch.rs:168",
         ),
         (false, false, true) => claim(
             "track",
             "switch.track(DISABLED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:173",
+            "native-theme-gpui/widgets/switch.rs:169",
         ),
         (true, false, true) => claim(
             "track",
             "switch.track(DISABLED|CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:174",
+            "native-theme-gpui/widgets/switch.rs:170",
         ),
     });
     // The swatch is the track drawn under the pointer, the layer composited
@@ -2077,29 +2071,29 @@ pub fn native_switch(
             "hover, switch.track(HOVER).fill over the track",
             "switch.track(HOVER).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:155",
+            "native-theme-gpui/widgets/switch.rs:151",
         ),
         (true, true) => stated_claim(
             "hover, switch.track(HOVER|CHECKED).fill over the track",
             "switch.track(HOVER|CHECKED).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:150",
+            "native-theme-gpui/widgets/switch.rs:146",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the track at rest",
             "switch.track(NONE).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:142",
+            "native-theme-gpui/widgets/switch.rs:138",
         ),
         (true, false) => stated_claim(
             "hover, none stated: the track at rest",
             "switch.track(CHECKED).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:142",
+            "native-theme-gpui/widgets/switch.rs:138",
         ),
     });
     // The track's outline and the thumb's, where the theme states the colour
-    // and the width (SwitchLook::next_of).
+    // and the width (SwitchLook::of).
     let width = Some(f32::from(look.track_border_width));
     let info = info.colors(match (checked, disabled) {
         (false, false) => edge_claim(
@@ -2107,28 +2101,28 @@ pub fn native_switch(
             "switch.track(NONE).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:190",
+            "native-theme-gpui/widgets/switch.rs:186",
         ),
         (true, false) => edge_claim(
             "track outline",
             "switch.track(CHECKED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:191",
+            "native-theme-gpui/widgets/switch.rs:187",
         ),
         (false, true) => edge_claim(
             "track outline",
             "switch.track(DISABLED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:192",
+            "native-theme-gpui/widgets/switch.rs:188",
         ),
         (true, true) => edge_claim(
             "track outline",
             "switch.track(DISABLED|CHECKED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:193",
+            "native-theme-gpui/widgets/switch.rs:189",
         ),
     });
     let width = Some(f32::from(look.thumb_border_width));
@@ -2138,7 +2132,7 @@ pub fn native_switch(
             "switch.thumb(CHECKED).stroke.color",
             look.thumb_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:201",
+            "native-theme-gpui/widgets/switch.rs:197",
         )
     } else {
         edge_claim(
@@ -2146,7 +2140,7 @@ pub fn native_switch(
             "switch.thumb(NONE).stroke.color",
             look.thumb_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:200",
+            "native-theme-gpui/widgets/switch.rs:196",
         )
     });
     // While focused the track draws the theme's focus ring; a disabled switch
@@ -2159,7 +2153,7 @@ pub fn native_switch(
         } else {
             WidgetState::FOCUSED
         };
-        next_focus_ring(
+        focus_ring(
             info,
             r,
             "track",
@@ -2173,67 +2167,67 @@ pub fn native_switch(
             "thumb",
             "switch.thumb(NONE).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:181",
+            "native-theme-gpui/widgets/switch.rs:177",
         ),
         (true, false) => claim(
             "thumb",
             "switch.thumb(CHECKED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:182",
+            "native-theme-gpui/widgets/switch.rs:178",
         ),
         (false, true) => claim(
             "thumb",
             "switch.thumb(DISABLED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:183",
+            "native-theme-gpui/widgets/switch.rs:179",
         ),
         (true, true) => claim(
             "thumb",
             "switch.thumb(DISABLED|CHECKED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:184",
+            "native-theme-gpui/widgets/switch.rs:180",
         ),
     });
     // The label at the switch's own home where the theme states its colour,
     // else gpui-component's own, the window's text its switch inherits,
     // disabled muted_foreground (gpui-component/switch.rs, Switch::render),
     // at the homes the connector fills those tokens from.
-    let info = info.color(match SwitchLook::next_label_home(r, checked, disabled) {
+    let info = info.color(match SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => claim(
             "label",
             "switch.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:345",
+            "native-theme-gpui/widgets/switch.rs:341",
         ),
         Ok(SwitchLabelHome::Checked) => claim(
             "label",
             "switch.label(CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:346",
+            "native-theme-gpui/widgets/switch.rs:342",
         ),
         Ok(SwitchLabelHome::Disabled) => claim(
             "label",
             "switch.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:347",
+            "native-theme-gpui/widgets/switch.rs:343",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => claim(
             "label",
             "switch.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:348",
+            "native-theme-gpui/widgets/switch.rs:344",
         ),
         Ok(SwitchLabelHome::WindowForegroundMuted) => claim(
             "label",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:401",
+            "native-theme-gpui/widgets/switch.rs:397",
         ),
         _ => claim(
             "label",
             "colors.window.foreground",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:395",
+            "native-theme-gpui/widgets/switch.rs:391",
         ),
     });
     let thumb_home = if checked {
@@ -2268,7 +2262,7 @@ pub fn native_switch(
         .config(
             "outlines",
             format!(
-                "track: {}; thumb: {}; each inside its part, drawn where the theme states its colour and its width (native-theme-gpui/widgets/switch.rs, SwitchLook::next_of)",
+                "track: {}; thumb: {}; each inside its part, drawn where the theme states its colour and its width (native-theme-gpui/widgets/switch.rs, SwitchLook::of)",
                 outline(look.track_border, look.track_border_width, "switch.track(NONE).stroke.width"),
                 outline(look.thumb_border, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
             ),
@@ -2278,7 +2272,7 @@ pub fn native_switch(
             "label gap",
             match look.label_gap {
                 Some(gap) => format!(
-                    "switch.label_gap: {} (native-theme-gpui/widgets/switch.rs, SwitchLook::next_of)",
+                    "switch.label_gap: {} (native-theme-gpui/widgets/switch.rs, SwitchLook::of)",
                     length_text(gap)
                 ),
                 None => "none stated at switch.label_gap: gpui-component's own gap_2 (gpui-component/switch.rs, Switch::render)".to_owned(),
@@ -2287,8 +2281,8 @@ pub fn native_switch(
         .config(
             "label side",
             match r.switch.label_side {
-                Some(native_theme::next::LabelSide::Leading) => "switch.label_side Leading: the label before the track, in the reading direction (native-theme-gpui/widgets/switch.rs, Switch::row)",
-                Some(native_theme::next::LabelSide::Trailing) => "switch.label_side Trailing: the label after the track, in the reading direction (native-theme-gpui/widgets/switch.rs, Switch::row)",
+                Some(native_theme::LabelSide::Leading) => "switch.label_side Leading: the label before the track, in the reading direction (native-theme-gpui/widgets/switch.rs, Switch::row)",
+                Some(native_theme::LabelSide::Trailing) => "switch.label_side Trailing: the label after the track, in the reading direction (native-theme-gpui/widgets/switch.rs, Switch::row)",
                 None => "none stated at switch.label_side: gpui-component's own, the label after the track (gpui-component/switch.rs, label_side, Side::Right)",
             },
         )
@@ -2302,9 +2296,9 @@ pub fn native_switch(
         )
         .config(
             "state glyphs",
-            match SwitchLook::next_glyphs_unmapped(r) {
+            match SwitchLook::glyphs_unmapped(r) {
                 Some(unmapped) => format!(
-                    "not mapped: the theme states {} true, the track's on and off glyphs, which gpui-component's switch does not draw and the model gives no glyph of (native-theme-gpui/widgets/switch.rs, SwitchLook::next_glyphs_unmapped; gpui-component/switch.rs, Switch::render)",
+                    "not mapped: the theme states {} true, the track's on and off glyphs, which gpui-component's switch does not draw and the model gives no glyph of (native-theme-gpui/widgets/switch.rs, SwitchLook::glyphs_unmapped; gpui-component/switch.rs, Switch::render)",
                     unmapped.home()
                 ),
                 None => "none: switch.show_state_glyphs false or unstated, and gpui-component's switch draws none (gpui-component/switch.rs, Switch::render)".to_owned(),
@@ -2333,14 +2327,14 @@ pub(crate) fn slider_by_upstream(info: WidgetInfo, home: &str, range: bool) -> W
 }
 
 /// A theme-drawn `widgets::Slider` (spec §2.4) under the installed 0.8.0
-/// theme `r`: what `SliderLook::next_of` and `ThumbOutline::next_of` give
+/// theme `r`: what `SliderLook::of` and `ThumbOutline::of` give
 /// it, the one source the widget draws from.
 #[cfg(feature = "widgets")]
-pub fn native_slider(r: &NextTheme, vertical: bool, range: bool) -> WidgetInfo {
+pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
     let info = slider_shape(WidgetInfo::new("Slider"), vertical, range);
     let drawn = drawn_or_upstream(
-        SliderLook::next_of(r, false).map_err(|unstated| unstated.home()),
-        next_ground(r),
+        SliderLook::of(r, false).map_err(|unstated| unstated.home()),
+        ground(r),
         None,
     );
     let (rest, ground) = match drawn {
@@ -2348,8 +2342,8 @@ pub fn native_slider(r: &NextTheme, vertical: bool, range: bool) -> WidgetInfo {
         Err(home) => return slider_by_upstream(info, home, range),
     };
     let look = rest.faded_over(ground);
-    // Each claim names the home SliderLook::next_of reads and cites the line
-    // that spells it (widgets/slider.rs, SliderLook::next_of). The hover
+    // Each claim names the home SliderLook::of reads and cites the line
+    // that spells it (widgets/slider.rs, SliderLook::of). The hover
     // swatch is the thumb drawn under the pointer, the layer composited over
     // it, the thumb at rest where no rule states one.
     let info = info
@@ -2413,7 +2407,7 @@ pub fn native_slider(r: &NextTheme, vertical: bool, range: bool) -> WidgetInfo {
     };
     // The focused end thumb draws the ring.
     slider_keys(
-        next_focus_ring(
+        focus_ring(
             info,
             r,
             "end thumb",
@@ -2426,7 +2420,7 @@ pub fn native_slider(r: &NextTheme, vertical: bool, range: bool) -> WidgetInfo {
 }
 
 /// A theme-drawn slider's thumb outline in `info`, as the widget draws it
-/// (widgets/slider.rs, `Slider::render`): `ThumbOutline::next_of` of `r`
+/// (widgets/slider.rs, `Slider::render`): `ThumbOutline::of` of `r`
 /// faded over `ground` with `rest`, the slider's look before its own fade,
 /// each colour claimed at the home the outline reads it at, its hovered and
 /// focused colours where a rule states them; where the theme states no
@@ -2434,11 +2428,11 @@ pub fn native_slider(r: &NextTheme, vertical: bool, range: bool) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 fn native_thumb_outline(
     info: WidgetInfo,
-    r: &NextTheme,
+    r: &NtTheme,
     ground: Hsla,
     rest: &SliderLook,
 ) -> WidgetInfo {
-    let read = ThumbOutline::next_of(r, false);
+    let read = ThumbOutline::of(r, false);
     let Some(outline) = read.ok().flatten().map(|o| o.faded_over(ground, rest)) else {
         return upstream_thumb_outline(info, read.err().map(|unstated| unstated.home()));
     };
@@ -2563,12 +2557,12 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
 
 /// A `Select`. Its geometry line is recorded where `demo::select` applies
 /// the builder.
-pub fn select(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = combo_fill(WidgetInfo::new("Select"), t, native, false);
     // The trigger sets text_color(foreground) and then refines its style
     // (gpui-component/select.rs, SelectState::render), so geometry::select's
     // combo_box.label(NONE) colour wins where it applies.
-    let refined = native.filter(|r| native_theme_gpui::next::geometry::select(r).is_ok());
+    let refined = native.filter(|r| native_theme_gpui::geometry::select(r).is_ok());
     let info = match refined {
         Some(_) => info.instance("trigger text", "combo_box.label(NONE).color, which geometry::select letters the trigger in over upstream's foreground: the trigger sets its text colour and then refines its style (gpui-component/select.rs, SelectState::render)"),
         None => info.color(claim(
@@ -2590,7 +2584,7 @@ pub fn select(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
             t.muted_foreground,
             "gpui-component/select.rs:492",
         ))
-        .not_themeable("carried colour", "the one difference from a Combobox, such as the theme settings' preset switch: Select's selected-title child sets its own colour, so a carried colour yields to the disabled colour instead of beating it, and the connector carries it (native-theme-gpui/next/geometry.rs, combobox)")
+        .not_themeable("carried colour", "the one difference from a Combobox, such as the theme settings' preset switch: Select's selected-title child sets its own colour, so a carried colour yields to the disabled colour instead of beating it, and the connector carries it (native-theme-gpui/mapping/geometry.rs, combobox)")
         .not_themeable("caret", "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.arrow_icon_size has no route at all, not even through the Size::Size escape hatch a DataTable row accepts. Tier U for the size")
         .not_themeable("own icons", super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside the chosen row (searchable_list/item.rs, SearchableListItemElement) and Inbox while the list is empty (gpui-component/select.rs, SelectState::new)"))
 }
@@ -2610,7 +2604,7 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
         .instance("highlight", "typed into its search field, the query filters the rows, and each row's text that matches it, case-insensitively, is drawn in list_highlight_foreground; the rest of the row keeps the row's own colour (gpui-component/label.rs, highlight_matches; searchable_list/delegate.rs, render_highlighted)")
         .not_themeable("search field", "at the top of its open list, with a rule in border under it: gpui-component's own Input without its frame, led by a Search icon in muted_foreground, gpui-component's own whichever icon theme is chosen, and cleanable (gpui-component/list/list.rs:720-740, query_input)");
     if native {
-        info.config("match colour", "list_highlight_foreground, which the connector fills with the window's text colour, colors.window.foreground: the model states no colour for a match (native-theme-gpui/next/mod.rs, slice_colors; native-theme-gpui/colors.rs, assign_list_table_slice). So the match reads as the rest of the row at rest only: a hovered row and the selected row alike are lettered accent_foreground, which the connector fills with menu.item_label(HOVER).color (native-theme-gpui/next/mod.rs, widget_colors; native-theme-gpui/colors.rs, assign_core; gpui-component/searchable_list/item.rs, SearchableListItemElement), and on both the match stands out in the resting colour")
+        info.config("match colour", "list_highlight_foreground, which the connector fills with the window's text colour, colors.window.foreground: the model states no colour for a match (native-theme-gpui/mapping.rs, slice_colors; native-theme-gpui/colors.rs, assign_list_table_slice). So the match reads as the rest of the row at rest only: a hovered row and the selected row alike are lettered accent_foreground, which the connector fills with menu.item_label(HOVER).color (native-theme-gpui/mapping.rs, widget_colors; native-theme-gpui/colors.rs, assign_core; gpui-component/searchable_list/item.rs, SearchableListItemElement), and on both the match stands out in the resting colour")
             .not_themeable("match limit", "no one colour reads in all three row states on every preset: this one never falls below a contrast of 1.5 at rest or hovered, and does on the selected row in 7 of the 34 bundled preset and mode combinations, against 20 for the info colour, 10 of them invisible. Upstream's highlight replaces the row's text colour with the one colour; SearchableListItem::render_highlighted is the way to draw a match that keeps the row's text colour")
     } else {
         info.not_themeable("match colour", "list_highlight_foreground, gpui-component's own: no native theme is installed, so its built-in theme's, blue-600 in light mode and blue-400 in dark (gpui-component/theme/default-theme.json), where a theme that states none falls back to its blue (gpui-component/theme/schema.rs, apply_config)")
@@ -2628,7 +2622,7 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
 pub fn combo_fill(
     info: WidgetInfo,
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     combobox: bool,
 ) -> WidgetInfo {
     let look = native.map(|r| (r, crate::demo::combo_look(r)));
@@ -2668,7 +2662,7 @@ pub fn combo_fill(
                     width,
                     "showcase",
                 ))
-                .next_geometry("combo_box_fill");
+                .geometry("combo_box_fill");
             let info = match super::state_stroke_unmapped(
                 &r.combo_box.field(WidgetState::HOVER),
                 "combo_box.field(HOVER).stroke",
@@ -2933,7 +2927,7 @@ pub(crate) struct StopSquare {
 impl StopSquare {
     /// `r`'s square, `None` where it states no minimum height or no one
     /// radius for the resting button body.
-    pub(crate) fn of(r: &NextTheme) -> Option<Self> {
+    pub(crate) fn of(r: &NtTheme) -> Option<Self> {
         let body = r.button.body(WidgetState::NONE);
         Some(Self {
             side: body.min_size[1]?,

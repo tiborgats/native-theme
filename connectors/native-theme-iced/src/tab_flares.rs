@@ -1,4 +1,4 @@
-//! The widget [`crate::next::tab_flares()`] returns: the selected tab's
+//! The widget [`crate::tab_flares()`] returns: the selected tab's
 //! outward bottom corners, drawn over a row of tabs after the row.
 
 use iced_core::layout::{self, Layout};
@@ -9,8 +9,8 @@ use iced_core::{
     Theme, Vector, mouse, overlay, renderer,
 };
 
-/// What [`crate::next::tab_flares()`] draws, read from the tab theme
-/// ([`crate::next::tab_flares_look`]).
+/// What [`crate::tab_flares()`] draws, read from the tab theme
+/// ([`crate::tab_flares_look`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FlareLook {
     /// `tab.tab(SELECTED).fill`: the flares' fill and the strip's.
@@ -171,7 +171,7 @@ fn node_at<'l>(layout: Layout<'l>, path: &[usize]) -> Option<Layout<'l>> {
 }
 
 /// `content`, and over it, about the node at `selected` in its layout, the
-/// strip and the flares of `look` ([`crate::next::tab_flares()`]). It hands every
+/// strip and the flares of `look` ([`crate::tab_flares()`]). It hands every
 /// method but `draw` to `content`, its tree state and its layout included,
 /// so wrapping changes neither.
 pub(crate) struct TabFlares<'a, Message, Renderer> {
@@ -346,12 +346,12 @@ where
 mod tests {
     use super::*;
     use iced_widget::{Row, Space, container};
-    use native_theme::next::{
+    use native_theme::{
         Paint, PartPatch, Preset, ResolvedTheme, Stroke, TabIndicatorSide, TabRule, Theme as Model,
         ThemeContext, ThemePatch, WidgetState,
     };
 
-    use crate::next::{Mapped, tab_flares_look, to_color};
+    use crate::{Mapped, tab_flares_look, to_color};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -377,7 +377,7 @@ mod tests {
     }
 
     /// The fill of the test's indicator line.
-    const LINE: native_theme::next::Color = native_theme::next::Color::new(0.1, 0.2, 0.9, 1.0);
+    const LINE: native_theme::Color = native_theme::Color::new(0.1, 0.2, 0.9, 1.0);
 
     /// [`curving_out`] with a selected-tab indicator 2 thick in [`LINE`]
     /// along `side`.
@@ -448,7 +448,7 @@ mod tests {
         viewport: Rectangle,
     ) -> Mapped<Vec<Drawn>> {
         Ok(draw(
-            crate::next::tab_flares(resolved, tab_row(), selected)?,
+            crate::tab_flares(resolved, tab_row(), selected)?,
             viewport,
         ))
     }
@@ -706,15 +706,13 @@ mod tests {
             let bar_and_panel = iced_widget::Column::new()
                 .push(tab_row())
                 .push(container(Space::new()).width(100.0).height(50.0));
-            Ok(
-                draw(crate::next::tab_flares(&r, bar_and_panel, path)?, WINDOW)
-                    .into_iter()
-                    .filter_map(|d| match d {
-                        Drawn::Layer(bounds) => Some(bounds),
-                        _ => None,
-                    })
-                    .collect(),
-            )
+            Ok(draw(crate::tab_flares(&r, bar_and_panel, path)?, WINDOW)
+                .into_iter()
+                .filter_map(|d| match d {
+                    Drawn::Layer(bounds) => Some(bounds),
+                    _ => None,
+                })
+                .collect())
         };
         let second = Rectangle::new(Point::new(114.0, 0.0), Size::new(100.0, 32.0));
         let column = Rectangle::new(Point::ORIGIN, Size::new(328.0, 82.0));

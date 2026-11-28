@@ -12,7 +12,7 @@ use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, Switch
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
 use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
-use crate::next::{
+use crate::{
     Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
 };
 
@@ -74,7 +74,7 @@ pub struct SwitchLook {
     /// The label's colour: `SwitchTheme` states none, so the window's text,
     /// `defaults.text_color`, and `defaults.disabled_text_color` disabled;
     /// of a 0.8.0 theme, `switch.label`'s at the switch's state
-    /// ([`SwitchLook::next_label_home`]).
+    /// ([`SwitchLook::label_home`]).
     pub label: Hsla,
     /// The space between the track and the label: `switch.label_gap` where
     /// a 0.8.0 theme states it; `None`, gpui-component's own `gap_2`
@@ -96,7 +96,7 @@ impl SwitchLook {
     /// and the thumb's strokes (the colour at the state, the width at rest; no
     /// stroke is no outline), the track's minimum size and corners, the
     /// thumb's minimum width at the checked state, the label's colour
-    /// ([`SwitchLook::next_label_home`]), `switch.label_gap` where stated
+    /// ([`SwitchLook::label_home`]), `switch.label_gap` where stated
     /// and `switch.disabled_opacity`.
     ///
     /// A checked track's hover is read at `HOVER|CHECKED` where a rule states
@@ -111,12 +111,8 @@ impl SwitchLook {
     /// [`Unmapped`] where the theme leaves one of them
     /// unstated, states it in a form gpui cannot draw, or gives a length that
     /// is not finite.
-    pub fn next_of(
-        r: &native_theme::next::ResolvedTheme,
-        checked: bool,
-        disabled: bool,
-    ) -> Mapped<Self> {
-        use native_theme::next::{PartStated, StyleQuery, WidgetState};
+    pub fn of(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> Mapped<Self> {
+        use native_theme::{PartStated, StyleQuery, WidgetState};
         // The home of a property at the switch's state, for `Unmapped`:
         // each spelt whole, so a claim can cite the line that names it.
         let at = |[none, on, off, off_on]: [&'static str; 4]| match (checked, disabled) {
@@ -156,7 +152,7 @@ impl SwitchLook {
         };
         let track = s.track(WidgetState::NONE);
         let thumb = s.thumb(rest);
-        let (label, _) = next_label(r, checked, disabled)?;
+        let (label, _) = label(r, checked, disabled)?;
         let label_gap = s
             .label_gap
             .map(|gap| length(gap).ok_or(Unmapped("switch.label_gap")))
@@ -251,7 +247,7 @@ impl SwitchLook {
             thumb_border_width,
             label: s.label,
             label_gap: s.label_gap,
-            opacity: super::next_disabled_opacity(disabled, s.disabled_opacity),
+            opacity: super::disabled_opacity_of(disabled, s.disabled_opacity),
         })
     }
 
@@ -293,13 +289,13 @@ impl SwitchLook {
         }
     }
 
-    /// The home [`SwitchLook::next_of`] reads the label's colour at, for a
+    /// The home [`SwitchLook::of`] reads the label's colour at, for a
     /// switch of a 0.8.0 theme `checked` or not, `disabled` or not:
     /// `switch.label(<state>).color` where the theme states it (enabled, at
     /// rest or by a rule; disabled, where a rule states it for `DISABLED`,
     /// as the query with that flag alone says, spec §2); else
     /// gpui-component's own label colour (spec §10, rule 0), the window's
-    /// text its switch inherits, `foreground`, which [`crate::next::apply`]
+    /// text its switch inherits, `foreground`, which [`crate::apply`]
     /// fills from `colors.window.foreground`, and disabled
     /// `muted_foreground` (gpui-component 0.10.0 switch.rs,
     /// `Switch::render`), filled from `colors.window.foreground_muted`.
@@ -308,17 +304,17 @@ impl SwitchLook {
     ///
     /// [`Unmapped`] where the colour falls to gpui-component's own and the
     /// theme states no colour at that home.
-    pub fn next_label_home(
-        r: &native_theme::next::ResolvedTheme,
+    pub fn label_home(
+        r: &native_theme::ResolvedTheme,
         checked: bool,
         disabled: bool,
     ) -> Mapped<SwitchLabelHome> {
-        next_label(r, checked, disabled).map(|(_, home)| home)
+        label(r, checked, disabled).map(|(_, home)| home)
     }
 }
 
 /// Where a switch of a 0.8.0 theme takes its label's colour
-/// ([`SwitchLook::next_label_home`]).
+/// ([`SwitchLook::label_home`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SwitchLabelHome {
@@ -353,18 +349,18 @@ impl SwitchLabelHome {
 }
 
 /// The label's colour of a switch of a 0.8.0 theme and its home
-/// ([`SwitchLook::next_label_home`]). Disabled, a rule stated for
+/// ([`SwitchLook::label_home`]). Disabled, a rule stated for
 /// `DISABLED` is asked by spec §2's two queries, as
-/// [`CheckboxLook::next_sized`](super::CheckboxLook::next_sized) asks the
+/// [`CheckboxLook::sized`](super::CheckboxLook::sized) asks the
 /// disabled fill: with that flag alone and at the switch's state asking it;
 /// a colour stated for `CHECKED` alone is not a disabled colour, and
 /// gpui-component's own `muted_foreground` stands.
-fn next_label(
-    r: &native_theme::next::ResolvedTheme,
+fn label(
+    r: &native_theme::ResolvedTheme,
     checked: bool,
     disabled: bool,
 ) -> Mapped<(Hsla, SwitchLabelHome)> {
-    use native_theme::next::{StyleQuery, WidgetState};
+    use native_theme::{StyleQuery, WidgetState};
     let shown = if checked {
         WidgetState::CHECKED
     } else {
@@ -384,11 +380,11 @@ fn next_label(
     Ok((label_colour(r, home)?, home))
 }
 
-/// The colour at a switch label's `home` ([`next_label`]): the switch's own
+/// The colour at a switch label's `home` ([`label`]): the switch's own
 /// label at the home's state, or the window's text gpui-component's own
 /// colour is filled from.
-fn label_colour(r: &native_theme::next::ResolvedTheme, home: SwitchLabelHome) -> Mapped<Hsla> {
-    use native_theme::next::WidgetState;
+fn label_colour(r: &native_theme::ResolvedTheme, home: SwitchLabelHome) -> Mapped<Hsla> {
+    use native_theme::WidgetState;
     let state = match home {
         SwitchLabelHome::WindowForeground => {
             return Ok(hsla(stated(
@@ -410,7 +406,7 @@ fn label_colour(r: &native_theme::next::ResolvedTheme, home: SwitchLabelHome) ->
     text_color(&r.switch.label(state), home.path())
 }
 
-/// The home of a switch's label colour ([`next_label`]) from the label the
+/// The home of a switch's label colour ([`label`]) from the label the
 /// theme gives the switch as shown (`shown`, at `CHECKED` where `checked`,
 /// else at rest) and for `DISABLED` by spec §2's two queries (`asked`: at
 /// `DISABLED` alone, and at the disabled switch's state asking it):
@@ -418,12 +414,12 @@ fn label_colour(r: &native_theme::next::ResolvedTheme, home: SwitchLabelHome) ->
 /// gpui-component's `muted_foreground`; enabled, the stated colour, else
 /// its `foreground`.
 fn label_home(
-    shown: &native_theme::next::TextStyle,
-    asked: [&native_theme::next::TextStyle; 2],
+    shown: &native_theme::TextStyle,
+    asked: [&native_theme::TextStyle; 2],
     checked: bool,
     disabled: bool,
 ) -> SwitchLabelHome {
-    use native_theme::next::TextStated;
+    use native_theme::TextStated;
     if disabled {
         match (
             asked
@@ -457,14 +453,10 @@ pub(super) const DISABLED_TRACK_ALPHA: f32 = 0.5;
 /// disabled track, `base` at [`DISABLED_TRACK_ALPHA`]; else the fill at
 /// `state`.
 fn track_at(
-    (s, state, base): (
-        &native_theme::next::SwitchWidget,
-        native_theme::next::WidgetState,
-        Hsla,
-    ),
+    (s, state, base): (&native_theme::SwitchWidget, native_theme::WidgetState, Hsla),
     home: &'static str,
 ) -> Mapped<Hsla> {
-    use native_theme::next::{PartStated, StyleQuery, WidgetState};
+    use native_theme::{PartStated, StyleQuery, WidgetState};
     let ruled = [
         WidgetState::DISABLED.into(),
         StyleQuery::new(state).asking(WidgetState::DISABLED),
@@ -485,7 +477,7 @@ impl SwitchLook {
     /// `None` where the theme states none or states that the track shows
     /// none.
     #[must_use]
-    pub fn next_glyphs_unmapped(r: &native_theme::next::ResolvedTheme) -> Option<Unmapped> {
+    pub fn glyphs_unmapped(r: &native_theme::ResolvedTheme) -> Option<Unmapped> {
         (r.switch.show_state_glyphs == Some(true)).then_some(Unmapped("switch.show_state_glyphs"))
     }
 }
@@ -519,18 +511,18 @@ impl SwitchLabelFont {
     ///
     /// [`Unmapped`] where the theme states a size that is not finite or not
     /// positive, or a slant gpui has no form for.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme) -> Mapped<Self> {
-        use native_theme::next::WidgetState;
-        Self::of(
+    pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        use native_theme::WidgetState;
+        Self::from_text(
             &r.switch.label(WidgetState::NONE),
             r.typography.line_height_multiplier,
         )
     }
 
     /// The font of the switch label `text` at rest, `line_height` a multiple
-    /// of its size ([`next_of`](Self::next_of)).
-    fn of(text: &native_theme::next::TextStyle, line_height: f32) -> Mapped<Self> {
-        use native_theme::next::TextStated;
+    /// of its size ([`of`](Self::of)).
+    fn from_text(text: &native_theme::TextStyle, line_height: f32) -> Mapped<Self> {
+        use native_theme::TextStated;
         let has = |bit: TextStated| text.stated.contains(bit);
         let size = if has(TextStated::SIZE_PX) {
             Some(
@@ -543,7 +535,7 @@ impl SwitchLabelFont {
         };
         let style = if has(TextStated::STYLE) {
             Some(stated(
-                crate::next::font_style(text.style),
+                crate::font_style(text.style),
                 "switch.label(NONE).style",
             )?)
         } else {
@@ -578,7 +570,7 @@ impl SwitchLabelFont {
     }
 }
 
-/// The values [`SwitchLook::next_of`] builds the look from: the track at rest
+/// The values [`SwitchLook::of`] builds the look from: the track at rest
 /// in the checked state and at the switch's state, its hovered fill, the thumb
 /// at the switch's state, the outlines' colours and widths (an outline where
 /// both are stated), the label's colour and the sizes.
@@ -603,8 +595,8 @@ struct SwitchReads {
 /// A part's stroke colour, where stated as one stroke; `None` where it has
 /// none or the theme states none (no outline, as gpui-component's switch
 /// draws none).
-fn outline_color(part: &native_theme::next::PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
-    use native_theme::next::{PartStated, Stroke};
+fn outline_color(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
+    use native_theme::{PartStated, Stroke};
     if !part.stated.contains(PartStated::STROKE) {
         return Ok(None);
     }
@@ -617,8 +609,8 @@ fn outline_color(part: &native_theme::next::PartStyle, home: &'static str) -> Ma
 
 /// A part's stroke width, where stated as one stroke; `None` where it has
 /// none or the theme states none.
-fn outline_width(part: &native_theme::next::PartStyle, home: &'static str) -> Mapped<Option<f32>> {
-    use native_theme::next::{PartStated, Stroke};
+fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<f32>> {
+    use native_theme::{PartStated, Stroke};
     if !part.stated.contains(PartStated::STROKE) {
         return Ok(None);
     }
@@ -649,7 +641,7 @@ fn outline_width(part: &native_theme::next::PartStyle, home: &'static str) -> Ma
 /// end of a row laid out wider than its content where
 /// `switch.label_gap_stretches` says so; the state glyphs
 /// `switch.show_state_glyphs` asks for are not drawn
-/// ([`SwitchLook::next_glyphs_unmapped`]).
+/// ([`SwitchLook::glyphs_unmapped`]).
 ///
 /// Controlled: [`Switch::on_change`] receives the requested value. Its
 /// `Styled` style refines the row, after the widget's own: the row's layout,
@@ -802,21 +794,21 @@ impl Switch {
         let Some(theme) = ThemeSource::of(cx) else {
             return Err(Box::new(self));
         };
-        let looks = theme.look(|r| SwitchLook::next_of(r, checked, disabled));
+        let looks = theme.look(|r| SwitchLook::of(r, checked, disabled));
         let ground = self.backdrop.or_else(|| theme.background());
         let ThemeSource::Next(r) = theme;
         // One line of the label's font, the line box the model states,
         // centred on the track -- where gpui-component makes the line box the
         // track's height (switch.rs:301): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
-        let text = SwitchLabelFont::next_of(r).ok().map(|font| font.text());
+        let text = SwitchLabelFont::of(r).ok().map(|font| font.text());
         // Where the theme places the label (spec §5, the switch's
         // label): before the track where `switch.label_side` says leading,
         // else after it, gpui-component's own side (gpui-component 0.10.0
         // switch.rs, `label_side`, `Side::Right`); at the two ends of a row
         // laid out wider than its content where `switch.label_gap_stretches`
         // says so, else together at the gap, as gpui-component keeps them.
-        let leading = r.switch.label_side == Some(native_theme::next::LabelSide::Leading);
+        let leading = r.switch.label_side == Some(native_theme::LabelSide::Leading);
         let stretches = r.switch.label_gap_stretches == Some(true);
         let (Some(look), Some(ground), Some(text)) = (looks, ground, text) else {
             return Err(Box::new(self));
@@ -984,7 +976,7 @@ impl RenderOnce for Switch {
 
 #[cfg(test)]
 mod tests {
-    use native_theme::next::{
+    use native_theme::{
         Color, Preset, ResolvedTheme, Scheme, SwitchPatch, SwitchRule, TextPatch, Theme,
         ThemeContext, ThemePatch, WidgetPatchMap, WidgetState,
     };
@@ -1006,7 +998,7 @@ mod tests {
     /// choice is checked on a label that states nothing.
     #[test]
     fn an_unstated_switch_label_is_gpui_components_own() -> Mapped<()> {
-        let unstated = native_theme::next::TextStyle::default();
+        let unstated = native_theme::TextStyle::default();
         for checked in [false, true] {
             assert_eq!(
                 label_home(&unstated, [&unstated, &unstated], checked, false),
@@ -1017,7 +1009,7 @@ mod tests {
                 SwitchLabelHome::WindowForegroundMuted
             );
         }
-        let font = SwitchLabelFont::of(&unstated, 1.25)?;
+        let font = SwitchLabelFont::from_text(&unstated, 1.25)?;
         assert_eq!(
             (font.family, font.size, font.weight, font.style),
             (None, None, None, None)
@@ -1031,7 +1023,7 @@ mod tests {
             (false, true, SwitchLabelHome::Disabled),
             (true, true, SwitchLabelHome::DisabledChecked),
         ] {
-            assert_eq!(SwitchLook::next_label_home(&r, checked, disabled)?, home);
+            assert_eq!(SwitchLook::label_home(&r, checked, disabled)?, home);
         }
         Ok(())
     }
@@ -1093,12 +1085,12 @@ mod tests {
             (false, true, blue, SwitchLabelHome::Disabled),
             (true, true, blue, SwitchLabelHome::DisabledChecked),
         ] {
-            let look = SwitchLook::next_of(&r, checked, disabled)?;
+            let look = SwitchLook::of(&r, checked, disabled)?;
             assert_eq!(look.label, hsla(colour), "{home:?}");
             assert_eq!(look.label_gap, Some(px(13.0)), "{home:?}");
-            assert_eq!(SwitchLook::next_label_home(&r, checked, disabled)?, home);
+            assert_eq!(SwitchLook::label_home(&r, checked, disabled)?, home);
         }
-        let font = SwitchLabelFont::next_of(&r)?;
+        let font = SwitchLabelFont::of(&r)?;
         assert_eq!(font.size, Some(px(17.0)));
         assert_eq!(font.weight, Some(gpui::FontWeight(700.0)));
         Ok(())
@@ -1118,7 +1110,7 @@ mod tests {
                     .label(TextPatch::new().color(red)),
             ),
         );
-        assert_eq!(SwitchLook::next_of(&r, true, false)?.label, hsla(red));
+        assert_eq!(SwitchLook::of(&r, true, false)?.label, hsla(red));
         assert_eq!(
             text_color_of(&r.switch.label(WidgetState::DISABLED | WidgetState::CHECKED)),
             Some(hsla(red))
@@ -1126,11 +1118,11 @@ mod tests {
         // ios-13 states its label for `DISABLED` too (M2.FS4), so the disabled checked switch
         // reads that rule; with no rule for `DISABLED`, the checked colour does not stand in.
         assert_eq!(
-            SwitchLook::next_label_home(&r, true, true)?,
+            SwitchLook::label_home(&r, true, true)?,
             SwitchLabelHome::DisabledChecked
         );
         let checked_alone = r.switch.label(WidgetState::CHECKED);
-        let unstated = native_theme::next::TextStyle::default();
+        let unstated = native_theme::TextStyle::default();
         assert_eq!(
             label_home(&checked_alone, [&unstated, &unstated], true, true),
             SwitchLabelHome::WindowForegroundMuted

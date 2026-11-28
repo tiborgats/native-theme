@@ -2,8 +2,7 @@
 //! and `StripBuilder` in the base style.
 
 use egui_extras::{Column, Size, StripBuilder, TableBuilder};
-use native_theme::next::{ListVariant, ResolvedTheme, TextStated, WidgetState};
-use native_theme_egui::next;
+use native_theme::{ListVariant, ResolvedTheme, TextStated, WidgetState};
 use native_theme_egui::{Role, RoleVariant};
 
 use super::{DemoState, caption};
@@ -19,7 +18,7 @@ const ROWS: [(&str, &str); 4] = [
 ];
 
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let head = TableHeader::of(ui, r);
     let normal = RoleVariant::Normal;
 
@@ -135,8 +134,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
 }
 
 /// The font and colour of an egui_extras table's header, the Data and Theme Map tables' alike:
-/// `list.header_label(NONE)` of the installed 0.8.0 theme, its size (`next::list_header_font`)
-/// at its weight (`demo::weighted_family` over the body's, `next::font_weight`), as the Basic
+/// `list.header_label(NONE)` of the installed 0.8.0 theme, its size (`native_theme_egui::list_header_font`)
+/// at its weight (`demo::weighted_family` over the body's, `native_theme_egui::font_weight`), as the Basic
 /// table's header is, in its colour (§10.4's Data row), not `RichText::strong`, which is the
 /// scope's active-state text colour (`egui/src/style.rs:1147-1149`). Each property the theme
 /// leaves unstated, and all of them without an installed 0.8.0 theme, egui's own: the scope's
@@ -161,16 +160,16 @@ impl TableHeader {
             .stated
             .contains(TextStated::WEIGHT)
             .then_some(label.weight);
-        let family = match (weight, next::font_weight(r)) {
+        let family = match (weight, native_theme_egui::font_weight(r)) {
             (Some(weight), Ok(body)) => demo::weighted_family(ui, weight, body),
             _ => egui::FontFamily::Proportional,
         };
         Self {
             font: egui::FontId::new(
-                next::list_header_font(r).map_or(size, |font| font.size),
+                native_theme_egui::list_header_font(r).map_or(size, |font| font.size),
                 family,
             ),
-            color: next::text_color_of(&label).unwrap_or(color),
+            color: native_theme_egui::text_color_of(&label).unwrap_or(color),
         }
     }
 }
@@ -180,9 +179,9 @@ impl TableHeader {
 /// table's (`super::basic::row_metrics`, of a table, `ListVariant::Table`):
 /// `list.row(NONE).min_size[1]` and `list.header(NONE).min_size[1]` (else the row's, as a header
 /// the theme gives no height is a row), each grown above a text scale of 1 to hold its line and
-/// its padding, as gpui's table rows grow (`demo::next_grown`); where the theme states neither,
+/// its padding, as gpui's table rows grow (`demo::grown`); where the theme states neither,
 /// one line box of the font as drawn, in `list.item_label(NONE)` and `list.header_label(NONE)`
-/// (`demo::next_line_box`), and the part's padding above and below it, a side the theme leaves
+/// (`demo::line_box`), and the part's padding above and below it, a side the theme leaves
 /// unstated egui_extras' own cell inset (`super::basic::table_cell_inset`, half the scope's
 /// `item_spacing.y`, taken before [`one_line_cells`] zeroes it). Each cell is one line in its
 /// line box, of its font's drawn size ([`one_line_cells`]), so a row is these heights tall,

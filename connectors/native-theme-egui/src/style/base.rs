@@ -577,16 +577,16 @@ pub(crate) fn sanitised_size(path: &'static str, s: f32, own: f32, notes: &mut V
 )]
 mod tests {
     use egui::{FontFamily, TextStyle};
-    use native_theme::next::{
+    use native_theme::{
         ListQuery, Orientation, PartStyle, Preset, ResolvedTheme, StyleQuery, TextStated,
-        TextStyle as NextText, Theme, ThemeContext, WidgetState, WindowState,
+        TextStyle as NtText, Theme, ThemeContext, WidgetState, WindowState,
     };
 
     use super::*;
     use crate::Note;
     use crate::convert::{clamp_length, to_corner_radius, to_margin, unit_interval};
-    use crate::next::build::base_source;
-    use crate::next::{fill_of, padding_of, radius_of, stroke_width_of, to_color32};
+    use crate::mapping::build::base_source;
+    use crate::{fill_of, padding_of, radius_of, stroke_width_of, to_color32};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -630,7 +630,7 @@ mod tests {
     }
 
     /// The text's size where stated, else `own`.
-    fn size_or(text: &NextText, own: f32) -> f32 {
+    fn size_or(text: &NtText, own: f32) -> f32 {
         if text.stated.contains(TextStated::SIZE_PX) {
             text.size_px
         } else {

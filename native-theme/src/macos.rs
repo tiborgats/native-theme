@@ -40,15 +40,15 @@ use objc2_foundation::{NSDictionary, NSNumber, NSProcessInfo, NSString};
 /// handling P3-to-sRGB conversion automatically. Returns `None` if the
 /// color cannot be converted (e.g., pattern colors).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn nscolor_to_rgba(color: &NSColor, srgb: &NSColorSpace) -> Option<crate::next::Color> {
+fn nscolor_to_rgba(color: &NSColor, srgb: &NSColorSpace) -> Option<crate::Color> {
     let srgb_color = color.colorUsingColorSpace(srgb)?;
     let r = srgb_color.redComponent() as f32;
     let g = srgb_color.greenComponent() as f32;
     let b = srgb_color.blueComponent() as f32;
     let a = srgb_color.alphaComponent() as f32;
     // Each channel rounded to 8 bits, as 0.7.2's `Rgba::from_f32` read it.
-    let [r, g, b, a] = crate::next::Color::new(r, g, b, a).to_srgb8();
-    Some(crate::next::Color::from_srgb8(r, g, b, a))
+    let [r, g, b, a] = crate::Color::new(r, g, b, a).to_srgb8();
+    Some(crate::Color::from_srgb8(r, g, b, a))
 }
 
 /// The first macOS major version with `NSColor.textInsertionPointColor`
@@ -67,60 +67,60 @@ fn has_text_insertion_point_color(version: crate::detect::OsVersion) -> bool {
 /// The semantic `NSColor`s read under one appearance, each converted by
 /// `nscolor_to_rgba` (`None` where AppKit cannot convert it): what the 0.8.0
 /// reader carries as that appearance's entry of `color_schemes`
-/// (`next::reader::macos`).
+/// (`reader::macos`).
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct AppearanceColors {
     /// `labelColor`.
-    pub(crate) label: Option<crate::next::Color>,
+    pub(crate) label: Option<crate::Color>,
     /// `controlAccentColor`.
-    pub(crate) control_accent: Option<crate::next::Color>,
+    pub(crate) control_accent: Option<crate::Color>,
     /// `windowBackgroundColor`.
-    pub(crate) window_background: Option<crate::next::Color>,
+    pub(crate) window_background: Option<crate::Color>,
     /// `controlBackgroundColor`.
-    pub(crate) control_background: Option<crate::next::Color>,
+    pub(crate) control_background: Option<crate::Color>,
     /// `separatorColor`.
-    pub(crate) separator: Option<crate::next::Color>,
+    pub(crate) separator: Option<crate::Color>,
     /// `secondaryLabelColor`.
-    pub(crate) secondary_label: Option<crate::next::Color>,
+    pub(crate) secondary_label: Option<crate::Color>,
     /// `alternateSelectedControlTextColor`.
-    pub(crate) alternate_selected_control_text: Option<crate::next::Color>,
+    pub(crate) alternate_selected_control_text: Option<crate::Color>,
     /// `systemRedColor`.
-    pub(crate) system_red: Option<crate::next::Color>,
+    pub(crate) system_red: Option<crate::Color>,
     /// `systemOrangeColor`.
-    pub(crate) system_orange: Option<crate::next::Color>,
+    pub(crate) system_orange: Option<crate::Color>,
     /// `systemGreenColor`.
-    pub(crate) system_green: Option<crate::next::Color>,
+    pub(crate) system_green: Option<crate::Color>,
     /// `systemBlueColor`.
-    pub(crate) system_blue: Option<crate::next::Color>,
+    pub(crate) system_blue: Option<crate::Color>,
     /// `selectedContentBackgroundColor`.
-    pub(crate) selected_content_background: Option<crate::next::Color>,
+    pub(crate) selected_content_background: Option<crate::Color>,
     /// `unemphasizedSelectedContentBackgroundColor`.
-    pub(crate) unemphasized_selected_content_background: Option<crate::next::Color>,
+    pub(crate) unemphasized_selected_content_background: Option<crate::Color>,
     /// `selectedTextBackgroundColor`.
-    pub(crate) selected_text_background: Option<crate::next::Color>,
+    pub(crate) selected_text_background: Option<crate::Color>,
     /// `selectedTextColor`.
-    pub(crate) selected_text: Option<crate::next::Color>,
+    pub(crate) selected_text: Option<crate::Color>,
     /// `linkColor`.
-    pub(crate) link: Option<crate::next::Color>,
+    pub(crate) link: Option<crate::Color>,
     /// `keyboardFocusIndicatorColor`.
-    pub(crate) keyboard_focus_indicator: Option<crate::next::Color>,
+    pub(crate) keyboard_focus_indicator: Option<crate::Color>,
     /// `disabledControlTextColor`.
-    pub(crate) disabled_control_text: Option<crate::next::Color>,
+    pub(crate) disabled_control_text: Option<crate::Color>,
     /// `placeholderTextColor`.
-    pub(crate) placeholder_text: Option<crate::next::Color>,
+    pub(crate) placeholder_text: Option<crate::Color>,
     /// `textInsertionPointColor`, read on macOS 14 and later only
     /// ([`has_text_insertion_point_color`]).
-    pub(crate) text_insertion_point: Option<crate::next::Color>,
+    pub(crate) text_insertion_point: Option<crate::Color>,
     /// `alternatingContentBackgroundColors[1]` (index 0 is the normal
     /// background), where the array has two colours.
-    pub(crate) alternate_row: Option<crate::next::Color>,
+    pub(crate) alternate_row: Option<crate::Color>,
     /// `headerTextColor`.
-    pub(crate) header_text: Option<crate::next::Color>,
+    pub(crate) header_text: Option<crate::Color>,
     /// `gridColor`.
-    pub(crate) grid: Option<crate::next::Color>,
+    pub(crate) grid: Option<crate::Color>,
     /// `windowFrameTextColor`.
-    pub(crate) window_frame_text: Option<crate::next::Color>,
+    pub(crate) window_frame_text: Option<crate::Color>,
 }
 
 /// Read all semantic NSColor values for the current appearance context.
@@ -336,11 +336,11 @@ fn nsfont_weight_to_css(font: &NSFont) -> Option<u16> {
 /// by the reader's buckets of AppKit's weight ([`nsfont_weight_to_css`]),
 /// and no style or width.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn fontspec_from_nsfont(font: &NSFont) -> crate::next::OsFont {
-    crate::next::OsFont::new(
+fn fontspec_from_nsfont(font: &NSFont) -> crate::OsFont {
+    crate::OsFont::new(
         font.familyName()
             .map(|n| std::sync::Arc::from(n.to_string())),
-        Some(crate::next::FontSize::Pt(font.pointSize() as f32)),
+        Some(crate::FontSize::Pt(font.pointSize() as f32)),
         nsfont_weight_to_css(font),
         None,
         None,
@@ -352,7 +352,7 @@ fn fontspec_from_nsfont(font: &NSFont) -> crate::next::OsFont {
 /// Fonts are appearance-independent, so this only needs to be called once
 /// (not per-appearance). Includes CSS weight extraction from the font descriptor.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_fonts() -> (crate::next::OsFont, crate::next::OsFont) {
+fn read_fonts() -> (crate::OsFont, crate::OsFont) {
     let system_size = NSFont::systemFontSize();
     let system_font = NSFont::systemFontOfSize(system_size);
     // SAFETY: `NSFontWeightRegular` is an AppKit `extern` constant (a CGFloat,
@@ -432,11 +432,7 @@ pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
 ///
 /// Appearance-independent -- called once. Returns (menu, tooltip, title_bar).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_per_widget_fonts() -> (
-    crate::next::OsFont,
-    crate::next::OsFont,
-    crate::next::OsFont,
-) {
+fn read_per_widget_fonts() -> (crate::OsFont, crate::OsFont, crate::OsFont) {
     let menu_font = NSFont::menuFontOfSize(0.0);
     let tooltip_font = NSFont::toolTipsFontOfSize(0.0);
     let title_bar_font = NSFont::titleBarFontOfSize(0.0);
@@ -459,15 +455,15 @@ pub(crate) const FONT_DPI: f32 = 72.0;
 #[derive(Clone, Debug)]
 pub(crate) struct WidgetFontData {
     /// `NSFont.menuFontOfSize(0)`.
-    pub(crate) menu_font: crate::next::OsFont,
+    pub(crate) menu_font: crate::OsFont,
     /// `NSFont.toolTipsFontOfSize(0)`.
-    pub(crate) tooltip_font: crate::next::OsFont,
+    pub(crate) tooltip_font: crate::OsFont,
     /// `NSFont.titleBarFontOfSize(0)`.
-    pub(crate) title_bar_font: crate::next::OsFont,
+    pub(crate) title_bar_font: crate::OsFont,
 }
 
 /// Everything the reader reads, each as read: what the 0.8.0 reader builds
-/// its snapshot from (`next::reader::macos`).
+/// its snapshot from (`reader::macos`).
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(crate) struct MacosSettings {
@@ -477,9 +473,9 @@ pub(crate) struct MacosSettings {
     /// appearance.
     pub(crate) dark: Option<AppearanceColors>,
     /// The system font (`read_fonts`).
-    pub(crate) font: crate::next::OsFont,
+    pub(crate) font: crate::OsFont,
     /// The monospaced system font (`read_fonts`).
-    pub(crate) mono_font: crate::next::OsFont,
+    pub(crate) mono_font: crate::OsFont,
     /// The menu, tool-tip and title-bar fonts (`read_per_widget_fonts`).
     pub(crate) widget_fonts: WidgetFontData,
     /// The scroll bar of the user's scroller style
@@ -498,12 +494,12 @@ pub(crate) struct MacosSettings {
 }
 
 /// Read every setting the reader reads ([`MacosSettings`]): what the 0.8.0
-/// reader builds its snapshot from (`next::reader::macos::read`).
+/// reader builds its snapshot from (`reader::macos::read`).
 ///
 /// Returns `Error::ReaderFailed` if neither light nor dark appearance can be
 /// created.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-pub(crate) fn read_macos_settings() -> crate::next::Result<MacosSettings> {
+pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
     let light_name = NSString::from_str("NSAppearanceNameAqua");
     let dark_name = NSString::from_str("NSAppearanceNameDarkAqua");
 
@@ -511,8 +507,8 @@ pub(crate) fn read_macos_settings() -> crate::next::Result<MacosSettings> {
     let dark_appearance = NSAppearance::appearanceNamed(&dark_name);
 
     if light_appearance.is_none() && dark_appearance.is_none() {
-        return Err(crate::next::Error::ReaderFailed {
-            reader: crate::next::reader_names::MACOS,
+        return Err(crate::Error::ReaderFailed {
+            reader: crate::reader_names::MACOS,
             message: "neither light nor dark NSAppearance could be created".to_owned(),
         });
     }

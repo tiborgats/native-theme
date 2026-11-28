@@ -1,9 +1,9 @@
 //! [`ComboBox`]: egui's own drop-down, as tall as its text and padding make it.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
-use native_theme_egui::next::{padding_of, stroke_width_of};
+use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{padding_of, stroke_width_of};
 
 use crate::parts::Parts;
 use crate::scope;
@@ -164,7 +164,7 @@ impl ComboBox {
             popup_style.unwrap_or_else(|| atlas.role_modifier(theme, Role::ComboBox, variant));
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
-        let sides = atlas.next_resolved_for(theme).and_then(Sides::next_of);
+        let sides = atlas.resolved_for(theme).and_then(Sides::of);
         scope::open(ui, Role::ComboBox, enabled, |ui| {
             // The border's width: the stated one, else the scope's resting outline's, the one
             // egui draws.
@@ -308,7 +308,7 @@ impl Sides {
     /// `combo_box.arrow_area_width`, each where stated and finite; a stroke unstated, or stated
     /// per side and not reduced (`Stroke::prevailing`), keeps egui's width. `None` where the
     /// field's stated stroke width is not finite.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Option<Self> {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
         let c = &r.combo_box;
         let field = c.field(WidgetState::NONE);
         let [_, right, _, left] = padding_of(&field);

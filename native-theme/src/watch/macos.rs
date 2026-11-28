@@ -332,7 +332,7 @@ fn observe(
 /// application runs its main run loop.
 pub(crate) fn watch_macos(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::next::Result<super::ThemeSubscription> {
+) -> crate::Result<super::ThemeSubscription> {
     let guard = observe(&registrations(), callback);
 
     Ok(super::ThemeSubscription::from_platform_shutdown(Box::new(

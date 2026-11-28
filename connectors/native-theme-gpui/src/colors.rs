@@ -32,7 +32,7 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 }
 
 /// `layer` composited over `base`, source-over with straight alpha in sRGB
-/// ([`native_theme::next::Color::composite_over`], through `gpui::Rgba`): the
+/// ([`native_theme::Color::composite_over`], through `gpui::Rgba`): the
 /// result covers `a = layer.a + base.a * (1 - layer.a)`. An opaque layer, a
 /// transparent one and a layer over a transparent base return the layer, `base`
 /// and the layer as they are, as does a composite equal to one of the two, with
@@ -46,7 +46,7 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
     let color = |c: Hsla| {
         let gpui::Rgba { r, g, b, a } = c.into();
-        native_theme::next::Color::new(r, g, b, a)
+        native_theme::Color::new(r, g, b, a)
     };
     let (below, above) = (color(base), color(layer));
     match above.composite_over(below) {
@@ -54,7 +54,7 @@ pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
         _ if above.a >= 1.0 || below.a <= 0.0 => layer,
         mixed if mixed == above => layer,
         mixed if mixed == below => base,
-        native_theme::next::Color { r, g, b, a } => gpui::Rgba { r, g, b, a }.into(),
+        native_theme::Color { r, g, b, a } => gpui::Rgba { r, g, b, a }.into(),
     }
 }
 
@@ -432,7 +432,7 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
 /// The push button's hovered and pressed slots, `button_hover`,
 /// `button_active` and their `button_secondary_*` pair, are the connector's
-/// `next::button_states`'s, and the status buttons' hovers
+/// `crate::button_states`'s, and the status buttons' hovers
 /// [`assign_hovers`]'s.
 fn assign_buttons(tc: &mut ThemeColor) {
     // Ordinary push button = secondary; native themes do not distinguish a
@@ -842,10 +842,10 @@ pub(crate) fn group_box_opacity(is_dark: bool) -> f32 {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::next::{
-        self, Mapped, fill, hsla, slice_colors, stated, stroke_color, text_color, widget_colors,
+    use crate::{
+        Mapped, fill, hsla, slice_colors, stated, stroke_color, text_color, widget_colors,
     };
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, Palette, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
     };
 
@@ -912,9 +912,9 @@ mod tests {
         all
     }
 
-    /// The `ThemeColor` [`next::to_theme`] gives `r`.
+    /// The `ThemeColor` [`crate::to_theme`] gives `r`.
     fn colours(r: &ResolvedTheme) -> Mapped<ThemeColor> {
-        Ok(next::to_theme(r)?.colors)
+        Ok(crate::to_theme(r)?.colors)
     }
 
     /// A window's frame, normal: not maximized, full screen or tiled.
@@ -1093,7 +1093,7 @@ mod tests {
 
         // A filled button paints its hovered fill in place of its rest fill,
         // and the 0.8.0 model states that whole fill, any state layer
-        // pre-baked into it (`next::button_states`); `secondary_hover` is the
+        // pre-baked into it (`crate::button_states`); `secondary_hover` is the
         // flat button's, which `direct_theme_reads_match_resolved_fields`
         // covers.
         assert_eq!(
@@ -1112,7 +1112,7 @@ mod tests {
     fn direct_theme_reads_match_resolved_fields() -> Mapped<()> {
         let r = mocha();
         let tc = colours(&r)?;
-        let (flat_hover, flat_pressed) = next::flat_button_states(&r)?;
+        let (flat_hover, flat_pressed) = crate::flat_button_states(&r)?;
 
         // 1. secondary_hover from the flat button's hovered fill
         assert_eq!(
@@ -1275,7 +1275,7 @@ mod tests {
             tc_light.primary_active, tc_dark.primary_active,
             "primary_active should differ between is_dark=false and is_dark=true"
         );
-        // `next::to_theme` passes the scheme the theme was resolved in.
+        // `crate::to_theme` passes the scheme the theme was resolved in.
         for (r, dark) in [(mocha(), true), (latte(), false)] {
             let tc = colours(&r)?;
             assert_eq!(
@@ -1489,7 +1489,7 @@ mod tests {
             // A field whose source the theme states transparent holds it, as
             // assigned: kde-breeze's scroll bar track and its flat button's
             // hovered fill.
-            let (flat_hover, _) = next::flat_button_states(&r)?;
+            let (flat_hover, _) = crate::flat_button_states(&r)?;
             let track = fill(
                 &r.scrollbar.track(WidgetState::NONE),
                 "scrollbar.track(NONE).fill",
@@ -1704,7 +1704,7 @@ mod tests {
 
     /// A pressed push button over a translucent rest fill paints its pressed
     /// fill as the model states it, whole: the 0.8.0 model pre-bakes any
-    /// state layer into the state's fill (`next::button_states`), so the
+    /// state layer into the state's fill (`crate::button_states`), so the
     /// connector composites nothing over the rest fill.
     ///
     /// macos-tahoe light is the combination where both are translucent: macOS
@@ -2050,7 +2050,7 @@ mod tests {
     fn restore_capped_undoes_the_cap_and_nothing_else() -> Mapped<()> {
         let tahoe = resolved(Preset::MacosTahoe, false);
         let n = capped_natives(&tahoe)?;
-        let fresh = || next::to_theme(&tahoe);
+        let fresh = || crate::to_theme(&tahoe);
 
         // Each field and its token at the cap: all three restored, once.
         let mut theme = fresh()?;
@@ -2120,7 +2120,7 @@ mod tests {
                 &windows.list.highlight(WidgetState::SELECTED),
                 "list.highlight(SELECTED).fill"
             )?,
-            hsla(native_theme::next::Color::from_srgb8(0, 0, 0, 0x09)),
+            hsla(native_theme::Color::from_srgb8(0, 0, 0, 0x09)),
             "precondition: windows-11's row selection is #00000009"
         );
         let wn = capped_natives(&windows)?;
@@ -2128,7 +2128,7 @@ mod tests {
             wn.list_active.a < ROW_SELECTION_ALPHA_CAP,
             "precondition: its alpha is below the cap"
         );
-        let mut theme = next::to_theme(&windows)?;
+        let mut theme = crate::to_theme(&windows)?;
         let own = wn.list_active.alpha(ROW_SELECTION_ALPHA_CAP);
         theme.colors.list_active = own;
         theme.tokens.list_active = ThemeToken::from(own);

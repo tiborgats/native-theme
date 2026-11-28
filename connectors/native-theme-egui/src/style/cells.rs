@@ -1,6 +1,6 @@
 //! What the role cells (`roles`, `derived::apply_role`) read: each value `None` where the
 //! theme states none, so that the cell keeps what it holds there (spec §10, rule 0);
-//! `next::build::cell_source` fills it from the 0.8.0 model's homes.
+//! `mapping::build::cell_source` fills it from the 0.8.0 model's homes.
 
 use super::base::{ButtonStates, Read, Sides};
 use super::line::LineAlign;

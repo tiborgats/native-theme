@@ -6,14 +6,12 @@ use gpui_component::{IconName, IconNamed as _, h_flex, v_flex};
 use native_theme::icons::IconSet;
 use native_theme::icons::icon_name as native_icon_name;
 
-use native_theme_gpui::next;
-
 use crate::app::Showcase;
 use crate::demo::{self, AnimatedArt, IconArt, IconCell, IconSizeContext};
-use crate::pages::{ICON_GRID_GAP, next_page_root};
+use crate::pages::{ICON_GRID_GAP, page_root};
 #[cfg(feature = "svg-rasterize")]
 use crate::support::GPUI_ICONS;
-use crate::support::{IconSource, is_native_icon_set, next_metric, with_gap};
+use crate::support::{IconSource, is_native_icon_set, metric, with_gap};
 #[cfg(feature = "svg-rasterize")]
 use gpui::SharedString;
 #[cfg(feature = "svg-rasterize")]
@@ -33,7 +31,7 @@ impl Showcase {
         let cells = IconSizeContext::ALL.map(|context| {
             demo::icon_size_cell(ui, cx, context, &drawn, &ICON_SIZES_ICON, &set, preset)
         });
-        let widget_gap = next_metric(cx, next::geometry::widget_gap);
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         with_gap(v_flex(), widget_gap)
             .child(demo::heading(ui, cx, "icons-heading-sizes", "Icon Sizes"))
             .child(
@@ -115,27 +113,33 @@ impl Showcase {
             )
             .into_any_element()
         } else {
-            with_gap(h_flex(), next_metric(cx, next::geometry::widget_gap))
-                .flex_wrap()
-                .children(cards)
-                .into_any_element()
+            with_gap(
+                h_flex(),
+                metric(cx, native_theme_gpui::geometry::widget_gap),
+            )
+            .flex_wrap()
+            .children(cards)
+            .into_any_element()
         };
-        with_gap(v_flex(), next_metric(cx, next::geometry::widget_gap))
-            .child(demo::heading(
+        with_gap(
+            v_flex(),
+            metric(cx, native_theme_gpui::geometry::widget_gap),
+        )
+        .child(demo::heading(
+            ui,
+            cx,
+            "icons-heading-animated",
+            "Animated Icons",
+        ))
+        .when(reduce_motion, |this| {
+            this.child(demo::caption(
                 ui,
                 cx,
-                "icons-heading-animated",
-                "Animated Icons",
+                "icons-reduced-motion",
+                "(reduced motion: showing each animation's first frame)",
             ))
-            .when(reduce_motion, |this| {
-                this.child(demo::caption(
-                    ui,
-                    cx,
-                    "icons-reduced-motion",
-                    "(reduced motion: showing each animation's first frame)",
-                ))
-            })
-            .child(body)
+        })
+        .child(body)
     }
 
     /// The Native Theme Icons section: native-theme's icon for every
@@ -214,12 +218,15 @@ impl Showcase {
         // failed: the set's label leaves the reason out, as a label is short;
         // the iced and egui Icons pages give it too.
         let unavailable = self.icon_theme_unavailable();
-        with_gap(v_flex(), next_metric(cx, next::geometry::widget_gap))
-            .child(demo::heading(ui, cx, "icons-heading-native", title))
-            .when_some(unavailable, |this, reason| {
-                this.child(demo::caption(ui, cx, "icons-theme-unavailable", reason))
-            })
-            .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
+        with_gap(
+            v_flex(),
+            metric(cx, native_theme_gpui::geometry::widget_gap),
+        )
+        .child(demo::heading(ui, cx, "icons-heading-native", title))
+        .when_some(unavailable, |this, reason| {
+            this.child(demo::caption(ui, cx, "icons-theme-unavailable", reason))
+        })
+        .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
     }
 
     /// The gpui-component Icons section: the icon the current set gives
@@ -291,16 +298,19 @@ impl Showcase {
         #[cfg(not(feature = "svg-rasterize"))]
         let widget_icons = widget_icons_caption();
 
-        with_gap(v_flex(), next_metric(cx, next::geometry::widget_gap))
-            .child(demo::heading(ui, cx, "icons-heading-gpui", title))
-            .child(demo::caption(
-                ui,
-                cx,
-                "icons-gpui-lookup",
-                gallery_lookup_caption(self.icon_set_enum),
-            ))
-            .child(demo::caption(ui, cx, "icons-widget-icons", widget_icons))
-            .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
+        with_gap(
+            v_flex(),
+            metric(cx, native_theme_gpui::geometry::widget_gap),
+        )
+        .child(demo::heading(ui, cx, "icons-heading-gpui", title))
+        .child(demo::caption(
+            ui,
+            cx,
+            "icons-gpui-lookup",
+            gallery_lookup_caption(self.icon_set_enum),
+        ))
+        .child(demo::caption(ui, cx, "icons-widget-icons", widget_icons))
+        .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
     }
 
     // -----------------------------------------------------------------------
@@ -310,7 +320,7 @@ impl Showcase {
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
-        next_page_root(cx)
+        page_root(cx)
             .child(self.render_icon_sizes_section(cx))
             .child(self.render_animated_icons_section(cx))
             .child(self.render_native_icons_section(cx))

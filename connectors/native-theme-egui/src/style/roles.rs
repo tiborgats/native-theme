@@ -1295,20 +1295,20 @@ fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
 )]
 mod tests {
     use egui::{FontFamily, FontId, TextStyle};
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, IconStated, PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TextStated,
-        TextStyle as NextText, Theme, ThemeContext, WidgetState as S,
+        TextStyle as NtText, Theme, ThemeContext, WidgetState as S,
     };
 
     use super::*;
     use crate::Note;
     use crate::convert::{to_corner_radius, unit_interval};
-    use crate::next::build::{base_source, cell_source};
-    use crate::next::{
+    use crate::mapping::build::{base_source, cell_source};
+    use crate::style::base::base_style_from;
+    use crate::{
         fill_of, padding_of as sides_of, radius_of, state_fill_of, state_text_color_of,
         stroke_color_of, stroke_color_over, stroke_width_of, text_color_of, to_color32 as color32,
     };
-    use crate::style::base::base_style_from;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -1536,14 +1536,14 @@ mod tests {
     }
 
     /// A text style's size where stated.
-    fn size_of(text: &NextText) -> Option<f32> {
+    fn size_of(text: &NtText) -> Option<f32> {
         text.stated
             .contains(TextStated::SIZE_PX)
             .then_some(text.size_px)
     }
 
     /// B3's override of a stated size, else the base's.
-    fn font_or(text: &NextText, base: &egui::Style) -> Option<FontId> {
+    fn font_or(text: &NtText, base: &egui::Style) -> Option<FontId> {
         size_of(text)
             .map(|size| FontId::new(size, FontFamily::Proportional))
             .or_else(|| base.override_font_id.clone())
@@ -2062,7 +2062,7 @@ mod tests {
     #[test]
     fn the_menu_row_is_at_least_min_row_height_unless_a_row_height_is_stated() -> TestResult {
         let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
-        let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let mut src = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
         let item = r.menu.item(S::NONE);
         assert_eq!((item.max_size[1], item.min_size[1]), (None, Some(29.0)));
         let s = compiled(&r, Role::Menu, &src);
@@ -2096,12 +2096,12 @@ mod tests {
     #[test]
     fn a_non_finite_left_menu_padding_keeps_the_right_side() -> TestResult {
         let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
-        let stated = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let stated = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
         let x =
             |src: &crate::style::Sources| compiled(&r, Role::Menu, src).spacing.button_padding.x;
         let [_, right, _, _] = stated.cells.menu.padding.values;
         assert!(right.is_some_and(f32::is_finite));
-        let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let mut src = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
         let [_, _, _, left] = &mut src.cells.menu.padding.values;
         *left = None;
         let unstated = x(&src);
@@ -2110,7 +2110,7 @@ mod tests {
         let neither = x(&src);
         assert_ne!(unstated, neither, "the right side counts");
         for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+            let mut src = crate::mapping::build::sources(&r, &r, &mut Vec::new())?;
             let [_, _, _, left] = &mut src.cells.menu.padding.values;
             *left = Some(v);
             assert_eq!(x(&src), unstated, "{v}");
@@ -2119,10 +2119,10 @@ mod tests {
     }
 
     /// The `Normal` cell of `role` an atlas compiles of `src` for the light scheme, on egui's
-    /// own fonts, as `ThemeAtlas::next_builder` builds without a font plan.
+    /// own fonts, as `ThemeAtlas::builder` builds without a font plan.
     fn compiled(r: &ResolvedTheme, role: Role, src: &crate::style::Sources) -> egui::Style {
         let defs = egui::FontDefinitions::default();
-        let prefs = crate::next::accessibility_of(r);
+        let prefs = crate::accessibility_of(r);
         let scheme = egui::Theme::Light;
         let input = crate::style::SchemeInput {
             scheme,
@@ -2240,7 +2240,7 @@ mod tests {
     /// `hover_border_color` where stated, the label on `override_text_color` (B4).
     #[test]
     fn checkbox_cell_writes_its_rows() -> TestResult {
-        use crate::next::reads::{icon, state_icon};
+        use crate::mapping::reads::{icon, state_icon};
         for (preset, scheme) in every() {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
@@ -3318,7 +3318,7 @@ mod tests {
         at: &str,
         scheme: egui::Theme,
         (c, base): (&egui::Style, &egui::Style),
-        [rest, hover, press]: [NextText; 3],
+        [rest, hover, press]: [NtText; 3],
     ) {
         let w = &c.visuals.widgets;
         let bw = &base.visuals.widgets;

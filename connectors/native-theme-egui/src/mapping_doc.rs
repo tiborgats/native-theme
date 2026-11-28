@@ -385,6 +385,49 @@ fn frame_field(surface: &str, path: &str) -> FieldKey {
         )
 }
 
+/// `value` as an inline TOML value with every table's keys in sorted order,
+/// so the render does not depend on whether the `toml` crate keeps a table's
+/// source order: its `preserve_order` feature, which another workspace member
+/// (`tools/os-probe`) turns on in a build of the whole workspace.
+fn inline_sorted(value: &toml::Value) -> String {
+    match value {
+        toml::Value::Table(table) => {
+            let mut keys: Vec<&String> = table.keys().collect();
+            keys.sort();
+            let entries: Vec<String> = keys
+                .into_iter()
+                .filter_map(|key| {
+                    let item = table.get(key)?;
+                    let bare = !key.is_empty()
+                        && key
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+                    let name = if bare {
+                        key.clone()
+                    } else {
+                        toml::Value::String(key.clone()).to_string()
+                    };
+                    Some(format!("{name} = {}", inline_sorted(item)))
+                })
+                .collect();
+            if entries.is_empty() {
+                "{}".to_owned()
+            } else {
+                format!("{{ {} }}", entries.join(", "))
+            }
+        }
+        toml::Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(inline_sorted)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        other => other.to_string(),
+    }
+}
+
 pub(crate) fn render() -> String {
     let manifest = Manifest::load();
 
@@ -472,7 +515,7 @@ pub(crate) fn render() -> String {
                 note.push(md_text(text));
             }
             if let Some(probe) = &row.probe {
-                note.push(format!("probe `{probe}`"));
+                note.push(format!("probe `{}`", inline_sorted(probe)));
             }
             for (preset, reason) in &row.exceptions {
                 note.push(format!("exception on `{preset}`: {}", md_text(reason)));

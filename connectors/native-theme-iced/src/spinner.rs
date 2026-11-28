@@ -52,7 +52,7 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// circle of radius `0.5 · (diameter − stroke_width)`. It sweeps 240°,
 /// egui's `Spinner`'s widest sweep (egui 0.36.2
 /// `src/widgets/spinner.rs:47-49`), and turns once per `spinner.period_ms`
-/// where the 0.8.0 model states it (`next::spinner`), else a turn a second,
+/// where the 0.8.0 model states it (the crate root's `spinner`), else a turn a second,
 /// egui's speed; under reduced motion it stands still from angle 0. The
 /// period turns the arc alone: an icon set's indicator keeps its own frame
 /// duration or turn. iced has no spinner, and `iced_aw`'s paints one
@@ -61,7 +61,7 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
 ///
-/// **Build it once** per theme and icon set -- [`crate::next::spinner`] reads the
+/// **Build it once** per theme and icon set -- [`crate::spinner`] reads the
 /// icon theme from the file system and recolours every frame -- and call
 /// [`Spinner::view`] with the time since the animation started, redrawing on
 /// a timer (`iced::time::every`) while it shows.
@@ -138,7 +138,7 @@ pub(crate) struct Look {
 }
 
 impl Spinner {
-    /// [`crate::next::spinner`] of `look`.
+    /// [`crate::spinner`] of `look`.
     pub(crate) fn of_look(look: Look, icon_set: IconSet, icon_theme: Option<&str>) -> Self {
         let color = match icon_set {
             IconSet::Material | IconSet::Lucide => Some(look.color),
@@ -336,16 +336,13 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     /// The 0.8.0 model's preset `preset`, resolved light or dark.
-    fn resolved(
-        preset: native_theme::next::Preset,
-        dark: bool,
-    ) -> native_theme::next::ResolvedTheme {
+    fn resolved(preset: native_theme::Preset, dark: bool) -> native_theme::ResolvedTheme {
         let ctx = if dark {
-            native_theme::next::ThemeContext::dark()
+            native_theme::ThemeContext::dark()
         } else {
-            native_theme::next::ThemeContext::light()
+            native_theme::ThemeContext::light()
         };
-        native_theme::next::Theme::preset(preset).resolve(&ctx)
+        native_theme::Theme::preset(preset).resolve(&ctx)
     }
 
     #[test]
@@ -383,8 +380,8 @@ mod tests {
         assert!((quarter - 0.25 * TAU).abs() < 1e-4, "got {quarter}");
         let unstated = arc_start(at, ARC_PERIOD_MS);
         assert!((unstated - 0.3 * TAU).abs() < 1e-4, "got {unstated}");
-        let r = resolved(native_theme::next::Preset::KdeBreeze, false);
-        let look = crate::next::spinner_look(&r)?;
+        let r = resolved(native_theme::Preset::KdeBreeze, false);
+        let look = crate::spinner_look(&r)?;
         assert_eq!(look.period_ms, None);
         let spinner = Spinner::of_look(look, IconSet::SfSymbols, None);
         assert_eq!(spinner.period_ms, ARC_PERIOD_MS);
@@ -402,16 +399,12 @@ mod tests {
 
     #[test]
     fn a_set_without_an_indicator_draws_the_arc() -> TestResult {
-        let r = resolved(native_theme::next::Preset::KdeBreeze, false);
+        let r = resolved(native_theme::Preset::KdeBreeze, false);
         for set in [IconSet::SfSymbols, IconSet::SegoeFluent] {
-            assert!(
-                !crate::next::spinner(&r, set, None)?.is_indicator(),
-                "{set:?}"
-            );
+            assert!(!crate::spinner(&r, set, None)?.is_indicator(), "{set:?}");
         }
         assert!(
-            !crate::next::spinner(&r, IconSet::Freedesktop, Some("no-such-icon-theme"))?
-                .is_indicator(),
+            !crate::spinner(&r, IconSet::Freedesktop, Some("no-such-icon-theme"))?.is_indicator(),
             "a freedesktop theme without a spinner draws the arc, never the system's"
         );
         Ok(())
@@ -428,8 +421,8 @@ mod tests {
         const NAME: &str =
             "spinner::tests::a_symbolic_freedesktop_indicator_is_drawn_in_the_text_colour";
         if crate::icon_fixture::in_child() {
-            let r = resolved(native_theme::next::Preset::Adwaita, true);
-            let spinner = crate::next::spinner(&r, IconSet::Freedesktop, Some("symbolic-only"))?;
+            let r = resolved(native_theme::Preset::Adwaita, true);
+            let spinner = crate::spinner(&r, IconSet::Freedesktop, Some("symbolic-only"))?;
             let Drawn::Spin {
                 frame: Frame::Svg(handle),
                 ..
@@ -475,12 +468,12 @@ mod tests {
     #[cfg(feature = "material-icons")]
     #[test]
     fn material_draws_its_frames_in_the_spinner_colour() -> TestResult {
-        let r = resolved(native_theme::next::Preset::Material3, true);
-        let spinner = crate::next::spinner(&r, IconSet::Material, None)?;
+        let r = resolved(native_theme::Preset::Material3, true);
+        let spinner = crate::spinner(&r, IconSet::Material, None)?;
         let Some(anim) = load_icon_indicator(IconSet::Material, None) else {
             panic!("material-icons is on, yet Material has no indicator");
         };
-        let tint = crate::next::to_color(r.spinner.color);
+        let tint = crate::to_color(r.spinner.color);
         let expected = to_svg_handle(anim.first_frame(), Some(tint));
         match &spinner.drawn {
             Drawn::Frames { frames, frame_ms } => {

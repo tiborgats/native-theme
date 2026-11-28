@@ -1,0 +1,562 @@
+//! The button variants and the switch colour that read the native theme,
+//! from the 0.8.0 model: each takes the 0.8.0 [`ResolvedTheme`] and returns
+//! its value, or the [`Unmapped`](super::Unmapped) source it lacks;
+//! [`ghost_button`] takes the place of [`crate::toolkit::variants`]' function of its
+//! name, which reads the installed theme.
+//!
+//! [`ghost_button`] adds to [`crate::toolkit::variants::ghost_button`], which reads
+//! only the installed theme, the flat button's hovered outline. Each
+//! variant below takes, as its 0.7.2 counterpart does, its other colours from
+//! that installed theme.
+
+use gpui::{App, Hsla};
+use gpui_component::ActiveTheme as _;
+use gpui_component::button::ButtonCustomVariant;
+use native_theme::ResolvedTheme;
+
+use super::{Mapped, builders};
+use crate::toolkit::variants::{
+    ToolbarButtonStates, bordered_button_from, default_button_from, toolbar_button_from,
+};
+
+/// The colour for gpui-component's `Switch::color`, its checked track: the
+/// checked switch's track fill, `switch.track(CHECKED).fill`.
+///
+/// Upstream fills a checked `Switch` with `tokens.primary` unless it is handed
+/// a colour (`src/switch.rs:101-106`, `:181-184`), and `ThemeColor` has only
+/// `switch` and `switch_thumb`, so no token carries this value. It is read
+/// from the resolved theme, not from the installed one.
+///
+/// The connector's own `widgets::Switch` (feature `widgets`) draws the
+/// checked track from the theme itself.
+pub fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
+    builders::switch_color(r)
+}
+
+/// A gpui-component `Button` with the platform's hover and press border,
+/// `button.body(HOVER).stroke.color`, which the stock `Default` variant
+/// cannot take: it draws the `input` token there (gpui-component 0.10.0
+/// button/button.rs:1100-1102). `None` where no rule of the theme states a
+/// hovered button's stroke (its `from_state` bit, spec §2); the caller then
+/// keeps the `Default` variant.
+///
+/// At rest the Button takes the Default Button's rest fill
+/// (`cx.theme().button`), which the variant does not give; selected, no rest
+/// fill, as upstream fills it with the variant's `active`; disabled,
+/// [`geometry::button_disabled`](super::geometry::button_disabled)'s fill
+/// replaces the rest fill.
+pub fn bordered_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustomVariant>> {
+    Ok(bordered_button_from(builders::hover_border(r)?, cx))
+}
+
+/// A toolbar's flat button: the toolbar button states `r` states, over
+/// [`crate::toolkit::variants::ghost_button`]; a hovered or pressed fill no rule
+/// states is gpui-component's own toolbar button's (spec §10, rule 0), the
+/// ghost's `accent` and `button_active`, not the flat button's.
+///
+/// A toolbar button is a variant of its own because the platform states a
+/// toolbar button's hover, pressed and checked fills apart from a flat
+/// button's (`toolbar.button(HOVER).fill`, `toolbar.button(PRESSED).fill`,
+/// `toolbar.button(CHECKED).fill`).
+///
+/// Where the theme states the hover outline,
+/// `toolbar.button(HOVER).stroke.color`, it is the variant's `color`, which
+/// upstream draws as the border in every state. So the variant goes with its
+/// companion [`geometry::toolbar_button_rest`](super::geometry::toolbar_button_rest):
+/// without it upstream mixes that colour toward transparent into the
+/// button's fill at rest (gpui-component 0.10.0 `button/button.rs:1044`) and
+/// lays out no border width for a custom variant (0.10.0
+/// `button/button.rs:727-732`), so the button is tinted at rest and no edge
+/// shows under the pointer. The caller pads the Button with
+/// `button.body(NONE)`'s padding, which that builder assumes, and then
+/// refines it with the builder.
+///
+/// A checked toolbar button (`Button::selected(true)`) takes
+/// [`geometry::toolbar_button_checked`](super::geometry::toolbar_button_checked)
+/// after the rest refinement: a custom variant fills a selected Button with
+/// its pressed colour and has no checked colour of its own, and upstream
+/// replays every refinement over the selected state, so the rest one applied
+/// last would cover the checked fill.
+///
+/// Such a Button goes into gpui-component's `Toolbar` or `ToolbarGroup` by
+/// `content(..)`, not `child(..)`: `child` prepares a Button for the toolbar
+/// by `.ghost().compact()` (gpui-component 0.10.0 `toolbar.rs:17-22`,
+/// `:71-74`; `button/button.rs:597-599`), which replaces the custom variant
+/// (`with_variant`, 0.10.0 `button/button.rs:603-606`).
+pub fn toolbar_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant> {
+    let stated = builders::toolbar_button_states(r)?;
+    let own = own_toolbar_states(cx);
+    Ok(toolbar_button_from(
+        ToolbarButtonStates {
+            hover: stated.hover.or(own.hover),
+            hover_border: stated.hover_border,
+            active: stated.active.or(own.active),
+        },
+        cx,
+    ))
+}
+
+/// gpui-component's own toolbar button's hovered and pressed fills, read
+/// from the installed theme: a Button its `Toolbar` lays out by `child` is
+/// made a ghost one (`Button::prepare_for_toolbar`, gpui-component 0.10.0
+/// `button/button.rs:596-598`; `toolbar.rs:17-22`), hovered in
+/// `tokens.accent`, at half its alpha in a dark theme (`:1226-1233`), and
+/// pressed in `tokens.button_active` (`:1281`). Its label and its rest fill
+/// and border are [`crate::toolkit::variants::ghost_button`]'s already: the ghost's
+/// text is `secondary_foreground` (`:1065`), its fill and border
+/// transparent (`:1043`, `:1133`). No outline is its own.
+fn own_toolbar_states(cx: &App) -> ToolbarButtonStates {
+    let theme = cx.theme();
+    let accent = Hsla::from(theme.tokens.accent);
+    let hover = if theme.mode.is_dark() {
+        accent.opacity(0.5)
+    } else {
+        accent
+    };
+    ToolbarButtonStates {
+        hover: Some(hover),
+        hover_border: None,
+        active: Some(Hsla::from(theme.tokens.button_active)),
+    }
+}
+
+/// A dialog's default button where the theme gives it a look of its own
+/// (`button.body(DEFAULT).fill`, KDE): `None` where no rule of the theme
+/// states the default button's fill, and the caller builds the primary button
+/// (`.primary()`), as macOS and Windows draw it.
+///
+/// The variant's `color` is the border hovered and pressed,
+/// `button.body(HOVER).stroke.color` where a rule states it, else the default
+/// button's frame (`button.body(DEFAULT).stroke.color`); its `hover` the
+/// default fill, which Breeze keeps under the pointer; its `active` the plain
+/// button's pressed fill, the installed `button_active` token; and its
+/// `foreground` `button.label(DEFAULT).color`. A custom variant has one
+/// foreground for every state (gpui-component 0.10.0
+/// `button/button.rs:1096`), so a pressed default button keeps that label
+/// where a plain pressed button is lettered in its pressed label's colour: on
+/// a theme that states the two apart, the pressed label differs.
+///
+/// The variant's own rest fill is a fifth of its `color` (0.10.0
+/// `button/button.rs:1044`), so an enabled Button takes
+/// [`geometry::default_button_rest`](super::geometry::default_button_rest),
+/// the theme's fill and frame, after
+/// [`geometry::button`](super::geometry::button). A disabled one takes
+/// [`geometry::button_disabled`](super::geometry::button_disabled) in its
+/// place and keeps `geometry::button`'s rest border colour: upstream replays
+/// a refinement in the disabled state too (0.10.0 `button/button.rs:834-851`),
+/// and `button_disabled` sets no border colour, so the rest frame would stand
+/// there.
+///
+/// A plain `Dialog`'s footer is the application's (`Dialog::footer`), so
+/// such a button goes there; an `AlertDialog`'s default footer builds its OK
+/// button from a `ButtonVariant` alone (0.10.0 `dialog/dialog.rs:149-162`),
+/// so that one stays the primary button.
+pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustomVariant>> {
+    Ok(default_button_from(builders::default_button_states(r)?, cx))
+}
+
+/// [`crate::toolkit::variants::ghost_button`], from the 0.8.0 model, with the flat
+/// button's hovered outline, `button.body(HOVER; variant=Flat).stroke.color`,
+/// as its colour where a rule states it for the state; with none, the 0.7.2
+/// variant as it is.
+///
+/// Upstream draws a custom variant's colour as the border in every state and
+/// mixes it toward transparent into the fill at rest, with no border width
+/// (gpui-component 0.10.0 `button/button.rs:1044`, `:727-732`), so an
+/// outlined variant goes with its companion
+/// [`geometry::ghost_button_rest`](super::geometry::ghost_button_rest),
+/// refined after [`geometry::button`](super::geometry::button): it hides both
+/// at rest and lays the border out inside the button's padding. A Button
+/// that keeps the toolkit's own padding takes
+/// [`geometry::ghost_button_rest_own_padding`](super::geometry::ghost_button_rest_own_padding)
+/// instead, which lays the border out around that padding. Until a
+/// preset states a flat rule, a flat query returns the push button's rule
+/// (spec §1, "Axis values without data"), so the outline is the push
+/// button's hovered stroke.
+pub fn ghost_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant> {
+    let variant = crate::toolkit::variants::ghost_button(cx);
+    Ok(match builders::ghost_hover_border(r)? {
+        Some(edge) => variant.color(edge),
+        None => variant,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+    use native_theme::{Preset, Theme, ThemeContext};
+
+    use super::*;
+
+    /// Every public function returns what the internal mapping, which the
+    /// parity test compares with 0.7.2's, gives the variant.
+    #[gpui::test]
+    fn every_variant_is_built_from_the_internal_mappings_values(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+                assert_eq!(switch_color(&r), builders::switch_color(&r));
+                assert_eq!(
+                    bordered_button(&r, cx),
+                    builders::hover_border(&r).map(|c| bordered_button_from(c, cx))
+                );
+                let own = own_toolbar_states(cx);
+                assert_eq!(
+                    toolbar_button(&r, cx),
+                    builders::toolbar_button_states(&r).map(|s| toolbar_button_from(
+                        ToolbarButtonStates {
+                            hover: s.hover.or(own.hover),
+                            hover_border: s.hover_border,
+                            active: s.active.or(own.active),
+                        },
+                        cx
+                    ))
+                );
+                assert_eq!(
+                    default_button(&r, cx),
+                    builders::default_button_states(&r).map(|s| default_button_from(s, cx))
+                );
+            }
+        });
+    }
+
+    /// A toolbar button whose hovered and pressed fills no rule states
+    /// (material-3 states no toolbar button state's fill or stroke) hovers
+    /// and presses as gpui-component's own toolbar button, its ghost one:
+    /// `tokens.accent`, at half its alpha in the dark scheme, and
+    /// `tokens.button_active`, not the flat button's `secondary_hover` and
+    /// `secondary_active`; its label and its rest are the flat button's,
+    /// which are the ghost's too. The flat button's pressed fill is patched
+    /// to one of its own, so the pressed fills differ whatever the preset
+    /// states for it.
+    #[gpui::test]
+    fn an_unstated_toolbar_state_is_gpui_components_own(cx: &mut TestAppContext) {
+        use native_theme::{
+            ButtonRule, ButtonVariant, Color, Paint, PartPatch, ThemePatch, WidgetState,
+        };
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let mut r = Theme::preset(Preset::Material3).resolve(&ctx);
+                r.apply_patch(
+                    &ThemePatch::new().button(
+                        ButtonRule::new()
+                            .variant(ButtonVariant::Flat)
+                            .states(WidgetState::PRESSED)
+                            .body(PartPatch::new().fill(Paint::Solid(Color::rgb(1.0, 0.0, 0.0)))),
+                    ),
+                );
+                assert_eq!(
+                    builders::toolbar_button_states(&r),
+                    Ok(ToolbarButtonStates {
+                        hover: None,
+                        hover_border: None,
+                        active: None,
+                    }),
+                    "material-3 {:?} states a toolbar button state",
+                    ctx.scheme
+                );
+                assert_eq!(super::super::apply(&r, cx), Ok(()));
+                let theme = cx.theme();
+                let accent = Hsla::from(theme.tokens.accent);
+                let hover = if r.is_dark() {
+                    accent.opacity(0.5)
+                } else {
+                    accent
+                };
+                let active = Hsla::from(theme.tokens.button_active);
+                let flat = crate::toolkit::variants::ghost_button(cx);
+                assert!(
+                    hover != theme.secondary_hover && active != theme.secondary_active,
+                    "material-3 {:?}: the ghost's own fills are the flat button's, so this \
+                     proves nothing",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    toolbar_button(&r, cx),
+                    Ok(flat.hover(hover).active(active)),
+                    "material-3 {:?}",
+                    ctx.scheme
+                );
+            }
+        });
+    }
+
+    /// `toolbar_button` takes the toolbar's states where the theme states
+    /// them: kde-breeze light hovers transparent, presses in #3daee94d and
+    /// draws its outline, `toolbar.button(HOVER).stroke.color`, as the
+    /// variant's colour. A theme that states none of the three keeps
+    /// gpui-component's own toolbar button
+    /// (`an_unstated_toolbar_state_is_gpui_components_own`).
+    #[gpui::test]
+    fn toolbar_button_takes_the_toolbars_states(cx: &mut TestAppContext) {
+        use native_theme::{Color, WidgetState};
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            super::super::apply(&r, cx)?;
+            let edge = super::super::state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER));
+            assert!(edge.is_some(), "kde-breeze states the toolbar's outline");
+            let Some(edge) = edge else {
+                return Ok(());
+            };
+            assert_eq!(
+                toolbar_button(&r, cx)?,
+                crate::toolkit::variants::ghost_button(cx)
+                    .hover(super::super::hsla(Color::from_srgb8(0, 0, 0, 0)))
+                    .active(super::super::hsla(Color::from_srgb8(
+                        0x3d, 0xae, 0xe9, 0x4d
+                    )))
+                    .color(edge),
+                "kde-breeze light"
+            );
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+
+    /// A ghost button whose flat hovered outline a rule states (kde-breeze's
+    /// flat button's Highlight pen, its push button's hovered outline too)
+    /// takes it as its variant's colour, over 0.7.2's variant; a patched flat
+    /// rule's outline replaces it; and the rest refinement lays out that
+    /// rule's width inside the push button's padding, with a transparent fill
+    /// and border.
+    #[gpui::test]
+    fn a_stated_flat_hover_outline_edges_the_ghost(cx: &mut TestAppContext) {
+        use native_theme::{
+            ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
+        };
+        const GREEN: Color = Color::rgb(0.0, 1.0, 0.0);
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+                assert_eq!(super::super::apply(&r, cx), Ok(()));
+                let push = builders::hover_border(&r);
+                assert!(
+                    matches!(push, Ok(Some(_))),
+                    "kde-breeze {:?} states no hovered push button stroke, so this proves \
+                     nothing",
+                    ctx.scheme
+                );
+                assert_eq!(builders::ghost_hover_border(&r), push, "{:?}", ctx.scheme);
+                assert_eq!(
+                    ghost_button(&r, cx),
+                    push.map(|edge| match edge {
+                        Some(edge) => crate::toolkit::variants::ghost_button(cx).color(edge),
+                        None => crate::toolkit::variants::ghost_button(cx),
+                    }),
+                    "{:?}",
+                    ctx.scheme
+                );
+                r.apply_patch(
+                    &ThemePatch::new().button(
+                        ButtonRule::new()
+                            .variant(ButtonVariant::Flat)
+                            .states(WidgetState::HOVER)
+                            .body(PartPatch::new().stroke(Stroke::uniform(3.0, GREEN))),
+                    ),
+                );
+                assert_eq!(super::super::apply(&r, cx), Ok(()));
+                assert_eq!(
+                    ghost_button(&r, cx),
+                    Ok(crate::toolkit::variants::ghost_button(cx).color(super::super::hsla(GREEN))),
+                    "{:?}",
+                    ctx.scheme
+                );
+                let padding = super::super::padding_of(&r.button.body(WidgetState::NONE));
+                assert!(
+                    padding.iter().all(|side| side.is_some_and(|v| v > 3.0)),
+                    "kde-breeze {:?} pads its push button by no more than the patched width \
+                     on some side, so the padding kept proves nothing",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    super::super::geometry::ghost_button_rest(&r),
+                    Ok(crate::toolkit::geometry::toolbar_button_rest_from(
+                        true, 3.0, padding
+                    )),
+                    "{:?}",
+                    ctx.scheme
+                );
+            }
+        });
+    }
+
+    /// `switch_color` is the theme's `switch.track(CHECKED).fill` in every
+    /// preset and scheme, and differs from the `primary` token upstream would
+    /// have filled the track with somewhere, or it would be a second name for
+    /// that token.
+    #[test]
+    fn switch_color_is_the_platforms_checked_track() -> Mapped<()> {
+        use native_theme::WidgetState;
+        let mut not_primary = Vec::new();
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let r = Theme::preset(preset).resolve(&ctx);
+                let colour = switch_color(&r)?;
+                assert_eq!(
+                    Some(colour),
+                    super::super::fill_of(
+                        &r.switch.track(WidgetState::CHECKED),
+                        "switch.track(CHECKED).fill"
+                    )?,
+                    "{preset:?}/{:?}",
+                    ctx.scheme
+                );
+                if colour != super::super::to_theme(&r)?.primary {
+                    not_primary.push(preset);
+                }
+            }
+        }
+        assert!(
+            !not_primary.is_empty(),
+            "every preset's checked switch is its primary token, so this proves nothing"
+        );
+        Ok(())
+    }
+
+    /// Where no rule of the theme states a hovered button's stroke,
+    /// `bordered_button` builds no variant, so the caller keeps the stock
+    /// `Default` button; a theme that states one (kde-breeze) gets a variant.
+    /// Every bundled preset in both schemes; both sides occur.
+    #[gpui::test]
+    fn an_unset_hover_border_builds_no_bordered_button(cx: &mut TestAppContext) {
+        use native_theme::WidgetState;
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let (mut stated, mut unstated) = (Vec::new(), Vec::new());
+            for &preset in Preset::ALL {
+                for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                    let r = Theme::preset(preset).resolve(&ctx);
+                    let at = format!("{preset:?}/{:?}", ctx.scheme);
+                    let states_one =
+                        super::super::state_stroke_color_of(&r.button.body(WidgetState::HOVER))
+                            .is_some();
+                    super::super::apply(&r, cx)?;
+                    assert_eq!(
+                        bordered_button(&r, cx)?.is_some(),
+                        states_one,
+                        "{at}: bordered_button"
+                    );
+                    if states_one {
+                        stated.push(at);
+                    } else {
+                        unstated.push(at);
+                    }
+                }
+            }
+            assert!(
+                stated.iter().any(|at| at.starts_with("KdeBreeze")),
+                "kde-breeze states no hovered button stroke: {stated:?}"
+            );
+            // No bundled preset leaves the hovered stroke unstated (0.7.2's
+            // adwaita did): the None side is the hover border that
+            // `state_stroke_color_of` gives a part without the state's rule
+            // (`a_hover_stroke_without_a_state_rule_is_unset`), here.
+            if unstated.is_empty() {
+                assert!(bordered_button_from(None, cx).is_none());
+            }
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+
+    /// Where no rule of the theme states the default button's fill, every
+    /// bundled preset but kde-breeze in both schemes, the default button is
+    /// the primary one: `default_button_states`,
+    /// `geometry::default_button_rest` and `default_button` are all `None`.
+    /// kde-breeze, which states the fill, gets all three.
+    #[gpui::test]
+    fn default_button_is_none_where_no_fill_is_stated(cx: &mut TestAppContext) {
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let mut stated = 0usize;
+            let mut unstated = 0usize;
+            for &preset in Preset::ALL {
+                let states_one = preset == Preset::KdeBreeze;
+                for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                    let r = Theme::preset(preset).resolve(&ctx);
+                    super::super::apply(&r, cx)?;
+                    let built = (
+                        builders::default_button_states(&r)?.is_some(),
+                        super::super::geometry::default_button_rest(&r)?.is_some(),
+                        default_button(&r, cx)?.is_some(),
+                    );
+                    assert_eq!(
+                        built,
+                        (states_one, states_one, states_one),
+                        "{preset:?}/{:?}: (default_button_states, default_button_rest, \
+                         default_button)",
+                        ctx.scheme
+                    );
+                    if states_one {
+                        stated += 1;
+                    } else {
+                        unstated += 1;
+                    }
+                }
+            }
+            assert!(
+                unstated > 0,
+                "every preset states a default button fill, so this proves nothing"
+            );
+            assert_eq!(
+                stated, 2,
+                "kde-breeze's light and dark schemes, the Some side"
+            );
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+
+    /// Built in `render`, the default button's variant follows a scheme
+    /// switch: kde-breeze dark's fill, label and frame replace the light
+    /// ones', with the installed theme's `button_active`.
+    #[gpui::test]
+    fn default_button_follows_the_installed_theme(cx: &mut TestAppContext) {
+        use native_theme::WidgetState;
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let light = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+            super::super::apply(&light, cx)?;
+            let in_light = default_button(&light, cx)?;
+            assert!(in_light.is_some(), "kde-breeze light states the fill");
+
+            let dark = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+            super::super::apply(&dark, cx)?;
+            let in_dark = default_button(&dark, cx)?;
+            assert_ne!(in_dark, in_light);
+            let b = &dark.button;
+            let stated = (
+                super::super::state_fill_of(
+                    &b.body(WidgetState::DEFAULT),
+                    "button.body(DEFAULT).fill",
+                )?,
+                super::super::state_stroke_color_of(&b.body(WidgetState::HOVER)),
+                super::super::text_color_of(&b.label(WidgetState::DEFAULT)),
+            );
+            assert!(
+                stated.0.is_some() && stated.1.is_some() && stated.2.is_some(),
+                "kde-breeze dark states the fill, the hover border and the label: {stated:?}"
+            );
+            let (Some(fill), Some(frame), Some(label)) = stated else {
+                return Ok(());
+            };
+            assert_eq!(
+                in_dark,
+                Some(
+                    ButtonCustomVariant::new(cx)
+                        .color(frame)
+                        .foreground(label)
+                        .hover(fill)
+                        .active(cx.theme().button_active)
+                        .shadow(false)
+                )
+            );
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+}

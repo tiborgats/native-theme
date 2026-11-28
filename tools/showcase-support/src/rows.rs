@@ -1,172 +1,66 @@
-//! The side panel's pickers' rows: the preset picker's, which the command
-//! palette lists too, and the icon-theme picker's. A table row's height
-//! under the text scale is [`crate::next::rows`]'s.
+//! The side panel's pickers' rows, which read no resolved theme
+//! ([`preset_rows`], [`icon_rows`]), and a table row's height under the text
+//! scale of the resolved theme's `ThemeContext` ([`scaled_height`]), which
+//! the iced and egui showcases' tables take as the gpui connector's
+//! `DataTable` rows do.
 
-use native_theme::icons::{IconSet, IconSetChoice, default_icon_choice};
+pub use pickers::*;
 
-/// The name the preset picker, the command palette and the status bar give
-/// `default`, the desktop's own theme, built on the platform preset
-/// `default_preset`: `default (<preset>)`.
+mod pickers;
+
+/// A table row's height, or its header row's, where the theme states one
+/// (`list.row(..).min_size[1]`, `list.header(..).min_size[1]`), under the
+/// text scale `text_scale` (`context.text_scale`): the gpui connector's rule
+/// for its `DataTable` rows (`connectors/native-theme-gpui/src/geometry.rs`,
+/// `row_height_fit`, which `data_table_size_from` and
+/// `list_header_height_from` take). At
+/// a scale of 1 or less, or one that is not finite, `stated`, verbatim;
+/// above 1 at least the line box of `font_size`, the row's text size as the
+/// 0.8.0 theme resolves it (`size_px`, the text scale already applied), at
+/// `line_height` (`typography.line_height_multiplier`), rounded up, plus
+/// `padding_y`, the row's top and bottom padding together, and `rule`, the
+/// width of any line drawn inside the row's height.
 #[must_use]
-pub fn default_label(default_preset: &str) -> String {
-    format!("default ({default_preset})")
-}
-
-/// One row of the preset picker: a theme, by the key `--theme` takes and the
-/// name the row shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PresetRow {
-    /// The key `--theme` takes: `default`, or the preset's key.
-    pub key: String,
-    /// The name the row shows.
-    pub display_name: String,
-}
-
-/// The presets a showcase offers, in the order it offers them: the
-/// desktop's own theme, keyed `default` and labelled with `default_preset`,
-/// the preset it builds on ([`default_label`]), then the presets meant for
-/// this platform
-/// ([`Preset::list_for_platform`](native_theme::next::Preset::list_for_platform)),
-/// by
-/// [`Preset::as_str`](native_theme::next::Preset::as_str) and
-/// [`Preset::display_name`](native_theme::next::Preset::display_name),
-/// which are what `--theme` takes ([`crate::cli::next_theme_key`]). The
-/// community presets of the 0.7.2 model are not offered: their colours are
-/// palettes in the 0.8.0 model ([`crate::cli::palette_key`]).
-#[must_use]
-pub fn preset_rows(default_preset: &str) -> Vec<PresetRow> {
-    let default = PresetRow {
-        key: "default".to_string(),
-        display_name: default_label(default_preset),
-    };
-    std::iter::once(default)
-        .chain(
-            native_theme::next::Preset::list_for_platform()
-                .into_iter()
-                .map(|preset| PresetRow {
-                    key: preset.as_str().to_string(),
-                    display_name: preset.display_name().to_string(),
-                }),
-        )
-        .collect()
-}
-
-/// The icon-theme picker's rows for a theme of `icon_set` naming
-/// `icon_theme`: its `default` row, where the theme names an icon theme that
-/// is available (`default_icon_choice` returns `Default`), then `system`,
-/// each of the `installed` freedesktop themes, Lucide and Material. A
-/// showcase with a row of its own adds it (gpui inserts its built-in icons
-/// after the installed themes).
-#[must_use]
-pub fn icon_rows(
-    icon_set: IconSet,
-    icon_theme: Option<&str>,
-    installed: &[String],
-) -> Vec<IconSetChoice> {
-    let default = match default_icon_choice(icon_set, icon_theme) {
-        choice @ IconSetChoice::Default(_) => Some(choice),
-        _ => None,
-    };
-    default
-        .into_iter()
-        .chain([IconSetChoice::System])
-        .chain(
-            installed
-                .iter()
-                .map(|name| IconSetChoice::Freedesktop(name.clone())),
-        )
-        .chain([IconSetChoice::Lucide, IconSetChoice::Material])
-        .collect()
-}
-
-/// Why the system icon theme is unavailable, `error` being why its
-/// detection (`native_theme::detect::system_icon_theme`) failed:
-/// `System icon theme: unavailable (<reason>)`. The icon-theme picker's
-/// `system` row then reads `system (unavailable)` (`IconSetChoice`'s
-/// `Display`): a control's label is short, and the reason, which can run to
-/// a reader's whole error, is shown where there is room for it: the
-/// picker's hover text and a line on the Icons page in each showcase, and
-/// the gpui showcase's Widget Info for the picker.
-#[must_use]
-pub fn icon_theme_unavailable(error: &native_theme::next::Error) -> String {
-    format!("System icon theme: unavailable ({error})")
+pub fn scaled_height(
+    stated: f32,
+    text_scale: f32,
+    font_size: f32,
+    line_height: f32,
+    padding_y: f32,
+    rule: f32,
+) -> f32 {
+    if text_scale.is_finite() && text_scale > 1.0 {
+        let line = (font_size * line_height).ceil();
+        stated.max(line + padding_y + rule)
+    } else {
+        stated
+    }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
-    /// `default` first, labelled with the preset it builds on, then this
-    /// platform's presets the 0.8.0 model has, in their order, by the keys
-    /// and display names the platform's list gives them, each a key
-    /// `--theme` takes.
+    /// At a scale of 1, below it, or one that is not finite, a stated
+    /// height is kept, even where its text would not fit it.
     #[test]
-    fn the_preset_rows_start_with_the_desktops_own() {
-        let rows = preset_rows("kde-breeze");
-        let Some((first, presets)) = rows.split_first() else {
-            panic!("no preset row");
-        };
-        assert_eq!(
-            first,
-            &PresetRow {
-                key: "default".into(),
-                display_name: "default (kde-breeze)".into(),
-            }
-        );
-        let offered: Vec<(&str, &str)> = native_theme::next::Preset::list_for_platform()
-            .into_iter()
-            .map(|preset| (preset.as_str(), preset.display_name()))
-            .collect();
-        assert!(!offered.is_empty(), "this platform offers no preset");
-        let listed: Vec<(&str, &str)> = presets
-            .iter()
-            .map(|row| (row.key.as_str(), row.display_name.as_str()))
-            .collect();
-        assert_eq!(listed, offered);
-        for row in &rows {
-            assert!(crate::cli::next_theme_key(&row.key).is_ok(), "{}", row.key);
+    fn a_stated_height_is_kept_at_a_scale_of_one_or_less() {
+        for scale in [1.0, 0.5, 0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert_eq!(
+                scaled_height(20.0, scale, 30.0, 1.2, 8.0, 1.0),
+                20.0,
+                "scale {scale}"
+            );
         }
     }
 
-    /// A failed detection's reason, in whole.
+    /// Above 1 the height is at least the line box of the resolved size,
+    /// rounded up, the padding and the rule: 19.5 × 1.2 = 23.4, so 24 + 6 +
+    /// 1; a height that already holds it stays.
     #[test]
-    fn a_failed_detection_gives_its_reason_in_whole() {
-        let failed = native_theme::next::Error::PlatformUnsupported {
-            platform: "the test's failing detection",
-        };
-        assert_eq!(
-            icon_theme_unavailable(&failed),
-            "System icon theme: unavailable (platform not supported: the test's failing detection)"
-        );
-    }
-
-    /// The bundled sets' rows close the list, after `system` and the
-    /// installed themes; a `default` row leads it only where the theme names
-    /// an available icon theme.
-    #[test]
-    fn the_icon_rows_are_in_the_pickers_order() {
-        let installed = vec!["breeze".to_string(), "Adwaita".to_string()];
-        let rows = icon_rows(IconSet::Material, None, &installed);
-        assert_eq!(
-            rows,
-            [
-                IconSetChoice::System,
-                IconSetChoice::Freedesktop("breeze".into()),
-                IconSetChoice::Freedesktop("Adwaita".into()),
-                IconSetChoice::Lucide,
-                IconSetChoice::Material,
-            ]
-        );
-        // A bundled set is always available, so its `default` row leads.
-        let rows = icon_rows(IconSet::Material, Some("material"), &[]);
-        assert_eq!(
-            rows.first(),
-            Some(&IconSetChoice::Default("material".into()))
-        );
-        assert_eq!(
-            rows.iter().rev().take(2).collect::<Vec<_>>(),
-            [&IconSetChoice::Material, &IconSetChoice::Lucide]
-        );
+    fn above_one_a_stated_height_grows_to_hold_its_text() {
+        assert_eq!(scaled_height(24.0, 1.5, 19.5, 1.2, 6.0, 1.0), 31.0);
+        assert_eq!(scaled_height(24.0, 1.5, 19.5, 1.2, 6.0, 0.0), 30.0);
+        assert_eq!(scaled_height(56.0, 1.5, 21.0, 1.2, 0.0, 1.0), 56.0);
     }
 }

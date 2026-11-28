@@ -6,7 +6,7 @@
 //! `None`, and `compile` then shares the `Normal` `Arc`, for `SelectedDisabled` the `Disabled`
 //! one.
 //!
-//! The cells read a [`VariantSource`], which `next::build::variant_source` fills from the
+//! The cells read a [`VariantSource`], which `mapping::build::variant_source` fills from the
 //! 0.8.0 model's homes, each value `None` where the
 //! theme states none for the state, and the cell then keeps its `Normal` cell's value there
 //! (spec §10, rule 0): egui's own checked box is its unchecked one with the mark
@@ -618,26 +618,26 @@ mod tests {
     use std::sync::Arc;
 
     use egui::Theme;
-    use native_theme::next::{
+    use native_theme::{
         IconStated, PartStated, PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated,
-        Theme as NextTheme, ThemeContext, WidgetState as S,
+        Theme as NtTheme, ThemeContext, WidgetState as S,
     };
 
     use crate::convert::{Rgba, clamp_length, to_color32, unit_interval};
-    use crate::next::build::sources;
-    use crate::next::reads::icon;
-    use crate::next::{
-        Unmapped, fill_of, state_fill_of, state_text_color_of, stroke_color_of, stroke_color_over,
-        text_color_of, to_color32 as color32,
-    };
+    use crate::mapping::build::sources;
+    use crate::mapping::reads::icon;
     use crate::style::states::StateLine;
     use crate::style::{SchemeInput, SchemeStyles, Sources, compile_from};
     use crate::{AccessibilityPreferences, Note, Role, RoleVariant};
+    use crate::{
+        Unmapped, fill_of, state_fill_of, state_text_color_of, stroke_color_of, stroke_color_over,
+        text_color_of, to_color32 as color32,
+    };
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     fn resolved(preset: Preset) -> ResolvedTheme {
-        NextTheme::preset(preset).resolve(&ThemeContext::light())
+        NtTheme::preset(preset).resolve(&ThemeContext::light())
     }
 
     /// The light scheme's styles of `src` on the 0.8.0 path, with every note the build made.
@@ -1279,7 +1279,7 @@ mod tests {
     /// §6.3: a role that writes none of the disabled leaves keeps the theme's own alpha.
     #[test]
     fn every_other_role_keeps_the_themes_disabled_alpha() -> TestResult {
-        let t = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+        let t = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
         let (s, _) = build(&t)?;
         for role in [
             Role::Tab,

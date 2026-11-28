@@ -4,17 +4,19 @@ use std::fmt;
 
 use std::borrow::Cow;
 
+use crate::Color;
 pub use crate::animated::{
     AnimatedIcon, EmptyFrameListError, FrameList, FramesData, TransformAnimation, TransformData,
 };
 #[allow(unused_imports)]
 use crate::detect::{system_icon_set, system_icon_theme};
-use crate::next::Color;
 #[allow(unused_imports)]
 pub(crate) use bundled::{bundled_icon_by_name, bundled_icon_svg};
+pub use theme_spec::{IconSizes, IconThemeSpec};
 pub use types::{IconData, IconProvider, IconRole, IconSet, RgbaData, icon_name};
 
 mod bundled;
+mod theme_spec;
 mod types;
 
 /// The largest buffer, in bytes, built while decoding an icon from outside
@@ -246,7 +248,7 @@ impl<'a, T: IconProvider> From<&'a T> for IconId<'a> {
 /// let _icon = FreedesktopLoader::new("edit-copy")
 ///     .theme("Adwaita")
 ///     .size(48)
-///     .color(native_theme::next::Color::from_srgb8(0, 0, 0, 255))
+///     .color(native_theme::Color::from_srgb8(0, 0, 0, 255))
 ///     .load();
 /// # }
 /// ```
@@ -376,7 +378,7 @@ impl<'a> FreedesktopLoader<'a> {
     /// [`Self::load`], with `detect` giving the system's icon theme where no
     /// theme is set.
     #[allow(unused_variables)]
-    fn load_with(self, detect: impl FnOnce() -> crate::next::Result<String>) -> Option<IconData> {
+    fn load_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
             let detected;
@@ -1155,7 +1157,7 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
 ///
 /// ```
 /// use native_theme::icons::fill_current_color;
-/// use native_theme::next::Color;
+/// use native_theme::Color;
 ///
 /// let text = Color::from_srgb8(0x22, 0x22, 0x26, 0xff);
 /// let symbolic = br#"<svg><path fill="currentColor"/></svg>"#;
@@ -1492,7 +1494,7 @@ impl fmt::Display for IconSetChoice {
 /// [`IconSetChoice::System`]'s label for the `detected` system icon theme:
 /// its name, or `unavailable` where there is none, without the reason, which
 /// can run to a reader's whole error.
-fn system_choice_label(detected: &crate::next::Result<String>) -> String {
+fn system_choice_label(detected: &crate::Result<String>) -> String {
     match detected {
         Ok(name) => format!("system ({name})"),
         Err(_) => "system (unavailable)".to_string(),
@@ -1627,8 +1629,8 @@ mod load_icon_tests {
     use super::*;
 
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
-    fn undetected() -> crate::next::Result<String> {
-        Err(crate::next::Error::PlatformUnsupported {
+    fn undetected() -> crate::Result<String> {
+        Err(crate::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
@@ -2791,7 +2793,7 @@ mod icon_set_choice_tests {
 
     #[test]
     fn system_choice_shows_a_failed_detection_as_unavailable() {
-        let label = system_choice_label(&Err(crate::next::Error::PlatformUnsupported {
+        let label = system_choice_label(&Err(crate::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         }));
         assert_eq!(label, "system (unavailable)");
@@ -2803,10 +2805,10 @@ mod icon_set_choice_tests {
     #[test]
     fn a_failed_detections_label_leaves_the_reason_out() {
         let failures = [
-            crate::next::Error::PlatformUnsupported {
+            crate::Error::PlatformUnsupported {
                 platform: "the test's failing detection",
             },
-            crate::next::Error::WatchUnavailable {
+            crate::Error::WatchUnavailable {
                 reason: "a reason long enough to fill a drop-down twice over".to_owned(),
             },
         ];
@@ -3113,7 +3115,7 @@ const fn srgb8(r: u8, g: u8, b: u8, a: u8) -> Color {
 )]
 mod colorize_tests {
     use super::{colorize_monochrome_svg, fill_current_color, sets_color, srgb8};
-    use crate::next::Color;
+    use crate::Color;
     use std::borrow::Cow;
 
     const BLUE: Color = srgb8(51, 102, 204, 255);

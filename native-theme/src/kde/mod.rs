@@ -28,7 +28,7 @@
 /// KDE color group parsing.
 pub(crate) mod colors;
 
-use crate::next::{IconSizes, Srgb8};
+use crate::{IconSizes, Srgb8};
 
 /// Parse icon sizes from an icon theme's index.theme already loaded into a
 /// parser: the `[Icon Theme]` group's `<Group>Default` keys, which KIconTheme
@@ -165,8 +165,8 @@ pub(crate) fn kdeglobals_reduce_motion() -> bool {
 /// the unset rate's default of 1000. Qt's caret never stops blinking: no
 /// time-out is written. The settings returned state the caret's fields
 /// (`caret_blink_on_ms`, `caret_blink_off_ms`) and nothing else.
-pub(crate) fn caret_blink(ini: &configparser::ini::Ini) -> crate::next::SystemOverrides {
-    let mut caret = crate::next::SystemOverrides::default();
+pub(crate) fn caret_blink(ini: &configparser::ini::Ini) -> crate::SystemOverrides {
+    let mut caret = crate::SystemOverrides::default();
     let Some(rate) = ini
         .get("KDE", "CursorBlinkRate")
         .and_then(|value| value.trim().parse::<i32>().ok())
@@ -726,7 +726,7 @@ mod tests {
         );
         assert_eq!(
             colors::get_color(&ini, "Colors:Window", "BackgroundNormal"),
-            Some(crate::next::Color::from_srgb8(49, 54, 59, 255))
+            Some(crate::Color::from_srgb8(49, 54, 59, 255))
         );
         Ok(())
     }

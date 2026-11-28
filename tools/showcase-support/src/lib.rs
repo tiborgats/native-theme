@@ -15,18 +15,19 @@
 //! - [`dump`]: the layout dump `--dump-layout` writes;
 //! - [`elements`]: the element list, parsed once, and the order the
 //!   showcases list their pages in;
-//! - [`values`]: the text of what the theme leaves unstated, and a value
-//!   with its swatch;
+//! - [`values`]: a home's value in the text the three showcases agreed, read
+//!   by a typed query and from the serialised form, the text of what the
+//!   theme leaves unstated, and a value with its swatch;
 //! - [`info`]: a listed element's Widget Info rows and Copy text;
 //! - [`menu`]: the menus' titles in the macOS system menu bar, and the
 //!   check that AppKit holds them;
-//! - [`rows`]: the preset and icon-theme pickers' rows;
-//! - [`status`]: the status bar's desktop item and the labels of what a
-//!   toolkit draws a theme's font family in;
-//! - [`next`]: what reads the 0.8.0 model: a home's value in the text the
-//!   three showcases agreed, a listed element's Widget Info, a table row's
-//!   height under the text scale, the status bar's items, and the patch that
-//!   states a colour at a home.
+//! - [`rows`]: the preset and icon-theme pickers' rows, and a table row's
+//!   height under the text scale;
+//! - [`status`]: the status bar's items: the desktop, the labels of what a
+//!   toolkit draws a theme's font family in, the font and the accessibility
+//!   preferences;
+//! - [`patch`]: the patch that states a colour at a home, which the iced
+//!   showcase's route tests and the iced connector's colour-home walk share.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used)]
@@ -40,7 +41,7 @@ pub mod dump;
 pub mod elements;
 pub mod info;
 pub mod menu;
-pub mod next;
+pub mod patch;
 pub mod rows;
 pub mod status;
 pub mod values;

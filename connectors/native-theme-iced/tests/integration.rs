@@ -1,5 +1,5 @@
-use native_theme::next::{Preset, Theme, ThemeContext};
-use native_theme_iced::next::to_theme;
+use native_theme::{Preset, Theme, ThemeContext};
+use native_theme_iced::to_theme;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -54,7 +54,7 @@ fn light_and_dark_palettes_differ() -> TestResult {
 #[test]
 fn native_theme_is_reached_through_the_connector() -> TestResult {
     let _: fn() = native_theme_iced::native_theme::detect::invalidate_caches;
-    let theme: native_theme_iced::native_theme::next::Theme = Theme::preset(Preset::Adwaita);
+    let theme: native_theme_iced::native_theme::Theme = Theme::preset(Preset::Adwaita);
     let _ = to_theme(&theme.resolve(&ThemeContext::light()))?;
     Ok(())
 }

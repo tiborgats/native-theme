@@ -1,5 +1,5 @@
 //! Wall-clock timings of the connector's theme switch, a preset resolved and converted by
-//! `next::to_theme`, and of its conversion step alone, `next::to_theme`, for every bundled preset
+//! `native_theme_gpui::to_theme`, and of its conversion step alone, `native_theme_gpui::to_theme`, for every bundled preset
 //! in both schemes, and of the icon conversions that hand gpui a decoded image. Ignored by
 //! default; run on the release profile, before and after a perf fix:
 //!
@@ -10,9 +10,9 @@
 use std::time::{Duration, Instant};
 
 use native_theme::icons::{IconData, IconSet, load_icon};
-use native_theme::next::{Preset, Theme, ThemeContext};
+use native_theme::{Preset, Theme, ThemeContext};
 use native_theme_gpui::icons::{into_image_source, to_image_source};
-use native_theme_gpui::next::to_theme;
+use native_theme_gpui::to_theme;
 
 fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
     let mut times: Vec<Duration> = (0..runs)

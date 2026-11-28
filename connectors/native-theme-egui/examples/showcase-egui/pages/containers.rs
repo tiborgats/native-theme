@@ -6,7 +6,7 @@
 //! (`nested_panels`).
 
 use egui::emath::TSTransform;
-use native_theme_egui::next::expander_icon;
+use native_theme_egui::expander_icon;
 use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
 
 use super::{DemoState, caption};
@@ -17,7 +17,7 @@ use crate::demo::{self, Registry};
 const SCROLL_ROWS: usize = 100;
 
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
 
     caption(
@@ -64,7 +64,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         normal,
         "CollapsingHeader (expander_icon)",
         |ui| {
-            // `next::expander_icon` of the installed 0.8.0 theme; without one, egui's own icon
+            // `native_theme_egui::expander_icon` of the installed 0.8.0 theme; without one, egui's own icon
             let header = egui::CollapsingHeader::new("CollapsingHeader with expander_icon");
             let header = match r {
                 Some(r) => header.icon(expander_icon(r)),

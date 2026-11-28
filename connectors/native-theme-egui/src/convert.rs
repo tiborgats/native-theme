@@ -15,14 +15,14 @@
 //! substitution and records nothing.
 //!
 //! This matters although the 0.8.0 resolve emits no value that is not finite and a patch leaves
-//! one out (`ResolvedTheme::apply_patch`, `native-theme/src/next/patch.rs`): a
-//! [`native_theme::next::ResolvedTheme`]'s global fields are public
-//! (`native-theme/src/next/widgets.rs`, `ResolvedTheme`), so a caller can put a non-finite
+//! one out (`ResolvedTheme::apply_patch`, `native-theme/src/patch.rs`): a
+//! [`native_theme::ResolvedTheme`]'s global fields are public
+//! (`native-theme/src/widgets.rs`, `ResolvedTheme`), so a caller can put a non-finite
 //! number in one after the resolve — `theme.button.icon_text_gap`, or a gap of `theme.layout` —
 //! and hand the theme to this crate.
 
 /// A colour as egui paints it before premultiplying: four 8-bit sRGB channels with straight
-/// alpha, what [`Color::to_srgb8`](native_theme::next::Color::to_srgb8) gives for a theme
+/// alpha, what [`Color::to_srgb8`](native_theme::Color::to_srgb8) gives for a theme
 /// colour and what [`to_color32`] takes.
 ///
 /// Defined **here and not at the crate root**, because `egui::Rgba`
@@ -62,18 +62,18 @@ impl Rgba {
 }
 
 /// A theme colour at egui's precision: its channels rounded to eight bits
-/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)).
-impl From<native_theme::next::Color> for Rgba {
-    fn from(color: native_theme::next::Color) -> Self {
+/// ([`Color::to_srgb8`](native_theme::Color::to_srgb8)).
+impl From<native_theme::Color> for Rgba {
+    fn from(color: native_theme::Color) -> Self {
         let [r, g, b, a] = color.to_srgb8();
         Self { r, g, b, a }
     }
 }
 
 /// The theme colour of these channels
-/// ([`Color::from_srgb8`](native_theme::next::Color::from_srgb8)), as native-theme's icon
+/// ([`Color::from_srgb8`](native_theme::Color::from_srgb8)), as native-theme's icon
 /// loaders take it.
-impl From<Rgba> for native_theme::next::Color {
+impl From<Rgba> for native_theme::Color {
     fn from(Rgba { r, g, b, a }: Rgba) -> Self {
         Self::from_srgb8(r, g, b, a)
     }
@@ -242,7 +242,7 @@ pub fn to_corner_radius(base: egui::CornerRadius, radius_px: f32) -> egui::Corne
 
 /// `epaint::Margin` from a widget's per-side padding, over the sink's own margin.
 ///
-/// `padding` is a part's padding as [`next::padding_of`](crate::next::padding_of) reads it:
+/// `padding` is a part's padding as [`padding_of`](crate::padding_of) reads it:
 /// top, right, bottom, left, one `Option<f32>` per side, `None` where the theme states none,
 /// each a **per-side** value (`docs/platform-facts.md:914-930`) — do **not** halve. A stated,
 /// finite side (`Some(0.0)` included) is rounded to a whole point, saturating; an unstated
@@ -528,7 +528,7 @@ mod tests {
     fn collect_colours(v: &serde_json::Value, out: &mut HashSet<Rgba>) {
         match v {
             serde_json::Value::String(s) => {
-                if let Ok(c) = s.parse::<native_theme::next::Color>() {
+                if let Ok(c) = s.parse::<native_theme::Color>() {
                     let [r, g, b, a] = c.to_srgb8();
                     out.insert(Rgba { r, g, b, a });
                 }
@@ -545,7 +545,7 @@ mod tests {
     #[test]
     fn composite_over_returns_an_opaque_layer_and_a_transparent_layers_idle_fill_exactly()
     -> Result<(), serde_json::Error> {
-        use native_theme::next::{Preset, Theme, ThemeContext};
+        use native_theme::{Preset, Theme, ThemeContext};
         let mut colours = HashSet::new();
         for &preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {

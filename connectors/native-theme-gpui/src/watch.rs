@@ -15,11 +15,11 @@ use gpui::{App, Window};
 /// `&mut Window` and `&mut App` there, where the theme can be applied. On an
 /// event, call [`native_theme::detect::invalidate_caches()`], then read the
 /// theme again with the entry point the application used
-/// ([`Theme::from_system()`](native_theme::next::Theme::from_system), or
-/// [`Theme::from_system_with_preset`](native_theme::next::Theme::from_system_with_preset)
+/// ([`Theme::from_system()`](native_theme::Theme::from_system), or
+/// [`Theme::from_system_with_preset`](native_theme::Theme::from_system_with_preset)
 /// for a pinned preset), resolve it
-/// ([`Theme::resolve_current`](native_theme::next::Theme::resolve_current))
-/// and [`apply`](crate::next::apply) it: the reader's detection values (dark
+/// ([`Theme::resolve_current`](native_theme::Theme::resolve_current))
+/// and [`apply`](crate::apply) it: the reader's detection values (dark
 /// mode, the icon theme, the accessibility preferences) stay cached until the
 /// caches are cleared.
 ///
@@ -41,8 +41,8 @@ use gpui::{App, Window};
 /// # fn f(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) -> native_theme_gpui::Result<()> {
 /// let watcher = native_theme_gpui::on_theme_change(window, cx, |_event, _window, cx| {
 ///     native_theme_gpui::native_theme::detect::invalidate_caches();
-///     if let Ok(theme) = native_theme_gpui::native_theme::next::Theme::from_system() {
-///         if let Err(unmapped) = native_theme_gpui::next::apply(&theme.resolve_current(), cx) {
+///     if let Ok(theme) = native_theme_gpui::native_theme::Theme::from_system() {
+///         if let Err(unmapped) = native_theme_gpui::apply(&theme.resolve_current(), cx) {
 ///             eprintln!("the OS theme was not installed: {unmapped}");
 ///         }
 ///     }
@@ -66,7 +66,7 @@ pub fn on_theme_change(
     window: &mut Window,
     cx: &mut App,
     f: impl FnMut(ThemeChangeEvent, &mut Window, &mut App) + 'static,
-) -> native_theme::next::Result<ThemeSubscription> {
+) -> native_theme::Result<ThemeSubscription> {
     forward(window, cx, native_theme::watch::on_theme_change, f)
 }
 
@@ -75,9 +75,9 @@ pub fn on_theme_change(
 fn forward<G>(
     window: &mut Window,
     cx: &mut App,
-    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::next::Result<G>,
+    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::Result<G>,
     mut f: impl FnMut(ThemeChangeEvent, &mut Window, &mut App) + 'static,
-) -> native_theme::next::Result<G> {
+) -> native_theme::Result<G> {
     let (sender, mut events) = mpsc::unbounded();
     let watcher = start(Box::new(move |event| {
         // Fails only once the task has ended, when nobody is listening.
@@ -131,7 +131,7 @@ mod tests {
 
     fn start_fake(
         slot: &Arc<Mutex<Option<Callback>>>,
-    ) -> impl FnOnce(Callback) -> native_theme::next::Result<FakeWatcher> {
+    ) -> impl FnOnce(Callback) -> native_theme::Result<FakeWatcher> {
         let slot = slot.clone();
         move |callback| {
             *slot.lock().unwrap() = Some(callback);
@@ -277,7 +277,7 @@ mod tests {
                     forward(
                         window,
                         cx,
-                        |_callback| -> native_theme::next::Result<()> {
+                        |_callback| -> native_theme::Result<()> {
                             Err(crate::Error::WatchUnavailable {
                                 reason: "test".to_owned(),
                             })

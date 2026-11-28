@@ -9,14 +9,14 @@ use native_theme_egui::egui;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::mutex::Mutex;
 use native_theme_egui::icons::{self, IconKey};
+use native_theme_egui::native_theme::ResolvedTheme as NtResolvedTheme;
 use native_theme_egui::native_theme::icons::IconSet;
 use native_theme_egui::native_theme::icons::{
     AnimatedIcon, FreedesktopLoader, load_icon_indicator,
 };
-use native_theme_egui::native_theme::next::ResolvedTheme as NextResolvedTheme;
 use native_theme_egui::{Role, ThemeAtlas};
 
-use crate::{next, scope};
+use crate::{reads, scope};
 
 /// The painted arc's widest sweep, egui's own (`egui/src/widgets/spinner.rs:49`).
 const SWEEP_DEGREES: f64 = 240.0;
@@ -82,11 +82,11 @@ pub(crate) struct Look {
 impl Look {
     /// The look of a spinner of a 0.8.0 theme: `spinner.color`, `spinner.diameter`,
     /// `spinner.stroke_width`, and the window's text (`colors.window.foreground`) where stated.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         let s = &r.spinner;
         Self {
-            fill_color: next::to_color32(s.color),
-            text_color: r.colors.window.foreground.map(next::to_color32),
+            fill_color: reads::to_color32(s.color),
+            text_color: r.colors.window.foreground.map(reads::to_color32),
             diameter: s.diameter,
             stroke_width: s.stroke_width,
         }
@@ -109,7 +109,7 @@ impl egui::Widget for Spinner {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let look = Look::next_of(atlas.next_resolved_for(theme)?);
+            let look = Look::of(atlas.resolved_for(theme)?);
             Some(Paint {
                 diameter: scope::length(look.diameter)?,
                 stroke_width: scope::length(look.stroke_width)?,

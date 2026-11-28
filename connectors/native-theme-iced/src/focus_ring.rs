@@ -1,4 +1,4 @@
-//! The widget [`crate::next::focus_ring()`] returns: the theme's focus ring,
+//! The widget [`crate::focus_ring()`] returns: the theme's focus ring,
 //! drawn round a focused field after the field.
 //!
 //! Where the theme says keyboard only, the ring shows for a focus that
@@ -22,8 +22,8 @@ use iced_core::{
 };
 
 /// The focus ring a focused field is drawn with, as the theme states it:
-/// what [`crate::next::focus_ring_with`] draws, read from the 0.8.0 model's
-/// `focus_ring` ([`crate::next::ring_look`]).
+/// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
+/// `focus_ring` ([`crate::ring_look`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RingLook {
     /// The colour of `focus_ring.stroke`.
@@ -300,7 +300,7 @@ impl Operation for Probe {
 }
 
 /// `content`, and round it while it holds the keyboard focus in a window
-/// that holds the OS's, the ring of `look` ([`crate::next::focus_ring()`]). Its
+/// that holds the OS's, the ring of `look` ([`crate::focus_ring()`]). Its
 /// tree keeps the two ([`Focus`]), the content's focus learnt by [`Probe`]
 /// each time the tree is operated on and after each update by an event that
 /// can move it ([`may_move_focus`]), and taken as lost where the view puts a
@@ -319,7 +319,7 @@ impl Operation for Probe {
 /// which events can miss it).
 pub(crate) struct FocusRing<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
-    /// `None` where the theme draws no ring ([`crate::next::ring_look`]): the wrapper is
+    /// `None` where the theme draws no ring ([`crate::ring_look`]): the wrapper is
     /// there all the same, so the tree keeps its shape across themes.
     look: Option<RingLook>,
     /// The ring for a focus that followed a key: `look`, or where the theme
@@ -572,25 +572,25 @@ where
 mod tests {
     use super::*;
     use iced_core::widget::Widget;
-    use native_theme::next::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
+    use native_theme::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
 
-    use crate::next::{Mapped, ring_look, ring_stroke};
+    use crate::{Mapped, ring_look, ring_stroke};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    /// `field` ringed by the theme's ring, as [`crate::next::focus_ring`]
+    /// `field` ringed by the theme's ring, as [`crate::focus_ring`]
     /// wraps it.
     fn focus_ring<'a>(
         resolved: &ResolvedTheme,
         corner_radius: f32,
         field: Element<'a, (), Theme, Recorder>,
     ) -> Mapped<Element<'a, (), Theme, Recorder>> {
-        crate::next::focus_ring(resolved, corner_radius, field)
+        crate::focus_ring(resolved, corner_radius, field)
     }
 
     /// `preset` in the light scheme, resolved.
     fn light(preset: Preset) -> ResolvedTheme {
-        native_theme::next::Theme::preset(preset).resolve(&ThemeContext::light())
+        native_theme::Theme::preset(preset).resolve(&ThemeContext::light())
     }
 
     /// `preset` in the light and in the dark scheme, resolved, each named.
@@ -599,7 +599,7 @@ mod tests {
             ("light", light(preset)),
             (
                 "dark",
-                native_theme::next::Theme::preset(preset).resolve(&ThemeContext::dark()),
+                native_theme::Theme::preset(preset).resolve(&ThemeContext::dark()),
             ),
         ]
     }
@@ -694,7 +694,7 @@ mod tests {
         }
     }
 
-    /// The field, `focused` or not, wrapped in [`crate::next::focus_ring()`] under
+    /// The field, `focused` or not, wrapped in [`crate::focus_ring()`] under
     /// `r` with a corner radius of 4, laid out at (10, 20), operated on, as
     /// iced's focus operations operate on the tree, and drawn: the quads it
     /// filled.
@@ -1178,7 +1178,7 @@ mod tests {
     /// that states no ring (windows-11 with its ring's stroke taken away)
     /// and one that rings it (windows-11 with the keyboard rule off, so a
     /// ring shows the focus whatever input gave it; its ring and the second
-    /// ring inside it, two quads), both ways: [`crate::next::focus_ring()`]
+    /// ring inside it, two quads), both ways: [`crate::focus_ring()`]
     /// wraps the field whatever the theme states, so the tree keeps its shape
     /// and iced keeps the field's state (round 5 review, item 18 M4).
     #[test]

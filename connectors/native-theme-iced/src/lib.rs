@@ -450,15 +450,16 @@ use native_theme_test_fixtures as icon_fixture;
 #[cfg(feature = "widgets")]
 mod focus_ring;
 pub mod icons;
-pub mod next;
+mod mapping;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]
-pub mod styles;
-#[cfg(feature = "widgets")]
 mod tab_flares;
+mod toolkit;
 #[cfg(feature = "watch")]
 mod watch;
+
+pub use mapping::*;
 
 #[cfg(feature = "spinner")]
 pub use spinner::Spinner;
@@ -477,9 +478,9 @@ pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
-pub use native_theme::next::{Error, Result};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::ThemeChangeEvent;
+pub use native_theme::{Error, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -504,12 +505,12 @@ pub(crate) fn theme_from(
     name: &str,
     pal: iced_core::theme::Palette,
     colors: extended::OverrideColors,
-    scheme: native_theme::next::Scheme,
+    scheme: native_theme::Scheme,
 ) -> iced_core::theme::Theme {
     iced_core::theme::Theme::custom_with_fn(name.to_string(), pal, move |p| {
         let mut ext = iced_core::theme::palette::Extended::generate(p);
         extended::apply_overrides(&mut ext, &colors);
-        ext.is_dark = scheme == native_theme::next::Scheme::Dark;
+        ext.is_dark = scheme == native_theme::Scheme::Dark;
         ext
     })
 }
@@ -527,7 +528,7 @@ fn arrow_column_margin(column: f32, arrow: f32) -> f32 {
     ((column - arrow) / 2.0).max(0.0)
 }
 
-/// [`next::control_line_height()`] of the theme's line height `multiplier`.
+/// [`control_line_height()`] of the theme's line height `multiplier`.
 pub(crate) fn line_height_from(
     multiplier: f32,
     text_size: f32,
@@ -539,7 +540,7 @@ pub(crate) fn line_height_from(
     iced_core::text::LineHeight::Absolute(iced_core::Pixels(own.max(room)))
 }
 
-/// The sizes a [`next::switch_over()`] is laid out at: the track's width
+/// The sizes a [`switch_over()`] is laid out at: the track's width
 /// and height, and the thumb's diameter on and off.
 #[cfg(feature = "widgets")]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -550,7 +551,7 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// [`next::switch_over()`] at `look`'s sizes, coloured by `track`.
+/// [`switch_over()`] at `look`'s sizes, coloured by `track`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     look: SwitchLook,
@@ -795,7 +796,7 @@ where
     }
 }
 
-/// The sizes and the dot a [`next::radio()`] draws: the circle's width (iced's
+/// The sizes and the dot a [`radio()`] draws: the circle's width (iced's
 /// own, `Radio::DEFAULT_SIZE`, where `None`), the gap to the label, and the
 /// dot's diameter and colour where the theme states a dot size.
 #[cfg(feature = "widgets")]
@@ -806,7 +807,7 @@ pub(crate) struct RadioLook {
     pub(crate) dot: Option<(f32, iced_core::Color)>,
 }
 
-/// [`next::radio()`] at `look`, styled by `style`.
+/// [`radio()`] at `look`, styled by `style`.
 #[cfg(feature = "widgets")]
 pub(crate) fn radio_from<'a, Message, Renderer>(
     look: RadioLook,
@@ -853,7 +854,7 @@ where
     iced_widget::Stack::new().push(radio).push(seat).into()
 }
 
-/// [`next::pick_list_handle()`] at `size`, or at the size iced gives
+/// [`pick_list_handle()`] at `size`, or at the size iced gives
 /// `Handle::Arrow` where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn handle_at<Renderer>(
@@ -880,7 +881,7 @@ where
 /// of a `min.height`-tall space and the content: a column is as wide as its
 /// widest child and a row as tall as its tallest, so the pair is the floor,
 /// and the content grows past it. `button(at_least(label, min))`, `min` the
-/// [`next::button_content_min_size`] of the theme as a `Size` (0 on an axis
+/// [`button_content_min_size`] of the theme as a `Size` (0 on an axis
 /// it is `None`), is a button at least `button.body(NONE).min_size`.
 ///
 /// Requires the `widgets` feature (on by default).
@@ -907,7 +908,7 @@ where
         .into()
 }
 
-/// [`next::tab_indicator()`] of the line `look` draws, none where `None`.
+/// [`tab_indicator()`] of the line `look` draws, none where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_indicator_with<'a, Message, Renderer>(
     look: Option<IndicatorLook>,
@@ -928,7 +929,7 @@ where
     }
 }
 
-/// The line [`next::tab_indicator_line()`] draws: its colour, its thickness, the
+/// The line [`tab_indicator_line()`] draws: its colour, its thickness, the
 /// edge it runs along and its corners, rounded on top as the tab's top
 /// corners are where it runs along the top.
 #[cfg(feature = "widgets")]
@@ -985,7 +986,7 @@ where
         .into()
 }
 
-/// [`next::tab_flares()`] of the flares `look` draws, none where `None`.
+/// [`tab_flares()`] of the flares `look` draws, none where `None`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_flares_with<'a, Message, Renderer>(
     look: Option<tab_flares::FlareLook>,
@@ -1003,14 +1004,14 @@ where
     }
 }
 
-/// [`next::system_font_family`] of a font of `family`, `weight` and
+/// [`system_font_family`] of a font of `family`, `weight` and
 /// `style`, with the platform's substitute for a missing family asked of
 /// `substitute`.
 #[cfg(feature = "system-fonts")]
 pub(crate) fn family_drawn(
     family: &std::sync::Arc<str>,
     weight: u16,
-    style: native_theme::next::FontStyle,
+    style: native_theme::FontStyle,
     substitute: impl FnOnce(&str) -> Option<String>,
 ) -> std::sync::Arc<str> {
     let face = |name: &str| native_theme::fonts::system_face(name, weight, style);
@@ -1019,13 +1020,13 @@ pub(crate) fn family_drawn(
         .map_or_else(|| family.clone(), |face| face.family)
 }
 
-/// [`next::font`] of a font of `family`, `weight` and `style`, drawn at
+/// [`font`] of a font of `family`, `weight` and `style`, drawn at
 /// iced's slant `slant`, at iced's normal stretch.
 #[cfg(feature = "system-fonts")]
 pub(crate) fn font_of(
     family: &std::sync::Arc<str>,
     weight: u16,
-    style: native_theme::next::FontStyle,
+    style: native_theme::FontStyle,
     slant: iced_core::font::Style,
 ) -> iced_core::Font {
     let drawn = family_drawn(
@@ -1120,7 +1121,7 @@ mod tests {
     fn system_font_family_keeps_a_family_no_system_has() {
         let family = std::sync::Arc::from("native-theme-no-such-family-7f3c1a");
         let drawn = |substitute: Option<&str>| {
-            family_drawn(&family, 400, native_theme::next::FontStyle::Normal, |_| {
+            family_drawn(&family, 400, native_theme::FontStyle::Normal, |_| {
                 substitute.map(str::to_owned)
             })
         };
@@ -1131,42 +1132,42 @@ mod tests {
         );
     }
 
-    /// `next::font` carries a text style's family, as
-    /// `next::system_font_family` gives it, its weight and its slant, and
+    /// `font` carries a text style's family, as
+    /// `system_font_family` gives it, its weight and its slant, and
     /// leaks the family's name once: a second call for the family is given
     /// the same `&'static str`.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn font_carries_the_spec_and_leaks_one_name_per_family() -> next::Mapped<()> {
+    fn font_carries_the_spec_and_leaks_one_name_per_family() -> Mapped<()> {
         use iced_core::font::{Family, Style};
-        use native_theme::next::{FontStyle, WidgetState};
+        use native_theme::{FontStyle, WidgetState};
         let name = |font: iced_core::Font| match font.family {
             Family::Name(name) => Some(name),
             _ => None,
         };
-        let r = native_theme::next::Theme::preset(native_theme::next::Preset::Adwaita)
-            .resolve(&native_theme::next::ThemeContext::light());
+        let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+            .resolve(&native_theme::ThemeContext::light());
         let mut spec = r.button.label(WidgetState::NONE);
         spec.style = FontStyle::Italic;
-        let built = next::font(&spec)?;
+        let built = font(&spec)?;
         assert!(name(built).is_some(), "a named family: {built:?}");
-        assert_eq!(name(built), Some(next::system_font_family(&spec)?.as_ref()));
+        assert_eq!(name(built), Some(system_font_family(&spec)?.as_ref()));
         assert_eq!(built.weight, to_iced_weight(spec.weight));
         assert_eq!(built.style, Style::Italic);
         assert_eq!(built.stretch, iced_core::Font::DEFAULT.stretch);
         assert!(
             name(built)
-                .zip(name(next::font(&spec)?))
+                .zip(name(font(&spec)?))
                 .is_some_and(|(a, b)| std::ptr::eq(a, b)),
             "the family's name is leaked once"
         );
         let mut bolder = spec.clone();
         bolder.weight = 700;
         bolder.style = FontStyle::Normal;
-        if next::system_font_family(&bolder)? == next::system_font_family(&spec)? {
+        if system_font_family(&bolder)? == system_font_family(&spec)? {
             assert!(
                 name(built)
-                    .zip(name(next::font(&bolder)?))
+                    .zip(name(font(&bolder)?))
                     .is_some_and(|(a, b)| std::ptr::eq(a, b)),
                 "another face of the family takes the same name"
             );
@@ -1180,13 +1181,13 @@ mod tests {
     /// without it is fontconfig's match for it.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn system_font_family_takes_the_platform_substitute_for_a_family_the_system_lacks()
-    -> next::Mapped<()> {
-        let r = native_theme::next::Theme::preset(native_theme::next::Preset::Windows11)
-            .resolve(&native_theme::next::ThemeContext::light());
+    fn system_font_family_takes_the_platform_substitute_for_a_family_the_system_lacks() -> Mapped<()>
+    {
+        let r = native_theme::Theme::preset(native_theme::Preset::Windows11)
+            .resolve(&native_theme::ThemeContext::light());
         let spec = &r.typography.body;
-        let slant = native_theme::next::FontStyle::Normal;
-        assert_eq!(spec.style, native_theme::next::FontStyle::Normal);
+        let slant = native_theme::FontStyle::Normal;
+        assert_eq!(spec.style, native_theme::FontStyle::Normal);
         if native_theme::fonts::system_face(&spec.family, spec.weight, slant).is_some() {
             eprintln!("this system has {:?}: nothing to substitute", spec.family);
             return Ok(());
@@ -1202,7 +1203,7 @@ mod tests {
             );
             return Ok(());
         };
-        let drawn = next::system_font_family(spec)?;
+        let drawn = system_font_family(spec)?;
         assert_ne!(drawn, spec.family, "the stated family is not drawn");
         assert_eq!(drawn, face.family);
         Ok(())

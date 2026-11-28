@@ -56,10 +56,10 @@ impl Handoff {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RebuildError {
-    /// The desktop's theme could not be read (`native_theme::next::Theme::from_system`).
-    Theme(native_theme::next::Error),
-    /// The theme states a value egui cannot draw ([`Unmapped`](crate::next::Unmapped)).
-    Unmapped(crate::next::Unmapped),
+    /// The desktop's theme could not be read (`native_theme::Theme::from_system`).
+    Theme(native_theme::Error),
+    /// The theme states a value egui cannot draw ([`Unmapped`](crate::Unmapped)).
+    Unmapped(crate::Unmapped),
 }
 
 impl std::fmt::Display for RebuildError {
@@ -82,14 +82,14 @@ impl std::error::Error for RebuildError {
     }
 }
 
-impl From<native_theme::next::Error> for RebuildError {
-    fn from(error: native_theme::next::Error) -> Self {
+impl From<native_theme::Error> for RebuildError {
+    fn from(error: native_theme::Error) -> Self {
         Self::Theme(error)
     }
 }
 
-impl From<crate::next::Unmapped> for RebuildError {
-    fn from(unmapped: crate::next::Unmapped) -> Self {
+impl From<crate::Unmapped> for RebuildError {
+    fn from(unmapped: crate::Unmapped) -> Self {
         Self::Unmapped(unmapped)
     }
 }
@@ -137,7 +137,7 @@ impl ThemeWatcher {
     pub fn start<E: std::fmt::Display>(
         ctx: &egui::Context,
         rebuild: impl Fn() -> Result<ThemeAtlas, E> + Send + 'static,
-    ) -> native_theme::next::Result<ThemeWatcher> {
+    ) -> native_theme::Result<ThemeWatcher> {
         let handoff = Arc::new(Handoff::default());
         let worker = Arc::clone(&handoff);
         let ctx = ctx.clone();
@@ -150,28 +150,28 @@ impl ThemeWatcher {
     }
 
     /// The OS-theme rebuild: `native_theme::detect::invalidate_caches()`, then the desktop's
-    /// theme read again (`native_theme::next::Theme::from_system`) and resolved in its own
+    /// theme read again (`native_theme::Theme::from_system`) and resolved in its own
     /// context for each scheme, for an active and an inactive window, built by
-    /// [`ThemeAtlas::next_builder`] with the context's scheme as the OS colour mode and, where
+    /// [`ThemeAtlas::builder`] with the context's scheme as the OS colour mode and, where
     /// `system-fonts` is on, the OS's faces for the light theme's text
-    /// ([`next::font_plan_from_system`](crate::next::font_plan_from_system)).
+    /// ([`font_plan_from_system`](crate::font_plan_from_system)).
     ///
     /// `from_system` picks the running OS version's preset, so an application that pinned one
     /// with `Theme::from_system_with_preset(preset)` passes [`start`](Self::start) a closure
     /// that reads with it again: `invalidate_caches()`, then `from_system_with_preset(preset)`
-    /// and [`ThemeAtlas::next_builder`]. An application with fonts or a
-    /// [`NextBuilder::style_patch`](crate::NextBuilder::style_patch) of its own, which this
+    /// and [`ThemeAtlas::builder`]. An application with fonts or a
+    /// [`Builder::style_patch`](crate::Builder::style_patch) of its own, which this
     /// rebuild drops, adds them to that builder in its closure.
     ///
     /// # Errors
-    /// [`RebuildError::Theme`] with `native_theme::next::Theme::from_system`'s error, and
-    /// [`RebuildError::Unmapped`] with [`NextBuilder::build`](crate::NextBuilder::build)'s
-    /// and [`next::font_plan_from_system`](crate::next::font_plan_from_system)'s
-    /// [`Unmapped`](crate::next::Unmapped).
+    /// [`RebuildError::Theme`] with `native_theme::Theme::from_system`'s error, and
+    /// [`RebuildError::Unmapped`] with [`Builder::build`](crate::Builder::build)'s
+    /// and [`font_plan_from_system`](crate::font_plan_from_system)'s
+    /// [`Unmapped`](crate::Unmapped).
     pub fn system_rebuild() -> Result<ThemeAtlas, RebuildError> {
-        use native_theme::next::Scheme;
+        use native_theme::Scheme;
         native_theme::detect::invalidate_caches();
-        let theme = native_theme::next::Theme::from_system()?;
+        let theme = native_theme::Theme::from_system()?;
         let os = theme.context();
         let [light, light_inactive, dark, dark_inactive] = [
             os.clone().with_scheme(Scheme::Light),
@@ -184,10 +184,10 @@ impl ThemeWatcher {
                 .with_window_active(false),
         ]
         .map(|ctx| theme.resolve(&ctx));
-        let builder = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
-            .os_mode(os.scheme);
+        let builder =
+            ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).os_mode(os.scheme);
         #[cfg(feature = "system-fonts")]
-        let builder = builder.fonts(crate::next::font_plan_from_system(&light)?);
+        let builder = builder.fonts(crate::font_plan_from_system(&light)?);
         Ok(builder.build()?)
     }
 
@@ -202,7 +202,7 @@ impl ThemeWatcher {
     }
 
     /// The most recent `rebuild`'s error, as text — a `String`, not an [`Error`](crate::Error), because
-    /// `native_theme::next::Error` is not `Clone` (it derives only `Debug`); `None`
+    /// `native_theme::Error` is not `Clone` (it derives only `Debug`); `None`
     /// again once a later `rebuild` succeeds. A failed `rebuild` requests a repaint, as a
     /// successful one does, so an idle application reads it on the next pass.
     #[must_use]
@@ -223,20 +223,20 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use native_theme::next::{Error, Preset, Theme, ThemeContext};
+    use native_theme::{Error, Preset, Theme, ThemeContext};
 
     use super::*;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    /// Adwaita's atlas on the 0.8.0 model (`next::to_theme`), and the rebuild that hands out
+    /// Adwaita's atlas on the 0.8.0 model (`to_theme`), and the rebuild that hands out
     /// a copy of it.
     fn adwaita() -> Result<
         (
             ThemeAtlas,
-            impl Fn() -> native_theme::next::Result<ThemeAtlas> + Send + 'static,
+            impl Fn() -> native_theme::Result<ThemeAtlas> + Send + 'static,
         ),
-        crate::next::Unmapped,
+        crate::Unmapped,
     > {
         let theme = Theme::preset(Preset::Adwaita);
         let [light, light_inactive, dark, dark_inactive] = [
@@ -246,7 +246,7 @@ mod tests {
             ThemeContext::dark().with_window_active(false),
         ]
         .map(|ctx| theme.resolve(&ctx));
-        let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
         let copy = atlas.clone();
         Ok((atlas, move || Ok(copy.clone())))
     }
@@ -347,22 +347,22 @@ mod tests {
         };
         let io = || std::io::Error::other("native-theme-egui test");
         for theme in [
-            native_theme::next::Error::WatchUnavailable {
+            native_theme::Error::WatchUnavailable {
                 reason: "native-theme-egui test".to_owned(),
             },
-            native_theme::next::Error::Io(io()),
+            native_theme::Error::Io(io()),
         ] {
             let held = chain(&theme);
             let error = RebuildError::from(theme);
             assert!(matches!(error, RebuildError::Theme(_)));
             assert_eq!(chain(&error), held);
         }
-        let error = RebuildError::from(native_theme::next::Error::Io(io()));
+        let error = RebuildError::from(native_theme::Error::Io(io()));
         assert_eq!(
             error.source().map(|s| s.to_string()),
             Some(io().to_string())
         );
-        let unmapped = crate::next::Unmapped("button.fill");
+        let unmapped = crate::Unmapped("button.fill");
         let error = RebuildError::from(unmapped);
         assert!(matches!(error, RebuildError::Unmapped(u) if u == unmapped));
         assert_eq!(chain(&error), vec![unmapped.to_string()]);

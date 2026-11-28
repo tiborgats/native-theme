@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui::{Hsla, Pixels};
 use gpui_component::{Colorize as _, theme::Theme};
-use native_theme::next::{ResolvedTheme as NextTheme, WidgetState};
-use native_theme_gpui::next::{self, fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::{self, fill_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
     ColorClaim, WidgetInfo, buttons::ToolSize, claim, edge_claim, px_text, radius_of,
@@ -36,7 +36,7 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
     )
     .instance(
         "label",
-        format!("\"{label}\", this crate's name and version: the same string, WINDOW_TITLE, is the title the OS shows and the one the Windows screenshot capture finds the window by. The installed preset and colour mode are in the status bar. Plain text rather than a Label: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour next::geometry::title_bar gives the bar"),
+        format!("\"{label}\", this crate's name and version: the same string, WINDOW_TITLE, is the title the OS shows and the one the Windows screenshot capture finds the window by. The installed preset and colour mode are in the status bar. Plain text rather than a Label: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour native_theme_gpui::geometry::title_bar gives the bar"),
     )
     .instance(
         "window controls",
@@ -135,7 +135,7 @@ pub fn menu_row_window(os: &str) -> String {
 
 /// What a `TitleBar` paints: its fill and border, and with `controls` drawn,
 /// its window controls' colours. `inactive` is whether
-/// `next::geometry::title_bar_inactive` refined it, whose geometry line then names
+/// `native_theme_gpui::geometry::title_bar_inactive` refined it, whose geometry line then names
 /// the fill.
 fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
     let info = WidgetInfo::new("TitleBar");
@@ -212,12 +212,12 @@ fn title_bar_notes(info: WidgetInfo, inactive: bool) -> WidgetInfo {
     if inactive {
         info.config(
             "fill",
-            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which next::geometry::title_bar_inactive gives the bar while the window is not the active one, and that theme's window.title(normal).color over next::geometry::title_bar's text (title_bar.rs, default_title_bar_background)",
+            "a gradient between window.title_bar(normal).fill of the theme resolved for an inactive window and window.frame(normal).fill, upstream's gradient drawn from the inactive colour, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, and that theme's window.title(normal).color over native_theme_gpui::geometry::title_bar's text (title_bar.rs, default_title_bar_background)",
         )
     } else {
         info.not_themeable(
             "fill",
-            "a gradient between title_bar and background (title_bar.rs, default_title_bar_background); while the window is not the active one, the same gradient from window.title_bar(normal).fill of the theme resolved for an inactive window, through next::geometry::title_bar_inactive, where that theme states it",
+            "a gradient between title_bar and background (title_bar.rs, default_title_bar_background); while the window is not the active one, the same gradient from window.title_bar(normal).fill of the theme resolved for an inactive window, through native_theme_gpui::geometry::title_bar_inactive, where that theme states it",
         )
     }
 }
@@ -238,7 +238,7 @@ pub enum MenuHost {
 /// showcase's `MENU_BAR_PADDING`.
 pub fn menu_bar(
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     margin: Option<Pixels>,
     own: Pixels,
 ) -> WidgetInfo {
@@ -305,7 +305,7 @@ pub fn menu_bar(
 /// The application's menus as the showcase draws them (spec §2.2), in
 /// `host`: their titles, and the popups they open, in `native`'s menu theme
 /// where a native theme is installed (`demo::app_menus`).
-pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Menus").variant("drawn by the showcase");
     let info = match native {
         Some(r) => menu_look(info, t, r),
@@ -350,7 +350,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NextTheme>) -> Widge
 }
 
 /// The padding sides `sides` states (top, right, bottom, left, as
-/// `next::padding_of` gives them), each as `<home>.padding.<side>, <v>px`,
+/// `native_theme_gpui::padding_of` gives them), each as `<home>.padding.<side>, <v>px`,
 /// joined; `None` where it states none.
 fn stated_sides(home: &str, sides: [Option<f32>; 4]) -> Option<String> {
     let [top, right, bottom, left] = sides;
@@ -377,21 +377,23 @@ pub(super) enum HoverText {
 }
 
 /// What the menus painted in the menu look the installed 0.8.0 theme `r`
-/// states (`demo::MenuLook::next_of`) claim and say.
-fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
+/// states (`demo::MenuLook::of`) claim and say.
+fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     let (m, bar) = (&r.menu, &r.menu_bar);
     let hovered = m.item(WidgetState::HOVER);
     let rest = m.item(WidgetState::NONE);
     let panel = m.panel(WidgetState::NONE);
     let bar_hover = drawn_state_fill(&bar.item(WidgetState::HOVER));
-    let bar_open = next::state_fill_of(&bar.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill");
-    let bar_hover_text = next::state_text_color_of(&bar.item_label(WidgetState::HOVER));
-    let bar_open_text = next::state_text_color_of(&bar.item_label(WidgetState::OPEN));
-    let edge = next::state_stroke_color_of(&hovered);
+    let bar_open =
+        native_theme_gpui::state_fill_of(&bar.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill");
+    let bar_hover_text =
+        native_theme_gpui::state_text_color_of(&bar.item_label(WidgetState::HOVER));
+    let bar_open_text = native_theme_gpui::state_text_color_of(&bar.item_label(WidgetState::OPEN));
+    let edge = native_theme_gpui::state_stroke_color_of(&hovered);
     let edge_width = stroke_width_of(&hovered).filter(|width| *width > 0.0);
     let active = drawn_state_fill(&m.item(WidgetState::PRESSED));
-    let active_text = next::state_text_color_of(&m.item_label(WidgetState::PRESSED));
-    let look = crate::demo::MenuLook::next_of(r, t);
+    let active_text = native_theme_gpui::state_text_color_of(&m.item_label(WidgetState::PRESSED));
+    let look = crate::demo::MenuLook::of(r, t);
     let rows = look.rows();
     // Which titles the item's hover colours still reach: a title takes the
     // bar's hover colours under the pointer, else those; while open, the
@@ -616,7 +618,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
     };
     let info = match stated_sides(
         "menu_bar.item(NONE)",
-        next::padding_of(&bar.item(WidgetState::NONE)),
+        native_theme_gpui::padding_of(&bar.item(WidgetState::NONE)),
     ) {
         Some(sides) => info.config(
             "title padding",
@@ -662,8 +664,8 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
                 })
         }
     };
-    let [top, _, bottom, _] = next::padding_of(&rest);
-    let [panel_top, _, panel_bottom, _] = next::padding_of(&panel);
+    let [top, _, bottom, _] = native_theme_gpui::padding_of(&rest);
+    let [panel_top, _, panel_bottom, _] = native_theme_gpui::padding_of(&panel);
     let info = match fill_of(&panel, "menu.panel(NONE).fill") {
         Ok(Some(_)) | Err(_) => info.colors(
             stated_claim(
@@ -711,10 +713,10 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
             "showcase",
         )),
     };
-    let font = match next::geometry::menu_item(r) {
+    let font = match native_theme_gpui::geometry::menu_item(r) {
         Ok(_) => format!(
-            "menu.item_label(NONE): {}, on the titles and the items, as next::geometry::menu_item sets it",
-            super::next_drawn_font(
+            "menu.item_label(NONE): {}, on the titles and the items, as native_theme_gpui::geometry::menu_item sets it",
+            super::drawn_font(
                 &m.item_label(WidgetState::NONE),
                 super::LINE_AT_THE_MULTIPLIER
             )
@@ -724,7 +726,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
             unmapped.home()
         ),
     };
-    let shadow = match (rows.frame_width.1, r.popover.panel.stated.contains(native_theme::next::PartStated::SHADOWS), crate::demo::menu_popup_shadow(&r.popover.panel, super::next_stated(r.colors.shadow))) {
+    let shadow = match (rows.frame_width.1, r.popover.panel.stated.contains(native_theme::PartStated::SHADOWS), crate::demo::menu_popup_shadow(&r.popover.panel, super::stated(r.colors.shadow))) {
         (None, _, _) => "popover_style's ring and shadow, the popover's own (styled.rs, popover_style): the ring is the popup's edge where neither panel states a stroke width".to_string(),
         (Some(_), _, Err(home)) => format!("popover_style's ring and shadow, the popover's own (styled.rs, popover_style): the theme states shadow layers at {home}, which gpui cannot take"),
         (Some(_), true, Ok(_)) => "none: popover.panel states no shadows".to_string(),
@@ -735,10 +737,10 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
             Some(radius) => format!("rounded by menu.item(NONE).corners, {}px (platform-facts §2.6: the items are rectangular where it is 0)", px_text(radius)),
             None => "square: the theme states no menu.item(NONE).corners gpui can take (platform-facts §2.6: the items are rectangular)".to_string(),
         })
-        .config("padding", format!("menu.item(NONE)'s stated padding sides on each title and item, an item's through next::geometry::menu_item; on a side left unstated, upstream's own: a title's px_1p5 / py_0p5, and an item's {} at the sides (MENU_ROW_PADDING_X) and nothing above or below, its height the item-height line's (menu/app_menu_bar.rs, AppMenu::render; menu/popup_menu.rs, PopupMenu::render_item)", super::rems_text(crate::demo::MENU_ROW_PADDING_X, t)))
+        .config("padding", format!("menu.item(NONE)'s stated padding sides on each title and item, an item's through native_theme_gpui::geometry::menu_item; on a side left unstated, upstream's own: a title's px_1p5 / py_0p5, and an item's {} at the sides (MENU_ROW_PADDING_X) and nothing above or below, its height the item-height line's (menu/app_menu_bar.rs, AppMenu::render; menu/popup_menu.rs, PopupMenu::render_item)", super::rems_text(crate::demo::MENU_ROW_PADDING_X, t)))
         .config("item height", match (rest.max_size[1], rest.min_size[1]) {
-            (Some(h), _) => format!("menu.item(NONE).max_size[1], {}px, by next::geometry::menu_item's control-height rule: the height at a text scale of 1 or less, a minimum with an automatic height above 1", px_text(h)),
-            (None, Some(least)) => format!("at least menu.item(NONE).min_size[1], {}px, by next::geometry::menu_item: the font's line and menu.item(NONE)'s padding where they are taller (platform-facts §2.6)", px_text(least)),
+            (Some(h), _) => format!("menu.item(NONE).max_size[1], {}px, by native_theme_gpui::geometry::menu_item's control-height rule: the height at a text scale of 1 or less, a minimum with an automatic height above 1", px_text(h)),
+            (None, Some(least)) => format!("at least menu.item(NONE).min_size[1], {}px, by native_theme_gpui::geometry::menu_item: the font's line and menu.item(NONE)'s padding where they are taller (platform-facts §2.6)", px_text(least)),
             (None, None) if top.is_none() && bottom.is_none() => format!("{}, upstream's PopupMenu row (menu/popup_menu.rs, PopupMenu::render_item), by the connector's control-height rule: the height at a text scale of 1 or less, a minimum with an automatic height above 1; the theme states neither a size of menu.item(NONE) nor a top or bottom padding", super::rems_text(crate::demo::MENU_ROW_HEIGHT, t)),
             (None, None) => "the font's line and menu.item(NONE)'s padding: the theme states no size of menu.item(NONE), the item sizes to its font (platform-facts §2.6)".to_string(),
         })
@@ -748,7 +750,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NextTheme) -> WidgetInfo {
             } else {
                 format!("the items {} apart, upstream's gap_y_0p5 (MENU_POPUP_ROW_GAP; menu/popup_menu.rs, PopupMenu::render)", super::rems_text(crate::demo::MENU_POPUP_ROW_GAP, t))
             };
-            match stated_sides("menu.panel(NONE)", next::padding_of(&panel)) {
+            match stated_sides("menu.panel(NONE)", native_theme_gpui::padding_of(&panel)) {
                 None => format!("popover.panel's stated padding sides round the items, upstream's p_1 on an unstated side (menu/popup_menu.rs, PopupMenu::render); {rows}"),
                 Some(sides) => format!("{sides} inside the frame's line, over popover.panel's padding sides; {rows}"),
             }
@@ -818,7 +820,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     .not_themeable(
         "menu items",
         format!(
-            "PopupMenu builds its own; geometry::menu_item has no receiver here (native-theme-gpui/next/geometry.rs, menu_item; menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius up to 8px (menu/popup_menu.rs, RenderOptions)",
+            "PopupMenu builds its own; geometry::menu_item has no receiver here (native-theme-gpui/mapping/geometry.rs, menu_item; menu/menu_item.rs: MenuItemElement is pub(crate)). An item is {} tall at the default Size, a rem being the theme's font_size, which gpui-component makes the window's rem (gpui-component/menu/popup_menu.rs, PopupMenu::render_item; gpui-component/root.rs, WindowState::prepare), rounded with the theme radius up to 8px (menu/popup_menu.rs, RenderOptions)",
             super::rems_text(crate::demo::MENU_ROW_HEIGHT, t)
         ),
     )
@@ -877,11 +879,11 @@ pub fn toolbar(
     WidgetInfo::new("Toolbar")
         .not_themeable(
             "widget",
-            "the application's own h_flex, not gpui-component's Toolbar, which the Buttons page shows (rationale K12): next::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
+            "the application's own h_flex, not gpui-component's Toolbar, which the Buttons page shows (rationale K12): native_theme_gpui::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
         )
         .config(
             "edge",
-            "the bar's bottom rule, toolbar.bar(NONE)'s stroke, inside the bar: next::geometry::toolbar draws it as the installed theme states it, and none at a width of 0",
+            "the bar's bottom rule, toolbar.bar(NONE)'s stroke, inside the bar: native_theme_gpui::geometry::toolbar draws it as the installed theme states it, and none at a width of 0",
         )
         .instance(
             "padding",
@@ -915,7 +917,7 @@ pub fn panel_toggle(
     spec: &PanelToggle<'_>,
     tooltip_styled: bool,
     tooltip_delay: Option<Duration>,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     checked: Option<super::buttons::GhostChecked>,
 ) -> WidgetInfo {
     let (icon, set, open) = (&spec.drawn, spec.set, spec.open);
@@ -947,8 +949,8 @@ pub fn panel_toggle(
     } else {
         info
     };
-    // Open, `next::geometry::ghost_button_checked` edges it in the checked
-    // flat pen, closed, `next::geometry::ghost_button_rest` in a transparent
+    // Open, `native_theme_gpui::geometry::ghost_button_checked` edges it in the checked
+    // flat pen, closed, `native_theme_gpui::geometry::ghost_button_rest` in a transparent
     // one of the hovered flat pen's width; each takes that width off each
     // stated padding side.
     let edge = if open {
@@ -1052,7 +1054,7 @@ pub fn side_panel(
 /// A label of the side panel's theme settings: plain text in `native`'s
 /// `sidebar.item_label(NONE)` where a 0.8.0 theme is installed and states a
 /// font gpui can letter it in (`demo::sidebar_label`).
-pub fn sidebar_label(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) -> WidgetInfo {
+pub fn sidebar_label(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Side panel label").color(claim(
         "text, inherited",
         "sidebar_foreground",
@@ -1069,23 +1071,23 @@ pub fn sidebar_label(t: &Theme, native: Option<&native_theme::next::ResolvedThem
         "font",
         sidebar_label_font(
             &r.typography,
-            &r.sidebar.item_label(native_theme::next::WidgetState::NONE),
+            &r.sidebar.item_label(native_theme::WidgetState::NONE),
         ),
     )
 }
 
 /// The font line of a side panel label of the installed 0.8.0 theme, whose
 /// `typography` and `sidebar.item_label(NONE)`, `label`, it is lettered in
-/// (`demo::next_text_in`) where `label` gives a font gpui can letter it in;
+/// (`demo::text_in`) where `label` gives a font gpui can letter it in;
 /// else gpui's own `text_sm`.
 pub fn sidebar_label_font(
-    typography: &native_theme::next::Typography,
-    label: &native_theme::next::TextStyle,
+    typography: &native_theme::Typography,
+    label: &native_theme::TextStyle,
 ) -> String {
-    match native_theme_gpui::next::label_font_unmapped(label, "sidebar.item_label(NONE)") {
+    match native_theme_gpui::label_font_unmapped(label, "sidebar.item_label(NONE)") {
         None => format!(
             "sidebar.item_label(NONE): {}: plain text, not a Label, whose render paints foreground over the side panel's colour (gpui-component/label.rs, Label::render)",
-            super::next_drawn_font(label, &super::typography::line_box_text(typography, label))
+            super::drawn_font(label, &super::typography::line_box_text(typography, label))
         ),
         Some(unstated) => format!(
             "text_sm, a rem step, gpui's own: the theme states no value gpui can take at {} (spec §10, rule 0)",
@@ -1130,8 +1132,8 @@ pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
 /// What an Underline `TabBar` at `Size::Small` paints and how it is laid
 /// out, under `variant`: gpui-component's, each Tab given `native`'s
 /// `tab.tab(NONE).min_size[1]` where a 0.8.0 theme is installed and states
-/// it (`demo::tab_bar`, `demo::next_tab`).
-fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NextTheme>) -> WidgetInfo {
+/// it (`demo::tab_bar`, `demo::tab`).
+fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>) -> WidgetInfo {
     WidgetInfo::new("TabBar")
         .variant(variant)
         .color(claim(
@@ -1203,7 +1205,7 @@ pub(crate) fn tab_height_note(min_height: Option<Option<f32>>) -> String {
 /// The inspector's TabBar (spec §2.6, §4.4): chrome, so it reports itself,
 /// unlike the content below it. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
-pub fn inspector_tab_bar(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn inspector_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     underline_tab_bar(t, "Underline, small", native).instance(
         "tabs",
         "Widget, the info the pointer settled on, and Theme, what the theme and the window set that no widget carries",
@@ -1211,10 +1213,10 @@ pub fn inspector_tab_bar(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
 }
 
 /// What `native`'s tab theme sets on a chrome TabBar's tabs where a 0.8.0
-/// theme is installed (`demo::tab_bar`, `demo::next_tab`): each label a
+/// theme is installed (`demo::tab_bar`, `demo::tab`): each label a
 /// child in `tab.label(NONE)` where it gives a font gpui can letter it in,
 /// each tab at least `tab.tab(NONE)`'s stated least size.
-pub fn tab_font(info: WidgetInfo, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn tab_font(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
     match native {
         Some(r) => info
             .config(
@@ -1247,7 +1249,7 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
 /// The content panel's page TabBar (spec S3), with upstream's menu of every
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
-pub fn page_tab_bar(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     underline_tab_bar(t, "Underline, small, menu", native)
         .instance(
             "tabs",
@@ -1382,10 +1384,7 @@ pub(super) fn input_background(t: &Theme) -> ColorClaim {
 
 /// The theme settings' preset Combobox (spec §3.3), the showcase's preset
 /// switch.
-pub fn preset_combobox(
-    t: &Theme,
-    native: Option<&native_theme::next::ResolvedTheme>,
-) -> WidgetInfo {
+pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Combobox").variant("searchable").not_themeable(
         "own icons",
         super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside the chosen row (searchable_list/item.rs, SearchableListItemElement) and Inbox while the search matches nothing (gpui-component/combobox.rs, ComboboxState::new)"),
@@ -1435,7 +1434,7 @@ pub fn preset_combobox(
         ))
         .not_themeable(
             "font colour",
-            "Tier U, not an absence: combo_box.font.color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/next/geometry.rs, combobox)",
+            "Tier U, not an absence: combo_box.font.color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/mapping/geometry.rs, combobox)",
         )
         .not_themeable(
             "rows",
@@ -1462,10 +1461,7 @@ const HIGHLIGHT_OFF: &str = "off: highlight_matches(true) would draw the part of
 
 /// The theme settings' colour-mode Select (spec §3.3): the Inputs page's
 /// Select, choosing System, Light or Dark.
-pub fn color_mode_select(
-    t: &Theme,
-    native: Option<&native_theme::next::ResolvedTheme>,
-) -> WidgetInfo {
+pub fn color_mode_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     super::inputs::select(t, native)
         .instance(
             "modes",
@@ -1483,11 +1479,11 @@ pub fn color_mode_select(
 
 /// The theme settings' palette Select: the Inputs page's Select, choosing
 /// the palette laid over the installed theme.
-pub fn palette_select(t: &Theme, native: Option<&native_theme::next::ResolvedTheme>) -> WidgetInfo {
+pub fn palette_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     super::inputs::select(t, native)
         .instance(
             "palettes",
-            "none, the theme's own colours, then the palettes native_theme::next::Palette::BUNDLED_NAMES names; choosing one installs the chosen theme again with it laid over (next::Theme::with_palette), which locks the scheme to the palette's, so the colour mode chosen does not change it while the palette is chosen (Showcase::choose_palette)",
+            "none, the theme's own colours, then the palettes native_theme::Palette::BUNDLED_NAMES names; choosing one installs the chosen theme again with it laid over (native_theme_gpui::Theme::with_palette), which locks the scheme to the palette's, so the colour mode chosen does not change it while the palette is chosen (Showcase::choose_palette)",
         )
         .instance(
             "under a palette",
@@ -1501,10 +1497,7 @@ pub fn palette_select(t: &Theme, native: Option<&native_theme::next::ResolvedThe
 
 /// The theme settings' icon-theme Select (spec §3.3, S6): the Inputs page's
 /// Select, choosing the icon theme.
-pub fn icon_set_select(
-    t: &Theme,
-    native: Option<&native_theme::next::ResolvedTheme>,
-) -> WidgetInfo {
+pub fn icon_set_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     #[cfg(feature = "svg-rasterize")]
     let answered = "which the connector's widget icons answer from the chosen icon theme where they can (below)";
     #[cfg(not(feature = "svg-rasterize"))]
@@ -1555,7 +1548,7 @@ pub fn toolbar_button(
     set: &str,
     tooltip_styled: bool,
     tooltip_delay: Option<Duration>,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     from: super::buttons::ToolVariant,
 ) -> WidgetInfo {
     let drawn = !matches!(icon, ChromeIcon::Missing(_) | ChromeIcon::Unlisted(_));
@@ -1590,7 +1583,7 @@ pub fn toolbar_button(
 
 /// What a chrome Button's tooltip paints: built by the application on the
 /// element around the Button (`demo::action_tooltip`) and refined by
-/// `next::geometry::tooltip` where `styled`, whose line the helper records;
+/// `native_theme_gpui::geometry::tooltip` where `styled`, whose line the helper records;
 /// upstream's colours where no native theme refined it. `delay` is the
 /// theme's `timings.tooltip_show_ms`, which the element is given.
 fn action_tooltip(
@@ -1606,13 +1599,13 @@ fn action_tooltip(
     };
     let info = info.instance(
         "tooltip",
-        "Tooltip::new with the action, which shows its key binding where one is bound (tooltip.rs, Tooltip::action), built by the showcase on the element around the Button: Button::tooltip_with_action would have the Button build its own as it renders (button/button.rs, RenderOnce for Button), which the platform's tooltip fill, edge, padding, radius and text colour could not reach. Where the installed theme states it, the bubble is given tooltip.panel.max_size[0] as its max width, so the bubble, the key binding included, keeps within it and the text wraps beside the key. The text as an element refined by next::geometry::tooltip_content would not: that width counts the text alone, so with a key binding the bubble would be wider than tooltip.panel.max_size[0] by the key and the gap before it; without one the two are the same bubble (gpui-component/tooltip.rs, Tooltip::render)",
+        "Tooltip::new with the action, which shows its key binding where one is bound (tooltip.rs, Tooltip::action), built by the showcase on the element around the Button: Button::tooltip_with_action would have the Button build its own as it renders (button/button.rs, RenderOnce for Button), which the platform's tooltip fill, edge, padding, radius and text colour could not reach. Where the installed theme states it, the bubble is given tooltip.panel.max_size[0] as its max width, so the bubble, the key binding included, keeps within it and the text wraps beside the key. The text as an element refined by native_theme_gpui::geometry::tooltip_content would not: that width counts the text alone, so with a key binding the bubble would be wider than tooltip.panel.max_size[0] by the key and the gap before it; without one the two are the same bubble (gpui-component/tooltip.rs, Tooltip::render)",
 );
     match delay {
         Some(delay) => info.config(
             "tooltip delay",
             format!(
-                "timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through the Button, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/next/mod.rs, tooltip_show_delay; gpui-pre/elements/div.rs, tooltip_show_delay)",
+                "timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through the Button, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui-pre/elements/div.rs, tooltip_show_delay)",
                 delay.as_millis()
             ),
         ),
@@ -1668,7 +1661,7 @@ pub(crate) fn chrome_icon_note(icon: &ChromeIcon, set: &str, absent: &str) -> St
 }
 
 /// The window's `StatusBar` (spec §2.7). Its geometry line is recorded by
-/// `next_native_info` where `demo::status_bar` applies the builder; `styled`
+/// `native_info` where `demo::status_bar` applies the builder; `styled`
 /// is whether it does, which decides the colour of the text, and `edge`
 /// whether the theme states the top edge's width. `environment` is the whole
 /// text the bar draws after its toggle, which a bar too narrow for it cuts
@@ -1687,7 +1680,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
             t.status_bar_border,
             "gpui-component/status_bar.rs:101",
         ));
-    // next::geometry::status_bar paints the text with status_bar.label's colour,
+    // native_theme_gpui::geometry::status_bar paints the text with status_bar.label's colour,
     // which no ThemeColor field holds, over upstream's.
     let info = if styled {
         info
@@ -1702,7 +1695,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     let info = info
         .not_themeable(
             "region gap",
-            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:88, :96), so a refinement could replace it, but the model states no status-bar item gap and next::geometry::status_bar sets none",
+            "gap_2, 0.5rem, between the regions: upstream sets it on the bar before refine_style (status_bar.rs:88, :96), so a refinement could replace it, but the model states no status-bar item gap and native_theme_gpui::geometry::status_bar sets none",
         )
         .not_themeable(
             "item gap",
@@ -1722,7 +1715,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     info.instance(
         "left",
         if cfg!(target_os = "linux") {
-            "the side-panel toggle at the bar's left end, then the desktop native_theme::detect recognises in XDG_CURRENT_DESKTOP, or Unknown where it recognises none -- next::Theme::from_system reads the desktop with the reader of the platform's preset (Preset::detect), and the preset names the one it read; the installed preset and colour mode; the font the installed theme states as typography.body, in the unit its source stated, or (family not stated); the installed text-scale factor; and each installed accessibility preference that is set, by its field name"
+            "the side-panel toggle at the bar's left end, then the desktop native_theme::detect recognises in XDG_CURRENT_DESKTOP, or Unknown where it recognises none -- native_theme_gpui::Theme::from_system reads the desktop with the reader of the platform's preset (Preset::detect), and the preset names the one it read; the installed preset and colour mode; the font the installed theme states as typography.body, in the unit its source stated, or (family not stated); the installed text-scale factor; and each installed accessibility preference that is set, by its field name"
         } else {
             "the side-panel toggle at the bar's left end, then the operating system; the installed preset and colour mode; the font the installed theme states as typography.body, in the unit its source stated, or (family not stated); the installed text-scale factor; and each installed accessibility preference that is set, by its field name"
         },
@@ -1739,7 +1732,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     )
     .instance(
         "text",
-        "the environment and the shown title are plain text rather than Labels: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour next::geometry::status_bar gives the bar",
+        "the environment and the shown title are plain text rather than Labels: a Label paints foreground on its own element (gpui-component/label.rs, Label), which would hide the colour native_theme_gpui::geometry::status_bar gives the bar",
     )
 }
 
@@ -1749,7 +1742,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
 pub fn resize_handle(
     base: &gpui_base::Theme,
     between: &'static str,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ResizeHandle")
         .variant(between)
@@ -1769,7 +1762,7 @@ pub fn resize_handle(
         ))
         .instance(
             "colour source",
-            "handle and active_handle are gpui-base's fields, always filled: upstream projects border and drag_border into them (theme/mod.rs, Theme::base_theme), and the connector then writes the platform's splitter.handle(NONE).fill and splitter.handle(HOVER).fill over both (native-theme-gpui/next/mod.rs, resizable_theme), and installs no 0.8.0 theme that leaves either unstated (next/mod.rs, Installed::of). Only where the installed theme has no variant for the current colour mode are border and drag_border written back (native-theme-gpui/lib.rs, base_overrides_for). So the fallbacks gpui-base reads for an unset field, border at rest and ring while pressed, never apply here (gpui-base/resizable/resize_handle.rs, handle_color)",
+            "handle and active_handle are gpui-base's fields, always filled: upstream projects border and drag_border into them (theme/mod.rs, Theme::base_theme), and the connector then writes the platform's splitter.handle(NONE).fill and splitter.handle(HOVER).fill over both (native-theme-gpui/mapping.rs, resizable_theme), and installs no 0.8.0 theme that leaves either unstated (native-theme-gpui/mapping.rs, Installed::of). Only where the installed theme has no variant for the current colour mode are border and drag_border written back (native-theme-gpui/lib.rs, base_overrides_for). So the fallbacks gpui-base reads for an unset field, border at rest and ring while pressed, never apply here (gpui-base/resizable/resize_handle.rs, handle_color)",
         )
         .instance(
             "drawn by",
@@ -1826,7 +1819,7 @@ pub fn resize_handle(
 /// unmapped, not unstated (`demo::state_stroke_unmapped`).
 pub(super) fn hovered_menu_edge_unmapped(
     info: WidgetInfo,
-    hovered: &native_theme::next::PartStyle,
+    hovered: &native_theme::PartStyle,
 ) -> WidgetInfo {
     if crate::demo::state_stroke_unmapped(hovered) {
         info.config(
@@ -1846,7 +1839,7 @@ pub(super) fn pressed_menu_edge(
     info: WidgetInfo,
     edge: Option<(Hsla, Pixels)>,
     hovered: bool,
-    pressed: &native_theme::next::PartStyle,
+    pressed: &native_theme::PartStyle,
 ) -> WidgetInfo {
     let unmapped = crate::demo::state_stroke_unmapped(pressed);
     match edge {
@@ -1878,7 +1871,7 @@ pub(super) fn pressed_menu_edge(
 }
 
 /// How a Dialog enters, as `geometry::dialog_entrance` gives the installed
-/// 0.8.0 theme's `dialog.entrance` (`demo::next_entrance_of`).
+/// 0.8.0 theme's `dialog.entrance` (`demo::entrance_of`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThemedEntrance {
     /// The theme states an entrance without motion, which the Dialog takes
@@ -2287,7 +2280,7 @@ pub fn preferences_settings(t: &Theme) -> WidgetInfo {
         )
         .instance(
             "preferences",
-            "the four AccessibilityPreferences fields the installed native theme was asked for; a change is recorded, and the showcase's _preferences observer installs the theme again: resolved for the context they make and installed with native_theme_gpui::next::apply (Showcase::install). A theme without the contrast level asked for is resolved at the nearest level below it, which the High contrast switch's info says. The desktop's own settings are not changed. A preference set here stays across theme switches and reloads; the others are the desktop's, read again at every theme install, so a change made on the desktop while the showcase runs lands with the next switch or reload",
+            "the four AccessibilityPreferences fields the installed native theme was asked for; a change is recorded, and the showcase's _preferences observer installs the theme again: resolved for the context they make and installed with native_theme_gpui::apply (Showcase::install). A theme without the contrast level asked for is resolved at the nearest level below it, which the High contrast switch's info says. The desktop's own settings are not changed. A preference set here stays across theme switches and reloads; the others are the desktop's, read again at every theme install, so a change made on the desktop while the showcase runs lands with the next switch or reload",
         )
         .instance(
             "text scale",
@@ -2298,20 +2291,20 @@ pub fn preferences_settings(t: &Theme) -> WidgetInfo {
 /// One of the Preferences sheet's switches, `checked` or not, `disabled`
 /// while no native theme is installed, its checked track handed the
 /// installed 0.8.0 theme `native`'s `switch.track(CHECKED).fill` through
-/// `next::variants::switch_color` where that maps it.
+/// `native_theme_gpui::variants::switch_color` where that maps it.
 pub fn preference_switch(
     t: &Theme,
     field: &'static str,
     checked: bool,
     disabled: bool,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Switch").variant(match (checked, disabled) {
         (_, true) => "disabled",
         (true, false) => "on",
         (false, false) => "off",
     });
-    let native = native.filter(|r| next::variants::switch_color(r).is_ok());
+    let native = native.filter(|r| native_theme_gpui::variants::switch_color(r).is_ok());
     let on = native
         .map(|r| {
             stated_claim(
@@ -2355,12 +2348,12 @@ pub fn preference_switch(
     )
     .not_themeable(
         "on track",
-        "primary by default; Switch::color replaces it, and the showcase hands it next::variants::switch_color, the model's switch.track(CHECKED).fill, where a 0.8.0 theme that states it is installed (gpui-component/switch.rs, Switch; native-theme-gpui/next/variants.rs, switch_color)",
+        "primary by default; Switch::color replaces it, and the showcase hands it native_theme_gpui::variants::switch_color, the model's switch.track(CHECKED).fill, where a 0.8.0 theme that states it is installed (gpui-component/switch.rs, Switch; native-theme-gpui/mapping/variants.rs, switch_color)",
     )
     .instance(
         "preference",
         match field {
-            "reduce_motion" => "reduce_motion: a click installs the preferences with it flipped: the theme is resolved again with its motion reduced or full, and native_theme_gpui::next::apply forwards it to gpui's reduced motion; off is no request: it undoes only the connector's own switch (native-theme-gpui lib.rs, forward_reduce_motion), so an OS request keeps motion reduced whatever the switch shows",
+            "reduce_motion" => "reduce_motion: a click installs the preferences with it flipped: the theme is resolved again with its motion reduced or full, and native_theme_gpui::apply forwards it to gpui's reduced motion; off is no request: it undoes only the connector's own switch (native-theme-gpui lib.rs, forward_reduce_motion), so an OS request keeps motion reduced whatever the switch shows",
             "high_contrast" => "high_contrast: a click installs the preferences with it flipped",
             _ => "reduce_transparency: a click installs the preferences with it flipped",
         },
@@ -2409,10 +2402,10 @@ pub fn about_dialog(
 
 /// The About dialog's link to the README's Compatibility table: the
 /// Typography page's Link, pointing somewhere else, refined by
-/// `next::geometry::link` by `underline`, whether the installed 0.8.0
+/// `native_theme_gpui::geometry::link` by `underline`, whether the installed 0.8.0
 /// theme's `link.label(NONE).decoration` underlines it, as every Link is.
 pub fn about_link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
-    super::typography::next_link(t, underline).instance(
+    super::typography::link(t, underline).instance(
         "target",
         "the connector README at this version's tag, v-prefixed as the text says, at its Compatibility heading. The tag exists once the version is released; before that the page is missing",
     )

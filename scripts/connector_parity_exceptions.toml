@@ -2,7 +2,7 @@
 # reason the rule does not fit. `connector` and `name` each take a string or a
 # list; an entry stands for every (connector, name) pair they make, and a pair
 # has one entry. A function of a public module the connectors share is named
-# by its path (`icons::to_image_source`, `next::to_theme`). The script's
+# by its path (`icons::to_image_source`, `to_theme`). The script's
 # docstring states the rules; an entry that no longer matches what it excepts
 # is stale and fails the check.
 #
@@ -23,38 +23,38 @@
 
 [[exception]]
 connector = "iced"
-name = "next::selection_inactive_background"
+name = "selection_inactive_background"
 kind = "absent"
 reason = "iced's text widgets have no unfocused-window state (`text_input::Status` is Active, Hovered, Focused or Disabled, iced_widget 0.14.2 src/text_input.rs:1697-1709), so no style takes an inactive selection"
 
 [[exception]]
 connector = "iced"
-name = "next::selection_inactive_text_color"
+name = "selection_inactive_text_color"
 kind = "absent"
 reason = "iced's text widgets have no unfocused-window state (`text_input::Status` is Active, Hovered, Focused or Disabled, iced_widget 0.14.2 src/text_input.rs:1697-1709), so no style takes an inactive selection, and so no style takes its text colour either"
 
 [[exception]]
 connector = "iced"
-name = "next::selection_text_color"
+name = "selection_text_color"
 kind = "absent"
 reason = "iced's text styles take a selection fill and no selection text colour (`text_input::Style::selection`, `text_editor::Style::selection`, iced_widget 0.14.2 src/text_input.rs:1713-1726, src/text_editor.rs:1425-1436)"
 
 # ── gpui: what gpui-component takes through its theme or a builder ──────────
-# `next::to_theme` writes these values into gpui-component's `Theme` and
+# `to_theme` writes these values into gpui-component's `Theme` and
 # `ThemeColor`, which a gpui application reads through `cx.theme()`, or a
-# `next::geometry` builder sets them on the widget.
+# `geometry` builder sets them on the widget.
 
 [[exception]]
 connector = "gpui"
-name = ["next::border_color", "next::border_corner_radius", "next::border_corner_radius_lg", "next::button_content_min_size", "next::button_padding", "next::combo_box_padding", "next::dialog_max_height", "next::dialog_max_width", "next::dialog_min_height", "next::dialog_min_width", "next::dialog_padding", "next::dialog_title_font_color", "next::expander_arrow_color", "next::focus_ring_color", "next::font_family", "next::font_size", "next::info_color", "next::info_text_color", "next::input_padding", "next::link_color", "next::list_header_height", "next::mono_font_family", "next::mono_font_size", "next::selection_background", "next::text_area_padding", "next::toolbar_bar_height", "next::toolbar_border_line_width", "next::toolbar_item_gap", "next::toolbar_padding", "next::warning_text_color"]
+name = ["border_color", "border_corner_radius", "border_corner_radius_lg", "button_content_min_size", "button_padding", "combo_box_padding", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring_color", "font_size", "info_color", "info_text_color", "input_padding", "link_color", "list_header_height", "mono_font_family", "mono_font_size", "selection_background", "text_area_padding", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding", "warning_text_color"]
 kind = "absent"
-reason = "iced's `next` hands an iced application these values one by one; gpui's `next` has none of them, since gpui-component takes each through the theme `next::to_theme` builds, which the application reads through `cx.theme()`, or a `next::geometry` builder sets it on the widget (connectors/native-theme-gpui/src/next/mod.rs, the module's doc); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
+reason = "iced's crate root hands an iced application these values one by one; gpui's crate root has none of them, since gpui-component takes each through the theme `to_theme` builds, which the application reads through `cx.theme()`, or a `geometry` builder sets it on the widget (connectors/native-theme-gpui/src/mapping.rs, the module's doc); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
 [[exception]]
 connector = "gpui"
-name = ["next::control_line_height", "next::focus_ring", "next::font", "next::pick_list_handle", "next::radio", "next::spinner", "next::switch", "next::switch_over", "next::system_font_family", "next::tab_flares", "next::tab_indicator", "next::tab_indicator_line"]
+name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line"]
 kind = "absent"
-reason = "iced's `next` gives an iced application these widgets, widget parts and font helpers (the spinner's is `next::spinner`, `Spinner::new`'s), and gpui's `next` has none of them: gpui's `widgets` module draws its own switch, radio and tab bar, gpui-component its own focus ring, select caret and control heights, and gpui's `next::geometry` builders set each stated font (connectors/native-theme-gpui/src/next/mod.rs, the module's doc: `to_theme` and the `geometry`, `variants` and `base_layer` builders); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
+reason = "iced's crate root gives an iced application these widgets, widget parts and font helpers (the spinner's is `spinner`, `Spinner::new`'s), and gpui's crate root has none of them: gpui's `widgets` module draws its own switch, radio and tab bar, gpui-component its own focus ring, select caret and control heights, and gpui's `geometry` builders set each stated font (connectors/native-theme-gpui/src/mapping.rs, the module's doc: `to_theme` and the `geometry`, `variants` and `base_layer` builders); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
 # ── installing a theme, and watching the OS ─────────────────────────────────
 
@@ -62,7 +62,7 @@ reason = "iced's `next` gives an iced application these widgets, widget parts an
 connector = "iced"
 name = "apply_accessibility"
 kind = "absent"
-reason = "an iced `Theme` is a palette with no text size, so a change of the preferences changes nothing in it: the application resolves the theme again for the new context, whose text sizes the resolve scales (docs/v0.8.0-spec.md §6, the resolution algorithm: typography sizes scaled by `text_scale`), and reads them with `next::font_size` and `next::text_scale`"
+reason = "an iced `Theme` is a palette with no text size, so a change of the preferences changes nothing in it: the application resolves the theme again for the new context, whose text sizes the resolve scales (docs/v0.8.0-spec.md §6, the resolution algorithm: typography sizes scaled by `text_scale`), and reads them with `font_size` and `text_scale`"
 
 [[exception]]
 connector = "egui"
@@ -86,9 +86,9 @@ reason = "each connector delivers the OS theme's changes in its toolkit's idiom:
 
 [[exception]]
 connector = "iced"
-name = ["next::apply", "next::is_dark_resolved"]
+name = ["apply", "is_dark_resolved"]
 kind = "absent"
-reason = "gpui's `next::apply` installs `next::to_theme` of the 0.8.0 theme as gpui-component's one global `Theme` (connectors/native-theme-gpui/src/next/mod.rs, `apply`'s doc); iced has no theme global: its application hands iced the `Theme` value `next::to_theme` returns. `is_dark_resolved` is gpui's lightness test of the window background; iced's `next::to_theme` takes the theme's own scheme (`context.scheme`) for iced's light/dark flag, and `ResolvedTheme::is_dark` gives it to an application"
+reason = "gpui's `apply` installs `to_theme` of the 0.8.0 theme as gpui-component's one global `Theme` (connectors/native-theme-gpui/src/mapping.rs, `apply`'s doc); iced has no theme global: its application hands iced the `Theme` value `to_theme` returns. `is_dark_resolved` is gpui's lightness test of the window background; iced's `to_theme` takes the theme's own scheme (`context.scheme`) for iced's light/dark flag, and `ResolvedTheme::is_dark` gives it to an application"
 
 # ── composites ──────────────────────────────────────────────────────────────
 
@@ -108,13 +108,13 @@ reason = "egui's public composite is `convert::composite_over(layer, idle)`, eco
 connector = ["iced", "egui"]
 name = "to_hsla"
 kind = "absent"
-reason = "gpui's conversion of a model colour to the toolkit's, public at the crate root beside `layer_over` (docs/issues/0004_kde-hand-overrides-rationale.md §4.9); egui's is `convert::to_color32(Rgba)`, in a module of egui's own conversions that the script lists and does not compare, and iced's is `next::to_color`, crate-private"
+reason = "gpui's conversion of a model colour to the toolkit's, public at the crate root beside `layer_over` (docs/issues/0004_kde-hand-overrides-rationale.md §4.9); egui's is `convert::to_color32(Rgba)`, in a module of egui's own conversions that the script lists and does not compare, and iced's is `to_color`, crate-private"
 
 # ── iced: per-widget geometry, which iced takes per call ────────────────────
 # iced's widgets take their geometry through inline configuration, not
 # through the theme (connectors/native-theme-iced/src/lib.rs, the paragraph
 # on per-widget geometry), so the connector hands each value over. gpui's
-# geometry reaches the widgets through the `next::geometry` builders and the
+# geometry reaches the widgets through the `geometry` builders and the
 # connector's own `widgets` (connectors/native-theme-gpui/src/lib.rs,
 # *Per-widget geometry*, *Limits*); egui's through the role styles, or a value
 # the application reads (src/mapping.md: DERIVED → T18(a)).
@@ -123,7 +123,7 @@ reason = "gpui's conversion of a model colour to the toolkit's, public at the cr
 connector = "gpui"
 name = "at_least"
 kind = "absent"
-reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, `at_least`'s doc); gpui's `next::geometry::button` sets the least width, `min_w`, from `button.body(NONE).min_size[0]` and the control-height rule for `button.body(NONE).min_size[1]` on the button itself (src/next/builders.rs, `button`; src/geometry.rs, `button_from`, `height_rule`)"
+reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, `at_least`'s doc); gpui's `geometry::button` sets the least width, `min_w`, from `button.body(NONE).min_size[0]` and the control-height rule for `button.body(NONE).min_size[1]` on the button itself (src/mapping/builders.rs, `button`; src/geometry.rs, `button_from`, `height_rule`)"
 
 [[exception]]
 connector = "egui"
@@ -133,35 +133,29 @@ reason = "iced's size setters take the extent with no minimum form, so a button'
 
 [[exception]]
 connector = ["gpui", "egui"]
-name = ["next::ring_look", "next::focus_ring_with"]
+name = ["ring_look", "focus_ring_with"]
 kind = "absent"
-reason = "iced's `next::focus_ring` keeps the field it is given, so iced's `next` maps the ring apart (`ring_look`) and wraps the field in a ring it mapped (`focus_ring_with`), for an application that draws the field alone where the ring is unmapped (connectors/native-theme-iced/src/next/mod.rs, `focus_ring_with`'s doc); gpui and egui have no `next::focus_ring`: gpui-component draws a focused Input's ring itself, and the egui connector's install plugin strokes the ring with no call of the application's"
+reason = "iced's `focus_ring` keeps the field it is given, so iced's crate root maps the ring apart (`ring_look`) and wraps the field in a ring it mapped (`focus_ring_with`), for an application that draws the field alone where the ring is unmapped (connectors/native-theme-iced/src/mapping.rs, `focus_ring_with`'s doc); gpui and egui have no `focus_ring`: gpui-component draws a focused Input's ring itself, and the egui connector's install plugin strokes the ring with no call of the application's"
 
 [[exception]]
 connector = ["gpui", "egui"]
-name = ["next::part_focus", "next::part_ring_look", "next::focus_rings_with"]
+name = ["part_focus", "part_ring_look", "focus_rings_with"]
 kind = "absent"
-reason = "iced's `next` maps the ring a part states of its own (`PartStyle.focus`, FR4) for the field the application wraps, read at FOCUSED and at FOCUS_VISIBLE (`part_ring_look`), and wraps the field in the two (`focus_rings_with`; connectors/native-theme-iced/src/next/mod.rs); gpui's theme-drawn controls pick a part's own ring themselves (its `widgets::part_focus`, outside `next`), and the egui connector's install plugin strokes the ring with no call of the application's, as the `next::ring_look` entry above says"
+reason = "iced's crate root maps the ring a part states of its own (`PartStyle.focus`, FR4) for the field the application wraps, read at FOCUSED and at FOCUS_VISIBLE (`part_ring_look`), and wraps the field in the two (`focus_rings_with`; connectors/native-theme-iced/src/mapping.rs); gpui's theme-drawn controls pick a part's own ring themselves (its `widgets::part_focus`, outside `next`), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]
-connector = "iced"
+connector = "gpui"
 name = "font_family"
-kind = "absent"
-reason = "gpui's conversion of a stated family to the name gpui is asked to draw it by: the macOS alias of the system UI font, else the family the platform substitutes for a missing one (connectors/native-theme-gpui/src/lib.rs, `font_family`'s doc). iced draws through its own font database, so its counterpart is `next::system_font_family`, which gives the family fontdb filed the face under (connectors/native-theme-iced/src/next/mod.rs, `system_font_family`'s doc)"
-
-[[exception]]
-connector = "egui"
-name = "font_family"
-kind = "absent"
-reason = "gpui's conversion of a stated family to the name gpui is asked to draw it by: the macOS alias of the system UI font, else the family the platform substitutes for a missing one (connectors/native-theme-gpui/src/lib.rs, `font_family`'s doc). egui draws no family by name: the atlas installs the faces' bytes under `FontFamily::Proportional` and `Monospace`, from the plan `next::font_plan_from_system` makes (the egui spec §4.9; src/next/mod.rs, `font_definitions`)"
+kind = "unlike"
+reason = "the siblings' `font_family` gives the body text's family as the theme states it, `typography.body.family` (connectors/native-theme-iced/src/mapping.rs and connectors/native-theme-egui/src/mapping.rs, `font_family`'s doc); gpui's of that name is its conversion of a stated family to the name gpui is asked to draw it by: the macOS alias of the system UI font, else the family the platform substitutes for a missing one (src/lib.rs, `font_family`'s doc)"
 
 [[exception]]
 connector = "gpui"
 name = "to_iced_weight"
 kind = "absent"
-reason = "iced's `Weight` is an enum of the nine standard weights, so a CSS weight is rounded into it (connectors/native-theme-iced/src/lib.rs, `to_iced_weight`'s doc); gpui's `FontWeight` takes any CSS weight as it is, `FontWeight(f32::from(weight))`, which the `next::geometry` builders set (src/geometry.rs, `css_weight`), and `next::font_weight` returns the CSS weight"
+reason = "iced's `Weight` is an enum of the nine standard weights, so a CSS weight is rounded into it (connectors/native-theme-iced/src/lib.rs, `to_iced_weight`'s doc); gpui's `FontWeight` takes any CSS weight as it is, `FontWeight(f32::from(weight))`, which the `geometry` builders set (src/geometry.rs, `css_weight`), and `font_weight` returns the CSS weight"
 
 [[exception]]
 connector = "egui"
@@ -175,19 +169,19 @@ reason = "egui takes a weight as a `wght` variation coordinate, not an enum: `fo
 connector = ["iced", "gpui"]
 name = "register_focus_shape"
 kind = "absent"
-reason = "the egui connector's install plugin paints every focus ring itself, round the widget's rect, so a widget of another shape tells it the outline (connectors/native-theme-egui/src/plugin.rs, `register_focus_shape`'s doc; the egui spec §6.18). iced's ring is drawn by `next::focus_ring` round the one field it wraps, whose bounds are the outline (connectors/native-theme-iced/src/next/mod.rs, `focus_ring`'s doc), or as the inset ring's `Focused` border, so no shape needs telling, and gpui-component draws its own in `ThemeColor::ring`, which `next::to_theme` writes (connectors/native-theme-gpui/src/colors.rs, `assign_slice_core`)"
+reason = "the egui connector's install plugin paints every focus ring itself, round the widget's rect, so a widget of another shape tells it the outline (connectors/native-theme-egui/src/plugin.rs, `register_focus_shape`'s doc; the egui spec §6.18). iced's ring is drawn by `focus_ring` round the one field it wraps, whose bounds are the outline (connectors/native-theme-iced/src/mapping.rs, `focus_ring`'s doc), or as the inset ring's `Focused` border, so no shape needs telling, and gpui-component draws its own in `ThemeColor::ring`, which `to_theme` writes (connectors/native-theme-gpui/src/colors.rs, `assign_slice_core`)"
 
 [[exception]]
 connector = ["iced", "gpui"]
 name = "role_modifier"
 kind = "absent"
-reason = "egui's popups and menus lay out in a `Ui` of their own, outside the role scope, and take their style as a `StyleModifier` (`Popup::style`, `MenuConfig::style`, `MenuBar::style`, `ComboBox::popup_style`); this one is the installed atlas's for a call site that holds a `Ui`, and a free function because it returns `None` without an atlas (the Step 6 ruling on `role_modifier`, docs/archive/todo_v0.7.0_code-review-findings.md:11166; connectors/native-theme-egui/src/ext.rs, its doc). iced styles a menu per widget (`next::styles::menu`), and gpui-component's popups read the global `Theme`"
+reason = "egui's popups and menus lay out in a `Ui` of their own, outside the role scope, and take their style as a `StyleModifier` (`Popup::style`, `MenuConfig::style`, `MenuBar::style`, `ComboBox::popup_style`); this one is the installed atlas's for a call site that holds a `Ui`, and a free function because it returns `None` without an atlas (the Step 6 ruling on `role_modifier`, docs/archive/todo_v0.7.0_code-review-findings.md:11166; connectors/native-theme-egui/src/ext.rs, its doc). iced styles a menu per widget (`styles::menu`), and gpui-component's popups read the global `Theme`"
 
 [[exception]]
 connector = ["iced", "gpui"]
 name = "menu_bar_modifier"
 kind = "absent"
-reason = "egui's `MenuBar::style` takes a `StyleModifier`, and this one is the installed atlas's menu-bar title style (issue #4's leftovers, E3: the titles' fills, text and padding; connectors/native-theme-egui/src/ext.rs, its doc). iced styles its bar per widget (`next::styles::aw::menu`), and gpui-component's `AppMenuBar` has no receiver for it (E14)"
+reason = "egui's `MenuBar::style` takes a `StyleModifier`, and this one is the installed atlas's menu-bar title style (issue #4's leftovers, E3: the titles' fills, text and padding; connectors/native-theme-egui/src/ext.rs, its doc). iced styles its bar per widget (`styles::aw::menu`), and gpui-component's `AppMenuBar` has no receiver for it (E14)"
 
 # ── icons: one conversion per toolkit type ──────────────────────────────────
 # Each connector converts an `IconData` into its toolkit's image type and is
@@ -297,104 +291,151 @@ name = ["icons::spin_angle", "icons::animated_frame_index"]
 kind = "absent"
 reason = "egui repaints on demand, so these read the `Context`'s clock and schedule the next repaint at the next frame or every frame (the egui spec §9.4; connectors/native-theme-egui/src/icons.rs, both docs). iced's application keeps the time with a subscription and indexes the frames `animated_frames_to_svg_handles` built, or rotates by `spin_rotation_radians` (connectors/native-theme-iced/src/icons.rs, their docs); gpui's spins with `with_spin_animation` and indexes the frames `animated_frames_to_image_sources` built"
 
-# ── egui's `next` ───────────────────────────────────────────────────────────
+# ── egui's crate root ───────────────────────────────────────────────────────────
 
 [[exception]]
 connector = "egui"
-name = ["next::apply", "next::border_line_width", "next::border_opacity", "next::border_shadow_enabled", "next::button_content_min_size", "next::button_padding", "next::combo_box_padding", "next::control_line_height", "next::dialog_button_gap", "next::dialog_max_height", "next::dialog_max_width", "next::dialog_min_height", "next::dialog_min_width", "next::dialog_padding", "next::dialog_title_font_color", "next::expander_arrow_color", "next::focus_ring", "next::font", "next::icon_sizes", "next::input_padding", "next::is_dark_resolved", "next::link_color", "next::pick_list_handle", "next::radio", "next::selection_background", "next::selection_text_color", "next::spinner", "next::switch", "next::switch_over", "next::system_font_family", "next::tab_flares", "next::tab_indicator", "next::tab_indicator_line", "next::text_area_padding", "next::text_scale", "next::toolbar_bar_height", "next::toolbar_border_line_width", "next::toolbar_item_gap", "next::toolbar_padding"]
+name = ["apply", "border_line_width", "border_opacity", "border_shadow_enabled", "button_content_min_size", "button_padding", "combo_box_padding", "control_line_height", "dialog_button_gap", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring", "font", "icon_sizes", "input_padding", "is_dark_resolved", "link_color", "pick_list_handle", "radio", "selection_background", "selection_text_color", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_area_padding", "text_scale", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding"]
 kind = "absent"
-reason = "iced's or gpui's `next` has these, and egui's `next` has none: egui takes a value the atlas writes into egui's `Style`, where egui reads it itself (src/mapping.md lists each home's sink), draws its own widgets and focus ring (native-theme-egui-widgets, the install plugin), and installs a theme with `ThemeAtlas::install` (the spinner's: iced's `next::spinner` is `Spinner::new`'s twin, and egui draws its own `Spinner`); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
+reason = "iced's or gpui's crate root has these, and egui's crate root has none: egui takes a value the atlas writes into egui's `Style`, where egui reads it itself (src/mapping.md lists each home's sink), draws its own widgets and focus ring (native-theme-egui-widgets, the install plugin), and installs a theme with `ThemeAtlas::install` (the spinner's: iced's `spinner` is `Spinner::new`'s twin, and egui draws its own `Spinner`); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
 [[exception]]
 connector = ["iced", "gpui"]
-name = ["next::default_button", "next::expander_icon", "next::icon_size", "next::input_frame", "next::input_margin", "next::list_header_font", "next::role_font_is_italic", "next::role_font_weight", "next::text_area_frame", "next::text_area_margin", "next::text_role_font", "next::text_role_line_height", "next::text_role_weight", "next::toolbar_button_checked_background", "next::toolbar_button_checked_border_color", "next::window_title_bar_font", "next::window_title_bar_text_color"]
+name = ["default_button", "expander_icon", "icon_size", "input_frame", "input_margin", "list_header_font", "role_font_is_italic", "role_font_weight", "text_area_frame", "text_area_margin", "text_role_font", "text_role_line_height", "text_role_weight", "toolbar_button_checked_background", "toolbar_button_checked_border_color", "window_title_bar_font", "window_title_bar_text_color"]
 kind = "absent"
-reason = "egui's `next` hands an egui application these values, which no egui `Style` field carries, or a call site needs per call (connectors/native-theme-egui/src/lib.rs, *Where the theme reaches*); iced and gpui have none of them: each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
+reason = "egui's crate root hands an egui application these values, which no egui `Style` field carries, or a call site needs per call (connectors/native-theme-egui/src/lib.rs, *Where the theme reaches*); iced and gpui have none of them: each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
 [[exception]]
 connector = ["iced", "gpui"]
-name = ["next::font_definitions", "next::font_plan_from_system"]
+name = ["font_definitions", "font_plan_from_system"]
 kind = "absent"
-reason = "the 0.8.0 twins of egui's `fonts::font_definitions` and `fonts::FontPlan::from_system`: egui draws no family by name, so the atlas installs the faces' bytes under `FontFamily::Proportional` and `Monospace` (the egui spec §4.9). iced draws through its own font database by the family fontdb filed the face under (connectors/native-theme-iced/src/next/mod.rs, `system_font_family`'s doc), and gpui by the name `font_family(&Arc<str>)` gives it, so neither has a font plan"
+reason = "the 0.8.0 twins of egui's `fonts::font_definitions` and `fonts::FontPlan::from_system`: egui draws no family by name, so the atlas installs the faces' bytes under `FontFamily::Proportional` and `Monospace` (the egui spec §4.9). iced draws through its own font database by the family fontdb filed the face under (connectors/native-theme-iced/src/mapping.rs, `system_font_family`'s doc), and gpui by the name `font_family(&Arc<str>)` gives it, so neither has a font plan"
 
 [[exception]]
 connector = "egui"
-name = "next::to_theme"
+name = "to_theme"
 kind = "unlike"
-reason = "an egui atlas holds both schemes, as the crate root's `ThemeAtlas::builder` takes a light and a dark theme, and its `WindowTitleBar` frame fills from the theme resolved for a window that is not active, which the caller passes beside each scheme's theme as gpui's `next::geometry::title_bar_inactive` takes it, so that patches, system overrides and the accent stay in it (connectors/native-theme-egui/src/next/mod.rs, `to_theme`'s doc); iced's and gpui's `next::to_theme` build one theme of one scheme and read no inactive window"
+reason = "an egui atlas holds both schemes, as the crate root's `ThemeAtlas::builder` takes a light and a dark theme, and its `WindowTitleBar` frame fills from the theme resolved for a window that is not active, which the caller passes beside each scheme's theme as gpui's `geometry::title_bar_inactive` takes it, so that patches, system overrides and the accent stay in it (connectors/native-theme-egui/src/mapping.rs, `to_theme`'s doc); iced's and gpui's `to_theme` build one theme of one scheme and read no inactive window"
 
 # ── gpui's label-font checks ────────────────────────────────────────────────
 
 [[exception]]
 connector = "egui"
-name = ["next::body_text_unmapped", "next::label_font_unmapped"]
+name = ["body_text_unmapped", "label_font_unmapped"]
 kind = "absent"
-reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui can letter it in, where gpui shows gpui-component's own control in its place (connectors/native-theme-gpui/src/next/mod.rs, `label_font_unmapped`'s and `body_text_unmapped`'s doc). egui gives no widget way over a font: where the theme leaves a font property unstated egui keeps its own (spec §10, rule 0). The atlas writes a text slot's size only where the theme states it, else egui's own slot size stays (src/style/base.rs, `base_style_from`, the five `text_styles` slots; src/next/build.rs, `size`), the font plan asks for a face only where family, weight and slant are all stated, else egui's own face stays (src/next/mod.rs, `face_request`), and native-theme-egui-widgets reads no text style's font: it lays its labels out in the font egui's style gives them (connectors/native-theme-egui-widgets/src/switch.rs, `switch_ui`, and src/radio_button.rs, `RadioButton::ui`: `egui::FontSelection::Default`; src/combo_box.rs, `show_ui`: the scope's `override_font_id`, else the `Body` slot)"
+reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui can letter it in, where gpui shows gpui-component's own control in its place (connectors/native-theme-gpui/src/mapping.rs, `label_font_unmapped`'s and `body_text_unmapped`'s doc). egui gives no widget way over a font: where the theme leaves a font property unstated egui keeps its own (spec §10, rule 0). The atlas writes a text slot's size only where the theme states it, else egui's own slot size stays (src/style/base.rs, `base_style_from`, the five `text_styles` slots; src/mapping/build.rs, `size`), the font plan asks for a face only where family, weight and slant are all stated, else egui's own face stays (src/mapping.rs, `face_request`), and native-theme-egui-widgets reads no text style's font: it lays its labels out in the font egui's style gives them (connectors/native-theme-egui-widgets/src/switch.rs, `switch_ui`, and src/radio_button.rs, `RadioButton::ui`: `egui::FontSelection::Default`; src/combo_box.rs, `show_ui`: the scope's `override_font_id`, else the `Body` slot)"
 
 [[exception]]
 connector = "iced"
-name = ["next::body_text_unmapped", "next::label_font_unmapped"]
+name = ["body_text_unmapped", "label_font_unmapped"]
 kind = "absent"
-reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui can letter it in, where gpui shows gpui-component's own control in its place (connectors/native-theme-gpui/src/next/mod.rs, `label_font_unmapped`'s and `body_text_unmapped`'s doc). iced's connector sets no widget's font: its style builders give a label only its colour (src/next/styles.rs, `button_source`: `button.label(..).color`), and the application sets each text's font and size itself (src/next/mod.rs, `radio`'s doc: \"Set the label's `text_size` and `font` on `radio` before passing it\"), from `next::font`, which returns `Unmapped` where the style states no family, weight or slant, or a slant iced has no face for (src/next/mod.rs, `face_style`), and `next::font_size`"
+reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui can letter it in, where gpui shows gpui-component's own control in its place (connectors/native-theme-gpui/src/mapping.rs, `label_font_unmapped`'s and `body_text_unmapped`'s doc). iced's connector sets no widget's font: its style builders give a label only its colour (src/mapping/styles.rs, `button_source`: `button.label(..).color`), and the application sets each text's font and size itself (src/mapping.rs, `radio`'s doc: \"Set the label's `text_size` and `font` on `radio` before passing it\"), from `font`, which returns `Unmapped` where the style states no family, weight or slant, or a slant iced has no face for (src/mapping.rs, `face_style`), and `font_size`"
 
 # ── egui's per-call helpers ─────────────────────────────────────────────────
 
 [[exception]]
 connector = "gpui"
-name = "next::to_color32"
+name = "to_color32"
 kind = "absent"
-reason = "egui's conversion of a model colour to its `Color32` (connectors/native-theme-egui/src/next/mod.rs, `to_color32`), public so the egui showcase converts a leaf it draws itself with the connector's own conversion, not a twin of it; gpui's conversion of a model colour is its own type's, `next::hsla` (src/next/mod.rs), crate-private"
+reason = "egui's conversion of a model colour to its `Color32` (connectors/native-theme-egui/src/mapping.rs, `to_color32`), public so the egui showcase converts a leaf it draws itself with the connector's own conversion, not a twin of it; gpui's conversion of a model colour is its own type's, `hsla` (src/mapping.rs), crate-private"
 
 [[exception]]
 connector = "iced"
-name = "next::to_color32"
+name = "to_color32"
 kind = "absent"
-reason = "egui's conversion of a model colour to its `Color32` (connectors/native-theme-egui/src/next/mod.rs, `to_color32`), public so the egui showcase converts a leaf it draws itself with the connector's own conversion, not a twin of it; iced's conversion of a model colour is its own type's, `next::to_color` (src/next/mod.rs), crate-private"
+reason = "egui's conversion of a model colour to its `Color32` (connectors/native-theme-egui/src/mapping.rs, `to_color32`), public so the egui showcase converts a leaf it draws itself with the connector's own conversion, not a twin of it; iced's conversion of a model colour is its own type's, `to_color` (src/mapping.rs), crate-private"
 
 [[exception]]
 connector = "gpui"
-name = "next::mixed_checkbox"
+name = "mixed_checkbox"
 kind = "absent"
-reason = "egui's mixed check box: egui draws `Checkbox::indeterminate` as its unchecked box with a dash in the scope's visuals (egui 0.37.0 src/widgets/checkbox.rs:135-141), and the atlas has no cell for the mixed state, so the function lays what the theme states for `INDETERMINATE` over the unchecked box's visuals per call, through the code the atlas lays the checked box with (connectors/native-theme-egui/src/next/mod.rs, `mixed_checkbox`'s doc). gpui draws its check box in its own widget, which takes its parts from the theme itself and shows the mixed state as when checked with gpui-component's dash (connectors/native-theme-gpui/src/widgets/checkbox.rs, `Checkbox::indeterminate`'s doc)"
+reason = "egui's mixed check box: egui draws `Checkbox::indeterminate` as its unchecked box with a dash in the scope's visuals (egui 0.37.0 src/widgets/checkbox.rs:135-141), and the atlas has no cell for the mixed state, so the function lays what the theme states for `INDETERMINATE` over the unchecked box's visuals per call, through the code the atlas lays the checked box with (connectors/native-theme-egui/src/mapping.rs, `mixed_checkbox`'s doc). gpui draws its check box in its own widget, which takes its parts from the theme itself and shows the mixed state as when checked with gpui-component's dash (connectors/native-theme-gpui/src/widgets/checkbox.rs, `Checkbox::indeterminate`'s doc)"
 
 [[exception]]
 connector = "iced"
-name = "next::mixed_checkbox"
+name = "mixed_checkbox"
 kind = "absent"
-reason = "egui's mixed check box: egui draws `Checkbox::indeterminate` as its unchecked box with a dash in the scope's visuals (egui 0.37.0 src/widgets/checkbox.rs:135-141), and the atlas has no cell for the mixed state, so the function lays what the theme states for `INDETERMINATE` over the unchecked box's visuals per call, through the code the atlas lays the checked box with (connectors/native-theme-egui/src/next/mod.rs, `mixed_checkbox`'s doc). iced's checkbox has no mixed state (iced_widget 0.14.2 src/checkbox.rs: `is_checked` alone)"
+reason = "egui's mixed check box: egui draws `Checkbox::indeterminate` as its unchecked box with a dash in the scope's visuals (egui 0.37.0 src/widgets/checkbox.rs:135-141), and the atlas has no cell for the mixed state, so the function lays what the theme states for `INDETERMINATE` over the unchecked box's visuals per call, through the code the atlas lays the checked box with (connectors/native-theme-egui/src/mapping.rs, `mixed_checkbox`'s doc). iced's checkbox has no mixed state (iced_widget 0.14.2 src/checkbox.rs: `is_checked` alone)"
 
 [[exception]]
 connector = "gpui"
-name = "next::flat_button"
+name = "flat_button"
 kind = "absent"
-reason = "egui's flat button: egui draws a `Button::frame_when_inactive(false)` unframed at rest and in its scope's hovered and `active` entries (egui 0.37.0 src/theme/default_style.rs:77-87), and the atlas has no cell for the flat variant, so the function lays `button.body(<state>; variant=Flat)` over a scope's visuals per call (connectors/native-theme-egui/src/next/mod.rs, `flat_button`'s doc). gpui-component's ghost button and its other controls unfilled at rest take the flat button's hovered and pressed fills from the global theme, `secondary_hover` and `secondary_active`, which `next::theme_color` writes from the same query (connectors/native-theme-gpui/src/next/mod.rs, `flat_button_states`)"
+reason = "egui's flat button: egui draws a `Button::frame_when_inactive(false)` unframed at rest and in its scope's hovered and `active` entries (egui 0.37.0 src/theme/default_style.rs:77-87), and the atlas has no cell for the flat variant, so the function lays `button.body(<state>; variant=Flat)` over a scope's visuals per call (connectors/native-theme-egui/src/mapping.rs, `flat_button`'s doc). gpui-component's ghost button and its other controls unfilled at rest take the flat button's hovered and pressed fills from the global theme, `secondary_hover` and `secondary_active`, which `theme_color` writes from the same query (connectors/native-theme-gpui/src/mapping.rs, `flat_button_states`)"
 
 [[exception]]
 connector = "iced"
-name = "next::flat_button"
+name = "flat_button"
 kind = "absent"
-reason = "egui's flat button: egui draws a `Button::frame_when_inactive(false)` unframed at rest and in its scope's hovered and `active` entries (egui 0.37.0 src/theme/default_style.rs:77-87), and the atlas has no cell for the flat variant, so the function lays `button.body(<state>; variant=Flat)` over a scope's visuals per call (connectors/native-theme-egui/src/next/mod.rs, `flat_button`'s doc). iced takes a button's look from the style function the application hands it (connectors/native-theme-iced/src/next/styles.rs, `button` and its siblings), so a flat button there is a style function, not a lay-over of a scope; the iced connector has none for the flat variant yet"
+reason = "egui's flat button: egui draws a `Button::frame_when_inactive(false)` unframed at rest and in its scope's hovered and `active` entries (egui 0.37.0 src/theme/default_style.rs:77-87), and the atlas has no cell for the flat variant, so the function lays `button.body(<state>; variant=Flat)` over a scope's visuals per call (connectors/native-theme-egui/src/mapping.rs, `flat_button`'s doc). iced takes a button's look from the style function the application hands it (connectors/native-theme-iced/src/mapping/styles.rs, `button` and its siblings), so a flat button there is a style function, not a lay-over of a scope; the iced connector has none for the flat variant yet"
 
 [[exception]]
 connector = "gpui"
-name = "next::toolbar_button_checked"
+name = "toolbar_button_checked"
 kind = "absent"
-reason = "egui's checked toolbar button: egui fills and letters a `Button::selected` from `visuals.selection` in every state (egui 0.37.0 src/theme/default_style.rs, `StyleProvider<ButtonStyle>`), so no scope gives it a hovered or pressed look, and the function returns `toolbar.button(CHECKED)`, `(HOVER|CHECKED)` and `(PRESSED|CHECKED)`'s fills and labels for the application to hand `Button::fill` per call from the button's previous response (connectors/native-theme-egui/src/next/mod.rs, `toolbar_button_checked`'s doc). A selected gpui-component Button takes no hover or press style (gpui-component 0.10.0 src/button/button.rs), so gpui has no hovered or pressed look to hand it (connectors/native-theme-gpui/src/next/geometry.rs, `toolbar_button_checked`'s doc)"
+reason = "egui's checked toolbar button: egui fills and letters a `Button::selected` from `visuals.selection` in every state (egui 0.37.0 src/theme/default_style.rs, `StyleProvider<ButtonStyle>`), so no scope gives it a hovered or pressed look, and the function returns `toolbar.button(CHECKED)`, `(HOVER|CHECKED)` and `(PRESSED|CHECKED)`'s fills and labels for the application to hand `Button::fill` per call from the button's previous response (connectors/native-theme-egui/src/mapping.rs, `toolbar_button_checked`'s doc). A selected gpui-component Button takes no hover or press style (gpui-component 0.10.0 src/button/button.rs), so gpui has no hovered or pressed look to hand it (connectors/native-theme-gpui/src/mapping/geometry.rs, `toolbar_button_checked`'s doc)"
 
 [[exception]]
 connector = "iced"
-name = "next::toolbar_button_checked"
+name = "toolbar_button_checked"
 kind = "absent"
-reason = "egui's checked toolbar button: egui fills and letters a `Button::selected` from `visuals.selection` in every state (egui 0.37.0 src/theme/default_style.rs, `StyleProvider<ButtonStyle>`), so no scope gives it a hovered or pressed look, and the function returns `toolbar.button(CHECKED)`, `(HOVER|CHECKED)` and `(PRESSED|CHECKED)`'s fills and labels for the application to hand `Button::fill` per call from the button's previous response (connectors/native-theme-egui/src/next/mod.rs, `toolbar_button_checked`'s doc). iced hands the style function a button's status, so its checked toolbar button's look per status is the style function's (connectors/native-theme-iced/src/next/styles.rs, `toolbar_button`)"
+reason = "egui's checked toolbar button: egui fills and letters a `Button::selected` from `visuals.selection` in every state (egui 0.37.0 src/theme/default_style.rs, `StyleProvider<ButtonStyle>`), so no scope gives it a hovered or pressed look, and the function returns `toolbar.button(CHECKED)`, `(HOVER|CHECKED)` and `(PRESSED|CHECKED)`'s fills and labels for the application to hand `Button::fill` per call from the button's previous response (connectors/native-theme-egui/src/mapping.rs, `toolbar_button_checked`'s doc). iced hands the style function a button's status, so its checked toolbar button's look per status is the style function's (connectors/native-theme-iced/src/mapping/styles.rs, `toolbar_button`)"
 
 [[exception]]
 connector = "gpui"
-name = "next::stroke_color_over"
+name = "stroke_color_over"
 kind = "absent"
-reason = "egui's per-call stroke: egui ends a rect's fill at the stroke's inner edge (epaint 0.37.0 src/tessellator.rs, `stroke_and_fill_path`), so a translucent stroke an application hands `Button::stroke` per call is composited over the fill as the atlas composites its own (connectors/native-theme-egui/src/next/mod.rs, `stroke_color_over`'s doc). gpui paints a quad's border over its background, inside its bounds, so the fill runs under the whole border and a stroke laid inside is drawn from the stated colour (connectors/native-theme-gpui/src/next/mod.rs, the stroke readers' doc): there is nothing to composite"
+reason = "egui's per-call stroke: egui ends a rect's fill at the stroke's inner edge (epaint 0.37.0 src/tessellator.rs, `stroke_and_fill_path`), so a translucent stroke an application hands `Button::stroke` per call is composited over the fill as the atlas composites its own (connectors/native-theme-egui/src/mapping.rs, `stroke_color_over`'s doc). gpui paints a quad's border over its background, inside its bounds, so the fill runs under the whole border and a stroke laid inside is drawn from the stated colour (connectors/native-theme-gpui/src/mapping.rs, the stroke readers' doc): there is nothing to composite"
 
 [[exception]]
 connector = "iced"
-name = "next::stroke_color_over"
+name = "stroke_color_over"
 kind = "absent"
-reason = "egui's per-call stroke: egui ends a rect's fill at the stroke's inner edge (epaint 0.37.0 src/tessellator.rs, `stroke_and_fill_path`), so a translucent stroke an application hands `Button::stroke` per call is composited over the fill as the atlas composites its own (connectors/native-theme-egui/src/next/mod.rs, `stroke_color_over`'s doc). iced's style functions take a stroke with its alignment and composite it over the fill each state paints themselves (connectors/native-theme-iced/src/next/borders.rs, the module's doc, `Line::over`), and an iced application hands a style function, not a stroke, per call"
+reason = "egui's per-call stroke: egui ends a rect's fill at the stroke's inner edge (epaint 0.37.0 src/tessellator.rs, `stroke_and_fill_path`), so a translucent stroke an application hands `Button::stroke` per call is composited over the fill as the atlas composites its own (connectors/native-theme-egui/src/mapping.rs, `stroke_color_over`'s doc). iced's style functions take a stroke with its alignment and composite it over the fill each state paints themselves (connectors/native-theme-iced/src/mapping/borders.rs, the module's doc, `Line::over`), and an iced application hands a style function, not a stroke, per call"
+
+# ── the mapping's functions at the crate root ───────────────────────────────
+# Each connector's mapping module is re-exported at its crate root, so a
+# mapping function that hands the theme on whole is a crate-root function the
+# script cannot classify.
+
+[[exception]]
+connector = "iced"
+name = "combo_box_padding"
+kind = "undecided"
+reason = "passes the theme on whole to `chevron_size` and `combo_box_padding_with` (src/mapping.rs), which read it"
+
+[[exception]]
+connector = "iced"
+name = "button_content_min_size"
+kind = "undecided"
+reason = "reads `button.body(NONE).min_size` and passes the theme on whole to `button_padding` (src/mapping.rs), whose padding it takes off each axis"
+
+[[exception]]
+connector = "iced"
+name = "pick_list_handle"
+kind = "undecided"
+reason = "passes the theme on whole to `chevron_size` (src/mapping.rs), whose size the handle takes"
+
+[[exception]]
+connector = "iced"
+name = "tab_indicator_line"
+kind = "undecided"
+reason = "passes the theme on whole to `tab_indicator_look` (src/mapping.rs), whose look the line draws"
+
+[[exception]]
+connector = "gpui"
+name = "body_text_unmapped"
+kind = "undecided"
+reason = "reads `typography.body.stated` and passes the theme on whole to `font_weight` (src/mapping.rs), whose error it returns"
+
+[[exception]]
+connector = "egui"
+name = "font_plan_from_system"
+kind = "undecided"
+reason = "passes the theme on whole to `face_requests` (src/mapping.rs), the faces the plan asks the OS for"
+
+[[exception]]
+connector = "egui"
+name = "expander_icon"
+kind = "undecided"
+reason = "passes the theme on whole to `expander_arrow` (src/mapping.rs), the arrow colour the icon paints in"

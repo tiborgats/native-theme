@@ -127,19 +127,18 @@ impl Drop for ComGuard {
 /// `ColorValuesChanged` or `TextScaleFactorChanged` failed to set up.
 pub(crate) fn watch_windows(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::next::Result<super::ThemeSubscription> {
+) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, _shutdown_rx) = mpsc::channel::<()>();
 
     // Channel for the background thread to send back its OS thread ID, or
     // the setup step that failed.
-    let (ready_tx, ready_rx) = mpsc::channel::<crate::next::Result<u32>>();
+    let (ready_tx, ready_rx) = mpsc::channel::<crate::Result<u32>>();
 
     let thread = std::thread::spawn(move || {
-        let setup_failed =
-            |step: &str, err: ::windows::core::Error| crate::next::Error::ReaderFailed {
-                reader: crate::next::reader_names::WINDOWS_WATCHER,
-                message: format!("{step} failed: {err}"),
-            };
+        let setup_failed = |step: &str, err: ::windows::core::Error| crate::Error::ReaderFailed {
+            reader: crate::reader_names::WINDOWS_WATCHER,
+            message: format!("{step} failed: {err}"),
+        };
 
         // Initialize COM as Single-Threaded Apartment (required for WinRT
         // UISettings on a background thread).
@@ -313,8 +312,8 @@ pub(crate) fn watch_windows(
         }
         Err(_) => {
             let _ = thread.join();
-            return Err(crate::next::Error::ReaderFailed {
-                reader: crate::next::reader_names::WINDOWS_WATCHER,
+            return Err(crate::Error::ReaderFailed {
+                reader: crate::reader_names::WINDOWS_WATCHER,
                 message: "failed to start Windows theme watcher thread".to_owned(),
             });
         }

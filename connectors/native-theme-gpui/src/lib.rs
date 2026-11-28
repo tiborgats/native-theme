@@ -112,7 +112,7 @@
 //! |----------|--------|-------|
 //! | `defaults` colors | 14 of 25 | text_color, muted_color, accent_color, border.color, focus_ring_color, shadow_color (the dialog overlay's colour, at an alpha of its own), and the four status colours with their text colours; the window background comes from `window.background_color` |
 //! | `defaults` geometry | radius, radius_lg, shadow, focus ring | fonts scaled by the text-scaling factor |
-//! | `button` | all 28 `button*` plus `primary*` / `secondary*` | solid native surfaces, the semantic colours each variant read in gpui-component 0.5.1, not upstream's tinted house style; flat buttons via [`variants::ghost_button`]; the hover border via `variants::bordered_button`; a dialog's default button via `variants::default_button` and [`geometry::default_button_rest`] |
+//! | `button` | all 28 `button*` plus `primary*` / `secondary*` | solid native surfaces, the semantic colours each variant read in gpui-component 0.5.1, not upstream's tinted house style; flat buttons via [`toolkit::variants::ghost_button`]; the hover border via `variants::bordered_button`; a dialog's default button via `variants::default_button` and [`geometry::default_button_rest`] |
 //! | `tab` | 5 of 10 colours | geometry is upstream work (`Tab`'s render writes its own height, radius and text size into the style bag the caller's setters fill, `tab/tab.rs:986-994` at gpui-component 0.10.0) |
 //! | `sidebar` | 5 of 6 | background, font.color, selection_background, selection_text_color, border.color |
 //! | `window` | 6 of 6 | background_color, title_bar_background, border colour and corner radius (`window_radius`, the corners of a client-decorated window); title_bar_font family, size, weight, style and colour via `geometry::title_bar`; the inactive title bar's fill and text via `geometry::title_bar_inactive` |
@@ -233,26 +233,25 @@
 // or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
 extern crate gpui_kit as gpui;
 
-pub mod base_layer;
 pub(crate) mod colors;
 #[cfg(test)]
 mod compat;
 pub(crate) mod config;
 pub(crate) mod derive;
-pub mod geometry;
 // The freedesktop icon-theme fixture the tests run in a child process.
 #[cfg(all(test, target_os = "linux", feature = "system-icons"))]
 use native_theme_test_fixtures as icon_fixture;
 pub mod icons;
-pub mod next;
+mod mapping;
 #[cfg(test)]
 mod showcase;
-pub mod variants;
+pub mod toolkit;
 #[cfg(feature = "watch")]
 mod watch;
 #[cfg(feature = "widgets")]
 pub mod widgets;
 
+pub use mapping::*;
 #[cfg(feature = "watch")]
 pub use watch::on_theme_change;
 
@@ -270,9 +269,9 @@ pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
-pub use native_theme::next::{Color, Error, Result};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
+pub use native_theme::{Color, Error, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -297,7 +296,7 @@ use gpui_component::theme::{Theme as GpuiTheme, ThemeMode as GpuiThemeMode};
 use std::rc::Rc;
 use std::time::Duration;
 
-/// The values of the global theme beside its colours that [`next::to_theme`]
+/// The values of the global theme beside its colours that [`to_theme`]
 /// writes onto the theme and its `ThemeConfig`, read from the 0.8.0 model by
 /// the connector's `next` module: the families as [`font_family`] gives
 /// them, the sizes already scaled.
@@ -423,7 +422,7 @@ pub fn layer_over(base: Hsla, layer: Hsla) -> Hsla {
 /// ```
 #[must_use]
 pub fn to_hsla(color: Color) -> Hsla {
-    next::hsla(color)
+    hsla(color)
 }
 
 /// The family gpui is asked to draw `family` in. On macOS (`macos`), the
@@ -538,7 +537,7 @@ pub(crate) fn caret_blink_of(
 // Installation: NativeTheme global, apply family, base-layer observer (§8.1, §3.3)
 // ---------------------------------------------------------------------------
 
-/// The native theme installed by [`next::apply`]; one per `App`, read with
+/// The native theme installed by [`apply`]; one per `App`, read with
 /// [`ActiveNativeTheme::native_theme`].
 ///
 /// Stores both resolved variants of one theme (when known) because upstream's
@@ -566,11 +565,11 @@ impl Global for NativeTheme {}
 
 /// A resolved variant and the display name of the theme that stored it: a
 /// 0.8.0 resolved theme with what the connector installs from it, which
-/// [`next::apply`] stores.
+/// [`apply`] stores.
 #[derive(Debug)]
 struct StoredVariant {
     name: SharedString,
-    installed: Box<next::Installed>,
+    installed: Box<Installed>,
 }
 
 impl NativeTheme {
@@ -588,14 +587,14 @@ impl NativeTheme {
         }
     }
 
-    fn source(&self, is_dark: bool) -> Option<&next::Installed> {
+    fn source(&self, is_dark: bool) -> Option<&Installed> {
         self.stored(is_dark).map(|stored| &*stored.installed)
     }
 
-    /// The 0.8.0 theme [`next::apply`] stored for the styled theme's current
+    /// The 0.8.0 theme [`apply`] stored for the styled theme's current
     /// mode, if any.
     #[must_use]
-    pub fn next_resolved(&self, cx: &App) -> Option<&native_theme::next::ResolvedTheme> {
+    pub fn resolved(&self, cx: &App) -> Option<&native_theme::ResolvedTheme> {
         self.source(self.is_dark(cx))
             .map(|installed| &installed.resolved)
     }
@@ -609,7 +608,7 @@ impl NativeTheme {
 
 /// `cx.native_theme()`, mirroring gpui-component's `cx.theme()`.
 pub trait ActiveNativeTheme {
-    /// The installed [`NativeTheme`], or `None` before [`next::apply`] ran.
+    /// The installed [`NativeTheme`], or `None` before [`apply`] ran.
     fn native_theme(&self) -> Option<&NativeTheme>;
 }
 
@@ -624,7 +623,7 @@ impl ActiveNativeTheme for App {
 /// installed, and forwards their reduced motion. The installed theme is not
 /// rebuilt: a 0.8.0 theme is resolved for its context (text scale, reduced
 /// transparency), so to follow a change of those, resolve the theme again
-/// for the new context and [`next::apply`] it. It leaves `cursor_blink` as it
+/// for the new context and [`apply`] it. It leaves `cursor_blink` as it
 /// is installed.
 pub fn apply_accessibility(prefs: &AccessibilityPreferences, cx: &mut App) {
     if cx.has_global::<NativeTheme>() {
@@ -741,8 +740,8 @@ fn install_variant_tooltip_delay(cx: &mut App) {
 
 pub(crate) fn apply_inner(
     mut theme: GpuiTheme,
-    light: Option<Box<next::Installed>>,
-    dark: Option<Box<next::Installed>>,
+    light: Option<Box<Installed>>,
+    dark: Option<Box<Installed>>,
     prefs: &AccessibilityPreferences,
     cx: &mut App,
 ) {
@@ -751,7 +750,7 @@ pub(crate) fn apply_inner(
     // variant's config takes the same name.
     let name: SharedString = theme.theme_name().clone();
     // The blink of the variant handed for the styled theme's mode, which
-    // `next::apply` hands.
+    // `apply` hands.
     let variant_blink = if is_dark { &dark } else { &light }
         .as_ref()
         .map(|installed| installed.caret_blink);
@@ -848,7 +847,10 @@ fn base_overrides_for(
     nt: &NativeTheme,
     is_dark: bool,
     styled: Option<&GpuiTheme>,
-) -> Option<(base_layer::ScrollbarGeometry, gpui_base::ResizableTheme)> {
+) -> Option<(
+    toolkit::base_layer::ScrollbarGeometry,
+    gpui_base::ResizableTheme,
+)> {
     if let Some(installed) = nt.source(is_dark) {
         return Some((installed.scrollbar.clone(), installed.resizable));
     }
@@ -883,7 +885,7 @@ fn write_base_overrides(cx: &mut App, mark: bool) {
     if mark {
         cx.global_mut::<NativeTheme>().reapplying = true;
     }
-    base_layer::apply_overrides(&geometry, resizable, cx);
+    toolkit::base_layer::apply_overrides(&geometry, resizable, cx);
 }
 
 /// Whether gpui-base's resize-handle colours are the ones the connector would
@@ -952,7 +954,7 @@ fn repair_base_palette(cx: &mut App) {
 /// `ThemeConfig` (gpui-component 0.10.0 `src/theme/schema.rs:1043-1074`, a
 /// colour the config states included, `src/theme/color.rs:777-791`), so after
 /// every `Theme::change`, `sync_system_appearance` or registry reload they
-/// differ from what [`next::apply`] installed. A field is restored only when it holds
+/// differ from what [`apply`] installed. A field is restored only when it holds
 /// exactly that cap of the native colour (`colors::restore_capped`); any other
 /// value is the application's and stays. A value the application sets to
 /// exactly the capped native colour cannot be told from the cap and is
@@ -1061,7 +1063,7 @@ fn install_observer_once(cx: &mut App) {
 }
 
 /// Makes gpui-component's own focus band follow the theme's rule for when the ring shows,
-/// in every window under gpui-base's `Root`: a plugin of `Root`, which [`next::apply`] registers.
+/// in every window under gpui-base's `Root`: a plugin of `Root`, which [`apply`] registers.
 ///
 /// Where the theme says the platform shows its ring for keyboard focus only
 /// (`focus_ring.trigger`), `apply` leaves the band off, since gpui-component
@@ -1138,10 +1140,9 @@ mod tests {
     /// field, `#[serde(skip)]` ones included, so either change fails here by
     /// name.
     #[test]
-    fn every_theme_field_is_named() -> next::Mapped<()> {
-        use native_theme::next::{Preset, Theme, ThemeContext};
-        let theme =
-            next::to_theme(&Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark()))?;
+    fn every_theme_field_is_named() -> Mapped<()> {
+        use native_theme::{Preset, Theme, ThemeContext};
+        let theme = to_theme(&Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark()))?;
         let named = [
             // Set by `to_theme` from the resolved native theme
             // (`cursor_blink` where the theme states a blink).
@@ -1281,12 +1282,12 @@ mod tests {
     /// API through `native_theme_gpui::native_theme` with no dependency of
     /// its own, and it is the copy the connector's own types come from.
     #[test]
-    fn native_theme_is_reached_through_the_connector() -> next::Mapped<()> {
-        use crate::native_theme::next::{Preset, Theme, ThemeContext};
+    fn native_theme_is_reached_through_the_connector() -> Mapped<()> {
+        use crate::native_theme::{Preset, Theme, ThemeContext};
         let _: fn() = crate::native_theme::detect::invalidate_caches;
-        let resolved: crate::native_theme::next::ResolvedTheme =
+        let resolved: crate::native_theme::ResolvedTheme =
             Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        next::to_theme(&resolved)?;
+        to_theme(&resolved)?;
         Ok(())
     }
 }

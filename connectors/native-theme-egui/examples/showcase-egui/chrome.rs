@@ -2,8 +2,8 @@
 
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme::next::{DialogButtonOrder, WidgetState};
-use native_theme_egui::{PanelSide, Role, RoleVariant, Surface, next};
+use native_theme::{DialogButtonOrder, WidgetState};
+use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
@@ -191,11 +191,11 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
     // two showcases pad their toolbars, where the panel frame would keep egui's own (8 across, 2
     // down).
     let own_margin = seams.frame.inner_margin;
-    let margin = demo::next_metric(ui, |l| l.container_margin);
-    let bar = demo::next_value(ui, |r| r.toolbar.bar(WidgetState::NONE));
+    let margin = demo::metric(ui, |l| l.container_margin);
+    let bar = demo::value(ui, |r| r.toolbar.bar(WidgetState::NONE));
     let stated = bar
         .as_ref()
-        .map_or([None; 4], native_theme_egui::next::padding_of);
+        .map_or([None; 4], native_theme_egui::padding_of);
     seams.frame.inner_margin = demo::pad_unstated(
         seams.frame.inner_margin,
         stated,
@@ -257,7 +257,7 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
 /// over, neither `toolbar.item_gap` nor `layout.widget_gap` stating it, as without one: the
 /// toolbar's items are then [`TOOLBAR_GAP`] apart.
 fn toolbar_gap_unstated(ui: &egui::Ui) -> bool {
-    demo::next_value(ui, |r| {
+    demo::value(ui, |r| {
         r.toolbar.item_gap.is_none() && r.layout.widget_gap.is_none()
     })
     .unwrap_or(true)
@@ -278,10 +278,10 @@ fn fit_row(ui: &mut egui::Ui, shrink: f32) {
 /// gpui showcase's menu bar; no line under it.
 #[cfg(not(all(target_os = "macos", not(test))))]
 fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
-    let fill = demo::next_value(ui, |r| demo::drawn_fill(&r.menu_bar.bar(WidgetState::NONE)))
+    let fill = demo::value(ui, |r| demo::drawn_fill(&r.menu_bar.bar(WidgetState::NONE)))
         .flatten()
         .unwrap_or(ui.visuals().panel_fill);
-    let margin = demo::next_metric(ui, |l| l.container_margin);
+    let margin = demo::metric(ui, |l| l.container_margin);
     let side = Some(margin.unwrap_or(MENU_BAR_PADDING));
     let frame = egui::Frame::NONE
         .fill(fill)
@@ -337,7 +337,7 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
             bar.ui(ui, |ui| {
                 for (menu, items) in Action::MENUS {
                     let key = menu.to_lowercase();
-                    let title = demo::next_lined(ui, *menu, egui::TextStyle::Button);
+                    let title = demo::lined(ui, *menu, egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
                     // open look — `menu.bar_open_background` (else `bar_hover_background`)
                     // under `menu.bar_hover_text_color` where the theme states them
@@ -386,9 +386,8 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                                 Some(action) => {
                                     // Label and shortcut each one line box tall, as the menu
                                     // bar's titles are.
-                                    let lined = |text: &str| {
-                                        demo::next_lined(ui, text, egui::TextStyle::Button)
-                                    };
+                                    let lined =
+                                        |text: &str| demo::lined(ui, text, egui::TextStyle::Button);
                                     let mut button = egui::Button::new(lined(action.label()));
                                     let shortcut = action
                                         .shortcut()
@@ -500,10 +499,10 @@ fn chrome_button_image(
 /// colours, `button.body(CHECKED; variant=Flat).fill` and
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for that flag alone, as
 /// the Basic page's toggle reads its own ([`ToggleOn`], `pages::basic::toggle_on_at`).
-fn toggle_checked(r: Option<&native_theme::next::ResolvedTheme>) -> ToggleOn {
+fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
     toggle_on_at(
         r,
-        native_theme::next::ButtonQuery::flat().with_state(WidgetState::CHECKED),
+        native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
     )
 }
 
@@ -516,12 +515,12 @@ fn toggle_checked(r: Option<&native_theme::next::ResolvedTheme>) -> ToggleOn {
 /// one it states by neither query the resting one, and egui's own selected look where that is
 /// unstated (rule 0a).
 pub(crate) fn toggle_checked_in(
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     was: (bool, bool),
 ) -> ToggleOn {
     toggle_on_in(
         r,
-        native_theme::next::ButtonQuery::flat().with_state(WidgetState::CHECKED),
+        native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
         was,
     )
 }
@@ -530,22 +529,22 @@ pub(crate) fn toggle_checked_in(
 /// pen `button.body(CHECKED; variant=Flat).stroke` where a rule states it for `CHECKED`, and
 /// under the pointer `(CHECKED | HOVER)`'s and, egui's `active` being press and keyboard focus
 /// alike, `(CHECKED | FOCUS_VISIBLE)`'s where a rule states the flat button's `FOCUS_VISIBLE`
-/// stroke, else `(CHECKED | PRESSED)`'s, as `next::flat_button` lines the flat button, each
+/// stroke, else `(CHECKED | PRESSED)`'s, as `native_theme_egui::flat_button` lines the flat button, each
 /// where the theme states the stroke for `CHECKED` by spec §2's two queries (`from_state`: the
 /// resting pen's rule for `CHECKED`, or the state's own query asking `CHECKED`) and then the
 /// theme's answer for that state (spec §10, rule 0), on the button egui fills in `fill`, a
 /// translucent pen laid inside composited over it ([`demo::pen_over`]); each `None` where it
 /// states it by neither, and the scope's own stays ([`demo::state_pen`]).
 pub(crate) fn toggle_checked_pens(
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     fill: egui::Color32,
 ) -> [Option<egui::Stroke>; 3] {
-    use native_theme::next::{ButtonQuery, PartStated};
+    use native_theme::{ButtonQuery, PartStated};
     let Some(r) = r else {
         return [None; 3];
     };
     let at = |state| r.button.body(ButtonQuery::flat().with_state(state));
-    let over = |part: &native_theme::next::PartStyle, pen| demo::pen_over(part, pen, fill);
+    let over = |part: &native_theme::PartStyle, pen| demo::pen_over(part, pen, fill);
     let rest = {
         let part = at(WidgetState::CHECKED);
         demo::state_pen(&part).map(|pen| over(&part, pen))
@@ -582,11 +581,11 @@ pub(crate) fn toggle_checked_pens(
 /// icon that is never checked, takes it closed, in the state of the menu button's previous
 /// response ([`page_tabs`]).
 pub(crate) fn toggle_icon_colour(
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     open: bool,
     (hovered, pressed): (bool, bool),
 ) -> Option<egui::Color32> {
-    use native_theme::next::{ButtonQuery, IconStated};
+    use native_theme::{ButtonQuery, IconStated};
     let r = r?;
     let state = if pressed {
         WidgetState::PRESSED
@@ -603,7 +602,7 @@ pub(crate) fn toggle_icon_colour(
     let icon = r.button.icon(ButtonQuery::flat().with_state(state));
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| next::to_color32(icon.color))
+        .then(|| native_theme_egui::to_color32(icon.color))
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while
@@ -614,9 +613,9 @@ pub(crate) fn toggle_icon_colour(
 /// `CHECKED` by the state's own query asking it (spec §2's two queries, [`toggle_checked_in`],
 /// [`toggle_checked_pens`]), the note names those states' homes and values.
 pub(crate) fn toggle_stated_notes(
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
 ) -> [Option<(&'static str, String)>; 3] {
-    use native_theme::next::{ButtonQuery, Paint, PartStated, Stroke, TextStated};
+    use native_theme::{ButtonQuery, Paint, PartStated, Stroke, TextStated};
     let Some(r) = r else {
         return [None, None, None];
     };
@@ -694,8 +693,9 @@ pub(crate) fn toggle_stated_notes(
         )),
         None => in_states("label", "color", [hover, press], &|state| {
             let label = r.button.label(own(state));
-            (label.from_state.contains(TextStated::COLOR) && next::text_color_of(&label).is_some())
-                .then(|| format!(" {}", label.color))
+            (label.from_state.contains(TextStated::COLOR)
+                && native_theme_egui::text_color_of(&label).is_some())
+            .then(|| format!(" {}", label.color))
         }),
     }
     .map(|stated| {
@@ -778,7 +778,7 @@ fn ghost_kind(drawn: bool, selected: bool) -> &'static str {
 /// row as tall as the scope's `interact_size.y` — `toolbar.bar(NONE).min_size[1]` less the
 /// bar's padding where the theme states a bar height (connector spec §6.10), less `shrink`, the
 /// room the panel's margin grew by in [`chrome_bar`]. Each is a toolbar button
-/// (`demo::next_toolbar_button`): filled at rest in `toolbar.button(NONE).fill` where the theme
+/// (`demo::toolbar_button`): filled at rest in `toolbar.button(NONE).fill` where the theme
 /// states it, else Ghost, transparent at rest, padded by `button.body(NONE).padding`, and
 /// hovered and pressed in the scope's own fills and outlines.
 /// The icons are gpui's: `SquareTerminal` and `RotateCw` by their names in the chosen set,
@@ -795,7 +795,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
         icon_cache,
         ..
     } = app;
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let icon_size = demo::tool_icon_size(r);
     let padding = demo::tool_padding(r);
     let gap_unstated = toolbar_gap_unstated(ui);
@@ -832,7 +832,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let (mut drawn, mut filled) = (None, false);
                 let response = ui
                     .scope(|ui| {
-                        filled = demo::next_toolbar_button(ui, padding, r);
+                        filled = demo::toolbar_button(ui, padding, r);
                         let tint = demo::tool_icon_color(r, was, false);
                         let image = demo::loaded_in(ui, tint, |ui| {
                             icon_size.and_then(|size| {
@@ -969,7 +969,8 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
         status_role,
         status_role,
     );
-    let stated = demo::next_value(ui, |r| next::padding_of(&r.status_bar.bar)).unwrap_or([None; 4]);
+    let stated =
+        demo::value(ui, |r| native_theme_egui::padding_of(&r.status_bar.bar)).unwrap_or([None; 4]);
     let (vertical, horizontal) = status_bar_padding(ui);
     seams.frame.inner_margin = demo::pad_unstated(
         seams.frame.inner_margin,
@@ -984,10 +985,10 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             let environment = environment(app, ui.ctx()).join(" · ");
             let title = app.status_title();
             let icon_size = demo::small_icon_size(ui);
-            let padding = demo::tool_padding(app.atlas.next_shown(ui.ctx()));
+            let padding = demo::tool_padding(app.atlas.shown(ui.ctx()));
             // The model states no status-bar height: the bar sizes to its content, one line of
             // `status_bar.label` (`Body` in the bar's scope) and the side-panel toggle, a tool
-            // button (`demo::next_tool_button`), and its padding. `ui.horizontal` makes its row
+            // button (`demo::tool_button`), and its padding. `ui.horizontal` makes its row
             // `interact_size.y` tall and centres what it holds on that height
             // (`egui/src/ui.rs:2376-2379`), so the row is set to the taller of the two.
             // The toggle's icon, where the theme states its size and the set has it; without
@@ -998,7 +999,7 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             let was = demo::previous_state(ui, toggle_key);
             let shown = ui.visuals().override_text_color;
             if let Some(colour) =
-                toggle_icon_colour(app.atlas.next_shown(ui.ctx()), app.side_panel_visible, was)
+                toggle_icon_colour(app.atlas.shown(ui.ctx()), app.side_panel_visible, was)
             {
                 ui.visuals_mut().override_text_color = Some(colour);
             }
@@ -1021,10 +1022,10 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 let label = "Toggle Side Panel";
                 let open = app.side_panel_visible;
-                let rest = open.then(|| toggle_checked(app.atlas.next_shown(ui.ctx())));
-                let checked = open.then(|| toggle_checked_in(app.atlas.next_shown(ui.ctx()), was));
-                let stated = open.then(|| toggle_stated_notes(app.atlas.next_shown(ui.ctx())));
-                let theme = app.atlas.next_shown(ui.ctx()).filter(|_| open);
+                let rest = open.then(|| toggle_checked(app.atlas.shown(ui.ctx())));
+                let checked = open.then(|| toggle_checked_in(app.atlas.shown(ui.ctx()), was));
+                let stated = open.then(|| toggle_stated_notes(app.atlas.shown(ui.ctx())));
+                let theme = app.atlas.shown(ui.ctx()).filter(|_| open);
                 let App {
                     registry,
                     side_panel_visible,
@@ -1040,7 +1041,7 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     RoleVariant::Normal,
                     kind,
                     |ui| {
-                        demo::next_tool_button(ui, padding);
+                        demo::tool_button(ui, padding);
                         flat = demo::flat(ui);
                         // While on, the outline the theme states for the checked state, over
                         // the fill egui paints the button in: the checked fill of its state
@@ -1119,13 +1120,13 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if !title.is_empty() {
                         let label = bar.add(registry, ui, "Label · shown info", |ui| {
-                            ui.label(demo::next_lined(ui, title, egui::TextStyle::Body))
+                            ui.label(demo::lined(ui, title, egui::TextStyle::Body))
                         });
                         registry.tag("chrome.status_bar.shown", &label);
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let label = bar.add(registry, ui, "Label · environment", |ui| {
-                            let text = demo::next_lined(ui, environment, egui::TextStyle::Body);
+                            let text = demo::lined(ui, environment, egui::TextStyle::Body);
                             ui.add(egui::Label::new(text).truncate())
                         });
                         registry.tag("chrome.status_bar.environment", &label);
@@ -1155,7 +1156,7 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
 /// `rems(0.5)` at the sides, at the rem gpui-component sets to the theme's font size
 /// (`src/root.rs:714`, `window.set_rem_size(cx.theme().font_size)`), which the gpui connector
 /// fills with the body text's size, on the 0.8.0 model `typography.body.size_px`, which the
-/// theme's resolve has scaled already (`next::font_size`; egui's own `Body` size without an
+/// theme's resolve has scaled already (`native_theme_egui::font_size`; egui's own `Body` size without an
 /// installed 0.8.0 theme); the padding the gpui showcase's status bar keeps where the theme
 /// states none, as `(vertical, horizontal)` in logical pixels. egui's frame margin is whole
 /// points, so each side is rounded to one as gpui rounds a padding before layout, a half toward
@@ -1163,25 +1164,25 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
 /// `round_half_toward_zero`): at a scale of 1 the two bars are padded alike, 3 px above and
 /// below a 14 px font, a quarter of it 3.5.
 fn status_bar_padding(ui: &egui::Ui) -> (f32, f32) {
-    let rem = demo::next_value(ui, next::font_size)
+    let rem = demo::value(ui, native_theme_egui::font_size)
         .unwrap_or_else(|| egui::TextStyle::Body.resolve(ui.style()).size);
     let whole = |length: f32| (length.abs() - 0.5).ceil().copysign(length);
     (whole(rem / 4.0), whole(rem / 2.0))
 }
 
-/// The status bar's environment items (`next::status::environment_drawn`, the three showcases'
+/// The status bar's environment items (`native_theme_egui::status::environment_drawn`, the three showcases'
 /// text): the desktop, the preset by its key (`default` by the preset it builds on), with the
 /// palette laid over it, and the mode, then, of the installed 0.8.0 theme the window shows
-/// (`OldAtlas::next_shown`), the body text's font by the family egui draws
+/// (`OldAtlas::shown`), the body text's font by the family egui draws
 /// (`demo::DrawnFamilies`) in its defined unit (§8.7), and the context it was resolved in: its
-/// text scale and the preferences it sets (`next::status::environment_drawn`), where a level the
+/// text scale and the preferences it sets (`native_theme_egui::status::environment_drawn`), where a level the
 /// user asked for is held back the one used (`OldAtlas::contrast_held`), as Widget Info states
 /// what is drawn and as the iced showcase's `status_environment`. The mode is the scheme the
 /// theme was resolved in (`context.scheme`), which a palette may lock against the mode asked
-/// for (`next::Theme::with_palette`), as the gpui showcase's status bar names it; without a
+/// for (`Theme::with_palette`), as the gpui showcase's status bar names it; without a
 /// 0.8.0 theme, the scheme egui draws, and the desktop and the preset and mode alone.
 pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
-    let shown = app.atlas.next_shown(ctx);
+    let shown = app.atlas.shown(ctx);
     let dark = match shown {
         Some(t) => t.is_dark(),
         None => ctx.theme() == egui::Theme::Dark,
@@ -1201,7 +1202,7 @@ pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
         return vec![status::desktop(), format!("{preset} {mode}")];
     };
     let body = &t.typography.body;
-    native_theme_showcase_support::next::status::environment_drawn(
+    native_theme_showcase_support::status::environment_drawn(
         &preset,
         mode,
         body,
@@ -1222,13 +1223,13 @@ pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
 /// `layout.widget_gap` apart (the panel's `item_spacing`), or [`THEME_SETTINGS_GAP`] where the
 /// theme states none.
 pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
-    let padding = demo::next_value(ui, |r| {
-        next::padding_of(&r.sidebar.container(WidgetState::NONE))
+    let padding = demo::value(ui, |r| {
+        native_theme_egui::padding_of(&r.sidebar.container(WidgetState::NONE))
     })
     .unwrap_or([None; 4]);
     let stated = padding.iter().any(Option::is_some);
-    let container_margin = demo::next_metric(ui, |l| l.container_margin);
-    let widget_gap = demo::next_metric(ui, |l| l.widget_gap);
+    let container_margin = demo::metric(ui, |l| l.container_margin);
+    let widget_gap = demo::metric(ui, |l| l.widget_gap);
     let mut seams = PanelSeams::apply(
         ui,
         Surface::Panel(PanelSide::Left),
@@ -1422,7 +1423,7 @@ fn setting_label(
     text: &'static str,
 ) -> egui::Response {
     body.add(reg, ui, "Label · theme setting", |ui| {
-        ui.label(demo::next_lined(ui, text, egui::TextStyle::Body))
+        ui.label(demo::lined(ui, text, egui::TextStyle::Body))
     })
 }
 
@@ -1603,7 +1604,7 @@ fn setting<T: Clone + PartialEq>(
             let mut combo = ComboBox::from_id_salt(setting.label)
                 .width(ui.available_width())
                 .truncate()
-                .selected_text(demo::next_lined(
+                .selected_text(demo::lined(
                     ui,
                     setting.current_text,
                     egui::TextStyle::Button,
@@ -1645,7 +1646,7 @@ fn setting<T: Clone + PartialEq>(
 /// `container_margin`, their rule from edge to edge: the gpui showcase's inspector `TabBar`
 /// (`showcase-gpui/inspector.rs:958-973`).
 fn inspector_tabs(app: &mut App, ui: &mut egui::Ui, margin: Option<f32>) {
-    let look = demo::TabLook::next(app.atlas.next_shown(ui.ctx()));
+    let look = demo::TabLook::of(app.atlas.shown(ui.ctx()));
     let picked = demo::tab_bar(
         &mut app.registry,
         ui,
@@ -1696,7 +1697,7 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
                     }
                 }
             });
-            let r = app.atlas.next_shown(ui.ctx());
+            let r = app.atlas.shown(ui.ctx());
             crate::info::widget_tab(ui, r, view, &mut app.registry);
         }
         InspectorTab::Theme => crate::info::theme_tab(ui, &app.atlas, &app.semibold, &app.manifest),
@@ -1715,10 +1716,10 @@ fn inspector_content(app: &mut App, ui: &mut egui::Ui) {
 /// ([`toggle_icon_colour`] closed), else in the `Ui`'s text colour; where the icon
 /// theme has none, or the
 /// theme states no such size, the button reads "Pages" (§10.4's icon rule). The tabs and the
-/// button are of the installed 0.8.0 theme (`demo::TabLook::next`, `demo::next_tool_button`).
+/// button are of the installed 0.8.0 theme (`demo::TabLook::of`, `demo::tool_button`).
 pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let (set, icon_theme) = app.chosen_icons();
-    let margin = demo::next_metric(ui, |l| l.container_margin);
+    let margin = demo::metric(ui, |l| l.container_margin);
     let App {
         registry,
         settings,
@@ -1726,7 +1727,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
         atlas,
         ..
     } = app;
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let caret_size = demo::small_icon_size(ui);
     let menu_key = egui::Id::unique(("chrome state", "chrome.page_tabs.menu"));
     let was = demo::previous_state(ui, menu_key);
@@ -1738,7 +1739,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let picked = demo::tab_bar(
         registry,
         ui,
-        &demo::TabLook::next(r),
+        &demo::TabLook::of(r),
         demo::TabBar {
             kind: "TabBar · Pages",
             tab_kind: "Tab · Page",
@@ -1757,7 +1758,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 })
             });
             let drawn = caret.is_some().then_some(caret_size).flatten();
-            demo::next_tool_button(ui, padding);
+            demo::tool_button(ui, padding);
             let flat = demo::flat(ui);
             let button = match caret {
                 Some(image) => egui::Button::image(image),
@@ -1804,10 +1805,10 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
 /// without one, egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
 /// `src/theme/default_style.rs:207-215`).
 fn page_rule(app: &mut App, ui: &mut egui::Ui) {
-    let (width, colour) = demo::next_value(ui, |r| {
+    let (width, colour) = demo::value(ui, |r| {
         (
             r.separator.thickness,
-            native_theme_egui::next::to_color32(r.separator.color),
+            native_theme_egui::to_color32(r.separator.color),
         )
     })
     .unwrap_or_else(|| {
@@ -1934,7 +1935,7 @@ fn dialog_title(
     (set, icon_theme): &(IconSet, Option<String>),
     title: &'static str,
 ) -> bool {
-    let colour = demo::next_value(ui, |r| next::text_color_of(&r.dialog.title)).flatten();
+    let colour = demo::value(ui, |r| native_theme_egui::text_color_of(&r.dialog.title)).flatten();
     let image = demo::small_icon_size(ui).and_then(|size| {
         demo::role_image(ui, IconRole::WindowClose, *set, icon_theme.as_deref(), size)
     });
@@ -2004,7 +2005,7 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
         .or_else(|| {
             app.atlas
                 .os_mode()
-                .map(|mode| mode == native_theme::next::Scheme::Dark)
+                .map(|mode| mode == native_theme::Scheme::Dark)
         });
     let modes = ModeChoice::ALL
         .into_iter()
@@ -2041,14 +2042,14 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     // The four dialog extents, `dialog.panel.min_size` and `max_size` of the installed 0.8.0
     // theme, as the Overlays page's modal takes them; one the theme states not, egui's own, none.
     let ([min_w, min_h], [max_w, max_h]) =
-        demo::next_value(ui, |r| (r.dialog.panel.min_size, r.dialog.panel.max_size))
+        demo::value(ui, |r| (r.dialog.panel.min_size, r.dialog.panel.max_size))
             .unwrap_or(([None; 2], [None; 2]));
     // A hovered row's outline, the pen a rule states for `list.highlight(HOVER)`
     // (`demo::state_pen`).
-    let hover_pen = demo::next_value(ui, |r| {
+    let hover_pen = demo::value(ui, |r| {
         demo::state_pen(
             &r.list
-                .highlight(native_theme::next::ListQuery::new(WidgetState::HOVER)),
+                .highlight(native_theme::ListQuery::new(WidgetState::HOVER)),
         )
     })
     .flatten();
@@ -2308,12 +2309,12 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     // The title in an active window's title font and colour of the installed 0.8.0 theme
     // (`window.title(normal)`), each egui's own window title's where the theme states none.
-    let r = app.atlas.next_resolved(ctx.theme());
+    let r = app.atlas.resolved(ctx.theme());
     let mut title = egui::RichText::new("Preferences");
-    if let Some(font) = r.and_then(|r| next::window_title_bar_font(r).ok()) {
+    if let Some(font) = r.and_then(|r| native_theme_egui::window_title_bar_font(r).ok()) {
         title = title.font(font);
     }
-    if let Some(colour) = r.and_then(|r| next::window_title_bar_text_color(r).ok()) {
+    if let Some(colour) = r.and_then(|r| native_theme_egui::window_title_bar_text_color(r).ok()) {
         title = title.color(colour);
     }
     // `dialog.panel.max_size[0]`, where the theme states it.
@@ -2373,7 +2374,7 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
                     body.add(registry, ui, "Label · description", |ui| {
                         ui.label(
                             egui::RichText::new(
-                                "Resolved into the 0.8.0 theme's context, installed with ThemeAtlas::next_builder",
+                                "Resolved into the 0.8.0 theme's context, installed with ThemeAtlas::builder",
                             )
                             .small()
                             .weak(),
@@ -2512,12 +2513,12 @@ pub(crate) fn about(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let ctx = ui.ctx().clone();
-    let r = app.atlas.next_shown(&ctx);
+    let r = app.atlas.shown(&ctx);
     // The primary button is Close: at the trailing end on PrimaryRight, the leading on
     // PrimaryLeft; where the theme states no `dialog.button_order`, egui having none of its own,
     // in the order the Overlays page's modal writes its buttons where unstated, the primary
     // first (`pages::overlays::modal_buttons`).
-    let labels = match r.and_then(|r| next::dialog_button_order(r).ok()) {
+    let labels = match r.and_then(|r| native_theme_egui::dialog_button_order(r).ok()) {
         Some(DialogButtonOrder::PrimaryRight) => ["Copy version", "Close"],
         Some(DialogButtonOrder::PrimaryLeft) | None => ["Close", "Copy version"],
     };

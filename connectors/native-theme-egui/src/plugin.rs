@@ -11,12 +11,12 @@ use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
 use crate::fonts::WidestGlyph;
 use crate::style::base::Read;
 use crate::style::push_note;
-use native_theme::next::Scheme;
+use native_theme::Scheme;
 
 use crate::{Note, ThemeAtlas};
 
 /// What the focus ring reads: its colour, width and offset, each `None` where the theme
-/// states none, and whether it shows for the keyboard only; `next::build::focus_ring_source`
+/// states none, and whether it shows for the keyboard only; `mapping::build::focus_ring_source`
 /// fills it from the 0.8.0 model's `focus_ring`.
 pub(crate) struct FocusRingSource {
     pub color: Option<Rgba>,
@@ -715,8 +715,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// egui sends again only when the *preference* changes (spec §10.3).
     ///
     /// The inverse, under the same two conditions, once the atlas has no OS mode (a builder
-    /// atlas without [`NextBuilder::os_mode`](crate::NextBuilder::os_mode),
-    /// [`next::to_theme`](crate::next::to_theme)'s,
+    /// atlas without [`Builder::os_mode`](crate::Builder::os_mode),
+    /// [`to_theme`](crate::to_theme)'s,
     /// or after [`ThemeAtlas::clear`]): a viewport this hook last told an explicit scheme gets
     /// `SetTheme(SystemTheme::SystemDefault)` once — the command egui believes it sent and will
     /// not send again — unless egui's own already rides in the output, and its `last_sent`
@@ -942,8 +942,8 @@ mod tests {
     fn theme_with(
         width: f32,
         offset: f32,
-    ) -> Result<native_theme::next::ResolvedTheme, Box<dyn std::error::Error>> {
-        use native_theme::next::{Preset, Stroke, Theme, ThemeContext};
+    ) -> Result<native_theme::ResolvedTheme, Box<dyn std::error::Error>> {
+        use native_theme::{Preset, Stroke, Theme, ThemeContext};
         let mut theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let Stroke::Uniform { color, align, .. } = theme.focus_ring.stroke else {
             return Err("kde-breeze's ring is one stroke".into());
@@ -959,10 +959,10 @@ mod tests {
 
     /// [`build_focus_ring_from`] of the theme's global ring, as the atlas builds it.
     fn build_focus_ring(
-        theme: &native_theme::next::ResolvedTheme,
+        theme: &native_theme::ResolvedTheme,
         notes: &mut Vec<Note>,
-    ) -> Result<Option<FocusRing>, crate::next::Unmapped> {
-        let src = crate::next::build::focus_ring_source(theme)?;
+    ) -> Result<Option<FocusRing>, crate::Unmapped> {
+        let src = crate::mapping::build::focus_ring_source(theme)?;
         Ok(build_focus_ring_from(&src, notes))
     }
 
@@ -1080,12 +1080,12 @@ mod tests {
         let mut notes = Vec::new();
         let theme = theme_with(2.0, -2.0)?;
         let ring = build_focus_ring(&theme, &mut notes)?.ok_or("a ring")?;
-        let native_theme::next::Stroke::Uniform { color, .. } = theme.focus_ring.stroke else {
+        let native_theme::Stroke::Uniform { color, .. } = theme.focus_ring.stroke else {
             return Err("the ring is one stroke".into());
         };
         assert_eq!(
             ring.stroke,
-            egui::Stroke::new(2.0, crate::next::to_color32(color))
+            egui::Stroke::new(2.0, crate::to_color32(color))
         );
         assert_eq!(ring.offset, -2.0);
         assert!(notes.is_empty());

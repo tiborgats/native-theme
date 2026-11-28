@@ -16,7 +16,7 @@ use gpui_component::{
 };
 
 use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
-use crate::next::Mapped;
+use crate::Mapped;
 
 /// The group name the indicator's hover style listens to: the whole row
 /// (indicator and label) is the control the pointer hovers, as on the
@@ -81,7 +81,7 @@ pub struct CheckboxLook {
 impl CheckboxLook {
     /// The look of a check box of a 0.8.0 theme, `checked` or not, `disabled`
     /// or not, each field at its home in `checkbox`
-    /// ([`CheckboxLook::next_radio`] says where). An unstated hover leaves the
+    /// ([`CheckboxLook::radio`] says where). An unstated hover leaves the
     /// unchecked fill at rest; a checked box is bordered in its checked
     /// stroke, an unchecked one in its stroke at rest; a stated hover stroke
     /// recolours the border under the pointer; a disabled control is faded by
@@ -90,15 +90,11 @@ impl CheckboxLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::next::Unmapped) where the theme leaves one of them
+    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
     /// unstated, states it in a form gpui cannot draw, or gives a length that
     /// is not finite (the widget then falls back to gpui-component's).
-    pub fn next_of(
-        r: &native_theme::next::ResolvedTheme,
-        checked: bool,
-        disabled: bool,
-    ) -> Mapped<Self> {
-        Self::next_sized(r, false, checked, disabled)
+    pub fn of(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> Mapped<Self> {
+        Self::sized(r, false, checked, disabled)
     }
 
     /// A radio's look of a 0.8.0 theme: the indicator's minimum width, an exact width being
@@ -118,26 +114,22 @@ impl CheckboxLook {
     ///
     /// # Errors
     ///
-    /// As [`CheckboxLook::next_of`]'s.
-    pub fn next_radio(
-        r: &native_theme::next::ResolvedTheme,
-        checked: bool,
-        disabled: bool,
-    ) -> Mapped<Self> {
-        Self::next_sized(r, true, checked, disabled)
+    /// As [`CheckboxLook::of`]'s.
+    pub fn radio(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> Mapped<Self> {
+        Self::sized(r, true, checked, disabled)
     }
 
-    fn next_sized(
-        r: &native_theme::next::ResolvedTheme,
+    fn sized(
+        r: &native_theme::ResolvedTheme,
         radio: bool,
         checked: bool,
         disabled: bool,
     ) -> Mapped<Self> {
-        use crate::next::{
+        use crate::{
             fill as part_fill, hsla, padding_of, radius, stated, stroke_color, stroke_width,
             text_color,
         };
-        use native_theme::next::{IconStated, PartStated, StyleQuery, WidgetState};
+        use native_theme::{IconStated, PartStated, StyleQuery, WidgetState};
         let at = |checkbox: &'static str, radio_home: &'static str| {
             if radio { radio_home } else { checkbox }
         };
@@ -203,7 +195,7 @@ impl CheckboxLook {
         } else {
             let check = r.checkbox.checkmark(WidgetState::CHECKED);
             if !check.stated.contains(IconStated::COLOR) {
-                return Err(crate::next::Unmapped("checkbox.checkmark(CHECKED).color"));
+                return Err(crate::Unmapped("checkbox.checkmark(CHECKED).color"));
             }
             hsla(check.color)
         };
@@ -377,7 +369,7 @@ impl CheckboxLook {
         } else {
             (c.mark, c.label)
         };
-        let opacity = super::next_disabled_opacity(disabled, c.disabled_opacity);
+        let opacity = super::disabled_opacity_of(disabled, c.disabled_opacity);
         let hover_border = c.hover_border.filter(|_| !disabled);
         let indicator = length(c.indicator_width)?;
         let border_width = length(c.border_width)?;
@@ -528,7 +520,7 @@ impl Parts {
     /// the widget's own, as gpui-component refines its checkbox's
     /// (checkbox.rs:294). Without a native theme or a finite look it hands
     /// the parts back, for gpui-component's control. An indeterminate control
-    /// takes the mixed look ([`CheckboxLook::next_mixed`]). The indicator leads, on the start edge of the
+    /// takes the mixed look ([`CheckboxLook::mixed`]). The indicator leads, on the start edge of the
     /// layout direction (`LayoutDirection::global`), as gpui-component lays
     /// its checkbox out (checkbox.rs, `flex_row_dir`).
     fn render<E>(
@@ -546,20 +538,20 @@ impl Parts {
             return Err(Box::new(self));
         };
         let looks = if round {
-            theme.look(|r| CheckboxLook::next_radio(r, checked, disabled))
+            theme.look(|r| CheckboxLook::radio(r, checked, disabled))
         } else if self.indeterminate {
-            theme.look(|r| CheckboxLook::next_mixed(r, disabled))
+            theme.look(|r| CheckboxLook::mixed(r, disabled))
         } else {
-            theme.look(|r| CheckboxLook::next_of(r, checked, disabled))
+            theme.look(|r| CheckboxLook::of(r, checked, disabled))
         };
         let font = if round {
             theme.label_font(
-                |r| r.radio.label(native_theme::next::WidgetState::NONE),
+                |r| r.radio.label(native_theme::WidgetState::NONE),
                 "radio.label(NONE)",
             )
         } else {
             theme.label_font(
-                |r| r.checkbox.label(native_theme::next::WidgetState::NONE),
+                |r| r.checkbox.label(native_theme::WidgetState::NONE),
                 "checkbox.label(NONE)",
             )
         };
@@ -577,7 +569,7 @@ impl Parts {
         let seen = super::focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
         // The indicator's own ring where stated, round it; else the global ring, round the row.
         let at = super::checked_disabled(checked, disabled);
-        let part = move |r: &native_theme::next::ResolvedTheme, focus| {
+        let part = move |r: &native_theme::ResolvedTheme, focus| {
             if round {
                 r.radio.indicator(focus | at)
             } else {
@@ -645,13 +637,13 @@ const CHECK_VIEW_BOX: f32 = 24.;
 ///
 /// # Errors
 ///
-/// [`crate::next::Unmapped`] where a rule states it for `DISABLED` but the
+/// [`crate::Unmapped`] where a rule states it for `DISABLED` but the
 /// checked disabled mark's colour is unstated.
 pub(super) fn checked_disabled_mark(
-    disabled: &native_theme::next::IconStyle,
-    checked: &native_theme::next::IconStyle,
+    disabled: &native_theme::IconStyle,
+    checked: &native_theme::IconStyle,
 ) -> Mapped<Option<Hsla>> {
-    use native_theme::next::IconStated;
+    use native_theme::IconStated;
     if ![disabled, checked]
         .iter()
         .any(|mark| mark.from_state.contains(IconStated::COLOR))
@@ -659,16 +651,16 @@ pub(super) fn checked_disabled_mark(
         return Ok(None);
     }
     if !checked.stated.contains(IconStated::COLOR) {
-        return Err(crate::next::Unmapped(
+        return Err(crate::Unmapped(
             "checkbox.checkmark(DISABLED|CHECKED).color",
         ));
     }
-    Ok(Some(crate::next::hsla(checked.color)))
+    Ok(Some(crate::hsla(checked.color)))
 }
 
 /// A disabled, checked control's state.
-const DISABLED_CHECKED: native_theme::next::WidgetState =
-    native_theme::next::WidgetState::DISABLED.union(native_theme::next::WidgetState::CHECKED);
+const DISABLED_CHECKED: native_theme::WidgetState =
+    native_theme::WidgetState::DISABLED.union(native_theme::WidgetState::CHECKED);
 
 /// A disabled check box's or radio's label, `label` the label of the theme
 /// `r` at the disabled control's state asking `DISABLED`, `alone` the one at
@@ -681,25 +673,25 @@ const DISABLED_CHECKED: native_theme::next::WidgetState =
 /// (`disabled` false) does not draw it, and gets the label as queried.
 fn disabled_label(
     (r, disabled, alone, label): (
-        &native_theme::next::ResolvedTheme,
+        &native_theme::ResolvedTheme,
         bool,
-        &native_theme::next::TextStyle,
-        &native_theme::next::TextStyle,
+        &native_theme::TextStyle,
+        &native_theme::TextStyle,
     ),
     home: &'static str,
 ) -> Mapped<Hsla> {
-    use native_theme::next::TextStated;
+    use native_theme::TextStated;
     let ruled = [alone, label]
         .iter()
         .any(|text| text.from_state.contains(TextStated::COLOR));
     if ruled || !disabled {
-        return crate::next::text_color(label, home);
+        return crate::text_color(label, home);
     }
-    crate::next::stated(
+    crate::stated(
         r.colors.window.foreground_muted,
         "colors.window.foreground_muted",
     )
-    .map(crate::next::hsla)
+    .map(crate::hsla)
 }
 
 /// The fill an enabled check box or radio, `checked` or not, draws under the
@@ -708,13 +700,13 @@ fn disabled_label(
 /// rule order (spec §3); checked, none where that is the checked fill (`on`'s),
 /// which then does not change under the pointer. `None` disabled.
 fn hovered_fill(
-    hovered: &native_theme::next::PartStyle,
-    on: &native_theme::next::PartStyle,
+    hovered: &native_theme::PartStyle,
+    on: &native_theme::PartStyle,
     radio: bool,
     checked: bool,
     disabled: bool,
 ) -> Mapped<Option<Hsla>> {
-    let hover = crate::next::state_fill_of(
+    let hover = crate::state_fill_of(
         hovered,
         match (radio, checked) {
             (false, false) => "checkbox.indicator(HOVER).fill",
@@ -726,7 +718,7 @@ fn hovered_fill(
     if disabled || !checked {
         return Ok(hover.filter(|_| !disabled));
     }
-    let rest = crate::next::fill(
+    let rest = crate::fill(
         on,
         if radio {
             "radio.indicator(CHECKED).fill"
@@ -741,16 +733,16 @@ fn hovered_fill(
 /// queries its indicator at for its focus ring: while `mixed`,
 /// `INDETERMINATE` in place of `CHECKED` where a rule states the ring for
 /// `INDETERMINATE` by spec §2's two queries (`from_state`: at `INDETERMINATE`
-/// alone, or at that state asking it), as [`CheckboxLook::next_mixed`]
+/// alone, or at that state asking it), as [`CheckboxLook::mixed`]
 /// reads the look; else `at`, the checked box's, as gpui-component draws a
 /// mixed box as a checked one (gpui-component 0.10.0 checkbox.rs:354-358;
 /// spec §10, rule 0).
 pub(super) fn mixed_state(
-    r: &native_theme::next::ResolvedTheme,
-    at: native_theme::next::WidgetState,
+    r: &native_theme::ResolvedTheme,
+    at: native_theme::WidgetState,
     mixed: bool,
-) -> native_theme::next::WidgetState {
-    use native_theme::next::{PartStated, StyleQuery, WidgetState};
+) -> native_theme::WidgetState {
+    use native_theme::{PartStated, StyleQuery, WidgetState};
     const MIXED: WidgetState = WidgetState::INDETERMINATE;
     let state = at.difference(WidgetState::CHECKED) | MIXED;
     let ruled = [MIXED.into(), StyleQuery::new(state).asking(MIXED)]
@@ -1076,7 +1068,7 @@ impl Checkbox {
     /// items are only partly checked: gpui-base's indeterminate state, drawn
     /// as when checked with gpui-component's dash in place of the check, in
     /// the fill, stroke and mark colour a 0.8.0 theme states for
-    /// `INDETERMINATE` ([`CheckboxLook::next_mixed`]). While
+    /// `INDETERMINATE` ([`CheckboxLook::mixed`]). While
     /// set it wins over [`checked`](Self::checked), and activating it requests
     /// `true`, as gpui-component's (gpui-component 0.10.0 checkbox.rs:256,
     /// gpui-base 0.10.0 checkbox.rs:142).
@@ -1424,7 +1416,7 @@ impl RenderOnce for RadioGroup {
 
 impl CheckboxLook {
     /// The look of a mixed (indeterminate) check box of a 0.8.0 theme,
-    /// `disabled` or not: the checked box's ([`CheckboxLook::next_of`]), its
+    /// `disabled` or not: the checked box's ([`CheckboxLook::of`]), its
     /// indicator's fill and stroke and its mark's colour each read at
     /// `INDETERMINATE` in place of `CHECKED`, with `DISABLED` and `HOVER` as
     /// the checked box reads them, where a rule states it for
@@ -1437,16 +1429,16 @@ impl CheckboxLook {
     ///
     /// # Errors
     ///
-    /// As [`CheckboxLook::next_of`]'s.
-    pub fn next_mixed(r: &native_theme::next::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use crate::next::{Unmapped, fill, hsla, stroke_color};
-        use native_theme::next::{IconStated, IconStyle, PartStated, StyleQuery, WidgetState};
+    /// As [`CheckboxLook::of`]'s.
+    pub fn mixed(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
+        use crate::{Unmapped, fill, hsla, stroke_color};
+        use native_theme::{IconStated, IconStyle, PartStated, StyleQuery, WidgetState};
         const MIXED: WidgetState = WidgetState::INDETERMINATE;
         let off = WidgetState::DISABLED | MIXED;
         let hover = WidgetState::HOVER | MIXED;
         let shown = if disabled { off } else { MIXED };
         let c = &r.checkbox;
-        let mut look = Self::next_of(r, true, disabled)?;
+        let mut look = Self::of(r, true, disabled)?;
         let indicator = |state: WidgetState| c.indicator(state);
         let mark = |state: WidgetState| c.checkmark(state);
         let asked =
@@ -1477,7 +1469,7 @@ impl CheckboxLook {
             };
         }
         if ruled(MIXED, hover, PartStated::FILL) {
-            let hovered = crate::next::state_fill_of(
+            let hovered = crate::state_fill_of(
                 &indicator(hover),
                 "checkbox.indicator(HOVER|INDETERMINATE).fill",
             )?;

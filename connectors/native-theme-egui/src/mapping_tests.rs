@@ -106,7 +106,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
     .iter()
     .map(|v| v.key())
     .collect();
-    let presets: BTreeSet<&str> = native_theme::next::Preset::ALL
+    let presets: BTreeSet<&str> = native_theme::Preset::ALL
         .iter()
         .map(|p| p.as_str())
         .collect();
@@ -1356,9 +1356,9 @@ const HOMES: &[&str] = &[
 /// sidebar item's fill); and the open combo box's outline width, which a stated open outline
 /// states with its colour and the build reads not (unmappable); and the twenty-two that bundled
 /// presets state and the build reads outside the atlas (EM5): the flat button's hovered, pressed
-/// and focused fill, label and outline, which `next::flat_button` lays over a scope's visuals,
+/// and focused fill, label and outline, which `flat_button` lays over a scope's visuals,
 /// and the mixed check box's fill, outline and dash at rest, hovered and pressed, which
-/// `next::mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it); and the text
+/// `mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it); and the text
 /// field's hovered and pressed text colour, which its cell writes; and the twenty-six more the
 /// atlas reads that bundled presets state (EM5's measurement): the disabled primary button's
 /// fill and label, the check box's pressed fill and outline, the checked box's hovered and

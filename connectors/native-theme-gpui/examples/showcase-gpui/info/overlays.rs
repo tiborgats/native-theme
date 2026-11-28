@@ -1,8 +1,8 @@
 //! What the Overlays page's widgets report about themselves (spec §3.4).
 
 use gpui_component::theme::Theme;
-use native_theme::next::{ResolvedTheme as NextTheme, WidgetState};
-use native_theme_gpui::next::{fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::{fill_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
     WidgetInfo, buttons,
@@ -22,7 +22,7 @@ use crate::support::{SampleIcon, drawn_fill, drawn_state_fill};
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
 /// `native_info` where `demo::overlay_button` applies the builder.
-pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetInfo {
     buttons::button(
         t,
         overlay.button_kind(),
@@ -130,7 +130,7 @@ pub fn dialog(
 /// The Button in the footer of the page's Dialog, which closes it, refined by
 /// `geometry::button` from `native` where given; its geometry line is
 /// recorded where `demo::confirm_dialog` makes the refinement.
-pub fn dialog_close(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn dialog_close(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     buttons::button(
         t,
         ButtonKind::Default,
@@ -247,7 +247,7 @@ pub fn sheet(t: &Theme, side: SheetSide, reduce_motion: bool) -> WidgetInfo {
 /// and the showcase's own muted line on it. `native` is the installed 0.8.0
 /// theme `geometry::popover` refined it from, where it applies: the
 /// refinement replaces the corners and draws the popover's edge.
-fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = info
         .color(claim(
             "bg",
@@ -309,7 +309,7 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NextTheme>) -> W
 /// is the installed 0.8.0 theme `geometry::popover` refined it from, where
 /// it applies; its geometry lines are recorded where `demo::popover`
 /// applies the builders.
-pub fn popover(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn popover(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = popover_surface(WidgetInfo::new("Popover"), t, native);
     let info = match native {
         Some(_) => info,
@@ -344,7 +344,7 @@ pub fn popover(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
 /// is the installed 0.8.0 theme `geometry::popover` refined it from, where
 /// it applies; its geometry lines are recorded where `demo::hover_card`
 /// applies the builders and the spacing.
-pub fn hover_card(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = popover_surface(WidgetInfo::new("HoverCard"), t, native);
     let info = match native {
         Some(_) => info,
@@ -359,7 +359,7 @@ pub fn hover_card(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
         )
         .instance(
             "trigger",
-            "next::variants::ghost_button, the flat button's native state colours and hovered outline, on a Button that reports the HoverCard. Its own colours are the Buttons page's Ghost Button's",
+            "native_theme_gpui::variants::ghost_button, the flat button's native state colours and hovered outline, on a Button that reports the HoverCard. Its own colours are the Buttons page's Ghost Button's",
         )
         .instance(
             "anchor",
@@ -458,7 +458,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 /// `demo::menu_rows` applies the builders.
 pub fn menu_row(
     t: &Theme,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     parts: &MenuRowsParts,
     look: &MenuRowsLook,
     label: &'static str,
@@ -536,7 +536,7 @@ fn hover_text_from(parts: &MenuRowsParts) -> HoverText {
 fn menu_row_look(
     info: WidgetInfo,
     t: &Theme,
-    r: Option<&NextTheme>,
+    r: Option<&NtTheme>,
     parts: &MenuRowsParts,
     look: &MenuRowsLook,
 ) -> WidgetInfo {

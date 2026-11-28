@@ -174,20 +174,20 @@ pub(crate) fn show(
 /// the mixed state.
 pub(crate) const MIXED_NOTE: &str = "egui draws a mixed box as its unchecked one with a dash in \
      the mark's stroke (egui 0.37.0 src/widgets/checkbox.rs:135-141); the fill, outline and mark \
-     the theme states for INDETERMINATE are laid over it per call (next::mixed_checkbox, \
+     the theme states for INDETERMINATE are laid over it per call (native_theme_egui::mixed_checkbox, \
      pages::selection::mixed_look), each unstated one the unchecked box's, and under the pointer \
      and pressed egui's own treatment of the hover or the press where the theme states none for \
      HOVER or PRESSED by either query (the flag alone, or the combined state asking it)";
 
 /// Lay the installed 0.8.0 theme's mixed check box over the visuals of `ui`, the unchecked
-/// box's scope (`next::mixed_checkbox`, in the scheme egui draws), and return the notes on the
+/// box's scope (`native_theme_egui::mixed_checkbox`, in the scheme egui draws), and return the notes on the
 /// values it wrote otherwise than stated; without a 0.8.0 theme, egui's own mixed box and no
 /// note.
 pub(crate) fn mixed_look(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
     let scheme = ui.ctx().theme();
     let mut visuals = ui.visuals().clone();
-    let notes = demo::next_value(ui, |r| {
-        native_theme_egui::next::mixed_checkbox(r, scheme, &mut visuals)
+    let notes = demo::value(ui, |r| {
+        native_theme_egui::mixed_checkbox(r, scheme, &mut visuals)
     });
     match notes {
         Some(notes) => {

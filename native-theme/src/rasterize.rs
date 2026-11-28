@@ -17,9 +17,9 @@ use resvg::usvg;
 ///
 /// # Errors
 ///
-/// Returns [`crate::next::Error::ReaderFailed`] with reader `"svg-rasterizer"`,
-/// whose [`kind`](crate::next::Error::kind) is
-/// [`ErrorKind::Platform`](crate::next::ErrorKind::Platform), if the SVG
+/// Returns [`crate::Error::ReaderFailed`] with reader `"svg-rasterizer"`,
+/// whose [`kind`](crate::Error::kind) is
+/// [`ErrorKind::Platform`](crate::ErrorKind::Platform), if the SVG
 /// cannot be parsed or its `size × size` RGBA buffer cannot be allocated.
 ///
 /// An `<image>` is drawn only from an inline `data:` URL; an `href` naming a
@@ -43,12 +43,11 @@ use resvg::usvg;
 /// }
 /// # }
 /// ```
-pub fn rasterize_svg(svg_bytes: &[u8], size: u32) -> crate::next::Result<IconData> {
-    let failed =
-        |source: Box<dyn std::error::Error + Send + Sync>| crate::next::Error::ReaderFailed {
-            reader: crate::next::reader_names::SVG_RASTERIZER,
-            message: source.to_string(),
-        };
+pub fn rasterize_svg(svg_bytes: &[u8], size: u32) -> crate::Result<IconData> {
+    let failed = |source: Box<dyn std::error::Error + Send + Sync>| crate::Error::ReaderFailed {
+        reader: crate::reader_names::SVG_RASTERIZER,
+        message: source.to_string(),
+    };
     let size = size.clamp(1, crate::icons::MAX_ICON_SIZE);
     // A backstop: the clamp keeps the buffer at 1 MiB at most, far inside
     // the decode bound, so this cannot fail; it also gives the buffer's length.

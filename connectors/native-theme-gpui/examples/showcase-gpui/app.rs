@@ -39,9 +39,7 @@ use native_theme::icons::{
     AnimatedIcon, FreedesktopLoader, IconData, IconRole, IconSetChoice, TransformAnimation,
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
-use native_theme::next::{
-    Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext,
-};
+use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
 #[cfg(feature = "svg-rasterize")]
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons, WidgetIconsReport};
 use native_theme_gpui::icons::{
@@ -89,9 +87,9 @@ fn preferences_of(ctx: &ThemeContext) -> AccessibilityPreferences {
 }
 
 /// The colour `color` as the icon loaders draw it, its 8-bit sRGB channels.
-fn loader_colour(color: native_theme::next::Color) -> native_theme::next::Color {
+fn loader_colour(color: native_theme::Color) -> native_theme::Color {
     let [r, g, b, a] = color.to_srgb8();
-    native_theme::next::Color::from_srgb8(r, g, b, a)
+    native_theme::Color::from_srgb8(r, g, b, a)
 }
 
 // ---------------------------------------------------------------------------
@@ -309,19 +307,19 @@ pub(crate) struct Showcase {
     /// The platform preset the "default" theme is built on, which the preset
     /// switch's `default` row and the status bar both name
     /// (`Showcase::default_label`): the preset of the desktop's settings as
-    /// the 0.8.0 model read them (`next::Theme::preset_id`), or
+    /// the 0.8.0 model read them (`native_theme_gpui::Theme::preset_id`), or
     /// `Preset::detect` where they could not be read.
     pub(crate) default_preset: String,
     /// The desktop's settings as the 0.8.0 model reads them
-    /// (`next::Theme::from_system`), the OS's preferences in its context:
+    /// (`native_theme_gpui::Theme::from_system`), the OS's preferences in its context:
     /// what `default` installs, and the context every theme is resolved in
-    /// starts from (`Showcase::next_context`). A colour-mode switch under
+    /// starts from (`Showcase::context`). A colour-mode switch under
     /// `default` resolves them in its other scheme without reading the OS
     /// again, which only a reload (Reload System Theme, the theme watcher)
     /// does. `None` before a read; a failed read is kept as its error, as a
     /// read that succeeded is, until a reload reads again
     /// (`reload_system_theme`).
-    pub(crate) next_system: Option<Result<native_theme::next::Theme, String>>,
+    pub(crate) system: Option<Result<native_theme::Theme, String>>,
     /// The palette chosen in the theme settings' palette Select, laid over
     /// whichever theme is installed: a name of `Palette::BUNDLED_NAMES`, or
     /// `None`, the theme's own colours.
@@ -337,10 +335,10 @@ pub(crate) struct Showcase {
     /// The installed theme's body text style (`typography.body`), which the
     /// status bar and the inspector name; before a theme installs,
     /// `TextStyle::default()`, which states nothing.
-    pub(crate) original_font: native_theme::next::TextStyle,
+    pub(crate) original_font: native_theme::TextStyle,
     /// The installed theme's monospace text style (`typography.monospace`),
     /// as `original_font` is its body's.
-    pub(crate) original_mono_font: native_theme::next::TextStyle,
+    pub(crate) original_mono_font: native_theme::TextStyle,
 
     pub(crate) active_page: Page,
     /// Whether the side panel -- the theme settings and the inspector -- is
@@ -407,7 +405,7 @@ pub(crate) struct Showcase {
     /// which the Icons page's label then shows in place of the host's
     /// (`Showcase::detected_icon_theme`): a test cannot change the desktop's.
     #[cfg(test)]
-    pub(crate) icon_theme_detection_for_test: Option<fn() -> native_theme::next::Result<String>>,
+    pub(crate) icon_theme_detection_for_test: Option<fn() -> native_theme::Result<String>>,
     /// The command palette's query and highlighted row (spec §2.8).
     pub(crate) palette_state: Entity<CommandState>,
     /// The view's focus, so an action dispatched with nothing else focused
@@ -711,9 +709,9 @@ const BASIC_LIST_SELECTED: usize = 1;
 /// theme's.
 pub(crate) fn icon_tint(
     native_installed: bool,
-    font: &native_theme::next::TextStyle,
-) -> Option<native_theme::next::Color> {
-    (native_installed && font.stated.contains(native_theme::next::TextStated::COLOR))
+    font: &native_theme::TextStyle,
+) -> Option<native_theme::Color> {
+    (native_installed && font.stated.contains(native_theme::TextStated::COLOR))
         .then(|| loader_colour(font.color))
 }
 
@@ -739,7 +737,7 @@ pub(crate) struct IconLoad {
     /// The colour a system set's loaders recoloured a symbolic icon in
     /// (`icon_tint`); `None` for a bundled set, whose icons are coloured
     /// where they are drawn.
-    tint: Option<native_theme::next::Color>,
+    tint: Option<native_theme::Color>,
 }
 
 /// The icon-theme Select's rows for a theme of `icon_set` naming
@@ -1008,7 +1006,7 @@ impl Showcase {
 
     /// The system icon theme, or why none was detected; in the self-tests,
     /// what `icon_theme_detection_for_test` gives, where it is set.
-    fn detected_icon_theme(&self) -> native_theme::next::Result<String> {
+    fn detected_icon_theme(&self) -> native_theme::Result<String> {
         #[cfg(test)]
         if let Some(detect) = self.icon_theme_detection_for_test {
             return detect();
@@ -1882,14 +1880,14 @@ impl Showcase {
             preset_combobox,
             current_theme_name: "default".into(),
             default_preset: initial_default_preset,
-            next_system: None,
+            system: None,
             palette: None,
             palette_select,
             _preferences,
             is_dark,
             color_mode,
-            original_font: native_theme::next::TextStyle::default(),
-            original_mono_font: native_theme::next::TextStyle::default(),
+            original_font: native_theme::TextStyle::default(),
+            original_mono_font: native_theme::TextStyle::default(),
             active_page: Page::Basic,
             side_panel_visible: true,
             body_layout,
@@ -2013,14 +2011,14 @@ impl Showcase {
         // Where the desktop's theme does not install -- its read failed, or
         // it cannot be installed -- the error is reported (`Showcase::install`
         // reports the last) and gpui-component's built-in theme stays, in
-        // the system's mode. A failed read is kept, as `next_system` keeps
+        // the system's mode. A failed read is kept, as `system` keeps
         // one, until a reload.
         let installed = match system {
             Ok(system) => showcase.install_system(system, window, cx),
             Err(e) => {
                 let message = format!("Failed to load OS theme: {e}");
                 showcase.error_message = Some(message.clone());
-                showcase.next_system = Some(Err(message));
+                showcase.system = Some(Err(message));
                 false
             }
         };
@@ -2070,7 +2068,7 @@ impl Showcase {
     }
 
     /// The OS's accessibility preferences as last read: those of the
-    /// desktop's settings as the 0.8.0 model read them (`next_system`, its
+    /// desktop's settings as the 0.8.0 model read them (`system`, its
     /// context, `preferences_of`), which a reload reads again
     /// (`reload_system_theme`), so a preset switch runs no platform reader;
     /// where that read failed, the detection cache's, which a reload clears.
@@ -2081,42 +2079,42 @@ impl Showcase {
         if let Some(prefs) = &self.os_preferences_for_test {
             return prefs.clone();
         }
-        self.next_system().map_or_else(
+        self.system().map_or_else(
             |_| native_theme::detect::accessibility_preferences(),
             |system| preferences_of(system.context()),
         )
     }
 
     /// Install the desktop's own theme with `system` as its settings, as
-    /// `next::Theme::from_system` reads them, and keep them
-    /// (`Showcase::next_system`): what `default` installs, at startup too
+    /// `native_theme_gpui::Theme::from_system` reads them, and keep them
+    /// (`Showcase::system`): what `default` installs, at startup too
     /// (`Showcase::install`). Its accessibility preferences are the OS's in
     /// its context, with the user's over them. False, with the error
     /// reported and the settings and the installed theme left as they are,
     /// where the theme cannot be installed.
     pub(crate) fn install_system(
         &mut self,
-        system: native_theme::next::Theme,
+        system: native_theme::Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let kept = self.next_system.replace(Ok(system));
+        let kept = self.system.replace(Ok(system));
         let installed = self.install("default", window, cx);
         if !installed {
-            self.next_system = kept;
+            self.system = kept;
         }
         installed
     }
 
     /// The desktop's settings as the 0.8.0 model reads them
-    /// (`next::Theme::from_system`, `support::read_system_theme`), read
-    /// where no read is kept (`Showcase::next_system`); the error to report
+    /// (`native_theme_gpui::Theme::from_system`, `support::read_system_theme`), read
+    /// where no read is kept (`Showcase::system`); the error to report
     /// where the read failed. The failure is kept as the settings are, so a
     /// preset switch or a preference change does not read the desktop
     /// again; a reload does (`reload_system_theme`). No preset stands in for
     /// the desktop's settings.
-    fn next_system(&mut self) -> Result<&native_theme::next::Theme, String> {
-        self.next_system
+    fn system(&mut self) -> Result<&native_theme::Theme, String> {
+        self.system
             .get_or_insert_with(|| {
                 crate::support::read_system_theme()
                     .map_err(|e| format!("Failed to load OS theme: {e}"))
@@ -2127,9 +2125,9 @@ impl Showcase {
 
     /// The context a theme is installed in (spec §6): the desktop's, as the
     /// 0.8.0 model read it -- where the read fails, the default context
-    /// every preset alone is resolved in (`next::Theme::preset`), which only
+    /// every preset alone is resolved in (`native_theme_gpui::Theme::preset`), which only
     /// a preset is installed in: `default` reports the failed read
-    /// (`next_theme`) -- in the mode shown (`is_dark`), for an active
+    /// (`theme`) -- in the mode shown (`is_dark`), for an active
     /// window, left to right as the showcase lays itself out (`main`), with
     /// `prefs` as its text scale, motion, contrast and reduced transparency:
     /// the accessibility preferences the theme is installed with, the OS's
@@ -2137,9 +2135,9 @@ impl Showcase {
     /// keeps the desktop's own level where that is one of its kind (a
     /// contrast `Increased`, a motion `None`); the connector reads the
     /// context back as these preferences (`NativeTheme::accessibility`).
-    fn next_context(&mut self, prefs: &AccessibilityPreferences) -> ThemeContext {
+    fn context(&mut self, prefs: &AccessibilityPreferences) -> ThemeContext {
         let mut ctx = self
-            .next_system()
+            .system()
             .map(|system| system.context().clone())
             .unwrap_or_default();
         ctx.scheme = if self.is_dark {
@@ -2165,11 +2163,11 @@ impl Showcase {
     }
 
     /// The 0.8.0 theme of `name` -- `default`, the desktop's own as the
-    /// 0.8.0 model read it (`next_system`), or a preset alone -- with the
+    /// 0.8.0 model read it (`system`), or a preset alone -- with the
     /// palette chosen laid over it (`Theme::with_palette`, which locks the
     /// scheme to the palette's); the error to report where there is none.
-    fn next_theme(&mut self, name: &str) -> Result<native_theme::next::Theme, String> {
-        let theme = self.next_theme_alone(name)?;
+    fn theme(&mut self, name: &str) -> Result<native_theme::Theme, String> {
+        let theme = self.theme_alone(name)?;
         match self.palette {
             None => Ok(theme),
             Some(palette) => Palette::from_name(palette)
@@ -2178,16 +2176,16 @@ impl Showcase {
         }
     }
 
-    /// The 0.8.0 theme of `name`, as [`next_theme`](Self::next_theme) builds
+    /// The 0.8.0 theme of `name`, as [`theme`](Self::theme) builds
     /// it, without the palette.
-    fn next_theme_alone(&mut self, name: &str) -> Result<native_theme::next::Theme, String> {
+    fn theme_alone(&mut self, name: &str) -> Result<native_theme::Theme, String> {
         if name == "default" {
-            return self.next_system().cloned();
+            return self.system().cloned();
         }
         let preset = Preset::from_name(name).ok_or_else(|| {
             format!("Failed to load preset '{name}': the 0.8.0 model has no preset of that name")
         })?;
-        Ok(native_theme::next::Theme::preset(preset))
+        Ok(native_theme::Theme::preset(preset))
     }
 
     /// Why `resolved`, the 0.8.0 theme of `name` with the palette chosen
@@ -2200,7 +2198,7 @@ impl Showcase {
         &mut self,
         name: &str,
         ctx: &ThemeContext,
-        resolved: &native_theme::next::ResolvedTheme,
+        resolved: &native_theme::ResolvedTheme,
     ) -> Result<Option<crate::support::ContrastHeld>, String> {
         let (asked, used) = (ctx.contrast, resolved.context.contrast);
         if used == asked {
@@ -2209,7 +2207,7 @@ impl Showcase {
         let by_palette = asked == Contrast::High && self.palette.is_some() && {
             let mut alone = ctx.clone();
             alone.scheme = resolved.context.scheme;
-            self.next_theme_alone(name)?
+            self.theme_alone(name)?
                 .with_context(alone)
                 .resolve_current()
                 .context
@@ -2226,11 +2224,11 @@ impl Showcase {
     /// Install the theme of `name` -- `default`, the desktop's own, or a
     /// preset's -- with the palette chosen: the one place that builds the
     /// theme from the theme settings' choice. It is resolved in the context
-    /// of the mode shown and the preferences (`next_context`) and installed
-    /// (`native_theme_gpui::next::apply`); the mode shown becomes the scheme
+    /// of the mode shown and the preferences (`context`) and installed
+    /// (`native_theme_gpui::apply`); the mode shown becomes the scheme
     /// it resolved to, the palette's where one is chosen. The showcase keeps
     /// its fonts and icon choice (`keep_installed`), the theme resolved for
-    /// an inactive window (`support::NextInactive`), and the preferences
+    /// an inactive window (`support::Inactive`), and the preferences
     /// asked for, with why the theme's contrast is lower than they ask where
     /// it is and the palette High contrast set aside where it set one aside
     /// (`support::Requested`). Where the theme cannot be built or installed
@@ -2256,13 +2254,13 @@ impl Showcase {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        let theme = self.next_theme(name)?;
+        let theme = self.theme(name)?;
         // Accessibility is orthogonal to the theme choice, so a preset is
         // installed with the OS's preferences and the user's over them, as
         // the desktop's own theme is.
         let os = self.os_preferences();
         let prefs = Self::install_preferences(cx, os);
-        let ctx = self.next_context(&prefs);
+        let ctx = self.context(&prefs);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
         let inactive = theme.resolve(&inactive_ctx);
@@ -2275,7 +2273,7 @@ impl Showcase {
         let palette_set_aside = self
             .palette
             .filter(|_| resolved.context.contrast == Contrast::High);
-        native_theme_gpui::next::apply(&resolved, cx)
+        native_theme_gpui::apply(&resolved, cx)
             .map_err(|e| format!("Theme '{name}' cannot be installed: {e}"))?;
         self.is_dark = resolved.is_dark();
         self.keep_installed(name, &theme, &ctx, &resolved, window, cx);
@@ -2285,7 +2283,7 @@ impl Showcase {
             contrast_held,
             palette_set_aside,
         });
-        cx.set_global(crate::support::NextInactive(inactive));
+        cx.set_global(crate::support::Inactive(inactive));
         Ok(())
     }
 
@@ -2303,9 +2301,9 @@ impl Showcase {
         &mut self,
         name: &str,
         #[cfg_attr(not(feature = "svg-rasterize"), allow(unused_variables))]
-        theme: &native_theme::next::Theme,
+        theme: &native_theme::Theme,
         #[cfg_attr(not(feature = "svg-rasterize"), allow(unused_variables))] ctx: &ThemeContext,
-        resolved: &native_theme::next::ResolvedTheme,
+        resolved: &native_theme::ResolvedTheme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -2346,7 +2344,7 @@ impl Showcase {
     /// (`Showcase::keep_installed_theme`) -- and false is returned.
     ///
     /// `default` installs the desktop's theme kept from its last install
-    /// (`Showcase::next_system`), in the mode now shown, and reads the OS
+    /// (`Showcase::system`), in the mode now shown, and reads the OS
     /// only where none is kept: at the first install and after a reload
     /// (`reload_system_theme`). A failed read is kept, as the settings are,
     /// until the reload.
@@ -2518,7 +2516,7 @@ impl Showcase {
         // The desktop's theme is read again, and a system set's icons
         // loaded again: the system icon theme may have changed with it. A
         // bundled set's cannot, and stay.
-        self.next_system = None;
+        self.system = None;
         self.icon_load = self
             .icon_load
             .take()

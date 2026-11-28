@@ -20,7 +20,7 @@ rule refuses.
 
 Rule
 ----
-Presets: each native-theme/src/next/presets/*.rs but mod.rs.
+Presets: each native-theme/src/presets/*.rs but mod.rs.
 
 Citations. A citation is a `//` comment (not `///` or `//!`) that starts
 with the keys it cites, each in backticks, joined by `, `, ` and ` or
@@ -65,7 +65,7 @@ from pathlib import Path
 # the release tag: 0.8.0 removed them.
 PRESETS_TAG = "v0.7.2"
 PRESETS = "native-theme/src/presets"
-BUILDERS = Path("native-theme/src/next/presets")
+BUILDERS = Path("native-theme/src/presets")
 FACTS = Path("docs/platform-facts.md")
 
 ROW = re.compile(r"\|\s*`([a-z0-9_.]+)`\s*\|")

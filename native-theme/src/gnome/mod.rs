@@ -2,7 +2,7 @@
 //! scale, accessibility flags, the caret's blink and the icon theme, read
 //! from the XDG Desktop Portal Settings interface (via ashpd) and gsettings
 //! into [`GnomePortalData`], which the 0.8.0 portal reader
-//! (`next::reader::portal`) turns into the system's settings.
+//! (`reader::portal`) turns into the system's settings.
 //!
 //! # Sources
 //!
@@ -43,10 +43,10 @@ use ashpd::desktop::Color;
 use ashpd::desktop::settings::{ColorScheme, Contrast, ReducedMotion};
 
 /// The opaque colour of a portal's `(r, g, b)`, each channel held in 8 bits
-/// ([`crate::next::Color::to_srgb8`]), as 0.7.2's `Rgba::from_f32` held it.
-fn opaque_srgb8(r: f64, g: f64, b: f64) -> crate::next::Color {
-    let [r, g, b, a] = crate::next::Color::new(r as f32, g as f32, b as f32, 1.0).to_srgb8();
-    crate::next::Color::from_srgb8(r, g, b, a)
+/// ([`crate::Color::to_srgb8`]), as 0.7.2's `Rgba::from_f32` held it.
+fn opaque_srgb8(r: f64, g: f64, b: f64) -> crate::Color {
+    let [r, g, b, a] = crate::Color::new(r as f32, g as f32, b as f32, 1.0).to_srgb8();
+    crate::Color::from_srgb8(r, g, b, a)
 }
 
 /// Convert an ashpd portal Color to a colour held in 8 bits, returning None
@@ -54,7 +54,7 @@ fn opaque_srgb8(r: f64, g: f64, b: f64) -> crate::next::Color {
 /// out-of-range means "unset"). Used by the KDE reader for the portal's
 /// accent.
 #[cfg(any(feature = "kde", test))]
-pub(crate) fn portal_color_to_rgba(color: &Color) -> Option<crate::next::Color> {
+pub(crate) fn portal_color_to_rgba(color: &Color) -> Option<crate::Color> {
     let r = color.red();
     let g = color.green();
     let b = color.blue();
@@ -139,7 +139,7 @@ impl GnomePortalData {
     /// The portal's accent colour, `None` where it gave none or one with a
     /// component outside 0.0..=1.0 (per the XDG spec, out of range means
     /// "unset"), held in 8 bits.
-    pub(crate) fn accent(&self) -> Option<crate::next::Color> {
+    pub(crate) fn accent(&self) -> Option<crate::Color> {
         let (r, g, b) = self.accent_rgb?;
         ((0.0..=1.0).contains(&r) && (0.0..=1.0).contains(&g) && (0.0..=1.0).contains(&b))
             .then(|| opaque_srgb8(r, g, b))
@@ -171,8 +171,8 @@ pub(crate) fn effective_high_contrast(data: &GnomePortalData) -> bool {
 /// milliseconds (about 49.7 days) is stated as `u32::MAX`. The settings
 /// returned state the caret's fields (`caret_blink_on_ms`,
 /// `caret_blink_off_ms`, `caret_blink_timeout_ms`) and nothing else.
-pub(crate) fn caret_blink(data: &GnomePortalData) -> crate::next::SystemOverrides {
-    let mut caret = crate::next::SystemOverrides::default();
+pub(crate) fn caret_blink(data: &GnomePortalData) -> crate::SystemOverrides {
+    let mut caret = crate::SystemOverrides::default();
     if let Some(time) = data.cursor_blink_time {
         let half = time.checked_div(2);
         caret.caret_blink_on_ms = half;
@@ -323,7 +323,7 @@ pub(crate) async fn read_gnome_data() -> GnomePortalData {
 /// answer within [`PORTAL_DEADLINE`], gives no accent, or gives one with a
 /// component outside 0..=1 ([`portal_color_to_rgba`]).
 #[cfg(feature = "kde")]
-pub(crate) async fn portal_accent() -> Option<crate::next::Color> {
+pub(crate) async fn portal_accent() -> Option<crate::Color> {
     let accent = with_deadline(
         async {
             let settings = ashpd::desktop::settings::Settings::new().await.ok()?;
@@ -431,7 +431,7 @@ mod tests {
         // Each channel times 255, rounded: 51, 102, 153.
         assert_eq!(
             portal_color_to_rgba(&color),
-            Some(crate::next::Color::from_srgb8(51, 102, 153, 255))
+            Some(crate::Color::from_srgb8(51, 102, 153, 255))
         );
     }
 
@@ -452,7 +452,7 @@ mod tests {
         let color = Color::new(0.0, 0.0, 0.0);
         assert_eq!(
             portal_color_to_rgba(&color),
-            Some(crate::next::Color::from_srgb8(0, 0, 0, 255))
+            Some(crate::Color::from_srgb8(0, 0, 0, 255))
         );
     }
 
@@ -461,7 +461,7 @@ mod tests {
         let color = Color::new(1.0, 1.0, 1.0);
         assert_eq!(
             portal_color_to_rgba(&color),
-            Some(crate::next::Color::from_srgb8(255, 255, 255, 255))
+            Some(crate::Color::from_srgb8(255, 255, 255, 255))
         );
     }
 
@@ -502,7 +502,7 @@ mod tests {
         // Each channel times 255, rounded: 51, 102, 204.
         assert_eq!(
             read.accent(),
-            Some(crate::next::Color::from_srgb8(51, 102, 204, 255))
+            Some(crate::Color::from_srgb8(51, 102, 204, 255))
         );
     }
 

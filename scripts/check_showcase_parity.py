@@ -242,7 +242,7 @@ The key is `[<run>@][<preset>[/<variant>]:]<element id>.<property>`:
 - `<run>@` (`rest`, `hover` or `menu`) scopes it to that run (see Inputs);
   without it the exception holds in every run.
 
-The preset is a name `Preset::as_str` gives (native-theme/src/next/preset.rs)
+The preset is a name `Preset::as_str` gives (native-theme/src/preset.rs)
 or a bundled palette's (`Palette::BUNDLED_NAMES`, which the capture lists
 still run until the cut's step 6). Two
 keys for the same element property whose scopes overlap (`x.w` and
@@ -312,8 +312,8 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 
 ELEMENTS = os.path.join(PROJECT_ROOT, "docs", "showcase-elements.toml")
 EXCEPTIONS = os.path.join(PROJECT_ROOT, "docs", "showcase-exceptions.toml")
-PRESETS = os.path.join(PROJECT_ROOT, "native-theme", "src", "next", "preset.rs")
-PALETTES = os.path.join(PROJECT_ROOT, "native-theme", "src", "next", "palette.rs")
+PRESETS = os.path.join(PROJECT_ROOT, "native-theme", "src", "preset.rs")
+PALETTES = os.path.join(PROJECT_ROOT, "native-theme", "src", "palette.rs")
 
 KINDS = ("gpui", "iced", "egui")
 VARIANTS = ("light", "dark")

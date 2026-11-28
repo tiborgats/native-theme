@@ -18,7 +18,7 @@ use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, TransformAnimati
 use crate::ThemeAtlas;
 
 /// Which of native-theme's five per-context icon sizes to use
-/// ([`next::icon_size`](crate::next::icon_size), the theme's `icons.sizes`). egui has no
+/// ([`icon_size`](crate::icon_size), the theme's `icons.sizes`). egui has no
 /// icon-size vocabulary of its own (spec §9.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -739,8 +739,8 @@ mod tests {
     /// adwaita's two variants, whose text colours differ (asserted). Only the
     /// `material-icons` test uses it, so it is compiled with that feature alone.
     #[cfg(feature = "material-icons")]
-    fn two_variant_atlas() -> Result<ThemeAtlas, crate::next::Unmapped> {
-        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
+    fn two_variant_atlas() -> Result<ThemeAtlas, crate::Unmapped> {
+        let atlas = crate::install_tests::preset_atlas(native_theme::Preset::Adwaita)?;
         assert_ne!(
             atlas.text_color(egui::Theme::Light),
             atlas.text_color(egui::Theme::Dark)
@@ -794,8 +794,8 @@ mod tests {
     /// T9, per-scheme icon theme: kde-breeze names `breeze` for light and `breeze-dark` for
     /// dark (its 0.8.0 builder, `icons.theme`).
     #[test]
-    fn the_icon_theme_is_per_scheme() -> Result<(), crate::next::Unmapped> {
-        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::KdeBreeze)?;
+    fn the_icon_theme_is_per_scheme() -> Result<(), crate::Unmapped> {
+        let atlas = crate::install_tests::preset_atlas(native_theme::Preset::KdeBreeze)?;
         assert_eq!(atlas.icon_theme(egui::Theme::Light), Some("breeze"));
         assert_eq!(atlas.icon_theme(egui::Theme::Dark), Some("breeze-dark"));
         Ok(())
@@ -832,7 +832,7 @@ mod tests {
     /// a Breeze-style icon, a provider's differing bytes.
     #[cfg(feature = "material-icons")]
     #[test]
-    fn the_uri_follows_the_bytes() -> Result<(), crate::next::Unmapped> {
+    fn the_uri_follows_the_bytes() -> Result<(), crate::Unmapped> {
         let ctx = egui::Context::default();
 
         // Two frames of the Material indicator, `material_spinner` (`native-theme/src/spinners.rs:145-148`),
@@ -1032,12 +1032,11 @@ mod tests {
     /// colour for. A bundled set's is untouched without a tint, as [`IconKey::tint`] says, and
     /// coloured with one.
     #[test]
-    fn a_providers_own_svg_takes_the_colour_its_set_loads_in() -> Result<(), crate::next::Unmapped>
-    {
+    fn a_providers_own_svg_takes_the_colour_its_set_loads_in() -> Result<(), crate::Unmapped> {
         const MONOCHROME: &[u8] =
             br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>"#;
         let ctx = egui::Context::default();
-        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
+        let atlas = crate::install_tests::preset_atlas(native_theme::Preset::Adwaita)?;
         atlas.install(&ctx);
         ctx.set_theme(egui::Theme::Light);
         let text = atlas.text_color(egui::Theme::Light);
@@ -1117,7 +1116,7 @@ mod tests {
         const BARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v12H2z"/></svg>"#;
         if crate::icon_fixture::in_child() {
             let ctx = egui::Context::default();
-            let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
+            let atlas = crate::install_tests::preset_atlas(native_theme::Preset::Adwaita)?;
             atlas.install(&ctx);
             ctx.set_theme(egui::Theme::Light);
             let text = hex_rgb(

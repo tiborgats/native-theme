@@ -4,11 +4,11 @@ use std::ops::RangeInclusive;
 
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
-use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
-use crate::{next, scope};
+use crate::{reads, scope};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -186,13 +186,13 @@ impl Look {
     /// `from_state`); the thumb's outline colour at `NONE`, and at `HOVER` and `FOCUSED` where
     /// a rule states it; the window's background as the ground. Each `None` where the theme
     /// states none, which keeps egui's own (spec §10, rule 0).
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
-        Self::next_noted(r, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
+        Self::noted(r, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
-    /// theme states as layers that are all gradients, read as unstated ([`next::fill`]).
-    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
+    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]).
+    pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let sl = &r.slider;
         let off = WidgetState::DISABLED;
         let rest = sl.thumb(WidgetState::NONE);
@@ -200,45 +200,45 @@ impl Look {
         let (track_off, active_off, thumb_off) =
             (sl.track(off), sl.active_track(off), sl.thumb(off));
         Self {
-            track_color: next::fill(
+            track_color: reads::fill(
                 &sl.track(WidgetState::NONE),
                 "slider.track(NONE).fill",
                 unmapped,
             ),
-            fill_color: next::fill(
+            fill_color: reads::fill(
                 &sl.active_track(WidgetState::NONE),
                 "slider.active_track(NONE).fill",
                 unmapped,
             ),
-            thumb_color: next::fill(&rest, "slider.thumb(NONE).fill", unmapped),
-            thumb_hover_color: next::ruled_fill(
+            thumb_color: reads::fill(&rest, "slider.thumb(NONE).fill", unmapped),
+            thumb_hover_color: reads::ruled_fill(
                 &hover,
                 &hover,
                 "slider.thumb(HOVER).fill",
                 unmapped,
             ),
-            disabled_track_color: next::ruled_fill(
+            disabled_track_color: reads::ruled_fill(
                 &track_off,
                 &track_off,
                 "slider.track(DISABLED).fill",
                 unmapped,
             ),
-            disabled_fill_color: next::ruled_fill(
+            disabled_fill_color: reads::ruled_fill(
                 &active_off,
                 &active_off,
                 "slider.active_track(DISABLED).fill",
                 unmapped,
             ),
-            disabled_thumb_color: next::ruled_fill(
+            disabled_thumb_color: reads::ruled_fill(
                 &thumb_off,
                 &thumb_off,
                 "slider.thumb(DISABLED).fill",
                 unmapped,
             ),
-            thumb_border_color: next::stroke_color_of(&rest),
-            thumb_hover_border_color: next::ruled_stroke(&hover, &hover),
-            thumb_focus_border_color: next::ruled_stroke(&focus, &focus),
-            background: next::window_background(r),
+            thumb_border_color: reads::stroke_color_of(&rest),
+            thumb_hover_border_color: reads::ruled_stroke(&hover, &hover),
+            thumb_focus_border_color: reads::ruled_stroke(&focus, &focus),
+            background: reads::window_background(r),
         }
     }
 }
@@ -258,12 +258,12 @@ impl Geometry {
     /// The sizes of a slider of a 0.8.0 theme, `width` wide: `slider.thumb(NONE)`'s minimum
     /// width, `slider.track(NONE)`'s minimum height and the thumb's outline width where it is
     /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), each where stated.
-    pub(crate) fn next_of(r: &NextResolvedTheme, width: f32) -> Option<Self> {
+    pub(crate) fn of(r: &NtResolvedTheme, width: f32) -> Option<Self> {
         let sl = &r.slider;
         let thumb = sl.thumb(WidgetState::NONE);
         let [diameter, _] = thumb.min_size;
         let [_, rail] = sl.track(WidgetState::NONE).min_size;
-        Self::checked(diameter, rail, width, next::stroke_width_of(&thumb))
+        Self::checked(diameter, rail, width, reads::stroke_width_of(&thumb))
     }
 
     /// The sizes, `None` where one is not finite.
@@ -302,8 +302,8 @@ impl egui::Widget for Slider<'_> {
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
             let theme = ui.ctx().theme();
-            let r = atlas.next_resolved_for(theme)?;
-            let (look, geometry) = (Look::next_of(r), Geometry::next_of(r, width)?);
+            let r = atlas.resolved_for(theme)?;
+            let (look, geometry) = (Look::of(r), Geometry::of(r, width)?);
             let ground = as_one.then(|| backdrop.or(look.background)).flatten();
             Some((geometry, look, ground))
         });

@@ -1005,7 +1005,7 @@ fn screenshot(cx: &mut App, window: AnyWindowHandle, path: String, outputs: RunO
 /// Each flag takes exactly what its Select offers, through the shared
 /// crate's one validator per flag (`cli`): `--variant` a row of the
 /// colour-mode Select, `--theme` one of the preset switch
-/// (`cli::next_theme_key`: `default` and this platform's presets of the
+/// (`cli::theme_key`: `default` and this platform's presets of the
 /// 0.8.0 model; a community preset of the 0.7.2 model is reported, its
 /// colours being a palette), `--palette` one of the palette Select
 /// (`cli::palette_key`: `none` or a bundled palette, laid over the theme
@@ -1037,7 +1037,7 @@ fn apply_cli_args(
     let theme = cli_args
         .theme
         .as_deref()
-        .and_then(|name| reported(cli::next_theme_key(name)))
+        .and_then(|name| reported(cli::theme_key(name)))
         .map(|key| match key {
             ThemeKey::Default => "default".to_string(),
             ThemeKey::Preset(preset) => preset,

@@ -4,10 +4,10 @@
 /// A widget role: the *content* style for one kind of widget.
 ///
 /// **Exactly one variant per widget field of
-/// [`ResolvedTheme`](native_theme::next::ResolvedTheme)**, `text_area`, `radio` and
+/// [`ResolvedTheme`](native_theme::ResolvedTheme)**, `text_area`, `radio` and
 /// `menu_bar` aside: a multi-line `TextEdit` is drawn in `Role::Input`, and its own border
-/// reaches it through [`text_area_margin`](crate::next::text_area_margin) and
-/// [`text_area_frame`](crate::next::text_area_frame); a `RadioButton` is drawn in its
+/// reaches it through [`text_area_margin`](crate::text_area_margin) and
+/// [`text_area_frame`](crate::text_area_frame); a `RadioButton` is drawn in its
 /// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
 /// fields.
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
@@ -192,7 +192,7 @@ pub enum Surface {
     Panel(PanelSide),
     /// `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`): `defaults` chrome with
     /// `layout.window_margin`
-    /// ([`LayoutMetrics::window_margin`](native_theme::next::LayoutMetrics::window_margin))
+    /// ([`LayoutMetrics::window_margin`](native_theme::LayoutMetrics::window_margin))
     /// as its inner margin on all four sides —
     /// the gap between the window's edge and its content, which is what the application's
     /// `CentralPanel` is. Where `window_margin` is `None` (spec §2, *Unstated sizes*) the inner
@@ -215,7 +215,7 @@ pub enum PanelSide {
 }
 
 /// One of four text roles, each a style of the 0.8.0 model's typography
-/// (`native_theme::next::Typography`), laid over the body's, or the body's where the theme
+/// (`native_theme::Typography`), laid over the body's, or the body's where the theme
 /// defines no such style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -269,7 +269,7 @@ impl Role {
 
     /// The stable identifier used in `mapping.toml` and the generated `src/mapping.md`, e.g.
     /// `"combo_box"`. Equals the corresponding
-    /// [`ResolvedTheme`](native_theme::next::ResolvedTheme) field name.
+    /// [`ResolvedTheme`](native_theme::ResolvedTheme) field name.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -422,7 +422,7 @@ impl Surface {
 )]
 mod tests {
     use super::*;
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     use std::collections::BTreeSet;
 
     /// The fields of the 0.8.0 `ResolvedTheme` that are no widget: the theme's identity and
@@ -450,13 +450,13 @@ mod tests {
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
-             through `next::text_area_margin` and `next::text_area_frame`",
+             through `text_area_margin` and `text_area_frame`",
         ),
         (
             "radio",
             "egui has no radio role: a `RadioButton` is drawn in its scope's cell and takes \
              its scope's ring; a ring the radio's indicator states is noted unmapped \
-             (`next::build`)",
+             (`mapping::build`)",
         ),
         (
             "menu_bar",

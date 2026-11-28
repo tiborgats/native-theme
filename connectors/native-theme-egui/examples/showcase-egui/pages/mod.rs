@@ -195,11 +195,9 @@ pub(crate) fn caption(reg: &mut Registry, ui: &mut egui::Ui, text: &str) -> egui
 /// (`Button::min_size` starts at `Vec2::ZERO`, egui-0.37.0 `src/widgets/button.rs:67`); and no
 /// least height of the page's own: a `Button` raises its height to `interact_size.y`, the
 /// button scope's, unless it is small (egui 0.36.2 `src/widgets/button.rs:306-309`).
-pub(crate) fn button_min_size(r: Option<&native_theme::next::ResolvedTheme>) -> egui::Vec2 {
+pub(crate) fn button_min_size(r: Option<&native_theme::ResolvedTheme>) -> egui::Vec2 {
     let [width, _] = r.map_or([None, None], |r| {
-        r.button
-            .body(native_theme::next::WidgetState::NONE)
-            .min_size
+        r.button.body(native_theme::WidgetState::NONE).min_size
     });
     egui::vec2(width.unwrap_or_default(), 0.0)
 }
@@ -210,39 +208,37 @@ pub(crate) fn button_min_size(r: Option<&native_theme::next::ResolvedTheme>) -> 
 /// own where the theme states none (egui-0.37.0 `src/widgets/text_edit/builder.rs:156`); and no
 /// least width of the page's own: a `TextEdit` is its `desired_width` wide,
 /// `spacing.text_edit_width` unless given one.
-pub(crate) fn input_min_size(r: Option<&native_theme::next::ResolvedTheme>) -> egui::Vec2 {
+pub(crate) fn input_min_size(r: Option<&native_theme::ResolvedTheme>) -> egui::Vec2 {
     let [_, height] = r.map_or([None, None], |r| {
-        r.input
-            .field(native_theme::next::WidgetState::NONE)
-            .min_size
+        r.input.field(native_theme::WidgetState::NONE).min_size
     });
     egui::vec2(0.0, height.unwrap_or_default())
 }
 
-/// The frame `build` (`next::input_frame`) makes of the installed 0.8.0 theme `r` for the field
+/// The frame `build` (`native_theme_egui::input_frame`) makes of the installed 0.8.0 theme `r` for the field
 /// `id`; `None`, egui's own frame, where the theme states none egui can take
-/// (`next::Unmapped`) or no 0.8.0 theme is installed.
+/// (`native_theme_egui::Unmapped`) or no 0.8.0 theme is installed.
 pub(crate) fn field_frame(
     ui: &egui::Ui,
     id: egui::Id,
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     build: fn(
         &egui::Ui,
         egui::Id,
-        &native_theme::next::ResolvedTheme,
-    ) -> native_theme_egui::next::Mapped<egui::Frame>,
+        &native_theme::ResolvedTheme,
+    ) -> native_theme_egui::Mapped<egui::Frame>,
 ) -> Option<egui::Frame> {
     r.and_then(|r| build(ui, id, r).ok())
 }
 
-/// [`field_frame`] of `next::text_area_frame`, the multi-line field's, with the notes it returns
+/// [`field_frame`] of `native_theme_egui::text_area_frame`, the multi-line field's, with the notes it returns
 /// on values it draws otherwise than stated; no note where it gives no frame.
 pub(crate) fn text_area_frame(
     ui: &egui::Ui,
     id: egui::Id,
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
 ) -> (Option<egui::Frame>, Vec<native_theme_egui::Note>) {
-    match r.and_then(|r| native_theme_egui::next::text_area_frame(ui, id, r).ok()) {
+    match r.and_then(|r| native_theme_egui::text_area_frame(ui, id, r).ok()) {
         Some((frame, notes)) => (Some(frame), notes),
         None => (None, Vec::new()),
     }

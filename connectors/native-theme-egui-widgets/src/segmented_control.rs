@@ -2,13 +2,13 @@
 
 use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui::{self, accesskit};
-use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
-use native_theme_egui::next::padding_of;
+use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::padding_of;
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::expander::Padding;
-use crate::next;
 use crate::parts::Parts;
+use crate::reads;
 
 /// One control of joined segments, one of them selected: `segmented_control.*`.
 ///
@@ -156,29 +156,29 @@ impl Look {
     /// `segmented_control.segment(NONE)` states its top or bottom padding, the dividers'
     /// colour, `segmented_control.separator(NONE)`'s fill where stated, the track's padding and
     /// the segments' corners.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
-        Self::next_noted(r, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
+        Self::noted(r, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at the hover fill's and the
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at the hover fill's and the
     /// dividers' homes where the theme states one as layers that are all gradients, read as
-    /// unstated ([`next::fill`]), and at the segments' corners' where the theme states them in a
+    /// unstated ([`reads::fill`]), and at the segments' corners' where the theme states them in a
     /// form egui cannot draw as one radius, each segment then rounding only the corners it
-    /// shares with the outline ([`next::corners`]).
-    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
+    /// shares with the outline ([`reads::corners`]).
+    pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let sc = &r.segmented_control;
         let hover = sc.segment(WidgetState::HOVER);
         let [top, _, bottom, _] = padding_of(&sc.segment(WidgetState::NONE));
         Self {
-            background: next::window_background(r),
-            hover: next::ruled_fill(
+            background: reads::window_background(r),
+            hover: reads::ruled_fill(
                 &hover,
                 &hover,
                 "segmented_control.segment(HOVER).fill",
                 unmapped,
             ),
             padded: top.is_some() || bottom.is_some(),
-            separator: next::fill(
+            separator: reads::fill(
                 &sc.separator(WidgetState::NONE),
                 "segmented_control.separator(NONE).fill",
                 unmapped,
@@ -192,7 +192,7 @@ impl Look {
                     left,
                 }
             },
-            segment_radius: next::corners(
+            segment_radius: reads::corners(
                 &sc.segment(WidgetState::NONE),
                 "segmented_control.segment(NONE).corners",
                 unmapped,
@@ -211,8 +211,7 @@ impl egui::Widget for SegmentedControl<'_> {
         } = self;
         // Without an atlas, egui's own row.
         let theme = ui.ctx().theme();
-        let read = ThemeAtlas::from_ctx(ui.ctx())
-            .and_then(|a| a.next_resolved_for(theme).map(Look::next_of));
+        let read = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved_for(theme).map(Look::of));
         if let Some(look) = read {
             let unstated = !look.padded;
             let hover = look.hover;

@@ -6,8 +6,8 @@ use super::{GpuiIcon, IconUse, load_gpui_icon};
 use gpui::{App, AssetSource, Global, SharedString};
 use gpui_component::theme::Theme as GpuiTheme;
 use gpui_component::{IconName, IconNamed};
+use native_theme::Scheme;
 use native_theme::icons::{IconData, IconSet};
-use native_theme::next::Scheme;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -231,8 +231,8 @@ impl ThemeIcons {
 /// A 0.8.0 theme's icons: the set and the icon theme of `icons`
 /// (`icons.set`, `icons.theme`) for the mode of its scheme
 /// (`context.scheme`).
-impl From<&native_theme::next::ResolvedTheme> for ThemeIcons {
-    fn from(r: &native_theme::next::ResolvedTheme) -> Self {
+impl From<&native_theme::ResolvedTheme> for ThemeIcons {
+    fn from(r: &native_theme::ResolvedTheme) -> Self {
         Self::for_mode(r.icons.set, r.context.scheme, r.icons.theme.as_deref())
     }
 }
@@ -395,9 +395,9 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 /// The handle installed must be the one whose `assets()` went to
 /// `Application::with_assets`: otherwise [`report`](Self::report) says
 /// [`WidgetIconsReport::NoAssetSource`] and the widgets keep gpui-component's
-/// glyphs. [`install`](Self::install) comes before [`apply`](crate::next::apply),
+/// glyphs. [`install`](Self::install) comes before [`apply`](crate::apply),
 /// else the report says [`WidgetIconsReport::NotTold`] until the next theme
-/// change. [`apply`](crate::next::apply) tells an installed handle the
+/// change. [`apply`](crate::apply) tells an installed handle the
 /// theme's icons. The handle follows the colour mode: it answers from the
 /// icons of the mode gpui-component's theme is in.
 ///
@@ -1420,7 +1420,7 @@ mod tests {
     /// `segoe-fluent` in both.
     #[test]
     fn a_next_theme_tells_its_set_and_its_schemes_icon_theme() {
-        use native_theme::next::{Preset, Theme, ThemeContext};
+        use native_theme::{Preset, Theme, ThemeContext};
         for (preset, set, light, dark) in [
             (
                 Preset::KdeBreeze,

@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 use egui::{Color32, CornerRadius, Margin, Shadow, Stroke, Style, Theme, Vec2};
-use native_theme::next::PartStated;
-use native_theme_showcase_support::next::values::Styled;
+use native_theme::PartStated;
+use native_theme_showcase_support::values::Styled;
 
 use crate::convert;
 use crate::mapping_doc::{Manifest, Row, Sink, Verdict, surface_by_key};
@@ -29,22 +29,22 @@ mod t4;
 
 // ---- the combinations (C6), on the 0.8.0 build ----------------------------------------------
 
-/// One bundled preset in one scheme on the 0.8.0 path: the atlas `ThemeAtlas::next_builder`
+/// One bundled preset in one scheme on the 0.8.0 path: the atlas `ThemeAtlas::builder`
 /// builds from the preset resolved in both schemes, for an active and an inactive window, with
-/// no plan; the theme the scheme draws, and its serialised form (`next::values::theme_json`), in which
+/// no plan; the theme the scheme draws, and its serialised form (`values::theme_json`), in which
 /// T10 reads every home that is no ruled or window part's ([`at_home`]).
-struct NextCombination {
+struct Combination {
     key: &'static str,
     scheme: Theme,
     atlas: ThemeAtlas,
-    resolved: native_theme::next::ResolvedTheme,
+    resolved: native_theme::ResolvedTheme,
     /// The theme resolved for the scheme's window without the focus, which the
-    /// `WindowTitleBar` frame fills from (`next::build::frame_source`).
-    inactive: native_theme::next::ResolvedTheme,
+    /// `WindowTitleBar` frame fills from (`mapping::build::frame_source`).
+    inactive: native_theme::ResolvedTheme,
     json: serde_json::Value,
 }
 
-impl NextCombination {
+impl Combination {
     fn label(&self) -> String {
         format!(
             "{}/{}",
@@ -76,13 +76,13 @@ impl NextCombination {
     }
 }
 
-/// `theme` in both schemes, named `key`: one atlas carrying both, as [`next_combinations`]
+/// `theme` in both schemes, named `key`: one atlas carrying both, as [`combinations`]
 /// builds a bundled preset's.
-fn next_pair(
+fn pair(
     key: &'static str,
-    theme: &native_theme::next::Theme,
-) -> Result<[NextCombination; 2], Box<dyn std::error::Error>> {
-    use native_theme::next::ThemeContext;
+    theme: &native_theme::Theme,
+) -> Result<[Combination; 2], Box<dyn std::error::Error>> {
+    use native_theme::ThemeContext;
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -93,18 +93,18 @@ fn next_pair(
     pair_of(key, [light, light_inactive, dark, dark_inactive])
 }
 
-/// The pair [`next_pair`] builds, from the theme already resolved for the four contexts it
+/// The pair [`pair`] builds, from the theme already resolved for the four contexts it
 /// names: light, light without the focus, dark, dark without the focus.
 fn pair_of(
     key: &'static str,
-    [light, light_inactive, dark, dark_inactive]: [native_theme::next::ResolvedTheme; 4],
-) -> Result<[NextCombination; 2], Box<dyn std::error::Error>> {
-    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-    let one = |scheme, resolved, inactive| -> Result<NextCombination, String> {
-        Ok(NextCombination {
+    [light, light_inactive, dark, dark_inactive]: [native_theme::ResolvedTheme; 4],
+) -> Result<[Combination; 2], Box<dyn std::error::Error>> {
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let one = |scheme, resolved, inactive| -> Result<Combination, String> {
+        Ok(Combination {
             key,
             scheme,
-            json: native_theme_showcase_support::next::values::theme_json(&resolved)?,
+            json: native_theme_showcase_support::values::theme_json(&resolved)?,
             atlas: atlas.clone(),
             resolved,
             inactive,
@@ -117,11 +117,11 @@ fn pair_of(
 }
 
 /// Every bundled preset (`Preset::ALL`) in both schemes, one atlas per preset carrying both.
-fn next_combinations() -> Result<Vec<NextCombination>, Box<dyn std::error::Error>> {
-    use native_theme::next::{Preset, Theme as NextTheme};
+fn combinations() -> Result<Vec<Combination>, Box<dyn std::error::Error>> {
+    use native_theme::{Preset, Theme as NtTheme};
     let mut out = Vec::new();
     for preset in Preset::ALL {
-        out.extend(next_pair(preset.as_str(), &NextTheme::preset(*preset))?);
+        out.extend(pair(preset.as_str(), &NtTheme::preset(*preset))?);
     }
     if out.len() != 2 * Preset::ALL.len() {
         return Err(format!("{} combinations, two per preset", out.len()).into());
@@ -321,7 +321,7 @@ fn read_frame(frame: &egui::Frame, path: &str) -> Option<Val> {
 /// other cells the cell each is built from (`mapping_tests::built_from`). With
 /// `AccessibilityPreferences::default()` and no patch, the stored base style is the one the
 /// cells were derived from.
-fn inherited_style(c: &NextCombination, sink: &Sink) -> Style {
+fn inherited_style(c: &Combination, sink: &Sink) -> Style {
     match (sink.scope.as_deref(), sink.variant.as_deref()) {
         (None, _) => c.scheme.default_style(), // egui/src/memory/theme.rs:24-29
         (Some(scope), None | Some("normal")) => {
@@ -342,7 +342,7 @@ fn inherited_style(c: &NextCombination, sink: &Sink) -> Style {
 /// The value the atlas publishes at `sink` (§13.1's location rule), and the value the location
 /// inherits there (`inherited_style`; for a `Surface` frame, egui's preset frame over the base
 /// style, §3.4).
-fn read_sink(c: &NextCombination, sink: &Sink) -> (Option<Val>, Option<Val>) {
+fn read_sink(c: &Combination, sink: &Sink) -> (Option<Val>, Option<Val>) {
     match (&sink.scope, &sink.surface) {
         (Some(scope), _) => {
             let cell = c.cell(
@@ -372,7 +372,7 @@ fn read_sink(c: &NextCombination, sink: &Sink) -> (Option<Val>, Option<Val>) {
 
 /// The `Style` a sink that is no `Surface` frame's is read from: its role's cell, else the base
 /// style.
-fn location<'a>(c: &'a NextCombination, sink: &Sink) -> &'a Style {
+fn location<'a>(c: &'a Combination, sink: &Sink) -> &'a Style {
     match &sink.scope {
         Some(scope) => c.cell(
             role_by_key(scope),
@@ -428,12 +428,12 @@ fn ruled_home(home: &str) -> Option<[&str; 4]> {
 /// query's state (`values::ruled_style`; a window part `WindowChrome`'s getter at
 /// `WindowState::default()`, the query written `normal`).
 fn styled_at(
-    c: &NextCombination,
+    c: &Combination,
     [widget, part, query, _]: [&str; 4],
-) -> Result<(Styled, native_theme::next::WidgetState), String> {
-    use native_theme::next::{WidgetState, WindowState};
+) -> Result<(Styled, native_theme::WidgetState), String> {
+    use native_theme::{WidgetState, WindowState};
     if widget != "window" {
-        return native_theme_showcase_support::next::values::ruled_style(
+        return native_theme_showcase_support::values::ruled_style(
             &c.resolved,
             widget,
             part,
@@ -457,8 +457,8 @@ fn styled_at(
 /// no rule requiring a state wrote is `Null` (spec §2, `from_state`): the theme states nothing
 /// for that state, and egui's own treatment stands there (spec §10, rule 0) — Widget Info marks
 /// such a value stated at rest.
-fn at_home(c: &NextCombination, home: &str) -> Result<Native, String> {
-    use native_theme::next::WidgetState;
+fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
+    use native_theme::WidgetState;
     if let Some((part, property)) = static_part(c, home) {
         return part_value(part, property)
             .ok_or_else(|| format!("`{home}`: T10 reads no `{property}` of this part"));
@@ -502,9 +502,9 @@ fn at_home(c: &NextCombination, home: &str) -> Result<Native, String> {
 /// part's property ([`part_value`]) rather than walked in the serialised form, whose corners
 /// and strokes are their stated shapes.
 fn static_part<'a, 'h>(
-    c: &'a NextCombination,
+    c: &'a Combination,
     home: &'h str,
-) -> Option<(&'a native_theme::next::PartStyle, &'h str)> {
+) -> Option<(&'a native_theme::PartStyle, &'h str)> {
     let r = &c.resolved;
     [
         ("tooltip.panel.", &r.tooltip.panel),
@@ -516,29 +516,29 @@ fn static_part<'a, 'h>(
     .find_map(|(head, part)| home.strip_prefix(head).map(|property| (part, property)))
 }
 
-/// A part's outline colour as a border drawn for a state takes it (`next::build::line_of`):
+/// A part's outline colour as a border drawn for a state takes it (`mapping::build::line_of`):
 /// transparent for a stroke stated as none (spec §10, rule 2), else its one colour; `None` where
 /// the part states no stroke, or one egui cannot draw.
-fn line_colour(part: &native_theme::next::PartStyle) -> Option<Color32> {
+fn line_colour(part: &native_theme::PartStyle) -> Option<Color32> {
     match part.stroke.prevailing() {
-        native_theme::next::Stroke::None if part.stated.contains(PartStated::STROKE) => {
+        native_theme::Stroke::None if part.stated.contains(PartStated::STROKE) => {
             Some(Color32::TRANSPARENT)
         }
-        _ => crate::next::stroke_color_of(part),
+        _ => crate::stroke_color_of(part),
     }
 }
 
 /// The border colour a rule states for the state of `home`'s query (`<part>(<query>)`, its
-/// `from_state` stroke bit; `next::build::state_line`), as egui is handed it over `fill`: drawn
+/// `from_state` stroke bit; `mapping::build::state_line`), as egui is handed it over `fill`: drawn
 /// where the resting outline `rest` lies (`style::states::state_borders` takes the resting
 /// outline's alignment); `None` where no rule states the stroke for the state.
 fn state_outline(
-    c: &NextCombination,
+    c: &Combination,
     home: &str,
     rest: &str,
     fill: Option<Color32>,
 ) -> Result<Option<Color32>, String> {
-    let part = |h: &str| -> Result<native_theme::next::PartStyle, String> {
+    let part = |h: &str| -> Result<native_theme::PartStyle, String> {
         let split = ruled_home(h).ok_or_else(|| format!("`{h}` is no ruled part"))?;
         match styled_at(c, split)?.0 {
             Styled::Part(part) => Ok(part),
@@ -550,11 +550,11 @@ fn state_outline(
         return Ok(None);
     }
     let rest = part(rest)?;
-    Ok(line_colour(&state).map(|x| crate::next::stroke_color_over(&rest, x, fill)))
+    Ok(line_colour(&state).map(|x| crate::stroke_color_over(&rest, x, fill)))
 }
 
 /// The homes under a query with a state that the 0.8.0 build reads whole, with what the query's
-/// style states at rest: a part the widget draws in that state alone (`next::build`), so its
+/// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
 /// look at rest is its look there — the selected tab's outline (`cell_source`, the table of
 /// homes' `tab.border` rows), the check mark of a checked box, the outline of the checked box
 /// (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
@@ -572,27 +572,27 @@ fn number_or_null(v: Option<f32>) -> Native {
     v.map_or(Native::Null, Native::Number)
 }
 
-/// A part's property as the connector's readers give it (`next::reads`, `next::fill_color`,
+/// A part's property as the connector's readers give it (`mapping::reads`, `fill_color`,
 /// `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of`).
-fn part_value(p: &native_theme::next::PartStyle, property: &str) -> Option<Native> {
-    let [top, right, bottom, left] = crate::next::padding_of(p);
+fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
+    let [top, right, bottom, left] = crate::padding_of(p);
     let stated = |bit: PartStated| p.stated.contains(bit);
     Some(match property {
-        "fill" => match crate::next::fill_color(p) {
+        "fill" => match crate::fill_color(p) {
             Some(x) => Native::Color(x),
             None if stated(PartStated::FILL) => Native::Other("a fill of gradients".to_owned()),
             None => Native::Null,
         },
-        // a stroke stated as none gives an outline at rest no colour (`next::build::edge`); a
+        // a stroke stated as none gives an outline at rest no colour (`mapping::build::edge`); a
         // state's border takes it as transparent ([`line_colour`])
-        "stroke.color" => match (crate::next::stroke_color_of(p), &p.stroke) {
+        "stroke.color" => match (crate::stroke_color_of(p), &p.stroke) {
             (Some(x), _) => Native::Color(x),
-            (None, native_theme::next::Stroke::None) => Native::Null,
+            (None, native_theme::Stroke::None) => Native::Null,
             (None, _) if stated(PartStated::STROKE) => Native::Other(format!("{:?}", p.stroke)),
             (None, _) => Native::Null,
         },
-        "stroke.width" => number_or_null(crate::next::stroke_width_of(p)),
-        "corners" => number_or_null(crate::next::radius_of(p)),
+        "stroke.width" => number_or_null(crate::stroke_width_of(p)),
+        "corners" => number_or_null(crate::radius_of(p)),
         "padding.top" => number_or_null(top),
         "padding.right" => number_or_null(right),
         "padding.bottom" => number_or_null(bottom),
@@ -609,11 +609,11 @@ fn part_value(p: &native_theme::next::PartStyle, property: &str) -> Option<Nativ
 }
 
 /// A text style's property, where stated.
-fn text_value(t: &native_theme::next::TextStyle, property: &str) -> Option<Native> {
-    use native_theme::next::TextStated;
+fn text_value(t: &native_theme::TextStyle, property: &str) -> Option<Native> {
+    use native_theme::TextStated;
     let stated = |bit: TextStated| t.stated.contains(bit);
     Some(match property {
-        "color" => crate::next::text_color_of(t).map_or(Native::Null, Native::Color),
+        "color" => crate::text_color_of(t).map_or(Native::Null, Native::Color),
         "size_px" => number_or_null(stated(TextStated::SIZE_PX).then_some(t.size_px)),
         "weight" => number_or_null(stated(TextStated::WEIGHT).then_some(f32::from(t.weight))),
         "line_height" => number_or_null(stated(TextStated::LINE_HEIGHT).then_some(t.line_height)),
@@ -623,12 +623,12 @@ fn text_value(t: &native_theme::next::TextStyle, property: &str) -> Option<Nativ
 }
 
 /// An icon's property, where stated.
-fn icon_value(i: &native_theme::next::IconStyle, property: &str) -> Option<Native> {
-    use native_theme::next::IconStated;
+fn icon_value(i: &native_theme::IconStyle, property: &str) -> Option<Native> {
+    use native_theme::IconStated;
     let stated = |bit: IconStated| i.stated.contains(bit);
     Some(match property {
-        "color" => crate::next::reads::icon(i)
-            .map_or(Native::Null, |x| Native::Color(crate::next::to_color32(x))),
+        "color" => crate::mapping::reads::icon(i)
+            .map_or(Native::Null, |x| Native::Color(crate::to_color32(x))),
         "size" => number_or_null(stated(IconStated::SIZE).then_some(i.size)),
         "stroke_width" => number_or_null(
             stated(IconStated::STROKE_WIDTH)
@@ -683,16 +683,16 @@ fn walked(json: &serde_json::Value, home: &str) -> Result<Native, String> {
             |f| Native::Number(f as f32),
         ),
         serde_json::Value::String(s) if s == "none" => Native::Null,
-        serde_json::Value::String(s) => native_theme::next::Color::from_str(s).map_or_else(
+        serde_json::Value::String(s) => native_theme::Color::from_str(s).map_or_else(
             |_| Native::Other(s.clone()),
-            |x| Native::Color(crate::next::to_color32(x)),
+            |x| Native::Color(crate::to_color32(x)),
         ),
         other => Native::Other(other.to_string()),
     })
 }
 
 /// `home`'s colour, `None` where the theme states none there.
-fn colour_at(c: &NextCombination, home: &str) -> Result<Option<Color32>, String> {
+fn colour_at(c: &Combination, home: &str) -> Result<Option<Color32>, String> {
     match at_home(c, home)? {
         Native::Color(x) => Ok(Some(x)),
         Native::Null => Ok(None),
@@ -701,7 +701,7 @@ fn colour_at(c: &NextCombination, home: &str) -> Result<Option<Color32>, String>
 }
 
 /// `home`'s number, `None` where the theme states none there.
-fn number_at(c: &NextCombination, home: &str) -> Result<Option<f32>, String> {
+fn number_at(c: &Combination, home: &str) -> Result<Option<f32>, String> {
     match at_home(c, home)? {
         Native::Number(x) => Ok(Some(x)),
         Native::Null => Ok(None),
@@ -711,10 +711,10 @@ fn number_at(c: &NextCombination, home: &str) -> Result<Option<f32>, String> {
 
 /// The outline colour `home` (a part's `stroke.color` under a query) states, as egui is handed
 /// it on an entry painting `fill`: composited over the fill where it is translucent and lies
-/// inside the box or across its edge (`next::stroke_color_over`, `style::line`); `None` where
+/// inside the box or across its edge (`stroke_color_over`, `style::line`); `None` where
 /// the theme states none there.
 fn outline_at(
-    c: &NextCombination,
+    c: &Combination,
     home: &str,
     fill: Option<Color32>,
 ) -> Result<Option<Color32>, String> {
@@ -722,16 +722,13 @@ fn outline_at(
         return Ok(None);
     };
     let part = part_of(c, home)?.ok_or_else(|| format!("`{home}` is no part's outline"))?;
-    Ok(Some(crate::next::stroke_color_over(&part, color, fill)))
+    Ok(Some(crate::stroke_color_over(&part, color, fill)))
 }
 
 /// The part a part's `stroke.color` home names: a ruled or window part as its query returns it
 /// ([`styled_at`]), or a static part (`tooltip.panel`); `None` for a home of no part (a colour
 /// of `colors.*`, a widget's metric).
-fn part_of(
-    c: &NextCombination,
-    home: &str,
-) -> Result<Option<native_theme::next::PartStyle>, String> {
+fn part_of(c: &Combination, home: &str) -> Result<Option<native_theme::PartStyle>, String> {
     if let Some(split) = ruled_home(home) {
         return Ok(match styled_at(c, split)?.0 {
             Styled::Part(part) => Some(part),
@@ -764,8 +761,8 @@ fn entry_fill(style: &Style, state: &str, scope: Option<&str>) -> Option<Color32
 }
 
 /// The first outset layer of `part`'s shadows where it states them (spec §10, rule 2), as
-/// `next::build::drop_shadow` takes it.
-fn drop_layer(part: &native_theme::next::PartStyle) -> Option<&native_theme::next::ShadowLayer> {
+/// `mapping::build::drop_shadow` takes it.
+fn drop_layer(part: &native_theme::PartStyle) -> Option<&native_theme::ShadowLayer> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }
@@ -773,8 +770,8 @@ fn drop_layer(part: &native_theme::next::PartStyle) -> Option<&native_theme::nex
 }
 
 /// Whether `part` casts a shadow: unless the theme states it has none, or none egui draws (only
-/// inset layers) (`next::build::shadowed`).
-fn shadowed(part: &native_theme::next::PartStyle) -> bool {
+/// inset layers) (`mapping::build::shadowed`).
+fn shadowed(part: &native_theme::PartStyle) -> bool {
     !part.stated.contains(PartStated::SHADOWS) || drop_layer(part).is_some()
 }
 
@@ -785,7 +782,7 @@ fn shadowed(part: &native_theme::next::PartStyle) -> bool {
 fn shadow_of(
     own: Shadow,
     colour: Color32,
-    drop: Option<&native_theme::next::ShadowLayer>,
+    drop: Option<&native_theme::ShadowLayer>,
     enabled: bool,
 ) -> Shadow {
     if !enabled {
@@ -805,7 +802,7 @@ fn shadow_of(
         ],
         blur: finite(layer.blur).map_or(own.blur, convert::u8_from_f32_saturating),
         spread: finite(layer.spread).map_or(own.spread, convert::u8_from_f32_saturating),
-        color: crate::next::to_color32(layer.color),
+        color: crate::to_color32(layer.color),
     }
 }
 
@@ -815,7 +812,7 @@ fn shadow_of(
 /// location's value at rest, its `inactive` entry's.
 /// The field is the one at `path` in `sink`'s location: the sink's own, or the entry an entry
 /// copies (S6).
-fn rule_0(c: &NextCombination, sink: &Sink, path: &str) -> Result<Val, String> {
+fn rule_0(c: &Combination, sink: &Sink, path: &str) -> Result<Val, String> {
     let rest = path
         .replacen(".hovered.", ".inactive.", 1)
         .replacen(".active.", ".inactive.", 1);
@@ -875,7 +872,7 @@ fn converted(native: Native, sink: &Sink, inherited: Val) -> Result<Option<Val>,
 
 /// An overlay scroll bar whose stated track is fully transparent: egui paints no groove there
 /// (`egui/src/containers/scroll_area.rs:1485-1511`).
-fn no_groove(c: &NextCombination) -> Result<bool, String> {
+fn no_groove(c: &Combination) -> Result<bool, String> {
     Ok(
         matches!(at_home(c, "scrollbar.overlay_mode")?, Native::Bool(true))
             && colour_at(c, "scrollbar.track(NONE).fill")?.is_some_and(|x| x.a() == 0),
@@ -884,7 +881,7 @@ fn no_groove(c: &NextCombination) -> Result<bool, String> {
 
 /// The part whose `HOVER` and `PRESSED` queries hold the hovered and pressed fill or outline
 /// (`field`: `weak_bg_fill`, `bg_fill`, `bg_stroke`) of `scope`'s `Normal` cell, or of the base
-/// style (`next::build::base_source`, `cell_source`); `None` where no state of a part reaches
+/// style (`mapping::build::base_source`, `cell_source`); `None` where no state of a part reaches
 /// them.
 fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
     Some(match (scope, field) {
@@ -940,7 +937,7 @@ fn padded_part(scope: Option<&str>) -> Option<(&'static str, &'static str)> {
 
 /// `part`'s four padding sides (`<part>.padding.<side>`), top, right, bottom, left, each `None`
 /// where unstated.
-fn sides_at(c: &NextCombination, part: &str) -> Result<[Option<f32>; 4], String> {
+fn sides_at(c: &Combination, part: &str) -> Result<[Option<f32>; 4], String> {
     let side = |s: &str| number_at(c, &format!("{part}.padding.{s}"));
     Ok([side("top")?, side("right")?, side("bottom")?, side("left")?])
 }
@@ -956,8 +953,8 @@ fn with_line(sides: [Option<f32>; 4], width: Option<f32>) -> [Option<f32>; 4] {
 }
 
 /// The expander's line width as its padding counts it: its container's where the frame is drawn
-/// (`expander.frame_enabled`), else none (`next::build::cell_source`, `ExpanderCell::framed`).
-fn expander_line(c: &NextCombination) -> Result<Option<f32>, String> {
+/// (`expander.frame_enabled`), else none (`mapping::build::cell_source`, `ExpanderCell::framed`).
+fn expander_line(c: &Combination) -> Result<Option<f32>, String> {
     if c.resolved.expander.frame_enabled == Some(true) {
         number_at(c, "expander.container(NONE).stroke.width")
     } else {
@@ -974,7 +971,7 @@ fn expander_line(c: &NextCombination) -> Result<Option<f32>, String> {
 /// nothing for egui's own (spec §10, rule 0). A `derived` row, or a `when` sink at a location
 /// another row declares too, that no formula covers is an `Err`: add its formula, never skip it.
 fn expected(
-    c: &NextCombination,
+    c: &Combination,
     rows: &BTreeMap<String, Row>,
     (home, row): (&str, &Row),
     sink: &Sink,
@@ -988,7 +985,7 @@ fn expected(
         .filter(|(_, r)| holds_on(r, c.key) && r.sinks.iter().any(|s| same_place(s, sink)))
         .map(|(h, _)| h.as_str())
         .collect();
-    // an outline drawn over the fill this row states (`next::stroke_color_over`): the value the
+    // an outline drawn over the fill this row states (`stroke_color_over`): the value the
     // row of that outline's colour, the one that writes it, holds there
     let over_fill = sink.path.ends_with("bg_stroke.color")
         || (sink.surface.is_some() && sink.path == "stroke.color");
@@ -1043,12 +1040,8 @@ fn expected(
 /// The formula that fills `sink`'s location, where one does (§6 on the 0.8.0 build):
 /// `Some(Some(v))` the value, `Some(None)` where the location keeps what it inherits, `None`
 /// where no formula fills it and the sink is its own home's value ([`expected`]).
-fn formula(
-    c: &NextCombination,
-    sink: &Sink,
-    inherited: Val,
-) -> Result<Option<Option<Val>>, String> {
-    use native_theme::next::{PartStyle, StyleQuery, WidgetState as S};
+fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option<Val>>, String> {
+    use native_theme::{PartStyle, StyleQuery, WidgetState as S};
     let r = &c.resolved;
     let p = sink.path.as_str();
     let scope = sink.scope.as_deref();
@@ -1136,7 +1129,7 @@ fn formula(
         {
             Some(Val::F32(0.0))
         }
-        // ---- the checked box (`next::build::marked_box`, `style::variants::marked_box`): the
+        // ---- the checked box (`mapping::build::marked_box`, `style::variants::marked_box`): the
         // fill and the outline width a rule states for `CHECKED`, in every entry; the outline the
         // `CHECKED` query's, drawn over each entry's fill; under the pointer and pressed the
         // combined state's where a rule states it for `HOVER` or `PRESSED` (the two queries),
@@ -1159,7 +1152,7 @@ fn formula(
                     };
                     if hover_or_press {
                         let stated = stated_for(&alone, &own, PartStated::FILL)
-                            .then(|| crate::next::fill_color(&own))
+                            .then(|| crate::fill_color(&own))
                             .flatten();
                         Some(or_rule_0(stated.map(c32), p)?)
                     } else {
@@ -1171,9 +1164,9 @@ fn formula(
                     let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
                         .then(|| line_colour(&own))
                         .flatten()
-                        .map(|x| crate::next::stroke_color_over(&checked, x, fill));
-                    let rest = line_colour(&checked)
-                        .map(|x| crate::next::stroke_color_over(&checked, x, fill));
+                        .map(|x| crate::stroke_color_over(&checked, x, fill));
+                    let rest =
+                        line_colour(&checked).map(|x| crate::stroke_color_over(&checked, x, fill));
                     match (hover_or_press, stated) {
                         (_, Some(x)) => Some(c32(x)),
                         (true, None) => Some(rule_0(c, sink, p)?),
@@ -1184,10 +1177,10 @@ fn formula(
                     let rest = checked
                         .from_state
                         .contains(PartStated::STROKE)
-                        .then(|| crate::next::stroke_width_of(&checked))
+                        .then(|| crate::stroke_width_of(&checked))
                         .flatten();
                     let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
-                        .then(|| crate::next::stroke_width_of(&own))
+                        .then(|| crate::stroke_width_of(&own))
                         .flatten();
                     match (hover_or_press, stated.or(rest)) {
                         (true, None) => Some(rule_0(c, sink, p)?),
@@ -1204,7 +1197,7 @@ fn formula(
             colour_at(c, &format!("toolbar.button({flag}).fill"))?.map(c32)
         }
         (Some("toolbar"), "normal", None, _) if hover_or_press && kind == "bg_stroke" => {
-            let at = |q: &str| -> Result<native_theme::next::PartStyle, String> {
+            let at = |q: &str| -> Result<native_theme::PartStyle, String> {
                 match styled_at(c, ["toolbar", "button", q, ""])?.0 {
                     Styled::Part(part) => Ok(part),
                     _ => Err("the tool button is a part".to_owned()),
@@ -1212,7 +1205,7 @@ fn formula(
             };
             let [hover, press] = [at("HOVER")?, at("PRESSED")?];
             let line =
-                |part: &native_theme::next::PartStyle| part.from_state.contains(PartStated::STROKE);
+                |part: &native_theme::PartStyle| part.from_state.contains(PartStated::STROKE);
             let part = if state == "hovered" { &hover } else { &press };
             if !(line(&hover) || line(&press)) {
                 if field != "bg_stroke.color" {
@@ -1226,7 +1219,7 @@ fn formula(
                 Some(or_rule_0(line_colour(part).map(c32), p)?)
             } else {
                 Some(or_rule_0(
-                    crate::next::stroke_width_of(part).map(|w| Val::F32(convert::clamp_length(w))),
+                    crate::stroke_width_of(part).map(|w| Val::F32(convert::clamp_length(w))),
                     p,
                 )?)
             }
@@ -1289,7 +1282,7 @@ fn formula(
         // the state's own, as given (an outline drawn over its entry's fill); one the theme
         // states nothing for, egui's own (rule 0). egui's `active` is press and keyboard focus
         // alike: the button's focus ring border where stated, else the pressed one
-        // (`next::build::button_states`) ----
+        // (`mapping::build::button_states`) ----
         (_, "normal", None, p)
             if hover_or_press
                 && state_part(scope, kind).is_some()
@@ -1405,15 +1398,15 @@ fn formula(
         // ---- §6.14 on the 0.8.0 model: the window's shadow from its frame, a popup's from the
         // menu's panel where it states its shadows, else the popover's, under
         // `layout.shadow_enabled`; a surface's from its own part; a stated drop layer as stated,
-        // else egui's geometry in `colors.shadow` (`next::build::base_source`, `frame_source`) ----
+        // else egui's geometry in `colors.shadow` (`mapping::build::base_source`, `frame_source`) ----
         (None, _, None, p)
             if p.starts_with("visuals.window_shadow.")
                 || p.starts_with("visuals.popup_shadow.") =>
         {
-            let colour = crate::next::to_color32(r.colors.shadow);
+            let colour = crate::to_color32(r.colors.shadow);
             let own = c.scheme.default_style().visuals; // egui/src/memory/theme.rs:24-29
             let shadow = if p.starts_with("visuals.window_shadow.") {
-                let frame = r.window.frame(native_theme::next::WindowState::default());
+                let frame = r.window.frame(native_theme::WindowState::default());
                 shadow_of(
                     own.window_shadow,
                     colour,
@@ -1442,18 +1435,18 @@ fn formula(
             let own = c.scheme.default_style().visuals.popup_shadow; // egui/src/memory/theme.rs:24-29
             let shadow = shadow_of(
                 own,
-                crate::next::to_color32(r.colors.shadow),
+                crate::to_color32(r.colors.shadow),
                 drop_layer(part),
                 shadowed(part),
             );
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
-        // the theme resolved for one (`next::build::frame_source`).
-        (None, _, Some("window_title_bar"), "fill") => crate::next::fill_color(
+        // the theme resolved for one (`mapping::build::frame_source`).
+        (None, _, Some("window_title_bar"), "fill") => crate::fill_color(
             &c.inactive
                 .window
-                .title_bar(native_theme::next::WindowState::default()),
+                .title_bar(native_theme::WindowState::default()),
         )
         .map(c32),
         // ---- a disabled cell's outline (`style::variants::disabled_cell`): the resting one drawn
@@ -1480,18 +1473,18 @@ fn formula(
             if field == "bg_stroke.width" {
                 return Ok(Some(
                     stated
-                        .then(|| crate::next::stroke_width_of(&off))
+                        .then(|| crate::stroke_width_of(&off))
                         .flatten()
                         .map(|w| Val::F32(convert::clamp_length(w))),
                 ));
             }
             let over_fill = colour_at(c, &format!("{part}(DISABLED).fill"))?
-                .and(crate::next::stroke_color_of(&rest))
-                .map(|x| crate::next::stroke_color_over(&rest, x, fill));
+                .and(crate::stroke_color_of(&rest))
+                .map(|x| crate::stroke_color_over(&rest, x, fill));
             let own = stated
                 .then(|| line_colour(&off))
                 .flatten()
-                .map(|x| crate::next::stroke_color_over(&off, x, fill));
+                .map(|x| crate::stroke_color_over(&off, x, fill));
             own.or(over_fill).map(c32)
         }
         (Some("checkbox"), "selected_disabled", None, _)
@@ -1507,20 +1500,20 @@ fn formula(
             if field == "bg_stroke.width" {
                 return Ok(Some(
                     stated
-                        .then(|| crate::next::stroke_width_of(&own))
+                        .then(|| crate::stroke_width_of(&own))
                         .flatten()
                         .map(|w| Val::F32(convert::clamp_length(w))),
                 ));
             }
             let over_fill = (stated_for(&alone, &own, PartStated::FILL)
-                && crate::next::fill_color(&own).is_some())
+                && crate::fill_color(&own).is_some())
             .then(|| line_colour(&checked))
             .flatten()
-            .map(|x| crate::next::stroke_color_over(&checked, x, fill));
+            .map(|x| crate::stroke_color_over(&checked, x, fill));
             let disabled = stated
                 .then(|| line_colour(&own))
                 .flatten()
-                .map(|x| crate::next::stroke_color_over(&own, x, fill));
+                .map(|x| crate::stroke_color_over(&own, x, fill));
             disabled.or(over_fill).map(c32)
         }
         // ---- the splitter's strokes (`style::derived::splitter_strokes`): hovered, the colour a
@@ -1532,7 +1525,7 @@ fn formula(
         (Some("splitter"), "normal", None, "visuals.widgets.active.fg_stroke.color") => Some(
             or_rule_0(colour_at(c, "splitter.handle(PRESSED).fill")?.map(c32), p)?,
         ),
-        // ---- §6.3 on the 0.8.0 model (`next::build::variant_source`): a disabled cell's fill is
+        // ---- §6.3 on the 0.8.0 model (`mapping::build::variant_source`): a disabled cell's fill is
         // the one a rule states for `DISABLED`, else the cell it is built from stands ----
         (
             Some(w @ ("button" | "combo_box" | "checkbox" | "slider" | "switch")),
@@ -1560,7 +1553,7 @@ fn formula(
                 .switch
                 .track(StyleQuery::new(S::DISABLED | S::CHECKED).asking(S::DISABLED));
             stated_for(&r.switch.track(S::DISABLED), &own, PartStated::FILL)
-                .then(|| crate::next::fill_color(&own))
+                .then(|| crate::fill_color(&own))
                 .flatten()
                 .map(c32)
         }
@@ -1582,7 +1575,7 @@ fn formula(
         (Some("checkbox"), "selected_disabled", None, "visuals.widgets.inactive.bg_fill") => {
             let own = box_at(S::DISABLED, S::CHECKED);
             stated_for(&r.checkbox.indicator(S::DISABLED), &own, PartStated::FILL)
-                .then(|| crate::next::fill_color(&own))
+                .then(|| crate::fill_color(&own))
                 .flatten()
                 .map(c32)
         }
@@ -1597,28 +1590,24 @@ fn formula(
             let (mark_off, mark) = (k.checkmark(S::DISABLED), k.checkmark(off_on));
             let mark = (mark_off
                 .from_state
-                .contains(native_theme::next::IconStated::COLOR)
-                || mark
-                    .from_state
-                    .contains(native_theme::next::IconStated::COLOR))
-            .then(|| crate::next::reads::icon(&mark))
+                .contains(native_theme::IconStated::COLOR)
+                || mark.from_state.contains(native_theme::IconStated::COLOR))
+            .then(|| crate::mapping::reads::icon(&mark))
             .flatten();
             let own = box_at(S::DISABLED, S::CHECKED);
             let fill = stated_for(&k.indicator(S::DISABLED), &own, PartStated::FILL);
             let (label_off, label) = (k.label(S::DISABLED), k.label(off_on));
             let label = if label_off
                 .from_state
-                .contains(native_theme::next::TextStated::COLOR)
-                || label
-                    .from_state
-                    .contains(native_theme::next::TextStated::COLOR)
+                .contains(native_theme::TextStated::COLOR)
+                || label.from_state.contains(native_theme::TextStated::COLOR)
             {
-                crate::next::text_color_of(&label)
+                crate::text_color_of(&label)
             } else {
-                crate::next::state_text_color_of(&label_off)
+                crate::state_text_color_of(&label_off)
             };
             match (mark, fill, label) {
-                (Some(mark), _, _) => Some(c32(crate::next::to_color32(mark))),
+                (Some(mark), _, _) => Some(c32(crate::to_color32(mark))),
                 (None, true, Some(text)) => Some(c32(text)),
                 _ => None,
             }
@@ -1970,7 +1959,7 @@ fn formula(
 
 // ---- T10 --------------------------------------------------------------------------------------
 
-/// T10 (C6), on the 0.8.0 build (`next_combinations`): every declared sink of a row, on every
+/// T10 (C6), on the 0.8.0 build (`combinations`): every declared sink of a row, on every
 /// preset the row holds on (`only_on`, `not_on`), holds the value at its home or its location's
 /// formula gives (`expected`), in both schemes; a home the theme states nothing for leaves the
 /// value the location inherits, and a hovered or pressed one egui's own (spec §10, rule 0);
@@ -1978,7 +1967,7 @@ fn formula(
 #[test]
 fn t10_every_sink_holds_the_leafs_value() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = Manifest::load();
-    let combinations = next_combinations()?;
+    let combinations = combinations()?;
     let mut failures = Vec::new();
     let mut stale = Vec::new();
     for c in &combinations {
@@ -2057,19 +2046,19 @@ fn t10_every_sink_holds_the_leafs_value() -> Result<(), Box<dyn std::error::Erro
 /// padding the theme states, so an arm that left the padding unfitted fails.
 #[test]
 fn t10_the_expander_arm_holds_a_fitted_header() -> Result<(), Box<dyn std::error::Error>> {
-    use native_theme::next::{Preset, Theme as NextTheme, ThemePatch};
+    use native_theme::{Preset, Theme as NtTheme, ThemePatch};
     const HEADER: &str = "expander.header(NONE).min_size[1]";
     let manifest = Manifest::load();
-    let [m3, _] = next_pair("material-3", &NextTheme::preset(Preset::Material3))?;
+    let [m3, _] = pair("material-3", &NtTheme::preset(Preset::Material3))?;
     assert_eq!(
         number_at(&m3, HEADER)?,
         Some(48.0),
         "material-3's stated header"
     );
-    let low = NextTheme::preset(Preset::Material3).with_patch(ThemePatch::from_toml(
+    let low = NtTheme::preset(Preset::Material3).with_patch(ThemePatch::from_toml(
         "[[widgets.expander.rules]]\nheader.min_size = [\"none\", 24.0]\n",
     )?);
-    let [c, _] = next_pair("material-3", &low)?;
+    let [c, _] = pair("material-3", &low)?;
     assert_eq!(number_at(&c, HEADER)?, Some(24.0), "material-3 at 24");
     let mut checked = Vec::new();
     for (home, row) in &manifest.rows {
@@ -2120,14 +2109,14 @@ fn t10_the_expander_arm_holds_a_fitted_header() -> Result<(), Box<dyn std::error
 fn t10_a_none_leaf_keeps_eguis_value() -> Result<(), Box<dyn std::error::Error>> {
     let egui_own = Theme::Light.default_style().spacing.icon_width_inner; // 8.0, egui/src/style.rs:1467
     let mut stated = Vec::new();
-    for c in next_combinations()? {
+    for c in combinations()? {
         let cell = c.cell(Role::Checkbox, RoleVariant::Normal);
         let part = c
             .resolved
             .checkbox
-            .indicator(native_theme::next::WidgetState::NONE);
+            .indicator(native_theme::WidgetState::NONE);
         let got = cell.spacing.icon_width_inner;
-        match crate::next::padding_of(&part) {
+        match crate::padding_of(&part) {
             [Some(top), Some(right), Some(bottom), Some(left)] => {
                 let want = convert::clamp_length(
                     cell.spacing.icon_width
@@ -2234,7 +2223,7 @@ fn names(sinks: &[&Sink], path: &str) -> bool {
 /// each is built from (`mapping_tests::built_from`), and egui's preset frame over the base
 /// style for a `Surface`.
 /// §6's no-row writes in a cell (`mapping_tests::no_row_write`) count as declared there. On the
-/// 0.8.0 build (`next_combinations`): the base style writes no field without a row, an unstated
+/// 0.8.0 build (`combinations`): the base style writes no field without a row, an unstated
 /// hover or press keeping egui's own value (the 0.8.0 spec §10, rule 0).
 #[test]
 fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn std::error::Error>>
@@ -2253,7 +2242,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
             .collect()
     };
     let mut failures = Vec::new();
-    for c in &next_combinations()? {
+    for c in &combinations()? {
         let label = c.label();
         let base = &c.styles().base;
         let mut check = |location: String, declared: &[&Sink], moved: Vec<String>| {
@@ -2310,17 +2299,14 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
     Ok(())
 }
 
-/// T10's `NaN` sweep over the 0.8.0 path's combinations (`next_combinations`): `Style` derives `PartialEq` (`egui/src/style.rs:241`)
+/// T10's `NaN` sweep over the 0.8.0 path's combinations (`combinations`): `Style` derives `PartialEq` (`egui/src/style.rs:241`)
 /// and one `NaN` anywhere makes a value unequal to itself; `number_formatter` compares by
 /// `Arc::ptr_eq` (`:57-62`) and always equals itself. `self_equal` spells `v == v` so
 /// that `clippy::eq_op`, deny-by-default, does not fire on it. One atlas per preset holds both
 /// schemes, so the even combinations cover every style.
 #[test]
 fn t10_every_style_equals_itself() -> Result<(), Box<dyn std::error::Error>> {
-    for c in next_combinations()?
-        .iter()
-        .filter(|c| c.scheme == Theme::Light)
-    {
+    for c in combinations()?.iter().filter(|c| c.scheme == Theme::Light) {
         for (loc, s) in all_styles(&c.atlas) {
             assert!(self_equal(&*s), "{}: {loc:?} is not equal to itself", c.key);
         }
@@ -2358,7 +2344,7 @@ fn straight(c: Color32) -> Straight {
 }
 
 /// `top` over `bottom`, straight-alpha source-over — the siblings' composite
-/// (`native_theme::next::Color::composite_over`; an opaque `top`, or any `top` over a
+/// (`native_theme::Color::composite_over`; an opaque `top`, or any `top` over a
 /// transparent `bottom`, is `top`, and a transparent `top` is `bottom`, as given).
 fn over(top: Straight, bottom: Straight) -> Straight {
     if top.a >= 1.0 {
@@ -2370,10 +2356,10 @@ fn over(top: Straight, bottom: Straight) -> Straight {
     if bottom.a <= 0.0 {
         return top;
     }
-    let native_theme::next::Color { r, g, b, a } =
-        native_theme::next::Color::new(top.r, top.g, top.b, top.a).composite_over(
-            native_theme::next::Color::new(bottom.r, bottom.g, bottom.b, bottom.a),
-        );
+    let native_theme::Color { r, g, b, a } = native_theme::Color::new(top.r, top.g, top.b, top.a)
+        .composite_over(native_theme::Color::new(
+            bottom.r, bottom.g, bottom.b, bottom.a,
+        ));
     Straight { r, g, b, a }
 }
 
@@ -2431,7 +2417,7 @@ struct Pair {
     /// The egui painting site that combines the two.
     site: &'static str,
     /// The connector's colours: text, fill, and the surface under the fill.
-    emitted: fn(&NextCombination) -> (Color32, Color32, Color32),
+    emitted: fn(&Combination) -> (Color32, Color32, Color32),
     /// The native pair `mapping.toml` names as their sources, on the same surface: the three
     /// homes, each a row of it, read on the 0.8.0 theme (`native_colour`).
     native: [&'static str; 3],
@@ -2442,7 +2428,7 @@ struct Pair {
     exceptions: &'static [(&'static str, &'static str)],
 }
 
-fn base(c: &NextCombination) -> &Style {
+fn base(c: &Combination) -> &Style {
     &c.atlas.scheme(c.scheme).base
 }
 
@@ -2452,19 +2438,17 @@ fn base(c: &NextCombination) -> &Style {
 /// or the home holds no colour.
 fn native_colour(
     raw: &toml::Table,
-    c: &NextCombination,
+    c: &Combination,
     json: &serde_json::Value,
     home: &str,
 ) -> Result<Straight, String> {
     if raw.get(home).and_then(toml::Value::as_table).is_none() {
         return Err(format!("`{home}` has no row"));
     }
-    let value = native_theme_showcase_support::next::values::home_value(
-        home,
-        &c.resolved,
-        json,
-        &|_, font| font.family.clone(),
-    )?;
+    let value =
+        native_theme_showcase_support::values::home_value(home, &c.resolved, json, &|_, font| {
+            font.family.clone()
+        })?;
     let colour = value
         .colour
         .ok_or_else(|| format!("`{home}` holds no colour: {}", value.text))?;
@@ -2870,7 +2854,7 @@ const PAIRS: &[Pair] = &[
 
 const AA: f32 = 4.5;
 
-/// T12 (C8), on the 0.8.0 path (`next_combinations`, each native colour read at its home,
+/// T12 (C8), on the 0.8.0 path (`combinations`, each native colour read at its home,
 /// `native_colour`; a home that holds no colour fails an asserted pair and is printed
 /// for another): no assembled pair reads worse than the platform's own — asserted where the
 /// connector chose both colours, printed where egui pairs a text colour with a fill from
@@ -2879,14 +2863,14 @@ const AA: f32 = 4.5;
 #[test]
 fn t12_no_pair_contrasts_worse_than_the_platforms_own() -> Result<(), Box<dyn std::error::Error>> {
     let raw = crate::mapping_doc::manifest();
-    let combinations = next_combinations()?;
+    let combinations = combinations()?;
     let mut failures = Vec::new();
     let mut stale = Vec::new();
     let mut report = Vec::new();
     let mut below_aa = Vec::new();
     for c in &combinations {
         let label = c.label();
-        let json = native_theme_showcase_support::next::values::theme_json(&c.resolved)?;
+        let json = native_theme_showcase_support::values::theme_json(&c.resolved)?;
         for pair in PAIRS {
             let (fg, bg, surface) = (pair.emitted)(c);
             let emitted = pair_ratio(straight(fg), straight(bg), straight(surface));

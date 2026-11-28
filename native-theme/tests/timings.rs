@@ -1,6 +1,6 @@
 //! Wall-clock timings of the paths the code review measures that the cut keeps: the system
 //! reader, the GNOME reader, the accessibility reader and its cache, and icon loading (the
-//! 0.8.0 model's resolve and queries are `benches/next_resolve.rs`'s). Ignored by default; run
+//! 0.8.0 model's resolve and queries are `benches/resolve.rs`'s). Ignored by default; run
 //! on the release profile, before and after a perf fix:
 //!
 //! `cargo test -p native-theme --release --all-features --test timings -- --ignored --nocapture --test-threads=1`
@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use native_theme::next::Theme;
+use native_theme::Theme;
 
 fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
     let mut times: Vec<Duration> = (0..runs)

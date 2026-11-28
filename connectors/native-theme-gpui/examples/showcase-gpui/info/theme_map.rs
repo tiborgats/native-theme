@@ -5,14 +5,14 @@
 //! value's claim cites the connector line that writes the field, and the
 //! notes name the homes of the 0.8.0 model that line's value is read from
 //! -- the globals, and each widget's part, state and property, as the
-//! connector reads them (native-theme-gpui next/mod.rs, slice_colors and
+//! connector reads them (native-theme-gpui native-theme-gpui/mapping.rs, slice_colors and
 //! widget_colors) -- and how it is made from them. Where the making branches
 //! on the mode, the note says how in both; where it branches on what the
 //! theme states, the swatch's "branch" note says which way it went.
 
 use gpui_component::theme::Theme;
-use native_theme::next::{PartStated, ResolvedTheme as NextTheme, WidgetState};
-use native_theme_gpui::next::state_fill_of;
+use native_theme::{PartStated, ResolvedTheme as NtTheme, WidgetState};
+use native_theme_gpui::state_fill_of;
 
 use super::{ColorClaim, WidgetInfo, as_rgba, claim, percent_text, px_text};
 use crate::demo::ThemeToken;
@@ -51,7 +51,7 @@ fn list_active_border(info: WidgetInfo) -> WidgetInfo {
 
 /// One row of the swatch table: the installed value of its field, claimed
 /// at the connector line that writes it, and the notes naming the 0.8.0
-/// homes the connector reads for it (native-theme-gpui next/mod.rs,
+/// homes the connector reads for it (native-theme-gpui native-theme-gpui/mapping.rs,
 /// slice_colors and widget_colors) and how it makes the value from them,
 /// where it is not the home's value as it is.
 pub struct Row {
@@ -249,10 +249,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/next/mod.rs:745",
+                "native-theme-gpui/mapping.rs:747",
             ),
             |i| {
-                i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/next/mod.rs, flat_button_states; native-theme-gpui/next/mod.rs, theme_color)")
+                i.config("model", "button.body(HOVER; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's hovered fill: button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, a rule that names no variant included; where none does, gpui-component's own secondary_hover (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
             },
         ),
         ThemeToken::SecondaryActive => (
@@ -260,10 +260,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/next/mod.rs:746",
+                "native-theme-gpui/mapping.rs:748",
             ),
             |i| {
-                i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/next/mod.rs, flat_button_states; native-theme-gpui/next/mod.rs, theme_color)")
+                i.config("model", "button.body(PRESSED; variant=Flat).fill, else gpui-component's own").config("derived", "the flat button's pressed fill: button.body(PRESSED; variant=Flat).fill where a rule states it for PRESSED, a rule that names no variant included; where none does, gpui-component's own secondary_active (native-theme-gpui/mapping.rs, flat_button_states; native-theme-gpui/mapping.rs, theme_color)")
             },
         ),
         ThemeToken::Button => (
@@ -285,10 +285,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/next/mod.rs:792",
+                "native-theme-gpui/mapping.rs:794",
             ),
             |i| {
-                i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "the push button's own hovered fill, painted in place of the rest fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/next/mod.rs, button_hover_fill; native-theme-gpui/next/mod.rs, button_states)")
+                i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "the push button's own hovered fill, painted in place of the rest fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
             },
         ),
         ThemeToken::ButtonActive => (
@@ -296,10 +296,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/next/mod.rs:793",
+                "native-theme-gpui/mapping.rs:795",
             ),
             |i| {
-                i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "the push button's own pressed fill, painted in place of the rest fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/next/mod.rs, button_pressed_fill; native-theme-gpui/next/mod.rs, button_states)")
+                i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "the push button's own pressed fill, painted in place of the rest fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
             },
         ),
         ThemeToken::ButtonForeground => {
@@ -334,10 +334,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_hover",
                 t.button_secondary_hover,
-                "native-theme-gpui/next/mod.rs:794",
+                "native-theme-gpui/mapping.rs:796",
             ),
             |i| {
-                i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "button_hover's value, the push button's own hovered fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/next/mod.rs, button_hover_fill; native-theme-gpui/next/mod.rs, button_states)")
+                i.config("model", "button.body(HOVER).fill, else button.body(NONE).fill").config("derived", "button_hover's value, the push button's own hovered fill: button.body(HOVER).fill where a rule states it for HOVER; where none does, gpui-component's own secondary_hover where its theme turns a button on hover, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_hover_fill; native-theme-gpui/mapping.rs, button_states)")
             },
         ),
         ThemeToken::ButtonSecondaryActive => (
@@ -345,10 +345,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "button_secondary_active",
                 t.button_secondary_active,
-                "native-theme-gpui/next/mod.rs:795",
+                "native-theme-gpui/mapping.rs:797",
             ),
             |i| {
-                i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button_active's value, the push button's own pressed fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/next/mod.rs, button_pressed_fill; native-theme-gpui/next/mod.rs, button_states)")
+                i.config("model", "button.body(PRESSED).fill, else button.body(NONE).fill").config("derived", "button_active's value, the push button's own pressed fill: button.body(PRESSED).fill where a rule states it for PRESSED; where none does, gpui-component's own secondary_active where its theme turns a button pressed, else button.body(NONE).fill (native-theme-gpui/mapping.rs, button_pressed_fill; native-theme-gpui/mapping.rs, button_states)")
             },
         ),
         ThemeToken::ButtonSecondaryForeground => {
@@ -908,7 +908,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:468",
             ),
             |i| {
-                i.config("model", "list.highlight(HOVER).fill, else menu.item(HOVER).fill").config("derived", "list.highlight(HOVER).fill where the theme states it; where it does not, gpui-component's own hovered row, its accent at 60% of its alpha, the accent the connector writes being menu.item(HOVER).fill (native-theme-gpui next/mod.rs, list_row_hover)")
+                i.config("model", "list.highlight(HOVER).fill, else menu.item(HOVER).fill").config("derived", "list.highlight(HOVER).fill where the theme states it; where it does not, gpui-component's own hovered row, its accent at 60% of its alpha, the accent the connector writes being menu.item(HOVER).fill (native-theme-gpui native-theme-gpui/mapping.rs, list_row_hover)")
             },
         ),
         ThemeToken::ListHighlightForeground => (
@@ -1162,7 +1162,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:606",
             ),
             |i| {
-                i.config("model", "scrollbar.thumb(UNFOCUSED_VIEW).fill").config("derived", "scrollbar.thumb(UNFOCUSED_VIEW).fill where the theme states it; where it does not, gpui-component's own scrollbar_thumb (native-theme-gpui next/mod.rs, thumb_at_rest)")
+                i.config("model", "scrollbar.thumb(UNFOCUSED_VIEW).fill").config("derived", "scrollbar.thumb(UNFOCUSED_VIEW).fill where the theme states it; where it does not, gpui-component's own scrollbar_thumb (native-theme-gpui native-theme-gpui/mapping.rs, thumb_at_rest)")
             },
         ),
         ThemeToken::ScrollbarThumbHover => (
@@ -1511,7 +1511,7 @@ fn base_palette(field: &str) -> bool {
 /// from `button.body(PRESSED).fill` where a rule states it for `PRESSED`
 /// and makes through `active_color` where none does
 /// (native-theme-gpui/colors.rs, assign_secondary; native-theme-gpui
-/// next/mod.rs, slice_colors).
+/// native-theme-gpui/mapping.rs, slice_colors).
 fn reads_secondary_active(token: ThemeToken) -> bool {
     matches!(
         token,
@@ -1522,7 +1522,7 @@ fn reads_secondary_active(token: ThemeToken) -> bool {
 /// Whether `token` is made from list_hover, which the connector takes from
 /// `list.highlight(HOVER).fill` where the theme states it and leaves
 /// gpui-component's own hovered row where it does not (native-theme-gpui
-/// next/mod.rs, list_row_hover).
+/// native-theme-gpui/mapping.rs, list_row_hover).
 fn reads_list_hover(token: ThemeToken) -> bool {
     matches!(token, ThemeToken::ListHover | ThemeToken::TableHover)
 }
@@ -1544,7 +1544,7 @@ pub fn branch_note(token: ThemeToken, pressed: bool, hover: bool) -> Option<&'st
         return Some(if hover {
             "the theme states list.highlight(HOVER).fill, so list_hover is that colour as it is"
         } else {
-            "the theme states no list.highlight(HOVER).fill, so list_hover is gpui-component's own hovered row: menu.item(HOVER).fill, the accent the connector writes, at 60% of its alpha (native-theme-gpui next/mod.rs, list_row_hover; gpui-component theme/schema.rs, ThemeColor::apply_config)"
+            "the theme states no list.highlight(HOVER).fill, so list_hover is gpui-component's own hovered row: menu.item(HOVER).fill, the accent the connector writes, at 60% of its alpha (native-theme-gpui native-theme-gpui/mapping.rs, list_row_hover; gpui-component theme/schema.rs, ThemeColor::apply_config)"
         });
     }
     None
@@ -1565,7 +1565,7 @@ pub fn translucent_note(value: gpui::Hsla) -> Option<String> {
 /// The Theme Map's swatch of `token`. `native` is the 0.8.0 theme installed
 /// for the current mode, if one is, which is when the connector wrote the
 /// value.
-pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NextTheme>) -> WidgetInfo {
+pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NtTheme>) -> WidgetInfo {
     let Row { value, notes } = row(t, token);
     let field = value.field;
     let hex = as_rgba(value.value);
@@ -1594,7 +1594,7 @@ pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NextTheme>) -> Widge
         if base_palette(field) {
             info.config("installed", "theme_color_of writes it, and a ThemeConfig cannot carry it, so the connector writes it again after every rebuild upstream makes (native-theme-gpui/lib.rs, repair_base_palette)")
         } else {
-            info.config("installed", "next::to_theme puts it on the Theme as theme_color_of wrote it, and the ThemeConfig stored for a light/dark switch carries it as hex, so after a switch it is rounded to 8 bits a channel (native-theme-gpui next/mod.rs, to_theme; native-theme-gpui/config.rs, theme_color_to_config_colors)")
+            info.config("installed", "native_theme_gpui::to_theme puts it on the Theme as theme_color_of wrote it, and the ThemeConfig stored for a light/dark switch carries it as hex, so after a switch it is rounded to 8 bits a channel (native-theme-gpui native-theme-gpui/mapping.rs, to_theme; native-theme-gpui/config.rs, theme_color_to_config_colors)")
         }
     } else {
         info.instance(

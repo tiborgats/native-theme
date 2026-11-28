@@ -54,7 +54,7 @@ pub(crate) const LARGE_RATIO: f32 = 1.5;
 #[non_exhaustive]
 pub struct SpinnerLook {
     /// The indicator's size: `spinner.diameter` for Medium, scaled for the
-    /// other sizes ([`SpinnerLook::next_of_size`]), and no less than
+    /// other sizes ([`SpinnerLook::of_size`]), and no less than
     /// `min_diameter`.
     pub diameter: Pixels,
     /// `spinner.stroke_width`: the arc's stroke.
@@ -197,7 +197,7 @@ impl Global for Indicators {}
 /// installed as the runtime theme change recipe does, is asked anew and
 /// makes a key of its own. `None` where the theme cannot be detected.
 ///
-/// [`apply`]: crate::next::apply
+/// [`apply`]: crate::apply
 /// [`apply_accessibility`]: crate::apply_accessibility
 fn system_theme(cx: &mut App) -> Option<SharedString> {
     if let Some(known) = cx
@@ -327,7 +327,7 @@ enum IconChoice {
 /// gpui-component's own spinner sizes to its Medium (gpui-component 0.9.1
 /// `src/icon.rs:226-230`, `Icon::with_size`), so `.small()` and `.large()`
 /// draw the same indicator smaller and larger; `Size::Size(px)` is `px`.
-/// None is less than `spinner.min_diameter` ([`SpinnerLook::next_of_size`]). The
+/// None is less than `spinner.min_diameter` ([`SpinnerLook::of_size`]). The
 /// arc's stroke stays `spinner.stroke_width` at every size.
 ///
 /// **The icon set's indicator first.** Where the application's icon set has
@@ -365,7 +365,7 @@ enum IconChoice {
 /// `native-theme-egui-widgets` and iced connectors' spinners. Without a
 /// native theme it renders gpui-component's `Spinner` at the same [`Size`].
 ///
-/// [`apply`]: crate::next::apply
+/// [`apply`]: crate::apply
 pub struct Spinner {
     id: ElementId,
     label: Option<SharedString>,
@@ -432,11 +432,11 @@ impl RenderOnce for Spinner {
             t.look(|r| {
                 Ok((
                     rgba(r.spinner.color),
-                    rgba(crate::next::stated(
+                    rgba(crate::stated(
                         r.colors.window.foreground,
                         "colors.window.foreground",
                     )?),
-                    SpinnerLook::next_of_size(r, self.size)?,
+                    SpinnerLook::of_size(r, self.size)?,
                 ))
             })
         }) else {
@@ -526,13 +526,13 @@ impl RenderOnce for Spinner {
 
 impl SpinnerLook {
     /// The look of a Medium spinner of a 0.8.0 theme
-    /// ([`SpinnerLook::next_of_size`]).
+    /// ([`SpinnerLook::of_size`]).
     ///
     /// # Errors
     ///
-    /// As [`SpinnerLook::next_of_size`]'s.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme) -> crate::next::Mapped<Self> {
-        Self::next_of_size(r, Size::Medium)
+    /// As [`SpinnerLook::of_size`]'s.
+    pub fn of(r: &native_theme::ResolvedTheme) -> crate::Mapped<Self> {
+        Self::of_size(r, Size::Medium)
     }
 
     /// The look of a spinner of `size` of a 0.8.0 theme: `spinner.diameter`,
@@ -540,12 +540,9 @@ impl SpinnerLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::next::Unmapped) where a length the theme gives, or
+    /// [`Unmapped`](crate::Unmapped) where a length the theme gives, or
     /// a `Size::Size`, is not finite and non-negative.
-    pub fn next_of_size(
-        r: &native_theme::next::ResolvedTheme,
-        size: Size,
-    ) -> crate::next::Mapped<Self> {
+    pub fn of_size(r: &native_theme::ResolvedTheme, size: Size) -> crate::Mapped<Self> {
         let s = &r.spinner;
         let look = || {
             let medium = length(s.diameter)?;
@@ -560,7 +557,7 @@ impl SpinnerLook {
             Some(Self {
                 diameter: diameter.max(min),
                 stroke: length(s.stroke_width)?,
-                color: crate::next::hsla(r.spinner.color),
+                color: crate::hsla(r.spinner.color),
             })
         };
         finite(look(), "spinner.diameter")
@@ -679,9 +676,9 @@ mod tests {
             );
 
             let installed = cx.update(|cx| {
-                use native_theme::next::{Preset, Theme, ThemeContext};
+                use native_theme::{Preset, Theme, ThemeContext};
                 let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-                crate::next::apply(&r, cx)
+                crate::apply(&r, cx)
             });
             assert_eq!(installed, Ok(()), "kde-breeze installs");
             let second = cx.update(|cx| key(cx));

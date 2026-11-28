@@ -1,4 +1,4 @@
-//! What spec §4.7's free accessors ([`crate::next`]'s) share: egui's own text size for a
+//! What spec §4.7's free accessors (the crate root's) share: egui's own text size for a
 //! slot, the default button's look, the field margins and frames, and the expander's arrow.
 
 use crate::convert::{
@@ -26,7 +26,7 @@ pub(crate) fn text_size_or_stock(scaled: f32, slot: &egui::TextStyle) -> f32 {
 
 /// A dialog's default button where the theme gives it a look of its own:
 /// the fill, label colour and frame to hand `Button::fill`, `RichText::color`
-/// and `Button::stroke` at the call site ([`crate::next::default_button`]).
+/// and `Button::stroke` at the call site ([`crate::default_button`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct DefaultButton {
@@ -45,7 +45,7 @@ pub struct DefaultButton {
     pub focus_stroke: egui::Stroke,
 }
 
-/// What [`crate::next::default_button`] hands [`default_button_from`]: the default button's
+/// What [`crate::default_button`] hands [`default_button_from`]: the default button's
 /// fill, label colour, frame width and colour, and the hovered and focused frame colours and
 /// widths where the theme states them.
 pub(crate) struct DefaultButtonSource {
@@ -122,18 +122,18 @@ impl Padded {
     }
 }
 
-/// [`crate::next::input_margin`] from the button's and the single-line field's paddings.
+/// [`crate::input_margin`] from the button's and the single-line field's paddings.
 pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin {
     to_margin(input_cell_margin(button, input), input.outside())
 }
 
-/// [`crate::next::text_area_margin`] from [`crate::next::input_margin`] and the multi-line
+/// [`crate::text_area_margin`] from [`crate::input_margin`] and the multi-line
 /// field's padding.
 pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> egui::Margin {
     to_margin(input, text_area.outside())
 }
 
-/// What [`crate::next::input_frame`] and [`crate::next::text_area_frame`] read: the margin
+/// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
 /// states one, and the field's own border, where it has one.
 pub(crate) struct FieldFrameSource {
@@ -150,7 +150,7 @@ pub(crate) struct OwnBorder {
     pub radius: Option<f32>,
 }
 
-/// The frame [`crate::next::input_frame`] and [`crate::next::text_area_frame`] build from
+/// The frame [`crate::input_frame`] and [`crate::text_area_frame`] build from
 /// their source.
 pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource) -> egui::Frame {
     let ctx = ui.ctx();
@@ -210,7 +210,7 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource) -
     .apply_stroke_and_expansion_without_layout_shift(stroke, state.expansion)
 }
 
-/// [`crate::next::expander_icon`]'s closure, painting in `arrow`, or egui's own arrow where it
+/// [`crate::expander_icon`]'s closure, painting in `arrow`, or egui's own arrow where it
 /// is `None` (spec §6.19: the soft option decides whether egui's own arrow colour stands).
 pub(crate) fn expander_icon_from(
     arrow: Option<egui::Color32>,

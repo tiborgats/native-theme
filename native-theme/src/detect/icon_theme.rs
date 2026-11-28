@@ -65,7 +65,7 @@ pub fn system_icon_set() -> IconSet {
 ///
 /// # Errors
 ///
-/// - [`Error::ReaderFailed`](crate::next::Error::ReaderFailed) with `reader`
+/// - [`Error::ReaderFailed`](crate::Error::ReaderFailed) with `reader`
 ///   `"icon-theme"` on Linux when no source names a theme. Its message names
 ///   each source tried and why it gave no name: the config directory could
 ///   not be resolved (no absolute `$XDG_CONFIG_HOME`, and `$HOME` unset or
@@ -73,7 +73,7 @@ pub fn system_icon_set() -> IconSet {
 ///   found, exited unsuccessfully, printed no name or did not finish within
 ///   2 s. On an unrecognised desktop it names both attempts, KDE's and
 ///   GNOME's.
-/// - [`Error::PlatformUnsupported`](crate::next::Error::PlatformUnsupported) on a
+/// - [`Error::PlatformUnsupported`](crate::Error::PlatformUnsupported) on a
 ///   platform other than Linux, macOS, iOS and Windows.
 ///
 /// # Examples
@@ -87,7 +87,7 @@ pub fn system_icon_set() -> IconSet {
 ///     Err(e) => println!("no icon theme: {e}"),
 /// }
 /// ```
-pub fn system_icon_theme() -> crate::next::Result<String> {
+pub fn system_icon_theme() -> crate::Result<String> {
     crate::detect::system().icon_theme()
 }
 
@@ -103,7 +103,7 @@ pub fn system_icon_theme() -> crate::next::Result<String> {
 /// # Errors
 ///
 /// As [`system_icon_theme()`].
-pub fn detect_icon_theme() -> crate::next::Result<String> {
+pub fn detect_icon_theme() -> crate::Result<String> {
     detect_icon_theme_outcome().map_err(|failure| failure.to_error())
 }
 
@@ -152,7 +152,7 @@ impl std::fmt::Display for SourceFailure {
 
 /// Why no icon theme was detected: each source tried, in order, with why it
 /// gave no name. The source of the
-/// [`Error::ReaderFailed`](crate::next::Error::ReaderFailed) a failed detection
+/// [`Error::ReaderFailed`](crate::Error::ReaderFailed) a failed detection
 /// reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -174,7 +174,7 @@ impl std::fmt::Display for IconThemeUndetected {
 impl std::error::Error for IconThemeUndetected {}
 
 /// A failed icon-theme detection as the detection cache keeps it. Unlike
-/// [`crate::next::Error`] it is `Clone`, so the cache can hand out the failure it
+/// [`crate::Error`] it is `Clone`, so the cache can hand out the failure it
 /// holds; [`to_error`](Self::to_error) builds the error from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum IconThemeFailure {
@@ -196,13 +196,13 @@ pub(crate) enum IconThemeFailure {
 
 impl IconThemeFailure {
     /// The error [`system_icon_theme()`] and [`detect_icon_theme()`] report.
-    pub(crate) fn to_error(&self) -> crate::next::Error {
+    pub(crate) fn to_error(&self) -> crate::Error {
         match self {
-            Self::Undetected(undetected) => crate::next::Error::ReaderFailed {
-                reader: crate::next::reader_names::ICON_THEME,
+            Self::Undetected(undetected) => crate::Error::ReaderFailed {
+                reader: crate::reader_names::ICON_THEME,
                 message: undetected.to_string(),
             },
-            Self::Unsupported(platform) => crate::next::Error::PlatformUnsupported { platform },
+            Self::Unsupported(platform) => crate::Error::PlatformUnsupported { platform },
         }
     }
 
@@ -760,8 +760,8 @@ mod tests {
         assert!(
             matches!(
                 error,
-                crate::next::Error::ReaderFailed {
-                    reader: crate::next::reader_names::ICON_THEME,
+                crate::Error::ReaderFailed {
+                    reader: crate::reader_names::ICON_THEME,
                     ..
                 }
             ),

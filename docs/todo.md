@@ -14,7 +14,7 @@ headings they had, each with the commit that closed it. Cite an entry by its fil
 is valid at the commit that wrote it (`git show <commit>:docs/todo.md`), since entries
 move as they close. A 0.7.2 preset value is cited by its TOML key path in 0.7.2's preset
 file, read at the tag v0.7.2 (0.8.0 builds its presets in Rust, under
-`native-theme/src/next/presets/`) (`adwaita.toml` `[light.button] active_background`),
+`native-theme/src/presets/`) (`adwaita.toml` `[light.button] active_background`),
 and a preset line only with the commit it holds at (`kde-breeze.toml:8` at 2ca74471), as
 `scripts/check_todo_citations.py` checks. A bare `:N` continuing a preset's line citation
 is never written: the script cannot tell which file a bare number continues, so it does
@@ -1298,7 +1298,7 @@ model, the platform presets and the three connectors
         list), the progress bar's padding (§2.10: 0) and the sidebar's
         (§2.12: 6, 6 top / 4 bottom).
         *0.8.0 M4 P6, P7 (2026-11-27):* in 0.8.0's adwaita preset
-        (`native-theme/src/next/presets/adwaita.rs`) four of this item's
+        (`native-theme/src/presets/adwaita.rs`) four of this item's
         entries are settled: `button.active_background` (`#c8c8c8` /
         `#2e2e32`) is `$button_active_color`, the window text at 30 % (§2.3;
         P6); `combo_box.hover_background` is `$button_hover_color`, the window
@@ -5344,7 +5344,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### KDE: what 0.8.0's KDE unit left open (2026-11-23)
 
-- [ ] [1.0] The `kde-breeze` builder of the 0.8.0 model (`native-theme/src/next/presets/kde.rs`) states issue #4's
+- [ ] [1.0] The `kde-breeze` builder of the 0.8.0 model (`native-theme/src/presets/kde.rs`) states issue #4's
       `L1`–`L5`, `S1`, `S2`, `S4` (in a view without the focus) and `Z1`/`Z2`, with the sources its comments cite.
       Left, each without a source in what was gathered:
       - **L4**, beyond the row padding of 7 / 3 px: Breeze shrinks the inset for long text; the first row has an extra
@@ -5367,7 +5367,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### 0.8.0's platform units: what has no source yet (2026-11-23)
 
-- [ ] [0.8.x] **adwaita** (`native-theme/src/next/presets/adwaita.rs`): libadwaita 1.10.0's high-contrast values beyond
+- [ ] [0.8.x] **adwaita** (`native-theme/src/presets/adwaita.rs`): libadwaita 1.10.0's high-contrast values beyond
       the focus ring (border opacity 50 %, disabled opacity 40 %, dim opacity 90 %, trough, window outline, dimmer
       variants) are not applied, as in 0.7.2; the link colour #1b6acb has no source and does not follow the accent
       (libadwaita derives it from the accent, `_colors.scss`); under a palette the preset's pre-mixed fills (button,
@@ -5457,7 +5457,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       ios-13 push button states its checked fill, its checked and pressed fill and its checked label, which the
       **ios-13** item above still names among the unstated values.
       On macos-monterey and macos-tahoe gpui draws such a button as an unchecked one. Its checked fill falls back to
-      `secondary_active` (`toolbar_button_checked` in `native-theme-gpui/src/next/builders.rs`), which is the flat
+      `secondary_active` (`toolbar_button_checked` in `native-theme-gpui/src/mapping/builders.rs`), which is the flat
       button's pressed fill, and since `8ace5c2a2` that fill is measured as none (transparent). This is read from the
       code, not run. The FS4 probe lane reads the toolbar-bezel button as an on toggle (M2.FS4c13), and the CHECKED
       fill it gives closes this. The NSToolbar image item's selected look (runs 45537062519, 45542850219) is another

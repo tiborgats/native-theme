@@ -1,4 +1,4 @@
-//! Wall-clock timings of the connector's theme switch, `next::to_theme` of a bundled preset's
+//! Wall-clock timings of the connector's theme switch, `native_theme_egui::to_theme` of a bundled preset's
 //! four resolved themes, for every bundled preset, of a pass of role scopes with a focused
 //! widget, of a pass of custom icons, and of passes of the companion crate's switches,
 //! hyperlinks, expanders and spinner. Ignored by default; run on the release profile, before
@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use native_theme::icons::IconSet;
-use native_theme::next::{Preset, ResolvedTheme, Theme, ThemeContext};
+use native_theme::{Preset, ResolvedTheme, Theme, ThemeContext};
 use native_theme_egui::icons::{IconKey, custom_icon_to_image_source};
 use native_theme_egui::{IconProvider, IconRole, NativeThemeUiExt, Role, RoleVariant, ThemeAtlas};
 use native_theme_egui_widgets::expander::Expander;
@@ -46,9 +46,9 @@ fn four(theme: &Theme) -> [ResolvedTheme; 4] {
 }
 
 /// The theme switch: a preset's four themes resolved and compiled into an atlas.
-fn switch_to(preset: Preset) -> Result<ThemeAtlas, native_theme_egui::next::Unmapped> {
+fn switch_to(preset: Preset) -> Result<ThemeAtlas, native_theme_egui::Unmapped> {
     let [light, light_inactive, dark, dark_inactive] = four(&Theme::preset(preset));
-    native_theme_egui::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)
+    native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn material_spinner_per_pass() -> TestResult {
         r.icons.set = IconSet::Material;
     });
     let [light, light_inactive, dark, dark_inactive] = four(&theme);
-    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
     let ctx = egui::Context::default();
     egui_extras::install_image_loaders(&ctx);
     atlas.install(&ctx);

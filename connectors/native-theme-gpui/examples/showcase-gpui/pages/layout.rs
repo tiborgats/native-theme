@@ -6,16 +6,14 @@ use gpui::{
 };
 use gpui_component::{IconName, h_flex, v_flex};
 
-use native_theme_gpui::next;
-
 use crate::app::Showcase;
 use crate::demo::{
     self, ButtonKind, ButtonState, DemoButton, DemoCollapsible, GroupBoxKind, SeparatorKind,
     SidebarSample, SpacingBox, StepperKind,
 };
-use crate::pages::{CAROUSEL_SIDE_ROOM, next_page_root};
+use crate::pages::{CAROUSEL_SIDE_ROOM, page_root};
 use crate::support::{
-    NativeStyled as _, STEPPER_STEPS, SampleIcon, frame_drawer, layout_value, next_metric, with_gap,
+    NativeStyled as _, STEPPER_STEPS, SampleIcon, frame_drawer, layout_value, metric, with_gap,
 };
 use crate::{
     LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
@@ -129,10 +127,10 @@ impl Showcase {
         // the platform specifies nothing (platform-facts §2.20), and then no
         // space is drawn for it, here or round the page -- nothing is
         // invented to fill the gap.
-        let widget_gap = next_metric(cx, next::geometry::widget_gap);
-        let container_margin = next_metric(cx, next::geometry::container_margin);
-        let window_margin = next_metric(cx, next::geometry::window_margin);
-        let section_gap = next_metric(cx, next::geometry::section_gap);
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let container_margin = metric(cx, native_theme_gpui::geometry::container_margin);
+        let window_margin = metric(cx, native_theme_gpui::geometry::window_margin);
+        let section_gap = metric(cx, native_theme_gpui::geometry::section_gap);
         let spacing_summary = format!(
             "widget_gap {} · container_margin {} · window_margin {} · section_gap {}",
             layout_value(widget_gap),
@@ -146,7 +144,7 @@ impl Showcase {
             .iter()
             .map(|(_, icon)| self.sample_icon(icon.clone()))
             .collect();
-        let presets = native_theme::next::Preset::ALL.len();
+        let presets = native_theme::Preset::ALL.len();
         let toggle_collapsible = cx.listener(|this, _ev, _w, cx| {
             this.collapsible_open = !this.collapsible_open;
             cx.notify();
@@ -187,7 +185,7 @@ impl Showcase {
         );
         // The page is laid out by the window margin and the section gap it
         // prints.
-        next_page_root(cx)
+        page_root(cx)
             .flex_1()
             // The four layout accessors, applied rather than printed: the outer
             // box takes the platform's window margin, the row inside it the

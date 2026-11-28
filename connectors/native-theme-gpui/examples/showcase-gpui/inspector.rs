@@ -16,21 +16,19 @@ use gpui_component::{
     label::Label,
     v_flex, window_paddings,
 };
-use native_theme_gpui::{ActiveNativeTheme as _, next};
+use native_theme_gpui::ActiveNativeTheme as _;
 use native_theme_showcase_support::info::ListedInfo;
-use native_theme_showcase_support::next::status::defined_size;
-use native_theme_showcase_support::next::{info as next_info, values as next_values};
-use native_theme_showcase_support::status::DrawnFamily;
+use native_theme_showcase_support::status::{DrawnFamily, defined_size};
+use native_theme_showcase_support::{info as support_info, values as support_values};
 use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::app::Showcase;
 use crate::demo::TabBarKind;
 use crate::elements::{self, ListedExt as _};
-use crate::info::{InfoRegistry, Note, WidgetInfo, as_rgba, leaves, next_stated};
+use crate::info::{InfoRegistry, Note, WidgetInfo, as_rgba, leaves, stated};
 use crate::support::{
-    NativeStyled, frame_drawer, ghost_variant, next_geometry, next_metric, refined, with_gap,
-    with_padding,
+    NativeStyled, frame_drawer, geometry, ghost_variant, metric, refined, with_gap, with_padding,
 };
 use crate::{
     INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE,
@@ -175,9 +173,12 @@ impl Inspector {
                                 "Copy",
                             )
                             .small(),
-                            next_geometry(cx, next::geometry::ghost_button_rest_own_padding)
-                                .and_then(Result::ok)
-                                .as_ref(),
+                            geometry(
+                                cx,
+                                native_theme_gpui::geometry::ghost_button_rest_own_padding,
+                            )
+                            .and_then(Result::ok)
+                            .as_ref(),
                         )
                         .custom(ghost_variant(cx))
                         .on_click(move |_, _, cx| {
@@ -267,11 +268,8 @@ pub(crate) fn font_rows(app: &Showcase, cx: &gpui::App) -> Vec<(&'static str, St
     let (font, mono) = (&app.original_font, &app.original_mono_font);
     let theme = cx.theme();
     let families = DrawnFamilies::installed(app, cx);
-    let label = |style: &native_theme::next::TextStyle, asked: &SharedString| {
-        if !style
-            .stated
-            .contains(native_theme::next::TextStated::FAMILY)
-        {
+    let label = |style: &native_theme::TextStyle, asked: &SharedString| {
+        if !style.stated.contains(native_theme::TextStated::FAMILY) {
             return "(family not stated)".to_string();
         }
         families.as_deref().map_or_else(
@@ -652,7 +650,7 @@ pub(crate) const COPY_HEIGHT: gpui::Rems = gpui::rems(1.5);
 /// rounded by `layout.corner_radius`; the Copy button the flat `Button` the
 /// unlisted info's Copy is, [`COPY_HEIGHT`] tall ([`listed_info`]).
 /// With it, what the rows' values are read from: the installed 0.8.0
-/// resolved theme and its serialised form (`next::values::home_value`).
+/// resolved theme and its serialised form (`native_theme_gpui::values::home_value`).
 #[cfg_attr(test, derive(Clone, Debug, PartialEq))]
 pub(crate) struct PanelLook {
     family: SharedString,
@@ -669,7 +667,7 @@ pub(crate) struct PanelLook {
     /// `WindowState::prepare`, `set_rem_size`).
     copy_height: gpui::Pixels,
     /// The installed 0.8.0 resolved theme.
-    theme: native_theme::next::ResolvedTheme,
+    theme: native_theme::ResolvedTheme,
     /// `theme`'s serialised form ([`theme_json`]).
     json: serde_json::Value,
     /// What gpui draws each family of `json` in, and `Theme::font_family`
@@ -679,11 +677,11 @@ pub(crate) struct PanelLook {
 
 impl PanelLook {
     /// The look under the installed 0.8.0 theme; `None` before
-    /// `native_theme_gpui::next::apply` ran. The showcase keeps it from one
+    /// `native_theme_gpui::apply` ran. The showcase keeps it from one
     /// install to the next (`Showcase::panel_look`).
     pub(crate) fn of(cx: &gpui::App) -> Option<Self> {
-        use native_theme::next::{TextStated, WidgetState};
-        let r = crate::support::next_resolved(cx)?;
+        use native_theme::{TextStated, WidgetState};
+        let r = crate::support::resolved(cx)?;
         let json = theme_json(r);
         let mut named = Vec::new();
         stated_families(&json, &mut named);
@@ -706,8 +704,10 @@ impl PanelLook {
             gpui::px(size.as_f32() * r.typography.line_height_multiplier)
         };
         let gap = |metric: fn(
-            &native_theme::next::ResolvedTheme,
-        ) -> next::Mapped<Option<gpui::Pixels>>| { metric(r).ok().flatten() };
+            &native_theme::ResolvedTheme,
+        ) -> native_theme_gpui::Mapped<Option<gpui::Pixels>>| {
+            metric(r).ok().flatten()
+        };
         Some(Self {
             family: if says(TextStated::FAMILY) {
                 native_theme_gpui::font_family(&label.family)
@@ -721,19 +721,19 @@ impl PanelLook {
             } else {
                 gpui::FontWeight::default()
             },
-            text: next::text_color_of(&label).unwrap_or(theme.sidebar_foreground),
+            text: native_theme_gpui::text_color_of(&label).unwrap_or(theme.sidebar_foreground),
             muted: r
                 .colors
                 .window
                 .foreground_muted
-                .map_or(theme.muted_foreground, crate::info::next_stated),
-            row_gap: gap(next::geometry::widget_gap),
-            section_gap: gap(next::geometry::section_gap),
+                .map_or(theme.muted_foreground, crate::info::stated),
+            row_gap: gap(native_theme_gpui::geometry::widget_gap),
+            section_gap: gap(native_theme_gpui::geometry::section_gap),
             frame: (
                 r.colors
                     .window
                     .border
-                    .map_or(theme.border, crate::info::next_stated),
+                    .map_or(theme.border, crate::info::stated),
                 gpui::px(r.layout.border_width),
                 gpui::px(r.layout.corner_radius.max(0.)),
             ),
@@ -788,12 +788,12 @@ impl PanelLook {
 }
 
 /// The 0.8.0 resolved theme `r` in its serialised form
-/// (`next::values::theme_json`), which the panel's rows read their values
+/// (`native_theme_gpui::values::theme_json`), which the panel's rows read their values
 /// from beside `r`. Counted in the self-tests (`THEME_SERIALISATIONS`).
-fn theme_json(r: &native_theme::next::ResolvedTheme) -> serde_json::Value {
+fn theme_json(r: &native_theme::ResolvedTheme) -> serde_json::Value {
     #[cfg(test)]
     THEME_SERIALISATIONS.with(|count| count.set(count.get().saturating_add(1)));
-    next_values::theme_json(r).unwrap_or_default()
+    support_values::theme_json(r).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -814,8 +814,8 @@ pub(crate) fn listed(
     look: &PanelLook,
     element: &elements::ShowcaseElement,
     info: &WidgetInfo,
-) -> ListedInfo<native_theme::next::Color> {
-    next_info::listed_info(
+) -> ListedInfo<native_theme::Color> {
+    support_info::listed_info(
         element,
         &look.theme,
         &look.json,
@@ -890,7 +890,7 @@ fn listed_info(
                     .relative()
                     .flex_none()
                     .size(look.line)
-                    .bg(next_stated(colour))
+                    .bg(stated(colour))
                     .border(width)
                     .border_color(frame)
                     .rounded(radius)
@@ -943,9 +943,12 @@ fn listed_info(
             .small()
             .accessibility_label("Copy")
             .child(label),
-        next_geometry(cx, next::geometry::ghost_button_rest_own_padding)
-            .and_then(Result::ok)
-            .as_ref(),
+        geometry(
+            cx,
+            native_theme_gpui::geometry::ghost_button_rest_own_padding,
+        )
+        .and_then(Result::ok)
+        .as_ref(),
     )
     .custom(ghost_variant(cx))
     .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone())))
@@ -1034,10 +1037,10 @@ impl Render for Inspector {
                 let showcase = showcase.read(cx);
                 let margin = demo::side_panel_content_margin(
                     cx,
-                    next_metric(cx, next::geometry::container_margin),
+                    metric(cx, native_theme_gpui::geometry::container_margin),
                 );
                 (
-                    next_metric(cx, next::geometry::widget_gap),
+                    metric(cx, native_theme_gpui::geometry::widget_gap),
                     margin,
                     showcase
                         .panel_look

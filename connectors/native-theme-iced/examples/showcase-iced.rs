@@ -73,13 +73,12 @@ use native_theme::icons::{
     MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation, default_icon_choice,
     list_freedesktop_themes, load_icon_indicator,
 };
-use native_theme::next::{
+use native_theme::{
     ButtonQuery, Contrast, Direction, MotionPreference, Orientation, Palette, PartStated,
     PartStyle, Preset, Scheme, Stroke, StrokeAlign, StyleQuery, TextStated, TextStyle,
     ThemeContext, Typography, WidgetState,
 };
 use native_theme_iced::icons::to_svg_handle;
-use native_theme_iced::next as iced_next;
 use native_theme_iced::styles;
 use native_theme_iced::{AccessibilityPreferences, at_least};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
@@ -89,13 +88,13 @@ use native_theme_showcase_support::cli::{
     self, CliArgs, IconPick, Output, Outputs, ThemeKey, reported,
 };
 use native_theme_showcase_support::elements::{self, ShowcaseElement};
+use native_theme_showcase_support::info as support_info;
 use native_theme_showcase_support::info::ListedInfo;
-use native_theme_showcase_support::next::info as next_info;
-use native_theme_showcase_support::next::status as next_status;
-use native_theme_showcase_support::next::values::{StatedFont, Styled, ruled_style};
+use native_theme_showcase_support::status as support_status;
 #[cfg(test)]
 use native_theme_showcase_support::status;
 use native_theme_showcase_support::status::DrawnFamily as FontDrawing;
+use native_theme_showcase_support::values::{StatedFont, Styled, ruled_style};
 use native_theme_showcase_support::{
     CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows, values,
 };
@@ -419,7 +418,7 @@ struct Gaps {
 impl Gaps {
     /// The four distances of the installed 0.8.0 theme's `layout`
     /// (`LayoutMetrics`).
-    fn from_next(layout: &native_theme::next::LayoutMetrics) -> Self {
+    fn from_next(layout: &native_theme::LayoutMetrics) -> Self {
         Self::stated(
             layout.widget_gap,
             layout.container_margin,
@@ -456,7 +455,7 @@ fn layout_value(stated: Option<f32>) -> String {
 
 /// The padding of every surface a page draws as a card
 /// (`styles::container_card`, and the Extra page's `iced_aw` `Card` through
-/// [`next_aw_card_padding`]), by one rule, on the installed 0.8.0 theme:
+/// [`aw_card_padding`]), by one rule, on the installed 0.8.0 theme:
 /// each side `card.container(NONE).padding` states, `layout.container_margin`
 /// on a side it leaves unstated, iced's own, a container's `Padding::ZERO`,
 /// where that is unstated too; plus `card.container(NONE).stroke.width`, as
@@ -466,9 +465,10 @@ fn layout_value(stated: Option<f32>) -> String {
 /// gpui showcase's card and GroupBox put it, inside their border by the
 /// stated side or the margin (`demo::card`, `demo::group_box`, through
 /// `padded`).
-fn next_card_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn card_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let container = r.card.container(WidgetState::NONE);
-    let line = iced_next::stroke_width_of(&container).unwrap_or(iced::Border::default().width);
+    let line =
+        native_theme_iced::stroke_width_of(&container).unwrap_or(iced::Border::default().width);
     let margin = r
         .layout
         .container_margin
@@ -1119,13 +1119,13 @@ fn held_menu(name: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("--open-menu {name}: no menu has that title"))
 }
 
-/// The theme `--theme` names (`cli::next_theme_key`, whose errors list what
+/// The theme `--theme` names (`cli::theme_key`, whose errors list what
 /// the theme picker offers): `default`, the OS theme, labelled
 /// `default_label`, or a platform preset of this platform, which the 0.8.0
 /// model has a preset of; a community preset of the 0.7.2 model is refused,
 /// naming the palette its colours are now.
 fn theme_choice(name: &str, default_label: &str) -> Result<ThemeChoice, String> {
-    cli::next_theme_key(name).map(|key| match key {
+    cli::theme_key(name).map(|key| match key {
         ThemeKey::Default => ThemeChoice::OsTheme(default_label.to_string()),
         ThemeKey::Preset(key) => ThemeChoice::Preset(key),
     })
@@ -1333,7 +1333,7 @@ fn palette_of_row(row: &str) -> Option<&'static str> {
 }
 
 /// What the Palette row's tooltip says a palette does: it is laid over the
-/// 0.8.0 theme the pages and the chrome draw ([`NextInstall::new`]), and
+/// 0.8.0 theme the pages and the chrome draw ([`Install::new`]), and
 /// the mode becomes its scheme ([`State::install_in_mode`]).
 const PALETTE_TOOLTIP: &str = "A palette recolours the preset (0.8.0 model): the pages and the \
      chrome are drawn from the 0.8.0 theme with the palette laid over it, in the palette's \
@@ -1378,15 +1378,15 @@ impl ContrastHeld {
 /// The context a 0.8.0 theme is installed in (spec §6): `base`, the
 /// desktop's as the 0.8.0 model read it -- where the read failed, the
 /// default context every preset alone is resolved in
-/// (`next::Theme::preset`) -- in the mode `is_dark` names, for an active
+/// (`native_theme_iced::Theme::preset`) -- in the mode `is_dark` names, for an active
 /// window, left to right as the showcase lays itself out, with `prefs` as
 /// its text scale, motion, contrast and reduced transparency: the
 /// accessibility preferences applied, the OS's with the user's over them
 /// ([`State::preferences`]). A preference set keeps the
 /// desktop's own level where that is one of its kind (a contrast
 /// `Increased`, a motion `None`), as the gpui showcase's
-/// (`Showcase::next_context`).
-fn next_context(
+/// (`Showcase::context`).
+fn context(
     base: Option<&ThemeContext>,
     is_dark: bool,
     prefs: &AccessibilityPreferences,
@@ -1413,43 +1413,43 @@ fn next_context(
 /// A 0.8.0 theme as the showcase installs it: the theme of the choice with
 /// the palette laid over it, unresolved, so a change of the preferences
 /// resolves it again ([`State::apply_preferences`]); it resolved in the
-/// context of the mode shown and the preferences ([`next_context`]), and for
+/// context of the mode shown and the preferences ([`context`]), and for
 /// an inactive window; the iced theme built from it
-/// (`native_theme_iced::next::to_theme`); both resolves serialised as a
-/// listed element's rows read their values ([`next_theme_json`]); and why
+/// (`native_theme_iced::to_theme`); both resolves serialised as a
+/// listed element's rows read their values ([`theme_json`]); and why
 /// its contrast is lower than asked, where it is.
-struct NextInstall {
-    theme: native_theme::next::Theme,
-    resolved: native_theme::next::ResolvedTheme,
-    inactive: native_theme::next::ResolvedTheme,
+struct Install {
+    theme: native_theme::Theme,
+    resolved: native_theme::ResolvedTheme,
+    inactive: native_theme::ResolvedTheme,
     iced: Theme,
     json: (serde_json::Value, serde_json::Value),
     contrast_held: Option<ContrastHeld>,
 }
 
-impl NextInstall {
+impl Install {
     /// `theme` resolved in `ctx`, and the iced theme built from it; `alone`,
     /// the same theme without the palette, where a palette is laid over it,
     /// tells whether the palette holds `High` back. The error to report
     /// where the connector cannot build an iced theme from it, or where a
     /// resolve does not serialise for Widget Info.
     fn new(
-        theme: native_theme::next::Theme,
-        alone: Option<&native_theme::next::Theme>,
+        theme: native_theme::Theme,
+        alone: Option<&native_theme::Theme>,
         ctx: &ThemeContext,
     ) -> Result<Self, String> {
-        let resolved = native_theme::next::Theme::resolve(&theme, ctx);
+        let resolved = native_theme::Theme::resolve(&theme, ctx);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
         let inactive = theme.resolve(&inactive_ctx);
-        let iced = native_theme_iced::next::to_theme(&resolved).map_err(|e| {
+        let iced = native_theme_iced::to_theme(&resolved).map_err(|e| {
             format!(
                 "Theme '{}' cannot be installed: it states no {}",
                 resolved.name,
                 e.home()
             )
         })?;
-        let json = (next_theme_json(&resolved)?, next_theme_json(&inactive)?);
+        let json = (theme_json(&resolved)?, theme_json(&inactive)?);
         let (asked, used) = (ctx.contrast, resolved.context.contrast);
         let contrast_held = (used != asked).then(|| ContrastHeld {
             asked,
@@ -1602,7 +1602,7 @@ fn load_material(role: IconRole) -> Option<IconData> {
 /// colour its loader or its SVG gives it.
 fn load_all_icons(
     choice: &IconSetChoice,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     theme_icon_set: IconSet,
 ) -> Vec<LoadedIcon> {
     let set = choice.effective_icon_set(theme_icon_set);
@@ -1614,10 +1614,10 @@ fn load_all_icons(
 
     // Foreground color for GTK symbolic icons (Adwaita, Yaru, etc.), SF Symbols, Segoe glyphs
     let tc = r.colors.window.foreground;
-    let fg = tc.map(|c| native_theme::next::Color::new(c.r, c.g, c.b, c.a));
+    let fg = tc.map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
     // A bundled monochrome set's SVG is coloured in the same colour as it
     // becomes a handle; a system set's loader has coloured its icon.
-    let color = tc.filter(|_| !is_system_set).map(next_colour);
+    let color = tc.filter(|_| !is_system_set).map(iced_colour);
 
     IconRole::ALL
         .iter()
@@ -1708,7 +1708,7 @@ impl Indicator {
     /// `None` where the theme has none or the `Spinner` draws its arc, and
     /// where the theme states no `colors.window.foreground` or a
     /// `spinner.period_ms` of 0, which the connector's spinner
-    /// (`native_theme_iced::next::spinner`) cannot draw.
+    /// (`native_theme_iced::spinner`) cannot draw.
     ///
     /// The `Spinner` draws at `spinner.diameter` and tints a Material or
     /// Lucide indicator in `spinner.color`. The page draws its indicator as
@@ -1719,7 +1719,7 @@ impl Indicator {
     fn load(
         icon_set: IconSet,
         freedesktop_theme: Option<&str>,
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
     ) -> Option<Self> {
         let playback = Playback::of(&load_icon_indicator(icon_set, freedesktop_theme)?)?;
         let mut drawn = r.clone();
@@ -1727,7 +1727,7 @@ impl Indicator {
             drawn.spinner.diameter = size;
         }
         drawn.spinner.color = r.colors.window.foreground?;
-        let spinner = iced_next::spinner(&drawn, icon_set, freedesktop_theme).ok()?;
+        let spinner = native_theme_iced::spinner(&drawn, icon_set, freedesktop_theme).ok()?;
         spinner.is_indicator().then_some(Self { spinner, playback })
     }
 }
@@ -1773,7 +1773,7 @@ struct State {
     // Theme
     current_choice: ThemeChoice,
     /// The iced theme installed: built from the 0.8.0 theme of the choice
-    /// (`next_resolved`, `native_theme_iced::next::to_theme`), the palette
+    /// (`resolved`, `native_theme_iced::to_theme`), the palette
     /// chosen laid over it.
     current_theme: Theme,
     color_mode: AppColorMode,
@@ -1785,38 +1785,38 @@ struct State {
     theme_palette: Option<&'static str>,
     /// The 0.8.0 theme of the choice with the palette laid over it,
     /// unresolved: resolved again at every change of the preferences.
-    next_theme: native_theme::next::Theme,
-    /// `next_theme` resolved in the context of the mode shown and the
-    /// preferences ([`next_context`]): what the iced theme is built from,
-    /// and what a page on the 0.8.0 model reads ([`State::next_shown`]).
-    next_resolved: native_theme::next::ResolvedTheme,
-    /// `next_theme` resolved for an inactive window, beside it.
-    next_inactive: native_theme::next::ResolvedTheme,
-    /// `next_resolved` and `next_inactive` as a listed element's 0.8.0 rows
-    /// read their values ([`next_theme_json`], [`State::next_json`]),
+    theme: native_theme::Theme,
+    /// `theme` resolved in the context of the mode shown and the
+    /// preferences ([`context`]): what the iced theme is built from,
+    /// and what a page on the 0.8.0 model reads ([`State::shown`]).
+    resolved: native_theme::ResolvedTheme,
+    /// `theme` resolved for an inactive window, beside it.
+    inactive: native_theme::ResolvedTheme,
+    /// `resolved` and `inactive` as a listed element's 0.8.0 rows
+    /// read their values ([`theme_json`], [`State::json`]),
     /// serialised with them. Written only with them, in
     /// [`State::keep_next`] and at startup: a test that sets them and reads
     /// a listed element's global homes sets this too.
-    next_json: (serde_json::Value, serde_json::Value),
-    /// Why `next_resolved` is at a lower contrast than the preferences ask
+    json: (serde_json::Value, serde_json::Value),
+    /// Why `resolved` is at a lower contrast than the preferences ask
     /// for, where it is ([`ContrastHeld`]).
     contrast_held: Option<ContrastHeld>,
     /// The desktop's settings as the 0.8.0 model reads them
-    /// (`next::Theme::from_system`, through `read_next_system`): read at
+    /// (`native_theme_iced::Theme::from_system`, through `read_system`): read at
     /// startup, and where none is kept, and kept until Reload System Theme
     /// (which the theme watcher's event sends) reads them again, so a
     /// colour-mode switch under `default` resolves them in the other scheme
     /// without reading the OS again; the error to report where the read
     /// failed, kept as a read that succeeded is. No preset stands in for
     /// them.
-    next_system: Option<Result<native_theme::next::Theme, String>>,
+    system: Option<Result<native_theme::Theme, String>>,
     /// The accessibility preferences applied: the OS's
     /// (`os_accessibility`) with the ones the user set in the Preferences
     /// dialog put over them (`preference_overrides`), laid again by every
     /// install and every change in the dialog.
     accessibility: native_theme_iced::AccessibilityPreferences,
     /// The OS's accessibility preferences as last read: those of the kept
-    /// `next_system` read's context ([`preferences_of`]), or, where the
+    /// `system` read's context ([`preferences_of`]), or, where the
     /// last read failed, `detect::accessibility_preferences()` as detected
     /// then.
     os_accessibility: native_theme_iced::AccessibilityPreferences,
@@ -1831,7 +1831,7 @@ struct State {
     current_icon_theme: Option<String>,
     /// The platform preset the OS theme builds on, which the theme picker's
     /// `default` row names ([`State::default_label`]): the kept read's
-    /// (`next::Theme::preset_id`), the platform's (`Preset::detect`) where
+    /// (`native_theme_iced::Theme::preset_id`), the platform's (`Preset::detect`) where
     /// the startup read failed; updated at each read of the OS theme.
     default_preset: String,
     /// The Theme row's combo box ([`theme_picker`]): its rows,
@@ -1922,7 +1922,7 @@ struct State {
     /// Whether the window is active, as its `Focused` and `Unfocused` events
     /// say: `true` until the first `Unfocused`, as iced offers no query of a
     /// window's focus. A selected list or table row takes the unfocused pair
-    /// while it is not ([`next_selection_pair`]).
+    /// while it is not ([`selection_pair`]).
     window_active: bool,
     /// The Basic tab's number input and focused input.
     #[cfg(feature = "iced_aw")]
@@ -2020,7 +2020,7 @@ struct State {
     /// gives.
     animation_start: Instant,
     /// The Basic page's spinner, the installed 0.8.0 theme's of the active
-    /// window (`native_theme_iced::next::spinner`): the icon set's
+    /// window (`native_theme_iced::spinner`): the icon set's
     /// indicator, or the arc; `None` where the connector cannot draw it, the
     /// theme stating no `colors.window.foreground` or a `spinner.period_ms`
     /// of 0.
@@ -2051,14 +2051,14 @@ struct State {
     error_message: Option<String>,
     /// Reads the desktop's settings as the 0.8.0 model reads them at
     /// startup, on Reload System Theme (which the theme watcher's event
-    /// sends) and where none are kept (`next_system`):
-    /// `next::Theme::from_system`, which a test replaces with a read that
+    /// sends) and where none are kept (`system`):
+    /// `native_theme_iced::Theme::from_system`, which a test replaces with a read that
     /// fails, changes or counts.
-    read_next_system: fn() -> native_theme::next::Result<native_theme::next::Theme>,
+    read_system: fn() -> native_theme::Result<native_theme::Theme>,
     /// Detects the system icon theme the Icons page names:
     /// `system_icon_theme`, which a test replaces with a detection that
     /// fails.
-    detect_icon_theme: fn() -> native_theme::next::Result<String>,
+    detect_icon_theme: fn() -> native_theme::Result<String>,
 
     /// Whether `subscription` watches the OS theme
     /// (`native_theme_iced::theme_changes`), in every colour mode.
@@ -2068,25 +2068,23 @@ struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self::starting_with(native_theme::next::Theme::from_system)
+        Self::starting_with(native_theme::Theme::from_system)
     }
 }
 
 impl State {
     /// The showcase at startup, with the desktop's settings as the 0.8.0
-    /// model reads them through `read_next_system` installed in the scheme
+    /// model reads them through `read_system` installed in the scheme
     /// the read reports (the colour mode is System), the OS's preferences
     /// those of the read's context ([`preferences_of`]); where that read
     /// fails, the platform's preset (`Preset::detect`) with the
     /// OS's preferences as `detect::accessibility_preferences()` detects
     /// them, and the failure in the banner. The theme is installed through
     /// [`State::install_in_mode`], as every later switch is.
-    fn starting_with(
-        read_next_system: fn() -> native_theme::next::Result<native_theme::next::Theme>,
-    ) -> Self {
+    fn starting_with(read_system: fn() -> native_theme::Result<native_theme::Theme>) -> Self {
         let color_mode = AppColorMode::System;
-        let (start_preset, os_accessibility, initial_error, fallback_choice, next_system) =
-            match read_next_system() {
+        let (start_preset, os_accessibility, initial_error, fallback_choice, system) =
+            match read_system() {
                 Ok(system) => (
                     system.preset_id(),
                     preferences_of(system.context()),
@@ -2112,8 +2110,8 @@ impl State {
                 }
             };
         let system_preset = start_preset.as_str().to_string();
-        let read_failed = next_system.is_err();
-        let is_dark = match &next_system {
+        let read_failed = system.is_err();
+        let is_dark = match &system {
             Ok(system) => system.context().scheme == Scheme::Dark,
             Err(_) => color_mode.is_dark(),
         };
@@ -2121,10 +2119,10 @@ impl State {
         // the state is whole before the install below replaces it with the
         // 0.8.0 theme of the choice the showcase starts with: its iced
         // theme, and its icon set and icon theme.
-        let start_next = match NextInstall::new(
-            native_theme::next::Theme::preset(start_preset),
+        let start_next = match Install::new(
+            native_theme::Theme::preset(start_preset),
             None,
-            &next_context(None, is_dark, &os_accessibility),
+            &context(None, is_dark, &os_accessibility),
         ) {
             Ok(next) => next,
             Err(e) => {
@@ -2194,7 +2192,7 @@ impl State {
             icon_set_choice.freedesktop_theme(),
             &start_next.resolved,
         );
-        let basic_spinner = iced_next::spinner(
+        let basic_spinner = native_theme_iced::spinner(
             &start_next.resolved,
             anim_set,
             icon_set_choice.freedesktop_theme(),
@@ -2207,12 +2205,12 @@ impl State {
             color_mode,
             is_dark,
             theme_palette: None,
-            next_theme: start_next.theme,
-            next_json: start_next.json,
-            next_resolved: start_next.resolved,
-            next_inactive: start_next.inactive,
+            theme: start_next.theme,
+            json: start_next.json,
+            resolved: start_next.resolved,
+            inactive: start_next.inactive,
             contrast_held: start_next.contrast_held,
-            next_system: Some(next_system),
+            system: Some(system),
             accessibility: os_accessibility.clone(),
             os_accessibility,
             preference_overrides: PreferenceOverrides::default(),
@@ -2320,7 +2318,7 @@ impl State {
             #[cfg(all(target_os = "macos", not(test)))]
             system_menu: None,
             error_message: None,
-            read_next_system,
+            read_system,
             detect_icon_theme: native_theme::detect::system_icon_theme,
             #[cfg(feature = "watch")]
             watch_os_theme,
@@ -2365,7 +2363,7 @@ impl State {
 /// mode, theme, palette, tab and icons.
 ///
 /// Each flag takes exactly what the matching picker offers: `--theme`
-/// `default` or a platform preset of this platform (`cli::next_theme_key`),
+/// `default` or a platform preset of this platform (`cli::theme_key`),
 /// `--palette` `none` or a bundled palette (`cli::palette_key`), laid over
 /// the theme. A value the showcase cannot honour is reported on stderr and
 /// ignored: the setting stays what it would have been without the flag.
@@ -2477,8 +2475,8 @@ impl State {
             ("light", ThemeContext::light())
         };
         (self.theme_palette.is_none()
-            && self.next_resolved.context == walked
-            && Preset::from_name(key) == Some(self.next_resolved.preset))
+            && self.resolved.context == walked
+            && Preset::from_name(key) == Some(self.resolved.preset))
         .then(|| format!("{key}/{mode}"))
     }
 
@@ -2486,7 +2484,7 @@ impl State {
     /// every theme, palette and colour-mode switch installs through here,
     /// the one place that builds the theme from the theme settings' choice.
     /// The 0.8.0 theme is resolved in the context of the mode and the
-    /// preferences ([`State::next_install`]) and its iced theme installed;
+    /// preferences ([`State::install`]) and its iced theme installed;
     /// the mode shown becomes the scheme it resolved to, the palette's where
     /// one is chosen. The pickers then show `choice` and `mode`.
     ///
@@ -2498,7 +2496,7 @@ impl State {
         // reports (the read's context); every other install in the mode
         // named.
         let asked_dark = match (&choice, mode) {
-            (ThemeChoice::OsTheme(_), AppColorMode::System) => match self.next_system() {
+            (ThemeChoice::OsTheme(_), AppColorMode::System) => match self.system() {
                 Ok(system) => system.context().scheme == Scheme::Dark,
                 Err(error) => {
                     self.error_message = Some(error);
@@ -2508,7 +2506,7 @@ impl State {
             _ => mode.is_dark(),
         };
         let prefs = self.preferences();
-        let next = match self.next_install(&choice, asked_dark, &prefs) {
+        let next = match self.install(&choice, asked_dark, &prefs) {
             Ok(next) => next,
             Err(error) => {
                 self.error_message = Some(error);
@@ -2592,8 +2590,8 @@ impl State {
         let failed = (self.detect_icon_theme)().is_err();
         native_theme::detect::invalidate_caches();
         self.icon_theme_redetected(failed);
-        self.next_system = None;
-        match self.next_system() {
+        self.system = None;
+        match self.system() {
             Ok(_) => {
                 self.keep_os_theme();
                 self.rebuild_theme();
@@ -2609,14 +2607,14 @@ impl State {
         }
     }
 
-    /// Take the kept read of the desktop's settings ([`State::next_system`])
+    /// Take the kept read of the desktop's settings ([`State::system`])
     /// as the OS's: the preferences of its context ([`preferences_of`]) as
     /// the OS's accessibility preferences, and its preset
-    /// (`next::Theme::preset_id`) as the one the theme picker's `default`
+    /// (`native_theme_iced::Theme::preset_id`) as the one the theme picker's `default`
     /// row names, the picker's rows rebuilt where that preset changes. A
     /// failed read leaves both as they are.
     fn keep_os_theme(&mut self) {
-        let Ok(system) = self.next_system() else {
+        let Ok(system) = self.system() else {
             return;
         };
         let prefs = preferences_of(system.context());
@@ -2644,7 +2642,7 @@ impl State {
 
     /// Apply the accessibility preferences ([`State::preferences`]) at a
     /// change in the dialog: the 0.8.0 theme is resolved again in the
-    /// context they give ([`next_context`]) and its iced theme installed,
+    /// context they give ([`context`]) and its iced theme installed,
     /// its icons and spinner loaded again in its colours
     /// ([`State::reload_icons`]: High contrast can change the window's text
     /// colour), and the pages draw the new resolve. Where the connector
@@ -2652,7 +2650,7 @@ impl State {
     /// banner and the installed one stays.
     fn apply_preferences(&mut self) {
         let prefs = self.preferences();
-        match self.next_install(&self.current_choice.clone(), self.is_dark, &prefs) {
+        match self.install(&self.current_choice.clone(), self.is_dark, &prefs) {
             Ok(next) => {
                 self.keep_next(next);
                 self.reload_icons();
@@ -2665,63 +2663,60 @@ impl State {
 
     /// Keep `next`, the 0.8.0 theme an install or a change of the
     /// preferences built, and install its iced theme.
-    fn keep_next(&mut self, next: NextInstall) {
-        self.next_theme = next.theme;
-        self.next_json = next.json;
-        self.next_resolved = next.resolved;
-        self.next_inactive = next.inactive;
+    fn keep_next(&mut self, next: Install) {
+        self.theme = next.theme;
+        self.json = next.json;
+        self.resolved = next.resolved;
+        self.inactive = next.inactive;
         self.contrast_held = next.contrast_held;
         self.current_theme = next.iced;
     }
 
     /// The desktop's settings as the 0.8.0 model reads them
-    /// (`next::Theme::from_system`), read where no read is kept
-    /// (`State::next_system`); the error to report in the banner where the
+    /// (`native_theme_iced::Theme::from_system`), read where no read is kept
+    /// (`State::system`); the error to report in the banner where the
     /// read failed. The failure is kept as the settings
     /// are, so a preset switch or a preference change does not read the
     /// desktop again; Reload System Theme does.
-    fn next_system(&mut self) -> Result<&native_theme::next::Theme, String> {
-        let read = self.read_next_system;
-        self.next_system
+    fn system(&mut self) -> Result<&native_theme::Theme, String> {
+        let read = self.read_system;
+        self.system
             .get_or_insert_with(|| read().map_err(|e| format!("Failed to load OS theme: {e}")))
             .as_ref()
             .map_err(String::clone)
     }
 
     /// The 0.8.0 theme of `choice` -- the desktop's own as the 0.8.0 model
-    /// read it ([`State::next_system`]), or a preset alone -- with the
-    /// palette chosen laid over it (`next::Theme::with_palette`, which locks
+    /// read it ([`State::system`]), or a preset alone -- with the
+    /// palette chosen laid over it (`native_theme_iced::Theme::with_palette`, which locks
     /// the scheme to the palette's), resolved in the context of the mode
-    /// `is_dark` names and `prefs` ([`next_context`], on the desktop's
+    /// `is_dark` names and `prefs` ([`context`], on the desktop's
     /// context where it was read); the error to report where there is none.
-    fn next_install(
+    fn install(
         &mut self,
         choice: &ThemeChoice,
         is_dark: bool,
         prefs: &AccessibilityPreferences,
-    ) -> Result<NextInstall, String> {
+    ) -> Result<Install, String> {
         let alone = match choice {
-            ThemeChoice::OsTheme(_) => self.next_system()?.clone(),
+            ThemeChoice::OsTheme(_) => self.system()?.clone(),
             ThemeChoice::Preset(name) => {
-                native_theme::next::Theme::preset(Preset::from_name(name).ok_or_else(|| {
+                native_theme::Theme::preset(Preset::from_name(name).ok_or_else(|| {
                     format!(
                         "Failed to load preset '{name}': the 0.8.0 model has no preset of that name"
                     )
                 })?)
             }
         };
-        let base = self
-            .next_system()
-            .ok()
-            .map(|system| system.context().clone());
-        let ctx = next_context(base.as_ref(), is_dark, prefs);
+        let base = self.system().ok().map(|system| system.context().clone());
+        let ctx = context(base.as_ref(), is_dark, prefs);
         match self.theme_palette {
-            None => NextInstall::new(alone, None, &ctx),
+            None => Install::new(alone, None, &ctx),
             Some(name) => {
                 let palette = Palette::from_name(name).ok_or_else(|| {
                     format!("Failed to load palette '{name}': no bundled palette")
                 })?;
-                NextInstall::new(alone.clone().with_palette(palette), Some(&alone), &ctx)
+                Install::new(alone.clone().with_palette(palette), Some(&alone), &ctx)
             }
         }
     }
@@ -2741,20 +2736,20 @@ impl State {
     /// The installed 0.8.0 theme a page on the 0.8.0 model reads: resolved
     /// for an inactive window while the window is not active
     /// ([`State::window_active`]), else for an active one.
-    fn next_shown(&self) -> &native_theme::next::ResolvedTheme {
+    fn shown(&self) -> &native_theme::ResolvedTheme {
         if self.window_active {
-            &self.next_resolved
+            &self.resolved
         } else {
-            &self.next_inactive
+            &self.inactive
         }
     }
 
-    /// [`State::next_shown`] serialised ([`State::next_json`]'s field).
-    fn next_json(&self) -> &serde_json::Value {
+    /// [`State::shown`] serialised ([`State::json`]'s field).
+    fn json(&self) -> &serde_json::Value {
         if self.window_active {
-            &self.next_json.0
+            &self.json.0
         } else {
-            &self.next_json.1
+            &self.json.1
         }
     }
 
@@ -2774,27 +2769,21 @@ impl State {
     /// and the Basic page's spinner for the installed 0.8.0 theme of the
     /// active window.
     fn reload_icons(&mut self) {
-        self.loaded_icons = load_all_icons(
-            &self.icon_set_choice,
-            &self.next_resolved,
-            self.current_icon_set,
-        );
-        self.chrome_icons = load_chrome_icons(
-            &self.icon_set_choice,
-            &self.next_resolved,
-            self.current_icon_set,
-        );
+        self.loaded_icons =
+            load_all_icons(&self.icon_set_choice, &self.resolved, self.current_icon_set);
+        self.chrome_icons =
+            load_chrome_icons(&self.icon_set_choice, &self.resolved, self.current_icon_set);
         let anim_set = self
             .icon_set_choice
             .effective_icon_set(self.current_icon_set);
         self.indicator = Indicator::load(
             anim_set,
             self.icon_set_choice.freedesktop_theme(),
-            &self.next_resolved,
+            &self.resolved,
         );
         self.animation_start = Instant::now();
-        self.basic_spinner = iced_next::spinner(
-            &self.next_resolved,
+        self.basic_spinner = native_theme_iced::spinner(
+            &self.resolved,
             anim_set,
             self.icon_set_choice.freedesktop_theme(),
         )
@@ -3136,11 +3125,11 @@ fn reveal_open_tab(state: &mut State) -> iced::Task<Message> {
     if !(available.is_finite() && available > 0.0) {
         return iced::Task::none();
     }
-    let gap = next_tab_gap(state.next_shown());
-    let room = next_flare_room(state.next_shown());
+    let gap = tab_gap(state.shown());
+    let room = flare_room(state.shown());
     let widths: Vec<f32> = Tab::ALL
         .iter()
-        .map(|tab| next_tab_width(state, tab.label()))
+        .map(|tab| tab_width(state, tab.label()))
         .collect();
     let open = Tab::ALL
         .iter()
@@ -3545,7 +3534,7 @@ fn view(state: &State) -> Element<'_, Message> {
         container(window)
             .width(Fill)
             .height(Fill)
-            .style(surface(state.next_shown(), Surface::Window)),
+            .style(surface(state.shown(), Surface::Window)),
     )
     .root();
     let page: Element<'_, Message> = match state.overlay {
@@ -3570,9 +3559,9 @@ fn view(state: &State) -> Element<'_, Message> {
 /// theme-error banner where a theme failed to load, then the page, which
 /// scrolls, inside the installed 0.8.0 theme's `layout.window_margin`
 /// (a container's own padding, none, where that is unstated), its scroll bar
-/// `iced_next::styles::scrollbar` in `iced_next::styles::scrollable`.
+/// `native_theme_iced::styles::scrollbar` in `native_theme_iced::styles::scrollable`.
 fn content_panel(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let window = r.layout.window_margin.map_or(Padding::ZERO, Padding::from);
     let tab_content: Element<'_, Message> = match state.active_tab {
         Tab::Basic => view_basic(state),
@@ -3599,12 +3588,13 @@ fn content_panel(state: &State) -> Element<'_, Message> {
     // the palette slot iced derives from it, in the caption's style, inside
     // the window margin the page has.
     if let Some(ref msg) = state.error_message {
-        let danger = next_colour(r.colors.error.fill);
+        let danger = iced_colour(r.colors.error.fill);
         panel = panel.push(
-            container(text(msg.as_str()).color(danger).next_text(
-                &native_theme_iced::next::text_scale(r).caption,
-                &r.typography,
-            ))
+            container(
+                text(msg.as_str())
+                    .color(danger)
+                    .text(&native_theme_iced::text_scale(r).caption, &r.typography),
+            )
             .padding(window.bottom(0.0))
             .width(Fill),
         );
@@ -3615,10 +3605,10 @@ fn content_panel(state: &State) -> Element<'_, Message> {
         .push(
             scrollable(container(tab_content).padding(window).width(Fill))
                 .direction(scrollable::Direction::Vertical(
-                    iced_next::styles::scrollbar(r),
+                    native_theme_iced::styles::scrollbar(r),
                 ))
-                .next_style(
-                    iced_next::styles::scrollable(r, view_focus(state.window_active)),
+                .themed_style(
+                    native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
                     |bar, style| bar.style(style),
                 )
                 .height(Fill),
@@ -4936,7 +4926,7 @@ struct ChromeIcons {
 /// colour its loader gives it.
 fn load_chrome_icons(
     choice: &IconSetChoice,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     theme_icon_set: IconSet,
 ) -> ChromeIcons {
     let set = choice.effective_icon_set(theme_icon_set);
@@ -4945,7 +4935,7 @@ fn load_chrome_icons(
         .colors
         .window
         .foreground
-        .map(|c| native_theme::next::Color::new(c.r, c.g, c.b, c.a));
+        .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
     let freedesktop = |loader: FreedesktopLoader<'_>| {
         let loader = loader.color_opt(fg);
         match theme {
@@ -5027,28 +5017,28 @@ fn recoloured_icon<'a>(
 /// as it loads, the one colour iced draws it in ([`tool_icon_stated`]):
 /// `toolbar.button_icon(NONE).color` where stated, and while `selected`
 /// `toolbar.button_icon(CHECKED).color` where a rule states it for
-/// `CHECKED`; else the label `iced_next::styles::toolbar_button` gives the
+/// `CHECKED`; else the label `native_theme_iced::styles::toolbar_button` gives the
 /// button at rest, `selected` or not, which is iced's own button's where the
-/// connector maps no style (`next::Unmapped`; the button is then iced's own,
-/// [`NextDressed`]). A flat button's is [`icon_colour`]'s. An OS icon
+/// connector maps no style (`native_theme_iced::Unmapped`; the button is then iced's own,
+/// [`Dressed`]). A flat button's is [`icon_colour`]'s. An OS icon
 /// theme's icons keep theirs.
-fn tool_icon_colour(r: &native_theme::next::ResolvedTheme, theme: &Theme, selected: bool) -> Color {
+fn tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme, selected: bool) -> Color {
     if let Some(colour) = tool_icon_stated(r, selected) {
         return colour;
     }
     toolbar_label_in(r, theme, selected, button::Status::Active)
 }
 
-/// The label `iced_next::styles::toolbar_button` gives a tool button,
+/// The label `native_theme_iced::styles::toolbar_button` gives a tool button,
 /// `selected` or not, in `status`; iced's own button's where the connector
 /// maps no style.
 fn toolbar_label_in(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     theme: &Theme,
     selected: bool,
     status: button::Status,
 ) -> Color {
-    match iced_next::styles::toolbar_button(r, selected) {
+    match native_theme_iced::styles::toolbar_button(r, selected) {
         Ok(style) => style(theme, status).text_color,
         Err(_) => {
             use button::Catalog as _;
@@ -5063,15 +5053,15 @@ fn toolbar_label_in(
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for
 /// `DISABLED` (spec §2, `from_state`), a colour stated at rest being no
 /// disabled one, as iced's own treatment of the state changes the label
-/// (spec §10, rule 0); else the label `iced_next::styles::toolbar_button`
+/// (spec §10, rule 0); else the label `native_theme_iced::styles::toolbar_button`
 /// gives the button in the Disabled status, which is iced's own button's
 /// where the connector maps no style. An OS icon theme's icons keep theirs,
 /// but where the theme states a disabled colour ([`disabled_tool_tint`]).
-fn disabled_tool_icon_colour(r: &native_theme::next::ResolvedTheme, theme: &Theme) -> Color {
-    use native_theme::next::IconStated;
+fn disabled_tool_icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme) -> Color {
+    use native_theme::IconStated;
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
     if icon.from_state.contains(IconStated::COLOR) {
-        return next_colour(icon.color);
+        return iced_colour(icon.color);
     }
     toolbar_label_in(r, theme, false, button::Status::Disabled)
 }
@@ -5081,20 +5071,20 @@ fn disabled_tool_icon_colour(r: &native_theme::next::ResolvedTheme, theme: &Them
 /// `Icon` in its one colour: `toolbar.button_icon(DISABLED).color` where a
 /// rule states it for `DISABLED`, else `toolbar.button_label(DISABLED).color`
 /// where a rule states it, the label the button is lettered in
-/// (`iced_next::styles::toolbar_button`), a colour stated at rest being no
+/// (`native_theme_iced::styles::toolbar_button`), a colour stated at rest being no
 /// disabled one (spec §10, rule 0). `None` where neither, and the icon keeps
 /// its own colours ([`chrome_icon`]).
-fn disabled_tool_tint(r: &native_theme::next::ResolvedTheme) -> Option<Color> {
-    use native_theme::next::IconStated;
+fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<Color> {
+    use native_theme::IconStated;
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
     if icon.from_state.contains(IconStated::COLOR) {
-        return Some(next_colour(icon.color));
+        return Some(iced_colour(icon.color));
     }
     let label = r.toolbar.button_label(WidgetState::DISABLED);
     label
         .from_state
         .contains(TextStated::COLOR)
-        .then(|| next_colour(label.color))
+        .then(|| iced_colour(label.color))
 }
 
 /// `icon` at `size`, an svg drawn in `color` alone by iced's colour filter
@@ -5126,7 +5116,7 @@ fn tinted_icon<'a>(
 /// checked one (spec §10, rule 0a). `None` where it states none, and the
 /// icon takes the label's colour ([`tool_icon_colour`]). iced draws the icon
 /// in one colour in every status (the connector's README, Limits).
-fn tool_icon_stated(r: &native_theme::next::ResolvedTheme, selected: bool) -> Option<Color> {
+fn tool_icon_stated(r: &native_theme::ResolvedTheme, selected: bool) -> Option<Color> {
     icon_stated(|state| r.toolbar.button_icon(state), selected)
 }
 
@@ -5137,7 +5127,7 @@ fn tool_icon_stated(r: &native_theme::next::ResolvedTheme, selected: bool) -> Op
 /// it for `CHECKED`; else the label [`ghost_button`] gives it at rest,
 /// which is its label in every status while `selected`. An OS icon theme's
 /// icons keep theirs.
-fn icon_colour(r: &native_theme::next::ResolvedTheme, theme: &Theme, selected: bool) -> Color {
+fn icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme, selected: bool) -> Color {
     flat_icon_stated(r, selected)
         .unwrap_or_else(|| ghost_button(r, selected)(theme, button::Status::Active).text_color)
 }
@@ -5149,7 +5139,7 @@ fn icon_colour(r: &native_theme::next::ResolvedTheme, theme: &Theme, selected: b
 /// no checked one (spec §10, rule 0a). `None` where it states none, and the
 /// icon takes the label's colour ([`icon_colour`]). iced draws the icon in
 /// one colour in every status (the connector's README, Limits).
-fn flat_icon_stated(r: &native_theme::next::ResolvedTheme, selected: bool) -> Option<Color> {
+fn flat_icon_stated(r: &native_theme::ResolvedTheme, selected: bool) -> Option<Color> {
     icon_stated(|state| r.button.icon(flat(state)), selected)
 }
 
@@ -5158,10 +5148,10 @@ fn flat_icon_stated(r: &native_theme::next::ResolvedTheme, selected: bool) -> Op
 /// `CHECKED`'s where a rule states it for `CHECKED` (spec §2,
 /// `from_state`). `None` where neither is.
 fn icon_stated(
-    icon: impl Fn(WidgetState) -> native_theme::next::IconStyle,
+    icon: impl Fn(WidgetState) -> native_theme::IconStyle,
     selected: bool,
 ) -> Option<Color> {
-    use native_theme::next::IconStated;
+    use native_theme::IconStated;
     let (icon, bits) = if selected {
         let icon = icon(WidgetState::CHECKED);
         let bits = icon.from_state;
@@ -5172,7 +5162,7 @@ fn icon_stated(
         (icon, bits)
     };
     bits.contains(IconStated::COLOR)
-        .then(|| next_colour(icon.color))
+        .then(|| iced_colour(icon.color))
 }
 
 /// One property of a widget in a status, as the connector's own treatment
@@ -5205,7 +5195,7 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
 /// lettered in `button.label(CHECKED;variant=Flat).color` where a rule
 /// states it, else in the label at rest; where no rule states the fill, in
 /// the connector's primary button's fill and label in the same status
-/// (`iced_next::styles::button_primary`, iced's own `button::primary` where
+/// (`native_theme_iced::styles::button_primary`, iced's own `button::primary` where
 /// the connector maps none), a stated checked label laid over; its corners
 /// and padding the unchecked button's in the same status. Where the theme
 /// states the checked fill for `CHECKED` by the spec's two queries (spec §2,
@@ -5215,18 +5205,18 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
 /// `CHECKED | PRESSED`, and where it states the checked label so, lettered
 /// in theirs (spec §10, rule 0:
 /// "what the theme states for the state is laid over"), the rule
-/// `iced_next::styles::button_toggle` draws the plain button by, which the
+/// `native_theme_iced::styles::button_toggle` draws the plain button by, which the
 /// connector does not export for a flat one. Where the theme states
 /// `button.body(CHECKED;variant=Flat).stroke` so, the selected button is
 /// outlined by it at rest, and under the pointer and pressed by the theme's
 /// answer for `CHECKED | HOVER` and `CHECKED | PRESSED` (spec §10, rule 0:
 /// "what the theme states for the state is laid over"), each as iced draws
-/// it over the checked fill ([`next_edge`]); where none does, as the
+/// it over the checked fill ([`part_border`]); where none does, as the
 /// unchecked button in the same status. Outlined hovered
 /// by `button.body(HOVER;variant=Flat).stroke` and pressed by
 /// `button.body(PRESSED;variant=Flat).stroke` where a rule states it for
 /// the state (Breeze's Highlight pen), as iced draws it over that state's
-/// fill ([`next_edge`]), on the bounds, over the padding, so it moves
+/// fill ([`part_border`]), on the bounds, over the padding, so it moves
 /// nothing (iced_widget 0.14.2 `src/button.rs:379-385`); rounded by
 /// `button.body(NONE;variant=Flat).corners`. iced's button takes no
 /// keyboard focus, so `button.body(FOCUS_VISIBLE;variant=Flat)` has no
@@ -5236,21 +5226,24 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
 /// unstated in a status is iced's own flat button's, `button::text`
 /// ([`in_state`]: iced's value where it changes the property in that
 /// status, else the theme's at rest). The toolbar's buttons take
-/// `iced_next::styles::toolbar_button`.
+/// `native_theme_iced::styles::toolbar_button`.
 fn ghost_button(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let b = &r.button;
-    let label = iced_next::text_color_of(&b.label(flat(WidgetState::NONE)));
+    let label = native_theme_iced::text_color_of(&b.label(flat(WidgetState::NONE)));
     let hover = drawn_state_fill(&b.body(flat(WidgetState::HOVER)));
-    let hover_label = iced_next::state_text_color_of(&b.label(flat(WidgetState::HOVER)));
+    let hover_label = native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::HOVER)));
     let pressed = drawn_state_fill(&b.body(flat(WidgetState::PRESSED)));
-    let pressed_label = iced_next::state_text_color_of(&b.label(flat(WidgetState::PRESSED)));
-    let disabled_label = iced_next::state_text_color_of(&b.label(flat(WidgetState::DISABLED)));
+    let pressed_label =
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::PRESSED)));
+    let disabled_label =
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::DISABLED)));
     let checked_part = b.body(flat(WidgetState::CHECKED));
     let checked = drawn_state_fill(&checked_part);
-    let checked_label = iced_next::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
+    let checked_label =
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
     let checked_stroke = checked_part.from_state.contains(PartStated::STROKE);
     let checked_states =
         [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
@@ -5261,20 +5254,20 @@ fn ghost_button(
                     .then(|| drawn_fill(&part).or(checked))
                     .flatten(),
                 (checked_label.is_some() || text.from_state.contains(TextStated::COLOR))
-                    .then(|| iced_next::text_color_of(&text).or(checked_label))
+                    .then(|| native_theme_iced::text_color_of(&text).or(checked_label))
                     .flatten(),
                 (checked_stroke || part.from_state.contains(PartStated::STROKE)).then_some(part),
             )
         });
-    let primary = iced_next::styles::button_primary(r).ok();
-    let radius = iced_next::radius_of(&b.body(flat(WidgetState::NONE)));
+    let primary = native_theme_iced::styles::button_primary(r).ok();
+    let radius = native_theme_iced::radius_of(&b.body(flat(WidgetState::NONE)));
     let edge = |state: WidgetState| {
         let part = b.body(flat(state));
         part.from_state
             .contains(PartStated::STROKE)
             .then(|| {
                 let under = drawn_state_fill(&part).unwrap_or(Color::TRANSPARENT);
-                next_edge(&part, under)
+                part_border(&part, under)
             })
             .flatten()
     };
@@ -5336,7 +5329,7 @@ fn ghost_button(
         };
         let border = checked_part
             .as_ref()
-            .and_then(|part| next_edge(part, under))
+            .and_then(|part| part_border(part, under))
             .map_or(unchecked.border, |edge| iced::Border {
                 radius: unchecked.border.radius,
                 ..edge
@@ -5354,9 +5347,9 @@ fn ghost_button(
 /// `button.body(NONE;variant=Flat).padding` states ([`flat`]), iced's own
 /// button padding, `button::DEFAULT_PADDING`, on a side it leaves unstated.
 /// No line width is added: a flat button draws no border at rest, and a
-/// toolbar button's hover outline (`iced_next::styles::toolbar_button`) is drawn on its
+/// toolbar button's hover outline (`native_theme_iced::styles::toolbar_button`) is drawn on its
 /// bounds, over the padding, so it moves nothing.
-fn ghost_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn ghost_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(
         &r.button.body(flat(WidgetState::NONE)),
         button::DEFAULT_PADDING,
@@ -5382,19 +5375,21 @@ fn flat_checked(state: WidgetState) -> ButtonQuery {
 /// error, so the home is not read there.
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
-/// A part's fill as the page draws it: `iced_next::fill_of`'s colour where
+/// A part's fill as the page draws it: `native_theme_iced::fill_of`'s colour where
 /// the theme states one, `None` where it is unstated, or stated as layers
 /// that are all gradients (`Unmapped`, spec §10 rule 4), iced's own then
 /// drawn there.
 fn drawn_fill(part: &PartStyle) -> Option<Color> {
-    iced_next::fill_of(part, DRAWN_FILL).ok().flatten()
+    native_theme_iced::fill_of(part, DRAWN_FILL).ok().flatten()
 }
 
 /// A part's fill as the page draws it in a state a rule states it for,
-/// `iced_next::state_fill_of`'s colour; `None` where no rule states it, or
+/// `native_theme_iced::state_fill_of`'s colour; `None` where no rule states it, or
 /// it is `Unmapped` (spec §10 rule 4), iced's own then drawn there.
 fn drawn_state_fill(part: &PartStyle) -> Option<Color> {
-    iced_next::state_fill_of(part, DRAWN_FILL).ok().flatten()
+    native_theme_iced::state_fill_of(part, DRAWN_FILL)
+        .ok()
+        .flatten()
 }
 
 /// A stroke of the 0.8.0 model as iced draws it on a widget it paints
@@ -5406,7 +5401,7 @@ fn drawn_state_fill(part: &PartStyle) -> Option<Color> {
 /// A per-side stroke as `Stroke::prevailing` gives it. `None` where `part`
 /// states no stroke, or one iced cannot draw (per side and not reduced, or
 /// of an alignment it has no form for).
-fn next_edge(part: &PartStyle, fill: Color) -> Option<iced::Border> {
+fn part_border(part: &PartStyle, fill: Color) -> Option<iced::Border> {
     if !part.stated.contains(PartStated::STROKE) {
         return None;
     }
@@ -5429,7 +5424,7 @@ fn next_edge(part: &PartStyle, fill: Color) -> Option<iced::Border> {
                 }),
                 _ => return None,
             };
-            let color = next_colour(*color);
+            let color = iced_colour(*color);
             Some(iced::Border {
                 color: match under {
                     Some(under) if color.a < 1.0 => styles::composite_over(color, under),
@@ -5448,7 +5443,7 @@ fn next_edge(part: &PartStyle, fill: Color) -> Option<iced::Border> {
 /// the first outset layer by its offset, blur and colour, and no shadow
 /// where none is outset. `None` where `part` states no shadow, iced's own
 /// then.
-fn next_shadow(part: &PartStyle) -> Option<iced::Shadow> {
+fn shadow(part: &PartStyle) -> Option<iced::Shadow> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }
@@ -5458,7 +5453,7 @@ fn next_shadow(part: &PartStyle) -> Option<iced::Shadow> {
         .and_then(|layers| layers.iter().find(|layer| !layer.inset));
     Some(
         outset.map_or_else(iced::Shadow::default, |layer| iced::Shadow {
-            color: next_colour(layer.color),
+            color: iced_colour(layer.color),
             offset: iced::Vector::new(layer.offset_x, layer.offset_y),
             blur_radius: layer.blur,
         }),
@@ -5470,9 +5465,9 @@ fn next_shadow(part: &PartStyle) -> Option<iced::Shadow> {
 /// `menu.panel(NONE).corners` (material-3's container shape,
 /// platform-facts §2.6), as the connector's `styles::menu` rounds its
 /// highlight; `None` where neither is stated, iced's own then.
-fn menu_item_radius(m: &native_theme::next::MenuWidget) -> Option<f32> {
-    iced_next::radius_of(&m.item(WidgetState::NONE))
-        .or_else(|| iced_next::radius_of(&m.panel(WidgetState::NONE)))
+fn menu_item_radius(m: &native_theme::MenuWidget) -> Option<f32> {
+    native_theme_iced::radius_of(&m.item(WidgetState::NONE))
+        .or_else(|| native_theme_iced::radius_of(&m.panel(WidgetState::NONE)))
 }
 
 /// A menu's row, as the model's menu item (platform-facts §2.6): no fill at
@@ -5490,26 +5485,27 @@ fn menu_item_radius(m: &native_theme::next::MenuWidget) -> Option<f32> {
 /// 0.14.2 `src/button.rs:379-385`), so the outline moves nothing; and it
 /// paints the border in place of the fill under it, so the outline's colour
 /// is composited over the row's fill as the stroke's alignment lays it
-/// ([`next_edge`]).
+/// ([`part_border`]).
 fn menu_row(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let m = &r.menu;
-    let label = iced_next::text_color_of(&m.item_label(WidgetState::NONE));
+    let label = native_theme_iced::text_color_of(&m.item_label(WidgetState::NONE));
     let lit = |state: WidgetState| {
         let part = m.item(state);
         let fill = drawn_state_fill(&part);
         let edge = part
             .from_state
             .contains(PartStated::STROKE)
-            .then(|| next_edge(&part, fill.unwrap_or(Color::TRANSPARENT)))
+            .then(|| part_border(&part, fill.unwrap_or(Color::TRANSPARENT)))
             .flatten();
-        let text = iced_next::state_text_color_of(&m.item_label(state));
+        let text = native_theme_iced::state_text_color_of(&m.item_label(state));
         (fill, text, edge)
     };
     let hovered = lit(WidgetState::HOVER);
     let pressed = lit(WidgetState::PRESSED);
-    let disabled_label = iced_next::state_text_color_of(&m.item_label(WidgetState::DISABLED));
+    let disabled_label =
+        native_theme_iced::state_text_color_of(&m.item_label(WidgetState::DISABLED));
     let radius = menu_item_radius(m);
     move |theme, status| {
         let rest = button::text(theme, button::Status::Active);
@@ -5556,19 +5552,21 @@ fn menu_row(
 /// `src/widget/menu/menu_bar_overlay.rs:382-422`), which a held menu
 /// ([`HeldOverlay`]) is never handed.
 fn menu_title(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let (m, b) = (&r.menu, &r.menu_bar);
-    let label = iced_next::text_color_of(&m.item_label(WidgetState::NONE));
+    let label = native_theme_iced::text_color_of(&m.item_label(WidgetState::NONE));
     let hover = drawn_state_fill(&b.item(WidgetState::HOVER))
         .or_else(|| drawn_state_fill(&m.item(WidgetState::HOVER)));
     let open_fill = drawn_state_fill(&b.item(WidgetState::OPEN)).or(hover);
-    let menu_lit = iced_next::state_text_color_of(&m.item_label(WidgetState::HOVER));
+    let menu_lit = native_theme_iced::state_text_color_of(&m.item_label(WidgetState::HOVER));
     let hover_label =
-        iced_next::state_text_color_of(&b.item_label(WidgetState::HOVER)).or(menu_lit);
-    let open_label = iced_next::state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
-    let disabled_label = iced_next::state_text_color_of(&m.item_label(WidgetState::DISABLED));
+        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::HOVER)).or(menu_lit);
+    let open_label =
+        native_theme_iced::state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
+    let disabled_label =
+        native_theme_iced::state_text_color_of(&m.item_label(WidgetState::DISABLED));
     let radius = menu_item_radius(m);
     move |theme, status| {
         let shown = match status {
@@ -5604,7 +5602,7 @@ fn menu_title(
 /// The padding sides `part` states, `own`'s side on a side it leaves
 /// unstated.
 fn stated_sides(part: &PartStyle, own: Padding) -> Padding {
-    let [top, right, bottom, left] = iced_next::padding_of(part);
+    let [top, right, bottom, left] = native_theme_iced::padding_of(part);
     Padding {
         top: top.unwrap_or(own.top),
         right: right.unwrap_or(own.right),
@@ -5616,14 +5614,14 @@ fn stated_sides(part: &PartStyle, own: Padding) -> Padding {
 /// A window menu row's padding on the installed 0.8.0 theme: the sides
 /// `menu.item(NONE).padding` states, iced's own button padding,
 /// `button::DEFAULT_PADDING`, on a side it leaves unstated.
-fn next_menu_row_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn menu_row_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(&r.menu.item(WidgetState::NONE), button::DEFAULT_PADDING)
 }
 
 /// A menu bar title's padding on the installed 0.8.0 theme: the sides
 /// `menu_bar.item(NONE).padding` states, `rows`' side (the menu rows'
-/// padding, [`next_menu_row_padding`]) on a side it leaves unstated.
-fn next_title_padding(r: &native_theme::next::ResolvedTheme, rows: Padding) -> Padding {
+/// padding, [`menu_row_padding`]) on a side it leaves unstated.
+fn title_padding(r: &native_theme::ResolvedTheme, rows: Padding) -> Padding {
     stated_sides(&r.menu_bar.item(WidgetState::NONE), rows)
 }
 
@@ -5631,14 +5629,14 @@ fn next_title_padding(r: &native_theme::next::ResolvedTheme, rows: Padding) -> P
 /// hold the text scale already: `menu.item(NONE).max_size[1]`, the row's height,
 /// exact at a text scale of 1 or less (`context.text_scale`), grown above
 /// it to hold the row's line, `menu.item_label(NONE)`'s line box
-/// ([`next_line_box`]) to the next whole pixel, and its padding `pad`, as
-/// `next::rows::scaled_height` grows a stated height; else at least
+/// ([`line_box`]) to the next whole pixel, and its padding `pad`, as
+/// `native_theme_iced::rows::scaled_height` grows a stated height; else at least
 /// `menu.item(NONE).min_size[1]`, grown to the row's line box and padding;
 /// else none, the row its content's height. The window's menus and the page
 /// tabs' menu take it, each row's label centred in a height it returns.
-fn next_menu_row_height(r: &native_theme::next::ResolvedTheme, pad: Padding) -> Option<f32> {
+fn menu_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
     let item = r.menu.item(WidgetState::NONE);
-    let line = next_line_box(&r.typography, &r.menu.item_label(WidgetState::NONE));
+    let line = line_box(&r.typography, &r.menu.item_label(WidgetState::NONE));
     let scale = r.context.text_scale;
     match (item.max_size[1], item.min_size[1]) {
         (Some(h), _) if scale.is_finite() && scale > 1.0 => Some(h.max(line.ceil() + pad.y())),
@@ -5652,7 +5650,7 @@ fn next_menu_row_height(r: &native_theme::next::ResolvedTheme, pad: Padding) -> 
 /// `list.row(NONE).padding` states, `iced_aw`'s list's own padding,
 /// [`AW_LIST_PADDING`], on a side it leaves unstated, as the list stands in
 /// for `iced_aw`'s `SelectionList` (`view_basic`).
-fn next_list_row_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn list_row_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(
         &r.list.row(WidgetState::NONE),
         Padding::from(AW_LIST_PADDING),
@@ -5662,34 +5660,34 @@ fn next_list_row_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 /// A Basic list row's height on the installed 0.8.0 theme, whose text
 /// styles hold the text scale already: at least `list.row(NONE).min_size[1]`
 /// where stated, grown to hold the row's label, `list.item_label(NONE)`'s
-/// line box ([`next_line_box`]), and its padding `pad`; else the label's
+/// line box ([`line_box`]), and its padding `pad`; else the label's
 /// line box and the padding, the row its content's height.
-fn next_list_row_height(r: &native_theme::next::ResolvedTheme, pad: Padding) -> f32 {
-    let line = next_line_box(&r.typography, &r.list.item_label(WidgetState::NONE));
+fn list_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> f32 {
+    let line = line_box(&r.typography, &r.list.item_label(WidgetState::NONE));
     let content = line + pad.y();
     r.list.row(WidgetState::NONE).min_size[1].map_or(content, |min| min.max(content))
 }
 
 /// The font iced draws `style`, a 0.8.0 text style, in
-/// ([`next_font_from_database`]), for a text measured as it is drawn
+/// ([`themed_font_from_database`]), for a text measured as it is drawn
 /// ([`menu_width`]); `None` where it gives none iced can draw: the text is
 /// then in iced's own font, and the menu its own width
 /// ([`sized_menu`]).
-fn next_drawn_font(style: &TextStyle) -> Option<iced::Font> {
-    next_font_from_database(style, false).map(|drawn| drawn.font)
+fn drawn_font(style: &TextStyle) -> Option<iced::Font> {
+    themed_font_from_database(style, false).map(|drawn| drawn.font)
 }
 
 /// The font a text in `style`, a 0.8.0 text style set by
-/// [`Typeset::next_text`], is drawn in, for a text that must be measured
-/// as it is drawn ([`next_tab_width`]): [`next_drawn_font`], else iced's own
-/// font, `Font::DEFAULT`, which `next_text` leaves the text in (spec §10,
+/// [`Typeset::text`], is drawn in, for a text that must be measured
+/// as it is drawn ([`tab_width`]): [`drawn_font`], else iced's own
+/// font, `Font::DEFAULT`, which `text` leaves the text in (spec §10,
 /// rule 0) and the showcase leaves its renderer's default font.
-fn next_measured_font(style: &TextStyle) -> iced::Font {
-    next_drawn_font(style).unwrap_or(iced::Font::DEFAULT)
+fn measured_font(style: &TextStyle) -> iced::Font {
+    drawn_font(style).unwrap_or(iced::Font::DEFAULT)
 }
 
 /// `menu` `width` wide where the width is known, else `iced_aw`'s own
-/// width ([`next_drawn_font`]).
+/// width ([`drawn_font`]).
 fn sized_menu<'a>(
     menu: Menu<'a, Message, Theme, iced::Renderer>,
     width: Option<f32>,
@@ -5709,7 +5707,7 @@ fn sized_menu<'a>(
 /// where a `PRESSED` rule states them, each else the hovered one's (iced's
 /// `button::Status::Pressed`; spec §10, rule 0). `tab.tab(SELECTED)`'s stroke frames the open tab only,
 /// composited over its fill as the stroke's alignment lays it
-/// ([`next_edge`]), and its corners round the open tab's top corners, as
+/// ([`part_border`]), and its corners round the open tab's top corners, as
 /// `styles::aw::tab_bar` frames it (spec §5, `tab.border`: the selected
 /// tab's stroke and corners); another tab is outlined by `tab.tab(NONE)`'s
 /// stroke at rest, `tab.tab(HOVER)`'s under the pointer and pressed
@@ -5719,51 +5717,53 @@ fn sized_menu<'a>(
 /// theme leaves unstated is the rest's, and at
 /// rest iced's own flat button's, `button::text` ([`in_state`]).
 fn tab_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let t = &r.tab;
     let open = t.tab(WidgetState::SELECTED);
     let rest = (
         drawn_fill(&t.tab(WidgetState::NONE)),
-        iced_next::text_color_of(&t.label(WidgetState::NONE)),
+        native_theme_iced::text_color_of(&t.label(WidgetState::NONE)),
     );
     let lit = if selected {
         (
             drawn_fill(&open),
-            iced_next::text_color_of(&t.label(WidgetState::SELECTED)),
+            native_theme_iced::text_color_of(&t.label(WidgetState::SELECTED)),
         )
     } else {
         (
             drawn_state_fill(&t.tab(WidgetState::HOVER)),
-            iced_next::state_text_color_of(&t.label(WidgetState::HOVER)),
+            native_theme_iced::state_text_color_of(&t.label(WidgetState::HOVER)),
         )
     };
     let lit_under = lit.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
     let (edge, lit_edge) = if selected {
-        let edge = next_edge(&open, lit_under);
+        let edge = part_border(&open, lit_under);
         (edge, edge)
     } else {
         (
-            next_edge(
+            part_border(
                 &t.tab(WidgetState::NONE),
                 rest.0.unwrap_or(Color::TRANSPARENT),
             ),
-            next_edge(&t.tab(WidgetState::HOVER), lit_under),
+            part_border(&t.tab(WidgetState::HOVER), lit_under),
         )
     };
     let pressed_part = t.tab(WidgetState::PRESSED);
     let pressed = (
         drawn_state_fill(&pressed_part).or(lit.0),
-        iced_next::state_text_color_of(&t.label(WidgetState::PRESSED)).or(lit.1),
+        native_theme_iced::state_text_color_of(&t.label(WidgetState::PRESSED)).or(lit.1),
     );
     let pressed_under = pressed.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
     let pressed_edge = if pressed_part.from_state.contains(PartStated::STROKE) {
-        next_edge(&pressed_part, pressed_under)
+        part_border(&pressed_part, pressed_under)
     } else {
-        next_edge(&t.tab(WidgetState::HOVER), pressed_under)
+        part_border(&t.tab(WidgetState::HOVER), pressed_under)
     };
-    let top = selected.then(|| iced_next::radius_of(&open)).flatten();
+    let top = selected
+        .then(|| native_theme_iced::radius_of(&open))
+        .flatten();
     move |theme, status| {
         let shown = match status {
             _ if selected => button::Status::Active,
@@ -5820,10 +5820,10 @@ fn view_focus(window_active: bool) -> WidgetState {
 
 /// What a list row in `state` is drawn in where a rule states it for the
 /// state (spec §2, `from_state`): `list.highlight(state).fill`, its stroke
-/// as iced draws it over that fill ([`next_edge`]), and
+/// as iced draws it over that fill ([`part_border`]), and
 /// `list.item_label(state).color`; each `None` where no rule states it.
 fn list_lit(
-    l: &native_theme::next::ListWidget,
+    l: &native_theme::ListWidget,
     state: WidgetState,
 ) -> (Option<Color>, Option<iced::Border>, Option<Color>) {
     let part = l.highlight(state);
@@ -5831,9 +5831,9 @@ fn list_lit(
     let edge = part
         .from_state
         .contains(PartStated::STROKE)
-        .then(|| next_edge(&part, fill.unwrap_or(Color::TRANSPARENT)))
+        .then(|| part_border(&part, fill.unwrap_or(Color::TRANSPARENT)))
         .flatten();
-    let text = iced_next::state_text_color_of(&l.item_label(state));
+    let text = native_theme_iced::state_text_color_of(&l.item_label(state));
     (fill, edge, text)
 }
 
@@ -5841,11 +5841,11 @@ fn list_lit(
 /// fill of its own over the list's ([`list_frame`]), its label
 /// `list.item_label(NONE).color`; while selected
 /// `list.highlight(SELECTED).fill` and `list.item_label(SELECTED).color`
-/// ([`next_selection_pair`]); under the pointer and pressed
+/// ([`selection_pair`]); under the pointer and pressed
 /// `list.highlight(HOVER).fill` and `list.item_label(HOVER).color`, outlined
 /// by `list.highlight(HOVER).stroke` where a rule states it, its colour
 /// composited over the fill as the stroke's alignment lays it, as iced
-/// paints a border in place of the fill under it ([`next_edge`]); a
+/// paints a border in place of the fill under it ([`part_border`]); a
 /// selected row under the pointer in `SELECTED | HOVER`;
 /// `list.item_label(DISABLED).color` disabled. Each state is asked with
 /// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
@@ -5855,7 +5855,7 @@ fn list_lit(
 /// and rounded by its corners where stated, else where it meets the frame
 /// ([`list_row_fill`]).
 fn list_row(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     selected: bool,
     window_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
@@ -5866,7 +5866,7 @@ fn list_row(
     } else {
         view
     };
-    let label = iced_next::text_color_of(&l.item_label(view));
+    let label = native_theme_iced::text_color_of(&l.item_label(view));
     let at_rest = if selected {
         list_lit(l, own_state)
     } else {
@@ -5874,7 +5874,7 @@ fn list_row(
     };
     let hovered = list_lit(l, own_state.union(WidgetState::HOVER));
     let disabled_label =
-        iced_next::state_text_color_of(&l.item_label(WidgetState::DISABLED.union(view)));
+        native_theme_iced::state_text_color_of(&l.item_label(WidgetState::DISABLED.union(view)));
     move |theme, status| {
         let rest = button::text(theme, button::Status::Active);
         let own = button::text(theme, status);
@@ -5905,8 +5905,8 @@ fn list_row(
 /// `list.item_label(SELECTED).color`, asked with `UNFOCUSED_VIEW` too while
 /// the window is not active, `window_active` false ([`view_focus`]); each
 /// `None` where no rule states it. The list's rows and the table's read it.
-fn next_selection_pair(
-    r: &native_theme::next::ResolvedTheme,
+fn selection_pair(
+    r: &native_theme::ResolvedTheme,
     window_active: bool,
 ) -> (Option<Color>, Option<Color>) {
     let (fill, _, text) = list_lit(
@@ -5920,9 +5920,7 @@ fn next_selection_pair(
 /// rows with no fill of their own ([`list_row`]), framed by
 /// [`list_frame_border`]. iced's own container, which has no fill, where
 /// the theme states none.
-fn list_frame(
-    r: &native_theme::next::ResolvedTheme,
-) -> impl Fn(&Theme) -> container::Style + use<> {
+fn list_frame(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::Style + use<> {
     let fill = drawn_fill(&r.list.container(WidgetState::NONE));
     let border = list_frame_border(r);
     move |_theme| {
@@ -5937,15 +5935,15 @@ fn list_frame(
 
 /// The border of a list's frame: `list.container(NONE)`'s stroke, its
 /// colour composited over the frame's fill as its alignment lays it
-/// ([`next_edge`]), rounded by its corners; iced's own container's border,
+/// ([`part_border`]), rounded by its corners; iced's own container's border,
 /// none and square, for what the theme leaves unstated. The Basic list pads
 /// its rows by its width, inside the line iced paints over the padding.
-fn list_frame_border(r: &native_theme::next::ResolvedTheme) -> iced::Border {
+fn list_frame_border(r: &native_theme::ResolvedTheme) -> iced::Border {
     let frame = r.list.container(WidgetState::NONE);
     let own = container::Style::default().border;
     let fill = drawn_fill(&frame).unwrap_or(Color::TRANSPARENT);
-    let border = next_edge(&frame, fill).unwrap_or(own);
-    iced_next::radius_of(&frame).map_or(border, |radius| border.rounded(radius))
+    let border = part_border(&frame, fill).unwrap_or(own);
+    native_theme_iced::radius_of(&frame).map_or(border, |radius| border.rounded(radius))
 }
 
 /// The radius of a list frame's inside on the 0.8.0 model: the radius of
@@ -5956,7 +5954,7 @@ fn list_frame_border(r: &native_theme::next::ResolvedTheme) -> iced::Border {
 /// `src/engine.rs:204-234`), and the Basic list's and table's frames pad
 /// their content by the line's width (`view_basic`, [`basic_table`]). The
 /// list's rows and scroll bar and the table's rows read it.
-fn next_inner_radius(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn inner_radius(r: &native_theme::ResolvedTheme) -> f32 {
     let border = list_frame_border(r);
     let radius = border.radius.top_left - border.width;
     if radius.is_finite() {
@@ -6016,21 +6014,21 @@ fn shown_fill(
 /// its left and right, where iced puts a scrollbar's margin (iced_widget
 /// 0.14.2 `src/scrollable.rs:1957-1990`). iced lays the bar the list's full
 /// height, so its right-hand corners lie in the corners of the frame's
-/// inside, rounded by [`next_inner_radius`], and a part `w` wide fits a
+/// inside, rounded by [`inner_radius`], and a part `w` wide fits a
 /// corner only `w / 2` round. A floating bar (`scrollbar.overlay_mode`) is
 /// held the inner radius off the right edge, clear of the corners the rows
 /// it floats over round into ([`shown_fill`]). A bar beside the rows is held
 /// as far as the inner radius is more than half its wider part
-/// ([`next_bar_widths`]), none where it is not, and rounds its parts into
+/// ([`bar_widths`]), none where it is not, and rounds its parts into
 /// the arcs ([`list_bar_style`]). The wider part is what iced places the bar
 /// by, `width.max(scroller_width) + 2 margin` from the right edge
 /// (`:1966-1975`), so it is what has to fit the corners; the rows' padding
 /// beside a bar, the groove alone and the margin
 /// (`src/scrollable.rs:482-489`), only decides where they end, which the
 /// corners do not depend on, so a thumb wider than its groove still fits.
-fn list_bar_margin(r: &native_theme::next::ResolvedTheme) -> f32 {
-    let inner = next_inner_radius(r);
-    let (groove, thumb) = next_bar_widths(r);
+fn list_bar_margin(r: &native_theme::ResolvedTheme) -> f32 {
+    let inner = inner_radius(r);
+    let (groove, thumb) = bar_widths(r);
     if r.scrollbar.overlay_mode {
         inner
     } else {
@@ -6045,11 +6043,11 @@ const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
 
 /// The widths of the Basic list's scrollbar's groove and thumb across the
 /// vertical bar on the installed 0.8.0 theme, as
-/// `iced_next::styles::scrollbar` gives them to iced:
+/// `native_theme_iced::styles::scrollbar` gives them to iced:
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]` and
 /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, each iced's
 /// own, [`ICED_SCROLLBAR_WIDTH`], where unstated.
-fn next_bar_widths(r: &native_theme::next::ResolvedTheme) -> (f32, f32) {
+fn bar_widths(r: &native_theme::ResolvedTheme) -> (f32, f32) {
     let s = &r.scrollbar;
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
     let [groove, _] = s.track(vertical).min_size;
@@ -6060,17 +6058,17 @@ fn next_bar_widths(r: &native_theme::next::ResolvedTheme) -> (f32, f32) {
     )
 }
 
-/// The Basic list's scrollbar: `iced_next::styles::scrollbar`'s, at its
+/// The Basic list's scrollbar: `native_theme_iced::styles::scrollbar`'s, at its
 /// stated widths, held [`list_bar_margin`] off the frame's right-hand edge.
-fn list_bar(r: &native_theme::next::ResolvedTheme) -> scrollable::Scrollbar {
-    iced_next::styles::scrollbar(r).margin(list_bar_margin(r))
+fn list_bar(r: &native_theme::ResolvedTheme) -> scrollable::Scrollbar {
+    native_theme_iced::styles::scrollbar(r).margin(list_bar_margin(r))
 }
 
 /// The route of the Basic list's scrollbar's groove width, or its thumb's
 /// where `thumb`, under `r`, the installed 0.8.0 theme: the home
-/// [`next_bar_widths`] reads, and what it moves, or that it is unstated and
+/// [`bar_widths`] reads, and what it moves, or that it is unstated and
 /// iced's own width is drawn in its place.
-fn list_bar_width_route(r: &native_theme::next::ResolvedTheme, thumb: bool) -> String {
+fn list_bar_width_route(r: &native_theme::ResolvedTheme, thumb: bool) -> String {
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
     let (part, home, setter) = if thumb {
         (
@@ -6093,33 +6091,33 @@ fn list_bar_width_route(r: &native_theme::next::ResolvedTheme, thumb: bool) -> S
 fn bar_width_route(stated: bool, home: &str, setter: &str) -> String {
     if stated {
         format!(
-            "iced_next::styles::scrollbar: {setter}, {home}; list_bar_margin, list_bar_style: \
+            "native_theme_iced::styles::scrollbar: {setter}, {home}; list_bar_margin, list_bar_style: \
              the bar's margin and its right-hand corners, inside the frame's"
         )
     } else {
         format!(
             "not drawn: {home} is unstated; the bar keeps iced's own {setter}, \
-             {ICED_SCROLLBAR_WIDTH} px (next_bar_widths)"
+             {ICED_SCROLLBAR_WIDTH} px (bar_widths)"
         )
     }
 }
 
 /// The route of the page's scrollbar's groove width under `r`, the
 /// installed 0.8.0 theme ([`content_panel`]): the home
-/// `iced_next::styles::scrollbar` reads and the room [`basic_column_count`]
+/// `native_theme_iced::styles::scrollbar` reads and the room [`basic_column_count`]
 /// keeps for it, or that it is unstated and iced's own width is drawn.
-fn page_bar_width_route(r: &native_theme::next::ResolvedTheme) -> String {
+fn page_bar_width_route(r: &native_theme::ResolvedTheme) -> String {
     let home = "scrollbar.track(NONE; orientation=Vertical).min_size[0]";
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
     if r.scrollbar.track(vertical).min_size[0].is_some() {
         format!(
-            "iced_next::styles::scrollbar: Scrollbar::width, {home}; basic_column_count: the \
+            "native_theme_iced::styles::scrollbar: Scrollbar::width, {home}; basic_column_count: the \
              room a bar beside the page takes"
         )
     } else {
         format!(
             "not drawn: {home} is unstated; the bar keeps iced's own Scrollbar::width, \
-             {ICED_SCROLLBAR_WIDTH} px (next_bar_widths)"
+             {ICED_SCROLLBAR_WIDTH} px (bar_widths)"
         )
     }
 }
@@ -6134,7 +6132,7 @@ fn list_bar_corner(inner: f32, inset: f32, width: f32, own: f32) -> f32 {
     own.max(inner - inset).min(width / 2.0).max(0.0)
 }
 
-/// The Basic list's scrollbar's style: `iced_next::styles::scrollable`'s in
+/// The Basic list's scrollbar's style: `native_theme_iced::styles::scrollable`'s in
 /// a window `window_active` or not ([`view_focus`]),
 /// iced's own (`scrollable::default`) where the theme lacks a value it
 /// needs, its vertical rail's and scroller's right-hand corners rounded by
@@ -6142,17 +6140,17 @@ fn list_bar_corner(inner: f32, inset: f32, width: f32, own: f32) -> f32 {
 /// the scroller lies centred in the bar, as iced lays it out
 /// (`src/scrollable.rs:1993-2010`).
 fn list_bar_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     window_active: bool,
 ) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style + use<> {
-    let mapped = iced_next::styles::scrollable(r, view_focus(window_active)).ok();
+    let mapped = native_theme_iced::styles::scrollable(r, view_focus(window_active)).ok();
     let style = move |theme: &Theme, status| match &mapped {
         Some(style) => style(theme, status),
         None => scrollable::default(theme, status),
     };
-    let inner = next_inner_radius(r);
+    let inner = inner_radius(r);
     let margin = list_bar_margin(r);
-    let (groove, thumb) = next_bar_widths(r);
+    let (groove, thumb) = bar_widths(r);
     let bar = groove.max(thumb);
     let rounded = move |border: iced::Border, width: f32| {
         let inset = margin + (bar - width) / 2.0;
@@ -6217,7 +6215,7 @@ type UnderPaint<'a> = Box<
 /// filled, rounded by them, and the scrollable's clip, the view (iced_widget
 /// 0.14.2 `src/scrollable.rs:1187`), cuts it, its outline with it, as Breeze
 /// clips a row to the view; elsewhere the part of the box the list shows,
-/// rounded by the frame's inner radius ([`next_inner_radius`]) where it
+/// rounded by the frame's inner radius ([`inner_radius`]) where it
 /// meets the frame's inside ([`shown_fill`]), as egui's list rows are, and
 /// pushed past each side the view cuts ([`past_the_cut`]). The
 /// rows draw in the scrollable's shown part moved by its scroll (iced_widget
@@ -6226,13 +6224,13 @@ type UnderPaint<'a> = Box<
 /// one [`list_row`] fills in: `SELECTED` for a selected row, `HOVER` too
 /// under the pointer, `UNFOCUSED_VIEW` too while the window is not active.
 fn list_row_fill(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     selected: bool,
     window_active: bool,
     view: ListView,
 ) -> UnderPaint<'static> {
     let style = list_row(r, selected, window_active);
-    let inner = next_inner_radius(r);
+    let inner = inner_radius(r);
     let own_state = if selected {
         WidgetState::SELECTED.union(view_focus(window_active))
     } else {
@@ -6240,7 +6238,7 @@ fn list_row_fill(
     };
     let highlight = |state: WidgetState| {
         let part = r.list.highlight(state);
-        let corners = iced_next::radius_of(&part);
+        let corners = native_theme_iced::radius_of(&part);
         (part, corners)
     };
     let (at_rest, hovered) = (
@@ -6503,14 +6501,14 @@ impl<'a> From<Underlay<'a>> for Element<'a, Message> {
 }
 
 /// A horizontal separator on the 0.8.0 model: `separator.thickness` thick,
-/// in `separator.color` (`iced_next::styles::rule`).
-fn separator_line<'a>(r: &native_theme::next::ResolvedTheme) -> Element<'a, Message> {
+/// in `separator.color` (`native_theme_iced::styles::rule`).
+fn separator_line<'a>(r: &native_theme::ResolvedTheme) -> Element<'a, Message> {
     rule::horizontal(r.separator.thickness)
-        .style(iced_next::styles::rule(r))
+        .style(native_theme_iced::styles::rule(r))
         .into()
 }
 
-/// A line the separator's style draws (`iced_next::styles::rule`) in a
+/// A line the separator's style draws (`native_theme_iced::styles::rule`) in a
 /// widget's own colour.
 #[derive(Clone, Copy, Debug)]
 enum Line {
@@ -6525,22 +6523,22 @@ impl Line {
     const ALL: [Self; 2] = [Self::MenuSeparator, Self::StatusBar];
 
     /// The line's colour, where the theme states it.
-    fn colour(self, r: &native_theme::next::ResolvedTheme) -> Option<Color> {
+    fn colour(self, r: &native_theme::ResolvedTheme) -> Option<Color> {
         match self {
             Self::MenuSeparator => drawn_fill(&r.menu.separator(WidgetState::NONE)),
-            Self::StatusBar => iced_next::stroke_color_of(&r.status_bar.bar),
+            Self::StatusBar => native_theme_iced::stroke_color_of(&r.status_bar.bar),
         }
     }
 }
 
-/// The separator's style (`iced_next::styles::rule`) in `line`'s colour;
+/// The separator's style (`native_theme_iced::styles::rule`) in `line`'s colour;
 /// iced's own rule (`rule::default`) where the theme leaves that colour
 /// unstated (spec §10, rule 0).
 fn line_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     line: Line,
 ) -> impl Fn(&Theme) -> rule::Style + use<> {
-    let separator = iced_next::styles::rule(r);
+    let separator = native_theme_iced::styles::rule(r);
     let color = line.colour(r);
     move |theme| match color {
         Some(color) => rule::Style {
@@ -6581,25 +6579,25 @@ impl Surface {
 /// each that the theme leaves unstated is the container's own, no fill and
 /// the text colour around it (spec §10, rule 0).
 fn surface(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     surface: Surface,
 ) -> impl Fn(&Theme) -> container::Style + use<> {
     let (background, text_color) = match surface {
         Surface::Window => (
-            drawn_fill(&r.window.frame(native_theme::next::WindowState::default())),
-            r.colors.window.foreground.map(next_colour),
+            drawn_fill(&r.window.frame(native_theme::WindowState::default())),
+            r.colors.window.foreground.map(iced_colour),
         ),
         Surface::SidePanel => (
             drawn_fill(&r.sidebar.container(WidgetState::NONE)),
-            iced_next::text_color_of(&r.sidebar.item_label(WidgetState::NONE)),
+            native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE)),
         ),
         Surface::TabStrip => (
             drawn_fill(&r.tab.bar(WidgetState::NONE)),
-            iced_next::text_color_of(&r.tab.label(WidgetState::NONE)),
+            native_theme_iced::text_color_of(&r.tab.label(WidgetState::NONE)),
         ),
         Surface::StatusBar => (
             drawn_fill(&r.status_bar.bar),
-            iced_next::text_color_of(&r.status_bar.label),
+            native_theme_iced::text_color_of(&r.status_bar.label),
         ),
     };
     move |_theme| container::Style {
@@ -6611,13 +6609,13 @@ fn surface(
 
 /// `content` with the tooltip `tip` on its `position` side, in the
 /// platform's tooltip on the installed 0.8.0 theme: the bubble
-/// `iced_next::styles::tooltip` (`tooltip.panel` and `tooltip.text.color`;
+/// `native_theme_iced::styles::tooltip` (`tooltip.panel` and `tooltip.text.color`;
 /// iced's own tooltip where it leaves one of them unstated), padded by
 /// `tooltip.panel.padding` where iced can carry it
-/// ([`next_tooltip_padding`]), iced's own padding otherwise; the tip at
+/// ([`tooltip_padding`]), iced's own padding otherwise; the tip at
 /// most `tooltip.panel.max_size`'s width wide, which is no `Style` field,
 /// so the tip's own container is given it (no bound where unstated); the
-/// bubble [`next_tooltip_gap`] from `content`; shown after
+/// bubble [`tooltip_gap`] from `content`; shown after
 /// `timings.tooltip_show_ms` ([`ShowDelay`]). Every tooltip of the showcase
 /// is built here, the chrome's, the Basic page's and the Display page's, so
 /// one rule places them all; the tip's text is the caller's. Where not
@@ -6630,17 +6628,19 @@ fn showcase_tooltip<'a>(
     position: tooltip::Position,
     shown: bool,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let tip = container(tip);
     let tip = match r.tooltip.panel.max_size[0] {
         Some(width) => tip.max_width(width),
         None => tip,
     };
     let tip = tooltip(content, tip, position)
-        .gap(next_tooltip_gap(r))
-        .next_style(iced_next::styles::tooltip(r), |tip, style| tip.style(style))
+        .gap(tooltip_gap(r))
+        .themed_style(native_theme_iced::styles::tooltip(r), |tip, style| {
+            tip.style(style)
+        })
         .show_delay(r);
-    match (shown, next_tooltip_padding(r)) {
+    match (shown, tooltip_padding(r)) {
         (true, Some(padding)) => tip.padding(padding).into(),
         (true, None) => tip.into(),
         // The same tooltip, so the tree keeps its shape and `content` its
@@ -6655,20 +6655,20 @@ fn showcase_tooltip<'a>(
 /// A chrome tooltip's tip on the installed 0.8.0 theme: `label` and, where
 /// it has one, the key binding of `key`, `layout.widget_gap` apart (iced's
 /// own row, nothing between, where unstated), in `tooltip.text`
-/// ([`Typeset::next_text`]).
+/// ([`Typeset::text`]).
 fn chrome_tip<'a>(
     state: &'a State,
     label: &'static str,
     key: Option<&'static str>,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let style = &r.tooltip.text;
-    let mut tip = row![text(label).next_text(style, &r.typography)];
+    let mut tip = row![text(label).text(style, &r.typography)];
     if let Some(gap) = r.layout.widget_gap {
         tip = tip.spacing(gap);
     }
     if let Some(key) = key {
-        tip = tip.push(text(binding(key)).next_text(style, &r.typography));
+        tip = tip.push(text(binding(key)).text(style, &r.typography));
     }
     drawn_probe(probes::CHROME_TIP, tip)
 }
@@ -6685,11 +6685,11 @@ struct IconButton<'a> {
     label: &'static str,
     key: Option<&'static str>,
     /// The label's text style on the installed 0.8.0 theme
-    /// ([`Typeset::next_text`]).
+    /// ([`Typeset::text`]).
     font: TextStyle,
     padding: Padding,
     selected: bool,
-    /// Styled as a toolbar's button, `iced_next::styles::toolbar_button`.
+    /// Styled as a toolbar's button, `native_theme_iced::styles::toolbar_button`.
     toolbar: bool,
     /// What a press sends; `None` disables it: no `on_press`, so iced draws
     /// it in the Disabled status, a tool button's icon loaded as
@@ -6707,7 +6707,7 @@ struct IconButton<'a> {
 }
 
 fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let disabled_tool = spec.toolbar && spec.action.is_none();
     let color = if disabled_tool {
         disabled_tool_icon_colour(r, &state.current_theme)
@@ -6733,8 +6733,8 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             };
             let button = button(icon).padding(spec.padding);
             if spec.toolbar {
-                button.next_style(
-                    iced_next::styles::toolbar_button(r, spec.selected),
+                button.themed_style(
+                    native_theme_iced::styles::toolbar_button(r, spec.selected),
                     |b, s| b.style(s),
                 )
             } else {
@@ -6743,10 +6743,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         }
         None => {
             let button =
-                button(text(spec.label).next_text(&spec.font, &r.typography)).padding(spec.padding);
+                button(text(spec.label).text(&spec.font, &r.typography)).padding(spec.padding);
             if spec.toolbar {
-                button.next_style(
-                    iced_next::styles::toolbar_button(r, spec.selected),
+                button.themed_style(
+                    native_theme_iced::styles::toolbar_button(r, spec.selected),
                     |b, s| b.style(s),
                 )
             } else {
@@ -6771,9 +6771,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// The menu-bar row (spec S8), the gpui showcase's menus with the same items,
 /// separators and key bindings, in `iced_aw`'s `MenuBar`, on the installed
 /// 0.8.0 theme: each row a button in [`menu_row`], in
-/// `menu.item_label(NONE)`, padded by [`next_menu_row_padding`],
-/// [`next_menu_row_height`] tall; each title a button in [`menu_title`],
-/// padded by [`next_title_padding`]; the rows' separators
+/// `menu.item_label(NONE)`, padded by [`menu_row_padding`],
+/// [`menu_row_height`] tall; each title a button in [`menu_title`],
+/// padded by [`title_padding`]; the rows' separators
 /// `separator.thickness` thick in [`Line::MenuSeparator`]. The row, its
 /// margins too, has the tools area's `toolbar.bar(NONE).fill` (none, iced's
 /// own container, where unstated), as the bar and the toolbar under it, and no
@@ -6784,21 +6784,21 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 /// the gpui showcase's, and [`MENU_BAR_PADDING`] where that is unstated: the
 /// model states no menu-bar inset.
 fn menu_bar(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
-    let pad = next_menu_row_padding(r);
+    let pad = menu_row_padding(r);
     // A row's stated height, grown above a text scale of 1 to hold its line
     // and padding, as gpui's menu rows do, or its least height grown to its
-    // content ([`next_menu_row_height`]).
-    let row_height = next_menu_row_height(r, pad);
+    // content ([`menu_row_height`]).
+    let row_height = menu_row_height(r, pad);
     // The bar's `index`th title.
     let title = |index: usize, id: &'static str, label: &'static str| {
         tagged(
             id,
-            button(text(label).next_text(&font, &r.typography))
-                .padding(next_title_padding(r, pad))
+            button(text(label).text(&font, &r.typography))
+                .padding(title_padding(r, pad))
                 .style(menu_title(
-                    state.next_shown(),
+                    state.shown(),
                     state.menu_title_open == Some(index),
                 ))
                 .on_press(Message::MenuOpened),
@@ -6815,7 +6815,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
                         action: Message| {
         let shortcut = key.map(|key| {
             let shortcut = text(binding(key))
-                .next_text(&font, &r.typography)
+                .text(&font, &r.typography)
                 .wrapping(text::Wrapping::None);
             match id {
                 Some("chrome.menu.theme.preferences") => {
@@ -6840,7 +6840,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         let entry = button(
             row![
                 text(label)
-                    .next_text(&font, &r.typography)
+                    .text(&font, &r.typography)
                     .wrapping(text::Wrapping::None),
                 space().width(Fill),
                 shortcut,
@@ -6850,7 +6850,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         )
         .padding(pad)
         .width(Fill)
-        .style(menu_row(state.next_shown()))
+        .style(menu_row(state.shown()))
         .on_press(action);
         let entry = match row_height {
             Some(h) => entry.height(Length::Fixed(h)),
@@ -6863,18 +6863,18 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
     };
     let separator = |id: Option<&'static str>| {
         let line = rule::horizontal(r.separator.thickness)
-            .style(line_style(state.next_shown(), Line::MenuSeparator));
+            .style(line_style(state.shown(), Line::MenuSeparator));
         Item::new(match id {
             Some(id) => Element::from(tagged(id, line)),
             None => line.into(),
         })
     };
-    let popup_pad = menu_popup_padding(state.next_shown());
+    let popup_pad = menu_popup_padding(state.shown());
     // A menu of `entries`, as wide as its widest row, its rows
     // `popup_pad.top` under the title, so the panel, which iced_aw pads out
     // from the rows, starts at the title's foot.
     let drop = |entries: Vec<MenuEntry>| {
-        let width = next_drawn_font(&font).map(|drawn| {
+        let width = drawn_font(&font).map(|drawn| {
             menu_width(
                 &state.label_widths,
                 entries.iter().filter_map(MenuEntry::texts),
@@ -6973,7 +6973,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
             drop(vec![entry("About", None, Message::Open(Overlay::About))]),
         ),
     ])
-    .style(menu_bar_style(state.next_shown()));
+    .style(menu_bar_style(state.shown()));
     let bar = Element::new(MenuTitles {
         content: bar.into(),
     });
@@ -7012,7 +7012,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
 /// ([`menu_bar`]): the tools area's, `toolbar.bar(NONE).fill`, on the
 /// installed 0.8.0 theme; `None`, iced's own container, which fills
 /// nothing, where unstated.
-fn menu_bar_row(r: &native_theme::next::ResolvedTheme) -> Option<Color> {
+fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
     drawn_fill(&r.toolbar.bar(WidgetState::NONE))
 }
 
@@ -7021,7 +7021,7 @@ fn menu_bar_row(r: &native_theme::next::ResolvedTheme) -> Option<Color> {
 /// System Theme and Preferences -- their icons of the chosen icon theme at
 /// `toolbar.button_icon(NONE).size` ([`tool_icon_size`]), their labels in
 /// `toolbar.button_label(NONE)`, in the connector's toolbar
-/// (`iced_next::styles::toolbar`, filled with `toolbar.bar(NONE).fill`, its
+/// (`native_theme_iced::styles::toolbar`, filled with `toolbar.bar(NONE).fill`, its
 /// text `toolbar.button_label(NONE).color`; iced's own container where the
 /// theme leaves either unstated), laid out on
 /// the installed 0.8.0 theme ([`ToolbarLayout`]): padded by
@@ -7033,7 +7033,7 @@ fn menu_bar_row(r: &native_theme::next::ResolvedTheme) -> Option<Color> {
 /// `toolbar.bar(NONE).min_size[1]` tall where the theme states one, growing
 /// with its items above it, as gpui's `geometry::toolbar` takes it as a
 /// `min_h`. Under its padding the connector's rule
-/// (`iced_next::styles::toolbar_rule`, `toolbar.bar(NONE).stroke.color`;
+/// (`native_theme_iced::styles::toolbar_rule`, `toolbar.bar(NONE).stroke.color`;
 /// iced's own rule where unstated, none where stated none), a line
 /// `toolbar.bar(NONE).stroke.width` high; a stroke stated per side and not
 /// reduced is not drawn, iced's rule being one line.
@@ -7041,7 +7041,7 @@ fn menu_bar_row(r: &native_theme::next::ResolvedTheme) -> Option<Color> {
 /// (`ToolBar_FrameWidth` 0, cited in §2.13's padding row); the showcase
 /// draws what the theme holds.
 fn toolbar(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let icons = &state.chrome_icons;
     let pad = ghost_padding(r);
     let size = tool_icon_size(r);
@@ -7108,14 +7108,17 @@ fn toolbar(state: &State) -> Element<'_, Message> {
     let bar = container(row![items, space().height(floor)].align_y(iced::Center))
         .padding(padding)
         .width(Fill)
-        .next_style(iced_next::styles::toolbar(r), |bar, style| bar.style(style));
+        .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
+            bar.style(style)
+        });
     tagged(
         "chrome.toolbar",
         column![
             bar,
             rule::horizontal(line)
-                .next_style(iced_next::styles::toolbar_rule(r), |line, style| line
-                    .style(style))
+                .themed_style(native_theme_iced::styles::toolbar_rule(r), |line, style| {
+                    line.style(style)
+                })
         ],
     )
     .into()
@@ -7124,10 +7127,10 @@ fn toolbar(state: &State) -> Element<'_, Message> {
 /// A tool button's icon size, `toolbar.button_icon(NONE).size`, where the
 /// installed 0.8.0 theme states it; `None`, the icon at its own size
 /// ([`chrome_icon`]), where it does not.
-fn tool_icon_size(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
+fn tool_icon_size(r: &native_theme::ResolvedTheme) -> Option<f32> {
     let icon = r.toolbar.button_icon(WidgetState::NONE);
     icon.stated
-        .contains(native_theme::next::IconStated::SIZE)
+        .contains(native_theme::IconStated::SIZE)
         .then_some(icon.size)
 }
 
@@ -7155,17 +7158,17 @@ struct ToolbarLayout {
 }
 
 impl ToolbarLayout {
-    fn of(r: &native_theme::next::ResolvedTheme) -> Self {
-        let gap = iced_next::toolbar_item_gap(r)
+    fn of(r: &native_theme::ResolvedTheme) -> Self {
+        let gap = native_theme_iced::toolbar_item_gap(r)
             .or(r.layout.widget_gap)
             .unwrap_or(TOOLBAR_GAP);
-        let padding = iced_next::toolbar_padding(
+        let padding = native_theme_iced::toolbar_padding(
             r,
             Padding::from(r.layout.container_margin.unwrap_or(TOOLBAR_PADDING)),
         );
-        let line = iced_next::stroke_width_of(&r.toolbar.bar(WidgetState::NONE))
+        let line = native_theme_iced::stroke_width_of(&r.toolbar.bar(WidgetState::NONE))
             .unwrap_or(iced::Border::default().width);
-        let floor = iced_next::toolbar_bar_height(r)
+        let floor = native_theme_iced::toolbar_bar_height(r)
             .map(|h| (h - line - padding.y()).max(0.0))
             .unwrap_or_default();
         Self {
@@ -7178,7 +7181,7 @@ impl ToolbarLayout {
 }
 
 /// One of the theme settings: `label`, in the side panel's label,
-/// `sidebar.item_label(NONE)` ([`Typeset::next_text`]), above `control`,
+/// `sidebar.item_label(NONE)` ([`Typeset::text`]), above `control`,
 /// [`settings_gap`] apart; `tags` are the list's ids of the label and of the
 /// control.
 fn setting<'a>(
@@ -7187,11 +7190,11 @@ fn setting<'a>(
     label: &'static str,
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     column![
         tagged(
             tags.0,
-            text(label).next_text(&r.sidebar.item_label(WidgetState::NONE), &r.typography)
+            text(label).text(&r.sidebar.item_label(WidgetState::NONE), &r.typography)
         ),
         tagged(tags.1, control),
     ]
@@ -7209,11 +7212,11 @@ fn setting<'a>(
 /// resolution step 1), that too: on the label, not the drop-down, so it
 /// never covers the drop-down's open menu ([`icon_theme_picker`]).
 fn palette_setting(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let mut tip = PALETTE_TOOLTIP.to_string();
     if let Some(palette) = state
         .theme_palette
-        .filter(|_| state.next_resolved.context.contrast == Contrast::High)
+        .filter(|_| state.resolved.context.contrast == Contrast::High)
     {
         tip.push_str(&format!(
             " High contrast is on: the theme is resolved at High without the palette {palette}, \
@@ -7222,8 +7225,8 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
     }
     let label = showcase_tooltip(
         state,
-        text("Palette").next_text(&r.sidebar.item_label(WidgetState::NONE), &r.typography),
-        text(tip).next_text(&r.tooltip.text, &r.typography),
+        text("Palette").text(&r.sidebar.item_label(WidgetState::NONE), &r.typography),
+        text(tip).text(&r.tooltip.text, &r.typography),
         tooltip::Position::Bottom,
         true,
     );
@@ -7245,7 +7248,7 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
 /// The gap between the theme settings' rows, and between each row's label
 /// and its control: `layout.widget_gap`, or [`THEME_SETTINGS_GAP`] where that
 /// is unstated, as the gpui showcase's settings.
-fn settings_gap(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn settings_gap(r: &native_theme::ResolvedTheme) -> f32 {
     r.layout.widget_gap.unwrap_or(THEME_SETTINGS_GAP)
 }
 
@@ -7255,9 +7258,9 @@ fn settings_gap(r: &native_theme::next::ResolvedTheme) -> f32 {
 /// it leaves unstated by `layout.container_margin` (none where that is
 /// unstated too), with no line width, and the panel's content adds none
 /// ([`side_panel_content_margin`]). `None` where it states no side.
-fn sidebar_padding(r: &native_theme::next::ResolvedTheme) -> Option<Padding> {
+fn sidebar_padding(r: &native_theme::ResolvedTheme) -> Option<Padding> {
     panel_padding(
-        native_theme_iced::next::padding_of(&r.sidebar.container(WidgetState::NONE)),
+        native_theme_iced::padding_of(&r.sidebar.container(WidgetState::NONE)),
         r.layout.container_margin,
     )
 }
@@ -7279,7 +7282,7 @@ fn panel_padding(sides: [Option<f32>; 4], container_margin: Option<f32>) -> Opti
 /// and the inspector's tab row's sides: `layout.container_margin`, or `None`
 /// where the theme states the panel's own padding ([`sidebar_padding`]),
 /// which pads them already, or no container margin: no padding.
-fn side_panel_content_margin(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
+fn side_panel_content_margin(r: &native_theme::ResolvedTheme) -> Option<f32> {
     match sidebar_padding(r) {
         Some(_) => None,
         None => r.layout.container_margin,
@@ -7287,31 +7290,30 @@ fn side_panel_content_margin(r: &native_theme::next::ResolvedTheme) -> Option<f3
 }
 
 /// The line height of a single-line control's text, `label`, on the 0.8.0
-/// model: [`native_theme_iced::next::control_line_height`], which makes the
+/// model: [`native_theme_iced::control_line_height`], which makes the
 /// control at least `min_height` tall inside `padding`, where the theme
 /// states that least height; else `label`'s own line box
-/// ([`next_line_box`]).
-fn next_control_line(
-    r: &native_theme::next::ResolvedTheme,
+/// ([`line_box`]).
+fn control_line(
+    r: &native_theme::ResolvedTheme,
     label: &TextStyle,
     min_height: Option<f32>,
     padding: Padding,
 ) -> iced::widget::text::LineHeight {
     match min_height {
-        Some(min) => native_theme_iced::next::control_line_height(r, label.size_px, min, padding),
-        None => iced::widget::text::LineHeight::Absolute(iced::Pixels(next_line_box(
-            &r.typography,
-            label,
-        ))),
+        Some(min) => native_theme_iced::control_line_height(r, label.size_px, min, padding),
+        None => {
+            iced::widget::text::LineHeight::Absolute(iced::Pixels(line_box(&r.typography, label)))
+        }
     }
 }
 
 /// A drop-down of the theme settings: as wide as the side panel's content,
-/// in the model's combo box (`iced_next::styles::pick_list`
+/// in the model's combo box (`native_theme_iced::styles::pick_list`
 /// and `menu`; its label `combo_box.label(NONE)`, its padding
-/// `native_theme_iced::next::combo_box_padding`, at least
-/// `combo_box.field(NONE).min_size[1]` tall ([`next_control_line`]), its
-/// arrow [`next_arrow_handle`]). A style, a padding or a font the theme
+/// `native_theme_iced::combo_box_padding`, at least
+/// `combo_box.field(NONE).min_size[1]` tall ([`control_line`]), its
+/// arrow [`arrow_handle`]). A style, a padding or a font the theme
 /// gives iced no value for leaves iced's own (spec §10, rule 0). `menu`,
 /// where given, is the messages its menu's opening and closing send
 /// (`PickList::on_open`, `on_close`).
@@ -7325,20 +7327,20 @@ fn setting_picker<'a, T>(
 where
     T: ToString + PartialEq + Clone + 'a,
 {
-    let r = state.next_shown();
+    let r = state.shown();
     let label = r.combo_box.label(WidgetState::NONE);
-    let pad = next_drop_down_padding(r);
+    let pad = drop_down_padding(r);
     let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
     let list = pick_list(options, selected, on_select)
-        .handle(next_arrow_handle(r))
+        .handle(arrow_handle(r))
         .padding(pad)
-        .text_line_height(next_control_line(r, &label, min_height, pad))
+        .text_line_height(control_line(r, &label, min_height, pad))
         .text_size(label.size_px)
-        .next_font(&label, |list, font| list.font(font))
-        .next_style(iced_next::styles::pick_list(r), |list, style| {
+        .themed_font(&label, |list, font| list.font(font))
+        .themed_style(native_theme_iced::styles::pick_list(r), |list, style| {
             list.style(style)
         })
-        .next_style(iced_next::styles::menu(r), |list, style| {
+        .themed_style(native_theme_iced::styles::menu(r), |list, style| {
             list.menu_style(style)
         })
         .width(Fill);
@@ -7393,9 +7395,8 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
             showcase_tooltip(state, picker, space(), tooltip::Position::Bottom, false)
         }
         Err(e) => {
-            let r = state.next_shown();
-            let tip =
-                text(rows::icon_theme_unavailable(&e)).next_text(&r.tooltip.text, &r.typography);
+            let r = state.shown();
+            let tip = text(rows::icon_theme_unavailable(&e)).text(&r.tooltip.text, &r.typography);
             showcase_tooltip(
                 state,
                 picker,
@@ -7424,16 +7425,16 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
 /// found by its words. Its placeholder, shown while the field is empty,
 /// says so.
 ///
-/// The arrow is the field's icon: [`next_arrow_handle`]'s chevron at its
+/// The arrow is the field's icon: [`arrow_handle`]'s chevron at its
 /// size, right-aligned at the right padding's inner edge as the drop-down's
 /// is (`text_input.rs:363-369`; `pick_list.rs:654-657`), no gap before it, as
 /// a drop-down's label runs to that padding (`pick_list.rs:675-684`). Where
 /// the theme gives iced no drop-down or field style, the field keeps iced's
 /// own (spec §10, rule 0).
 fn theme_picker(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let label = r.combo_box.label(WidgetState::NONE);
-    let pad = next_combo_field_padding(r);
+    let pad = combo_field_padding(r);
     let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
     let field = combo_box(
         &state.theme_combo,
@@ -7442,20 +7443,20 @@ fn theme_picker(state: &State) -> Element<'_, Message> {
         Message::ThemeSelected,
     )
     .padding(pad)
-    .line_height(next_control_line(r, &label, min_height, pad))
+    .line_height(control_line(r, &label, min_height, pad))
     .size(label.size_px)
-    .next_font(&label, |field, font| field.font(font))
-    .next_style(
-        iced_next::styles::pick_list(r).and_then(|picker| {
-            iced_next::styles::text_input(r).map(|input| theme_picker_style(picker, input))
+    .themed_font(&label, |field, font| field.font(font))
+    .themed_style(
+        native_theme_iced::styles::pick_list(r).and_then(|picker| {
+            native_theme_iced::styles::text_input(r).map(|input| theme_picker_style(picker, input))
         }),
         |field, style| field.input_style(style),
     )
-    .next_style(iced_next::styles::menu(r), |field, style| {
+    .themed_style(native_theme_iced::styles::menu(r), |field, style| {
         field.menu_style(style)
     })
     .width(Fill);
-    match next_arrow_handle(r) {
+    match arrow_handle(r) {
         pick_list::Handle::Static(arrow) => field.icon(text_input::Icon {
             font: arrow.font,
             code_point: arrow.code_point,
@@ -7530,7 +7531,7 @@ fn inspector_tabs(state: &State) -> Element<'_, Message> {
                 tag: INSPECTOR_TAB_IDS.get(i).copied(),
             })
             .collect(),
-        side_panel_content_margin(state.next_shown()).unwrap_or_default(),
+        side_panel_content_margin(state.shown()).unwrap_or_default(),
         None,
         None,
     )
@@ -7549,10 +7550,10 @@ fn inspector_tabs(state: &State) -> Element<'_, Message> {
 /// ([`side_panel_content_margin`]), none where that is unstated.
 ///
 /// The panel is as wide as the splitter leaves it, whatever it holds: its
-/// scrollbar (`iced_next::styles::scrollbar`) is laid out
+/// scrollbar (`native_theme_iced::styles::scrollbar`) is laid out
 /// inside that width and moves nothing beside it.
 fn side_panel(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let content = side_panel_content_margin(r).map_or(Padding::ZERO, Padding::from);
     let settings = column![
         setting(
@@ -7611,10 +7612,10 @@ fn side_panel(state: &State) -> Element<'_, Message> {
                 "chrome.side_panel.inspector",
                 scrollable(container(body).padding(content).width(Fill))
                     .direction(scrollable::Direction::Vertical(
-                        iced_next::styles::scrollbar(r),
+                        native_theme_iced::styles::scrollbar(r),
                     ))
-                    .next_style(
-                        iced_next::styles::scrollable(r, view_focus(state.window_active)),
+                    .themed_style(
+                        native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
                         |bar, style| bar.style(style),
                     )
                     .width(Fill)
@@ -7642,27 +7643,27 @@ struct TabSpec {
 
 /// A tab of the page tabs and the inspector's, on the installed 0.8.0
 /// theme: a button in [`tab_style`], `label` in `tab.label(NONE)`
-/// ([`Typeset::next_text`]), padded by [`next_tab_padding`], its label at
-/// least [`next_tab_floor`], with the open tab's line where the theme
-/// states one (`iced_next::tab_indicator`, `tab.indicator(SELECTED)`); the
+/// ([`Typeset::text`]), padded by [`tab_padding`], its label at
+/// least [`tab_floor`], with the open tab's line where the theme
+/// states one (`native_theme_iced::tab_indicator`, `tab.indicator(SELECTED)`); the
 /// tab alone where the connector cannot map that line.
-fn next_tab_button<'a>(
+fn tab_button<'a>(
     state: &'a State,
     label: &'a str,
     open: bool,
     message: Message,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
-    let pad = next_tab_padding(r);
-    let floor = next_tab_floor(r, pad);
+    let r = state.shown();
+    let pad = tab_padding(r);
+    let floor = tab_floor(r, pad);
     let font = r.tab.label(WidgetState::NONE);
     let tab = || {
-        button(at_least(text(label).next_text(&font, &r.typography), floor))
+        button(at_least(text(label).text(&font, &r.typography), floor))
             .padding(pad)
             .style(tab_style(r, open))
             .on_press(message.clone())
     };
-    iced_next::tab_indicator(r, tab(), open).unwrap_or_else(|_| tab().into())
+    native_theme_iced::tab_indicator(r, tab(), open).unwrap_or_else(|_| tab().into())
 }
 
 /// A tab's padding on the installed 0.8.0 theme: each side
@@ -7673,10 +7674,10 @@ fn next_tab_button<'a>(
 /// `padding_inside_border` gives it on the 0.7.2 theme), iced's own border
 /// width, none, where that is unstated; iced's own button padding,
 /// `button::DEFAULT_PADDING`, on a side the theme leaves unstated.
-fn next_tab_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    let line = iced_next::stroke_width_of(&r.tab.tab(WidgetState::SELECTED))
+fn tab_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    let line = native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::SELECTED))
         .unwrap_or(iced::Border::default().width);
-    let [top, right, bottom, left] = iced_next::padding_of(&r.tab.tab(WidgetState::NONE));
+    let [top, right, bottom, left] = native_theme_iced::padding_of(&r.tab.tab(WidgetState::NONE));
     let own = button::DEFAULT_PADDING;
     Padding {
         top: top.map_or(own.top, |side| side + line),
@@ -7690,7 +7691,7 @@ fn next_tab_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 /// installed 0.8.0 theme: `tab.tab(NONE).min_size`, the tab's least width
 /// and height, less the padding, never below none; none on an axis the
 /// theme leaves unstated, where the label is its own size.
-fn next_tab_floor(r: &native_theme::next::ResolvedTheme, pad: Padding) -> iced::Size {
+fn tab_floor(r: &native_theme::ResolvedTheme, pad: Padding) -> iced::Size {
     let [width, height] = r.tab.tab(WidgetState::NONE).min_size;
     let none = iced::Size::ZERO;
     iced::Size::new(
@@ -7701,12 +7702,12 @@ fn next_tab_floor(r: &native_theme::next::ResolvedTheme, pad: Padding) -> iced::
 
 /// The floor under a Basic push button's label on the installed 0.8.0
 /// theme, for [`at_least`]: `button.body(NONE).min_size` less the padding
-/// (`iced_next::button_content_min_size`) on each axis it states a least
+/// (`native_theme_iced::button_content_min_size`) on each axis it states a least
 /// size for; none on an axis it leaves unstated, or where the body's stroke
 /// is one iced cannot take, and the button is its padded label.
-fn next_button_floor(r: &native_theme::next::ResolvedTheme) -> iced::Size {
+fn button_floor(r: &native_theme::ResolvedTheme) -> iced::Size {
     let none = iced::Size::ZERO;
-    match iced_next::button_content_min_size(r) {
+    match native_theme_iced::button_content_min_size(r) {
         Ok([width, height]) => {
             iced::Size::new(width.unwrap_or(none.width), height.unwrap_or(none.height))
         }
@@ -7715,47 +7716,47 @@ fn next_button_floor(r: &native_theme::next::ResolvedTheme) -> iced::Size {
 }
 
 /// A push button's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::next::button_padding`, the padding inside the
+/// `native_theme_iced::button_padding`, the padding inside the
 /// border of `button.body(NONE)` (iced's `button::DEFAULT_PADDING` on a side
 /// it leaves unstated); iced's own, `button::DEFAULT_PADDING`, where the
 /// body's stroke is one iced cannot take (a stroke per side and not
 /// reduced).
-fn next_button_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    iced_next::button_padding(r).unwrap_or(button::DEFAULT_PADDING)
+fn button_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    native_theme_iced::button_padding(r).unwrap_or(button::DEFAULT_PADDING)
 }
 
 /// A Basic text field's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::next::input_padding` (`input.field(NONE).padding`
+/// `native_theme_iced::input_padding` (`input.field(NONE).padding`
 /// plus its stroke width); iced's own, `text_input::DEFAULT_PADDING`
 /// (iced_widget 0.14.2 `src/text_input.rs`), where the field's stroke is
 /// one iced cannot take.
-fn next_input_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    iced_next::input_padding(r).unwrap_or(text_input::DEFAULT_PADDING)
+fn input_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    native_theme_iced::input_padding(r).unwrap_or(text_input::DEFAULT_PADDING)
 }
 
 /// A drop-down's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::next::combo_box_padding`; iced's own `PickList`
+/// `native_theme_iced::combo_box_padding`; iced's own `PickList`
 /// padding, `button::DEFAULT_PADDING` (iced_widget 0.14.2
 /// `src/pick_list.rs`, `PickList::new`), where the theme gives none.
-fn next_drop_down_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    iced_next::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING)
+fn drop_down_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    native_theme_iced::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING)
 }
 
 /// A searchable combo box's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::next::combo_box_padding`; iced's own `ComboBox`
+/// `native_theme_iced::combo_box_padding`; iced's own `ComboBox`
 /// padding, `text_input::DEFAULT_PADDING` (iced_widget 0.14.2
 /// `src/combo_box.rs`, `ComboBox::new`), where the theme gives none.
-fn next_combo_field_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    iced_next::combo_box_padding(r).unwrap_or(text_input::DEFAULT_PADDING)
+fn combo_field_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    native_theme_iced::combo_box_padding(r).unwrap_or(text_input::DEFAULT_PADDING)
 }
 
 /// The Basic text area's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::next::text_area_padding`
+/// `native_theme_iced::text_area_padding`
 /// (`text_area.field(NONE).padding` plus its stroke width); the text
 /// editor's own 5 on every side (iced_widget 0.14.2 `src/text_editor.rs`,
 /// `TextEditor::new`) where the field's stroke is one iced cannot take.
-fn next_text_area_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    iced_next::text_area_padding(r).unwrap_or(Padding::new(ICED_TEXT_EDITOR_PADDING))
+fn text_area_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    native_theme_iced::text_area_padding(r).unwrap_or(Padding::new(ICED_TEXT_EDITOR_PADDING))
 }
 
 /// iced's own text editor padding, 5 on every side (iced_widget 0.14.2
@@ -7764,11 +7765,11 @@ fn next_text_area_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 const ICED_TEXT_EDITOR_PADDING: f32 = 5.0;
 
 /// The corner radius a field's focus ring follows on the installed 0.8.0
-/// theme: the field's own corners, `field`'s (`iced_next::radius_of`);
+/// theme: the field's own corners, `field`'s (`native_theme_iced::radius_of`);
 /// iced's own field's, [`ICED_FIELD_RADIUS`], where the theme states none
 /// or a form iced cannot draw.
-fn next_field_radius(field: &native_theme::next::PartStyle) -> f32 {
-    iced_next::radius_of(field).unwrap_or(ICED_FIELD_RADIUS)
+fn field_radius(field: &native_theme::PartStyle) -> f32 {
+    native_theme_iced::radius_of(field).unwrap_or(ICED_FIELD_RADIUS)
 }
 
 /// iced's own text field's and text editor's corner radius, 2 (iced_widget
@@ -7777,7 +7778,7 @@ const ICED_FIELD_RADIUS: f32 = 2.0;
 
 /// The part a field's focus ring is drawn round, whose own ring
 /// (`PartStyle.focus`) the field draws in place of the global one where the
-/// theme states it ([`next_focus_ring`]).
+/// theme states it ([`focus_ring`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RingPart {
     /// A text field's, `input.field`: the single-line fields, the number
@@ -7789,11 +7790,7 @@ enum RingPart {
 
 impl RingPart {
     /// The part, read at `state`.
-    fn part(
-        self,
-        r: &native_theme::next::ResolvedTheme,
-        state: WidgetState,
-    ) -> native_theme::next::PartStyle {
+    fn part(self, r: &native_theme::ResolvedTheme, state: WidgetState) -> native_theme::PartStyle {
         match self {
             Self::Input => r.input.field(state),
             Self::TextArea => r.text_area.field(state),
@@ -7801,10 +7798,10 @@ impl RingPart {
     }
 
     /// The homes of its own ring's fields.
-    fn homes(self) -> iced_next::RingHomes {
+    fn homes(self) -> native_theme_iced::RingHomes {
         match self {
-            Self::Input => iced_next::RingHomes::INPUT,
-            Self::TextArea => iced_next::RingHomes::TEXT_AREA,
+            Self::Input => native_theme_iced::RingHomes::INPUT,
+            Self::TextArea => native_theme_iced::RingHomes::TEXT_AREA,
         }
     }
 
@@ -7820,41 +7817,39 @@ impl RingPart {
 /// `field` with the installed 0.8.0 theme's focus ring round it while it
 /// holds the keyboard focus, the ring's curves `corner_radius`: the ring
 /// `part` states of its own where the theme states one, else the global
-/// ring, none where the part states it has none (`iced_next::part_ring_look`;
+/// ring, none where the part states it has none (`native_theme_iced::part_ring_look`;
 /// spec §2, `FocusIndicator`), the part read at `FOCUS_VISIBLE` for a focus
 /// that followed a key and at `FOCUSED` for another
-/// (`iced_next::focus_rings_with`); no ring, as iced draws the field, where
+/// (`native_theme_iced::focus_rings_with`); no ring, as iced draws the field, where
 /// the connector maps no ring for the theme
-/// (`native_theme_iced::next::Unmapped`: the indicator is not a ring, a
+/// (`native_theme_iced::Unmapped`: the indicator is not a ring, a
 /// stroke is per side or the corners concentric). The field is in the
 /// ring's wrapper either way, so a switch to such a theme keeps the
 /// widget tree's shape and iced keeps the field's state (its focus, its
 /// cursor, its text).
-fn next_focus_ring<'a>(
-    r: &native_theme::next::ResolvedTheme,
+fn focus_ring<'a>(
+    r: &native_theme::ResolvedTheme,
     part: RingPart,
     corner_radius: f32,
     field: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let look =
-        |state| iced_next::part_ring_look(r, &part.part(r, state), part.homes(), corner_radius);
+    let look = |state| {
+        native_theme_iced::part_ring_look(r, &part.part(r, state), part.homes(), corner_radius)
+    };
     match (look(WidgetState::FOCUSED), look(WidgetState::FOCUS_VISIBLE)) {
-        (Ok(look), Ok(key)) => iced_next::focus_rings_with(look, key, field),
-        _ => iced_next::focus_rings_with(None, None, field),
+        (Ok(look), Ok(key)) => native_theme_iced::focus_rings_with(look, key, field),
+        _ => native_theme_iced::focus_rings_with(None, None, field),
     }
 }
 
-/// The drop-down arrow's size as [`next_arrow_handle`] has it drawn:
+/// The drop-down arrow's size as [`arrow_handle`] has it drawn:
 /// `combo_box.chevron(NONE).size` where the installed 0.8.0 theme states
 /// it; else iced's own, the renderer's default text size (iced_widget
 /// 0.14.2 `src/pick_list.rs`, `draw`), which the showcase leaves at
 /// `Settings::default().default_text_size`.
-fn next_arrow_size(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn arrow_size(r: &native_theme::ResolvedTheme) -> f32 {
     let chevron = r.combo_box.chevron(WidgetState::NONE);
-    if chevron
-        .stated
-        .contains(native_theme::next::IconStated::SIZE)
-    {
+    if chevron.stated.contains(native_theme::IconStated::SIZE) {
         chevron.size
     } else {
         iced::Settings::default().default_text_size.0
@@ -7864,7 +7859,7 @@ fn next_arrow_size(r: &native_theme::next::ResolvedTheme) -> f32 {
 /// The Basic drop-down's width on the installed 0.8.0 theme:
 /// [`BASIC_WIDTH`], at least `combo_box.field(NONE).min_size[0]` where the
 /// theme states it.
-fn next_drop_down_width(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn drop_down_width(r: &native_theme::ResolvedTheme) -> f32 {
     match r.combo_box.field(WidgetState::NONE).min_size[0] {
         Some(min) => BASIC_WIDTH.max(min),
         None => BASIC_WIDTH,
@@ -7874,8 +7869,8 @@ fn next_drop_down_width(r: &native_theme::next::ResolvedTheme) -> f32 {
 /// The room a row of tabs keeps free at both ends, inside its clip, for the
 /// selected tab's outward corners, on the installed 0.8.0 theme:
 /// `tab.active_outward_corner_radius` where it is a positive, finite
-/// length, the one `iced_next::tab_flares` draws; none otherwise.
-fn next_flare_room(r: &native_theme::next::ResolvedTheme) -> f32 {
+/// length, the one `native_theme_iced::tab_flares` draws; none otherwise.
+fn flare_room(r: &native_theme::ResolvedTheme) -> f32 {
     r.tab
         .active_outward_corner_radius
         .filter(|radius| radius.is_finite() && *radius > 0.0)
@@ -7883,27 +7878,27 @@ fn next_flare_room(r: &native_theme::next::ResolvedTheme) -> f32 {
 }
 
 /// Widget Info's line for `tab.active_outward_corner_radius` where
-/// [`next_flare_room`] is none.
+/// [`flare_room`] is none.
 const NO_FLARES: &str = "not drawn: unstated, or not a positive, finite length; tab_flares draws \
                          no flares and the row keeps no room for them";
 
 /// The gap between the tabs of a [`tab_row`] on the installed 0.8.0 theme:
 /// `tab.item_gap` where stated, a row's own spacing, none, where not.
-fn next_tab_gap(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn tab_gap(r: &native_theme::ResolvedTheme) -> f32 {
     r.tab.item_gap.unwrap_or_default()
 }
 
-/// The width [`next_tab_button`] lays a tab reading `label` out at: the
+/// The width [`tab_button`] lays a tab reading `label` out at: the
 /// label as iced shapes it in `tab.label(NONE)` ([`LabelWidths`],
-/// [`next_measured_font`]), at least [`next_tab_floor`]'s width, inside
-/// [`next_tab_padding`].
-fn next_tab_width(state: &State, label: &'static str) -> f32 {
-    let r = state.next_shown();
-    let pad = next_tab_padding(r);
+/// [`measured_font`]), at least [`tab_floor`]'s width, inside
+/// [`tab_padding`].
+fn tab_width(state: &State, label: &'static str) -> f32 {
+    let r = state.shown();
+    let pad = tab_padding(r);
     let style = r.tab.label(WidgetState::NONE);
-    let font = next_measured_font(&style);
+    let font = measured_font(&style);
     let text = state.label_widths.width(label, font, style.size_px);
-    pad.x() + text.max(next_tab_floor(r, pad).width)
+    pad.x() + text.max(tab_floor(r, pad).width)
 }
 
 #[cfg(test)]
@@ -7914,7 +7909,7 @@ thread_local! {
 }
 
 /// The widths of the texts the tab rows and the menus are sized by
-/// ([`next_tab_width`], [`next_aw_tab_width`], [`menu_width`]), each as iced shapes it
+/// ([`tab_width`], [`aw_tab_width`], [`menu_width`]), each as iced shapes it
 /// ([`MeasuredText`]) in a font at a size, shaped the first time a view asks
 /// for it and kept: the view is rebuilt on every message, twenty times a
 /// second while the Basic page's spinner turns, and a text's width changes
@@ -8057,15 +8052,15 @@ fn reveal_start(
 }
 
 /// A tab row, the page tabs' and the inspector's, on the installed 0.8.0
-/// theme: each tab a [`next_tab_button`], [`next_tab_gap`] apart, on a
+/// theme: each tab a [`tab_button`], [`tab_gap`] apart, on a
 /// strip of `tab.bar(NONE).fill` ([`Surface::TabStrip`]) whose sides are
 /// `margin`, as the gpui showcase's tab bars are inset: the page tabs'
 /// `layout.container_margin`, the inspector's
 /// [`side_panel_content_margin`]. Where the theme states
 /// `tab.active_outward_corner_radius`, the open tab curves out into the bar
-/// at both feet (`iced_next::tab_flares`, over the row; the row alone where
+/// at both feet (`native_theme_iced::tab_flares`, over the row; the row alone where
 /// the connector cannot map the flares), and the row keeps that radius
-/// free at both ends ([`next_flare_room`]), inside the scrollable, so the
+/// free at both ends ([`flare_room`]), inside the scrollable, so the
 /// end tabs' flares show and scroll with them.
 /// More tabs than the strip is wide scroll sideways, with no bar of their
 /// own, as the gpui showcase's do, and the strip shows whole tabs alone
@@ -8081,13 +8076,13 @@ fn tab_row<'a>(
     trailing: Option<Element<'a, Message>>,
     strip: Option<(usize, &'a std::cell::Cell<f32>)>,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
-    let gap = next_tab_gap(r);
+    let r = state.shown();
+    let gap = tab_gap(r);
     let open = tabs.iter().position(|spec| spec.open);
-    let room = next_flare_room(r);
+    let room = flare_room(r);
     let widths: Vec<f32> = tabs
         .iter()
-        .map(|spec| next_tab_width(state, spec.label))
+        .map(|spec| tab_width(state, spec.label))
         .collect();
     // The room the strip has is known once it is laid out, so the tabs are
     // built there.
@@ -8108,7 +8103,7 @@ fn tab_row<'a>(
         // otherwise.
         let row_of = || {
             let tabs = tabs.iter().map(|spec| {
-                let tab = next_tab_button(state, spec.label, spec.open, spec.message.clone());
+                let tab = tab_button(state, spec.label, spec.open, spec.message.clone());
                 match spec.tag {
                     Some(tag) => tagged(tag, tab).into(),
                     None => tab,
@@ -8121,9 +8116,8 @@ fn tab_row<'a>(
             .padding(Padding::ZERO.left(room).right(room))
         };
         let row_of: Element<'a, Message> = match open {
-            Some(open) => {
-                iced_next::tab_flares(r, row_of(), &[open]).unwrap_or_else(|_| row_of().into())
-            }
+            Some(open) => native_theme_iced::tab_flares(r, row_of(), &[open])
+                .unwrap_or_else(|_| row_of().into()),
             None => row_of().into(),
         };
         // The strip scrolls sideways with no bar: a bar laid out under tabs
@@ -8132,12 +8126,12 @@ fn tab_row<'a>(
         scrollable(row_of)
             .id(id)
             .direction(scrollable::Direction::Horizontal(
-                iced_next::styles::scrollbar(r)
+                native_theme_iced::styles::scrollbar(r)
                     .width(0.0)
                     .scroller_width(0.0),
             ))
-            .next_style(
-                iced_next::styles::scrollable(r, view_focus(state.window_active)),
+            .themed_style(
+                native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
                 |bar, style| bar.style(style),
             )
             .width(whole_tabs_width(&widths, gap, room, size.width, start))
@@ -8153,7 +8147,7 @@ fn tab_row<'a>(
         container(bar)
             .padding(Padding::ZERO.left(margin).right(margin))
             .width(Fill)
-            .style(surface(state.next_shown(), Surface::TabStrip)),
+            .style(surface(state.shown(), Surface::TabStrip)),
     )
     .into()
 }
@@ -8182,11 +8176,7 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
         state,
         ("chrome.page_tabs", TAB_STRIP_ID),
         tabs,
-        state
-            .next_shown()
-            .layout
-            .container_margin
-            .unwrap_or_default(),
+        state.shown().layout.container_margin.unwrap_or_default(),
         Some(page_menu(state)),
         Some((state.page_tabs_start, &state.page_tabs_room)),
     )
@@ -8203,7 +8193,7 @@ fn page_tabs(state: &State) -> Element<'_, Message> {
 /// [`menu_bar_style`]) where [`menu_bar_style`] gives the window's menu bar
 /// the menu bar's fill.
 fn page_menu(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
     let size = r.icons.sizes.small;
     let caret = state
@@ -8222,11 +8212,11 @@ fn page_menu(state: &State) -> Element<'_, Message> {
         .map(|icon| Element::from(tagged("chrome.page_tabs.menu.icon", icon)))
         .unwrap_or_else(|| {
             text("Pages")
-                .next_text(&r.tab.label(WidgetState::NONE), &r.typography)
+                .text(&r.tab.label(WidgetState::NONE), &r.typography)
                 .into()
         });
-    let pad = next_menu_row_padding(r);
-    let row_height = next_menu_row_height(r, pad);
+    let pad = menu_row_padding(r);
+    let row_height = menu_row_height(r, pad);
     let rows = Tab::ALL
         .iter()
         .map(|&tab| {
@@ -8239,7 +8229,7 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             let entry = button(
                 row![
                     text(tab.label())
-                        .next_text(&font, &r.typography)
+                        .text(&font, &r.typography)
                         .wrapping(text::Wrapping::None)
                 ]
                 .align_y(iced::Center)
@@ -8247,7 +8237,7 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             )
             .padding(pad)
             .width(Fill)
-            .style(menu_row(state.next_shown()))
+            .style(menu_row(state.shown()))
             .on_press(Message::TabSelected(tab));
             Item::new(match row_height {
                 Some(h) => entry.height(Length::Fixed(h)),
@@ -8255,31 +8245,31 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             })
         })
         .collect();
-    let width = next_drawn_font(&font).map(|drawn| {
+    let width = drawn_font(&font).map(|drawn| {
         menu_width(
             &state.label_widths,
             Tab::ALL.iter().map(|tab| (tab.label(), None)),
             drawn,
             font.size_px,
             pad,
-            state.next_shown().layout.widget_gap,
+            state.shown().layout.widget_gap,
         )
     });
     MenuBar::new(vec![Item::with_menu(
         tagged(
             "chrome.page_tabs.menu",
             button(caret)
-                .padding(ghost_padding(state.next_shown()))
-                .style(ghost_button(state.next_shown(), false))
+                .padding(ghost_padding(state.shown()))
+                .style(ghost_button(state.shown(), false))
                 .on_press(Message::MenuOpened),
         ),
         sized_menu(Menu::new(rows), width)
-            .offset(menu_popup_padding(state.next_shown()).top)
-            .padding(menu_popup_padding(state.next_shown())),
+            .offset(menu_popup_padding(state.shown()).top)
+            .padding(menu_popup_padding(state.shown())),
     )])
     .style({
         let style = menu_bar_style(r);
-        let window = drawn_fill(&r.window.frame(native_theme::next::WindowState::default()));
+        let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
         move |theme, status| {
             let style = style(theme, status);
             iced_aw::style::menu_bar::Style {
@@ -8296,7 +8286,7 @@ fn page_menu(state: &State) -> Element<'_, Message> {
 /// `popover.panel` (spec §5, notes to the table, the menu's popup frame;
 /// platform-facts §2.6: the popup border is §2.16's), as the connector's
 /// `styles::aw::menu` frames it.
-fn menu_frame(r: &native_theme::next::ResolvedTheme) -> PartStyle {
+fn menu_frame(r: &native_theme::ResolvedTheme) -> PartStyle {
     let panel = r.menu.panel(WidgetState::NONE);
     if panel.stated.contains(PartStated::STROKE) {
         panel
@@ -8309,8 +8299,8 @@ fn menu_frame(r: &native_theme::next::ResolvedTheme) -> PartStyle {
 /// stroke's, `iced_aw`'s own frame's
 /// (`menu_bar::Style::default().menu_border.width`) where the theme states
 /// no stroke iced can draw.
-fn menu_frame_width(r: &native_theme::next::ResolvedTheme) -> f32 {
-    iced_next::stroke_width_of(&menu_frame(r))
+fn menu_frame_width(r: &native_theme::ResolvedTheme) -> f32 {
+    native_theme_iced::stroke_width_of(&menu_frame(r))
         .unwrap_or(iced_aw::style::menu_bar::Style::default().menu_border.width)
 }
 
@@ -8329,37 +8319,37 @@ fn background_colour(background: iced::Background) -> Color {
 /// framed by [`menu_frame`]'s stroke and rounded by `menu.panel(NONE)`'s
 /// corners where stated, else `popover.panel`'s, its shadow the first
 /// outset layer of the menu's or else the popover's shadows
-/// ([`next_shadow`]); the open title's highlight `menu.item(HOVER).fill`,
+/// ([`shadow`]); the open title's highlight `menu.item(HOVER).fill`,
 /// outlined by `menu.item(HOVER).stroke` where a `HOVER` rule states it,
-/// composited over the highlight ([`next_edge`]) and rounded by
+/// composited over the highlight ([`part_border`]) and rounded by
 /// `menu.item(NONE).corners`. Each value the theme leaves unstated is
 /// `iced_aw`'s own (`menu_bar::primary`), the highlight as the connector's
 /// rule-0 treatment of a state gives it ([`in_state`]); the bar's shadow has
 /// no source and is `iced_aw`'s own. The page tabs' menu keeps the window's
 /// fill under its caret ([`page_menu`]).
 ///
-/// The same `Style` as the connector's `next::styles::aw::menu` where that
+/// The same `Style` as the connector's `native_theme_iced::styles::aw::menu` where that
 /// maps the theme, which `the_window_menus_draw_as_the_connectors` holds it
 /// to: the window's menus are built in every build of the showcase, and
 /// `styles::aw` only with the connector's `iced_aw` feature.
 fn menu_bar_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + use<> {
     let m = &r.menu;
     let panel = m.panel(WidgetState::NONE);
     let frame = menu_frame(r);
     let frame_radius = if panel.stated.contains(PartStated::CORNERS) {
-        iced_next::radius_of(&panel)
+        native_theme_iced::radius_of(&panel)
     } else {
-        iced_next::radius_of(&r.popover.panel)
+        native_theme_iced::radius_of(&r.popover.panel)
     };
     let bar = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
     let fill = drawn_fill(&panel);
     let hover = m.item(WidgetState::HOVER);
     let highlight = drawn_state_fill(&hover);
     let hover_stroke = hover.from_state.contains(PartStated::STROKE);
-    let item_radius = iced_next::radius_of(&m.item(WidgetState::NONE));
-    let shadow = next_shadow(&panel).or_else(|| next_shadow(&r.popover.panel));
+    let item_radius = native_theme_iced::radius_of(&m.item(WidgetState::NONE));
+    let shadow = shadow(&panel).or_else(|| shadow(&r.popover.panel));
     move |theme, status| {
         let iced = iced_aw::style::menu_bar::primary(theme, status);
         let menu_background = fill.map_or(iced.menu_background, iced::Background::Color);
@@ -8371,9 +8361,9 @@ fn menu_bar_style(
             menu_background,
             (iced.menu_background, iced.path),
         );
-        let frame_edge = next_edge(&frame, panel_fill);
+        let frame_edge = part_border(&frame, panel_fill);
         let hover_edge = hover_stroke
-            .then(|| next_edge(&hover, background_colour(path)))
+            .then(|| part_border(&hover, background_colour(path)))
             .flatten();
         iced_aw::style::menu_bar::Style {
             bar_background: bar.map_or(iced.bar_background, iced::Background::Color),
@@ -8405,7 +8395,7 @@ fn menu_bar_style(
 /// leaves it unstated, as iced draws no splitter of its own. A press on it
 /// starts a drag, which the body follows ([`view`]).
 fn splitter(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let color = splitter_colour(r, state.splitter_hovered || state.splitter_dragging);
     let line = container(space())
         .width(Length::Fixed(r.splitter.divider_width))
@@ -8429,7 +8419,7 @@ fn splitter(state: &State) -> Element<'_, Message> {
 /// `splitter.handle(HOVER).fill` while `hovered` (under the pointer or
 /// dragged), which is the fill at rest where no rule states a hover fill;
 /// `None` where the theme states no fill.
-fn splitter_colour(r: &native_theme::next::ResolvedTheme, hovered: bool) -> Option<Color> {
+fn splitter_colour(r: &native_theme::ResolvedTheme, hovered: bool) -> Option<Color> {
     drawn_fill(&r.splitter.handle(if hovered {
         WidgetState::HOVER
     } else {
@@ -8438,31 +8428,31 @@ fn splitter_colour(r: &native_theme::next::ResolvedTheme, hovered: bool) -> Opti
 }
 
 /// The status bar's environment (spec §2.7), the three showcases' items, on
-/// the installed 0.8.0 theme (`next::status::environment_drawn`): the
+/// the installed 0.8.0 theme (`status::environment_drawn`): the
 /// desktop, the preset and colour mode, `typography.body` by what iced draws
-/// it in ([`next_family_drawing`]) in the unit its source stated, the text
+/// it in ([`family_drawing`]) in the unit its source stated, the text
 /// scale the theme was resolved for, and each accessibility preference its
 /// context sets, by 0.7.2's field name.
 fn status_environment(state: &State) -> Vec<String> {
     let mode = if state.is_dark { "dark" } else { "light" };
-    let r = state.next_shown();
+    let r = state.shown();
     let font = &r.typography.body;
-    let drawn = next_font_from_database(font, false);
-    next_status::environment_drawn(
+    let drawn = themed_font_from_database(font, false);
+    support_status::environment_drawn(
         &state.preset_label(),
         mode,
         font,
-        next_family_drawing(drawn.as_ref()),
+        family_drawing(drawn.as_ref()),
         Some(&r.context),
     )
 }
 
 /// What a 0.8.0 text style's family is drawn in, as the shared crate's label
 /// takes it: [`drawn_family`] of how iced draws it, where the style gives a
-/// font iced can draw ([`next_font_from_database`]); else iced's own font,
+/// font iced can draw ([`themed_font_from_database`]); else iced's own font,
 /// `Font::DEFAULT`, whose family is iced's generic sans-serif, which the text
 /// is left in (spec §10, rule 0).
-fn next_family_drawing(drawn: Option<&Drawn>) -> FontDrawing<'_> {
+fn family_drawing(drawn: Option<&Drawn>) -> FontDrawing<'_> {
     match drawn {
         Some(drawn) => drawn_family(drawn),
         None => FontDrawing::OtherFont {
@@ -8484,7 +8474,7 @@ fn info_title(info: &str) -> Option<&str> {
 /// cut at the room the rest leaves it; at its right the title of what Widget
 /// Info shows. On the installed 0.8.0 theme: filled with
 /// `status_bar.bar.fill` ([`Surface::StatusBar`]), lettered in
-/// `status_bar.label` ([`Typeset::next_text`]), padded by the sides
+/// `status_bar.label` ([`Typeset::text`]), padded by the sides
 /// `status_bar.bar.padding` states ([`status_bar_padding`] on a side it
 /// leaves unstated), its items `layout.widget_gap` apart (a row's own
 /// spacing, none, where that is unstated), its top edge a
@@ -8493,7 +8483,7 @@ fn info_title(info: &str) -> Option<&str> {
 /// line, its padding and its content, the model's box (padding lies inside
 /// the border).
 fn status_bar(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let s = &r.status_bar;
     // A flat button padded as the toolbar's are, by the button's own sides.
     let pad = ghost_padding(r);
@@ -8501,10 +8491,10 @@ fn status_bar(state: &State) -> Element<'_, Message> {
         state,
         IconButton {
             icon: &state.chrome_icons.panel,
-            size: state.next_shown().icons.sizes.small,
+            size: state.shown().icons.sizes.small,
             label: "Toggle Side Panel",
             key: Some("B"),
-            font: state.next_shown().status_bar.label.clone(),
+            font: state.shown().status_bar.label.clone(),
             padding: pad,
             selected: state.side_panel_visible,
             toolbar: false,
@@ -8528,7 +8518,7 @@ fn status_bar(state: &State) -> Element<'_, Message> {
     let environment = container(tagged(
         "chrome.status_bar.environment",
         text(status_environment(state).join(" · "))
-            .next_text(&s.label, &r.typography)
+            .text(&s.label, &r.typography)
             .line_height(status_line)
             .wrapping(text::Wrapping::None),
     ))
@@ -8544,7 +8534,7 @@ fn status_bar(state: &State) -> Element<'_, Message> {
         items = items.push(tagged(
             "chrome.status_bar.shown",
             text(title)
-                .next_text(&s.label, &r.typography)
+                .text(&s.label, &r.typography)
                 .line_height(status_line),
         ));
     }
@@ -8574,16 +8564,16 @@ fn status_bar(state: &State) -> Element<'_, Message> {
 /// The height of the status bar's top edge on the installed 0.8.0 theme:
 /// `status_bar.bar.stroke.width`, iced's own border width, none, where
 /// unstated.
-fn status_line_width(r: &native_theme::next::ResolvedTheme) -> f32 {
-    iced_next::stroke_width_of(&r.status_bar.bar).unwrap_or(iced::Border::default().width)
+fn status_line_width(r: &native_theme::ResolvedTheme) -> f32 {
+    native_theme_iced::stroke_width_of(&r.status_bar.bar).unwrap_or(iced::Border::default().width)
 }
 
 /// The line box of the status bar's text on the installed 0.8.0 theme:
-/// `status_bar.label`'s ([`next_line_box`]) rounded to a whole pixel, as
+/// `status_bar.label`'s ([`line_box`]) rounded to a whole pixel, as
 /// gpui lays a line of text out one `line_height` tall rounded to the
 /// nearest pixel.
-fn status_line_box(r: &native_theme::next::ResolvedTheme) -> f32 {
-    next_line_box(&r.typography, &r.status_bar.label).round()
+fn status_line_box(r: &native_theme::ResolvedTheme) -> f32 {
+    line_box(&r.typography, &r.status_bar.label).round()
 }
 
 /// `length` as gpui lays a padding out on a display of `scale`: rounded to
@@ -8608,9 +8598,9 @@ fn gpui_rounded(length: f32, scale: f32) -> f32 {
 /// (gpui-pre-macros 0.3.12 `src/styles.rs:939-951`), and gpui-component's rem
 /// is its `Theme::font_size` (`src/root.rs:714`), which the gpui connector
 /// fills on the 0.8.0 model with `typography.body.size_px`
-/// (`native-theme-gpui/src/next/mod.rs`), the text scale already applied:
+/// (`native-theme-gpui/src/mapping.rs`), the text scale already applied:
 /// a quarter of that size above and below, a half at the sides.
-fn status_bar_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn status_bar_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let rem = r.typography.body.size_px;
     Padding {
         top: rem / 4.0,
@@ -8634,17 +8624,14 @@ fn shown_title(state: &State) -> Option<String> {
 /// and `text_xs`, parity rule R1), on the installed 0.8.0 theme:
 /// `typography.caption` laid over the body style, in `color`; in the colour
 /// around it where `color` is `None`.
-fn next_caption_text<'a>(
+fn caption_text<'a>(
     state: &State,
     content: impl text::IntoFragment<'a>,
     color: Option<Color>,
 ) -> text::Text<'a> {
-    let r = state.next_shown();
+    let r = state.shown();
     text(content)
-        .next_text(
-            &native_theme_iced::next::text_scale(r).caption,
-            &r.typography,
-        )
+        .text(&native_theme_iced::text_scale(r).caption, &r.typography)
         .color_maybe(color)
 }
 
@@ -8652,22 +8639,22 @@ fn next_caption_text<'a>(
 /// [`HEADING_WEIGHT`], in the side panel's label colour, Widget Info's ink
 /// ([`info_inks`]).
 fn inspector_heading<'a>(state: &State, content: impl text::IntoFragment<'a>) -> text::Text<'a> {
-    let r = state.next_shown();
-    let mut heading = native_theme_iced::next::text_scale(r).caption;
+    let r = state.shown();
+    let mut heading = native_theme_iced::text_scale(r).caption;
     heading.weight = HEADING_WEIGHT;
     text(content)
-        .next_text(&heading, &r.typography)
+        .text(&heading, &r.typography)
         .color_maybe(info_inks(r).0)
 }
 
 /// A name over its value, the gpui showcase's inspector row: the name in
 /// Widget Info's muted colour, the value in its ink ([`info_inks`]), both in
-/// the caption ([`next_caption_text`]).
+/// the caption ([`caption_text`]).
 fn inspector_row<'a>(state: &State, name: String, value: String) -> Element<'a, Message> {
-    let (ink, muted) = info_inks(state.next_shown());
+    let (ink, muted) = info_inks(state.shown());
     column![
-        next_caption_text(state, name, muted),
-        next_caption_text(state, value, ink),
+        caption_text(state, name, muted),
+        caption_text(state, value, ink),
     ]
     .into()
 }
@@ -8676,7 +8663,7 @@ fn inspector_row<'a>(state: &State, name: String, value: String) -> Element<'a, 
 /// [`SWATCH_SIZE`] square of `color`, framed by [`swatch_frame`], beside
 /// `label`, `layout.widget_gap` apart ([`info_gap`]).
 fn inspector_swatch<'a>(state: &State, label: String, color: Color) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let frame = swatch_frame(r);
     let line = row![
         container(space())
@@ -8687,7 +8674,7 @@ fn inspector_swatch<'a>(state: &State, label: String, color: Color) -> Element<'
                 border: frame,
                 ..container::Style::default()
             }),
-        next_caption_text(state, label, info_inks(r).0),
+        caption_text(state, label, info_inks(r).0),
     ]
     .spacing(info_gap(r.layout.widget_gap))
     .align_y(iced::Center);
@@ -8698,10 +8685,10 @@ fn inspector_swatch<'a>(state: &State, label: String, color: Color) -> Element<'
 /// `colors.window.border`, `layout.border_width` wide, with the radius
 /// `layout.corner_radius`; no frame where the theme states no border colour
 /// (a container's own).
-fn swatch_frame(r: &native_theme::next::ResolvedTheme) -> iced::Border {
+fn swatch_frame(r: &native_theme::ResolvedTheme) -> iced::Border {
     match r.colors.window.border {
         Some(color) => iced::Border {
-            color: next_colour(color),
+            color: iced_colour(color),
             width: r.layout.border_width,
             radius: r.layout.corner_radius.into(),
         },
@@ -8713,10 +8700,10 @@ fn swatch_frame(r: &native_theme::next::ResolvedTheme) -> iced::Border {
 /// `sidebar.item_label(NONE).color`, and its muted lines (the hint, how a
 /// home is applied), `colors.window.foreground_muted`; each `None` where the
 /// theme leaves it unstated, which leaves the text the colour around it.
-fn info_inks(r: &native_theme::next::ResolvedTheme) -> (Option<Color>, Option<Color>) {
+fn info_inks(r: &native_theme::ResolvedTheme) -> (Option<Color>, Option<Color>) {
     (
-        iced_next::text_color_of(&r.sidebar.item_label(WidgetState::NONE)),
-        r.colors.window.foreground_muted.map(next_colour),
+        native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE)),
+        r.colors.window.foreground_muted.map(iced_colour),
     )
 }
 
@@ -8727,9 +8714,7 @@ fn info_inks(r: &native_theme::next::ResolvedTheme) -> (Option<Color>, Option<Co
 /// whatever its letters.
 fn hex_color(line: &str) -> Option<Color> {
     let hex = line.rsplit(' ').next()?;
-    native_theme::next::Color::from_hex(hex)
-        .ok()
-        .map(next_colour)
+    native_theme::Color::from_hex(hex).ok().map(iced_colour)
 }
 
 // ---------------------------------------------------------------------------
@@ -8747,10 +8732,10 @@ thread_local! {
 }
 
 /// The installed 0.8.0 theme `r` as a listed element's 0.8.0 rows read the
-/// values of its global homes (`next::values::theme_json`); the error to
+/// values of its global homes (`values::theme_json`); the error to
 /// report where it does not serialise.
-fn next_theme_json(r: &native_theme::next::ResolvedTheme) -> Result<serde_json::Value, String> {
-    native_theme_showcase_support::next::values::theme_json(r).map_err(|e| {
+fn theme_json(r: &native_theme::ResolvedTheme) -> Result<serde_json::Value, String> {
+    native_theme_showcase_support::values::theme_json(r).map_err(|e| {
         format!(
             "Theme '{}' cannot be shown in Widget Info: it does not serialise: {e}",
             r.name
@@ -8764,7 +8749,7 @@ fn next_theme_json(r: &native_theme::next::ResolvedTheme) -> Result<serde_json::
 #[derive(Clone, Debug)]
 enum ShownInfo {
     Listed {
-        info: ListedInfo<native_theme::next::Color>,
+        info: ListedInfo<native_theme::Color>,
         copied: String,
     },
     Unlisted(String),
@@ -8786,23 +8771,23 @@ fn shown_info(state: &State, hovered: Hovered) -> Option<ShownInfo> {
 /// Widget Info of one element of the list, in the three showcases' form
 /// (`info::ListedInfo`): its title, a row per home of the element in the
 /// list's order with its value read from the installed 0.8.0 theme
-/// ([`State::next_shown`], `next::info::listed_info`), each text style's
-/// family by what iced draws ([`next_listed_family`]), and how iced applies
+/// ([`State::shown`], `native_theme_iced::info::listed_info`), each text style's
+/// family by what iced draws ([`listed_family`]), and how iced applies
 /// it ([`iced_route`]), then what iced draws for it that the theme states
 /// nothing for ([`iced_not_themeable`]).
-fn element_info(state: &State, element: &ShowcaseElement) -> ListedInfo<native_theme::next::Color> {
+fn element_info(state: &State, element: &ShowcaseElement) -> ListedInfo<native_theme::Color> {
     #[cfg(test)]
     LISTED_INFO_BUILDS.with(|builds| builds.set(builds.get() + 1));
     let not_themeable = iced_not_themeable(state, element)
         .into_iter()
         .map(Cow::into_owned)
         .collect();
-    let r = state.next_shown();
-    next_info::listed_info(
+    let r = state.shown();
+    support_info::listed_info(
         element,
         r,
-        state.next_json(),
-        |path, font| next_listed_family(r, path, font),
+        state.json(),
+        |path, font| listed_family(r, path, font),
         |home| iced_route(state, element, home),
         not_themeable,
     )
@@ -8828,10 +8813,10 @@ fn single_line_field(id: &str) -> bool {
 }
 
 /// The text style of the installed 0.8.0 theme `r` at `path`, a text style's
-/// home as `next::values::home_value` hands it to a family lookup
+/// home as `values::home_value` hands it to a family lookup
 /// (`typography.body`, `list.item_label(NONE)`): `None` where the theme has
 /// none there.
-fn next_text_style_at(r: &native_theme::next::ResolvedTheme, path: &str) -> Option<TextStyle> {
+fn text_style_at(r: &native_theme::ResolvedTheme, path: &str) -> Option<TextStyle> {
     let t = &r.typography;
     if let Some(role) = path.strip_prefix("typography.") {
         return match role {
@@ -8858,18 +8843,14 @@ fn next_text_style_at(r: &native_theme::next::ResolvedTheme, path: &str) -> Opti
 }
 
 /// The family of `font`, the text style at `path` of the installed 0.8.0
-/// theme `r`, as a listed home's row shows it (`next::values::home_value`'s
-/// lookup): the label of how iced draws the style ([`next_font_from_database`]),
+/// theme `r`, as a listed home's row shows it (`values::home_value`'s
+/// lookup): the label of how iced draws the style ([`themed_font_from_database`]),
 /// in its monospace family for `typography.monospace`; where `r` has no
 /// text style at `path`, the stated family with that said.
-fn next_listed_family(
-    r: &native_theme::next::ResolvedTheme,
-    path: &str,
-    font: &StatedFont,
-) -> String {
-    match next_text_style_at(r, path) {
-        Some(style) => next_family_drawing(
-            next_font_from_database(&style, path == "typography.monospace").as_ref(),
+fn listed_family(r: &native_theme::ResolvedTheme, path: &str, font: &StatedFont) -> String {
+    match text_style_at(r, path) {
+        Some(style) => family_drawing(
+            themed_font_from_database(&style, path == "typography.monospace").as_ref(),
         )
         .label(&style.family),
         None => format!("{} (no text style at {path})", font.family),
@@ -8886,11 +8867,11 @@ fn info_text<'a>(
     weight: u16,
     color: Option<Color>,
 ) -> text::Text<'a> {
-    let r = state.next_shown();
+    let r = state.shown();
     let mut label = r.sidebar.item_label(WidgetState::NONE);
     label.weight = weight;
     text(content)
-        .next_text(&label, &r.typography)
+        .text(&label, &r.typography)
         .color_maybe(color)
         .wrapping(text::Wrapping::None)
 }
@@ -8914,17 +8895,17 @@ fn info_gap(stated: Option<f32>) -> f32 {
 /// Widget Info has.
 fn element_info_view<'a>(
     state: &'a State,
-    info: &'a ListedInfo<native_theme::next::Color>,
+    info: &'a ListedInfo<native_theme::Color>,
     copied: &str,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let widget_gap = info_gap(r.layout.widget_gap);
     let section_gap = info_gap(r.layout.section_gap);
     let (ink, muted) = info_inks(r);
     let label = r.sidebar.item_label(WidgetState::NONE);
     let regular = label.weight;
-    let line = next_line_box(&r.typography, &label);
-    let copy = button(text("Copy").next_text(&label, &r.typography))
+    let line = line_box(&r.typography, &label);
+    let copy = button(text("Copy").text(&label, &r.typography))
         .padding(ghost_padding(r))
         .style(copy_button(ghost_button(r, false), r))
         .on_press(Message::Copy(copied.to_owned()));
@@ -8967,7 +8948,7 @@ fn element_info_view<'a>(
             (leaf.into(), how.into())
         };
         let lines = column![leaf, how].width(Fill);
-        let content: Element<'a, Message> = match row.colour.map(next_colour) {
+        let content: Element<'a, Message> = match row.colour.map(iced_colour) {
             Some(colour) => {
                 let swatch = container(space())
                     .width(Length::Fixed(line))
@@ -9018,9 +8999,9 @@ fn element_info_view<'a>(
 /// own where the theme leaves it unstated.
 fn copy_button(
     ghost: impl Fn(&Theme, button::Status) -> button::Style,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
-    let label = iced_next::text_color_of(&r.sidebar.item_label(WidgetState::NONE));
+    let label = native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE));
     move |theme, status| {
         let style = ghost(theme, status);
         match (status, label) {
@@ -9155,7 +9136,7 @@ fn parse_contract_homes(text: &str) -> Result<ContractHomes, String> {
 
 /// The iced connector's contract as its colour-home walk exports it
 /// (connectors/native-theme-iced/contract-homes.toml): per colour home of
-/// the 0.8.0 model, the rows of `native_theme_iced::next` it moves under
+/// the 0.8.0 model, the rows of `native_theme_iced` it moves under
 /// which statuses and the platform combinations in which it does not, or
 /// why no row reads it (the file's header). Widget Info's colour routes and
 /// a style row's colour line are read from it, so a colour claim names a
@@ -9263,12 +9244,12 @@ const AW_TAB_BAR: &[&str] = &[
 ];
 
 /// What the drawing of a listed element depends on in the state shown: the
-/// installed 0.8.0 theme ([`State::next_shown`]), whether the Basic page's
+/// installed 0.8.0 theme ([`State::shown`]), whether the Basic page's
 /// edit-mode switch is on, whether the window is active, and, where
 /// iced_aw's `TabBar` draws the Basic page's tabs, which of them is open.
 #[derive(Clone, Copy)]
 struct Shown<'a> {
-    resolved: &'a native_theme::next::ResolvedTheme,
+    resolved: &'a native_theme::ResolvedTheme,
     /// [`State::basic_edit`]: whether the edit-mode switch is checked.
     basic_edit: bool,
     /// [`State::window_active`]: whether the window has the focus, which
@@ -9282,7 +9263,7 @@ struct Shown<'a> {
 impl<'a> Shown<'a> {
     fn of(state: &'a State) -> Self {
         Self {
-            resolved: state.next_shown(),
+            resolved: state.shown(),
             basic_edit: state.basic_edit,
             window_active: state.window_active,
             #[cfg(feature = "iced_aw")]
@@ -9293,7 +9274,7 @@ impl<'a> Shown<'a> {
     /// `resolved` as the showcase opens: the edit-mode switch on, the
     /// window active, the first tab open.
     #[cfg(test)]
-    fn opening(resolved: &'a native_theme::next::ResolvedTheme) -> Self {
+    fn opening(resolved: &'a native_theme::ResolvedTheme) -> Self {
         Self {
             resolved,
             basic_edit: true,
@@ -9331,7 +9312,7 @@ fn tab_open(state: &State, id: &str) -> Option<bool> {
 }
 
 /// Whether the list's id `id` names a tool button, drawn in
-/// `iced_next::styles::toolbar_button`: the toolbar's three and the Basic
+/// `native_theme_iced::styles::toolbar_button`: the toolbar's three and the Basic
 /// page's icon buttons, not their icons.
 fn tool_button(id: &str) -> bool {
     matches!(
@@ -9347,7 +9328,7 @@ fn tool_button(id: &str) -> bool {
 }
 
 /// The list's id of the Basic page's disabled tool button, Save, drawn in
-/// `iced_next::styles::toolbar_button` in the Disabled status alone, its
+/// `native_theme_iced::styles::toolbar_button` in the Disabled status alone, its
 /// icon loaded as [`disabled_tool_icon_colour`] says.
 const DISABLED_TOOL: &str = "basic.icons.save";
 
@@ -9391,7 +9372,7 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         // ([`CheckMark`]); where it states none, iced's glyph is drawn, in
         // `styles::checkbox`'s colour.
         _ if under("basic.checkboxes")
-            && next_check_stroke(resolved).is_some()
+            && check_stroke(resolved).is_some()
             && (id.ends_with(".mark") || home == "checkbox.checkmark(CHECKED).color") =>
         {
             return None;
@@ -9716,7 +9697,7 @@ fn drawing_route(
 /// The route of a tool button's label colour home `home` on `element` where
 /// an icon shows in the label's place: an OS icon theme's (`os_icon`) keeps
 /// its own colours; the set's takes, as it loads, the label
-/// `iced_next::styles::toolbar_button` gives the button at rest, `checked`
+/// `native_theme_iced::styles::toolbar_button` gives the button at rest, `checked`
 /// or not ([`tool_icon_colour`]), so the route names the rows of the
 /// export's `styles::toolbar_button.text_color` at that status the home
 /// moves, or that the icon stands in for the label; where `icon` is an
@@ -9824,12 +9805,12 @@ fn tool_icon_colour_route(
     } else if checked {
         "tool_icon_colour: the icon's colour while checked, set as it loads, in every \
          status, toolbar.button_icon(CHECKED).color where a rule states it for CHECKED, \
-         else the label iced_next::styles::toolbar_button gives the checked button at rest \
+         else the label native_theme_iced::styles::toolbar_button gives the checked button at rest \
          (icon_button)"
     } else {
         "tool_icon_colour: the icon's colour, set as it loads, in every status, \
          toolbar.button_icon(NONE).color where stated, else the label \
-         iced_next::styles::toolbar_button gives the button at rest (icon_button)"
+         native_theme_iced::styles::toolbar_button gives the button at rest (icon_button)"
     };
     Some(route.to_owned())
 }
@@ -9865,8 +9846,8 @@ fn disabled_tool_route(
     home: &str,
     installed: Option<&str>,
 ) -> Option<String> {
-    use native_theme::next::IconStated;
-    let r = state.next_shown();
+    use native_theme::IconStated;
+    let r = state.shown();
     let icon = ghost_icon(state, DISABLED_TOOL);
     let os_icon = state.chrome_icons.system;
     let stated = r
@@ -9880,12 +9861,12 @@ fn disabled_tool_route(
         os_icon && matches!(icon, Some(IconData::Svg(_))) && disabled_tool_tint(r).is_some();
     let route = match home {
         "colors.window.foreground_muted" => {
-            "not drawn: iced_next::styles::toolbar_button letters a disabled tool button in \
+            "not drawn: native_theme_iced::styles::toolbar_button letters a disabled tool button in \
              toolbar.button_label(DISABLED).color, else the label at rest faded, not in a muted \
              colour"
         }
         "toolbar.button(DISABLED).corners" => {
-            "not drawn: iced_next::styles::toolbar_button rounds a tool button by \
+            "not drawn: native_theme_iced::styles::toolbar_button rounds a tool button by \
              toolbar.button(NONE).corners in every status (toolbar_outline), not by a state's own"
         }
         "toolbar.button(HOVER).stroke.color" => {
@@ -9893,14 +9874,14 @@ fn disabled_tool_route(
              Hovered (iced_widget 0.14.2 src/button.rs:341-342, update)"
         }
         "colors.disabled_opacity" => {
-            "not drawn: iced_next::styles::toolbar_button fades a disabled tool button's label by \
+            "not drawn: native_theme_iced::styles::toolbar_button fades a disabled tool button's label by \
              button.disabled_opacity, not by colors.disabled_opacity"
         }
         "toolbar.button_icon(DISABLED).color" if os_tinted => OS_DISABLED_TINT,
         "toolbar.button_icon(DISABLED).color" => untinted_icon_route(icon, os_icon).unwrap_or(
             "disabled_tool_icon_colour: the icon's colour, set as it loads, \
                  toolbar.button_icon(DISABLED).color where a rule states it for DISABLED, else \
-                 the label iced_next::styles::toolbar_button gives the button in the Disabled \
+                 the label native_theme_iced::styles::toolbar_button gives the button in the Disabled \
                  status (icon_button)",
         ),
         // The icon's own line where the set has none: the label is the button's.
@@ -9929,7 +9910,7 @@ fn disabled_tool_route(
                  (disabled_tool_icon_colour)"
             } else if home == "button.disabled_opacity" {
                 "disabled_tool_icon_colour: the icon's colour, set as it loads, the label \
-                 iced_next::styles::toolbar_button gives the button in the Disabled status: the \
+                 native_theme_iced::styles::toolbar_button gives the button in the Disabled status: the \
                  label at rest faded by button.disabled_opacity where no rule states \
                  toolbar.button_label(DISABLED).color, iced's own fade where unstated (icon_button)"
             } else {
@@ -9946,7 +9927,7 @@ fn disabled_tool_route(
             }
         }
         "button.disabled_opacity" => {
-            "iced_next::styles::toolbar_button: the label in the Disabled status, the label at \
+            "native_theme_iced::styles::toolbar_button: the label in the Disabled status, the label at \
              rest faded by button.disabled_opacity where no rule states \
              toolbar.button_label(DISABLED).color, iced's own fade where unstated"
         }
@@ -9991,7 +9972,7 @@ fn flat_label_home(home: &str) -> bool {
 /// colours: a label colour home of a bundled set's image icon is
 /// [`IMAGE_FOR_LABEL`], as no tint reaches it.
 fn flat_route(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     selected: bool,
     (icon, os_icon): (Option<&IconData>, bool),
@@ -10095,22 +10076,23 @@ fn push_on_flat_route(flat: &str) -> String {
 /// `CHECKED | HOVER` and `CHECKED | PRESSED`, which a rule for the hovered or
 /// pressed state alone gives where it follows every rule for `CHECKED`.
 fn ghost_route(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     selected: bool,
     icon: bool,
     os_icon: bool,
 ) -> String {
     let b = &r.button;
-    let label = iced_next::text_color_of(&b.label(flat(WidgetState::NONE))).is_some();
+    let label = native_theme_iced::text_color_of(&b.label(flat(WidgetState::NONE))).is_some();
     let hover = drawn_state_fill(&b.body(flat(WidgetState::HOVER))).is_some();
-    let hover_label = iced_next::state_text_color_of(&b.label(flat(WidgetState::HOVER))).is_some();
+    let hover_label =
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::HOVER))).is_some();
     let pressed = drawn_state_fill(&b.body(flat(WidgetState::PRESSED))).is_some();
     let pressed_label =
-        iced_next::state_text_color_of(&b.label(flat(WidgetState::PRESSED))).is_some();
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::PRESSED))).is_some();
     let checked = drawn_state_fill(&b.body(flat(WidgetState::CHECKED))).is_some();
     let checked_label =
-        iced_next::state_text_color_of(&b.label(flat(WidgetState::CHECKED))).is_some();
+        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::CHECKED))).is_some();
     let edge = |state: WidgetState| b.body(flat(state)).from_state.contains(PartStated::STROKE);
     let (hover_edge, pressed_edge) = (edge(WidgetState::HOVER), edge(WidgetState::PRESSED));
     let checked_edge = edge(WidgetState::CHECKED);
@@ -10135,21 +10117,21 @@ fn ghost_route(
         &[
             (
                 "button.body(HOVER).fill",
-                iced_next::state_fill_of(
+                native_theme_iced::state_fill_of(
                     &b.body(flat(WidgetState::HOVER)),
                     "button.body(HOVER;variant=Flat).fill",
                 ),
             ),
             (
                 "button.body(PRESSED).fill",
-                iced_next::state_fill_of(
+                native_theme_iced::state_fill_of(
                     &b.body(flat(WidgetState::PRESSED)),
                     "button.body(PRESSED;variant=Flat).fill",
                 ),
             ),
             (
                 "button.body(CHECKED).fill",
-                iced_next::state_fill_of(
+                native_theme_iced::state_fill_of(
                     &b.body(flat(WidgetState::CHECKED)),
                     "button.body(CHECKED;variant=Flat).fill",
                 ),
@@ -10172,7 +10154,7 @@ fn ghost_route(
             (true, true) if !checked => {
                 "not drawn: the toggle is selected, drawn checked, and no rule states \
                  button.body(CHECKED;variant=Flat).fill, so icon_colour colours its icon in the label of \
-                 the connector's primary button (iced_next::styles::button_primary, iced's own \
+                 the connector's primary button (native_theme_iced::styles::button_primary, iced's own \
                  button::primary where the connector maps none)"
             }
             (true, true) => {
@@ -10191,7 +10173,7 @@ fn ghost_route(
                 "not drawn: the toggle is selected, drawn checked, and no rule states \
                  button.body(CHECKED;variant=Flat).fill, so ghost_button draws it as the connector's \
                  primary button in the same status, its fill and label \
-                 (iced_next::styles::button_primary, iced's own button::primary where the connector maps \
+                 (native_theme_iced::styles::button_primary, iced's own button::primary where the connector maps \
                  none)"
             }
             (false, true) => {
@@ -10305,7 +10287,7 @@ fn ghost_route(
             (true, false) => {
                 "not drawn: button.body(CHECKED;variant=Flat).fill is unstated, so ghost_button \
                  fills the selected toggle as the connector's primary button in the same status \
-                 (iced_next::styles::button_primary, iced's own button::primary where the \
+                 (native_theme_iced::styles::button_primary, iced's own button::primary where the \
                  connector maps none; spec §10, rule 0a)"
             }
             (true, true) => {
@@ -10340,18 +10322,18 @@ fn ghost_route(
              (CHECKED|HOVER;variant=Flat), a rule for CHECKED, alone or with HOVER, stating its \
              stroke, which \
              button.body(HOVER;variant=Flat).stroke.color gives where its rule follows every rule \
-             for CHECKED, on the bounds over the padding (next_edge)"
+             for CHECKED, on the bounds over the padding (part_border)"
         }
         "button.body(PRESSED).stroke.color" if pressed_edge && selected && pressed_checked_edge => {
             "ghost_button: the open toggle's Pressed border's colour, the theme's answer for \
              (CHECKED|PRESSED;variant=Flat), a rule for CHECKED, alone or with PRESSED, stating \
              its stroke, which \
              button.body(PRESSED;variant=Flat).stroke.color gives where its rule follows every \
-             rule for CHECKED, on the bounds over the padding (next_edge)"
+             rule for CHECKED, on the bounds over the padding (part_border)"
         }
         "button.body(HOVER).stroke.color" if hover_edge => {
             "ghost_button: the Hovered border's colour, button.body(HOVER;variant=Flat).stroke.color, \
-             on the bounds over the padding (next_edge)"
+             on the bounds over the padding (part_border)"
         }
         "button.body(HOVER).stroke.color" if selected && hover_checked_edge => {
             "not drawn: button.body(HOVER;variant=Flat).stroke is unstated, so ghost_button \
@@ -10373,7 +10355,7 @@ fn ghost_route(
         }
         "button.body(PRESSED).stroke.color" if pressed_edge => {
             "ghost_button: the Pressed border's colour, button.body(PRESSED;variant=Flat).stroke.color, \
-             on the bounds over the padding (next_edge)"
+             on the bounds over the padding (part_border)"
         }
         "button.body(PRESSED).stroke.color" => {
             "not drawn: button.body(PRESSED;variant=Flat).stroke is unstated, so the Pressed \
@@ -10388,10 +10370,12 @@ fn ghost_route(
 /// what [`copy_button`] draws, a [`ghost_button`] lettered at rest in the
 /// side panel's label colour, `sidebar.item_label(NONE).color`, where the
 /// theme states it; [`ghost_route`]'s for every other home and status.
-fn copy_route(r: &native_theme::next::ResolvedTheme, home: &str) -> String {
-    let sidebar = iced_next::text_color_of(&r.sidebar.item_label(WidgetState::NONE)).is_some();
+fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
+    let sidebar =
+        native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE)).is_some();
     let pressed_label =
-        iced_next::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED))).is_some();
+        native_theme_iced::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED)))
+            .is_some();
     match home {
         "sidebar.item_label(NONE).color" if sidebar => {
             "copy_button: the label at rest, sidebar.item_label(NONE).color".to_owned()
@@ -10443,7 +10427,7 @@ fn button_element(id: &str) -> bool {
 /// button's colours among them, whose routes are the export's
 /// ([`colour_home_route`]) or, where an icon shows, [`tool_icon_route`]'s.
 fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
-    let r = state.next_shown();
+    let r = state.shown();
     let tool = tool_button(id) || id == DISABLED_TOOL;
     let flat = flat_element(id);
     if flat && let Some(drawn) = flat_in_place_of(home) {
@@ -10488,7 +10472,8 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
     let checked_fill = drawn_state_fill(&checked_part).is_some()
         || in_status.from_state.contains(PartStated::FILL);
     let checked_label =
-        iced_next::state_text_color_of(&r.button.label(self::flat(WidgetState::CHECKED))).is_some()
+        native_theme_iced::state_text_color_of(&r.button.label(self::flat(WidgetState::CHECKED)))
+            .is_some()
             || r.button
                 .label(flat_checked(status))
                 .from_state
@@ -10541,30 +10526,30 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
              iced's own flat button's (button::text) where unstated"
         }
         "button.body(NONE).corners" if tool => {
-            "not drawn: on the 0.8.0 model iced_next::styles::toolbar_button rounds a tool button \
+            "not drawn: on the 0.8.0 model native_theme_iced::styles::toolbar_button rounds a tool button \
              by toolbar.button(NONE).corners (toolbar_outline), not by the push button's"
         }
         "toolbar.button(NONE).corners" if tool => {
-            "iced_next::styles::toolbar_button: button::Style::border.radius in every status, \
+            "native_theme_iced::styles::toolbar_button: button::Style::border.radius in every status, \
              toolbar.button(NONE).corners, iced's own neutral class's where unstated"
         }
         "button.body(PRESSED; variant=Flat).stroke.width" if flat && selected && checked_edge => {
             "not drawn: the toggle is open and a rule for CHECKED, alone or with PRESSED, states \
              button.body(CHECKED;variant=Flat).stroke, so ghost_button outlines it pressed by \
              the theme's answer for button.body(CHECKED|PRESSED;variant=Flat), its width \
-             included (next_edge), which button.body(PRESSED;variant=Flat).stroke.width gives \
+             included (part_border), which button.body(PRESSED;variant=Flat).stroke.width gives \
              where its rule follows every rule for CHECKED"
         }
         "button.body(PRESSED; variant=Flat).stroke.width" if flat => {
             "ghost_button: the Pressed border's width, button.body(PRESSED;variant=Flat).stroke's \
-             where a rule states it for the state, on the bounds over the padding (next_edge); \
+             where a rule states it for the state, on the bounds over the padding (part_border); \
              iced's own flat button's (button::text) where none does"
         }
         "button.body(HOVER; variant=Flat).stroke.width" if flat && selected && checked_edge => {
             "not drawn: the toggle is open and a rule for CHECKED, alone or with HOVER, states \
              button.body(CHECKED;variant=Flat).stroke, so ghost_button outlines it under the \
              pointer by the theme's answer for button.body(CHECKED|HOVER;variant=Flat), its \
-             width included (next_edge), which \
+             width included (part_border), which \
              button.body(HOVER;variant=Flat).stroke.width gives where its rule follows every rule \
              for CHECKED"
         }
@@ -10572,7 +10557,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             if flat =>
         {
             "ghost_button: the Hovered border's width, button.body(HOVER;variant=Flat).stroke's \
-             where a rule states it for the state, on the bounds over the padding (next_edge); \
+             where a rule states it for the state, on the bounds over the padding (part_border); \
              iced's own flat button's (button::text) where none does"
         }
         "button.body(CHECKED; variant=Flat).stroke.color"
@@ -10609,7 +10594,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         {
             "ghost_button: the open toggle's border at rest, \
              button.body(CHECKED;variant=Flat).stroke.color and its width, as iced draws it over \
-             the checked fill (next_edge)"
+             the checked fill (part_border)"
         }
         "button.body(HOVER|CHECKED; variant=Flat).stroke.color"
         | "button.body(HOVER|CHECKED; variant=Flat).stroke.width"
@@ -10618,7 +10603,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             "ghost_button: the open toggle's Hovered border, the theme's answer for \
              button.body(CHECKED|HOVER;variant=Flat).stroke.color and its width, a rule for \
              CHECKED, alone or with HOVER, stating button.body(CHECKED;variant=Flat).stroke.color \
-             (next_edge)"
+             (part_border)"
         }
         "button.body(PRESSED|CHECKED; variant=Flat).stroke.color"
         | "button.body(PRESSED|CHECKED; variant=Flat).stroke.width"
@@ -10627,7 +10612,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             "ghost_button: the open toggle's Pressed border, the theme's answer for \
              button.body(CHECKED|PRESSED;variant=Flat).stroke.color and its width, a rule for \
              CHECKED, alone or with PRESSED, stating \
-             button.body(CHECKED;variant=Flat).stroke.color (next_edge)"
+             button.body(CHECKED;variant=Flat).stroke.color (part_border)"
         }
         "button.body(HOVER|CHECKED; variant=Flat).fill"
         | "button.body(PRESSED|CHECKED; variant=Flat).fill"
@@ -10636,7 +10621,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             "not drawn: no rule for CHECKED, alone or with the status, states \
              button.body(CHECKED;variant=Flat).fill, so ghost_button fills the open toggle as \
              the connector's primary button in the same status \
-             (iced_next::styles::button_primary, iced's own button::primary where the \
+             (native_theme_iced::styles::button_primary, iced's own button::primary where the \
              connector maps none; spec §10, rule 0a)"
         }
         "button.body(HOVER|CHECKED; variant=Flat).fill" if flat => {
@@ -10747,42 +10732,42 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         }
         "toolbar.button(NONE).stroke.width" if edit_on && checked_tool_edge => {
             "not drawn: the switch is on, and a rule states toolbar.button(CHECKED).stroke for \
-             CHECKED, so iced_next::styles::toolbar_button draws it at the checked widths, \
+             CHECKED, so native_theme_iced::styles::toolbar_button draws it at the checked widths, \
              toolbar.button(CHECKED)'s at rest and the theme's answers for \
              toolbar.button(HOVER|CHECKED) and toolbar.button(PRESSED|HOVER|CHECKED) under the \
              pointer and pressed (toolbar_outline)"
         }
         "toolbar.button(NONE).stroke.width" if edit_on => {
-            "iced_next::styles::toolbar_button: button::Style::border.width while the switch is \
+            "native_theme_iced::styles::toolbar_button: button::Style::border.width while the switch is \
              on, no rule stating toolbar.button(CHECKED).stroke for CHECKED, at rest and in each \
              status whose stroke no rule states a width for, toolbar.button(NONE).stroke.width, \
              iced's own neutral class's where unstated (toolbar_outline)"
         }
         "toolbar.button(NONE).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: button::Style::border.width at rest and in each \
+            "native_theme_iced::styles::toolbar_button: button::Style::border.width at rest and in each \
              status whose stroke no rule states a width for, toolbar.button(NONE).stroke.width, \
              iced's own neutral class's where unstated (toolbar_outline)"
         }
         "toolbar.button(HOVER).stroke.width" if edit_on => {
-            "not drawn: the switch is on, and iced_next::styles::toolbar_button draws it under \
+            "not drawn: the switch is on, and native_theme_iced::styles::toolbar_button draws it under \
              the pointer at the theme's answer for toolbar.button(HOVER|CHECKED)'s width where a \
              rule states it, else the rest width (toolbar_outline), which \
              toolbar.button(HOVER).stroke.width gives where its rule follows every rule for \
              CHECKED"
         }
         "toolbar.button(PRESSED).stroke.width" if edit_on => {
-            "not drawn: the switch is on, and iced_next::styles::toolbar_button draws it pressed \
+            "not drawn: the switch is on, and native_theme_iced::styles::toolbar_button draws it pressed \
              at the theme's answer for toolbar.button(PRESSED|HOVER|CHECKED)'s width where a rule \
              states it, else the rest width (toolbar_outline), which \
              toolbar.button(PRESSED).stroke.width gives where its rule follows every rule for \
              CHECKED"
         }
         "toolbar.button(HOVER).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the Hovered border's width where a rule states \
+            "native_theme_iced::styles::toolbar_button: the Hovered border's width where a rule states \
              toolbar.button(HOVER).stroke for the state, else the rest width (toolbar_outline)"
         }
         "toolbar.button(PRESSED).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the Pressed border's width where a rule states \
+            "native_theme_iced::styles::toolbar_button: the Pressed border's width where a rule states \
              toolbar.button(PRESSED).stroke for the state, else the rest width (toolbar_outline)"
         }
         "toolbar.button(CHECKED).stroke.width"
@@ -10790,37 +10775,37 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         | "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width"
             if tool && !edit_on =>
         {
-            "not drawn: the switch is off, and iced_next::styles::toolbar_button draws a checked \
+            "not drawn: the switch is off, and native_theme_iced::styles::toolbar_button draws a checked \
              button's widths only while it is on (toolbar_outline)"
         }
         "toolbar.button(CHECKED).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the checked button's border width at rest where \
+            "native_theme_iced::styles::toolbar_button: the checked button's border width at rest where \
              a rule states toolbar.button(CHECKED).stroke for the state, else the rest width \
              (toolbar_outline)"
         }
         "toolbar.button(HOVER|CHECKED).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the checked button's Hovered border width where \
+            "native_theme_iced::styles::toolbar_button: the checked button's Hovered border width where \
              a rule states toolbar.button(HOVER|CHECKED).stroke for the state, else the rest \
              width (toolbar_outline)"
         }
         "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the checked button's Pressed border width, iced's \
+            "native_theme_iced::styles::toolbar_button: the checked button's Pressed border width, iced's \
              pressed status being under the pointer, where a rule states \
              toolbar.button(PRESSED|HOVER|CHECKED).stroke for the state, else the rest width \
              (toolbar_outline)"
         }
         "toolbar.button(PRESSED|CHECKED).stroke.width" if tool && !edit_on => {
-            "not drawn: the switch is off, and iced_next::styles::toolbar_button draws a checked \
+            "not drawn: the switch is off, and native_theme_iced::styles::toolbar_button draws a checked \
              button's widths only while it is on (toolbar_outline)"
         }
         "toolbar.button(PRESSED|CHECKED).stroke.width" if tool => {
-            "iced_next::styles::toolbar_button: the checked button's Pressed border width, asked \
+            "native_theme_iced::styles::toolbar_button: the checked button's Pressed border width, asked \
              as toolbar.button(PRESSED|HOVER|CHECKED), iced's pressed status being under the \
              pointer, which a rule stating the stroke for PRESSED|CHECKED reaches; else the rest \
              width (toolbar_outline)"
         }
         "button.body(NONE).stroke.width" if tool => {
-            "not drawn: on the 0.8.0 model iced_next::styles::toolbar_button edges a tool button by \
+            "not drawn: on the 0.8.0 model native_theme_iced::styles::toolbar_button edges a tool button by \
              toolbar.button(NONE)'s and each state's own stated width (toolbar_outline), not by the \
              push button's"
         }
@@ -10834,7 +10819,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         }
         "toolbar.button_label(NONE)" => {
             "the button's text, where the icon set has no icon, in toolbar.button_label(NONE) \
-             (Typeset::next_text)"
+             (Typeset::text)"
         }
         "toolbar.button_icon(NONE).size" => {
             "tool_icon_size: the svg or image's width and height, \
@@ -10846,11 +10831,11 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
              where unstated"
         }
         "sidebar.item_label(NONE)" if id == "chrome.info.copy" => {
-            "next_text: the label's size, line box and font, sidebar.item_label(NONE)"
+            "text: the label's size, line box and font, sidebar.item_label(NONE)"
         }
         "typography.line_height_multiplier" if id == "chrome.info.copy" => {
-            "next_text: the label's line box, sidebar.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the label's line box, sidebar.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         _ => return None,
     };
@@ -10864,7 +10849,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
 /// read there; `None` where the fill of `home` is mapped.
 fn unmapped_fill_route(
     home: &str,
-    fills: &[(&str, iced_next::Mapped<Option<Color>>)],
+    fills: &[(&str, native_theme_iced::Mapped<Option<Color>>)],
 ) -> Option<String> {
     fills.iter().find_map(|(at, fill)| match fill {
         Err(unmapped) if *at == home => {
@@ -10879,7 +10864,7 @@ fn unmapped_fill_route(
 /// unstated and what is drawn in its place. `None` for a home it does not
 /// read. The open and closed tab's homes it does not draw are
 /// [`shown_tab_route`]'s.
-fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String> {
+fn tab_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     let t = &r.tab;
     let open = t.tab(WidgetState::SELECTED);
     let unmapped = unmapped_fill_route(
@@ -10887,15 +10872,15 @@ fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String
         &[
             (
                 "tab.tab(SELECTED).fill",
-                iced_next::fill_of(&open, "tab.tab(SELECTED).fill"),
+                native_theme_iced::fill_of(&open, "tab.tab(SELECTED).fill"),
             ),
             (
                 "tab.tab(NONE).fill",
-                iced_next::fill_of(&t.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
+                native_theme_iced::fill_of(&t.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
             ),
             (
                 "tab.tab(HOVER).fill",
-                iced_next::state_fill_of(&t.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
+                native_theme_iced::state_fill_of(&t.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
             ),
         ],
     );
@@ -10912,7 +10897,7 @@ fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String
              tab_flares's flares, where tab.active_outward_corner_radius is stated"
         }
         "tab.label(SELECTED).color"
-            if iced_next::text_color_of(&t.label(WidgetState::SELECTED)).is_none() =>
+            if native_theme_iced::text_color_of(&t.label(WidgetState::SELECTED)).is_none() =>
         {
             "not drawn: tab.label(SELECTED).color is unstated, so tab_style letters the open tab \
              as a tab at rest"
@@ -10933,7 +10918,7 @@ fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String
             "tab_style: a tab's background under the pointer and pressed, tab.tab(HOVER).fill"
         }
         "tab.label(HOVER).color"
-            if iced_next::state_text_color_of(&t.label(WidgetState::HOVER)).is_none() =>
+            if native_theme_iced::state_text_color_of(&t.label(WidgetState::HOVER)).is_none() =>
         {
             "not drawn: tab.label(HOVER).color is unstated, so a tab's label under the pointer is \
              iced's own flat button's (button::text)"
@@ -10942,15 +10927,15 @@ fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String
             "tab_style: a tab's text colour under the pointer and pressed, tab.label(HOVER).color"
         }
         "tab.label(NONE).color"
-            if iced_next::text_color_of(&t.label(WidgetState::NONE)).is_none() =>
+            if native_theme_iced::text_color_of(&t.label(WidgetState::NONE)).is_none() =>
         {
             "not drawn: tab.label(NONE).color is unstated, so a tab's label at rest is iced's own \
              flat button's (button::text)"
         }
         "tab.label(NONE).color" => "tab_style: a tab's text colour at rest, tab.label(NONE).color",
         "tab.tab(SELECTED).stroke.color"
-            if iced_next::stroke_color_of(&open).is_none()
-                || !iced_next::stroke_width_of(&open).is_some_and(|width| width > 0.0) =>
+            if native_theme_iced::stroke_color_of(&open).is_none()
+                || !native_theme_iced::stroke_width_of(&open).is_some_and(|width| width > 0.0) =>
         {
             "not drawn: tab.tab(SELECTED).stroke is unstated or none, so the open tab has no \
              outline"
@@ -10970,21 +10955,22 @@ fn tab_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String
 /// the function draws of the home, naming what it reads, or that it is
 /// unstated and what is drawn in its place. While the window is not active,
 /// `window_active` false, a selected row is drawn in the `UNFOCUSED_VIEW`
-/// pair where it differs ([`next_selection_pair`]), and a hovered row in
+/// pair where it differs ([`selection_pair`]), and a hovered row in
 /// the `HOVER|UNFOCUSED_VIEW` state's fill, outline and label where each
 /// differs ([`list_lit`]). `None` for a home neither reads.
 fn list_route(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     frame: bool,
     window_active: bool,
 ) -> Option<String> {
     let l = &r.list;
     let fill = |state: WidgetState| drawn_state_fill(&l.highlight(state)).is_some();
-    let ink = |state: WidgetState| iced_next::state_text_color_of(&l.item_label(state)).is_some();
+    let ink =
+        |state: WidgetState| native_theme_iced::state_text_color_of(&l.item_label(state)).is_some();
     let (hover, selected) = (WidgetState::HOVER, WidgetState::SELECTED);
     let container = l.container(WidgetState::NONE);
-    let (active, inactive) = (next_selection_pair(r, true), next_selection_pair(r, false));
+    let (active, inactive) = (selection_pair(r, true), selection_pair(r, false));
     let unfocused_fill = !window_active && inactive.0 != active.0;
     let unfocused_ink = !window_active && inactive.1 != active.1;
     let (hovered, hovered_unfocused) = (
@@ -10999,15 +10985,18 @@ fn list_route(
         &[
             (
                 "list.container(NONE).fill",
-                iced_next::fill_of(&container, "list.container(NONE).fill"),
+                native_theme_iced::fill_of(&container, "list.container(NONE).fill"),
             ),
             (
                 "list.highlight(SELECTED).fill",
-                iced_next::state_fill_of(&l.highlight(selected), "list.highlight(SELECTED).fill"),
+                native_theme_iced::state_fill_of(
+                    &l.highlight(selected),
+                    "list.highlight(SELECTED).fill",
+                ),
             ),
             (
                 "list.highlight(HOVER).fill",
-                iced_next::state_fill_of(&l.highlight(hover), "list.highlight(HOVER).fill"),
+                native_theme_iced::state_fill_of(&l.highlight(hover), "list.highlight(HOVER).fill"),
             ),
         ],
     );
@@ -11027,8 +11016,9 @@ fn list_route(
              list.container(NONE).fill"
         }
         "list.container(NONE).stroke.color"
-            if iced_next::stroke_color_of(&container).is_none()
-                || !iced_next::stroke_width_of(&container).is_some_and(|width| width > 0.0) =>
+            if native_theme_iced::stroke_color_of(&container).is_none()
+                || !native_theme_iced::stroke_width_of(&container)
+                    .is_some_and(|width| width > 0.0) =>
         {
             "not drawn: list.container(NONE).stroke is unstated or none, so the frame has no line"
         }
@@ -11036,7 +11026,7 @@ fn list_route(
             "list_frame: the frame container's border.color, list.container(NONE).stroke.color"
         }
         "list.item_label(NONE).color"
-            if iced_next::text_color_of(&l.item_label(WidgetState::NONE)).is_none() =>
+            if native_theme_iced::text_color_of(&l.item_label(WidgetState::NONE)).is_none() =>
         {
             "not drawn: list.item_label(NONE).color is unstated, so a row's label at rest is \
              iced's own flat button's (button::text)"
@@ -11128,42 +11118,46 @@ fn list_route(
 /// [`header_section_style`]): what is drawn of the home, naming what it
 /// reads, or that it is unstated and what is drawn in its place. While the
 /// window is not active, `window_active` false, the selected row is drawn
-/// in the `UNFOCUSED_VIEW` pair where it differs ([`next_selection_pair`]).
+/// in the `UNFOCUSED_VIEW` pair where it differs ([`selection_pair`]).
 /// `None` for a home none of them reads.
 fn table_route(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     frame: bool,
     window_active: bool,
 ) -> Option<String> {
     let l = &r.list;
     let none = WidgetState::NONE;
-    let (active, inactive) = (next_selection_pair(r, true), next_selection_pair(r, false));
+    let (active, inactive) = (selection_pair(r, true), selection_pair(r, false));
     let unfocused_fill = !window_active && inactive.0 != active.0;
     let unfocused_ink = !window_active && inactive.1 != active.1;
-    let hovered = iced_next::list_header_hover_background(r).ok().flatten();
-    let pressed = iced_next::list_header_active_background(r).ok().flatten();
+    let hovered = native_theme_iced::list_header_hover_background(r)
+        .ok()
+        .flatten();
+    let pressed = native_theme_iced::list_header_active_background(r)
+        .ok()
+        .flatten();
     let unmapped = unmapped_fill_route(
         home,
         &[
             (
                 "list.header(NONE).fill",
-                iced_next::fill_of(&l.header(none), "list.header(NONE).fill"),
+                native_theme_iced::fill_of(&l.header(none), "list.header(NONE).fill"),
             ),
             (
                 "list.header_separator(NONE).fill",
-                iced_next::fill_of(
+                native_theme_iced::fill_of(
                     &l.header_separator(none),
                     "list.header_separator(NONE).fill",
                 ),
             ),
             (
                 "list.header(HOVER).fill",
-                iced_next::list_header_hover_background(r),
+                native_theme_iced::list_header_hover_background(r),
             ),
             (
                 "list.header(PRESSED).fill",
-                iced_next::list_header_active_background(r),
+                native_theme_iced::list_header_active_background(r),
             ),
         ],
     );
@@ -11175,7 +11169,7 @@ fn table_route(
             return list_route(r, home, frame, window_active);
         }
         "list.item_label(NONE).color"
-            if iced_next::text_color_of(&l.item_label(none)).is_none() =>
+            if native_theme_iced::text_color_of(&l.item_label(none)).is_none() =>
         {
             "not drawn: list.item_label(NONE).color is unstated, so a cell's text is iced's own \
              text colour"
@@ -11225,7 +11219,7 @@ fn table_route(
              list.item_label(SELECTED|UNFOCUSED_VIEW).color"
         }
         "list.header_label(NONE).color"
-            if iced_next::text_color_of(&l.header_label(none)).is_none() =>
+            if native_theme_iced::text_color_of(&l.header_label(none)).is_none() =>
         {
             "not drawn: list.header_label(NONE).color is unstated, so the header cells' text is \
              iced's own text colour"
@@ -11278,11 +11272,7 @@ fn table_route(
 /// [`basic_table`] or [`table_row_style`] lays out of it, or why it is not
 /// drawn. `None` for a home neither reads, the frame's corners and line
 /// among them, which are its container's.
-fn table_layout_route(
-    r: &native_theme::next::ResolvedTheme,
-    id: &str,
-    home: &str,
-) -> Option<String> {
+fn table_layout_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     let under = |prefix: &str| id.starts_with(prefix);
     let header = under("basic.table.header");
     let sides = ["top", "right", "bottom", "left"];
@@ -11304,30 +11294,28 @@ fn table_layout_route(
         ));
     }
     let route = match home {
-        "list.item_label(NONE)" => {
-            "next_text: a cell's size, line box and font, list.item_label(NONE)"
-        }
+        "list.item_label(NONE)" => "text: a cell's size, line box and font, list.item_label(NONE)",
         "list.header_label(NONE)" => {
-            "next_text: the header cells' size, line box and font, list.header_label(NONE)"
+            "text: the header cells' size, line box and font, list.header_label(NONE)"
         }
-        "list.header(NONE).min_size[1]" if iced_next::list_header_height(r).is_none() => {
+        "list.header(NONE).min_size[1]" if native_theme_iced::list_header_height(r).is_none() => {
             "not drawn: list.header(NONE).min_size[1] is unstated; basic_table lays the header \
              out as a row"
         }
         "list.header(NONE).min_size[1]" => {
             "basic_table: the header row's height, at least list.header(NONE).min_size[1] \
-             (iced_next::list_header_height), grown to hold its label's line box \
-             (next_line_box), padding and line"
+             (native_theme_iced::list_header_height), grown to hold its label's line box \
+             (line_box), padding and line"
         }
         "list.row(NONE).min_size[1]" if header => {
             "basic_table: the header row's height where list.header(NONE).min_size[1] is \
              unstated, at least list.row(NONE).min_size[1], grown to hold its label's line box \
-             (next_line_box), padding and line; the line box and padding, the line within \
+             (line_box), padding and line; the line box and padding, the line within \
              them, where both are unstated"
         }
         "list.row(NONE).min_size[1]" => {
             "basic_table: a row's height, at least list.row(NONE).min_size[1], grown to hold \
-             its label's line box, list.item_label(NONE) (next_line_box), and its padding; \
+             its label's line box, list.item_label(NONE) (line_box), and its padding; \
              that content where no minimum is stated"
         }
         "list.highlight(HOVER).fill"
@@ -11337,26 +11325,26 @@ fn table_layout_route(
         "list.container(NONE).corners" if header => {
             "table_row_style: the header's fill rounded at its top corners by the frame's \
              inner radius, list.container(NONE).corners less its stroke's width \
-             (next_inner_radius); header_section_style: a section's fill rounded so at the \
+             (inner_radius); header_section_style: a section's fill rounded so at the \
              corner it meets the frame at"
         }
         "list.container(NONE).corners" if under("basic.table.row_") => {
             "table_row_style: the last row's fill rounded at its bottom corners by the \
              frame's inner radius, list.container(NONE).corners less its stroke's width \
-             (next_inner_radius)"
+             (inner_radius)"
         }
         "list.container(NONE).stroke.width" if header || under("basic.table.row_") => {
             "table_row_style: taken from list.container(NONE).stroke.width, less which \
-             list.container(NONE).corners rounds the fill's corners (next_inner_radius)"
+             list.container(NONE).corners rounds the fill's corners (inner_radius)"
         }
         "separator.thickness" => {
             "basic_table: the grid lines' thickness, separator.thickness: the column line's \
              width and the header line's height"
         }
         "typography.line_height_multiplier" => {
-            "next_text: a cell's line box, its label's size (list.header_label(NONE)'s, \
+            "text: a cell's line box, its label's size (list.header_label(NONE)'s, \
              list.item_label(NONE)'s) by typography.line_height_multiplier where it states no \
-             line height (next_line_box); basic_table: the row grown to hold it"
+             line height (line_box); basic_table: the row grown to hold it"
         }
         _ => return None,
     };
@@ -11369,21 +11357,17 @@ fn table_layout_route(
 /// ([`list_row_fill`]): the fill's corners, `list.highlight(<state>).corners`
 /// where stated, else the frame's inner radius, which the frame's line width
 /// rounds; the row's padding, `list.row(NONE).padding` on the side
-/// ([`next_list_row_padding`]); the fill's inset,
+/// ([`list_row_padding`]); the fill's inset,
 /// `list.highlight(<state>).margin` on the side where stated. `None` for a
 /// home it does not lay out.
-fn list_shape_route(
-    r: &native_theme::next::ResolvedTheme,
-    home: &str,
-    selected: bool,
-) -> Option<String> {
+fn list_shape_route(r: &native_theme::ResolvedTheme, home: &str, selected: bool) -> Option<String> {
     let (state, name) = if selected {
         (WidgetState::SELECTED, "SELECTED")
     } else {
         (WidgetState::HOVER, "HOVER")
     };
     let part = r.list.highlight(state);
-    let rounded = iced_next::radius_of(&part).is_some();
+    let rounded = native_theme_iced::radius_of(&part).is_some();
     let sides = [
         ("top", PartStated::MARGIN_TOP),
         ("right", PartStated::MARGIN_RIGHT),
@@ -11398,7 +11382,7 @@ fn list_shape_route(
         .find(|(side, _)| home == format!("list.highlight(NONE).margin.{side}"));
     Some(match (home, padding, margin) {
         (_, Some((side, _)), _) => format!(
-            "next_list_row_padding: a row's padding, list.row(NONE).padding.{side}, iced_aw's \
+            "list_row_padding: a row's padding, list.row(NONE).padding.{side}, iced_aw's \
              list's 5 px where unstated"
         ),
         (_, _, Some((side, bit))) if part.stated.contains(*bit) => format!(
@@ -11416,7 +11400,7 @@ fn list_shape_route(
         ("list.container(NONE).corners", ..) => format!(
             "list_row_fill: the row's fill rounded where it meets the frame's inside, by the \
              frame's inner radius, list.container(NONE).corners less its stroke's width \
-             (next_inner_radius), list.highlight({name}).corners being unstated"
+             (inner_radius), list.highlight({name}).corners being unstated"
         ),
         ("list.container(NONE).stroke.width", ..) if rounded => format!(
             "list_row_fill: not the fill's corners, which list.highlight({name}).corners round; \
@@ -11425,7 +11409,7 @@ fn list_shape_route(
         ),
         ("list.container(NONE).stroke.width", ..) => format!(
             "list_row_fill: list.container(NONE).stroke.width, taken from the frame's corners \
-             for the fill's rounded corners (next_inner_radius), list.highlight({name}).corners \
+             for the fill's rounded corners (inner_radius), list.highlight({name}).corners \
              being unstated"
         ),
         _ => return None,
@@ -11434,17 +11418,13 @@ fn list_shape_route(
 
 /// The route of a window menu's layout home `home` under `r`, the
 /// installed 0.8.0 theme, of a title of the menu bar where `title`
-/// ([`next_title_padding`]), else of a menu's row ([`next_menu_row_padding`],
-/// [`next_menu_row_height`]): what is drawn of the home, naming what it
+/// ([`title_padding`]), else of a menu's row ([`menu_row_padding`],
+/// [`menu_row_height`]): what is drawn of the home, naming what it
 /// reads, or that it is unstated and what is drawn in its place. `None` for
 /// a home neither lays out.
-fn menu_layout_route(
-    r: &native_theme::next::ResolvedTheme,
-    home: &str,
-    title: bool,
-) -> Option<String> {
+fn menu_layout_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -> Option<String> {
     let item = r.menu.item(WidgetState::NONE);
-    let bar = iced_next::padding_of(&r.menu_bar.item(WidgetState::NONE));
+    let bar = native_theme_iced::padding_of(&r.menu_bar.item(WidgetState::NONE));
     let sides = ["top", "right", "bottom", "left"];
     let side = sides
         .into_iter()
@@ -11457,42 +11437,42 @@ fn menu_layout_route(
     {
         return Some(match stated {
             Some(_) => format!(
-                "next_title_padding: the title button's {s} padding, \
+                "title_padding: the title button's {s} padding, \
                  menu_bar.item(NONE).padding.{s}"
             ),
             None => format!(
-                "not drawn: menu_bar.item(NONE).padding.{s} is unstated; next_title_padding \
+                "not drawn: menu_bar.item(NONE).padding.{s} is unstated; title_padding \
                  takes the rows' {s} padding"
             ),
         });
     }
     let route = match home {
         "menu.item_label(NONE)" => "the row's Text in menu.item_label(NONE) \
-                                    (Typeset::next_text), measured in it for the menu's width \
-                                    (next_drawn_font)"
+                                    (Typeset::text), measured in it for the menu's width \
+                                    (drawn_font)"
             .to_owned(),
         "menu.item(NONE).max_size[1]" if item.max_size[1].is_none() => {
-            "not drawn: menu.item(NONE).max_size[1] is unstated; next_menu_row_height takes \
+            "not drawn: menu.item(NONE).max_size[1] is unstated; menu_row_height takes \
              menu.item(NONE).min_size[1], where stated, or the row's content"
                 .to_owned()
         }
         "menu.item(NONE).max_size[1]" => {
-            "next_menu_row_height: the row button's height, menu.item(NONE).max_size[1], grown \
+            "menu_row_height: the row button's height, menu.item(NONE).max_size[1], grown \
              above a text scale of 1 to hold its line and padding"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" if item.max_size[1].is_some() => {
-            "not drawn: menu.item(NONE).max_size[1] is stated, and next_menu_row_height draws \
+            "not drawn: menu.item(NONE).max_size[1] is stated, and menu_row_height draws \
              it in this one's place"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" if item.min_size[1].is_none() => {
-            "not drawn: menu.item(NONE).min_size[1] is unstated; next_menu_row_height leaves \
+            "not drawn: menu.item(NONE).min_size[1] is unstated; menu_row_height leaves \
              the row its content's height"
                 .to_owned()
         }
         "menu.item(NONE).min_size[1]" => {
-            "next_menu_row_height: the row button's least height, menu.item(NONE).min_size[1], \
+            "menu_row_height: the row button's least height, menu.item(NONE).min_size[1], \
              grown to its line box and padding"
                 .to_owned()
         }
@@ -11501,16 +11481,16 @@ fn menu_layout_route(
         }
         _ => match side {
             Some((s, Some(_))) if title => format!(
-                "not drawn: menu_bar.item(NONE).padding.{s} is stated, and next_title_padding \
+                "not drawn: menu_bar.item(NONE).padding.{s} is stated, and title_padding \
                  pads the title's side by it"
             ),
             Some((s, None)) if title => format!(
-                "next_title_padding: Button::padding, menu.item(NONE).padding.{s} where \
+                "title_padding: Button::padding, menu.item(NONE).padding.{s} where \
                  menu_bar.item(NONE) leaves the side unstated, iced's own where that is \
                  unstated too"
             ),
             Some((s, _)) => format!(
-                "next_menu_row_padding: Button::padding, menu.item(NONE).padding.{s}, iced's \
+                "menu_row_padding: Button::padding, menu.item(NONE).padding.{s}, iced's \
                  own where unstated"
             ),
             None => return None,
@@ -11522,11 +11502,11 @@ fn menu_layout_route(
 /// The route of a layout home `home` of the page tabs, the inspector's tabs
 /// or, without `iced_aw`, the Basic page's, under `r`, the installed 0.8.0
 /// theme, of the tab row where `strip` (laid out by `row`, [`tab_row`] or
-/// [`basic_tab_row`]), else of a tab ([`next_tab_button`]): what is drawn
+/// [`basic_tab_row`]), else of a tab ([`tab_button`]): what is drawn
 /// of the home, naming what it reads, or that it is unstated and what is
 /// drawn in its place. `None` for a home neither lays out.
 fn tab_layout_route(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     strip: bool,
     row: &str,
@@ -11535,7 +11515,7 @@ fn tab_layout_route(
     let tab = t.tab(WidgetState::NONE);
     let [min_width, min_height] = tab.min_size;
     let indicator = t.indicator(WidgetState::SELECTED);
-    let [top, right, bottom, left] = iced_next::padding_of(&tab);
+    let [top, right, bottom, left] = native_theme_iced::padding_of(&tab);
     let side = ["top", "right", "bottom", "left"]
         .into_iter()
         .zip([top, right, bottom, left])
@@ -11546,19 +11526,19 @@ fn tab_layout_route(
                 .to_owned()
         }
         "tab.item_gap" => format!("{row}: the tabs' Row::spacing, tab.item_gap"),
-        "tab.active_outward_corner_radius" if next_flare_room(r) == 0.0 => NO_FLARES.to_owned(),
+        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_FLARES.to_owned(),
         "tab.active_outward_corner_radius" if strip => {
-            "the row's padding at both ends (next_flare_room)".to_owned()
+            "the row's padding at both ends (flare_room)".to_owned()
         }
         "tab.active_outward_corner_radius" => {
-            "native_theme_iced::next::tab_flares, over the row".to_owned()
+            "native_theme_iced::tab_flares, over the row".to_owned()
         }
-        "tab.label(NONE)" => "the label's Text in tab.label(NONE) (Typeset::next_text), measured \
-                              in it for the strip (next_tab_width)"
+        "tab.label(NONE)" => "the label's Text in tab.label(NONE) (Typeset::text), measured \
+                              in it for the strip (tab_width)"
             .to_owned(),
         "typography.line_height_multiplier" => {
             "the label's line box, tab.label(NONE).line_height, else its size times \
-             typography.line_height_multiplier (next_line_box)"
+             typography.line_height_multiplier (line_box)"
                 .to_owned()
         }
         "tab.tab(NONE).min_size[0]" if min_width.is_none() => {
@@ -11567,8 +11547,7 @@ fn tab_layout_route(
                 .to_owned()
         }
         "tab.tab(NONE).min_size[0]" => {
-            "next_tab_floor: at_least(label, ..), tab.tab(NONE).min_size[0] less the padding"
-                .to_owned()
+            "tab_floor: at_least(label, ..), tab.tab(NONE).min_size[0] less the padding".to_owned()
         }
         "tab.tab(NONE).min_size[1]" if min_height.is_none() => {
             "not drawn: tab.tab(NONE).min_size[1] is unstated; the tab is its label's height \
@@ -11576,41 +11555,38 @@ fn tab_layout_route(
                 .to_owned()
         }
         "tab.tab(NONE).min_size[1]" => {
-            "next_tab_floor: at_least(label, ..), tab.tab(NONE).min_size[1] less the padding"
-                .to_owned()
+            "tab_floor: at_least(label, ..), tab.tab(NONE).min_size[1] less the padding".to_owned()
         }
         "tab.tab(SELECTED).stroke.width" => {
             "the open tab's border width in tab_style, tab.tab(SELECTED).stroke.width, which \
-             next_tab_padding adds to each stated side of every tab"
+             tab_padding adds to each stated side of every tab"
                 .to_owned()
         }
         "tab.indicator(SELECTED).min_size[1]" if indicator.min_size[1].is_none() => {
             "not drawn: tab.indicator(SELECTED).min_size[1] is unstated, so \
-             native_theme_iced::next::tab_indicator draws no line"
+             native_theme_iced::tab_indicator draws no line"
                 .to_owned()
         }
         "tab.indicator(SELECTED).min_size[1]" => {
-            "native_theme_iced::next::tab_indicator: the line stacked over the open tab, \
+            "native_theme_iced::tab_indicator: the line stacked over the open tab, \
              tab.indicator(SELECTED).min_size[1] thick"
                 .to_owned()
         }
         "tab.indicator_side" if t.indicator_side.is_none() => {
-            "not drawn: tab.indicator_side is unstated, so native_theme_iced::next::tab_indicator \
+            "not drawn: tab.indicator_side is unstated, so native_theme_iced::tab_indicator \
              draws no line"
                 .to_owned()
         }
-        "tab.indicator_side" => {
-            "native_theme_iced::next::tab_indicator: the line along the open tab's \
+        "tab.indicator_side" => "native_theme_iced::tab_indicator: the line along the open tab's \
              tab.indicator_side"
-                .to_owned()
-        }
+            .to_owned(),
         _ => match side {
             Some((s, Some(_))) => format!(
-                "next_tab_padding: Button::padding, tab.tab(NONE).padding.{s} plus \
+                "tab_padding: Button::padding, tab.tab(NONE).padding.{s} plus \
                  tab.tab(SELECTED).stroke.width"
             ),
             Some((s, None)) => format!(
-                "next_tab_padding: Button::padding, iced's own (button::DEFAULT_PADDING): \
+                "tab_padding: Button::padding, iced's own (button::DEFAULT_PADDING): \
                  tab.tab(NONE).padding.{s} is unstated"
             ),
             None => return None,
@@ -11626,19 +11602,19 @@ fn tab_layout_route(
 /// its place. `None` for a home neither reads. A row's pressed colours are
 /// drawn from the pressed state asked alone, `menu.item(PRESSED)` (spec
 /// §2), where they are listed.
-fn menu_route(r: &native_theme::next::ResolvedTheme, home: &str, title: bool) -> Option<String> {
+fn menu_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -> Option<String> {
     let (m, b) = (&r.menu, &r.menu_bar);
     let fill = |part: PartStyle| drawn_state_fill(&part).is_some();
-    let ink = |text: TextStyle| iced_next::state_text_color_of(&text).is_some();
+    let ink = |text: TextStyle| native_theme_iced::state_text_color_of(&text).is_some();
     let stroke = |part: PartStyle| part.from_state.contains(PartStated::STROKE);
     let hover = WidgetState::HOVER;
     let pressed = WidgetState::PRESSED;
-    let item = iced_next::state_fill_of;
+    let item = native_theme_iced::state_fill_of;
     let bar_hover = item(&b.item(hover), "menu_bar.item(HOVER).fill");
     let mut fills = vec![
         (
             "menu.panel(NONE).fill",
-            iced_next::fill_of(&m.panel(WidgetState::NONE), "menu.panel(NONE).fill"),
+            native_theme_iced::fill_of(&m.panel(WidgetState::NONE), "menu.panel(NONE).fill"),
         ),
         (
             "menu.item(HOVER).fill",
@@ -11669,7 +11645,7 @@ fn menu_route(r: &native_theme::next::ResolvedTheme, home: &str, title: bool) ->
              (menu_bar::primary)"
         }
         "menu.item_label(NONE).color"
-            if iced_next::text_color_of(&m.item_label(WidgetState::NONE)).is_none() =>
+            if native_theme_iced::text_color_of(&m.item_label(WidgetState::NONE)).is_none() =>
         {
             "not drawn: menu.item_label(NONE).color is unstated, so the label at rest is iced's \
              own flat button's (button::text)"
@@ -11785,13 +11761,13 @@ fn menu_route(r: &native_theme::next::ResolvedTheme, home: &str, title: bool) ->
 /// ([`menu_layout_route`]), else the menu bar's, the panel's frame and
 /// padding, a row's corners and outline width, a separator's. `None` for a
 /// home none of them reads.
-fn menu_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     let title = id.starts_with("chrome.menu_bar.");
     if let Some(route) = menu_route(r, home, title).or_else(|| menu_layout_route(r, home, title)) {
         return Some(route);
     }
     let sides = ["top", "right", "bottom", "left"];
-    let panel = iced_next::padding_of(&r.menu.panel(WidgetState::NONE));
+    let panel = native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE));
     let panel_side = |prefix: &str| {
         sides
             .into_iter()
@@ -11842,7 +11818,7 @@ fn menu_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) 
             if title { "title" } else { "row" },
         ),
         "menu.panel(NONE).corners"
-            if iced_next::radius_of(&r.menu.item(WidgetState::NONE)).is_some() =>
+            if native_theme_iced::radius_of(&r.menu.item(WidgetState::NONE)).is_some() =>
         {
             "not drawn: menu.item(NONE).corners is stated, and menu_item_radius rounds the \
              title or row by it"
@@ -11881,8 +11857,8 @@ fn menu_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) 
                 .to_owned()
         }
         "typography.line_height_multiplier" => format!(
-            "next_text: the {}'s line box, menu.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)",
+            "text: the {}'s line box, menu.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)",
             if title { "title" } else { "row" },
         ),
         _ => return None,
@@ -11985,7 +11961,7 @@ fn tab_element(id: &str) -> bool {
 /// ([`tab_layout_route`]); with `iced_aw`, what its `TabBar` lays out of a
 /// Basic tab's; else the strip's fill, the open tab's corners and the tab
 /// rows' margin. `None` for a home none of them reads.
-fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     if let Some(route) = tab_route(r, home) {
         return Some(route);
     }
@@ -12023,7 +11999,7 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
             "the open tab's top corners in tab_style, tab.tab(SELECTED).corners"
         }
         "tab.indicator(SELECTED).max_size[1]" => {
-            "not reachable: native_theme_iced::next::tab_indicator draws the line at one \
+            "not reachable: native_theme_iced::tab_indicator draws the line at one \
              thickness, tab.indicator(SELECTED).min_size[1]"
         }
         "layout.container_margin" if id == "chrome.side_panel.inspector_tabs" => {
@@ -12036,29 +12012,29 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
         }
         "tab.item_gap" if aw => "the tabs' spacing, where stated",
         "tab.indicator(SELECTED).min_size[1]" | "tab.indicator_side" if aw => {
-            "iced_next::tab_indicator_line over the open tab's place in iced_aw's bar"
+            "native_theme_iced::tab_indicator_line over the open tab's place in iced_aw's bar"
         }
-        "tab.active_outward_corner_radius" if aw && next_flare_room(r) == 0.0 => NO_FLARES,
+        "tab.active_outward_corner_radius" if aw && flare_room(r) == 0.0 => NO_FLARES,
         "tab.active_outward_corner_radius" if aw && id == "basic.tabs.bar" => {
             "a container's padding outside the bar at both ends, filled tab.bar(NONE).fill as \
              the bar is"
         }
         "tab.active_outward_corner_radius" if aw => {
-            match iced_next::stroke_width_of(&r.tab.tab(WidgetState::NONE)) {
+            match native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::NONE)) {
                 Some(width) if width > 0.0 => {
-                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
                      the pointer is iced_aw's Hovered, drawn as an unselected tab, in \
                      tab.tab(NONE)'s outline and square corners, styles/aw.rs tab_bar_from, \
                      while its flares, their arcs and the strip stay)"
                 }
                 Some(_) => {
-                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
                      the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
                      outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
                      tab_bar_from, while its flares, their arcs and the strip stay)"
                 }
                 None => {
-                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
                      the pointer is iced_aw's Hovered, drawn as an unselected tab, in iced_aw's \
                      own 1px outline, tab.tab(NONE)'s stroke unstated, and square \
                      corners, styles/aw.rs tab_bar_from, while its flares, their arcs and the \
@@ -12069,15 +12045,15 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
         "tab.label(NONE)" if aw => "the label's size and theme_font",
         "tab.tab(NONE).min_size[0]" | "tab.tab(NONE).min_size[1]" if aw => {
             "TabBar::tab_width, tab.tab(NONE).min_size[0] or the wider label inside iced_aw's \
-             paddings (next_aw_tab_width), and height, tab.tab(NONE).min_size[1] or the \
-             label's line inside them (next_aw_tab_height), both fixed: iced_aw takes no \
+             paddings (aw_tab_width), and height, tab.tab(NONE).min_size[1] or the \
+             label's line inside them (aw_tab_height), both fixed: iced_aw takes no \
              minimum"
         }
         "tab.tab(SELECTED).stroke.width" if aw => {
             "the open tab's border width in tab_style, tab.tab(SELECTED).stroke.width"
         }
         "typography.line_height_multiplier" if aw => {
-            "the text's LineHeight::Relative (native_theme_iced::next::line_height)"
+            "the text's LineHeight::Relative (native_theme_iced::line_height)"
         }
         _ => return None,
     };
@@ -12107,25 +12083,21 @@ fn basic_indicator(state: &State) -> bool {
 
 /// The Widget Info line of a Basic spinner home where the page draws no
 /// spinner ([`State::basic_spinner`]).
-const SPINNER_NOT_DRAWN: &str = "not drawn: native_theme_iced::next::spinner draws no spinner \
+const SPINNER_NOT_DRAWN: &str = "not drawn: native_theme_iced::spinner draws no spinner \
                                  where colors.window.foreground is unstated or \
                                  spinner.period_ms is 0";
 
 /// Widget Info's line for the focus ring's home `home`
 /// (`focus_ring.stroke.color`, `.stroke.width`, `.offset`, `.trigger`) of a
-/// focused field of `part`, as [`next_focus_ring`] draws the ring on the
-/// installed 0.8.0 theme `r`: the indicator `iced_next::part_focus` picks
+/// focused field of `part`, as [`focus_ring`] draws the ring on the
+/// installed 0.8.0 theme `r`: the indicator `native_theme_iced::part_focus` picks
 /// for the part read at `FOCUSED`, the part's own or the global ring, named
 /// at its home; painted over the field by
-/// `native_theme_iced::next::focus_ring`, a ring inset at the field's edge
+/// `native_theme_iced::focus_ring`, a ring inset at the field's edge
 /// as a band over the field (FR2); not drawn where the part states it has
 /// none, the theme states no ring, or the connector maps none
-/// (`next::Unmapped`). `None` for another home.
-fn focus_ring_route(
-    r: &native_theme::next::ResolvedTheme,
-    part: RingPart,
-    home: &str,
-) -> Option<String> {
+/// (`native_theme_iced::Unmapped`). `None` for another home.
+fn focus_ring_route(r: &native_theme::ResolvedTheme, part: RingPart, home: &str) -> Option<String> {
     let field_home = home.strip_prefix("focus_ring.").filter(|field| {
         matches!(
             *field,
@@ -12133,18 +12105,18 @@ fn focus_ring_route(
         )
     })?;
     let field = part.part(r, WidgetState::FOCUSED);
-    let Some((ring, homes)) = iced_next::part_focus(r, &field, part.homes()) else {
+    let Some((ring, homes)) = native_theme_iced::part_focus(r, &field, part.homes()) else {
         return Some(format!(
             "not drawn: {} states that the field has no focus indicator",
             part.focus_home()
         ));
     };
-    let home = if homes == iced_next::RingHomes::GLOBAL {
+    let home = if homes == native_theme_iced::RingHomes::GLOBAL {
         "focus_ring"
     } else {
         part.focus_home()
     };
-    match iced_next::part_ring_look(r, &field, part.homes(), next_field_radius(&field)) {
+    match native_theme_iced::part_ring_look(r, &field, part.homes(), field_radius(&field)) {
         Err(unmapped) => return Some(format!("not drawn: {unmapped}")),
         Ok(None) => return Some(format!("not drawn: {home}.stroke states no ring")),
         Ok(Some(_)) => {}
@@ -12163,46 +12135,46 @@ fn focus_ring_route(
             "how far out from the field's edge the ring's inner edge lies (in where negative), \
              {home}.offset, its curves the field's radius grown as much"
         ),
-        _ if ring.trigger == Some(native_theme::next::FocusTrigger::KeyboardOnly) => format!(
+        _ if ring.trigger == Some(native_theme::FocusTrigger::KeyboardOnly) => format!(
             "the ring only for a focus that followed a key press ({home}.trigger), decided \
              when the field gains the focus"
         ),
         _ => format!("the ring on any focus ({home}.trigger does not say keyboard only)"),
     };
-    Some(format!("native_theme_iced::next::focus_ring: {line}"))
+    Some(format!("native_theme_iced::focus_ring: {line}"))
 }
 
 /// The route of the home `home` of a Basic page's single-line field, a
 /// text input or the number input ([`single_line_field`]): the field's text, line box, padding, border and opacity as
-/// `iced_next::styles::text_input` and the showcase's helpers draw them,
+/// `native_theme_iced::styles::text_input` and the showcase's helpers draw them,
 /// naming what each reads. `None` for a home none of them reads: the
 /// focused field's ring ([`focus_ring_route`]) and the colours, whose
 /// routes are the export's ([`colour_home_route`]).
 fn input_home_route(home: &str) -> Option<String> {
     if let Some(side) = home.strip_prefix("input.field(NONE).padding.") {
         return Some(format!(
-            "next_input_padding: TextInput::padding, input.field(NONE).padding.{side} plus its \
+            "input_padding: TextInput::padding, input.field(NONE).padding.{side} plus its \
              stroke width, iced's own (text_input::DEFAULT_PADDING) where unstated"
         ));
     }
     let route = match home {
         "input.text(NONE)" => "TextInput size and font: input.text(NONE)'s size and font",
         "input.field(NONE).min_size[1]" => {
-            "next_control_line: TextInput::line_height, the line box that fills \
-             input.field(NONE).min_size[1] inside next_input_padding; input.text(NONE)'s line \
-             box (next_line_box) where unstated"
+            "control_line: TextInput::line_height, the line box that fills \
+             input.field(NONE).min_size[1] inside input_padding; input.text(NONE)'s line \
+             box (line_box) where unstated"
         }
         "typography.line_height_multiplier" => {
-            "next_control_line: the field's line box, input.text(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box), \
+            "control_line: the field's line box, input.text(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box), \
              grown to fill input.field(NONE).min_size[1] inside the padding"
         }
         "input.field(NONE).corners" => {
-            "iced_next::styles::text_input: text_input::Style::border.radius, \
+            "native_theme_iced::styles::text_input: text_input::Style::border.radius, \
              input.field(NONE).corners, iced's own where unstated"
         }
         "input.field(NONE).stroke.width" => {
-            "iced_next::styles::text_input: text_input::Style::border.width, \
+            "native_theme_iced::styles::text_input: text_input::Style::border.width, \
              input.field(NONE).stroke.width where the stroke is stated, iced's own where unstated"
         }
         "input.field(NONE).shadows" => {
@@ -12210,7 +12182,7 @@ fn input_home_route(home: &str) -> Option<String> {
              placeholder, value, selection)"
         }
         "input.disabled_opacity" => {
-            "iced_next::styles::text_input: the Disabled fill and border, and the value where \
+            "native_theme_iced::styles::text_input: the Disabled fill and border, and the value where \
              input.text(DISABLED).color is stated, faded by input.disabled_opacity; not faded \
              where it is unstated, as iced's own disabled field is not"
         }
@@ -12271,28 +12243,28 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
     };
     let route = match home {
         "button.label(NONE)" => {
-            "next_text: the label's size, line box and font, button.label(NONE)".to_owned()
+            "text: the label's size, line box and font, button.label(NONE)".to_owned()
         }
         "typography.line_height_multiplier" if bubble => {
-            "next_text: the tip's line box, tooltip.text's size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the tip's line box, tooltip.text's size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
                 .to_owned()
         }
         "typography.line_height_multiplier" => {
-            "next_text: the label's line box, button.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the label's line box, button.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
                 .to_owned()
         }
         "button.body(NONE).min_size[0]" | "button.body(NONE).min_size[1]" => {
-            "next_button_floor: at_least(label, ..), button.body(NONE).min_size less \
-             iced_next::button_padding; no floor on an axis it leaves unstated"
+            "button_floor: at_least(label, ..), button.body(NONE).min_size less \
+             native_theme_iced::button_padding; no floor on an axis it leaves unstated"
                 .to_owned()
         }
         "button.body(NONE).padding.top"
         | "button.body(NONE).padding.right"
         | "button.body(NONE).padding.bottom"
         | "button.body(NONE).padding.left" => {
-            "iced_next::button_padding: Button::padding, the side of button.body(NONE).padding \
+            "native_theme_iced::button_padding: Button::padding, the side of button.body(NONE).padding \
              plus its stroke width, iced's own (button::DEFAULT_PADDING) where unstated"
                 .to_owned()
         }
@@ -12383,11 +12355,11 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
                 .to_owned()
         }
         "tooltip.panel.shadows" => {
-            "not drawn: iced's container::Style takes a shadow, but iced_next::styles::tooltip \
+            "not drawn: iced's container::Style takes a shadow, but native_theme_iced::styles::tooltip \
              maps none; iced's own container's is drawn"
                 .to_owned()
         }
-        "tooltip.text" => "next_text: the tip's size, line box and font, tooltip.text".to_owned(),
+        "tooltip.text" => "text: the tip's size, line box and font, tooltip.text".to_owned(),
         "tooltip.panel.max_size[0]" => {
             "showcase_tooltip: the tip container's max_width, tooltip.panel.max_size's width; \
              no bound where unstated"
@@ -12408,7 +12380,7 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
         | "tooltip.panel.padding.right"
         | "tooltip.panel.padding.bottom"
         | "tooltip.panel.padding.left" => {
-            "next_tooltip_padding: Tooltip::padding, the side of tooltip.panel.padding plus \
+            "tooltip_padding: Tooltip::padding, the side of tooltip.panel.padding plus \
              tooltip.panel.stroke.width where all four sides are equal; iced's own otherwise"
                 .to_owned()
         }
@@ -12424,16 +12396,16 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
 /// states its line, `checkbox.checkmark(NONE).stroke_width`, iced's own
 /// glyph where it does not. `None` for a home none of them reads, the
 /// colours the export routes ([`colour_home_route`]) among them.
-fn check_box_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> Option<String> {
-    let mark = next_check_stroke(r).is_some();
+fn check_box_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+    let mark = check_stroke(r).is_some();
     let route = match home {
         "checkbox.label(NONE)" => {
             "Checkbox text_size, text_line_height and font: checkbox.label(NONE)'s size, line \
-             box (next_line_box) and font"
+             box (line_box) and font"
         }
         "typography.line_height_multiplier" => {
             "text_line_height: the label's line box, checkbox.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         "checkbox.indicator(NONE).min_size[0]" if mark => {
             "Checkbox::size, checkbox.indicator(NONE).min_size[0], iced's own 16 px where \
@@ -12486,13 +12458,13 @@ fn check_box_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) 
              own where the theme states no checkbox.checkmark(NONE).stroke_width"
         }
         "checkbox.checkmark(CHECKED).color" if mark => {
-            "CheckMark: the mark's stroke colour, iced_next::styles::checkbox's icon_color, \
+            "CheckMark: the mark's stroke colour, native_theme_iced::styles::checkbox's icon_color, \
              checkbox.checkmark(CHECKED).color, over its fill"
         }
         "checkbox.label(DISABLED).color" | "checkbox.label(DISABLED|CHECKED).color"
             if mark && id.ends_with(".mark") =>
         {
-            "CheckMark: the disabled mark, iced_next::styles::checkbox's Disabled icon_color: \
+            "CheckMark: the disabled mark, native_theme_iced::styles::checkbox's Disabled icon_color: \
              checkbox.checkmark(DISABLED|CHECKED).color where a rule states \
              checkbox.checkmark(DISABLED).color; else, where \
              checkbox.indicator(DISABLED|CHECKED).fill is stated, the checked box's disabled \
@@ -12508,21 +12480,21 @@ fn check_box_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) 
 
 /// The route of the home `home` of an element of the Basic page's radios:
 /// the label, the gap, the circle's outline width, and the circle's and
-/// the dot's sizes `next_radio` lays out (`iced_next::radio`). `None` for a
+/// the dot's sizes `themed_radio` lays out (`native_theme_iced::radio`). `None` for a
 /// home none of them reads, the colours the export routes
 /// ([`colour_home_route`]) among them.
 fn radio_route(home: &str) -> Option<String> {
     let route = match home {
         "radio.label(NONE)" => {
             "Radio text_size, text_line_height and font: radio.label(NONE)'s size, line box \
-             (next_line_box) and font"
+             (line_box) and font"
         }
         "typography.line_height_multiplier" => {
             "text_line_height: the label's line box, radio.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         "radio.indicator(NONE).min_size[0]" => {
-            "next_radio: iced_next::radio's Radio::size, radio.indicator(NONE).min_size[0], \
+            "themed_radio: native_theme_iced::radio's Radio::size, radio.indicator(NONE).min_size[0], \
              iced's own (Radio::DEFAULT_SIZE) where unstated"
         }
         "radio.indicator(NONE).min_size[1]"
@@ -12532,16 +12504,18 @@ fn radio_route(home: &str) -> Option<String> {
              radio.indicator(NONE).min_size[0] sets"
         }
         "radio.dot(NONE).min_size[0]" => {
-            "next_radio: iced_next::radio's dot, radio.dot(NONE).min_size[0], over iced's own \
+            "themed_radio: native_theme_iced::radio's dot, radio.dot(NONE).min_size[0], over iced's own \
              dot, which is drawn where unstated"
         }
         "radio.dot(NONE).min_size[1]"
         | "radio.dot(NONE).max_size[0]"
         | "radio.dot(NONE).max_size[1]" => {
-            "not reachable: iced_next::radio's dot is a circle, radio.dot(NONE).min_size[0] \
+            "not reachable: native_theme_iced::radio's dot is a circle, radio.dot(NONE).min_size[0] \
              across"
         }
-        "radio.label_gap" => "next_radio: iced_next::radio's Radio::spacing, radio.label_gap",
+        "radio.label_gap" => {
+            "themed_radio: native_theme_iced::radio's Radio::spacing, radio.label_gap"
+        }
         "radio.indicator(NONE).stroke.width" => {
             "styles::radio: radio::Style::border_width, radio.indicator(NONE).stroke.width"
         }
@@ -12552,26 +12526,26 @@ fn radio_route(home: &str) -> Option<String> {
 
 /// The route of the home `home` of an element of the Basic page's
 /// switches: the label's text, line box and colour, the track's and the
-/// thumbs' sizes `next_switch` lays out (`iced_next::switch`), the corners
+/// thumbs' sizes `switch` lays out (`native_theme_iced::switch`), the corners
 /// and outline widths `styles::toggler` draws, and the disabled opacity.
 /// `None` for a home none of them reads, the colours the export routes
 /// ([`colour_home_route`]) among them.
 fn switch_route(home: &str) -> Option<String> {
     let route = match home {
         "switch.label(NONE)" => {
-            "next_switch_label: the label's size and font, switch.label(state)'s where stated, \
-             iced's own where not; next_switch_row: on switch.label_side's side (after the \
+            "switch_label: the label's size and font, switch.label(state)'s where stated, \
+             iced's own where not; switch_row: on switch.label_side's side (after the \
              switch where unstated), switch.label_gap from it, iced's own toggler gap \
              (TOGGLER_LABEL_GAP) where unstated, the two at the ends of BASIC_WIDTH where \
              switch.label_gap_stretches is true"
         }
         "typography.line_height_multiplier" => {
-            "next_switch_label: the label's line box, switch.label(state)'s line height, else \
+            "switch_label: the label's line box, switch.label(state)'s line height, else \
              its size by typography.line_height_multiplier where it states a size \
-             (next_line_box), else iced's own"
+             (line_box), else iced's own"
         }
         "switch.label_gap" => {
-            "next_switch_row: the space between the track and the label, switch.label_gap; \
+            "switch_row: the space between the track and the label, switch.label_gap; \
              iced's own toggler gap (TOGGLER_LABEL_GAP) where unstated, the two at the ends of \
              BASIC_WIDTH where switch.label_gap_stretches is true"
         }
@@ -12588,23 +12562,23 @@ fn switch_route(home: &str) -> Option<String> {
              times switch.disabled_opacity where stated"
         }
         "switch.track(NONE).min_size[0]" => {
-            "next_switch: iced_next::switch's track, switch.track(NONE).min_size[0] wide; iced's \
+            "switch: native_theme_iced::switch's track, switch.track(NONE).min_size[0] wide; iced's \
              own toggler where the theme lacks a size it needs"
         }
         "switch.track(NONE).min_size[1]" => {
-            "next_switch: iced_next::switch's track, switch.track(NONE).min_size[1] tall; iced's \
+            "switch: native_theme_iced::switch's track, switch.track(NONE).min_size[1] tall; iced's \
              own toggler where the theme lacks a size it needs"
         }
         "switch.track(NONE).max_size[0]" | "switch.track(NONE).max_size[1]" => {
-            "not reachable: iced_next::switch draws the track at switch.track(NONE).min_size, \
+            "not reachable: native_theme_iced::switch draws the track at switch.track(NONE).min_size, \
              with no greatest size"
         }
         "switch.thumb(CHECKED).min_size[0]" => {
-            "next_switch: the thumb on, switch.thumb(CHECKED).min_size[0], inset by half the \
+            "switch: the thumb on, switch.thumb(CHECKED).min_size[0], inset by half the \
              height difference; flush with the ends where it overhangs the track"
         }
         "switch.thumb(NONE).min_size[0]" => {
-            "next_switch: the thumb off, switch.thumb(NONE).min_size[0], inset by half the height \
+            "switch: the thumb off, switch.thumb(NONE).min_size[0], inset by half the height \
              difference"
         }
         "switch.thumb(CHECKED).min_size[1]"
@@ -12613,7 +12587,7 @@ fn switch_route(home: &str) -> Option<String> {
         | "switch.thumb(NONE).min_size[1]"
         | "switch.thumb(NONE).max_size[0]"
         | "switch.thumb(NONE).max_size[1]" => {
-            "not reachable: iced_next::switch draws a round thumb, its min_size[0] across"
+            "not reachable: native_theme_iced::switch draws a round thumb, its min_size[0] across"
         }
         "switch.track(NONE).corners" => {
             "styles::toggler: border_radius of track and thumb, switch.track(NONE).corners"
@@ -12648,32 +12622,32 @@ fn drop_down_route(home: &str) -> Option<String> {
             "PickList text_size and font: combo_box.label(NONE)'s size and font"
         }
         "typography.line_height_multiplier" => {
-            "next_control_line: the label's line box, combo_box.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box), \
+            "control_line: the label's line box, combo_box.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box), \
              grown to fill combo_box.field(NONE).min_size[1] inside the padding"
         }
         "combo_box.field(NONE).min_size[1]" => {
-            "next_control_line: PickList::text_line_height, the line box that fills \
+            "control_line: PickList::text_line_height, the line box that fills \
              combo_box.field(NONE).min_size[1] inside the padding; combo_box.label(NONE)'s line \
-             box (next_line_box) where unstated"
+             box (line_box) where unstated"
         }
         "combo_box.field(NONE).min_size[0]" => {
-            "next_drop_down_width: PickList::width, the page's own width, at least \
+            "drop_down_width: PickList::width, the page's own width, at least \
              combo_box.field(NONE).min_size[0] where stated"
         }
         "combo_box.chevron(NONE).size" => {
-            "next_arrow_handle: the chevron glyph's size, combo_box.chevron(NONE).size, iced's \
+            "arrow_handle: the chevron glyph's size, combo_box.chevron(NONE).size, iced's \
              own (the renderer's default text size) where unstated"
         }
         "combo_box.arrow_area_width" => {
-            "iced_next::combo_box_padding: the right padding holds half the column \
+            "native_theme_iced::combo_box_padding: the right padding holds half the column \
              combo_box.arrow_area_width leaves the chevron"
         }
         "combo_box.field(NONE).padding.top"
         | "combo_box.field(NONE).padding.right"
         | "combo_box.field(NONE).padding.bottom"
         | "combo_box.field(NONE).padding.left" => {
-            "iced_next::combo_box_padding: PickList::padding, the side of \
+            "native_theme_iced::combo_box_padding: PickList::padding, the side of \
              combo_box.field(NONE).padding plus its stroke width, iced's own \
              (button::DEFAULT_PADDING) where unstated"
         }
@@ -12701,17 +12675,17 @@ fn text_area_route(home: &str) -> Option<String> {
     let route = match home {
         "text_area.text(NONE)" => {
             "TextEditor size, line height and font: text_area.text(NONE)'s size, line box \
-             (next_line_box) and font"
+             (line_box) and font"
         }
         "typography.line_height_multiplier" => {
             "TextEditor::line_height: text_area.text(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         "text_area.field(NONE).padding.top"
         | "text_area.field(NONE).padding.right"
         | "text_area.field(NONE).padding.bottom"
         | "text_area.field(NONE).padding.left" => {
-            "next_text_area_padding: TextEditor::padding, the side of text_area.field(NONE).padding \
+            "text_area_padding: TextEditor::padding, the side of text_area.field(NONE).padding \
              plus its stroke width, iced's own 5 (ICED_TEXT_EDITOR_PADDING) where unstated"
         }
         "text_area.field(NONE).corners" => {
@@ -12735,36 +12709,36 @@ fn text_area_route(home: &str) -> Option<String> {
 /// under `r`, the installed 0.8.0 theme: the rail's thickness, the thumb's
 /// size and its outline width. `None` for a home none of them reads, the
 /// colours the export routes ([`colour_home_route`]) among them.
-fn slider_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String> {
+fn slider_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     let route = match home {
         "slider.track(NONE; orientation=Horizontal).min_size[1]" => {
-            "styles::slider: the rail's width; next_slider_sizes: the rail the parts lay out, \
+            "styles::slider: the rail's width; slider_sizes: the rail the parts lay out, \
              slider.track(NONE; orientation=Horizontal).min_size[1], iced's own 4 \
              (ICED_SLIDER_RAIL) where unstated"
         }
         "slider.track(NONE; orientation=Horizontal).max_size[1]" => {
-            "not reachable: iced_next::styles::slider draws the rail at \
+            "not reachable: native_theme_iced::styles::slider draws the rail at \
              slider.track(NONE; orientation=Horizontal).min_size[1], with no greatest width"
         }
         "slider.thumb(NONE).min_size[0]" => {
-            "styles::slider: a circle handle of half of it; next_slider_sizes: Slider::height and \
+            "styles::slider: a circle handle of half of it; slider_sizes: Slider::height and \
              the thumb the parts lay out, slider.thumb(NONE).min_size[0], iced's own 14 \
              (ICED_SLIDER_HANDLE) where unstated"
         }
         "slider.thumb(NONE).min_size[1]"
         | "slider.thumb(NONE).max_size[0]"
         | "slider.thumb(NONE).max_size[1]" => {
-            "not reachable: iced_next::styles::slider draws a circle handle, \
+            "not reachable: native_theme_iced::styles::slider draws a circle handle, \
              slider.thumb(NONE).min_size[0] across"
         }
         "slider.thumb(NONE).stroke.width"
-            if iced_next::stroke_color_of(&r.slider.thumb(WidgetState::NONE)).is_none() =>
+            if native_theme_iced::stroke_color_of(&r.slider.thumb(WidgetState::NONE)).is_none() =>
         {
             "not drawn: slider.thumb(NONE).stroke is unstated or none; \
-             iced_next::styles::slider keeps iced's handle border, none"
+             native_theme_iced::styles::slider keeps iced's handle border, none"
         }
         "slider.thumb(NONE).stroke.width" => {
-            "iced_next::styles::slider: the handle's border_width, \
+            "native_theme_iced::styles::slider: the handle's border_width, \
              slider.thumb(NONE).stroke.width, where the status's outline colour is stated"
         }
         _ => return None,
@@ -12779,7 +12753,7 @@ fn slider_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<Str
 fn progress_bar_route(home: &str) -> Option<String> {
     let route = match home {
         "progress_bar.track(NONE).min_size[1]" => {
-            "next_progress_girth: ProgressBar::girth, progress_bar.track(NONE).min_size[1], iced's \
+            "progress_girth: ProgressBar::girth, progress_bar.track(NONE).min_size[1], iced's \
              own (ProgressBar::DEFAULT_GIRTH) where unstated"
         }
         "progress_bar.track(NONE).max_size[1]" => {
@@ -12815,7 +12789,7 @@ fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
     }
     (home == "spinner.color" && spinner_keeps_its_colours(state)).then_some(
         "not drawn: the icon theme's indicator keeps its own colours, its currentColor, where \
-         it sets none, in colors.window.foreground (native_theme_iced::next::spinner)",
+         it sets none, in colors.window.foreground (native_theme_iced::spinner)",
     )
 }
 
@@ -12826,15 +12800,13 @@ fn spinner_not_drawn(state: &State, home: &str) -> Option<&'static str> {
 /// ([`colour_home_route`]), among them.
 fn spinner_route(state: &State, home: &str) -> Option<String> {
     let route = match home {
-        "spinner.diameter" => {
-            "native_theme_iced::next::spinner: its width and height, spinner.diameter"
-        }
+        "spinner.diameter" => "native_theme_iced::spinner: its width and height, spinner.diameter",
         "spinner.min_diameter" => "not reachable: the spinner is drawn at spinner.diameter",
         "spinner.stroke_width" if basic_indicator(state) => {
             "not drawn: the icon set's indicator is drawn, not the arc"
         }
         "spinner.stroke_width" => {
-            "native_theme_iced::next::spinner: the arc's stroke, spinner.stroke_width, the icon \
+            "native_theme_iced::spinner: the arc's stroke, spinner.stroke_width, the icon \
              set having no indicator"
         }
         "icons.theme" => "the icon loaders' theme: native_theme's FreedesktopLoader",
@@ -12852,11 +12824,11 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
 fn segmented_route(home: &str) -> Option<String> {
     let route = match home {
         "segmented_control.label(NONE)" => {
-            "next_text: the label's size, line box and font, segmented_control.label(NONE)"
+            "text: the label's size, line box and font, segmented_control.label(NONE)"
         }
         "typography.line_height_multiplier" => {
-            "next_text: the label's line box, segmented_control.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the label's line box, segmented_control.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         "segmented_control.segment(NONE).min_size[1]" => {
             "at_least(label, ..): each segment's outer height, \
@@ -12882,14 +12854,14 @@ fn segmented_route(home: &str) -> Option<String> {
         | "segmented_control.track(NONE).padding.right"
         | "segmented_control.track(NONE).padding.bottom"
         | "segmented_control.track(NONE).padding.left" => {
-            "NextSegmented::frame: the container's padding round the segments, inside the \
+            "Segmented::frame: the container's padding round the segments, inside the \
              outline, the side of segmented_control.track(NONE).padding; none, iced's own \
              container's, where unstated"
         }
         "segmented_control.track(NONE).stroke.width" => {
             "styles::segmented_control: the outline; the container's padding, \
              segmented_control.track(NONE)'s stroke width, none where unstated, round its \
-             padding (NextSegmented::frame)"
+             padding (Segmented::frame)"
         }
         "segmented_control.segment(NONE).padding.top"
         | "segmented_control.segment(NONE).padding.right"
@@ -12910,36 +12882,36 @@ fn segmented_route(home: &str) -> Option<String> {
 /// `styles::expander_frame` draws where `expander.frame_enabled` is true.
 /// `None` for a home none of them reads, the colours the export routes
 /// ([`colour_home_route`]) among them.
-fn expander_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     let framed = r.expander.frame_enabled == Some(true);
     let route = match home {
         "expander.header_label(NONE)" => {
-            "next_text: the title's size, line box and font, expander.header_label(NONE)"
+            "text: the title's size, line box and font, expander.header_label(NONE)"
         }
         "typography.body" => {
-            "Typeset::next_body: the body text's size, line box and font, typography.body"
+            "Typeset::body: the body text's size, line box and font, typography.body"
         }
         "typography.line_height_multiplier" if id.ends_with(".body") => {
-            "Typeset::next_body: the body text's line box, typography.body's size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "Typeset::body: the body text's line box, typography.body's size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         "typography.line_height_multiplier" if id == "basic.expander.details" => {
-            "next_text: the title's and the body's line boxes, expander.header_label(NONE)'s \
+            "text: the title's and the body's line boxes, expander.header_label(NONE)'s \
              and typography.body's size by typography.line_height_multiplier where they state \
-             no line height (next_line_box); next_expander_header_height: the header grown to \
+             no line height (line_box); expander_header_height: the header grown to \
              hold the title's"
         }
         "typography.line_height_multiplier" => {
-            "next_text: the title's line box, expander.header_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box); \
-             next_expander_header_height: the header grown to hold it"
+            "text: the title's line box, expander.header_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box); \
+             expander_header_height: the header grown to hold it"
         }
         "expander.header(NONE).min_size[1]" => {
-            "next_expander_header_height: the header button's height, at least \
+            "expander_header_height: the header button's height, at least \
              expander.header(NONE).min_size[1], grown to hold its title's line box and padding"
         }
         "expander.arrow(NONE).size" => {
-            "next_expander_arrow_size: the DisclosureArrow canvas's size, \
+            "expander_arrow_size: the DisclosureArrow canvas's size, \
              expander.arrow(NONE).size, iced's own (the renderer's default text size) where \
              unstated"
         }
@@ -12987,7 +12959,7 @@ fn expander_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
         | "expander.header(NONE).padding.right"
         | "expander.header(NONE).padding.bottom"
         | "expander.header(NONE).padding.left" => {
-            "next_expander_header_padding: the header's padding, the side of \
+            "expander_header_padding: the header's padding, the side of \
              expander.header(NONE).padding; button::DEFAULT_PADDING's where unstated"
         }
         _ => return None,
@@ -13025,7 +12997,7 @@ fn chrome_element(id: &str) -> bool {
 /// ([`swatch_frame`]), the splitter, and the status bar's line, padding,
 /// gap and text. `None` for a home none of them reads, the colours the
 /// export routes ([`colour_home_route`]) among them.
-fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
     let settings_label = id.starts_with("chrome.side_panel.settings") && id.ends_with("_label");
     let info = id.starts_with("chrome.info.");
     let status_text = id == "chrome.status_bar.environment" || id == "chrome.status_bar.shown";
@@ -13037,13 +13009,13 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
                                         shows through, window.frame(normal).fill"
             .into(),
         "toolbar.bar(NONE).min_size[1]" => {
-            "ToolbarLayout: toolbar.bar(NONE).min_size[1] (next::toolbar_bar_height), the bar \
+            "ToolbarLayout: toolbar.bar(NONE).min_size[1] (native_theme_iced::toolbar_bar_height), the bar \
              container's least height, less the rule's, where stated: a space that tall beside \
              the items, less the padding; none where unstated"
                 .into()
         }
         "toolbar.item_gap" => format!(
-            "ToolbarLayout: toolbar.item_gap (next::toolbar_item_gap), the buttons' \
+            "ToolbarLayout: toolbar.item_gap (native_theme_iced::toolbar_item_gap), the buttons' \
              Row::spacing; layout.widget_gap where unstated, and TOOLBAR_GAP, {TOOLBAR_GAP}px, \
              gpui's showcase constant, where that is unstated too"
         )
@@ -13059,7 +13031,7 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
         | "toolbar.bar(NONE).padding.right"
         | "toolbar.bar(NONE).padding.bottom"
         | "toolbar.bar(NONE).padding.left" => format!(
-            "ToolbarLayout: the side of toolbar.bar(NONE).padding (next::toolbar_padding), the \
+            "ToolbarLayout: the side of toolbar.bar(NONE).padding (native_theme_iced::toolbar_padding), the \
              bar container's padding; layout.container_margin where unstated, and \
              TOOLBAR_PADDING, {TOOLBAR_PADDING}px, gpui's showcase constant, where that is \
              unstated too"
@@ -13101,7 +13073,7 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
         )
         .into(),
         "sidebar.item_label(NONE)" if settings_label => {
-            "next_text: the label's size, line box and font, sidebar.item_label(NONE)".into()
+            "text: the label's size, line box and font, sidebar.item_label(NONE)".into()
         }
         "sidebar.item_label(NONE).color" if settings_label => {
             "surface: the side panel's text_color, which the text takes, \
@@ -13109,8 +13081,8 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
                 .into()
         }
         "typography.line_height_multiplier" if settings_label => {
-            "next_text: the label's line box, sidebar.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the label's line box, sidebar.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
                 .into()
         }
         "combo_box.field(NONE).min_size[0]" if id == "chrome.side_panel.settings.theme" => {
@@ -13132,7 +13104,7 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
         }
         "typography.line_height_multiplier" if info => {
             "info_text: the text's line box, sidebar.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+             typography.line_height_multiplier where it states no line height (line_box)"
                 .into()
         }
         "colors.window.border" => {
@@ -13160,7 +13132,7 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
             "line_style: the top edge's colour, status_bar.bar.stroke.color".into()
         }
         "status_bar.bar.stroke.width"
-            if iced_next::stroke_width_of(&r.status_bar.bar).is_none() =>
+            if native_theme_iced::stroke_width_of(&r.status_bar.bar).is_none() =>
         {
             "not drawn: status_bar.bar.stroke.width is unstated; the top edge rule is iced's \
              own border width, none, high (status_line_width)"
@@ -13199,14 +13171,14 @@ fn chrome_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -> 
                 .into()
         }
         "status_bar.label" if status_text => {
-            "the text in status_bar.label (Typeset::next_text)".into()
+            "the text in status_bar.label (Typeset::text)".into()
         }
         "status_bar.label.color" if status_text => {
             "surface: the bar's text_color, status_bar.label.color".into()
         }
         "typography.line_height_multiplier" if status_text => {
             "status_line_box: the text's LineHeight, status_bar.label's line box \
-             (next_line_box) rounded to a whole pixel, as gpui rounds a line of text \
+             (line_box) rounded to a whole pixel, as gpui rounds a line of text \
              (gpui-pre style.rs:553-556)"
                 .into()
         }
@@ -13224,31 +13196,31 @@ fn theme_row_route(home: &str) -> Option<&'static str> {
     Some(match home {
         "combo_box.label(NONE)" => "ComboBox size and font: combo_box.label(NONE)'s size and font",
         "typography.line_height_multiplier" => {
-            "next_control_line: ComboBox::line_height, combo_box.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box), \
+            "control_line: ComboBox::line_height, combo_box.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box), \
              grown to fill combo_box.field(NONE).min_size[1] inside the padding"
         }
         "combo_box.field(NONE).min_size[1]" => {
-            "next_control_line: ComboBox::line_height, the line box that fills \
+            "control_line: ComboBox::line_height, the line box that fills \
              combo_box.field(NONE).min_size[1] inside the padding; combo_box.label(NONE)'s line \
-             box (next_line_box) where unstated"
+             box (line_box) where unstated"
         }
         "combo_box.chevron(NONE).size" => {
-            "theme_picker: the field's text_input::Icon, next_arrow_handle's chevron at \
+            "theme_picker: the field's text_input::Icon, arrow_handle's chevron at \
              combo_box.chevron(NONE).size, iced's own (the renderer's default text size) where \
              unstated"
         }
         "combo_box.arrow_area_width" => {
-            "iced_next::combo_box_padding: the right padding holds half the column \
+            "native_theme_iced::combo_box_padding: the right padding holds half the column \
              combo_box.arrow_area_width leaves the chevron"
         }
         "combo_box.field(NONE).padding.top"
         | "combo_box.field(NONE).padding.right"
         | "combo_box.field(NONE).padding.bottom"
         | "combo_box.field(NONE).padding.left" => {
-            "next_combo_field_padding: ComboBox::padding, the side of \
+            "combo_field_padding: ComboBox::padding, the side of \
              combo_box.field(NONE).padding plus its stroke width \
-             (iced_next::combo_box_padding), iced's own (text_input::DEFAULT_PADDING) where \
+             (native_theme_iced::combo_box_padding), iced's own (text_input::DEFAULT_PADDING) where \
              unstated"
         }
         "combo_box.field(NONE).corners" => {
@@ -13269,7 +13241,7 @@ fn theme_row_route(home: &str) -> Option<&'static str> {
 
 /// The route of the home `home` of the Basic page's separator, the page
 /// tabs' rule or the side panel's separator, each a `rule::horizontal` in
-/// `iced_next::styles::rule` ([`separator_line`]): its thickness. `None`
+/// `native_theme_iced::styles::rule` ([`separator_line`]): its thickness. `None`
 /// for a home it does not read, its colour, which the export routes
 /// ([`colour_home_route`]), among them.
 fn separator_route(home: &str) -> Option<String> {
@@ -13279,7 +13251,7 @@ fn separator_route(home: &str) -> Option<String> {
 
 /// The route of the home `home` of the Basic page's card: its corners and
 /// outline width `styles::container_card` draws, its padding
-/// ([`next_card_padding`]), and its text's size, line box and font. `None`
+/// ([`card_padding`]), and its text's size, line box and font. `None`
 /// for a home none of them reads, the colours the export routes
 /// ([`colour_home_route`]) among them.
 fn card_route(home: &str) -> Option<String> {
@@ -13290,30 +13262,28 @@ fn card_route(home: &str) -> Option<String> {
         }
         "card.container(NONE).stroke.width" => {
             "styles::container_card: container::Style::border.width, \
-             card.container(NONE).stroke.width; next_card_padding: the padding inside it"
+             card.container(NONE).stroke.width; card_padding: the padding inside it"
         }
         "card.container(NONE).shadows" => {
             "not drawn: iced's container::Style takes a shadow, but \
-             iced_next::styles::container_card maps none; iced's own container's is drawn"
+             native_theme_iced::styles::container_card maps none; iced's own container's is drawn"
         }
         "card.container(NONE).padding.top"
         | "card.container(NONE).padding.right"
         | "card.container(NONE).padding.bottom"
         | "card.container(NONE).padding.left" => {
-            "next_card_padding: the card container's padding, the side of \
+            "card_padding: the card container's padding, the side of \
              card.container(NONE).padding plus its stroke width; layout.container_margin where \
              unstated"
         }
         "layout.container_margin" => {
-            "next_card_padding: the padding on a side card.container(NONE).padding leaves \
+            "card_padding: the padding on a side card.container(NONE).padding leaves \
              unstated; a container's own, none, where that is unstated too"
         }
-        "typography.body" => {
-            "Typeset::next_body: the text's size, line box and font, typography.body"
-        }
+        "typography.body" => "Typeset::body: the text's size, line box and font, typography.body",
         "typography.line_height_multiplier" => {
-            "Typeset::next_body: the text's line box, typography.body's size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "Typeset::body: the text's line box, typography.body's size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         _ => return None,
     };
@@ -13322,7 +13292,7 @@ fn card_route(home: &str) -> Option<String> {
 
 /// The route of the home `home` of the element of id `id` of the Basic
 /// page's typography group: each line's text style, the roles
-/// `native_theme_iced::next::text_scale` lays over `typography.body`, the
+/// `native_theme_iced::text_scale` lays over `typography.body`, the
 /// body, the link's label and the monospace text, with its line box and
 /// family. `None` for a home none of them reads, the colours the export
 /// routes ([`colour_home_route`]) among them.
@@ -13336,11 +13306,11 @@ fn typography_route(id: &str, home: &str) -> Option<String> {
     if let Some((name, style)) = role {
         return match home {
             _ if home == style => Some(format!(
-                "next_text: the line's size, line box and weight, {style} laid over \
-                 typography.body (native_theme_iced::next::text_scale's {name})"
+                "text: the line's size, line box and weight, {style} laid over \
+                 typography.body (native_theme_iced::text_scale's {name})"
             )),
             "typography.body.family" => Some(format!(
-                "next_text: the line's family, {style}'s where it states one, else \
+                "text: the line's family, {style}'s where it states one, else \
                  typography.body.family (Typography::over_body)"
             )),
             _ => None,
@@ -13348,29 +13318,29 @@ fn typography_route(id: &str, home: &str) -> Option<String> {
     }
     let route = match (id, home) {
         ("basic.typography.body", "typography.body") => {
-            "Typeset::next_body: the text's size, line box and font, typography.body"
+            "Typeset::body: the text's size, line box and font, typography.body"
         }
         ("basic.typography.body", "typography.line_height_multiplier") => {
-            "Typeset::next_body: the text's line box, typography.body's size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "Typeset::body: the text's line box, typography.body's size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         ("basic.typography.link", "link.label(NONE)") => {
-            "the span's size, line box (next_line_box) and font, link.label(NONE)"
+            "the span's size, line box (line_box) and font, link.label(NONE)"
         }
         ("basic.typography.link", "link.label(NONE).decoration") => {
             "the span's underline, where link.label(NONE).decoration's kind is Underline"
         }
         ("basic.typography.link", "typography.line_height_multiplier") => {
             "the span's line box, link.label(NONE)'s size by typography.line_height_multiplier \
-             where it states no line height (next_line_box)"
+             where it states no line height (line_box)"
         }
         ("basic.typography.monospace", "typography.monospace") => {
-            "next_text: the text's size and line box, typography.monospace; \
-             next_theme_mono_font: its family, iced's own font where it gives none"
+            "text: the text's size and line box, typography.monospace; \
+             theme_mono_font: its family, iced's own font where it gives none"
         }
         ("basic.typography.monospace", "typography.line_height_multiplier") => {
-            "next_text: the text's line box, typography.monospace's size by \
-             typography.line_height_multiplier where it states no line height (next_line_box)"
+            "text: the text's line box, typography.monospace's size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
         }
         _ => return None,
     };
@@ -13382,7 +13352,7 @@ fn typography_route(id: &str, home: &str) -> Option<String> {
 /// ([`layout_gap_route`]), the page's scroll bar ([`page_bar_width_route`]),
 /// and the widths [`basic_column_count`] lays the columns out by. `None` for
 /// a home none of them reads.
-fn page_home_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<String> {
+fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     if let Some(route) = layout_gap_route(home) {
         return Some(route.to_owned());
     }
@@ -13391,27 +13361,27 @@ fn page_home_route(r: &native_theme::next::ResolvedTheme, home: &str) -> Option<
             return Some(page_bar_width_route(r));
         }
         "scrollbar.overlay_mode" => {
-            "iced_next::styles::scrollbar: no spacing beside the content, \
-             scrollbar.overlay_mode; iced_next::styles::scrollable: a floating bar transparent \
+            "native_theme_iced::styles::scrollbar: no spacing beside the content, \
+             scrollbar.overlay_mode; native_theme_iced::styles::scrollable: a floating bar transparent \
              at rest and shown under the pointer, iced having no reveal on scroll; \
              basic_column_count: the room a bar beside the page takes"
         }
         "tab.tab(NONE).min_size[0]" if cfg!(feature = "iced_aw") => {
-            "basic_tabs_width: the two tabs a column holds, each next_aw_tab_width wide, at \
+            "basic_tabs_width: the two tabs a column holds, each aw_tab_width wide, at \
              least tab.tab(NONE).min_size[0]"
         }
         "tab.tab(NONE).min_size[0]" => {
-            "basic_tabs_width: the two tabs a column holds, each next_tab_width wide, at least \
+            "basic_tabs_width: the two tabs a column holds, each tab_width wide, at least \
              tab.tab(NONE).min_size[0]"
         }
         "tab.item_gap" => {
             "basic_widest: the gap between the two tabs a column holds, tab.item_gap \
-             (next_tab_gap)"
+             (tab_gap)"
         }
-        "tab.active_outward_corner_radius" if next_flare_room(r) == 0.0 => NO_FLARES,
+        "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_FLARES,
         "tab.active_outward_corner_radius" => "room for both flares in basic_column_count",
         "combo_box.field(NONE).min_size[0]" => {
-            "basic_widest: a column at least as wide as the drop-down, next_drop_down_width \
+            "basic_widest: a column at least as wide as the drop-down, drop_down_width \
              (combo_box.field(NONE).min_size[0] where stated)"
         }
         _ => return None,
@@ -13445,7 +13415,7 @@ fn colour_home_route(
 }
 
 /// How iced applies the 0.8.0 home `home` to `element`, as `state` draws it
-/// on the installed 0.8.0 theme ([`State::next_shown`]): the connector's style
+/// on the installed 0.8.0 theme ([`State::shown`]): the connector's style
 /// function or the showcase's helper and the field or setter the home
 /// reaches, or why it cannot. A colour home the connector draws is routed
 /// from the contract's export ([`colour_home_route`]); the Basic list's
@@ -13462,7 +13432,7 @@ fn colour_home_route(
 /// One muted line of Widget Info.
 fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let id = element.id.as_str();
-    let r = state.next_shown();
+    let r = state.shown();
     if let Some(line) = tab_open(state, id).and_then(|open| shown_tab_route(id, home, open)) {
         return line.to_owned();
     }
@@ -13483,7 +13453,7 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let installed = state.installed_combination();
     let button_id = id.strip_suffix(".icon").unwrap_or(id);
     // Edit, the edit-mode switch, while it is on, which
-    // `iced_next::styles::toolbar_button` draws checked, its icon with it.
+    // `native_theme_iced::styles::toolbar_button` draws checked, its icon with it.
     let checked = button_id == "basic.icons.edit" && state.basic_edit;
     if button_id == DISABLED_TOOL
         && let Some(line) = disabled_tool_route(state, element, home, installed.as_deref())
@@ -13594,28 +13564,28 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let line: Cow<'static, str> = match (route, home) {
         (Some(route), _) => route.into(),
         (None, "typography.headline") => {
-            "next_section_title: the heading's size, line box and weight, typography.headline \
-             laid over typography.body (native_theme_iced::next::text_scale's section_heading)"
+            "section_title: the heading's size, line box and weight, typography.headline \
+             laid over typography.body (native_theme_iced::text_scale's section_heading)"
                 .into()
         }
         (None, "typography.body.family") if id.ends_with(".heading") => {
-            "next_section_title: the heading's family, typography.headline's where it states \
+            "section_title: the heading's family, typography.headline's where it states \
              one, else typography.body.family (Typography::over_body)"
                 .into()
         }
         (None, "list.item_label(NONE)") => {
-            "next_text: the row label's size, line box and font, list.item_label(NONE)".into()
+            "text: the row label's size, line box and font, list.item_label(NONE)".into()
         }
         (None, "list.row(NONE).min_size[1]") => {
-            "next_list_row_height: a row's height, at least list.row(NONE).min_size[1], grown to \
-             hold its label's line box, list.item_label(NONE) (next_line_box), and its padding \
-             (next_list_row_padding); that content where no minimum is stated"
+            "list_row_height: a row's height, at least list.row(NONE).min_size[1], grown to \
+             hold its label's line box, list.item_label(NONE) (line_box), and its padding \
+             (list_row_padding); that content where no minimum is stated"
                 .into()
         }
         (None, "typography.line_height_multiplier") => {
-            "next_text: the row label's line box, list.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (next_line_box); \
-             next_list_row_height: the row grown to hold it"
+            "text: the row label's line box, list.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box); \
+             list_row_height: the row grown to hold it"
                 .into()
         }
         (None, "layout.border_width") => {
@@ -13644,20 +13614,20 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
             "scrollbar.track(NONE; orientation=Vertical).max_size[0]"
             | "scrollbar.thumb(NONE; orientation=Vertical).max_size[0]",
         ) => "not reachable: iced draws a bar at one width (Scrollbar::width, \
-              Scrollbar::scroller_width), which iced_next::styles::scrollbar takes from the \
+              Scrollbar::scroller_width), which native_theme_iced::styles::scrollbar takes from the \
               part's min_size[0]"
             .into(),
         (None, "scrollbar.min_thumb_length") => {
             "not reachable: iced's scroller has no minimum length setter".into()
         }
         (None, "scrollbar.thumb(NONE).corners") if under("basic.list.scrollbar") => {
-            "iced_next::styles::scrollable: the scroller's border.radius in an active window, \
+            "native_theme_iced::styles::scrollable: the scroller's border.radius in an active window, \
              scrollbar.thumb(NONE).corners, iced's own where unstated; list_bar_style: its \
              right-hand corners kept inside the frame (list_bar_corner)"
                 .into()
         }
         (None, "scrollbar.thumb(UNFOCUSED_VIEW).corners") if under("basic.list.scrollbar") => {
-            "iced_next::styles::scrollable: the scroller's border.radius in an inactive window, \
+            "native_theme_iced::styles::scrollable: the scroller's border.radius in an inactive window, \
              scrollbar.thumb(UNFOCUSED_VIEW).corners, iced's own where unstated; \
              list_bar_style: its right-hand corners kept inside the frame (list_bar_corner)"
                 .into()
@@ -13668,8 +13638,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
                 .into()
         }
         (None, "scrollbar.overlay_mode") => {
-            "iced_next::styles::scrollbar: no spacing beside the content, \
-             scrollbar.overlay_mode; iced_next::styles::scrollable: a floating bar transparent \
+            "native_theme_iced::styles::scrollbar: no spacing beside the content, \
+             scrollbar.overlay_mode; native_theme_iced::styles::scrollable: a floating bar transparent \
              at rest and shown under the pointer, iced having no reveal on scroll; \
              list_bar_margin: a floating bar held the frame's inner radius off its right edge, \
              one beside the rows as far as its corners need"
@@ -13693,7 +13663,7 @@ const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 
 /// The Number input's "Not themeable" line on its step buttons: iced_aw's
 /// own, laid out by the field's padding, `pad`, as the Basic page pads the
-/// field ([`next_input_padding`]): "+" and "-" side by side where its top, bottom or right
+/// field ([`input_padding`]): "+" and "-" side by side where its top, bottom or right
 /// side is under [`AW_NUMBER_STEPS_PADDING`], "▲" over "▼" otherwise
 /// (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each `size × 2.5 /
 /// 4` against the field's right edge (`:535`, `:577-581`). The model has no
@@ -13716,19 +13686,18 @@ fn number_steps_line(pad: Padding) -> String {
 
 /// Whether the installed 0.8.0 theme outlines the slider's handle at rest:
 /// `slider.thumb(NONE).stroke` stated one stroke, finite and above 0 wide,
-/// as `iced_next::styles::slider` draws it where it maps the slider.
-fn slider_rest_outline(r: &native_theme::next::ResolvedTheme) -> bool {
-    iced_next::styles::slider(r).is_ok()
-        && iced_next::stroke_width_of(&r.slider.thumb(WidgetState::NONE))
+/// as `native_theme_iced::styles::slider` draws it where it maps the slider.
+fn slider_rest_outline(r: &native_theme::ResolvedTheme) -> bool {
+    native_theme_iced::styles::slider(r).is_ok()
+        && native_theme_iced::stroke_width_of(&r.slider.thumb(WidgetState::NONE))
             .is_some_and(|w| w.is_finite() && w > 0.0)
 }
 
 /// Whether the open menu casts `iced_aw`'s own shadow under `r`, as
 /// [`menu_bar_style`] draws it: neither `menu.panel(NONE)` nor
-/// `popover.panel` states shadows ([`next_shadow`]).
-fn menu_keeps_iced_aws_shadow(r: &native_theme::next::ResolvedTheme) -> bool {
-    next_shadow(&r.menu.panel(WidgetState::NONE)).is_none()
-        && next_shadow(&r.popover.panel).is_none()
+/// `popover.panel` states shadows ([`shadow`]).
+fn menu_keeps_iced_aws_shadow(r: &native_theme::ResolvedTheme) -> bool {
+    shadow(&r.menu.panel(WidgetState::NONE)).is_none() && shadow(&r.popover.panel).is_none()
 }
 
 /// What iced draws for `element` as `state` shows it that the theme states
@@ -13736,8 +13705,8 @@ fn menu_keeps_iced_aws_shadow(r: &native_theme::next::ResolvedTheme) -> bool {
 fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'static, str>> {
     match element.name.as_str() {
         // Where the theme states `switch.label_gap`, the row draws it
-        // ([`next_switch_row`]).
-        "Switch" if state.next_shown().switch.label_gap.is_none() => {
+        // ([`switch_row`]).
+        "Switch" if state.shown().switch.label_gap.is_none() => {
             vec!["label gap: iced's toggler's, Toggler::DEFAULT_SIZE / 2".into()]
         }
         "Switch" => Vec::new(),
@@ -13757,8 +13726,8 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
         // iced's slider handle takes no shadow (iced_widget 0.14.2
         // `src/slider.rs`, `Handle`); its outline at rest is stated by some
         // themes only (`slider.thumb(NONE).stroke`), and where it is not,
-        // iced's handle has no border (`iced_next::styles::slider`).
-        "Slider" if slider_rest_outline(state.next_shown()) => {
+        // iced's handle has no border (`native_theme_iced::styles::slider`).
+        "Slider" if slider_rest_outline(state.shown()) => {
             vec!["thumb shadow: none, iced's slider handle takes no shadow".into()]
         }
         "Slider" => vec![
@@ -13766,7 +13735,7 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
              the ground's colour does not show"
                 .into(),
         ],
-        "Menu" if menu_keeps_iced_aws_shadow(state.next_shown()) => vec![
+        "Menu" if menu_keeps_iced_aws_shadow(state.shown()) => vec![
             "menu width: its widest row, the label and the shortcut \
              layout.widget_gap apart (none where unstated) inside the row's padding"
                 .into(),
@@ -13790,7 +13759,7 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             .into(),
         ],
         #[cfg(feature = "iced_aw")]
-        "Number input" => vec![number_steps_line(next_input_padding(state.next_shown())).into()],
+        "Number input" => vec![number_steps_line(input_padding(state.shown())).into()],
         #[cfg(not(feature = "iced_aw"))]
         "Number input" => vec!["step buttons: none, a plain text field without iced_aw".into()],
         _ => Vec::new(),
@@ -13808,7 +13777,7 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
         Some(ShownInfo::Unlisted(info)) => info.as_str(),
         None => "",
     };
-    let r = state.next_shown();
+    let r = state.shown();
     let (text_color, muted) = info_inks(r);
     let Some(title) = info_title(info) else {
         return tagged(
@@ -13822,14 +13791,11 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
         )
         .into();
     };
-    let pad = ghost_padding(state.next_shown());
-    let copy = button(text("Copy").next_text(
-        &native_theme_iced::next::text_scale(r).caption,
-        &r.typography,
-    ))
-    .padding(Padding::ZERO.left(pad.left).right(pad.right))
-    .style(ghost_button(r, false))
-    .on_press(Message::Copy(info.to_owned()));
+    let pad = ghost_padding(state.shown());
+    let copy = button(text("Copy").text(&native_theme_iced::text_scale(r).caption, &r.typography))
+        .padding(Padding::ZERO.left(pad.left).right(pad.right))
+        .style(ghost_button(r, false))
+        .on_press(Message::Copy(info.to_owned()));
     let mut body = column![
         row![
             inspector_heading(state, title.to_string()),
@@ -13856,7 +13822,7 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
             (true, Some(color)) => inspector_swatch(state, line.to_string(), color),
             _ => match line.split_once(": ") {
                 Some((name, value)) => inspector_row(state, name.to_string(), value.to_string()),
-                None => next_caption_text(state, line.to_string(), text_color).into(),
+                None => caption_text(state, line.to_string(), text_color).into(),
             },
         });
     }
@@ -13868,12 +13834,12 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
 /// metrics (`layout.corner_radius`, `layout.corner_radius_lg`, the
 /// scrollbar's groove width, `scrollbar.track(NONE).min_size[0]`, or not
 /// stated, and `scrollbar.overlay_mode`; the push button's and the text
-/// field's padding as the showcase draws them, [`next_button_padding`] and
-/// [`next_input_padding`]; the four `layout` distances), its body and
-/// monospace styles' families as iced draws them ([`next_family_drawing`])
+/// field's padding as the showcase draws them, [`button_padding`] and
+/// [`input_padding`]; the four `layout` distances), its body and
+/// monospace styles' families as iced draws them ([`family_drawing`])
 /// and their sizes in the unit their source stated, and the window.
 fn inspector_theme(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
     let px = |v: f32| format!("{v}px");
     let sides = |p: Padding| {
@@ -13884,30 +13850,33 @@ fn inspector_theme(state: &State) -> Element<'_, Message> {
     };
     let layout = &r.layout;
     let config = [
-        ("radius", px(iced_next::border_corner_radius(r))),
-        ("radius_lg", px(iced_next::border_corner_radius_lg(r))),
+        ("radius", px(native_theme_iced::border_corner_radius(r))),
+        (
+            "radius_lg",
+            px(native_theme_iced::border_corner_radius_lg(r)),
+        ),
         (
             "scrollbar",
-            iced_next::scrollbar_groove_width(r)
+            native_theme_iced::scrollbar_groove_width(r)
                 .map_or_else(|_| values::NOT_STATED.to_string(), px),
         ),
         ("scrollbar overlay", r.scrollbar.overlay_mode.to_string()),
-        ("button padding", sides(next_button_padding(r))),
-        ("input padding", sides(next_input_padding(r))),
+        ("button padding", sides(button_padding(r))),
+        ("input padding", sides(input_padding(r))),
         ("widget_gap", layout_value(layout.widget_gap)),
         ("container_margin", layout_value(layout.container_margin)),
         ("window_margin", layout_value(layout.window_margin)),
         ("section_gap", layout_value(layout.section_gap)),
     ];
     let family = |style: &TextStyle, mono: bool| {
-        next_family_drawing(next_font_from_database(style, mono).as_ref()).label(&style.family)
+        family_drawing(themed_font_from_database(style, mono).as_ref()).label(&style.family)
     };
     let (body, mono) = (&r.typography.body, &r.typography.monospace);
     let fonts = [
         ("font_family", family(body, false)),
-        ("font_size", next_status::defined_size(body)),
+        ("font_size", support_status::defined_size(body)),
         ("mono_font_family", family(mono, true)),
-        ("mono_font_size", next_status::defined_size(mono)),
+        ("mono_font_size", support_status::defined_size(mono)),
     ];
     let window = [
         (
@@ -14031,22 +14000,22 @@ fn palette_groups(state: &State) -> Vec<(&'static str, Vec<PaletteEntry>)> {
 /// [`dialog_padding`], `dialog.max_width` wide and at least
 /// `dialog.min_width` wide and `dialog.min_height` tall.
 fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
     let (title, body) = match overlay {
         Overlay::CommandPalette => ("Command Palette", command_palette(state)),
         Overlay::Preferences => ("Preferences", preferences(state)),
         Overlay::About => ("About", about(state)),
     };
-    let pad = ghost_padding(state.next_shown());
+    let pad = ghost_padding(state.shown());
     let close = icon_button(
         state,
         IconButton {
             icon: &state.chrome_icons.close,
-            size: state.next_shown().icons.sizes.small,
+            size: state.shown().icons.sizes.small,
             label: "Close",
             key: None,
-            font: state.next_shown().button.label(flat(WidgetState::NONE)),
+            font: state.shown().button.label(flat(WidgetState::NONE)),
             padding: Padding::ZERO.left(pad.left).right(pad.right),
             selected: false,
             toolbar: false,
@@ -14056,12 +14025,12 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
         },
     );
     // The title in `dialog.title`, in its colour where the theme states
-    // one (`iced_next::dialog_title_font_color`), else in the colour iced
+    // one (`native_theme_iced::dialog_title_font_color`), else in the colour iced
     // gives text in the dialog's container.
     let head = row![
         text(title)
-            .next_text(&r.dialog.title, &r.typography)
-            .color_maybe(iced_next::dialog_title_font_color(r).ok()),
+            .text(&r.dialog.title, &r.typography)
+            .color_maybe(native_theme_iced::dialog_title_font_color(r).ok()),
         space().width(Fill),
         close,
     ]
@@ -14072,8 +14041,8 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
             Length::Fixed((least - across).max(0.0))
         })
     };
-    let min_height = floor(iced_next::dialog_min_height(r), padding.y());
-    let min_width = floor(iced_next::dialog_min_width(r), padding.x());
+    let min_height = floor(native_theme_iced::dialog_min_height(r), padding.y());
+    let min_width = floor(native_theme_iced::dialog_min_width(r), padding.x());
     // A row is as tall as its tallest child, and keeps the content at its
     // top: the space beside the content is the dialog's minimum height,
     // `dialog.panel.min_size[1]`. The space below the row, no height, is the
@@ -14092,16 +14061,16 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     .id(DIALOG_ID)
     .padding(padding)
     .width(Fill);
-    let panel = match iced_next::dialog_max_width(r) {
+    let panel = match native_theme_iced::dialog_max_width(r) {
         Some(max) => panel.max_width(max),
         None => panel,
     };
-    let panel = match iced_next::dialog_max_height(r) {
+    let panel = match native_theme_iced::dialog_max_height(r) {
         Some(max) => panel.max_height(max),
         None => panel,
     };
     panel
-        .next_style(iced_next::styles::dialog(r), |panel, style| {
+        .themed_style(native_theme_iced::styles::dialog(r), |panel, style| {
             panel.style(style)
         })
         .into()
@@ -14111,56 +14080,56 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
 /// showcase's `Dialog` is padded: each side `dialog.panel`'s padding
 /// states, else gpui-component's [`DIALOG_PADDING_PX`], inside the panel's
 /// stroke; iced measures a padding from the bounds, so each side is the
-/// stroke width more (`native_theme_iced::next::dialog_padding`), none where
+/// stroke width more (`native_theme_iced::dialog_padding`), none where
 /// the theme states no stroke (iced's own border, `Border::default`). Where
 /// the stroke is per side and not reduced, which iced cannot draw, the dialog is padded
 /// [`DIALOG_PADDING_PX`] on every side.
 fn dialog_padding(state: &State) -> Padding {
-    let panel = &state.next_shown().dialog.panel;
-    let line = iced_next::stroke_width_of(panel).unwrap_or(iced::Border::default().width);
+    let panel = &state.shown().dialog.panel;
+    let line = native_theme_iced::stroke_width_of(panel).unwrap_or(iced::Border::default().width);
     let own = Padding::from(DIALOG_PADDING_PX + line);
-    iced_next::dialog_padding(state.next_shown(), own).unwrap_or(own)
+    native_theme_iced::dialog_padding(state.shown(), own).unwrap_or(own)
 }
 
 /// The command palette on the installed 0.8.0 theme: a query, a text field
-/// as the Basic page's (`input.text(NONE)`, [`next_input_padding`], at
-/// least `input.field(NONE).min_size[1]` tall, `iced_next::styles::text_input`),
+/// as the Basic page's (`input.text(NONE)`, [`input_padding`], at
+/// least `input.field(NONE).min_size[1]` tall, `native_theme_iced::styles::text_input`),
 /// over the entries it matches in their groups, each group headed in the
-/// caption ([`next_caption_text`]) and `colors.window.foreground_muted`,
+/// caption ([`caption_text`]) and `colors.window.foreground_muted`,
 /// each entry a list row ([`list_row`]) in `list.item_label(NONE)`, padded
-/// by [`next_list_row_padding`]. Enter runs the first entry; running one
+/// by [`list_row_padding`]. Enter runs the first entry; running one
 /// closes the palette.
 fn command_palette(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
     let field = r.input.field(WidgetState::NONE);
     let label = r.input.text(WidgetState::NONE);
-    let inp_pad = next_input_padding(r);
+    let inp_pad = input_padding(r);
     let query = text_input("A page, a preset or a colour mode…", &state.palette_query)
         .id(PALETTE_QUERY_ID)
         .on_input(Message::PaletteQueryChanged)
         .on_submit(Message::PaletteSubmitted)
         .size(label.size_px)
-        .line_height(next_control_line(r, &label, field.min_size[1], inp_pad))
-        .next_font(&label, |query, font| query.font(font))
-        .next_style(iced_next::styles::text_input(r), |query, style| {
+        .line_height(control_line(r, &label, field.min_size[1], inp_pad))
+        .themed_font(&label, |query, font| query.font(font))
+        .themed_style(native_theme_iced::styles::text_input(r), |query, style| {
             query.style(style)
         })
         .padding(inp_pad);
     // The theme's focus ring round it while it is focused, as it is from
     // the palette's opening (`Overlay::CommandPalette` focuses it).
-    let query = next_focus_ring(r, RingPart::Input, next_field_radius(&field), query);
+    let query = focus_ring(r, RingPart::Input, field_radius(&field), query);
     let item = r.list.item_label(WidgetState::NONE);
-    let row_pad = next_list_row_padding(r);
+    let row_pad = list_row_padding(r);
     let (_, muted) = info_inks(r);
     let mut groups = column![].spacing(gap.widget);
     for (group, entries) in palette_groups(state) {
         if entries.is_empty() {
             continue;
         }
-        groups = groups.push(next_caption_text(state, group, muted));
+        groups = groups.push(caption_text(state, group, muted));
         groups = groups.push(column(entries.into_iter().map(|entry| {
-            button(text(entry.label).next_text(&item, &r.typography))
+            button(text(entry.label).text(&item, &r.typography))
                 .padding(row_pad)
                 .width(Fill)
                 .style(list_row(r, false, state.window_active))
@@ -14172,10 +14141,10 @@ fn command_palette(state: &State) -> Element<'_, Message> {
         query,
         scrollable(groups)
             .direction(scrollable::Direction::Vertical(
-                iced_next::styles::scrollbar(r)
+                native_theme_iced::styles::scrollbar(r)
             ))
-            .next_style(
-                iced_next::styles::scrollable(r, view_focus(state.window_active)),
+            .themed_style(
+                native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
                 |bar, style| bar.style(style),
             )
             .height(Length::Shrink),
@@ -14199,7 +14168,7 @@ fn high_contrast_text(state: &State) -> String {
 
 /// One row of the Preferences dialog on the installed 0.8.0 theme: `title`
 /// in the dialog's body text, `dialog.body`, and `description` in the
-/// caption ([`next_caption_text`]) and `colors.window.foreground_muted` on
+/// caption ([`caption_text`]) and `colors.window.foreground_muted` on
 /// the left, `control` on the right, `layout.section_gap` apart.
 fn preference<'a>(
     state: &'a State,
@@ -14207,12 +14176,12 @@ fn preference<'a>(
     description: impl text::IntoFragment<'a>,
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
     row![
         column![
-            text(title).next_text(&r.dialog.body, &r.typography),
-            next_caption_text(state, description, info_inks(r).1),
+            text(title).text(&r.dialog.body, &r.typography),
+            caption_text(state, description, info_inks(r).1),
         ]
         .width(Fill),
         control,
@@ -14225,40 +14194,40 @@ fn preference<'a>(
 /// The Preferences dialog: the accessibility preferences the showcase
 /// applies, as the gpui showcase's Settings page lists them. Each row says
 /// what this showcase does with its preference, and no more. On the
-/// installed 0.8.0 theme: the heading [`next_section_title`], the switches
-/// [`next_switch`], the text scale a drop-down as the Basic page's
-/// (`combo_box.label(NONE)`, [`next_drop_down_padding`], at least
-/// `combo_box.field(NONE).min_size[1]` tall, [`next_arrow_handle`],
-/// `iced_next::styles::pick_list` and `menu`).
+/// installed 0.8.0 theme: the heading [`section_title`], the switches
+/// [`switch`], the text scale a drop-down as the Basic page's
+/// (`combo_box.label(NONE)`, [`drop_down_padding`], at least
+/// `combo_box.field(NONE).min_size[1]` tall, [`arrow_handle`],
+/// `native_theme_iced::styles::pick_list` and `menu`).
 fn preferences(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let a11y = &state.accessibility;
     let gap = Gaps::from_next(&r.layout);
     let switch = |on: bool, message: fn(bool) -> Message| -> Element<'_, Message> {
-        next_switch(r, on, Some(message(!on))).0
+        switch(r, on, Some(message(!on))).0
     };
     let label = r.combo_box.label(WidgetState::NONE);
-    let pad = next_drop_down_padding(r);
+    let pad = drop_down_padding(r);
     let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
     let scale = pick_list(
         TEXT_SCALES,
         Some(TextScale(a11y.text_scaling_factor)),
         Message::TextScaleSelected,
     )
-    .handle(next_arrow_handle(r))
+    .handle(arrow_handle(r))
     .padding(pad)
-    .text_line_height(next_control_line(r, &label, min_height, pad))
+    .text_line_height(control_line(r, &label, min_height, pad))
     .text_size(label.size_px)
-    .next_font(&label, |list, font| list.font(font))
-    .next_style(iced_next::styles::pick_list(r), |list, style| {
+    .themed_font(&label, |list, font| list.font(font))
+    .themed_style(native_theme_iced::styles::pick_list(r), |list, style| {
         list.style(style)
     })
-    .next_style(iced_next::styles::menu(r), |list, style| {
+    .themed_style(native_theme_iced::styles::menu(r), |list, style| {
         list.menu_style(style)
     });
     column![
-        text("Accessibility").next_text(&next_section_title(r), &r.typography),
-        next_caption_text(
+        text("Accessibility").text(&section_title(r), &r.typography),
+        caption_text(
             state,
             "Read from the OS with its theme; one you set here stays over the OS's across theme and mode switches; the showcase applies each one itself",
             info_inks(r).1,
@@ -14294,17 +14263,17 @@ fn preferences(state: &State) -> Element<'_, Message> {
 
 /// The About dialog: this crate's name and version, and where the upstream
 /// versions it requires are, in `dialog.body`; the link, in the platform's
-/// link as the Basic page draws it (`iced_next::styles::button_link`,
+/// link as the Basic page draws it (`native_theme_iced::styles::button_link`,
 /// `link.label(NONE)`, underlined where its decoration is an underline),
 /// copies the README's address, since iced opens no browser. On the
 /// installed 0.8.0 theme.
 fn about(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
     let body = &r.dialog.body;
     let t = &r.typography;
     let link = r.link.label(WidgetState::NONE);
-    let underlined = link.decoration.kind == native_theme::next::DecorationKind::Underline;
+    let underlined = link.decoration.kind == native_theme::DecorationKind::Underline;
     let label = format!(
         "the README's Compatibility table at v{}",
         env!("CARGO_PKG_VERSION")
@@ -14312,19 +14281,19 @@ fn about(state: &State) -> Element<'_, Message> {
     let link_button = button(
         rich_text([span::<(), _>(label).underline(underlined)])
             .size(link.size_px)
-            .line_height(iced::Pixels(next_line_box(t, &link)))
-            .next_font(&link, |label, font| label.font(font)),
+            .line_height(iced::Pixels(line_box(t, &link)))
+            .themed_font(&link, |label, font| label.font(font)),
     )
     .on_press(Message::Copy(COMPATIBILITY_URL.to_string()))
-    .next_style(iced_next::styles::button_link(r), |b, s| b.style(s))
+    .themed_style(native_theme_iced::styles::button_link(r), |b, s| b.style(s))
     .padding(LINK_PADDING);
     column![
-        text(ABOUT_NAME_VERSION).next_text(body, t),
+        text(ABOUT_NAME_VERSION).text(body, t),
         text(
             "The iced and iced_aw versions it requires, and those it was verified \
              against, are in"
         )
-        .next_text(body, t),
+        .text(body, t),
         showcase_tooltip(
             state,
             link_button,
@@ -14521,7 +14490,7 @@ fn widget_tooltip(
 
 /// Like [`widget_tooltip`] but appends the installed 0.8.0 theme's fonts,
 /// `typography.body` and `typography.monospace`, as the Display page's font
-/// line gives them: each family as iced draws it ([`next_family_drawing`])
+/// line gives them: each family as iced draws it ([`family_drawing`])
 /// at the size the theme resolved, the OS text-scaling factor already
 /// applied, with the size its source states beside it where the factor is
 /// not 1.
@@ -14533,7 +14502,7 @@ fn widget_tooltip_themed(
     not_themeable: &[(&str, &str)],
 ) -> String {
     let mut s = widget_tooltip(name, colors, config, not_themeable);
-    let next = state.next_shown();
+    let next = state.shown();
     let scale = next.context.text_scale;
     let size = |style: &TextStyle| {
         if scale == 1.0 {
@@ -14542,12 +14511,12 @@ fn widget_tooltip_themed(
             format!(
                 "{} (OS text scaling {scale:.2}: the theme states {})",
                 px_text(style.size_px),
-                next_status::defined_size(style)
+                support_status::defined_size(style)
             )
         }
     };
     let family = |style: &TextStyle, mono: bool| {
-        next_family_drawing(next_font_from_database(style, mono).as_ref()).label(&style.family)
+        family_drawing(themed_font_from_database(style, mono).as_ref()).label(&style.family)
     };
     let (body, mono) = (&next.typography.body, &next.typography.monospace);
     let (ff, fs) = (family(body, false), size(body));
@@ -14628,15 +14597,15 @@ fn style_paints<S: Copy + std::fmt::Debug, O>(
 
 /// [`style_paints`] of a 0.8.0 style, `style` as the connector maps it on
 /// the installed theme. Where the connector cannot map it
-/// (`iced_next::Unmapped`) the page's widget is iced's own
-/// ([`NextDressed::next_style`]), so each row is what `own`, iced's own
+/// (`native_theme_iced::Unmapped`) the page's widget is iced's own
+/// ([`Dressed::themed_style`]), so each row is what `own`, iced's own
 /// style function `own_name`, paints at `status`, with the home the theme
 /// gives iced no value at.
 #[allow(clippy::too_many_arguments)]
-fn next_paints<S: Copy + std::fmt::Debug, O, F: Fn(&Theme, S) -> O>(
+fn status_paints<S: Copy + std::fmt::Debug, O, F: Fn(&Theme, S) -> O>(
     state: &State,
     function: &str,
-    style: iced_next::Mapped<F>,
+    style: native_theme_iced::Mapped<F>,
     (own_name, own): (&str, fn(&Theme, S) -> O),
     inks: fn(&O) -> Vec<(&'static str, Ink)>,
     status: S,
@@ -14680,7 +14649,7 @@ fn stroke_zero(part: &PartStyle, home: &str) -> String {
 }
 
 /// Why a checked box's or a selected radio's edge is 0 wide where it is,
-/// as `iced_next::styles::checkbox` and `radio` draw it: in the colour of
+/// as `native_theme_iced::styles::checkbox` and `radio` draw it: in the colour of
 /// `checked`'s stroke, `home`'s (`checkbox.indicator(CHECKED)`), at the
 /// width at rest, so a stroke stated none there draws none, and else the
 /// width at rest, `rest_zero`, makes it 0.
@@ -14696,7 +14665,7 @@ fn checked_stroke_zero(checked: &PartStyle, home: &str, rest_zero: &str) -> Stri
 
 /// A part's corner radius as a Widget Info row: `part`'s, `home`'s
 /// (`button.body(NONE)`), where it states one radius iced draws
-/// (`iced_next::radius_of`); else `drawn`, the radius the style the page
+/// (`native_theme_iced::radius_of`); else `drawn`, the radius the style the page
 /// draws the widget in gives iced, as iced's own, with what the theme
 /// lacks; `drawn` as iced's own style's where the connector cannot map the
 /// widget's style, `unmapped`.
@@ -14704,12 +14673,12 @@ fn corners_row(
     part: &PartStyle,
     home: &str,
     drawn: f32,
-    unmapped: Option<iced_next::Unmapped>,
+    unmapped: Option<native_theme_iced::Unmapped>,
 ) -> String {
     if let Some(unmapped) = unmapped {
         return format!("{}, iced's own: {unmapped}", px_text(drawn));
     }
-    match iced_next::radius_of(part) {
+    match native_theme_iced::radius_of(part) {
         Some(radius) => format!("{}, {home}.corners", px_text(radius)),
         None if part.stated.contains(PartStated::CORNERS) => format!(
             "{}, iced's own: {home}.corners states a form iced cannot draw",
@@ -15140,28 +15109,25 @@ fn basic_segmented_in_last_column(columns: usize) -> bool {
 }
 
 /// The two Basic tabs' widths together, as the Basic page's tab row lays
-/// them out: with `iced_aw` one width each, [`next_aw_tab_width`], which
+/// them out: with `iced_aw` one width each, [`aw_tab_width`], which
 /// fits the wider label and is never below `tab.tab(NONE).min_size[0]`
 /// where stated; without it each tab's
-/// own on the installed 0.8.0 theme, [`next_tab_width`].
+/// own on the installed 0.8.0 theme, [`tab_width`].
 fn basic_tabs_width(state: &State) -> f32 {
     #[cfg(feature = "iced_aw")]
     {
-        let padding = next_aw_tab_padding(state.next_shown());
-        next_aw_tab_width(state, &BASIC_TABS, padding) * BASIC_TABS.len() as f32
+        let padding = aw_tab_padding(state.shown());
+        aw_tab_width(state, &BASIC_TABS, padding) * BASIC_TABS.len() as f32
     }
     #[cfg(not(feature = "iced_aw"))]
     {
-        BASIC_TABS
-            .iter()
-            .map(|label| next_tab_width(state, label))
-            .sum()
+        BASIC_TABS.iter().map(|label| tab_width(state, label)).sum()
     }
 }
 
 /// The Basic segmented control's geometry on the installed 0.8.0 theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct NextSegmented {
+struct Segmented {
     /// A segment's padding: the sides `segmented_control.segment(NONE)`
     /// states, iced's own button padding, `button::DEFAULT_PADDING`, on a
     /// side it leaves unstated. A segment has no border of its own (the
@@ -15183,8 +15149,8 @@ struct NextSegmented {
     track: Padding,
 }
 
-impl NextSegmented {
-    fn of(r: &native_theme::next::ResolvedTheme) -> Self {
+impl Segmented {
+    fn of(r: &native_theme::ResolvedTheme) -> Self {
         let sc = &r.segmented_control;
         let segment = sc.segment(WidgetState::NONE);
         let track = sc.track(WidgetState::NONE);
@@ -15192,7 +15158,7 @@ impl NextSegmented {
             padding: stated_sides(&segment, button::DEFAULT_PADDING),
             min_height: segment.min_size[1],
             separator_width: sc.separator_width,
-            outline: iced_next::stroke_width_of(&track),
+            outline: native_theme_iced::stroke_width_of(&track),
             track: stated_sides(&track, Padding::ZERO),
         }
     }
@@ -15226,14 +15192,14 @@ fn outlined<'a>(
 /// The Basic segmented control's width as the page lays it out on the
 /// installed 0.8.0 theme: each label as iced shapes it in
 /// `segmented_control.label(NONE)` ([`LabelWidths`],
-/// [`next_measured_font`]), inside the segment's padding, the separators
+/// [`measured_font`]), inside the segment's padding, the separators
 /// between neighbours and the track's padding and the outline at both ends
-/// ([`NextSegmented::frame`]).
+/// ([`Segmented::frame`]).
 fn basic_segmented_width(state: &State) -> f32 {
-    let r = state.next_shown();
-    let sc = NextSegmented::of(r);
+    let r = state.shown();
+    let sc = Segmented::of(r);
     let label = r.segmented_control.label(WidgetState::NONE);
-    let font = next_measured_font(&label);
+    let font = measured_font(&label);
     let segments: f32 = BASIC_SEGMENTS
         .iter()
         .map(|text| state.label_widths.width(text, font, label.size_px) + sc.padding.x())
@@ -15243,16 +15209,16 @@ fn basic_segmented_width(state: &State) -> f32 {
 }
 
 /// The widest fixed-width control the installed 0.8.0 theme `r` states on
-/// the Basic page: the drop-down ([`next_drop_down_width`]), the two tabs,
+/// the Basic page: the drop-down ([`drop_down_width`]), the two tabs,
 /// `tabs` wide together ([`basic_tabs_width`], their labels fitted, never
-/// below their least width), `tab.item_gap` apart ([`next_tab_gap`]) with
+/// below their least width), `tab.item_gap` apart ([`tab_gap`]) with
 /// the room for the open tab's flares at both ends
-/// (`2 * tab.active_outward_corner_radius`, [`next_flare_room`]),
+/// (`2 * tab.active_outward_corner_radius`, [`flare_room`]),
 /// `BASIC_WIDE` and `BASIC_WIDTH`.
-fn basic_widest(r: &native_theme::next::ResolvedTheme, tabs: f32) -> f32 {
-    let room = next_flare_room(r);
-    let tabs = tabs + next_tab_gap(r) + room + room;
-    next_drop_down_width(r)
+fn basic_widest(r: &native_theme::ResolvedTheme, tabs: f32) -> f32 {
+    let room = flare_room(r);
+    let tabs = tabs + tab_gap(r) + room + room;
+    drop_down_width(r)
         .max(tabs)
         .max(BASIC_WIDE)
         .max(BASIC_WIDTH)
@@ -15266,8 +15232,8 @@ fn basic_widest(r: &native_theme::next::ResolvedTheme, tabs: f32) -> f32 {
 /// ([`Gaps::from_next`], as [`content_panel`] and [`view_basic`] lay them
 /// out) and, where `scrollbar.overlay_mode` is false, the groove a scrolling
 /// page keeps free, `scrollbar.track(NONE; orientation=Vertical).min_size[0]`
-/// ([`next_bar_widths`], iced's own where unstated, as
-/// `iced_next::styles::scrollbar` leaves it). The column also holds
+/// ([`bar_widths`], iced's own where unstated, as
+/// `native_theme_iced::styles::scrollbar` leaves it). The column also holds
 /// `segmented`, the Segmented control's own width ([`basic_segmented_width`]),
 /// whose segments stay on one row: the control may reach into the section
 /// gap after its column, but keeps `layout.widget_gap`, the gap the page's
@@ -15279,7 +15245,7 @@ fn basic_widest(r: &native_theme::next::ResolvedTheme, tabs: f32) -> f32 {
 /// groove taken off the room. One where not even one does: the page is then
 /// wider than its area.
 fn basic_column_count(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     tabs: f32,
     segmented: f32,
     content_width: f32,
@@ -15290,7 +15256,7 @@ fn basic_column_count(
         section: gap,
         ..
     } = Gaps::from_next(&r.layout);
-    let (groove, _) = next_bar_widths(r);
+    let (groove, _) = bar_widths(r);
     let floats = r.scrollbar.overlay_mode;
     let gutter = if floats { 0.0 } else { groove };
     // a floating bar takes no width of the page, and is drawn over its right margin
@@ -15319,7 +15285,7 @@ fn basic_column_count(
 /// out.
 fn content_width(state: &State) -> f32 {
     if state.side_panel_visible {
-        state.window_width - state.side_panel_width - state.next_shown().splitter.divider_width
+        state.window_width - state.side_panel_width - state.shown().splitter.divider_width
     } else {
         state.window_width
     }
@@ -15359,7 +15325,7 @@ const BASIC_TABLE_SELECTED: usize = 1;
 
 /// The padding iced gives a tooltip's bubble where the showcase sets none:
 /// `Tooltip::DEFAULT_PADDING` (iced_widget 0.14.2 `src/tooltip.rs:89`),
-/// which iced keeps private: [`next_bubble_padding`] where the theme's has
+/// which iced keeps private: [`bubble_padding`] where the theme's has
 /// no receiver.
 const ICED_TOOLTIP_PADDING: f32 = 5.0;
 
@@ -15394,11 +15360,11 @@ struct CheckIds {
 /// class's buttons stay (spec §10, rule 0).
 #[cfg(feature = "iced_aw")]
 fn number_steps(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::number_input::Style + use<> {
     let i = &r.input;
-    let ink = iced_next::text_color_of(&i.text(WidgetState::NONE));
-    let disabled = iced_next::text_color_of(&i.text(WidgetState::DISABLED)).map(|mut c| {
+    let ink = native_theme_iced::text_color_of(&i.text(WidgetState::NONE));
+    let disabled = native_theme_iced::text_color_of(&i.text(WidgetState::DISABLED)).map(|mut c| {
         if let Some(opacity) = i.disabled_opacity {
             c.a *= opacity;
         }
@@ -15437,16 +15403,16 @@ const TOGGLER_LABEL_GAP: f32 = iced::widget::Toggler::<'static, Message>::DEFAUL
 /// bubble's edge with the border painted over it, so where
 /// `tooltip.panel.padding` states all four sides alike, that side plus the
 /// width of the border the bubble draws over it,
-/// `tooltip.panel.stroke.width` where `iced_next::styles::tooltip` gives
+/// `tooltip.panel.stroke.width` where `native_theme_iced::styles::tooltip` gives
 /// the bubble its style; where it gives none, iced's own tooltip draws no
 /// border (`container::Style::default()`), and the side alone pads it.
 /// Unequal or unstated sides have no receiver: `None`, and iced's own
 /// padding stands.
-fn next_tooltip_padding(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
-    let [top, right, bottom, left] = iced_next::padding_of(&r.tooltip.panel);
+fn tooltip_padding(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    let [top, right, bottom, left] = native_theme_iced::padding_of(&r.tooltip.panel);
     let side = top?;
-    let border = match iced_next::styles::tooltip(r) {
-        Ok(_) => iced_next::stroke_width_of(&r.tooltip.panel),
+    let border = match native_theme_iced::styles::tooltip(r) {
+        Ok(_) => native_theme_iced::stroke_width_of(&r.tooltip.panel),
         Err(_) => None,
     };
     [right, bottom, left]
@@ -15456,10 +15422,10 @@ fn next_tooltip_padding(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
 }
 
 /// A tooltip's bubble padding as iced draws it on the installed 0.8.0
-/// theme: [`next_tooltip_padding`] where iced can carry the theme's,
+/// theme: [`tooltip_padding`] where iced can carry the theme's,
 /// [`ICED_TOOLTIP_PADDING`] otherwise.
-fn next_bubble_padding(r: &native_theme::next::ResolvedTheme) -> f32 {
-    next_tooltip_padding(r).unwrap_or(ICED_TOOLTIP_PADDING)
+fn bubble_padding(r: &native_theme::ResolvedTheme) -> f32 {
+    tooltip_padding(r).unwrap_or(ICED_TOOLTIP_PADDING)
 }
 
 /// A tooltip's gap to its control, in rems: gpui-component's `Tooltip`
@@ -15481,23 +15447,23 @@ const TOOLTIP_GAP_REMS: f32 = 0.75;
 /// [`TOOLTIP_GAP_REMS`] of gpui-component's rem, its `Theme::font_size`
 /// (gpui-component 0.9.1 `src/root.rs:714`), which the gpui connector fills
 /// with the installed 0.8.0 theme's `typography.body.size_px`, the text
-/// scale already applied ([`next_gpui_rems`]). iced places a tooltip by its
+/// scale already applied ([`gpui_rems`]). iced places a tooltip by its
 /// control alone: its `FollowCursor` lays the bubble over the pointer, above
 /// it, with no gap (iced_widget 0.14.2 `src/tooltip.rs:509-516`), not off it
 /// as gpui's, so iced's tooltips keep the gpui bubble's distance from their
 /// control rather than the pointer.
-fn next_tooltip_gap(r: &native_theme::next::ResolvedTheme) -> f32 {
-    next_gpui_rems(TOOLTIP_GAP_REMS, r)
+fn tooltip_gap(r: &native_theme::ResolvedTheme) -> f32 {
+    gpui_rems(TOOLTIP_GAP_REMS, r)
 }
 
 /// What Widget Info says of a tooltip's gap to its control, which the theme
-/// does not state: [`next_tooltip_gap`]'s value under the installed 0.8.0
+/// does not state: [`tooltip_gap`]'s value under the installed 0.8.0
 /// theme, and its rule.
 fn tooltip_gap_text(state: &State) -> String {
     format!(
         "{}, gpui-component's tooltip margin, m_3: three quarters of \
-         typography.body.size_px (next_tooltip_gap; gpui-component tooltip.rs:118)",
-        px_text(next_tooltip_gap(state.next_shown()))
+         typography.body.size_px (tooltip_gap; gpui-component tooltip.rs:118)",
+        px_text(tooltip_gap(state.shown()))
     )
 }
 
@@ -15515,43 +15481,43 @@ fn px_text(px: f32) -> String {
 
 /// The Basic page's tab row: `iced_aw`'s `TabBar` in the `iced_aw` build,
 /// on the installed 0.8.0 theme with the Extra page's bar
-/// ([`next_aw_tab_width`]), with its outward corners where the theme states
-/// them (`iced_next::tab_flares`) and the room for them at both ends
-/// ([`next_flare_room`]) outside the bar, which takes no padding of its own;
+/// ([`aw_tab_width`]), with its outward corners where the theme states
+/// them (`native_theme_iced::tab_flares`) and the room for them at both ends
+/// ([`flare_room`]) outside the bar, which takes no padding of its own;
 /// otherwise the page tab strip's tabs on the installed 0.8.0 theme
-/// ([`next_tab_button`]), with their flares (`iced_next::tab_flares`) and
-/// the room for them ([`next_flare_room`]) inside the strip; `basic_tab`
+/// ([`tab_button`]), with their flares (`native_theme_iced::tab_flares`) and
+/// the room for them ([`flare_room`]) inside the strip; `basic_tab`
 /// open.
 fn basic_tab_row(state: &State) -> Element<'_, Message> {
     #[cfg(feature = "iced_aw")]
     let tab_row: Element<'_, Message> = {
-        let r = state.next_shown();
+        let r = state.shown();
         let [one, two] = BASIC_TABS;
         // iced_aw takes a padding whole: the stated sides, iced_aw's own on
-        // the rest ([`next_aw_tab_padding`]).
-        let drawn_padding = next_aw_tab_padding(r);
+        // the rest ([`aw_tab_padding`]).
+        let drawn_padding = aw_tab_padding(r);
         // Every tab one width that fits the wider label, never below
         // `tab.tab(NONE).min_size[0]` where stated, as the Extra page's bar
-        // ([`next_aw_tab_width`]), so no label wraps.
-        let tab_width = next_aw_tab_width(state, &BASIC_TABS, drawn_padding);
+        // ([`aw_tab_width`]), so no label wraps.
+        let tab_width = aw_tab_width(state, &BASIC_TABS, drawn_padding);
         // And one height that holds the label's line, never below
-        // `tab.tab(NONE).min_size[1]` where stated ([`next_aw_tab_height`]),
+        // `tab.tab(NONE).min_size[1]` where stated ([`aw_tab_height`]),
         // so no label is cut.
-        let tab_height = next_aw_tab_height(r, drawn_padding);
+        let tab_height = aw_tab_height(r, drawn_padding);
         let label = r.tab.label(WidgetState::NONE);
         // Built where it is drawn, and again where the connector cannot map
-        // the open tab's flares, as `iced_next::tab_flares` takes the stack.
+        // the open tab's flares, as `native_theme_iced::tab_flares` takes the stack.
         let stack = || {
             let bar = TabBar::new(Message::BasicTabSelected)
                 .push(0, TabLabel::Text(one.to_string()))
                 .push(1, TabLabel::Text(two.to_string()))
                 .set_active_tab(&state.basic_tab)
                 .text_size(label.size_px)
-                .text_font(next_measured_font(&label))
+                .text_font(measured_font(&label))
                 .tab_width(Length::Fixed(tab_width))
                 .height(Length::Fixed(tab_height))
                 .width(Length::Shrink)
-                .next_style(iced_next::styles::aw::tab_bar(r), |bar, style| {
+                .themed_style(native_theme_iced::styles::aw::tab_bar(r), |bar, style| {
                     bar.style(style)
                 });
             // tab.item_gap between the tabs, where stated; iced_aw's own none
@@ -15573,13 +15539,13 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
                 .node("basic.tabs.two", &[1])
                 .into();
             // The active tab's line, where the theme states one
-            // (`iced_next::tab_indicator_line`, `tab.indicator(SELECTED)`), over
+            // (`native_theme_iced::tab_indicator_line`, `tab.indicator(SELECTED)`), over
             // that tab's place: iced_aw's tabs are `tab_width` wide, `spacing`
             // apart (`src/widget/tab_bar.rs:490-510`), and its style has no line.
             // No line where the connector cannot map it.
             let slots = (0..BASIC_TABS.len()).map(|i| {
                 let line = (i == state.basic_tab)
-                    .then(|| iced_next::tab_indicator_line(r).ok().flatten())
+                    .then(|| native_theme_iced::tab_indicator_line(r).ok().flatten())
                     .flatten();
                 container(line.unwrap_or_else(|| iced::widget::Space::new().into()))
                     .width(Length::Fixed(tab_width))
@@ -15601,10 +15567,10 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
         // takes no padding around its bar, so the room for the end tabs'
         // flares is a container's, outside it, filled `tab.bar(NONE).fill`
         // as the bar is, so the end flares lie over the bar's colour
-        // ([`next_flare_room`]). The stack alone where the connector cannot
+        // ([`flare_room`]). The stack alone where the connector cannot
         // map the flares.
-        let room = next_flare_room(r);
-        let flared = iced_next::tab_flares(r, stack(), &[0, state.basic_tab])
+        let room = flare_room(r);
+        let flared = native_theme_iced::tab_flares(r, stack(), &[0, state.basic_tab])
             .unwrap_or_else(|_| stack().into());
         container(flared)
             .padding(Padding::ZERO.left(room).right(room))
@@ -15612,16 +15578,16 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
             .into()
     };
     // Without iced_aw, the page tab strip's tabs on the installed 0.8.0
-    // theme ([`next_tab_button`]), the chosen one open, tab.item_gap apart
+    // theme ([`tab_button`]), the chosen one open, tab.item_gap apart
     // where stated (a row's own none otherwise), on a strip of
     // `tab.bar(NONE).fill` as iced_aw's bar is.
     #[cfg(not(feature = "iced_aw"))]
     let tab_row: Element<'_, Message> = {
-        let r = state.next_shown();
-        let room = next_flare_room(r);
+        let r = state.shown();
+        let room = flare_room(r);
         let row_of = || {
             let tabs = BASIC_TABS.iter().enumerate().map(|(i, label)| {
-                next_tab_button(
+                tab_button(
                     state,
                     label,
                     i == state.basic_tab,
@@ -15638,11 +15604,11 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
         // The open tab's flares over the row, which `tab_flares` passes
         // through, so `[0, i]` still names the container's tabs; the row
         // alone where the connector cannot map them.
-        let tabs = iced_next::tab_flares(r, row_of(), &[state.basic_tab])
+        let tabs = native_theme_iced::tab_flares(r, row_of(), &[state.basic_tab])
             .unwrap_or_else(|_| row_of().into());
         tagged(
             "basic.tabs.bar",
-            container(tabs).style(surface(state.next_shown(), Surface::TabStrip)),
+            container(tabs).style(surface(state.shown(), Surface::TabStrip)),
         )
         .loose()
         .node("basic.tabs.one", &[0, 0])
@@ -15654,15 +15620,15 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
 
 /// An expander's header on `r`, the installed 0.8.0 theme, tagged
 /// `<id>.header`, its arrow `<id>.arrow` and its title `<id>.title`,
-/// `arrow_gap` apart. It is [`next_expander_header_height`] tall, padded by
-/// [`next_expander_header_padding`]; the title, `expander.header_label(NONE)`,
+/// `arrow_gap` apart. It is [`expander_header_height`] tall, padded by
+/// [`expander_header_padding`]; the title, `expander.header_label(NONE)`,
 /// is one line, centred in it, as a menu row's label. Its arrow is
-/// [`next_expander_arrow_size`] across, on `expander.arrow_side`
+/// [`expander_arrow_size`] across, on `expander.arrow_side`
 /// (docs/platform-facts.md §2.27), before the title where the side is
-/// unstated; it is drawn in [`next_expander_style`] and
-/// `iced_next::expander_arrow_color`.
+/// unstated; it is drawn in [`expander_style`] and
+/// `native_theme_iced::expander_arrow_color`.
 fn expander_header<'a>(
-    r: &'a native_theme::next::ResolvedTheme,
+    r: &'a native_theme::ResolvedTheme,
     arrow_gap: f32,
     id: &'static str,
     title: &'a str,
@@ -15670,16 +15636,16 @@ fn expander_header<'a>(
     toggle: Message,
 ) -> Element<'a, Message> {
     let x = &r.expander;
-    let x_pad = next_expander_header_padding(r);
+    let x_pad = expander_header_padding(r);
     let label = x.header_label(WidgetState::NONE);
-    let x_height = next_expander_header_height(r, x_pad);
+    let x_height = expander_header_height(r, x_pad);
     // Where the theme states no arrow or title colour, the title iced's own
     // header draws, `button::Style::default()`'s black (iced_widget 0.14.2
     // `src/button.rs`, `impl Default for Style`), and the arrow with it.
     let arrow_color =
-        iced_next::expander_arrow_color(r).unwrap_or(button::Style::default().text_color);
-    let trailing = x.arrow_side == Some(native_theme::next::ArrowSide::Trailing);
-    let arrow_size = next_expander_arrow_size(r);
+        native_theme_iced::expander_arrow_color(r).unwrap_or(button::Style::default().text_color);
+    let trailing = x.arrow_side == Some(native_theme::ArrowSide::Trailing);
+    let arrow_size = expander_arrow_size(r);
     let arrow = || {
         let arrow = canvas(DisclosureArrow {
             expanded,
@@ -15704,7 +15670,7 @@ fn expander_header<'a>(
             .push((!trailing).then(arrow))
             .push(tag_title(
                 text(title)
-                    .next_text(&label, &r.typography)
+                    .text(&label, &r.typography)
                     .wrapping(text::Wrapping::None),
             ))
             // A trailing arrow at the header's far end.
@@ -15717,7 +15683,7 @@ fn expander_header<'a>(
     .padding(x_pad)
     .width(Fill)
     .height(Length::Fixed(x_height))
-    .next_style(next_expander_style(r), |head, style| head.style(style))
+    .themed_style(expander_style(r), |head, style| head.style(style))
     .on_press(toggle);
     match listed_part(id, "header") {
         Some(header_id) => Element::from(tagged(header_id, head)),
@@ -15726,21 +15692,21 @@ fn expander_header<'a>(
 }
 
 /// An expander header's style on `r`, the installed 0.8.0 theme:
-/// `iced_next::styles::expander`'s, its pressed title
+/// `native_theme_iced::styles::expander`'s, its pressed title
 /// `expander.header_label(PRESSED).color` where a rule states the colour for
 /// the pressed state (spec §2, `from_state`, asked with that flag alone);
 /// else the title at rest, which iced's own header style,
 /// `button::Style::default()` in every status, does not change (spec §10,
 /// rule 0).
-fn next_expander_style(
-    r: &native_theme::next::ResolvedTheme,
-) -> native_theme_iced::next::Mapped<impl Fn(&Theme, button::Status) -> button::Style + use<>> {
+fn expander_style(
+    r: &native_theme::ResolvedTheme,
+) -> native_theme_iced::Mapped<impl Fn(&Theme, button::Status) -> button::Style + use<>> {
     let pressed = r.expander.header_label(WidgetState::PRESSED);
     let pressed = pressed
         .from_state
         .contains(TextStated::COLOR)
-        .then(|| next_colour(pressed.color));
-    iced_next::styles::expander(r).map(|style| {
+        .then(|| iced_colour(pressed.color));
+    native_theme_iced::styles::expander(r).map(|style| {
         move |theme: &Theme, status: button::Status| {
             let drawn = style(theme, status);
             match (status, pressed) {
@@ -15759,7 +15725,7 @@ fn next_expander_style(
 /// item's frame, `styles::expander_frame`, its outline in -- so the sides
 /// `expander.header(NONE)` states are its padding as they are,
 /// `button::DEFAULT_PADDING`'s where unstated.
-fn next_expander_header_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn expander_header_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(
         &r.expander.header(WidgetState::NONE),
         button::DEFAULT_PADDING,
@@ -15769,12 +15735,12 @@ fn next_expander_header_padding(r: &native_theme::next::ResolvedTheme) -> Paddin
 /// An expander header's height on the installed 0.8.0 theme, whose text
 /// styles hold the text scale already: at least
 /// `expander.header(NONE).min_size[1]` where stated, grown to hold its
-/// title, `expander.header_label(NONE)`'s line box ([`next_line_box`]),
-/// and its padding `pad`, as a list row is ([`next_list_row_height`]); else
+/// title, `expander.header_label(NONE)`'s line box ([`line_box`]),
+/// and its padding `pad`, as a list row is ([`list_row_height`]); else
 /// the title's line box and the padding, the header its content's height.
-fn next_expander_header_height(r: &native_theme::next::ResolvedTheme, pad: Padding) -> f32 {
+fn expander_header_height(r: &native_theme::ResolvedTheme, pad: Padding) -> f32 {
     let x = &r.expander;
-    let line = next_line_box(&r.typography, &x.header_label(WidgetState::NONE));
+    let line = line_box(&r.typography, &x.header_label(WidgetState::NONE));
     match x.header(WidgetState::NONE).min_size[1] {
         Some(min) => min.max(line + pad.y()),
         None => line + pad.y(),
@@ -15785,10 +15751,10 @@ fn next_expander_header_height(r: &native_theme::next::ResolvedTheme, pad: Paddi
 /// `expander.arrow(NONE).size` where stated; else iced's own size for a
 /// disclosure glyph, the renderer's default text size, at which iced draws
 /// its own drop-down chevron where none is given (iced_widget 0.14.2
-/// `src/pick_list.rs`, `draw`), as [`next_arrow_size`].
-fn next_expander_arrow_size(r: &native_theme::next::ResolvedTheme) -> f32 {
+/// `src/pick_list.rs`, `draw`), as [`arrow_size`].
+fn expander_arrow_size(r: &native_theme::ResolvedTheme) -> f32 {
     let arrow = r.expander.arrow(WidgetState::NONE);
-    if arrow.stated.contains(native_theme::next::IconStated::SIZE) {
+    if arrow.stated.contains(native_theme::IconStated::SIZE) {
         arrow.size
     } else {
         iced::Settings::default().default_text_size.0
@@ -15812,22 +15778,22 @@ fn next_expander_arrow_size(r: &native_theme::next::ResolvedTheme) -> f32 {
 /// `styles::container_card`. The list is list rows in a scrollable and the
 /// spinner an arc on a canvas, each drawn from its `list.*` and `spinner.*`
 /// leaves. The tab bar is `iced_aw`'s; without the `iced_aw` feature it is
-/// the page tab strip's tabs ([`next_tab_button`]).
+/// the page tab strip's tabs ([`tab_button`]).
 fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
     // A group: its heading, tagged `<group>.heading`, in the section title
-    // of the installed 0.8.0 theme ([`next_section_title`]), over its
+    // of the installed 0.8.0 theme ([`section_title`]), over its
     // controls, each of which carries its own tags.
     let group = |id: &'static str, label: &'a str, controls: Element<'a, Message>| {
-        let heading = text(label).next_text(&next_section_title(next), &next.typography);
+        let heading = text(label).text(&section_title(next), &next.typography);
         Element::from(column![tagged(id, heading), controls].spacing(gap.widget))
     };
     // The push buttons' label, `button.label(NONE)`, the floor under it and
     // the padding round it, on the installed 0.8.0 theme.
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = next_button_floor(next);
-    let btn_pad = next_button_padding(next);
+    let btn_min = button_floor(next);
+    let btn_pad = button_padding(next);
     // A push button of the page: the label tagged `<id>.label`, the button
     // `id`.
     let push = |id: &'static str,
@@ -15838,30 +15804,35 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         let typography = &next.typography;
         let pushed = match kind {
             Push::Plain => button(at_least(
-                tagged(label_id, text(label).next_text(&button_label, typography)),
+                tagged(label_id, text(label).text(&button_label, typography)),
                 btn_min,
             ))
-            .next_style(iced_next::styles::button(next), |b, s| b.style(s))
+            .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
             .padding(btn_pad),
             Push::Primary => button(at_least(
-                tagged(label_id, text(label).next_text(&button_label, typography)),
+                tagged(label_id, text(label).text(&button_label, typography)),
                 btn_min,
             ))
-            .next_style(iced_next::styles::button_primary(next), |b, s| b.style(s))
-            .padding(btn_pad),
-            Push::On => button(at_least(
-                tagged(label_id, text(label).next_text(&button_label, typography)),
-                btn_min,
-            ))
-            .next_style(iced_next::styles::button_toggle(next, true), |b, s| {
+            .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
                 b.style(s)
             })
             .padding(btn_pad),
-            Push::DialogDefault => button(at_least(
-                tagged(label_id, text(label).next_text(&button_label, typography)),
+            Push::On => button(at_least(
+                tagged(label_id, text(label).text(&button_label, typography)),
                 btn_min,
             ))
-            .next_style(iced_next::styles::button_default(next), |b, s| b.style(s))
+            .themed_style(
+                native_theme_iced::styles::button_toggle(next, true),
+                |b, s| b.style(s),
+            )
+            .padding(btn_pad),
+            Push::DialogDefault => button(at_least(
+                tagged(label_id, text(label).text(&button_label, typography)),
+                btn_min,
+            ))
+            .themed_style(native_theme_iced::styles::button_default(next), |b, s| {
+                b.style(s)
+            })
             .padding(btn_pad),
         };
         // At its own width even where its row runs past the column, as the
@@ -15869,7 +15840,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         tagged(id, pushed.on_press_maybe(on_press)).loose()
     };
     // The bubble is the tip padded as `showcase_tooltip` pads it.
-    let tip_padding = next_bubble_padding(state.next_shown());
+    let tip_padding = bubble_padding(state.shown());
     let tip = showcase_tooltip(
         state,
         push(
@@ -15881,7 +15852,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         ),
         tagged(
             "basic.buttons.tooltip.bubble.text",
-            text("A tooltip").next_text(&next.tooltip.text, &next.typography),
+            text("A tooltip").text(&next.tooltip.text, &next.typography),
         )
         .part("basic.buttons.tooltip.bubble", move |layout| {
             Some(layout.bounds().expand(tip_padding))
@@ -15966,10 +15937,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let c = &next.checkbox;
     let check_box = c.indicator(WidgetState::NONE);
     let check_label = c.label(WidgetState::NONE);
-    let stated = next_check_stroke(next);
-    let page = next.colors.window.background.map(next_colour);
-    let box_width = next_check_box_size(next);
-    let [box_top, _, _, box_left] = iced_next::padding_of(&check_box);
+    let stated = check_stroke(next);
+    let page = next.colors.window.background.map(iced_colour);
+    let box_width = check_box_size(next);
+    let [box_top, _, _, box_left] = native_theme_iced::padding_of(&check_box);
     let check =
         |ids: CheckIds, checked: bool, label: &'a str, enabled: bool| -> Element<'a, Message> {
             let boxed = checkbox(checked)
@@ -15977,14 +15948,14 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 .spacing(c.label_gap)
                 .size(box_width)
                 .text_size(check_label.size_px)
-                .text_line_height(iced::Pixels(next_line_box(&next.typography, &check_label)))
-                .next_font(&check_label, |boxed, font| boxed.font(font))
+                .text_line_height(iced::Pixels(line_box(&next.typography, &check_label)))
+                .themed_font(&check_label, |boxed, font| boxed.font(font))
                 // Drawn on the page, the window's background
                 // (`colors.window.background`), which a disabled box is
                 // faded over as one widget; iced's own box where the theme
                 // states no page or the connector maps no box.
-                .next_style(
-                    page.map(|page| iced_next::styles::checkbox_over(next, page))
+                .themed_style(
+                    page.map(|page| native_theme_iced::styles::checkbox_over(next, page))
                         .transpose(),
                     |boxed, style| match style {
                         Some(style) => boxed.style(glyphless_when_stated(style, stated)),
@@ -16108,7 +16079,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let dot = next.radio.dot(WidgetState::NONE).min_size[0].filter(|d| d.is_finite() && *d >= 0.0);
     let radio_label = next.radio.label(WidgetState::NONE);
     let option = |ids: CheckIds, label: &'a str, value: usize| {
-        let (dressed, dressed_by_connector) = next_radio(
+        let (dressed, dressed_by_connector) = themed_radio(
             next,
             || {
                 radio(
@@ -16118,8 +16089,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                     Message::BasicRadioSelected,
                 )
                 .text_size(radio_label.size_px)
-                .text_line_height(iced::Pixels(next_line_box(&next.typography, &radio_label)))
-                .next_font(&radio_label, |radio, font| radio.font(font))
+                .text_line_height(iced::Pixels(line_box(&next.typography, &radio_label)))
+                .themed_font(&radio_label, |radio, font| radio.font(font))
             },
             state.basic_radio == value,
         );
@@ -16183,21 +16154,22 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     );
 
     // The text fields on the installed 0.8.0 theme: their text
-    // `input.text(NONE)`, their padding [`next_input_padding`], at least
-    // `input.field(NONE).min_size[1]` tall ([`next_control_line`]).
+    // `input.text(NONE)`, their padding [`input_padding`], at least
+    // `input.field(NONE).min_size[1]` tall ([`control_line`]).
     let input_field = next.input.field(WidgetState::NONE);
     let input_label = next.input.text(WidgetState::NONE);
     let input_size = input_label.size_px;
-    let inp_pad = next_input_padding(next);
-    let input_line = next_control_line(next, &input_label, input_field.min_size[1], inp_pad);
+    let inp_pad = input_padding(next);
+    let input_line = control_line(next, &input_label, input_field.min_size[1], inp_pad);
     let field = |placeholder: &'a str, value: &'a str| {
         text_input(placeholder, value)
             .size(input_size)
             .line_height(input_line)
-            .next_font(&input_label, |field, font| field.font(font))
-            .next_style(iced_next::styles::text_input(next), |field, style| {
-                field.style(style)
-            })
+            .themed_font(&input_label, |field, font| field.font(font))
+            .themed_style(
+                native_theme_iced::styles::text_input(next),
+                |field, style| field.style(style),
+            )
             .padding(inp_pad)
             .width(Length::Fixed(BASIC_WIDTH))
     };
@@ -16207,17 +16179,17 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         MeasuredText::new(
             shown.to_string(),
             input_size,
-            next_line_box(&next.typography, &input_label),
-            next_measured_font(&input_label),
+            line_box(&next.typography, &input_label),
+            measured_font(&input_label),
         )
     };
     // The focus ring's curves: the field's own corners.
-    let input_radius = next_field_radius(&input_field);
+    let input_radius = field_radius(&input_field);
     // A field and its text: the text sits in the field's first layout node,
     // the line inside its padding (iced_widget 0.14.2 `src/text_input.rs`,
     // `layout`).
     // Each field with the theme's focus ring round it while it is focused
-    // ([`next_focus_ring`]).
+    // ([`focus_ring`]).
     let fielded = |id: &'static str, field: text_input::TextInput<'a, Message>, shown: &str| {
         let field = tagged(id, field);
         let field = match listed_part(id, "text") {
@@ -16226,7 +16198,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             }),
             None => field,
         };
-        next_focus_ring(next, RingPart::Input, input_radius, field)
+        focus_ring(next, RingPart::Input, input_radius, field)
     };
     // A field with no `on_input` is a disabled one (text_input.rs:170).
     let inputs = group(
@@ -16282,11 +16254,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             .step(1)
             .set_size(input_size)
             .line_height(input_line)
-            .next_font(&input_label, |field, font| field.font(font))
+            .themed_font(&input_label, |field, font| field.font(font))
             .padding(inp_pad)
-            .next_style(iced_next::styles::text_input(next), |field, style| {
-                field.input_style(style)
-            })
+            .themed_style(
+                native_theme_iced::styles::text_input(next),
+                |field, style| field.input_style(style),
+            )
             .style(number_steps(next))
             .width(Length::Fixed(BASIC_WIDTH)),
     )
@@ -16299,7 +16272,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // NumberInput hands an operation to its field (iced_aw 0.14.1
     // `src/widget/number_input.rs:587-602`).
     #[cfg(feature = "iced_aw")]
-    let number = next_focus_ring(next, RingPart::Input, input_radius, number);
+    let number = focus_ring(next, RingPart::Input, input_radius, number);
     // Without iced_aw, the value in a plain field.
     #[cfg(not(feature = "iced_aw"))]
     let number = fielded(
@@ -16311,13 +16284,13 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 
     // The drop-down on the installed 0.8.0 theme: its label
     // `combo_box.label(NONE)`, its padding
-    // [`next_drop_down_padding`], at least `combo_box.field(NONE).min_size`
-    // ([`next_control_line`]), its arrow [`next_arrow_handle`].
+    // [`drop_down_padding`], at least `combo_box.field(NONE).min_size`
+    // ([`control_line`]), its arrow [`arrow_handle`].
     let combo_field = next.combo_box.field(WidgetState::NONE);
     let combo_label = next.combo_box.label(WidgetState::NONE);
     let combo_size = combo_label.size_px;
-    let combo_pad = next_drop_down_padding(next);
-    let arrow_size = next_arrow_size(next);
+    let combo_pad = drop_down_padding(next);
+    let arrow_size = arrow_size(next);
     let drop_down = group(
         "basic.drop_down.heading",
         "Drop-down",
@@ -16331,29 +16304,29 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                     Some(state.basic_fruit),
                     Message::BasicFruitSelected,
                 )
-                .handle(next_arrow_handle(next))
+                .handle(arrow_handle(next))
                 .padding(combo_pad)
                 // `combo_box.field(NONE).min_size[1]`, as the line box that
                 // fills it inside the padding.
-                .text_line_height(next_control_line(
+                .text_line_height(control_line(
                     next,
                     &combo_label,
                     combo_field.min_size[1],
                     combo_pad,
                 ))
                 .text_size(combo_size)
-                .next_font(&combo_label, |list, font| list.font(font))
-                .next_style(iced_next::styles::pick_list(next), |list, style| {
+                .themed_font(&combo_label, |list, font| list.font(font))
+                .themed_style(native_theme_iced::styles::pick_list(next), |list, style| {
                     list.style(style)
                 })
-                .next_style(iced_next::styles::menu(next), |list, style| {
+                .themed_style(native_theme_iced::styles::menu(next), |list, style| {
                     list.menu_style(style)
                 })
                 // `BASIC_WIDTH`, and at least `combo_box.field(NONE).min_size[0]`,
                 // which `PickList` has no setter for: the width is the
                 // application's, as the gpui page's select's refinement and
                 // the egui page's combo box take it.
-                .width(Length::Fixed(next_drop_down_width(next))),
+                .width(Length::Fixed(drop_down_width(next))),
             )
             // The text inside the padding, left of the arrow; the arrow
             // right-aligned at the right padding's inner edge, centred
@@ -16363,8 +16336,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 MeasuredText::new(
                     state.basic_fruit.to_string(),
                     combo_size,
-                    next_line_box(&next.typography, &combo_label),
-                    next_measured_font(&combo_label),
+                    line_box(&next.typography, &combo_label),
+                    measured_font(&combo_label),
                 ),
                 move |layout| Some(layout.bounds().shrink(combo_pad)),
             )
@@ -16382,11 +16355,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     );
 
     // The slider's rail and handle as iced draws them (iced_widget 0.14.2
-    // `src/slider.rs:446-515`): the rail [`next_slider_sizes`]' tall across
+    // `src/slider.rs:446-515`): the rail [`slider_sizes`]' tall across
     // the width, centred; the handle a circle its diameter across at the
     // value's offset; the filled rail from the start to the handle's
     // centre.
-    let (rail, handle) = next_slider_sizes(next);
+    let (rail, handle) = slider_sizes(next);
     let slider_value = state.basic_slider / 100.0;
     let rail_rect = move |b: iced::Rectangle| {
         iced::Rectangle::new(
@@ -16404,7 +16377,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             // taller; iced's own height (16) would leave a larger thumb
             // outside the control.
             slider(0.0..=100.0, state.basic_slider, Message::BasicSliderChanged)
-                .next_style(iced_next::styles::slider(next), |s, style| s.style(style))
+                .themed_style(native_theme_iced::styles::slider(next), |s, style| {
+                    s.style(style)
+                })
                 .height(handle.max(rail))
                 .width(Length::Fixed(BASIC_WIDTH)),
         )
@@ -16435,10 +16410,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             "basic.progress_bar.bar",
             progress_bar(0.0..=100.0, BASIC_PROGRESS)
                 .length(Length::Fixed(BASIC_WIDTH))
-                .girth(Length::Fixed(next_progress_girth(next)))
-                .next_style(iced_next::styles::progress_bar(next), |bar, style| {
-                    bar.style(style)
-                }),
+                .girth(Length::Fixed(progress_girth(next)))
+                .themed_style(
+                    native_theme_iced::styles::progress_bar(next),
+                    |bar, style| bar.style(style),
+                ),
         )
         .part("basic.progress_bar.bar.fill", |l| {
             let b = l.bounds();
@@ -16450,11 +16426,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // The connector's switch on the installed 0.8.0 theme ([`next_switch`]),
+    // The connector's switch on the installed 0.8.0 theme ([`switch`]),
     // whose track takes `switch.track(NONE).min_size[0]`: iced's toggler
     // draws every track twice its height. The label is the switch's,
-    // `switch.label(state)` in its state's colour ([`next_switch_label`]),
-    // laid out by [`next_switch_row`]: on `switch.label_side`'s side,
+    // `switch.label(state)` in its state's colour ([`switch_label`]),
+    // laid out by [`switch_row`]: on `switch.label_side`'s side,
     // `switch.label_gap` from the switch, the two at the ends of the page's
     // `BASIC_WIDTH` where `switch.label_gap_stretches` is true.
     let switch = |id: &'static str,
@@ -16463,10 +16439,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                   label: &'a str,
                   enabled: bool|
      -> Element<'a, Message> {
-        let label = next_switch_label(next, label, on, enabled);
+        let label = switch_label(next, label, on, enabled);
         let parts = |name: &str| listed_part(id, name);
-        let (drawn, seat) = next_switch(next, on, enabled.then_some(Message::BasicHeld));
-        let (laid, switch_at, label_at) = next_switch_row(
+        let (drawn, seat) = switch(next, on, enabled.then_some(Message::BasicHeld));
+        let (laid, switch_at, label_at) = switch_row(
             next,
             probe(probe_id, Length::Shrink, drawn),
             label,
@@ -16541,16 +16517,16 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // Three of the theme's text lines, inside the multi-line field's own
     // padding (docs/platform-facts.md §2.29).
     // On the installed 0.8.0 theme: the lines of `text_area.text(NONE)`
-    // ([`next_line_box`]), the padding [`next_text_area_padding`].
+    // ([`line_box`]), the padding [`text_area_padding`].
     let area_field = next.text_area.field(WidgetState::NONE);
     let area_label = next.text_area.text(WidgetState::NONE);
     let area_size = area_label.size_px;
-    let area_line = next_line_box(&next.typography, &area_label);
-    let area_pad = next_text_area_padding(next);
+    let area_line = line_box(&next.typography, &area_label);
+    let area_pad = text_area_padding(next);
     // The field with the theme's focus ring round it while it is focused,
     // its curves the field's own corners.
-    let area_radius = next_field_radius(&area_field);
-    let ringed = |field: Tagged<'a>| next_focus_ring(next, RingPart::TextArea, area_radius, field);
+    let area_radius = field_radius(&area_field);
+    let ringed = |field: Tagged<'a>| focus_ring(next, RingPart::TextArea, area_radius, field);
     let text_area = group(
         "basic.text_area.heading",
         "Text area",
@@ -16564,10 +16540,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                         .on_action(Message::BasicTextAreaAction)
                         .size(area_size)
                         .line_height(iced::Pixels(area_line))
-                        .next_font(&area_label, |area, font| area.font(font))
-                        .next_style(iced_next::styles::text_editor(next), |area, style| {
-                            area.style(style)
-                        })
+                        .themed_font(&area_label, |area, font| area.font(font))
+                        .themed_style(
+                            native_theme_iced::styles::text_editor(next),
+                            |area, style| area.style(style),
+                        )
                         .padding(area_pad)
                         .width(BASIC_WIDE)
                         .height(Length::Fixed(
@@ -16581,7 +16558,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                         state.basic_text_area.text(),
                         area_size,
                         area_line,
-                        next_measured_font(&area_label),
+                        measured_font(&area_label),
                     ),
                     move |l| Some(l.bounds().shrink(area_pad)),
                 ),
@@ -16610,8 +16587,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // The segmented control on the installed 0.8.0 theme: its segments
     // `segmented_control.segment(NONE)`, their labels
     // `segmented_control.label(NONE)`, its outline and the padding round
-    // them `segmented_control.track(NONE)` ([`NextSegmented`]).
-    let sc = NextSegmented::of(next);
+    // them `segmented_control.track(NONE)` ([`Segmented`]).
+    let sc = Segmented::of(next);
     let seg_label = next.segmented_control.label(WidgetState::NONE);
     let seg_pad = sc.padding;
     // The segment's least height ("height of each segment button",
@@ -16635,8 +16612,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 container(space())
                     .width(sc.separator_width)
                     .height(Fill)
-                    .next_style(
-                        iced_next::styles::segment_separator(next, false),
+                    .themed_style(
+                        native_theme_iced::styles::segment_separator(next, false),
                         |line, style| line.style(style),
                     )
                     .into(),
@@ -16644,12 +16621,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         }
         segments.push(
             button(at_least(
-                text(*label).next_text(&seg_label, &next.typography),
+                text(*label).text(&seg_label, &next.typography),
                 seg_min,
             ))
             .padding(seg_pad)
-            .next_style(
-                iced_next::styles::segment(
+            .themed_style(
+                native_theme_iced::styles::segment(
                     next,
                     i == state.basic_segment,
                     styles::SegmentPosition::of(i, BASIC_SEGMENTS.len()),
@@ -16692,11 +16669,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 // `Shrink` over the separators' `Fill`, which a row would
                 // otherwise take for its own height: the separators then
                 // span the segments' height. The track's padding and the
-                // outline round them ([`NextSegmented::frame`]).
+                // outline round them ([`Segmented::frame`]).
                 container(row(segments).height(Length::Shrink))
                     .padding(sc.frame())
-                    .next_style(
-                        iced_next::styles::segmented_control(next, false),
+                    .themed_style(
+                        native_theme_iced::styles::segmented_control(next, false),
                         |frame, style| frame.style(style),
                     ),
             )
@@ -16713,10 +16690,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // draws its rows' text at their left edge whatever padding it is given
     // (iced_aw 0.14.1 `src/widget/selection_list/list.rs:263-276`), rounds
     // nothing and styles no scrollbar, so it could not reach `list.*`.
-    let next = state.next_shown();
+    let next = state.shown();
     let item_label = next.list.item_label(WidgetState::NONE);
-    let row_pad = next_list_row_padding(next);
-    let row_height = next_list_row_height(next, row_pad);
+    let row_pad = list_row_padding(next);
+    let row_height = list_row_height(next, row_pad);
     const LIST_ROW_IDS: [(&str, &str); 3] = [
         ("basic.list.row_1", "basic.list.row_1.text"),
         ("basic.list.row_2", "basic.list.row_2.text"),
@@ -16736,7 +16713,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             button(
                 container(
                     text(format!("Item {}", i.saturating_add(1)))
-                        .next_text(&item_label, &next.typography),
+                        .text(&item_label, &next.typography),
                 )
                 .height(Fill)
                 .align_y(iced::Center),
@@ -16747,7 +16724,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             .style({
                 // The fill and its outline are `list_row_fill`'s, so the
                 // button draws neither.
-                let row = list_row(state.next_shown(), selected, state.window_active);
+                let row = list_row(state.shown(), selected, state.window_active);
                 move |theme, status| {
                     let style = button::Style {
                         background: None,
@@ -16762,7 +16739,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             })
             .on_press(Message::BasicListSelected(i)),
             list_row_fill(
-                state.next_shown(),
+                state.shown(),
                 selected,
                 state.window_active,
                 list_view.clone(),
@@ -16777,10 +16754,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     });
     // The scrollbar and its thumb as iced lays them out (iced_widget 0.14.2
     // `src/scrollable.rs:1957-2015`): the groove as wide as
-    // `next_bar_widths` gives it, `list_bar_margin` in from the right edge,
+    // `bar_widths` gives it, `list_bar_margin` in from the right edge,
     // the thumb as wide as it gives that centred in it, as tall as the part
     // of the rows shown, at the top.
-    let (groove, scroller) = next_bar_widths(next);
+    let (groove, scroller) = bar_widths(next);
     let bar_margin = list_bar_margin(next);
     let floats = next.scrollbar.overlay_mode;
     let shown = BASIC_LIST_VISIBLE / BASIC_LIST_ITEMS as f32;
@@ -16821,9 +16798,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                     },
                 ),
             ))
-            .padding(list_frame_border(state.next_shown()).width)
+            .padding(list_frame_border(state.shown()).width)
             .width(Length::Fixed(BASIC_WIDE))
-            .style(list_frame(state.next_shown())),
+            .style(list_frame(state.shown())),
         )
         // A floating bar is drawn under the pointer only (`styles::scrollable`),
         // so at rest, which the layout dump records, it is not there, as
@@ -16845,7 +16822,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 
     // The expanders on the installed 0.8.0 theme ([`expander_header`]).
     let x = &next.expander;
-    let x_pad = next_expander_header_padding(next);
+    let x_pad = expander_header_padding(next);
     // expander.arrow_gap; the widget gap where it is unstated.
     let arrow_gap = x.arrow_gap.unwrap_or(gap.widget);
     let header = move |id: &'static str, title: &'a str, expanded: bool, toggle: Message| {
@@ -16855,16 +16832,16 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // the arrow and its gap, where the theme states no indent.
     let body_inset = x
         .content_indent
-        .unwrap_or(x_pad.left + next_expander_arrow_size(next) + arrow_gap);
+        .unwrap_or(x_pad.left + expander_arrow_size(next) + arrow_gap);
     // A framed item's outline, `expander.container(NONE)`'s stroke width.
-    let frame_line = iced_next::stroke_width_of(&x.container(WidgetState::NONE));
+    let frame_line = native_theme_iced::stroke_width_of(&x.container(WidgetState::NONE));
     let item = move |id: &'static str,
                      head: Element<'a, Message>,
                      body: Option<&'a str>|
           -> Element<'a, Message> {
         let mut item = column![head].spacing(gap.widget);
         if let Some(body) = body {
-            let body = text(body).next_body(next);
+            let body = text(body).body(next);
             let body: Element<'a, Message> = match listed_part(id, "body") {
                 Some(body_id) => tagged(body_id, body).into(),
                 None => body.into(),
@@ -16874,9 +16851,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         let item: Element<'a, Message> = match x.frame_enabled {
             Some(true) => outlined(container(item), frame_line)
                 .width(Length::Fixed(BASIC_WIDE))
-                .next_style(iced_next::styles::expander_frame(next), |frame, style| {
-                    frame.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::expander_frame(next),
+                    |frame, style| frame.style(style),
+                )
                 .into(),
             _ => container(item).width(Length::Fixed(BASIC_WIDE)).into(),
         };
@@ -16917,21 +16895,19 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let card_group = group(
         "basic.card.heading",
         "Card",
-        // Padded by the installed 0.8.0 theme's card ([`next_card_padding`]).
+        // Padded by the installed 0.8.0 theme's card ([`card_padding`]).
         probe(
             probes::BASIC_CARD,
             Length::Shrink,
             tagged(
                 "basic.card.frame",
-                container(tagged(
-                    "basic.card.text",
-                    text("Card content").next_body(next),
-                ))
-                .padding(next_card_padding(next))
-                .width(Length::Fixed(BASIC_WIDE))
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                }),
+                container(tagged("basic.card.text", text("Card content").body(next)))
+                    .padding(card_padding(next))
+                    .width(Length::Fixed(BASIC_WIDE))
+                    .themed_style(
+                        native_theme_iced::styles::container_card(next),
+                        |card, style| card.style(style),
+                    ),
             ),
         ),
     );
@@ -16941,7 +16917,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         "Separator",
         container(tagged(
             "basic.separator.line",
-            rule::horizontal(next.separator.thickness).style(iced_next::styles::rule(next)),
+            rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next)),
         ))
         .width(Length::Fixed(BASIC_WIDE))
         .into(),
@@ -16959,11 +16935,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             state,
             IconButton {
                 icon,
-                size: tool_icon_size(state.next_shown()),
+                size: tool_icon_size(state.shown()),
                 label,
                 key: None,
-                font: state.next_shown().toolbar.button_label(WidgetState::NONE),
-                padding: ghost_padding(state.next_shown()),
+                font: state.shown().toolbar.button_label(WidgetState::NONE),
+                padding: ghost_padding(state.shown()),
                 selected,
                 toolbar: true,
                 action,
@@ -17016,15 +16992,15 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // The text scale, a line per role, each in its own size, line height
     // and weight, the link after the body text (Basic v4); the monospace
     // font last: the installed 0.8.0 theme's `typography` roles
-    // (`native_theme_iced::next::text_scale`) and `link.label(NONE)`.
-    let roles = native_theme_iced::next::text_scale(next);
+    // (`native_theme_iced::text_scale`) and `link.label(NONE)`.
+    let roles = native_theme_iced::text_scale(next);
     let t = &next.typography;
     let link = next.link.label(WidgetState::NONE);
-    let underlined = link.decoration.kind == native_theme::next::DecorationKind::Underline;
+    let underlined = link.decoration.kind == native_theme::DecorationKind::Underline;
     // `typography.monospace` in the monospace face iced draws it in, iced's
-    // own font where it gives none ([`next_theme_mono_font`]).
-    let monospace = text("Monospace").next_text(&t.monospace, t);
-    let monospace = match next_theme_mono_font(next) {
+    // own font where it gives none ([`theme_mono_font`]).
+    let monospace = text("Monospace").text(&t.monospace, t);
+    let monospace = match theme_mono_font(next) {
         Some(font) => monospace.font(font),
         None => monospace,
     };
@@ -17034,9 +17010,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         column![
             tagged(
                 "basic.typography.caption",
-                text("Caption").next_text(&roles.caption, t)
+                text("Caption").text(&roles.caption, t)
             ),
-            tagged("basic.typography.body", text("Body").next_body(next)),
+            tagged("basic.typography.body", text("Body").body(next)),
             // The label's underline, which a text button cannot carry: the
             // label is a span, which iced underlines in its own colour, the
             // colour `styles::button_link` gives the button's text.
@@ -17045,20 +17021,21 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 button(
                     rich_text([span::<(), _>("Link").underline(underlined)])
                         .size(link.size_px)
-                        .line_height(iced::Pixels(next_line_box(t, &link)))
-                        .next_font(&link, |label, font| label.font(font))
+                        .line_height(iced::Pixels(line_box(t, &link)))
+                        .themed_font(&link, |label, font| label.font(font))
                 )
                 .on_press(Message::ButtonPressed)
-                .next_style(iced_next::styles::button_link(next), |b, s| b.style(s))
+                .themed_style(native_theme_iced::styles::button_link(next), |b, s| b
+                    .style(s))
                 .padding(LINK_PADDING)
             ),
             tagged(
                 "basic.typography.section_heading",
-                text("Section heading").next_text(&roles.section_heading, t)
+                text("Section heading").text(&roles.section_heading, t)
             ),
             tagged(
                 "basic.typography.dialog_title",
-                text("Dialog title").next_text(&roles.dialog_title, t)
+                text("Dialog title").text(&roles.dialog_title, t)
             ),
             tagged("basic.typography.monospace", monospace),
         ]
@@ -17079,7 +17056,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .window
         .foreground
         .filter(|_| !icons.system)
-        .map(next_colour);
+        .map(iced_colour);
     let folder = |id: &'static str, size: Option<f32>| -> Element<'a, Message> {
         icons
             .folder
@@ -17162,10 +17139,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 /// at least `list.header(NONE).min_size[1]` tall where the theme states it,
 /// else as a row, two rows in `list.item_label(NONE)` -- the second
 /// selected, in `list.highlight(SELECTED).fill` and
-/// `list.item_label(SELECTED).color` ([`next_selection_pair`]) -- each at
+/// `list.item_label(SELECTED).color` ([`selection_pair`]) -- each at
 /// least `list.row(NONE).min_size[1]` tall, grown to hold its label's line
-/// box ([`next_line_box`]) and padding, which is the row where no height is
-/// stated, as the list's rows are ([`next_list_row_height`]); the two
+/// box ([`line_box`]) and padding, which is the row where no height is
+/// stated, as the list's rows are ([`list_row_height`]); the two
 /// columns half the width inside the frame each (the model states no column
 /// width); the cells padded by `list.row(NONE).padding`, none on a side it
 /// leaves unstated; a `list.grid_color` line between the columns and under
@@ -17176,7 +17153,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 /// fill rounded at the top and the last row's at the bottom where they meet
 /// it ([`table_row_style`]). The table the gpui and egui showcases build.
 fn basic_table(state: &State) -> Element<'_, Message> {
-    let r = state.next_shown();
+    let r = state.shown();
     let l = &r.list;
     let colours = TableColours::of(r, state.window_active);
     let line = r.separator.thickness;
@@ -17190,7 +17167,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     // `label` inside its padding and `rule`; its line box and padding, the
     // rule within them, where no height is stated.
     let height = |least: Option<f32>, label: &TextStyle, rule: f32| {
-        let content = next_line_box(&r.typography, label) + pad.y();
+        let content = line_box(&r.typography, label) + pad.y();
         least.map_or(content, |least| least.max(content + rule))
     };
     // A line in `colour`, a container's fill laid over the fill under it, so
@@ -17220,7 +17197,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         let mut body = column![
             container(
                 text(content)
-                    .next_text(label, &r.typography)
+                    .text(label, &r.typography)
                     .color_maybe(color)
                     .wrapping(text::Wrapping::None),
             )
@@ -17251,7 +17228,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     // and where neither height is stated the header is a row's line box and
     // padding, the line within them, as the body rows are tall.
     let head_h = height(
-        iced_next::list_header_height(r).or(row_part.min_size[1]),
+        native_theme_iced::list_header_height(r).or(row_part.min_size[1]),
         &header_label,
         line,
     );
@@ -17310,7 +17287,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
 }
 
 /// The colour [`CheckMark`] draws a box's mark in on the installed 0.8.0
-/// theme: the style's mark colour, `iced_next::styles::checkbox`'s
+/// theme: the style's mark colour, `native_theme_iced::styles::checkbox`'s
 /// `icon_color`, over the box's fill over the page the style fades the box
 /// over, `colors.window.background`, one opaque colour: a translucent one
 /// comes out of iced's mesh pipeline darker than the same colour on a quad,
@@ -17324,7 +17301,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
 /// `None` where the connector gives the box no style, and iced draws its own
 /// glyph.
 fn check_mark_colour(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     checked: bool,
     enabled: bool,
 ) -> Option<Color> {
@@ -17337,8 +17314,8 @@ fn check_mark_colour(
             is_checked: checked,
         }
     };
-    let style = iced_next::styles::checkbox(r).ok()?(&Theme::Light, status);
-    let page = next_colour(r.colors.window.background?);
+    let style = native_theme_iced::styles::checkbox(r).ok()?(&Theme::Light, status);
+    let page = iced_colour(r.colors.window.background?);
     let opacity = match r.checkbox.disabled_opacity {
         Some(opacity) if !enabled && opacity.is_finite() => opacity.clamp(0.0, 1.0),
         _ => 1.0,
@@ -17419,7 +17396,7 @@ fn switch_query(on: bool, enabled: bool) -> WidgetState {
 /// label keeps its colour disabled (iced_widget 0.14.2 `src/toggler.rs`,
 /// `default`: `text_color: None`), does not fade by itself; iced's own text
 /// colour where the theme states none.
-fn switch_label_colour(r: &native_theme::next::ResolvedTheme, state: WidgetState) -> LabelInk {
+fn switch_label_colour(r: &native_theme::ResolvedTheme, state: WidgetState) -> LabelInk {
     let s = &r.switch;
     let disabled = state.contains(WidgetState::DISABLED);
     let ruled = s
@@ -17433,11 +17410,11 @@ fn switch_label_colour(r: &native_theme::next::ResolvedTheme, state: WidgetState
     if disabled && !ruled {
         let enabled = state.difference(WidgetState::DISABLED);
         return unruled_disabled_label_ink(
-            iced_next::text_color_of(&s.label(enabled)),
+            native_theme_iced::text_color_of(&s.label(enabled)),
             s.disabled_opacity,
         );
     }
-    iced_next::text_color_of(&s.label(state)).map_or(LabelInk::Own, LabelInk::Stated)
+    native_theme_iced::text_color_of(&s.label(state)).map_or(LabelInk::Own, LabelInk::Stated)
 }
 
 /// The colour of a disabled switch's label where no rule states
@@ -17460,7 +17437,7 @@ fn unruled_disabled_label_ink(enabled: Option<Color>, opacity: Option<f32>) -> L
 /// The label colour of iced's own toggler in `status` on the installed
 /// 0.8.0 theme: [`switch_label_colour`] of the switch's state, hovered
 /// under the pointer.
-fn toggler_label_ink(r: &native_theme::next::ResolvedTheme, status: toggler::Status) -> LabelInk {
+fn toggler_label_ink(r: &native_theme::ResolvedTheme, status: toggler::Status) -> LabelInk {
     let state = match status {
         toggler::Status::Active { is_toggled } => switch_query(is_toggled, true),
         toggler::Status::Hovered { is_toggled } => {
@@ -17473,19 +17450,19 @@ fn toggler_label_ink(r: &native_theme::next::ResolvedTheme, status: toggler::Sta
 
 /// The size and line box of text in `style`, one of the 0.8.0 theme's text
 /// styles, as far as it states them: its size on its line box
-/// ([`next_line_box`]) where it states a size; else iced's own size, the
+/// ([`line_box`]) where it states a size; else iced's own size, the
 /// renderer's default text size, which the showcase leaves at
 /// `Settings::default().default_text_size`, on the style's line height
 /// where it states one, else on iced's own, `LineHeight::default()`
 /// (spec §10, rule 0).
-fn next_stated_text_box(
+fn stated_text_box(
     style: &TextStyle,
     typography: &Typography,
 ) -> (f32, iced::widget::text::LineHeight) {
     if style.stated.contains(TextStated::SIZE_PX) {
         return (
             style.size_px,
-            iced::Pixels(next_line_box(typography, style)).into(),
+            iced::Pixels(line_box(typography, style)).into(),
         );
     }
     let size = iced::Settings::default().default_text_size.0;
@@ -17497,10 +17474,10 @@ fn next_stated_text_box(
 }
 
 /// The label of a switch, `on` and `enabled`, on the installed 0.8.0
-/// theme: `switch.label(state)` ([`Typeset::next_stated`]) in
+/// theme: `switch.label(state)` ([`Typeset::stated`]) in
 /// [`switch_label_colour`].
-fn next_switch_label<'a>(
-    r: &native_theme::next::ResolvedTheme,
+fn switch_label<'a>(
+    r: &native_theme::ResolvedTheme,
     label: &'a str,
     on: bool,
     enabled: bool,
@@ -17508,7 +17485,7 @@ fn next_switch_label<'a>(
     let state = switch_query(on, enabled);
     let ink = switch_label_colour(r, state);
     text(label)
-        .next_stated(&r.switch.label(state), &r.typography)
+        .stated(&r.switch.label(state), &r.typography)
         .style(move |theme: &Theme| text::Style {
             color: ink.on(theme),
         })
@@ -17523,14 +17500,14 @@ fn next_switch_label<'a>(
 /// the application's layout width (spec §5, the switch's label), the gap
 /// the least space between them; elsewhere the row is no wider than its
 /// content.
-fn next_switch_row<'a>(
-    r: &native_theme::next::ResolvedTheme,
+fn switch_row<'a>(
+    r: &native_theme::ResolvedTheme,
     switch: Element<'a, Message>,
     label: iced::widget::Text<'a>,
     width: Length,
 ) -> (Element<'a, Message>, &'static [usize], &'static [usize]) {
     let s = &r.switch;
-    let leading = s.label_side == Some(native_theme::next::LabelSide::Leading);
+    let leading = s.label_side == Some(native_theme::LabelSide::Leading);
     let gap = s.label_gap.unwrap_or(TOGGLER_LABEL_GAP);
     let row = if s.label_gap_stretches == Some(true) {
         let label = container(label).width(Fill);
@@ -17568,12 +17545,12 @@ enum TableRow {
 /// theme: the header on `list.header(NONE).fill`, the selected row
 /// ([`BASIC_TABLE_SELECTED`]) on `list.highlight(SELECTED).fill`, asked with
 /// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
-/// false ([`next_selection_pair`]), each unfilled where unstated, the others
+/// false ([`selection_pair`]), each unfilled where unstated, the others
 /// unfilled; the header rounded at the top and the last row at the bottom
-/// by the frame's inner radius ([`next_inner_radius`]), where they meet the
+/// by the frame's inner radius ([`inner_radius`]), where they meet the
 /// frame, square elsewhere.
 fn table_row_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     row: TableRow,
     window_active: bool,
 ) -> container::Style {
@@ -17591,7 +17568,7 @@ fn table_row_style(
     container::Style {
         background: fill.map(iced::Background::Color),
         border: iced::Border {
-            radius: rounded_at(next_inner_radius(r), corners),
+            radius: rounded_at(inner_radius(r), corners),
             ..iced::Border::default()
         },
         ..container::Style::default()
@@ -17618,21 +17595,25 @@ fn header_section_fill(
 /// `list.header_label(NONE).color`, iced's own button's text colour where
 /// unstated; filled as [`header_section_fill`] gives it of
 /// `list.header(HOVER).fill` and `list.header(PRESSED).fill`, each where a
-/// rule states it (`iced_next::list_header_hover_background`,
+/// rule states it (`native_theme_iced::list_header_hover_background`,
 /// `::list_header_active_background`). In every status rounded by the
-/// frame's inner radius ([`next_inner_radius`]) at the corner the section
+/// frame's inner radius ([`inner_radius`]) at the corner the section
 /// meets the frame at, the first's top left, the last's top right, square
 /// elsewhere. iced's `table` has no header state of its own, so the
 /// showcase draws it.
 fn header_section_style(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     first: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let label = iced_next::text_color_of(&r.list.header_label(WidgetState::NONE));
-    let hovered = iced_next::list_header_hover_background(r).ok().flatten();
-    let pressed = iced_next::list_header_active_background(r).ok().flatten();
+    let label = native_theme_iced::text_color_of(&r.list.header_label(WidgetState::NONE));
+    let hovered = native_theme_iced::list_header_hover_background(r)
+        .ok()
+        .flatten();
+    let pressed = native_theme_iced::list_header_active_background(r)
+        .ok()
+        .flatten();
     let border = iced::Border {
-        radius: rounded_at(next_inner_radius(r), [first, !first, false, false]),
+        radius: rounded_at(inner_radius(r), [first, !first, false, false]),
         ..iced::Border::default()
     };
     move |_theme, status| {
@@ -17662,10 +17643,10 @@ struct TableColours {
     /// where unstated.
     row_ink: Option<Color>,
     /// The selected row's fill, `list.highlight(SELECTED).fill`
-    /// ([`next_selection_pair`]); none where unstated.
+    /// ([`selection_pair`]); none where unstated.
     selected_fill: Option<Color>,
     /// The selected row's text, `list.item_label(SELECTED).color`
-    /// ([`next_selection_pair`]); a row's where unstated.
+    /// ([`selection_pair`]); a row's where unstated.
     selected_ink: Option<Color>,
     /// The lines between the cells, `list.grid_color`.
     grid: Color,
@@ -17676,15 +17657,15 @@ struct TableColours {
 }
 
 impl TableColours {
-    fn of(r: &native_theme::next::ResolvedTheme, window_active: bool) -> Self {
+    fn of(r: &native_theme::ResolvedTheme, window_active: bool) -> Self {
         let l = &r.list;
         let view = view_focus(window_active);
-        let (selected_fill, selected_ink) = next_selection_pair(r, window_active);
-        let grid = next_colour(l.grid_color);
+        let (selected_fill, selected_ink) = selection_pair(r, window_active);
+        let grid = iced_colour(l.grid_color);
         Self {
             header_fill: drawn_fill(&l.header(view)),
-            header_ink: iced_next::text_color_of(&l.header_label(view)),
-            row_ink: iced_next::text_color_of(&l.item_label(view)),
+            header_ink: native_theme_iced::text_color_of(&l.header_label(view)),
+            row_ink: native_theme_iced::text_color_of(&l.item_label(view)),
             selected_fill,
             selected_ink,
             grid,
@@ -17719,23 +17700,23 @@ fn glyphless_when_stated(
 const EGUI_ICON_WIDTH: f32 = 14.0;
 const EGUI_ICON_WIDTH_INNER: f32 = 8.0;
 
-/// The radio `build` builds, dressed by `iced_next::radio` on `r`, the
+/// The radio `build` builds, dressed by `native_theme_iced::radio` on `r`, the
 /// installed 0.8.0 theme, at the platform's size with its dot, and `true`;
 /// iced's own radio and `false` where the theme lacks a value the connector
 /// needs (spec §10, rule 0).
-fn next_radio<'a>(
-    r: &native_theme::next::ResolvedTheme,
+fn themed_radio<'a>(
+    r: &native_theme::ResolvedTheme,
     build: impl Fn() -> iced::widget::Radio<'a, Message>,
     is_selected: bool,
 ) -> (Element<'a, Message>, bool) {
-    match iced_next::radio(r, build(), is_selected) {
+    match native_theme_iced::radio(r, build(), is_selected) {
         Ok(dressed) => (dressed, true),
         Err(_) => (build().into(), false),
     }
 }
 
 /// Where a Basic switch's track and thumb lie, as
-/// `native_theme_iced::next::switch` seats them: the track
+/// `native_theme_iced::switch` seats them: the track
 /// `switch.track(NONE).min_size[1]` tall, the thumb
 /// `switch.thumb(CHECKED).min_size[0]` across on and
 /// `switch.thumb(NONE).min_size[0]` off.
@@ -17759,7 +17740,7 @@ impl SwitchSeat {
 
 /// The seat of a switch on the installed 0.8.0 theme ([`SwitchSeat`]);
 /// `None` where a size it needs is unstated.
-fn next_switch_seat(r: &native_theme::next::ResolvedTheme) -> Option<SwitchSeat> {
+fn switch_seat(r: &native_theme::ResolvedTheme) -> Option<SwitchSeat> {
     let s = &r.switch;
     let [_, track_height] = s.track(WidgetState::NONE).min_size;
     let [thumb_on, _] = s.thumb(WidgetState::CHECKED).min_size;
@@ -17772,22 +17753,22 @@ fn next_switch_seat(r: &native_theme::next::ResolvedTheme) -> Option<SwitchSeat>
 }
 
 /// A Basic switch, `on`, sending `on_toggle` when pressed: dressed by
-/// `native_theme_iced::next::switch` on `r`, the installed 0.8.0 theme, at
-/// the platform's size, with its seat ([`next_switch_seat`]); where the
+/// `native_theme_iced::switch` on `r`, the installed 0.8.0 theme, at
+/// the platform's size, with its seat ([`switch_seat`]); where the
 /// theme lacks a value the connector needs, iced's own toggler at its own
-/// size, in `iced_next::styles::toggler`'s colours where the theme gives
+/// size, in `native_theme_iced::styles::toggler`'s colours where the theme gives
 /// them, and no seat (spec §10, rule 0).
-fn next_switch<'a>(
-    r: &native_theme::next::ResolvedTheme,
+fn switch<'a>(
+    r: &native_theme::ResolvedTheme,
     on: bool,
     on_toggle: Option<Message>,
 ) -> (Element<'a, Message>, Option<SwitchSeat>) {
-    match iced_next::switch(r, on, on_toggle.clone()) {
-        Ok(dressed) => (dressed, next_switch_seat(r)),
+    match native_theme_iced::switch(r, on, on_toggle.clone()) {
+        Ok(dressed) => (dressed, switch_seat(r)),
         Err(_) => (
             toggler(on)
                 .on_toggle_maybe(on_toggle.map(|message| move |_: bool| message.clone()))
-                .next_style(iced_next::styles::toggler(r), |toggler, style| {
+                .themed_style(native_theme_iced::styles::toggler(r), |toggler, style| {
                     toggler.style(style)
                 })
                 .into(),
@@ -17798,11 +17779,11 @@ fn next_switch<'a>(
 
 /// The Basic slider's rail height and handle diameter on the installed
 /// 0.8.0 theme, `slider.track(NONE; orientation=Horizontal).min_size[1]`
-/// and `slider.thumb(NONE).min_size[0]`, as `iced_next::styles::slider`
+/// and `slider.thumb(NONE).min_size[0]`, as `native_theme_iced::styles::slider`
 /// sizes them; iced's own where unstated, or where that style is iced's own
 /// for a value the theme lacks ([`ICED_SLIDER_RAIL`], [`ICED_SLIDER_HANDLE`]).
-fn next_slider_sizes(r: &native_theme::next::ResolvedTheme) -> (f32, f32) {
-    let (rail, handle) = next_stated_slider_sizes(r, Orientation::Horizontal);
+fn slider_sizes(r: &native_theme::ResolvedTheme) -> (f32, f32) {
+    let (rail, handle) = stated_slider_sizes(r, Orientation::Horizontal);
     (
         rail.unwrap_or(ICED_SLIDER_RAIL),
         handle.unwrap_or(ICED_SLIDER_HANDLE),
@@ -17811,12 +17792,12 @@ fn next_slider_sizes(r: &native_theme::next::ResolvedTheme) -> (f32, f32) {
 
 /// How thick a slider along `orientation` is laid out on the installed
 /// 0.8.0 theme, as the Basic page's is: as thick as what it paints, the
-/// handle or the rail where that is thicker ([`next_stated_slider_sizes`],
+/// handle or the rail where that is thicker ([`stated_slider_sizes`],
 /// iced's own where unstated); iced's own thickness (16,
 /// `Slider::DEFAULT_HEIGHT`, `VerticalSlider::DEFAULT_WIDTH`) would leave a
 /// larger handle outside the control.
-fn next_slider_girth(r: &native_theme::next::ResolvedTheme, orientation: Orientation) -> f32 {
-    let (rail, handle) = next_stated_slider_sizes(r, orientation);
+fn slider_girth(r: &native_theme::ResolvedTheme, orientation: Orientation) -> f32 {
+    let (rail, handle) = stated_slider_sizes(r, orientation);
     handle
         .unwrap_or(ICED_SLIDER_HANDLE)
         .max(rail.unwrap_or(ICED_SLIDER_RAIL))
@@ -17824,15 +17805,15 @@ fn next_slider_girth(r: &native_theme::next::ResolvedTheme, orientation: Orienta
 
 /// The rail's thickness and the handle's diameter the 0.8.0 style of a
 /// slider along `orientation` gives iced on the installed 0.8.0 theme
-/// (`iced_next::styles::slider` horizontal, `::vertical_slider` vertical):
+/// (`native_theme_iced::styles::slider` horizontal, `::vertical_slider` vertical):
 /// the track's height horizontal, its width vertical, each from that
-/// orientation's own query ([`next_slider_sizes`]); `None` for each it
+/// orientation's own query ([`slider_sizes`]); `None` for each it
 /// leaves to iced.
-fn next_stated_slider_sizes(
-    r: &native_theme::next::ResolvedTheme,
+fn stated_slider_sizes(
+    r: &native_theme::ResolvedTheme,
     orientation: Orientation,
 ) -> (Option<f32>, Option<f32>) {
-    if next_slider_unmapped(r, orientation) {
+    if slider_unmapped(r, orientation) {
         return (None, None);
     }
     let s = &r.slider;
@@ -17849,30 +17830,27 @@ fn next_stated_slider_sizes(
 
 /// Whether the 0.8.0 style of a slider along `orientation` is iced's own
 /// for a value the theme lacks.
-fn next_slider_unmapped(r: &native_theme::next::ResolvedTheme, orientation: Orientation) -> bool {
+fn slider_unmapped(r: &native_theme::ResolvedTheme, orientation: Orientation) -> bool {
     match orientation {
-        Orientation::Vertical => iced_next::styles::vertical_slider(r).is_err(),
-        Orientation::Horizontal => iced_next::styles::slider(r).is_err(),
+        Orientation::Vertical => native_theme_iced::styles::vertical_slider(r).is_err(),
+        Orientation::Horizontal => native_theme_iced::styles::slider(r).is_err(),
     }
 }
 
 /// The Widget Info rows of the rail width and thumb diameter of a slider
 /// along `orientation` on the installed 0.8.0 theme, as
-/// [`next_stated_slider_sizes`] gives them, each with its home, or iced's
+/// [`stated_slider_sizes`] gives them, each with its home, or iced's
 /// own where the theme leaves it to iced.
-fn next_slider_size_rows(
-    r: &native_theme::next::ResolvedTheme,
-    orientation: Orientation,
-) -> [String; 2] {
-    let (rail, handle) = next_stated_slider_sizes(r, orientation);
-    let unmapped = next_slider_unmapped(r, orientation);
+fn slider_size_rows(r: &native_theme::ResolvedTheme, orientation: Orientation) -> [String; 2] {
+    let (rail, handle) = stated_slider_sizes(r, orientation);
+    let unmapped = slider_unmapped(r, orientation);
     let (style, rail_home) = match orientation {
         Orientation::Vertical => (
-            "iced_next::styles::vertical_slider",
+            "native_theme_iced::styles::vertical_slider",
             "slider.track(NONE; orientation=Vertical).min_size[0]",
         ),
         Orientation::Horizontal => (
-            "iced_next::styles::slider",
+            "native_theme_iced::styles::slider",
             "slider.track(NONE; orientation=Horizontal).min_size[1]",
         ),
     };
@@ -17906,7 +17884,7 @@ const ICED_SLIDER_HANDLE: f32 = 14.0;
 /// The Basic progress bar's girth on the installed 0.8.0 theme,
 /// `progress_bar.track(NONE).min_size[1]`; iced's own,
 /// `ProgressBar::DEFAULT_GIRTH`, where unstated.
-fn next_progress_girth(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn progress_girth(r: &native_theme::ResolvedTheme) -> f32 {
     r.progress_bar.track(WidgetState::NONE).min_size[1]
         .unwrap_or(iced::widget::ProgressBar::<'static, Theme>::DEFAULT_GIRTH)
 }
@@ -17914,19 +17892,19 @@ fn next_progress_girth(r: &native_theme::next::ResolvedTheme) -> f32 {
 /// The check mark's line on the installed 0.8.0 theme,
 /// `checkbox.checkmark(NONE).stroke_width`, which the showcase paints
 /// ([`CheckMark`]); `None` where unstated, or where the connector gives the
-/// box no style (`iced_next::styles::checkbox` unmapped), and iced draws its
+/// box no style (`native_theme_iced::styles::checkbox` unmapped), and iced draws its
 /// own glyph in its own style.
-fn next_check_stroke(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
+fn check_stroke(r: &native_theme::ResolvedTheme) -> Option<f32> {
     r.checkbox
         .checkmark(WidgetState::NONE)
         .stroke_width
-        .filter(|_| iced_next::styles::checkbox(r).is_ok())
+        .filter(|_| native_theme_iced::styles::checkbox(r).is_ok())
 }
 
 /// A check box's side on the installed 0.8.0 theme,
 /// `checkbox.indicator(NONE).min_size[0]`; iced's own,
 /// [`ICED_CHECKBOX_SIZE`], where unstated.
-fn next_check_box_size(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn check_box_size(r: &native_theme::ResolvedTheme) -> f32 {
     r.checkbox.indicator(WidgetState::NONE).min_size[0].unwrap_or(ICED_CHECKBOX_SIZE)
 }
 
@@ -18039,12 +18017,12 @@ impl<Message> canvas::Program<Message> for DisclosureArrow {
     }
 }
 
-/// The colours `iced_next::styles::toggler` paints the Selection page's
+/// The colours `native_theme_iced::styles::toggler` paints the Selection page's
 /// switches in at rest, on and off, on the installed 0.8.0 theme: their
 /// tracks, the outlines the theme states, and the thumbs.
 fn toggler_paints(state: &State) -> Vec<Paint> {
     use toggler::Status;
-    let r = state.next_shown();
+    let r = state.shown();
     let s = &r.switch;
     let own = (
         "toggler::default",
@@ -18068,8 +18046,8 @@ fn toggler_paints(state: &State) -> Vec<Paint> {
         ),
     ] {
         let status = Status::Active { is_toggled };
-        let style = || iced_next::styles::toggler(r);
-        paints.extend(next_paints(
+        let style = || native_theme_iced::styles::toggler(r);
+        paints.extend(status_paints(
             state,
             "styles::toggler",
             style(),
@@ -18079,7 +18057,7 @@ fn toggler_paints(state: &State) -> Vec<Paint> {
             &[(track, "background"), (thumb, "foreground")],
             "",
         ));
-        paints.extend(next_paints(
+        paints.extend(status_paints(
             state,
             "styles::toggler",
             style(),
@@ -18090,10 +18068,10 @@ fn toggler_paints(state: &State) -> Vec<Paint> {
             &stroke_zero(&s.track(at.0), at.1),
         ));
     }
-    paints.extend(next_paints(
+    paints.extend(status_paints(
         state,
         "styles::toggler",
-        iced_next::styles::toggler(r),
+        native_theme_iced::styles::toggler(r),
         own,
         toggler_inks,
         Status::Active { is_toggled: true },
@@ -18103,13 +18081,13 @@ fn toggler_paints(state: &State) -> Vec<Paint> {
     paints
 }
 
-/// The size rows of a switch's Widget Info as [`next_switch`] draws it on
+/// The size rows of a switch's Widget Info as [`switch`] draws it on
 /// `r`, the installed 0.8.0 theme: the track, the thumb on and off and the
 /// label gap, each with the home it comes from. Where the connector cannot
 /// draw it, iced's own toggler: its track `Toggler::DEFAULT_SIZE` tall and
 /// twice as wide (iced_widget 0.14.2 `src/toggler.rs`, `layout`), its thumb
 /// its style's, with what the theme lacks.
-fn next_switch_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, String); 5] {
+fn switch_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 5] {
     let gap = match r.switch.label_gap {
         Some(gap) => format!("{gap:.0}px, switch.label_gap"),
         None => format!(
@@ -18119,7 +18097,7 @@ fn next_switch_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, St
     };
     let s = &r.switch;
     let px = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
-    match iced_next::switch::<Message, iced::Renderer>(r, false, None) {
+    match native_theme_iced::switch::<Message, iced::Renderer>(r, false, None) {
         Ok(_) => {
             let [width, height] = s.track(WidgetState::NONE).min_size;
             let [on, _] = s.thumb(WidgetState::CHECKED).min_size;
@@ -18171,15 +18149,15 @@ fn next_switch_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, St
 }
 
 /// The Widget Info rows of a switch's label on `r`, the installed 0.8.0
-/// theme, each with its home: its font ([`next_stated_text`]), its colour
+/// theme, each with its home: its font ([`stated_text`]), its colour
 /// ([`switch_label_colour`]), its side and its gap's stretch
-/// ([`next_switch_row`]) and the state glyphs. Of iced's own toggler where
+/// ([`switch_row`]) and the state glyphs. Of iced's own toggler where
 /// `toggler`, which draws its label after the track and no wider than its
 /// content whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
 /// `layout`); neither it nor the connector's switch draws a glyph on the
 /// track. What iced cannot draw is reported not mapped at its home.
-fn next_switch_label_rows(
-    r: &native_theme::next::ResolvedTheme,
+fn switch_label_rows(
+    r: &native_theme::ResolvedTheme,
     toggler: bool,
 ) -> [(&'static str, String); 5] {
     let s = &r.switch;
@@ -18187,7 +18165,7 @@ fn next_switch_label_rows(
     let font = if style.stated.is_empty() {
         "iced's own text: switch.label(NONE) states nothing".to_owned()
     } else {
-        next_font_row("switch.label(NONE)", &style)
+        themed_font_row("switch.label(NONE)", &style)
     };
     let enabled = if style.stated.contains(TextStated::COLOR) {
         "switch.label(state).color"
@@ -18223,15 +18201,15 @@ fn next_switch_label_rows(
         (false, false) => unruled,
     };
     let side = match (s.label_side, toggler) {
-        (Some(native_theme::next::LabelSide::Leading), false) => {
+        (Some(native_theme::LabelSide::Leading), false) => {
             "before the switch, switch.label_side Leading".to_owned()
         }
-        (Some(native_theme::next::LabelSide::Leading), true) => {
+        (Some(native_theme::LabelSide::Leading), true) => {
             "not mapped: switch.label_side is Leading; iced's Toggler draws its label after \
              the track alone"
                 .to_owned()
         }
-        (Some(native_theme::next::LabelSide::Trailing), _) => {
+        (Some(native_theme::LabelSide::Trailing), _) => {
             "after the switch, switch.label_side Trailing".to_owned()
         }
         (None, _) => {
@@ -18258,7 +18236,7 @@ fn next_switch_label_rows(
     };
     let glyphs = match s.show_state_glyphs {
         Some(true) => "not mapped: switch.show_state_glyphs is true; neither iced's toggler \
-                       nor native_theme_iced::next::switch draws a glyph on the track"
+                       nor native_theme_iced::switch draws a glyph on the track"
             .to_owned(),
         Some(false) => "none, switch.show_state_glyphs false".to_owned(),
         None => "none, iced's own: switch.show_state_glyphs unstated".to_owned(),
@@ -18273,19 +18251,19 @@ fn next_switch_label_rows(
 }
 
 /// The Widget Info of the Selection page's switch, the connector's
-/// ([`next_switch`]).
+/// ([`switch`]).
 fn switch_info(state: &State) -> String {
-    let next = state.next_shown();
-    let sizes = next_switch_rows(next);
+    let next = state.shown();
+    let sizes = switch_rows(next);
     let mut config: Vec<(&str, &str)> = sizes
         .iter()
         .map(|(what, value)| (*what, value.as_str()))
         .collect();
     config.push(("track radius", "switch.track_radius"));
-    let label = next_switch_label_rows(next, false);
+    let label = switch_label_rows(next, false);
     config.extend(label.iter().map(|(what, value)| (*what, value.as_str())));
     widget_tooltip(
-        "Switch (native_theme_iced::next::switch)",
+        "Switch (native_theme_iced::switch)",
         &toggler_paints(state),
         &config,
         &[(
@@ -18304,12 +18282,12 @@ fn switch_info(state: &State) -> String {
 /// at, and the homes and helpers it comes from, the Buttons page's and the
 /// Extra page's card buttons': `button.body(NONE).min_size`, each axis
 /// "unstated" where the theme states no least size on it.
-fn next_button_min_size_row(r: &native_theme::next::ResolvedTheme) -> String {
+fn button_min_size_row(r: &native_theme::ResolvedTheme) -> String {
     let axis = |v: Option<f32>| v.map_or_else(|| "unstated".to_owned(), |v| format!("{v:.0}px"));
     let [width, height] = r.button.body(WidgetState::NONE).min_size;
     format!(
-        "{} x {}, button.body(NONE).min_size: at_least(label, next_button_floor), the least \
-         size less next_button_padding; no floor on an unstated axis",
+        "{} x {}, button.body(NONE).min_size: at_least(label, button_floor), the least \
+         size less button_padding; no floor on an unstated axis",
         axis(width),
         axis(height)
     )
@@ -18319,8 +18297,8 @@ fn next_button_min_size_row(r: &native_theme::next::ResolvedTheme) -> String {
 /// rest and under the pointer.
 fn button_info(state: &State) -> String {
     use button::Status;
-    let next = state.next_shown();
-    let primary = || iced_next::styles::button_primary(next);
+    let next = state.shown();
+    let primary = || native_theme_iced::styles::button_primary(next);
     let own = (
         "button::primary",
         button::primary as fn(&Theme, Status) -> _,
@@ -18332,22 +18310,22 @@ fn button_info(state: &State) -> String {
         Err(_) => button::primary(&state.current_theme, Status::Active),
     };
     let radius_s = corners_row(&body, home, drawn.border.radius.top_left, primary().err());
-    let label = next_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
-    let min_size = next_button_min_size_row(next);
+    let label = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
+    let min_size = button_min_size_row(next);
     let config = [
         ("border-radius", radius_s.as_str()),
         ("min size", min_size.as_str()),
         (
             "padding",
-            "next_button_padding — the padding inside button.body(NONE)'s border, \
-             native_theme_iced::next::button_padding; iced's button::DEFAULT_PADDING on a \
+            "button_padding — the padding inside button.body(NONE)'s border, \
+             native_theme_iced::button_padding; iced's button::DEFAULT_PADDING on a \
              side it leaves unstated, and on every side where the body's stroke is per side \
              and not reduced",
         ),
         ("shadow", "iced's own — the model has no shadow geometry"),
         ("label", label.as_str()),
     ];
-    let mut colours = next_paints(
+    let mut colours = status_paints(
         state,
         "styles::button_primary",
         primary(),
@@ -18361,7 +18339,7 @@ fn button_info(state: &State) -> String {
         ],
         &stroke_zero(&body, home),
     );
-    colours.extend(next_paints(
+    colours.extend(status_paints(
         state,
         "styles::button_primary",
         primary(),
@@ -18375,13 +18353,16 @@ fn button_info(state: &State) -> String {
 }
 
 /// The Widget Info of the Buttons page's disabled row: each of its three
-/// classes as the page's `iced_next::styles` functions draw it disabled on
+/// classes as the page's `native_theme_iced::styles` functions draw it disabled on
 /// the installed 0.8.0 theme.
 fn disabled_buttons_info(state: &State) -> String {
-    let next = state.next_shown();
-    type ButtonStyle = iced_next::Mapped<Box<dyn Fn(&Theme, button::Status) -> button::Style>>;
+    let next = state.shown();
+    type ButtonStyle =
+        native_theme_iced::Mapped<Box<dyn Fn(&Theme, button::Status) -> button::Style>>;
     fn boxed(
-        style: iced_next::Mapped<impl Fn(&Theme, button::Status) -> button::Style + 'static>,
+        style: native_theme_iced::Mapped<
+            impl Fn(&Theme, button::Status) -> button::Style + 'static,
+        >,
     ) -> ButtonStyle {
         style.map(|style| Box::new(style) as Box<dyn Fn(&Theme, button::Status) -> button::Style>)
     }
@@ -18403,19 +18384,19 @@ fn disabled_buttons_info(state: &State) -> String {
     let classes: [(&str, ButtonStyle, _, [&'static str; 3]); 3] = [
         (
             "styles::button_primary",
-            boxed(iced_next::styles::button_primary(next)),
+            boxed(native_theme_iced::styles::button_primary(next)),
             &primary,
             ["primary bg", "primary text", "primary border"],
         ),
         (
             "styles::button",
-            boxed(iced_next::styles::button(next)),
+            boxed(native_theme_iced::styles::button(next)),
             &plain,
             ["secondary bg", "secondary text", "secondary border"],
         ),
         (
             "styles::button_danger",
-            boxed(iced_next::styles::button_danger(next)),
+            boxed(native_theme_iced::styles::button_danger(next)),
             &plain,
             ["danger bg", "danger text", "danger border"],
         ),
@@ -18431,7 +18412,7 @@ fn disabled_buttons_info(state: &State) -> String {
         } else {
             stroke_zero(body, home)
         };
-        colours.extend(next_paints(
+        colours.extend(status_paints(
             state,
             function,
             style,
@@ -18462,7 +18443,7 @@ fn disabled_buttons_info(state: &State) -> String {
                 "faded as iced fades a disabled button: button.disabled_opacity unstated".to_owned(),
         }
     );
-    let min_size = next_button_min_size_row(next);
+    let min_size = button_min_size_row(next);
     widget_tooltip(
         "Disabled Buttons",
         &colours,
@@ -18475,20 +18456,20 @@ fn disabled_buttons_info(state: &State) -> String {
 }
 
 fn view_buttons(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
     let typography = &next.typography;
 
     // A push button of the page as the Basic page's are, on the installed
     // 0.8.0 theme: its label in `button.label(NONE)` on at least
-    // [`next_button_floor`], `button.body(NONE).min_size` less the padding,
+    // [`button_floor`], `button.body(NONE).min_size` less the padding,
     // as every Buttons-page button of the gpui showcase is
-    // (`geometry::button`), padded by [`next_button_padding`]; its class's
-    // colours its `iced_next::styles` function's.
+    // (`geometry::button`), padded by [`button_padding`]; its class's
+    // colours its `native_theme_iced::styles` function's.
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = next_button_floor(next);
-    let btn_pad = next_button_padding(next);
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
+    let btn_min = button_floor(next);
+    let btn_pad = button_padding(next);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let [
         primary,
         secondary,
@@ -18502,7 +18483,7 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
         click_me,
     ] = probes::BUTTONS.map(|(id, _)| id);
 
-    let header = next_section_header(
+    let header = section_header(
         "Buttons",
         "Interactive button styles from the resolved theme",
         state,
@@ -18518,67 +18499,72 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
                     primary,
                     Length::Shrink,
                     button(at_least(
-                        text("Primary").next_text(&button_label, typography),
+                        text("Primary").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button_primary(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
+                        .style(s)),
                 ),
                 probe(
                     secondary,
                     Length::Shrink,
                     button(at_least(
-                        text("Secondary").next_text(&button_label, typography),
+                        text("Secondary").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s)),
                 ),
                 probe(
                     success,
                     Length::Shrink,
                     button(at_least(
-                        text("Success").next_text(&button_label, typography),
+                        text("Success").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button_success(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_success(next), |b, s| b
+                        .style(s)),
                 ),
                 probe(
                     warning,
                     Length::Shrink,
                     button(at_least(
-                        text("Warning").next_text(&button_label, typography),
+                        text("Warning").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button_warning(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_warning(next), |b, s| b
+                        .style(s)),
                 ),
                 probe(
                     danger,
                     Length::Shrink,
                     button(at_least(
-                        text("Danger").next_text(&button_label, typography),
+                        text("Danger").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button_danger(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
+                        .style(s)),
                 ),
                 probe(
                     text_style,
                     Length::Shrink,
                     button(at_least(
-                        text("Text Style").next_text(&button_label, typography),
+                        text("Text Style").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
                     .on_press(pressed.clone())
-                    .next_style(iced_next::styles::button_link(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_link(next), |b, s| b
+                        .style(s)),
                 ),
             ]
             .spacing(gap.widget),
@@ -18591,37 +18577,39 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
         UnlistedKey::DisabledButtons,
         column![
             title("Disabled State"),
-            text("Buttons without on_press are rendered as disabled:").next_body(next),
+            text("Buttons without on_press are rendered as disabled:").body(next),
             row![
                 probe(
                     disabled_primary,
                     Length::Shrink,
                     button(at_least(
-                        text("Disabled Primary").next_text(&button_label, typography),
+                        text("Disabled Primary").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
-                    .next_style(iced_next::styles::button_primary(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
+                        .style(s)),
                 ),
                 probe(
                     disabled_secondary,
                     Length::Shrink,
                     button(at_least(
-                        text("Disabled Secondary").next_text(&button_label, typography),
+                        text("Disabled Secondary").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
-                    .next_style(iced_next::styles::button(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s)),
                 ),
                 probe(
                     disabled_danger,
                     Length::Shrink,
                     button(at_least(
-                        text("Disabled Danger").next_text(&button_label, typography),
+                        text("Disabled Danger").text(&button_label, typography),
                         btn_min
                     ))
                     .padding(btn_pad)
-                    .next_style(iced_next::styles::button_danger(next), |b, s| b.style(s)),
+                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
+                        .style(s)),
                 ),
             ]
             .spacing(gap.widget),
@@ -18639,14 +18627,15 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
                 click_me,
                 Length::Shrink,
                 button(at_least(
-                    text("Click me!").next_text(&button_label, typography),
+                    text("Click me!").text(&button_label, typography),
                     btn_min
                 ))
                 .padding(btn_pad)
                 .on_press(pressed)
-                .next_style(iced_next::styles::button_primary(next), |b, s| b.style(s)),
+                .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
+                    .style(s)),
             ),
-            text(counter_text).next_body(next),
+            text(counter_text).body(next),
         ]
         .spacing(gap.widget)
         .align_y(iced::Center),
@@ -18654,9 +18643,9 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
     .spacing(gap.widget);
 
     // The rules between the groups `separator.thickness` thick, in
-    // `iced_next::styles::rule`'s colour.
+    // `native_theme_iced::styles::rule`'s colour.
     let divider =
-        || rule::horizontal(next.separator.thickness).style(iced_next::styles::rule(next));
+        || rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next));
     column![
         header,
         primary_row,
@@ -18678,23 +18667,23 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
 /// rest, under the pointer and focused.
 fn text_input_info(state: &State) -> String {
     use text_input::Status;
-    let next = state.next_shown();
+    let next = state.shown();
     let radius_s = input_corners(state);
-    let text = next_font_row("input.text(NONE)", &next.input.text(WidgetState::NONE));
+    let text = themed_font_row("input.text(NONE)", &next.input.text(WidgetState::NONE));
     let config = [
         ("border-radius", radius_s.as_str()),
         (
             "padding",
-            "next_input_padding — the padding inside input.field(NONE)'s border, \
-             native_theme_iced::next::input_padding; iced's text_input::DEFAULT_PADDING \
+            "input_padding — the padding inside input.field(NONE)'s border, \
+             native_theme_iced::input_padding; iced's text_input::DEFAULT_PADDING \
              on a side it leaves unstated, and on every side where the field's stroke is \
              per side and not reduced",
         ),
         ("text", text.as_str()),
     ];
-    let field = || iced_next::styles::text_input(next);
+    let field = || native_theme_iced::styles::text_input(next);
     let zero = stroke_zero(&next.input.field(WidgetState::NONE), "input.field(NONE)");
-    let mut colours = next_paints(
+    let mut colours = status_paints(
         state,
         "styles::text_input",
         field(),
@@ -18714,7 +18703,7 @@ fn text_input_info(state: &State) -> String {
         (Status::Hovered, "hover border"),
         (Status::Focused { is_hovered: false }, "focus border"),
     ] {
-        colours.extend(next_paints(
+        colours.extend(status_paints(
             state,
             "styles::text_input",
             field(),
@@ -18757,8 +18746,8 @@ const ICED_CONTAINER: (&str, fn(&Theme, ()) -> container::Style) =
 /// `input.field(NONE).corners` ([`corners_row`]), at the radius the field's
 /// style draws.
 fn input_corners(state: &State) -> String {
-    let next = state.next_shown();
-    let style = iced_next::styles::text_input(next);
+    let next = state.shown();
+    let style = native_theme_iced::styles::text_input(next);
     let at_rest = text_input::Status::Active;
     let drawn = match &style {
         Ok(style) => style(&state.current_theme, at_rest),
@@ -18774,14 +18763,14 @@ fn input_corners(state: &State) -> String {
 
 /// The Widget Info of the Inputs page's password field.
 fn secure_text_input_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let radius_s = input_corners(state);
     widget_tooltip(
         "TextInput (secure)",
-        &next_paints(
+        &status_paints(
             state,
             "styles::text_input",
-            iced_next::styles::text_input(next),
+            native_theme_iced::styles::text_input(next),
             ICED_TEXT_INPUT,
             text_input_inks,
             text_input::Status::Active,
@@ -18792,9 +18781,9 @@ fn secure_text_input_info(state: &State) -> String {
             ("border-radius", &radius_s),
             (
                 "text",
-                next_font_row(
+                themed_font_row(
                     "input.text(NONE)",
-                    &state.next_shown().input.text(WidgetState::NONE),
+                    &state.shown().input.text(WidgetState::NONE),
                 )
                 .as_str(),
             ),
@@ -18805,9 +18794,9 @@ fn secure_text_input_info(state: &State) -> String {
 
 /// The Widget Info of the Inputs page's multi-line editor.
 fn text_editor_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let area = next.text_area.field(WidgetState::NONE);
-    let style = || iced_next::styles::text_editor(next);
+    let style = || native_theme_iced::styles::text_editor(next);
     let at_rest = text_editor::Status::Active;
     let drawn = match style() {
         Ok(style) => style(&state.current_theme, at_rest),
@@ -18822,7 +18811,7 @@ fn text_editor_info(state: &State) -> String {
     widget_tooltip_themed(
         state,
         "TextEditor (multi-line)",
-        &next_paints(
+        &status_paints(
             state,
             "styles::text_editor",
             style(),
@@ -18844,9 +18833,9 @@ fn text_editor_info(state: &State) -> String {
             ("border-radius", &area_radius_s),
             (
                 "text",
-                next_font_row(
+                themed_font_row(
                     "text_area.text(NONE)",
-                    &state.next_shown().text_area.text(WidgetState::NONE),
+                    &state.shown().text_area.text(WidgetState::NONE),
                 )
                 .as_str(),
             ),
@@ -18859,12 +18848,12 @@ fn text_editor_info(state: &State) -> String {
 }
 
 fn view_inputs(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
     let typography = &next.typography;
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
 
-    let header = next_section_header(
+    let header = section_header(
         "Inputs",
         "Single-line TextInput and multi-line TextEditor",
         state,
@@ -18872,18 +18861,18 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
 
     // The fields as the Basic page's text fields are, on the installed 0.8.0
     // theme: their text `input.text(NONE)`, their padding
-    // [`next_input_padding`], at least `input.field(NONE).min_size[1]` tall
-    // ([`next_control_line`]), the focus ring round each following the
-    // field's corners ([`next_field_radius`], [`next_focus_ring`]); their
-    // colours and corners `iced_next::styles::text_input`'s.
+    // [`input_padding`], at least `input.field(NONE).min_size[1]` tall
+    // ([`control_line`]), the focus ring round each following the
+    // field's corners ([`field_radius`], [`focus_ring`]); their
+    // colours and corners `native_theme_iced::styles::text_input`'s.
     let input_field = next.input.field(WidgetState::NONE);
     let input_label = next.input.text(WidgetState::NONE);
-    let inp_pad = next_input_padding(next);
-    let input_line = next_control_line(next, &input_label, input_field.min_size[1], inp_pad);
-    let input_radius = next_field_radius(&input_field);
+    let inp_pad = input_padding(next);
+    let input_line = control_line(next, &input_label, input_field.min_size[1], inp_pad);
+    let input_radius = field_radius(&input_field);
     // The corners the caption names: the field's own where the theme
     // states them, iced's own field's where not.
-    let radius = match iced_next::radius_of(&input_field) {
+    let radius = match native_theme_iced::radius_of(&input_field) {
         Some(radius) => format!("input.field(NONE).corners: {radius:.0}px"),
         None => format!("corners: iced's own {ICED_FIELD_RADIUS:.0}px"),
     };
@@ -18892,10 +18881,11 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
             .on_input(Message::TextInputChanged)
             .size(input_label.size_px)
             .line_height(input_line)
-            .next_font(&input_label, |field, font| field.font(font))
-            .next_style(iced_next::styles::text_input(next), |field, style| {
-                field.style(style)
-            })
+            .themed_font(&input_label, |field, font| field.font(font))
+            .themed_style(
+                native_theme_iced::styles::text_input(next),
+                |field, style| field.style(style),
+            )
             .padding(inp_pad)
     };
 
@@ -18903,13 +18893,13 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
         UnlistedKey::TextInput,
         column![
             title("TextInput (single line)"),
-            next_focus_ring(
+            focus_ring(
                 next,
                 RingPart::Input,
                 input_radius,
                 field("Type something here...").id(TEXT_INPUT_ID)
             ),
-            next_caption_text(
+            caption_text(
                 state,
                 format!("Characters: {}  |  {radius}", state.text_input_value.len()),
                 None
@@ -18923,7 +18913,7 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
         UnlistedKey::SecureTextInput,
         column![
             title("TextInput (secure / password)"),
-            next_focus_ring(
+            focus_ring(
                 next,
                 RingPart::Input,
                 input_radius,
@@ -18935,8 +18925,8 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
     );
 
     // The editor as the Basic page's text area is: the lines of
-    // `text_area.text(NONE)` ([`next_line_box`]), the padding
-    // [`next_text_area_padding`], the focus ring following the field's
+    // `text_area.text(NONE)` ([`line_box`]), the padding
+    // [`text_area_padding`], the focus ring following the field's
     // corners; the showcase's own 180 px tall.
     let area_field = next.text_area.field(WidgetState::NONE);
     let area_label = next.text_area.text(WidgetState::NONE);
@@ -18947,23 +18937,24 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
             probe(
                 probes::TEXT_EDITOR,
                 Fill,
-                next_focus_ring(
+                focus_ring(
                     next,
                     RingPart::TextArea,
-                    next_field_radius(&area_field),
+                    field_radius(&area_field),
                     text_editor(&state.text_editor_content)
                         .on_action(Message::EditorAction)
                         .size(area_label.size_px)
-                        .line_height(iced::Pixels(next_line_box(typography, &area_label)))
-                        .next_font(&area_label, |area, font| area.font(font))
-                        .next_style(iced_next::styles::text_editor(next), |area, style| {
-                            area.style(style)
-                        })
-                        .padding(next_text_area_padding(next))
+                        .line_height(iced::Pixels(line_box(typography, &area_label)))
+                        .themed_font(&area_label, |area, font| area.font(font))
+                        .themed_style(
+                            native_theme_iced::styles::text_editor(next),
+                            |area, style| { area.style(style) }
+                        )
+                        .padding(text_area_padding(next))
                         .height(Length::Fixed(180.0)),
                 ),
             ),
-            next_caption_text(
+            caption_text(
                 state,
                 "Supports multi-line editing, selection, and scrolling",
                 None
@@ -18974,9 +18965,9 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
     );
 
     // The rules between the groups `separator.thickness` thick, in
-    // `iced_next::styles::rule`'s colour.
+    // `native_theme_iced::styles::rule`'s colour.
     let divider =
-        || rule::horizontal(next.separator.thickness).style(iced_next::styles::rule(next));
+        || rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next));
     column![
         header,
         single_line,
@@ -18997,9 +18988,9 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
 /// The Widget Info of the Selection page's checkboxes, checked and not.
 fn checkbox_info(state: &State) -> String {
     use checkbox::Status;
-    let next = state.next_shown();
+    let next = state.shown();
     let indicator = next.checkbox.indicator(WidgetState::NONE);
-    let style = || iced_next::styles::checkbox(next);
+    let style = || native_theme_iced::styles::checkbox(next);
     let own = (
         "checkbox::primary",
         checkbox::primary as fn(&Theme, Status) -> _,
@@ -19023,10 +19014,10 @@ fn checkbox_info(state: &State) -> String {
     );
     // The gap and the box the page lays the check boxes out by, on the
     // installed 0.8.0 theme: `checkbox.label_gap` and
-    // [`next_check_box_size`], the box's side, which `Checkbox::size`
+    // [`check_box_size`], the box's side, which `Checkbox::size`
     // (checkbox.rs:176, laid out at :287) takes.
     let label_gap_s = format!("{:.0}px, checkbox.label_gap", next.checkbox.label_gap);
-    let box_size = next_check_box_size(next);
+    let box_size = check_box_size(next);
     let indicator_width_s = match next.checkbox.indicator(WidgetState::NONE).min_size[0] {
         Some(_) => format!("{box_size:.0}px, checkbox.indicator(NONE).min_size[0]"),
         None => format!(
@@ -19053,7 +19044,7 @@ fn checkbox_info(state: &State) -> String {
             ],
         ),
     ] {
-        colours.extend(next_paints(
+        colours.extend(status_paints(
             state,
             "styles::checkbox",
             style(),
@@ -19073,7 +19064,7 @@ fn checkbox_info(state: &State) -> String {
             ("box size", &indicator_width_s),
             (
                 "label",
-                next_font_row(
+                themed_font_row(
                     "checkbox.label(NONE)",
                     &next.checkbox.label(WidgetState::NONE),
                 )
@@ -19091,26 +19082,26 @@ fn checkbox_info(state: &State) -> String {
 /// The Widget Info of the Selection page's radio buttons, selected and not.
 fn radio_info(state: &State) -> String {
     use radio::Status;
-    // The gap, the circle and the dot [`next_radio`] lays the radios out by
-    // on the installed 0.8.0 theme: `iced_next::radio`'s `Radio::spacing`
+    // The gap, the circle and the dot [`themed_radio`] lays the radios out by
+    // on the installed 0.8.0 theme: `native_theme_iced::radio`'s `Radio::spacing`
     // and `Radio::size` and the dot it lays over the circle, where the theme
     // states its size; iced's own radio, `Radio::DEFAULT_SPACING` and
     // `Radio::DEFAULT_SIZE` (iced_widget 0.14.2 `src/radio.rs`), where the
     // connector cannot dress it. Unstated or not dressed, the dot is iced's
     // own, half the circle (radio.rs:409).
-    let next = state.next_shown();
+    let next = state.shown();
     type IcedRadio = iced::widget::Radio<'static, Message>;
     let own = |value: f32, name: &str, why: &str| format!("{value:.0}px, iced's own {name}: {why}");
     let (own_size, own_spacing) = (IcedRadio::DEFAULT_SIZE, IcedRadio::DEFAULT_SPACING);
     // Whether the connector dresses the page's radios: one built as
-    // [`view_selection`] builds them, handed to [`next_radio`].
+    // [`view_selection`] builds them, handed to [`themed_radio`].
     let radio_label = next.radio.label(WidgetState::NONE);
-    let (_, dressed) = next_radio(
+    let (_, dressed) = themed_radio(
         next,
         || {
             radio("", Fruit::Apple, None, Message::FruitSelected)
                 .text_size(radio_label.size_px)
-                .next_font(&radio_label, |radio, font| radio.font(font))
+                .themed_font(&radio_label, |radio, font| radio.font(font))
         },
         false,
     );
@@ -19130,7 +19121,7 @@ fn radio_info(state: &State) -> String {
                 .map(|d| format!("{d:.0}px, radio.dot(NONE).min_size[0]")),
         )
     } else {
-        let why = "the theme lacks a value iced_next::radio needs";
+        let why = "the theme lacks a value native_theme_iced::radio needs";
         (
             own(own_spacing, "Radio::DEFAULT_SPACING", why),
             own(own_size, "Radio::DEFAULT_SIZE", why),
@@ -19156,7 +19147,7 @@ fn radio_info(state: &State) -> String {
             "iced's own radio: its own dot, half the circle (radio.rs:409)",
         )),
     }
-    let label_s = next_font_row("radio.label(NONE)", &radio_label);
+    let label_s = themed_font_row("radio.label(NONE)", &radio_label);
     sizes.push(("label", label_s.as_str()));
     let zero = stroke_zero(
         &next.radio.indicator(WidgetState::NONE),
@@ -19186,10 +19177,10 @@ fn radio_info(state: &State) -> String {
             ],
         ),
     ] {
-        colours.extend(next_paints(
+        colours.extend(status_paints(
             state,
             "styles::radio",
-            iced_next::styles::radio(next),
+            native_theme_iced::styles::radio(next),
             ("radio::default", radio::default as fn(&Theme, Status) -> _),
             radio_inks,
             Status::Active { is_selected },
@@ -19202,9 +19193,9 @@ fn radio_info(state: &State) -> String {
 
 /// The Widget Info of the Selection page's pick list and its menu.
 fn pick_list_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let field = next.combo_box.field(WidgetState::NONE);
-    let style = || iced_next::styles::pick_list(next);
+    let style = || native_theme_iced::styles::pick_list(next);
     let at_rest = pick_list::Status::Active;
     let drawn = match style() {
         Ok(style) => style(&state.current_theme, at_rest),
@@ -19216,13 +19207,13 @@ fn pick_list_info(state: &State) -> String {
         drawn.border.radius.top_left,
         style().err(),
     );
-    // The arrow [`next_arrow_handle`] draws, at [`next_arrow_size`].
-    let arrow_size_s = format!("{:.0}px", next_arrow_size(next));
-    let rows = next_font_row(
+    // The arrow [`arrow_handle`] draws, at [`arrow_size`].
+    let arrow_size_s = format!("{:.0}px", arrow_size(next));
+    let rows = themed_font_row(
         "combo_box.label(NONE)",
         &next.combo_box.label(WidgetState::NONE),
     );
-    let mut colours = next_paints(
+    let mut colours = status_paints(
         state,
         "styles::pick_list",
         style(),
@@ -19252,7 +19243,7 @@ fn pick_list_info(state: &State) -> String {
             (
                 "dropdown arrow",
                 "an open chevron, the platforms' glyph, drawn as iced's own \
-                 Iced-Icons U+E803 (native_theme_iced::next::pick_list_handle); \
+                 Iced-Icons U+E803 (native_theme_iced::pick_list_handle); \
                  its stroke is the font's, the theme states none",
             ),
             ("arrow color", "ComboBoxTheme carries no arrow color"),
@@ -19263,9 +19254,9 @@ fn pick_list_info(state: &State) -> String {
 
 /// Why a menu's frame is 0 wide where it is ([`stroke_zero`]): its border
 /// is `menu.panel(NONE)`'s stroke where that states one, else
-/// `popover.panel`'s, as `iced_next::styles::menu` and
-/// `iced_next::styles::aw::menu` take it.
-fn menu_frame_zero(r: &native_theme::next::ResolvedTheme) -> String {
+/// `popover.panel`'s, as `native_theme_iced::styles::menu` and
+/// `native_theme_iced::styles::aw::menu` take it.
+fn menu_frame_zero(r: &native_theme::ResolvedTheme) -> String {
     let panel = r.menu.panel(WidgetState::NONE);
     if panel.stated.contains(PartStated::STROKE) {
         stroke_zero(&panel, "menu.panel(NONE)")
@@ -19274,15 +19265,15 @@ fn menu_frame_zero(r: &native_theme::next::ResolvedTheme) -> String {
     }
 }
 
-/// The colours `iced_next::styles::menu` paints a drop-down's menu in on
+/// The colours `native_theme_iced::styles::menu` paints a drop-down's menu in on
 /// the installed 0.8.0 theme.
 fn menu_paints(state: &State) -> Vec<Paint> {
-    let next = state.next_shown();
+    let next = state.shown();
     let zero = menu_frame_zero(next);
-    next_paints(
+    status_paints(
         state,
         "styles::menu",
-        iced_next::styles::menu(next).map(statusless),
+        native_theme_iced::styles::menu(next).map(statusless),
         ("menu::default", |theme, ()| {
             iced::overlay::menu::default(theme)
         }),
@@ -19301,25 +19292,25 @@ fn menu_paints(state: &State) -> Vec<Paint> {
 
 /// The height iced's own Toggler is laid out at on the installed 0.8.0
 /// theme: `switch.track(NONE).min_size[1]` where stated and
-/// `iced_next::styles::toggler` gives the toggler its colours; else iced's
+/// `native_theme_iced::styles::toggler` gives the toggler its colours; else iced's
 /// own, `Toggler::DEFAULT_SIZE` (iced_widget 0.14.2 `src/toggler.rs`).
-fn next_toggler_size(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn toggler_size(r: &native_theme::ResolvedTheme) -> f32 {
     let own = iced::widget::Toggler::<'static, Message>::DEFAULT_SIZE;
-    match iced_next::styles::toggler(r) {
+    match native_theme_iced::styles::toggler(r) {
         Ok(_) => r.switch.track(WidgetState::NONE).min_size[1].unwrap_or(own),
         Err(_) => own,
     }
 }
 
 /// The size rows of iced's own Toggler's Widget Info on `r`, the installed
-/// 0.8.0 theme, as [`next_toggler_size`] and `iced_next::styles::toggler`
+/// 0.8.0 theme, as [`toggler_size`] and `native_theme_iced::styles::toggler`
 /// draw it: the corners, the track's height, and the thumb on and off,
 /// which iced insets by the style's padding ratio, the theme's where the
 /// thumb fits its track and iced's own where it does not; each with its
 /// home, or iced's own with what the theme lacks.
-fn next_toggler_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, String); 4] {
+fn toggler_rows(r: &native_theme::ResolvedTheme) -> [(&'static str, String); 4] {
     let own = iced::widget::Toggler::<'static, Message>::DEFAULT_SIZE;
-    if let Err(unmapped) = iced_next::styles::toggler(r) {
+    if let Err(unmapped) = native_theme_iced::styles::toggler(r) {
         let why = unmapped.to_string();
         return [
             ("border-radius", format!("iced's own toggler's: {why}")),
@@ -19334,7 +19325,7 @@ fn next_toggler_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, S
     let s = &r.switch;
     let track = s.track(WidgetState::NONE);
     let height = track.min_size[1];
-    let radius = match iced_next::radius_of(&track) {
+    let radius = match native_theme_iced::radius_of(&track) {
         Some(radius) => format!("{radius:.0}px, switch.track(NONE).corners"),
         None => "iced's own, round ends: switch.track(NONE).corners unstated".to_owned(),
     };
@@ -19370,8 +19361,8 @@ fn next_toggler_rows(r: &native_theme::next::ResolvedTheme) -> [(&'static str, S
 
 /// The Widget Info of the Selection page's iced Toggler.
 fn iced_toggler_info(state: &State) -> String {
-    let [radius, height, on, off] = next_toggler_rows(state.next_shown());
-    let label = next_switch_label_rows(state.next_shown(), true);
+    let [radius, height, on, off] = toggler_rows(state.shown());
+    let label = switch_label_rows(state.shown(), true);
     let mut config: Vec<(&str, &str)> = vec![
         (radius.0, &radius.1),
         (height.0, &height.1),
@@ -19396,14 +19387,14 @@ fn iced_toggler_info(state: &State) -> String {
 
 /// The Widget Info of the Selection page's combo box.
 fn combo_box_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let input_radius_s = input_corners(state);
     widget_tooltip(
         "ComboBox (searchable dropdown)",
-        &next_paints(
+        &status_paints(
             state,
             "styles::text_input",
-            iced_next::styles::text_input(next),
+            native_theme_iced::styles::text_input(next),
             ICED_TEXT_INPUT,
             text_input_inks,
             text_input::Status::Active,
@@ -19421,9 +19412,9 @@ fn combo_box_info(state: &State) -> String {
             ("border-radius", &input_radius_s),
             (
                 "text and menu rows",
-                next_font_row(
+                themed_font_row(
                     "combo_box.label(NONE)",
-                    &state.next_shown().combo_box.label(WidgetState::NONE),
+                    &state.shown().combo_box.label(WidgetState::NONE),
                 )
                 .as_str(),
             ),
@@ -19436,26 +19427,26 @@ fn combo_box_info(state: &State) -> String {
 }
 
 fn view_selection(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
     let typography = &next.typography;
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
-    let caption = |content: String| next_caption_text(state, content, None);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
+    let caption = |content: String| caption_text(state, content, None);
 
-    let header = next_section_header(
+    let header = section_header(
         "Selection Widgets",
         "Checkbox, Radio, Toggler, PickList, and ComboBox",
         state,
     );
 
     // The check boxes as the Basic page's are, on the installed 0.8.0
-    // theme: the box [`next_check_box_size`] across, `checkbox.label_gap`
+    // theme: the box [`check_box_size`] across, `checkbox.label_gap`
     // from the label in `checkbox.label(NONE)`; their colours and iced's
-    // own check glyph `iced_next::styles::checkbox`'s, iced's own box where
+    // own check glyph `native_theme_iced::styles::checkbox`'s, iced's own box where
     // the theme lacks a value the style needs.
     let check_label = next.checkbox.label(WidgetState::NONE);
-    let check_line = iced::Pixels(next_line_box(typography, &check_label));
-    let box_width = next_check_box_size(next);
+    let check_line = iced::Pixels(line_box(typography, &check_label));
+    let box_width = check_box_size(next);
     let check = |checked: bool, label: &'static str, toggled: fn(bool) -> Message| {
         checkbox(checked)
             .label(label)
@@ -19463,8 +19454,8 @@ fn view_selection(state: &State) -> Element<'_, Message> {
             .size(box_width)
             .text_size(check_label.size_px)
             .text_line_height(check_line)
-            .next_font(&check_label, |boxed, font| boxed.font(font))
-            .next_style(iced_next::styles::checkbox(next), |boxed, style| {
+            .themed_font(&check_label, |boxed, font| boxed.font(font))
+            .themed_style(native_theme_iced::styles::checkbox(next), |boxed, style| {
                 boxed.style(style)
             })
             .on_toggle(toggled)
@@ -19507,19 +19498,19 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The radios as the Basic page's are, on the installed 0.8.0 theme
-    // ([`next_radio`]): `iced_next::radio` draws the circle, the dot, the
+    // ([`themed_radio`]): `native_theme_iced::radio` draws the circle, the dot, the
     // gap and their colours together, iced's own radio where the theme
     // lacks a value it needs; their labels in `radio.label(NONE)`.
     let radio_label = next.radio.label(WidgetState::NONE);
-    let radio_line = iced::Pixels(next_line_box(typography, &radio_label));
+    let radio_line = iced::Pixels(line_box(typography, &radio_label));
     let option = |label: &'static str, fruit: Fruit| {
-        next_radio(
+        themed_radio(
             next,
             || {
                 radio(label, fruit, state.selected_fruit, Message::FruitSelected)
                     .text_size(radio_label.size_px)
                     .text_line_height(radio_line)
-                    .next_font(&radio_label, |radio, font| radio.font(font))
+                    .themed_font(&radio_label, |radio, font| radio.font(font))
             },
             state.selected_fruit == Some(fruit),
         )
@@ -19557,46 +19548,46 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The page's switch is the connector's on the installed 0.8.0 theme, as
-    // the Basic page's ([`next_switch`]): its track
+    // the Basic page's ([`switch`]): its track
     // `switch.track(NONE).min_size`, its label the switch's
-    // ([`next_switch_label`]) laid out by [`next_switch_row`], the two at the
+    // ([`switch_label`]) laid out by [`switch_row`], the two at the
     // ends of the column where `switch.label_gap_stretches` is true. iced's
     // own toggler stays shown below it, so the widget iced offers is on show
     // under the theme too, its track twice its height, its label in
     // `switch.label(NONE)` where stated, coloured per status
     // ([`toggler_label_ink`]), after the track and no wider than its content
     // whatever the theme states (iced_widget 0.14.2 `src/toggler.rs`,
-    // `layout`); the toggler [`next_toggler_size`] tall, its thumb inset by
-    // `iced_next::styles::toggler`'s padding ratio.
-    let switch_row = next_switch_row(
+    // `layout`); the toggler [`toggler_size`] tall, its thumb inset by
+    // `native_theme_iced::styles::toggler`'s padding ratio.
+    let switch_row = switch_row(
         next,
         probe(
             probes::TOGGLER,
             Length::Shrink,
-            next_switch(
+            switch(
                 next,
                 state.toggler_enabled,
                 Some(Message::TogglerToggled(!state.toggler_enabled)),
             )
             .0,
         ),
-        next_switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
+        switch_label(next, "Feature flag enabled", state.toggler_enabled, true),
         Fill,
     )
     .0;
     let switch = hoverable(UnlistedKey::Switch, switch_row);
     let label_style = next.switch.label(WidgetState::NONE);
-    let (label_size, label_line) = next_stated_text_box(&label_style, typography);
+    let (label_size, label_line) = stated_text_box(&label_style, typography);
     let own_toggler = toggler(state.toggler_enabled)
         .label("iced's Toggler")
-        .size(next_toggler_size(next))
+        .size(toggler_size(next))
         .text_size(label_size)
         .text_line_height(label_line)
-        .next_font(&label_style, |toggler, font| toggler.font(font));
-    // In `iced_next::styles::toggler`'s colours, iced's own where it cannot
+        .themed_font(&label_style, |toggler, font| toggler.font(font));
+    // In `native_theme_iced::styles::toggler`'s colours, iced's own where it cannot
     // map them, the label coloured over either.
     let inked_toggler = own_toggler.style(move |theme: &Theme, status| {
-        let dressed = match iced_next::styles::toggler(next) {
+        let dressed = match native_theme_iced::styles::toggler(next) {
             Ok(style) => style(theme, status),
             Err(_) => toggler::default(theme, status),
         };
@@ -19638,15 +19629,15 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     // The drop-down and the searchable combo box as the Basic page's
     // drop-down and the Theme row's field are, on the installed 0.8.0
     // theme: their label `combo_box.label(NONE)`, their padding
-    // ([`next_drop_down_padding`], [`next_combo_field_padding`]), at least
-    // `combo_box.field(NONE).min_size[1]` tall ([`next_control_line`]), the
-    // drop-down's arrow [`next_arrow_handle`]; the showcase's own 250 px
-    // wide; their colours `iced_next::styles::pick_list`'s, `::text_input`'s
+    // ([`drop_down_padding`], [`combo_field_padding`]), at least
+    // `combo_box.field(NONE).min_size[1]` tall ([`control_line`]), the
+    // drop-down's arrow [`arrow_handle`]; the showcase's own 250 px
+    // wide; their colours `native_theme_iced::styles::pick_list`'s, `::text_input`'s
     // and `::menu`'s, iced's own where the theme lacks a value one needs.
     let combo_label = next.combo_box.label(WidgetState::NONE);
     let combo_min = next.combo_box.field(WidgetState::NONE).min_size[1];
-    let list_pad = next_drop_down_padding(next);
-    let field_pad = next_combo_field_padding(next);
+    let list_pad = drop_down_padding(next);
+    let field_pad = combo_field_padding(next);
     let pickers = hoverable(
         UnlistedKey::PickList,
         column![
@@ -19659,15 +19650,15 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                     state.pick_list_selected.as_ref(),
                     Message::PickListSelected,
                 )
-                .handle(next_arrow_handle(next))
+                .handle(arrow_handle(next))
                 .padding(list_pad)
-                .text_line_height(next_control_line(next, &combo_label, combo_min, list_pad))
+                .text_line_height(control_line(next, &combo_label, combo_min, list_pad))
                 .text_size(combo_label.size_px)
-                .next_font(&combo_label, |list, font| list.font(font))
-                .next_style(iced_next::styles::pick_list(next), |list, style| {
+                .themed_font(&combo_label, |list, font| list.font(font))
+                .themed_style(native_theme_iced::styles::pick_list(next), |list, style| {
                     list.style(style)
                 })
-                .next_style(iced_next::styles::menu(next), |list, style| {
+                .themed_style(native_theme_iced::styles::menu(next), |list, style| {
                     list.menu_style(style)
                 })
                 .width(Length::Fixed(250.0))
@@ -19695,13 +19686,14 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                     Message::ComboBoxSelected,
                 )
                 .padding(field_pad)
-                .line_height(next_control_line(next, &combo_label, combo_min, field_pad))
+                .line_height(control_line(next, &combo_label, combo_min, field_pad))
                 .size(combo_label.size_px)
-                .next_font(&combo_label, |field, font| field.font(font))
-                .next_style(iced_next::styles::text_input(next), |field, style| {
-                    field.input_style(style)
-                })
-                .next_style(iced_next::styles::menu(next), |field, style| {
+                .themed_font(&combo_label, |field, font| field.font(font))
+                .themed_style(
+                    native_theme_iced::styles::text_input(next),
+                    |field, style| { field.input_style(style) }
+                )
+                .themed_style(native_theme_iced::styles::menu(next), |field, style| {
                     field.menu_style(style)
                 })
                 .width(Length::Fixed(250.0))
@@ -19716,16 +19708,16 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The rules between the groups `separator.thickness` thick, in
-    // `iced_next::styles::rule`'s colour.
+    // `native_theme_iced::styles::rule`'s colour.
     let thickness = next.separator.thickness;
-    let divider = || rule::horizontal(thickness).style(iced_next::styles::rule(next));
+    let divider = || rule::horizontal(thickness).style(native_theme_iced::styles::rule(next));
     column![
         header,
         row![
             column![checkboxes, divider(), togglers]
                 .spacing(gap.section)
                 .width(Fill),
-            rule::vertical(thickness).style(iced_next::styles::rule(next)),
+            rule::vertical(thickness).style(native_theme_iced::styles::rule(next)),
             column![radios, divider(), pickers, divider(), combos]
                 .spacing(gap.section)
                 .width(Fill),
@@ -19746,16 +19738,16 @@ fn view_selection(state: &State) -> Element<'_, Message> {
 /// `hovered`, under the pointer.
 fn slider_paints(state: &State, hovered: bool) -> Vec<Paint> {
     use slider::Status;
-    let r = state.next_shown();
+    let r = state.shown();
     let own = (
         "slider::default",
         slider::default as fn(&Theme, Status) -> _,
     );
     // Both orientations' styles paint alike: the query's orientation moves
-    // the rail's thickness alone (`iced_next::styles::vertical_slider`).
-    let style = || iced_next::styles::slider(r);
+    // the rail's thickness alone (`native_theme_iced::styles::vertical_slider`).
+    let style = || native_theme_iced::styles::slider(r);
     let zero = stroke_zero(&r.slider.thumb(WidgetState::NONE), "slider.thumb(NONE)");
-    let mut paints = next_paints(
+    let mut paints = status_paints(
         state,
         "styles::slider",
         style(),
@@ -19769,7 +19761,7 @@ fn slider_paints(state: &State, hovered: bool) -> Vec<Paint> {
         ],
         "",
     );
-    paints.extend(next_paints(
+    paints.extend(status_paints(
         state,
         "styles::slider",
         style(),
@@ -19780,7 +19772,7 @@ fn slider_paints(state: &State, hovered: bool) -> Vec<Paint> {
         &zero,
     ));
     if hovered {
-        paints.extend(next_paints(
+        paints.extend(status_paints(
             state,
             "styles::slider",
             style(),
@@ -19799,7 +19791,7 @@ fn slider_paints(state: &State, hovered: bool) -> Vec<Paint> {
 
 /// The Widget Info of the Range page's horizontal slider.
 fn slider_info(state: &State) -> String {
-    let [rail_s, thumb_s] = next_slider_size_rows(state.next_shown(), Orientation::Horizontal);
+    let [rail_s, thumb_s] = slider_size_rows(state.shown(), Orientation::Horizontal);
     widget_tooltip(
         "Horizontal Slider",
         &slider_paints(state, true),
@@ -19813,9 +19805,9 @@ fn slider_info(state: &State) -> String {
 
 /// The Widget Info of the Range page's progress bars.
 fn progress_bar_info(state: &State) -> String {
-    // The girth the page lays the bars out at, [`next_progress_girth`].
-    let next = state.next_shown();
-    let girth = next_progress_girth(next);
+    // The girth the page lays the bars out at, [`progress_girth`].
+    let next = state.shown();
+    let girth = progress_girth(next);
     let bar_girth_s = match next.progress_bar.track(WidgetState::NONE).min_size[1] {
         Some(_) => format!("{girth:.0}px, progress_bar.track(NONE).min_size[1]"),
         None => format!(
@@ -19825,10 +19817,10 @@ fn progress_bar_info(state: &State) -> String {
     };
     widget_tooltip(
         "Progress Bar",
-        &next_paints(
+        &status_paints(
             state,
             "styles::progress_bar",
-            iced_next::styles::progress_bar(next).map(statusless),
+            native_theme_iced::styles::progress_bar(next).map(statusless),
             ("progress_bar::primary", |theme, ()| {
                 progress_bar::primary(theme)
             }),
@@ -19864,7 +19856,7 @@ fn stepped_slider_info(state: &State) -> String {
 
 /// The Widget Info of the Range page's vertical slider.
 fn vertical_slider_info(state: &State) -> String {
-    let [rail_s, thumb_s] = next_slider_size_rows(state.next_shown(), Orientation::Vertical);
+    let [rail_s, thumb_s] = slider_size_rows(state.shown(), Orientation::Vertical);
     widget_tooltip(
         "Vertical Slider",
         &slider_paints(state, false),
@@ -19878,25 +19870,24 @@ fn vertical_slider_info(state: &State) -> String {
 }
 
 fn view_range(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
-    let title =
-        |label: &'static str| text(label).next_text(&next_section_title(next), &next.typography);
-    let caption = |content: &'static str| next_caption_text(state, content, None);
+    let title = |label: &'static str| text(label).text(&section_title(next), &next.typography);
+    let caption = |content: &'static str| caption_text(state, content, None);
 
-    let header = next_section_header(
+    let header = section_header(
         "Range Widgets",
         "Slider, VerticalSlider, and ProgressBar",
         state,
     );
 
-    // The sliders' rails and handles are `iced_next::styles::slider`'s,
+    // The sliders' rails and handles are `native_theme_iced::styles::slider`'s,
     // which sizes them (iced's own where the theme leaves them unstated);
     // their values in `typography.body`, `layout.widget_gap` from the
     // slider, on the installed 0.8.0 theme. Each slider as thick as what it
-    // paints ([`next_slider_girth`]).
-    let across = next_slider_girth(next, Orientation::Horizontal);
-    let upright = next_slider_girth(next, Orientation::Vertical);
+    // paints ([`slider_girth`]).
+    let across = slider_girth(next, Orientation::Horizontal);
+    let upright = slider_girth(next, Orientation::Vertical);
     let horiz_slider = hoverable(
         UnlistedKey::Slider,
         column![
@@ -19906,12 +19897,13 @@ fn view_range(state: &State) -> Element<'_, Message> {
                     probes::SLIDER,
                     Fill,
                     slider(0.0..=100.0, state.slider_value, Message::SliderChanged)
-                        .next_style(iced_next::styles::slider(next), |s, style| s.style(style))
+                        .themed_style(native_theme_iced::styles::slider(next), |s, style| s
+                            .style(style))
                         .height(across)
                         .width(Fill)
                 ),
                 text(format!("{:.1}", state.slider_value))
-                    .next_body(next)
+                    .body(next)
                     .width(Length::Fixed(50.0)),
             ]
             .spacing(gap.widget)
@@ -19929,11 +19921,12 @@ fn view_range(state: &State) -> Element<'_, Message> {
             row![
                 slider(0.0..=100.0, state.slider_step, Message::StepSliderChanged)
                     .step(5.0_f32)
-                    .next_style(iced_next::styles::slider(next), |s, style| s.style(style))
+                    .themed_style(native_theme_iced::styles::slider(next), |s, style| s
+                        .style(style))
                     .height(across)
                     .width(Fill),
                 text(format!("{:.0}", state.slider_step))
-                    .next_body(next)
+                    .body(next)
                     .width(Length::Fixed(50.0)),
             ]
             .spacing(gap.widget)
@@ -19953,16 +19946,17 @@ fn view_range(state: &State) -> Element<'_, Message> {
                     Length::Shrink,
                     container(
                         vertical_slider(0.0..=100.0, state.vslider_value, Message::VSliderChanged)
-                            .next_style(iced_next::styles::vertical_slider(next), |s, style| {
-                                s.style(style)
-                            })
+                            .themed_style(
+                                native_theme_iced::styles::vertical_slider(next),
+                                |s, style| { s.style(style) }
+                            )
                             .width(upright)
                             .height(Length::Fixed(200.0))
                     )
                     .center_x(Length::Fixed(60.0))
                 ),
                 column![
-                    text(format!("Value: {:.1}", state.vslider_value)).next_body(next),
+                    text(format!("Value: {:.1}", state.vslider_value)).body(next),
                     caption("Vertical sliders are useful\nfor volume controls,\nequalizers, etc."),
                 ]
                 .spacing(gap.widget),
@@ -19973,43 +19967,48 @@ fn view_range(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
-    // The progress bars as the Basic page's: [`next_progress_girth`] across,
-    // in `iced_next::styles::progress_bar`'s colours and outline.
-    let girth = Length::Fixed(next_progress_girth(next));
+    // The progress bars as the Basic page's: [`progress_girth`] across,
+    // in `native_theme_iced::styles::progress_bar`'s colours and outline.
+    let girth = Length::Fixed(progress_girth(next));
     let progress = hoverable(
         UnlistedKey::ProgressBar,
         column![
             title("Progress Bars"),
-            text("Driven by horizontal slider value:").next_body(next),
+            text("Driven by horizontal slider value:").body(next),
             progress_bar(0.0..=100.0, state.slider_value)
                 .girth(girth)
-                .next_style(iced_next::styles::progress_bar(next), |bar, style| bar
-                    .style(style)),
-            text("Separate progress control:").next_body(next),
+                .themed_style(
+                    native_theme_iced::styles::progress_bar(next),
+                    |bar, style| bar.style(style)
+                ),
+            text("Separate progress control:").body(next),
             row![
                 slider(0.0..=100.0, state.progress_value, Message::ProgressChanged)
-                    .next_style(iced_next::styles::slider(next), |s, style| s.style(style))
+                    .themed_style(native_theme_iced::styles::slider(next), |s, style| s
+                        .style(style))
                     .height(across)
                     .width(Fill),
                 text(format!("{:.0}%", state.progress_value))
-                    .next_body(next)
+                    .body(next)
                     .width(Length::Fixed(50.0)),
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
             progress_bar(0.0..=100.0, state.progress_value)
                 .girth(girth)
-                .next_style(iced_next::styles::progress_bar(next), |bar, style| bar
-                    .style(style)),
+                .themed_style(
+                    native_theme_iced::styles::progress_bar(next),
+                    |bar, style| bar.style(style)
+                ),
         ]
         .spacing(gap.widget)
         .into(),
     );
 
     // The rules between the groups `separator.thickness` thick, in
-    // `iced_next::styles::rule`'s colour.
+    // `native_theme_iced::styles::rule`'s colour.
     let divider =
-        || rule::horizontal(next.separator.thickness).style(iced_next::styles::rule(next));
+        || rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next));
     column![
         header,
         horiz_slider,
@@ -20031,9 +20030,9 @@ fn view_range(state: &State) -> Element<'_, Message> {
 
 /// The Widget Info of the Display page's styled containers.
 fn card_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let card = next.card.container(WidgetState::NONE);
-    let style = || iced_next::styles::container_card(next);
+    let style = || native_theme_iced::styles::container_card(next);
     let drawn = match style() {
         Ok(style) => style(&state.current_theme),
         Err(_) => container::transparent(&state.current_theme),
@@ -20046,7 +20045,7 @@ fn card_info(state: &State) -> String {
     );
     widget_tooltip(
         "Styled Containers (card)",
-        &next_paints(
+        &status_paints(
             state,
             "styles::container_card",
             style().map(statusless),
@@ -20062,7 +20061,7 @@ fn card_info(state: &State) -> String {
                 "padding",
                 "card.container(NONE).padding's stated sides inside its stroke width, \
                  layout.container_margin on a side it leaves unstated, none where \
-                 that is unstated too: one rule for every card (next_card_padding)",
+                 that is unstated too: one rule for every card (card_padding)",
             ),
         ],
         &[(
@@ -20076,12 +20075,12 @@ fn card_info(state: &State) -> String {
 /// The Widget Info of the Display page's tooltips, which
 /// [`showcase_tooltip`] builds.
 fn tooltip_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     // The bubble's corners as [`showcase_tooltip`] draws them: as
-    // `iced_next::styles::tooltip` rounds them where it maps the bubble, and
+    // `native_theme_iced::styles::tooltip` rounds them where it maps the bubble, and
     // iced's own tooltip's, `container::transparent`'s square ones, where it
     // does not.
-    let tip_radius_s = match iced_next::styles::tooltip(next) {
+    let tip_radius_s = match native_theme_iced::styles::tooltip(next) {
         Ok(style) => format!(
             "{}, tooltip.panel.corners",
             px_text(style(&Theme::Light).border.radius.top_left)
@@ -20094,21 +20093,21 @@ fn tooltip_info(state: &State) -> String {
     };
     // What [`showcase_tooltip`] dresses the bubble in on the installed 0.8.0
     // theme: its tip container's maximum width, its padding
-    // ([`next_tooltip_padding`]) and its show delay
+    // ([`tooltip_padding`]) and its show delay
     // ([`ShowDelay::show_delay`]); iced's own where the theme states none.
     let max_width = next.tooltip.panel.max_size[0];
     let max_width_s = match max_width {
         Some(width) => format!("{width:.0}px, tooltip.panel.max_size[0]: the tip's container"),
         None => "none, iced's own: tooltip.panel.max_size[0] unstated".to_owned(),
     };
-    let padding = next_tooltip_padding(next);
+    let padding = tooltip_padding(next);
     let padding_s = format!(
         "{}, {}",
-        px_text(next_bubble_padding(next)),
+        px_text(bubble_padding(next)),
         match padding {
             Some(_) =>
                 "tooltip.panel.padding's side, alike on all four, plus \
-                 tooltip.panel.stroke.width where iced_next::styles::tooltip draws \
+                 tooltip.panel.stroke.width where native_theme_iced::styles::tooltip draws \
                  the bubble's border, which iced paints over it",
             None =>
                 "iced's own, Tooltip::DEFAULT_PADDING: tooltip.panel.padding states \
@@ -20116,11 +20115,11 @@ fn tooltip_info(state: &State) -> String {
                  number for all four",
         }
     );
-    let delay = native_theme_iced::next::tooltip_show_delay(next)
+    let delay = native_theme_iced::tooltip_show_delay(next)
         .map(|delay| format!("{}ms, timings.tooltip_show_ms", delay.as_millis()));
     let gap_s = tooltip_gap_text(state);
-    let label_s = next_font_row("tooltip.text", &next.tooltip.text);
-    let buttons_min = next_button_min_size_row(next);
+    let label_s = themed_font_row("tooltip.text", &next.tooltip.text);
+    let buttons_min = button_min_size_row(next);
     let mut config = vec![
         ("positions", "Top / Bottom / Left / Right"),
         ("buttons' min size", buttons_min.as_str()),
@@ -20145,10 +20144,10 @@ fn tooltip_info(state: &State) -> String {
     }
     widget_tooltip(
         "Tooltip",
-        &next_paints(
+        &status_paints(
             state,
             "styles::tooltip",
-            iced_next::styles::tooltip(next).map(statusless),
+            native_theme_iced::styles::tooltip(next).map(statusless),
             ICED_CONTAINER,
             container_inks,
             (),
@@ -20165,28 +20164,28 @@ fn tooltip_info(state: &State) -> String {
 }
 
 fn view_display(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
-    let caption = |content: String| next_caption_text(state, content, None);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
+    let caption = |content: String| caption_text(state, content, None);
     // The corners the caption names: the card's own where the theme states
     // them, iced's own container's, square, where not
     // (`container::Style::default()`).
-    let card_radius = match iced_next::radius_of(&next.card.container(WidgetState::NONE)) {
+    let card_radius = match native_theme_iced::radius_of(&next.card.container(WidgetState::NONE)) {
         Some(radius) => format!("card.container(NONE).corners: {radius:.0}px"),
         None => "corners: iced's own, square".to_owned(),
     };
     // The cards, the Spacing & Layout boxes among them, are padded as every
     // card is, as the Basic card on the installed 0.8.0 theme
-    // ([`next_card_padding`]); their colours and corners
-    // `iced_next::styles::container_card`'s, iced's own container where the
+    // ([`card_padding`]); their colours and corners
+    // `native_theme_iced::styles::container_card`'s, iced's own container where the
     // theme states no card fill.
-    let card_pad = next_card_padding(next);
+    let card_pad = card_padding(next);
     let thickness = next.separator.thickness;
-    let divider = || rule::horizontal(thickness).style(iced_next::styles::rule(next));
+    let divider = || rule::horizontal(thickness).style(native_theme_iced::styles::rule(next));
 
-    let header = next_section_header(
+    let header = section_header(
         "Display Widgets",
         "Container, Rule, Tooltip, and layout helpers",
         state,
@@ -20201,7 +20200,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
                 Fill,
                 container(
                     column![
-                        text("Container (card fill)").next_body(next),
+                        text("Container (card fill)").body(next),
                         caption(format!(
                             "This container uses styles::container_card. {card_radius}."
                         )),
@@ -20209,9 +20208,10 @@ fn view_display(state: &State) -> Element<'_, Message> {
                     .spacing(gap.widget),
                 )
                 .padding(card_pad)
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .width(Fill),
             ),
             probe(
@@ -20223,9 +20223,10 @@ fn view_display(state: &State) -> Element<'_, Message> {
                         .to_owned()
                 ))
                 .padding(card_pad)
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .width(Fill),
             ),
         ]
@@ -20241,7 +20242,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
              Three rules at that width would be three copies of the same line, so \
              here is the one:"
         ))
-        .next_body(next),
+        .body(next),
         divider(),
         caption(
             "Its colour is separator.color; its radius and its fill mode have \
@@ -20254,22 +20255,24 @@ fn view_display(state: &State) -> Element<'_, Message> {
     // The four, one per side: the button, its side, the tip, and their probes.
     // Each button laid out as the Buttons page's push buttons, on the
     // installed 0.8.0 theme: its label `button.label(NONE)`, at least
-    // [`next_button_floor`], padded by [`next_button_padding`]; their colours
-    // their `iced_next::styles` functions'. The tips' text in `tooltip.text`, as the
+    // [`button_floor`], padded by [`button_padding`]; their colours
+    // their `native_theme_iced::styles` functions'. The tips' text in `tooltip.text`, as the
     // Basic page's tooltip's.
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = next_button_floor(next);
-    let btn_pad = next_button_padding(next);
+    let btn_min = button_floor(next);
+    let btn_pad = button_padding(next);
     let [top, bottom, left, right] = probes::DISPLAY_TOOLTIPS;
     let [top_tip, bottom_tip, left_tip, right_tip] = probes::DISPLAY_TIPS;
     let sides = [
         (
             button(at_least(
-                text("Hover: Top").next_text(&button_label, typography),
+                text("Hover: Top").text(&button_label, typography),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
-            .next_style(iced_next::styles::button_primary(next), |b, s| b.style(s))
+            .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
+                b.style(s)
+            })
             .padding(btn_pad),
             tooltip::Position::Top,
             "Tooltip on top!",
@@ -20277,11 +20280,11 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Bottom").next_text(&button_label, typography),
+                text("Hover: Bottom").text(&button_label, typography),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
-            .next_style(iced_next::styles::button(next), |b, s| b.style(s))
+            .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
             .padding(btn_pad),
             tooltip::Position::Bottom,
             "Tooltip on bottom!",
@@ -20289,11 +20292,13 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Left").next_text(&button_label, typography),
+                text("Hover: Left").text(&button_label, typography),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
-            .next_style(iced_next::styles::button_success(next), |b, s| b.style(s))
+            .themed_style(native_theme_iced::styles::button_success(next), |b, s| {
+                b.style(s)
+            })
             .padding(btn_pad),
             tooltip::Position::Left,
             "Tooltip on left!",
@@ -20301,11 +20306,13 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Right").next_text(&button_label, typography),
+                text("Hover: Right").text(&button_label, typography),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
-            .next_style(iced_next::styles::button_danger(next), |b, s| b.style(s))
+            .themed_style(native_theme_iced::styles::button_danger(next), |b, s| {
+                b.style(s)
+            })
             .padding(btn_pad),
             tooltip::Position::Right,
             "Tooltip on right!",
@@ -20318,7 +20325,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
             showcase_tooltip(
                 state,
                 probe(probe_id, Length::Shrink, control),
-                drawn_probe(tip_id, text(tip).next_text(&next.tooltip.text, typography)),
+                drawn_probe(tip_id, text(tip).text(&next.tooltip.text, typography)),
                 position,
                 true,
             )
@@ -20337,16 +20344,15 @@ fn view_display(state: &State) -> Element<'_, Message> {
     );
 
     // The body and monospace styles of the installed 0.8.0 theme, by the
-    // family iced draws each in ([`next_family_drawing`]), at the sizes the
+    // family iced draws each in ([`family_drawing`]), at the sizes the
     // theme resolved, the OS text-scaling factor already applied. Where the
     // factor is not 1 the sizes their source states are shown beside them.
     let font_info = {
         let body = &typography.body;
         let mono = &typography.monospace;
         let ff =
-            next_family_drawing(next_font_from_database(body, false).as_ref()).label(&body.family);
-        let mf =
-            next_family_drawing(next_font_from_database(mono, true).as_ref()).label(&mono.family);
+            family_drawing(themed_font_from_database(body, false).as_ref()).label(&body.family);
+        let mf = family_drawing(themed_font_from_database(mono, true).as_ref()).label(&mono.family);
         let drawn = format!(
             "Font: {ff} @ {:.1}px  |  Mono: {mf} @ {:.1}px",
             body.size_px, mono.size_px
@@ -20355,8 +20361,8 @@ fn view_display(state: &State) -> Element<'_, Message> {
             format!(
                 "{drawn}  |  OS text scaling {:.2}: the theme states {} and {}",
                 next.context.text_scale,
-                next_status::defined_size(body),
-                next_status::defined_size(mono)
+                support_status::defined_size(body),
+                support_status::defined_size(mono)
             )
         } else {
             drawn
@@ -20382,33 +20388,37 @@ fn view_display(state: &State) -> Element<'_, Message> {
         .spacing(gap.widget),
     )
     .padding(card_pad)
-    .next_style(iced_next::styles::container_card(next), |card, style| {
-        card.style(style)
-    })
+    .themed_style(
+        native_theme_iced::styles::container_card(next),
+        |card, style| card.style(style),
+    )
     .width(Fill);
 
     let spacing_demo = column![
         title("Spacing & Layout"),
         row![
-            container(text("A").next_body(next))
+            container(text("A").body(next))
                 .padding(card_pad)
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .center_x(Length::Fixed(60.0))
                 .center_y(Length::Fixed(60.0)),
-            container(text("B").next_body(next))
+            container(text("B").body(next))
                 .padding(card_pad)
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .center_x(Length::Fixed(60.0))
                 .center_y(Length::Fixed(60.0)),
-            container(text("C").next_body(next))
+            container(text("C").body(next))
                 .padding(card_pad)
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .center_x(Length::Fixed(60.0))
                 .center_y(Length::Fixed(60.0)),
             space().width(Fill),
@@ -20417,9 +20427,10 @@ fn view_display(state: &State) -> Element<'_, Message> {
                 Length::Shrink,
                 container(caption("Right-aligned".to_owned()))
                     .padding(card_pad)
-                    .next_style(iced_next::styles::container_card(next), |card, style| {
-                        card.style(style)
-                    }),
+                    .themed_style(
+                        native_theme_iced::styles::container_card(next),
+                        |card, style| { card.style(style) }
+                    ),
             ),
         ]
         .spacing(gap.widget)
@@ -20460,14 +20471,14 @@ const LAYOUT_GRID_COLUMNS: usize = 4;
 
 /// The Widget Info of the Layout page's grid.
 fn grid_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     // The swatches' frame, [`swatch_frame`]: none where the theme states no
     // border colour.
     let border: Vec<Paint> = next
         .colors
         .window
         .border
-        .map(|color| Paint::leaf("cell border", "colors.window.border", next_colour(color)))
+        .map(|color| Paint::leaf("cell border", "colors.window.border", iced_colour(color)))
         .into_iter()
         .collect();
     let radius_s = match next.colors.window.border {
@@ -20477,11 +20488,11 @@ fn grid_info(state: &State) -> String {
         ),
         None => "no frame: the theme states no colors.window.border".to_owned(),
     };
-    let swatches = next_swatches_line(next);
+    let swatches = swatches_line(next);
     let border_width_s = format!("{}, layout.border_width", px_text(next.layout.border_width));
-    let labels_s = next_font_row(
-        next_caption_home(next),
-        &native_theme_iced::next::text_scale(next).caption,
+    let labels_s = themed_font_row(
+        caption_home(next),
+        &native_theme_iced::text_scale(next).caption,
     );
     let columns =
         format!("{LAYOUT_GRID_COLUMNS}, the showcase's own: the model states no column count");
@@ -20516,20 +20527,20 @@ fn grid_info(state: &State) -> String {
 
 /// The Widget Info of the Layout page's pane grid.
 fn pane_grid_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let divider_width_s = format!(
         "{:.0}px, splitter.divider_width",
         next.splitter.divider_width
     );
-    let title_s = next_font_row("typography.body", &next.typography.body);
-    let controls_s = next_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
-    let controls_min_s = next_button_min_size_row(next);
+    let title_s = themed_font_row("typography.body", &next.typography.body);
+    let controls_s = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
+    let controls_min_s = button_min_size_row(next);
     widget_tooltip(
         "PaneGrid",
-        &next_paints(
+        &status_paints(
             state,
             "styles::pane_grid",
-            iced_next::styles::pane_grid(next).map(statusless),
+            native_theme_iced::styles::pane_grid(next).map(statusless),
             ("pane_grid::default", |theme, ()| pane_grid::default(theme)),
             pane_grid_inks,
             (),
@@ -20548,7 +20559,7 @@ fn pane_grid_info(state: &State) -> String {
                 "the pane's and its title bar's: card.container(NONE).padding's stated \
                  sides inside its stroke width, layout.container_margin on a side it \
                  leaves unstated, none where that is unstated too, as every card \
-                 (next_card_padding)",
+                 (card_padding)",
             ),
             ("controls gap", "layout.widget_gap, none where unstated"),
             ("title", title_s.as_str()),
@@ -20570,14 +20581,14 @@ fn pane_grid_info(state: &State) -> String {
 
 /// The four columns' text widths on the Layout page's table: role, size,
 /// weight and line height, the showcase's own; each cell adds its padding
-/// ([`next_layout_cell_padding`]).
+/// ([`layout_cell_padding`]).
 const LAYOUT_TEXT_WIDTHS: [f32; 4] = [160.0, 90.0, 90.0, 110.0];
 
 /// iced's own padding of a table's cells, `Table`'s `padding_x` of 10 px at
 /// the sides and `padding_y` of 5 px above and below (iced_widget 0.14.2
 /// `src/table.rs:140-141`): a Layout page table cell's padding on a side
 /// `list.row(NONE).padding` leaves unstated (spec §10, rule 0), held inside
-/// the cell ([`next_layout_cell_padding`]), where iced pads outside it.
+/// the cell ([`layout_cell_padding`]), where iced pads outside it.
 const ICED_TABLE_CELL_PAD: Padding = Padding {
     top: 5.0,
     right: 10.0,
@@ -20591,29 +20602,29 @@ const ICED_TABLE_CELL_PAD: Padding = Padding {
 /// [`ICED_TABLE_CELL_PAD`], on a side it leaves unstated. The table draws
 /// no `list.row` stroke round its cells, only iced's separators between
 /// them, so no line width lies inside the padding.
-fn next_layout_cell_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn layout_cell_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(&r.list.row(WidgetState::NONE), ICED_TABLE_CELL_PAD)
 }
 
 /// The Layout page's table header cells' height on the installed 0.8.0
 /// theme, whose text styles hold the text scale already, where it states a
 /// header height: at least `list.header(NONE).min_size[1]`
-/// (`iced_next::list_header_height`), grown to hold the header's label,
-/// `list.header_label(NONE)`'s line box ([`next_line_box`]), inside the
+/// (`native_theme_iced::list_header_height`), grown to hold the header's label,
+/// `list.header_label(NONE)`'s line box ([`line_box`]), inside the
 /// cell's padding `pad` and no rule, as the Basic table's header grows.
 /// `None` where the theme states no header height: the cell is then its
 /// label's line box and padding.
-fn next_layout_header_height(r: &native_theme::next::ResolvedTheme, pad: Padding) -> Option<f32> {
-    let content = next_line_box(&r.typography, &r.list.header_label(WidgetState::NONE)) + pad.y();
-    iced_next::list_header_height(r).map(|least| least.max(content))
+fn layout_header_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
+    let content = line_box(&r.typography, &r.list.header_label(WidgetState::NONE)) + pad.y();
+    native_theme_iced::list_header_height(r).map(|least| least.max(content))
 }
 
 /// [`weight_label`] of `style`, a text style of the installed 0.8.0 theme,
-/// by what iced draws it in ([`next_font_from_database`]); where it gives
+/// by what iced draws it in ([`themed_font_from_database`]); where it gives
 /// no font iced can draw, the weight with iced's own font,
-/// `Font::DEFAULT`, which [`Typeset::next_text`] leaves a text in.
-fn next_weight_label(style: &TextStyle) -> String {
-    match next_font_from_database(style, false) {
+/// `Font::DEFAULT`, which [`Typeset::text`] leaves a text in.
+fn style_weight_label(style: &TextStyle) -> String {
+    match themed_font_from_database(style, false) {
         Some(drawn) => weight_label(style.weight, &drawn),
         None => format!(
             "{} (iced's own font drawn, Font::DEFAULT: the style gives none iced can draw)",
@@ -20624,21 +20635,21 @@ fn next_weight_label(style: &TextStyle) -> String {
 
 /// The Widget Info of the Layout page's table.
 fn table_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let line_width_s = format!("{:.0}px, separator.thickness", next.separator.thickness);
-    let pad = next_layout_cell_padding(next);
+    let pad = layout_cell_padding(next);
     let header_height_s = match (
-        iced_next::list_header_height(next),
-        next_layout_header_height(next, pad),
+        native_theme_iced::list_header_height(next),
+        layout_header_height(next, pad),
     ) {
         (Some(h), Some(drawn)) if drawn > h => format!(
             "{}: list.header(NONE).min_size[1] {}, grown to hold its label's line box \
-             (next_line_box) and the cell padding",
+             (line_box) and the cell padding",
             px_text(drawn),
             px_text(h)
         ),
         (Some(h), _) => format!("{}, list.header(NONE).min_size[1]", px_text(h)),
-        (None, _) => "its label's line box (next_line_box) and the cell padding: \
+        (None, _) => "its label's line box (line_box) and the cell padding: \
                       list.header(NONE).min_size[1] unstated"
             .to_string(),
     };
@@ -20648,11 +20659,11 @@ fn table_info(state: &State) -> String {
          table.rs:140-141) on a side it leaves unstated",
         pad.top, pad.right, pad.bottom, pad.left
     );
-    let header_s = next_font_row(
+    let header_s = themed_font_row(
         "list.header_label(NONE)",
         &next.list.header_label(WidgetState::NONE),
     );
-    let cells_s = next_font_row(
+    let cells_s = themed_font_row(
         "list.item_label(NONE)",
         &next.list.item_label(WidgetState::NONE),
     );
@@ -20661,7 +20672,7 @@ fn table_info(state: &State) -> String {
     let mut paints = Vec::new();
     let mut unthemed = Vec::new();
     let fill_home = "list.header(NONE).fill";
-    match iced_next::fill_of(&next.list.header(WidgetState::NONE), fill_home) {
+    match native_theme_iced::fill_of(&next.list.header(WidgetState::NONE), fill_home) {
         Ok(Some(fill)) => paints.push(Paint::leaf("header fill", fill_home, fill)),
         Ok(None) => unthemed.push((
             "header fill",
@@ -20684,7 +20695,7 @@ fn table_info(state: &State) -> String {
             next.list.item_label(WidgetState::NONE),
         ),
     ] {
-        match iced_next::text_color_of(&label) {
+        match native_theme_iced::text_color_of(&label) {
             Some(ink) => paints.push(Paint::leaf(role, home, ink)),
             None => unthemed.push((role, format!("the colour around it: {home} unstated"))),
         }
@@ -20728,9 +20739,9 @@ fn table_info(state: &State) -> String {
             ("cells", &cells_s),
             (
                 "rows",
-                "native_theme_iced::next::text_scale's four roles: typography.caption, \
+                "native_theme_iced::text_scale's four roles: typography.caption, \
                  .headline, .title1 and .display, typography.body where one is unstated; \
-                 each size and line box (next_line_box) as resolved, the text scale applied",
+                 each size and line box (line_box) as resolved, the text scale applied",
             ),
         ],
         &not_themeable,
@@ -20740,22 +20751,22 @@ fn table_info(state: &State) -> String {
 /// Grid, PaneGrid and Table: the three `iced_widget` modules that arrange
 /// other widgets rather than paint a control.
 fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let thickness = next.separator.thickness;
-    let divider = || rule::horizontal(thickness).style(iced_next::styles::rule(next));
+    let divider = || rule::horizontal(thickness).style(native_theme_iced::styles::rule(next));
     let split_width = next.splitter.divider_width;
     // The panes and their title bars are drawn as cards, and padded as every
     // card is, as the Basic card on the installed 0.8.0 theme
-    // ([`next_card_padding`]); their colours and corners
-    // `iced_next::styles::container_card`'s, the grid's
-    // `iced_next::styles::pane_grid`'s, iced's own where the theme lacks a
+    // ([`card_padding`]); their colours and corners
+    // `native_theme_iced::styles::container_card`'s, the grid's
+    // `native_theme_iced::styles::pane_grid`'s, iced's own where the theme lacks a
     // value one needs.
-    let card_pad = next_card_padding(next);
+    let card_pad = card_padding(next);
 
-    let header = next_section_header(
+    let header = section_header(
         "Layout Widgets",
         "Grid, PaneGrid and Table: the modules that arrange other widgets",
         state,
@@ -20769,7 +20780,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // border colour.
     let frame = swatch_frame(next);
     let cell = |label: &'static str, color: Color| -> Element<'_, Message> {
-        next_color_swatch(label, color, frame, next)
+        color_swatch(label, color, frame, next)
     };
     // The eight colours by their 0.7.2 names, each from its 0.8.0 home; a
     // colour the theme leaves unstated has no swatch.
@@ -20785,7 +20796,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         ("surface_color", c.view.background),
     ]
     .into_iter()
-    .filter_map(|(label, color)| color.map(|color| cell(label, next_colour(color))));
+    .filter_map(|(label, color)| color.map(|color| cell(label, iced_colour(color))));
 
     let grid_demo = hoverable(
         UnlistedKey::Grid,
@@ -20795,7 +20806,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 "iced_widget::grid distributes its children over a fixed number of \
                  columns. Here: eight of the theme's colours."
             )
-            .next_body(next),
+            .body(next),
             probe(
                 probes::LAYOUT_GRID,
                 Fill,
@@ -20830,12 +20841,12 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         };
         // Each control laid out as the Buttons page's push buttons, on the
         // installed 0.8.0 theme: its label `button.label(NONE)`, at least
-        // [`next_button_floor`], padded by [`next_button_padding`]; their
-        // colours `iced_next::styles::button`'s and `::button_danger`'s,
+        // [`button_floor`], padded by [`button_padding`]; their
+        // colours `native_theme_iced::styles::button`'s and `::button_danger`'s,
         // iced's own where the theme lacks a value one needs.
         let button_label = next.button.label(WidgetState::NONE);
-        let btn_min = next_button_floor(next);
-        let button_pad = next_button_padding(next);
+        let btn_min = button_floor(next);
+        let button_pad = button_padding(next);
         // The first pane's controls, where the tests measure them.
         let [split_vertical, split_horizontal, close] =
             probes::LAYOUT_PANE_BUTTONS.map(|(id, _)| id);
@@ -20850,31 +20861,32 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             probed_control(
                 split_vertical,
                 button(at_least(
-                    text("split |").next_text(&button_label, typography),
+                    text("split |").text(&button_label, typography),
                     btn_min
                 ))
                 .on_press(Message::PaneSplit(pane_grid::Axis::Vertical, pane))
-                .next_style(iced_next::styles::button(next), |b, s| b.style(s))
+                .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
                 .padding(button_pad),
             ),
             probed_control(
                 split_horizontal,
                 button(at_least(
-                    text("split —").next_text(&button_label, typography),
+                    text("split —").text(&button_label, typography),
                     btn_min
                 ))
                 .on_press(Message::PaneSplit(pane_grid::Axis::Horizontal, pane))
-                .next_style(iced_next::styles::button(next), |b, s| b.style(s))
+                .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
                 .padding(button_pad),
             ),
             probed_control(
                 close,
                 button(at_least(
-                    text("close").next_text(&button_label, typography),
+                    text("close").text(&button_label, typography),
                     btn_min
                 ))
                 .on_press(Message::PaneClosed(pane))
-                .next_style(iced_next::styles::button_danger(next), |b, s| b.style(s))
+                .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
+                    .style(s))
                 .padding(button_pad),
             ),
         ]
@@ -20882,14 +20894,14 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         // The title on its controls' labels' centre line, as iced lays both
         // out at the bar's top (pane_grid/title_bar.rs:275-345): each in a
         // box as tall as the taller of a control, a button's padding round
-        // its label's line box ([`next_line_box`]), at least the floor's
+        // its label's line box ([`line_box`]), at least the floor's
         // height and the padding, and the title's own line box inside that
         // padding; the title inside the button's padding above and below,
         // so a padding the theme states unequal moves it as it moves the
         // labels, which `at_least` centres between them.
-        let control_height = (button_pad.y() + next_line_box(typography, &button_label))
+        let control_height = (button_pad.y() + line_box(typography, &button_label))
             .max(btn_min.height + button_pad.y());
-        let title_height = button_pad.y() + next_line_box(typography, &typography.body);
+        let title_height = button_pad.y() + line_box(typography, &typography.body);
         let bar_line = control_height.max(title_height);
         let controls = container(controls)
             .height(Length::Fixed(bar_line))
@@ -20899,7 +20911,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             None => controls.into(),
         };
 
-        let title = container(text(title).next_body(next))
+        let title = container(text(title).body(next))
             .padding(Padding::ZERO.top(button_pad.top).bottom(button_pad.bottom))
             .height(Length::Fixed(bar_line))
             .align_y(iced::Center);
@@ -20907,11 +20919,12 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             .controls(controls)
             .always_show_controls()
             .padding(card_pad)
-            .next_style(iced_next::styles::container_card(next), |bar, style| {
-                bar.style(style)
-            });
+            .themed_style(
+                native_theme_iced::styles::container_card(next),
+                |bar, style| bar.style(style),
+            );
 
-        let body = column![next_caption_text(
+        let body = column![caption_text(
             state,
             if focused {
                 "Focused. Drag the title bar onto another pane to move it."
@@ -20931,9 +20944,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
 
         pane_grid::Content::new(body)
             .title_bar(title_bar)
-            .next_style(iced_next::styles::container_card(next), |content, style| {
-                content.style(style)
-            })
+            .themed_style(
+                native_theme_iced::styles::container_card(next),
+                |content, style| content.style(style),
+            )
     })
     .width(Fill)
     .height(Length::Fixed(220.0))
@@ -20941,9 +20955,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     .on_click(Message::PaneClicked)
     .on_drag(Message::PaneDragged)
     .on_resize(split_width, Message::PaneResized)
-    .next_style(iced_next::styles::pane_grid(next), |panes, style| {
-        panes.style(style)
-    });
+    .themed_style(
+        native_theme_iced::styles::pane_grid(next),
+        |panes, style| panes.style(style),
+    );
 
     let pane_demo = hoverable(
         UnlistedKey::PaneGrid,
@@ -20953,7 +20968,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 "Split a pane, drag its title bar onto another one, or drag the \
                  divider between two panes."
             )
-            .next_body(next),
+            .body(next),
             probe(probes::LAYOUT_PANES, Fill, panes),
         ]
         .spacing(gap.widget)
@@ -20962,16 +20977,16 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
 
     // ---- Table: the resolved text scale, as data ----
 
-    // The four roles of `native_theme_iced::next::text_scale`, each as the
+    // The four roles of `native_theme_iced::text_scale`, each as the
     // installed 0.8.0 theme resolved it, the text scale already applied:
     // its size, its weight as iced draws it, its line box.
-    let roles = native_theme_iced::next::text_scale(next);
+    let roles = native_theme_iced::text_scale(next);
     let scale_row = |role: &'static str, style: &TextStyle| -> ScaleRow {
         (
             role,
             px_text(style.size_px),
-            next_weight_label(style),
-            format!("{:.1}px", next_line_box(typography, style)),
+            style_weight_label(style),
+            format!("{:.1}px", line_box(typography, style)),
         )
     };
     let scale_rows: Vec<ScaleRow> = vec![
@@ -20984,10 +20999,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // iced pads a table's cells outside them (iced_widget 0.14.2
     // `src/table.rs:259`, `:312`), where nothing a cell draws reaches, so the
     // table pads nothing and each cell pads itself by the list's row padding
-    // ([`next_layout_cell_padding`]), as the Basic table's cells do: a
+    // ([`layout_cell_padding`]), as the Basic table's cells do: a
     // header cell is filled with `list.header_background` to its edges, as
     // the Basic table's header row is. A header cell is
-    // [`next_layout_header_height`] tall where the theme states a header
+    // [`layout_header_height`] tall where the theme states a header
     // height, and its label's line box and padding where it states none, as
     // the rows' cells are. The rule under the header is iced's
     // `separator_y`, which it draws between two rows (`:535-557`): it lies
@@ -20996,15 +21011,15 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // and `list.header(NONE).fill`, the cells' ink `list.item_label(NONE).color`;
     // where unstated, the text keeps the colour around it and the header
     // no fill, as iced's table draws (`container::Style::default()`).
-    let cell_pad = next_layout_cell_padding(next);
-    let header_height = next_layout_header_height(next, cell_pad);
+    let cell_pad = layout_cell_padding(next);
+    let header_height = layout_header_height(next, cell_pad);
     let header_label = next.list.header_label(WidgetState::NONE);
     let item_label = next.list.item_label(WidgetState::NONE);
     let (header_label, item_label) = (&header_label, &item_label);
-    let head_ink = iced_next::text_color_of(header_label);
+    let head_ink = native_theme_iced::text_color_of(header_label);
     let head_fill = drawn_fill(&next.list.header(WidgetState::NONE));
     let header_cell = |title: &'static str, width: f32| -> Element<'_, Message> {
-        let title = text(title).next_text(header_label, typography);
+        let title = text(title).text(header_label, typography);
         container(match head_ink {
             Some(ink) => title.color(ink),
             None => title,
@@ -21019,9 +21034,9 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         })
         .into()
     };
-    let item_ink = iced_next::text_color_of(item_label);
+    let item_ink = native_theme_iced::text_color_of(item_label);
     let body_cell = move |content: String| -> Element<'_, Message> {
-        let content = text(content).next_text(item_label, typography);
+        let content = text(content).text(item_label, typography);
         container(match item_ink {
             Some(ink) => content.color(ink),
             None => content,
@@ -21068,7 +21083,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::Table,
         column![
             title("Table (columns and rows)"),
-            text("The four typographic roles this theme resolves:").next_body(next),
+            text("The four typographic roles this theme resolves:").body(next),
             probe(probes::LAYOUT_TABLE, Length::Fill, scale_table),
         ]
         .spacing(gap.widget)
@@ -21178,15 +21193,15 @@ impl ThemeSketch {
     /// `separator.color` `separator.thickness` wide; the baseline
     /// `colors.window.foreground` as wide; the dot `colors.accent.fill`,
     /// `icons.sizes.large` across.
-    fn from_next(r: &native_theme::next::ResolvedTheme) -> Self {
+    fn from_next(r: &native_theme::ResolvedTheme) -> Self {
         let card = r.card.container(WidgetState::NONE);
         Self {
             surface: drawn_fill(&card),
-            outline: next_colour(r.separator.color),
+            outline: iced_colour(r.separator.color),
             outline_width: r.separator.thickness,
-            corner_radius: iced_next::radius_of(&card),
-            accent: next_colour(r.colors.accent.fill),
-            ink: r.colors.window.foreground.map(next_colour),
+            corner_radius: native_theme_iced::radius_of(&card),
+            accent: iced_colour(r.colors.accent.fill),
+            ink: r.colors.window.foreground.map(iced_colour),
             ink_width: r.separator.thickness,
             dot_diameter: r.icons.sizes.large,
         }
@@ -21248,7 +21263,7 @@ impl<Message> canvas::Program<Message> for ThemeSketch {
 /// The Widget Info of the Graphics page's canvas, on the installed 0.8.0
 /// theme ([`ThemeSketch::from_next`]).
 fn canvas_info(state: &State) -> String {
-    let sketch = ThemeSketch::from_next(state.next_shown());
+    let sketch = ThemeSketch::from_next(state.shown());
     let mut paints = Vec::new();
     let mut unstated = Vec::new();
     match sketch.surface {
@@ -21296,17 +21311,17 @@ fn canvas_info(state: &State) -> String {
 /// The QR code's cell and background colours on the installed 0.8.0 theme:
 /// `colors.window.foreground` on `colors.window.background`, each where the
 /// theme states it; `None` for iced's own ([`qr_code::default`]).
-fn next_qr_colours(r: &native_theme::next::ResolvedTheme) -> (Option<Color>, Option<Color>) {
+fn qr_colours(r: &native_theme::ResolvedTheme) -> (Option<Color>, Option<Color>) {
     let window = &r.colors.window;
     (
-        window.foreground.map(next_colour),
-        window.background.map(next_colour),
+        window.foreground.map(iced_colour),
+        window.background.map(iced_colour),
     )
 }
 
 /// The Widget Info of the Graphics page's QR code.
 fn qr_code_info(state: &State) -> String {
-    let (cell, background) = next_qr_colours(state.next_shown());
+    let (cell, background) = qr_colours(state.shown());
     let own = qr_code::default(&state.current_theme);
     let paint = |role, home: &str, colour: Option<Color>, own: Color| match colour {
         Some(colour) => Paint::leaf(role, home, colour),
@@ -21336,10 +21351,10 @@ fn qr_code_info(state: &State) -> String {
 }
 
 /// The Widget Info of the Graphics page's Markdown, on the installed 0.8.0
-/// theme ([`next_markdown_settings`]).
+/// theme ([`markdown_settings`]).
 fn markdown_info(state: &State) -> String {
-    let next = state.next_shown();
-    let link = match iced_next::text_color_of(&next.link.label(WidgetState::NONE)) {
+    let next = state.shown();
+    let link = match native_theme_iced::text_color_of(&next.link.label(WidgetState::NONE)) {
         Some(link) => Paint::leaf("link", "link.label(NONE).color", link),
         None => Paint::leaf(
             "link",
@@ -21349,11 +21364,11 @@ fn markdown_info(state: &State) -> String {
     };
     let headings = format!(
         "{} / {}",
-        next_font_row("text_scale.dialog_title", &next_page_title(next)),
-        next_font_row("text_scale.section_heading", &next_section_title(next)),
+        themed_font_row("text_scale.dialog_title", &page_title(next)),
+        themed_font_row("text_scale.section_heading", &section_title(next)),
     );
-    let body = next_font_row("typography.body", &next.typography.body);
-    let code = next_font_row("typography.monospace", &next.typography.monospace);
+    let body = themed_font_row("typography.body", &next.typography.body);
+    let code = themed_font_row("typography.monospace", &next.typography.monospace);
     widget_tooltip(
         "Markdown",
         &[
@@ -21407,21 +21422,21 @@ fn markdown_info(state: &State) -> String {
 
 /// The Graphics page's Markdown settings and its headings' fonts on the
 /// installed 0.8.0 theme `r`: the text `typography.body`, the code
-/// `typography.monospace`, `h1` and `h2` [`next_page_title`] and
-/// [`next_section_title`], `h3` and `h4` the body's size, each at its size
+/// `typography.monospace`, `h1` and `h2` [`page_title`] and
+/// [`section_title`], `h3` and `h4` the body's size, each at its size
 /// as the theme resolved it (the text scale applied) and in its font where
-/// iced can draw it ([`next_font_from_database`]); the links
+/// iced can draw it ([`themed_font_from_database`]); the links
 /// `link.label(NONE).color`. Every value the theme leaves unstated, and
 /// every field the model does not carry, is iced's own, read at run time
 /// from `theme` (`markdown::Style::from`, `Settings::with_text_size`).
-fn next_markdown_settings(
-    r: &native_theme::next::ResolvedTheme,
+fn markdown_settings(
+    r: &native_theme::ResolvedTheme,
     theme: &Theme,
 ) -> (markdown::Settings, RoleHeadings) {
     let typography = &r.typography;
     let iced_style = markdown::Style::from(theme);
     let font = |style: &TextStyle, mono: bool, own: iced::Font| {
-        next_font_from_database(style, mono).map_or(own, |drawn| drawn.font)
+        themed_font_from_database(style, mono).map_or(own, |drawn| drawn.font)
     };
     let body_font = font(&typography.body, false, iced_style.font);
     let style = markdown::Style {
@@ -21431,19 +21446,19 @@ fn next_markdown_settings(
         inline_code_color: iced_style.inline_code_color,
         inline_code_font: font(&typography.monospace, true, iced_style.inline_code_font),
         code_block_font: font(&typography.monospace, true, iced_style.code_block_font),
-        link_color: iced_next::text_color_of(&r.link.label(WidgetState::NONE))
+        link_color: native_theme_iced::text_color_of(&r.link.label(WidgetState::NONE))
             .unwrap_or(iced_style.link_color),
     };
     let body = typography.body.size_px;
     let mut settings = markdown::Settings::with_text_size(body, style);
-    settings.h1_size = next_page_title(r).size_px.into();
-    settings.h2_size = next_section_title(r).size_px.into();
+    settings.h1_size = page_title(r).size_px.into();
+    settings.h2_size = section_title(r).size_px.into();
     settings.h3_size = body.into();
     settings.h4_size = body.into();
     settings.code_size = typography.monospace.size_px.into();
     let headings = RoleHeadings {
-        h1: font(&next_page_title(r), false, body_font),
-        h2: font(&next_section_title(r), false, body_font),
+        h1: font(&page_title(r), false, body_font),
+        h2: font(&section_title(r), false, body_font),
     };
     (settings, headings)
 }
@@ -21452,12 +21467,12 @@ fn next_markdown_settings(
 /// application supplies rather than a control, on the installed 0.8.0
 /// theme.
 fn view_graphics(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
 
-    let header = next_section_header(
+    let header = section_header(
         "Graphics Widgets",
         "Canvas, QRCode and Markdown: content the application paints itself",
         state,
@@ -21473,7 +21488,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                 "Every colour and every width below is a ResolvedTheme field, \
                  captured when the program is built."
             )
-            .next_body(next),
+            .body(next),
             probe(
                 probes::GRAPHICS_CANVAS,
                 Length::Shrink,
@@ -21488,7 +21503,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
 
     // ---- QR code ----
 
-    let (qr_cell, qr_background) = next_qr_colours(next);
+    let (qr_cell, qr_background) = qr_colours(next);
     let qr_demo: Element<'_, Message> = match &state.qr_data {
         Some(data) => qr_code(data)
             .style(move |theme: &Theme| {
@@ -21499,7 +21514,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                 }
             })
             .into(),
-        None => next_caption_text(
+        None => caption_text(
             state,
             "The payload could not be encoded as a QR code.",
             None,
@@ -21511,8 +21526,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
         UnlistedKey::QrCode,
         column![
             title("QRCode"),
-            text("Its two-colour Style is the platform's foreground on its background:")
-                .next_body(next),
+            text("Its two-colour Style is the platform's foreground on its background:").body(next),
             probe(probes::GRAPHICS_QR_CODE, Length::Shrink, qr_demo),
         ]
         .spacing(gap.widget)
@@ -21521,7 +21535,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
 
     // ---- Markdown ----
 
-    let (md_settings, headings) = next_markdown_settings(next, &state.current_theme);
+    let (md_settings, headings) = markdown_settings(next, &state.current_theme);
 
     let link_line = match &state.markdown_link {
         Some(uri) => format!("Last link clicked: {uri}"),
@@ -21540,13 +21554,14 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                     md_settings,
                     &headings,
                 ))
-                .padding(next_card_padding(next))
-                .next_style(iced_next::styles::container_card(next), |card, style| {
-                    card.style(style)
-                })
+                .padding(card_padding(next))
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |card, style| { card.style(style) }
+                )
                 .width(Fill),
             ),
-            next_caption_text(state, link_line, None),
+            caption_text(state, link_line, None),
         ]
         .spacing(gap.widget)
         .into(),
@@ -21651,17 +21666,17 @@ const AW_TAB_LABEL_PADDING: f32 = 5.0;
 /// (`tab_width`, iced_aw 0.14.1 `src/widget/tab_bar.rs:307-312`, applied to
 /// the tab and its label at `:490-495`), on the installed 0.8.0 theme: the
 /// widest of `labels` as iced_aw shapes it, in `tab.label(NONE)`
-/// ([`next_measured_font`]) at its text size plus one (`:398-404`), inside
+/// ([`measured_font`]) at its text size plus one (`:398-404`), inside
 /// [`AW_TAB_LABEL_PADDING`] and the tab's `padding`, to the next whole
 /// pixel; at least `tab.tab(NONE).min_size[0]` where stated. iced_aw takes
 /// no minimum and a fixed width narrower than a label wraps it onto a
 /// second line its tab clips; `Length::Shrink`, the other sizing it offers,
 /// would drop the theme's minimum (material-3's 90, windows-11's 100).
 #[cfg(feature = "iced_aw")]
-fn next_aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -> f32 {
-    let r = state.next_shown();
+fn aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -> f32 {
+    let r = state.shown();
     let style = r.tab.label(WidgetState::NONE);
-    let font = next_measured_font(&style);
+    let font = measured_font(&style);
     let size = style.size_px + 1.0;
     let widest = labels
         .iter()
@@ -21672,7 +21687,7 @@ fn next_aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -
 }
 
 /// The one height an `iced_aw` `TabBar` lays its tabs out at, the twin of
-/// [`next_aw_tab_width`], on the installed 0.8.0 theme: the label's line
+/// [`aw_tab_width`], on the installed 0.8.0 theme: the label's line
 /// inside [`AW_TAB_LABEL_PADDING`] and the tab's `padding`, to the next
 /// whole pixel; at least `tab.tab(NONE).min_size[1]` where stated. iced_aw
 /// gives the bar's row, each tab's row and the label's column the one fixed
@@ -21685,7 +21700,7 @@ fn next_aw_tab_width(state: &State, labels: &[&'static str], padding: Padding) -
 /// `:901-918`), so a height that leaves the laid-out line less room cuts
 /// the label.
 #[cfg(feature = "iced_aw")]
-fn next_aw_tab_height(r: &native_theme::next::ResolvedTheme, padding: Padding) -> f32 {
+fn aw_tab_height(r: &native_theme::ResolvedTheme, padding: Padding) -> f32 {
     let size = r.tab.label(WidgetState::NONE).size_px + 1.0;
     let line = f32::from(text::LineHeight::default().to_absolute(iced::Pixels(size)));
     let content = (line + 2.0 * AW_TAB_LABEL_PADDING + padding.y()).ceil();
@@ -21695,7 +21710,7 @@ fn next_aw_tab_height(r: &native_theme::next::ResolvedTheme, padding: Padding) -
 /// How far the Extra page's menu panels lie from the item that opens them,
 /// and their rows and the context menu's entries from one another where
 /// `menu.panel(NONE).padding` states no top and bottom
-/// ([`next_aw_menu_row_gap`]) (spec
+/// ([`aw_menu_row_gap`]) (spec
 /// §3.1): the showcase's own, 2 px, as the model states no menu offset and
 /// no row gap, so a drop-down's panel stands clear of the foot of its title,
 /// which iced_aw's offset of the rows alone would cover. The gpui showcase
@@ -21717,11 +21732,12 @@ const AW_MENU_GAP: f32 = 2.0;
 /// unstated too; the line is `iced_aw`'s own frame's width where the theme
 /// states no stroke. The sides are physical: iced 0.14 has no layout
 /// direction.
-fn menu_popup_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn menu_popup_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let line = menu_frame_width(r);
-    let [top, right, bottom, left] = iced_next::padding_of(&r.menu.panel(WidgetState::NONE));
+    let [top, right, bottom, left] =
+        native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE));
     let [popup_top, popup_right, popup_bottom, popup_left] =
-        iced_next::padding_of(&r.popover.panel);
+        native_theme_iced::padding_of(&r.popover.panel);
     let side = |panel: Option<f32>, popup: Option<f32>| {
         panel.or(popup).map_or(AW_MENU_PADDING, |pad| pad + line)
     };
@@ -21735,7 +21751,7 @@ fn menu_popup_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 
 /// A drop-down of the Extra page's `MenuBar`, `width` wide where it is
 /// known ([`menu_width`]), `iced_aw`'s own width where not ([`sized_menu`]),
-/// its rows `spacing` apart ([`next_aw_menu_row_gap`]), its panel padded by
+/// its rows `spacing` apart ([`aw_menu_row_gap`]), its panel padded by
 /// `padding` round them ([`menu_popup_padding`]). `iced_aw`
 /// pads the panel out from the rows (`pad_rectangle`, iced_aw 0.14.1
 /// `src/widget/menu/menu_tree.rs:419`, `:770`) and places the rows `offset`
@@ -21762,25 +21778,23 @@ fn aw_menu<'a>(
 /// states its top and bottom, whose rows touch, as Breeze's do
 /// (platform-facts §2.6), and [`AW_MENU_GAP`] where it does not.
 #[cfg(feature = "iced_aw")]
-fn next_aw_menu_row_gap(r: &native_theme::next::ResolvedTheme) -> f32 {
-    match iced_next::padding_of(&r.menu.panel(WidgetState::NONE)) {
+fn aw_menu_row_gap(r: &native_theme::ResolvedTheme) -> f32 {
+    match native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE)) {
         [Some(_), _, Some(_), _] => 0.0,
         _ => AW_MENU_GAP,
     }
 }
 
 /// The Extra page's context menu's popup on the installed 0.8.0 theme,
-/// drawn as the page's menus' panel: `iced_next::styles::aw::menu`'s
+/// drawn as the page's menus' panel: `native_theme_iced::styles::aw::menu`'s
 /// `menu_background`, `menu_border` and `menu_shadow`, read from its
 /// output; `iced_aw`'s own menu's, `menu_bar::primary`'s, where the
 /// connector cannot map the menu. `iced_aw`'s `ContextMenu` styles only its
 /// backdrop (`style/context_menu.rs:48-59`), and the popup is the page's
 /// own element.
 #[cfg(feature = "iced_aw")]
-fn next_menu_panel(
-    r: &native_theme::next::ResolvedTheme,
-) -> impl Fn(&Theme) -> container::Style + use<> {
-    let menu = iced_next::styles::aw::menu(r);
+fn menu_panel(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::Style + use<> {
+    let menu = native_theme_iced::styles::aw::menu(r);
     move |theme| {
         // A `MenuBar` asks its style for `Active` alone (`menu_bar.rs:587`).
         let panel = match &menu {
@@ -21798,20 +21812,20 @@ fn next_menu_panel(
 
 /// The padding of the Extra page's `iced_aw` `Card`'s head, body and foot
 /// on the installed 0.8.0 theme, by the one rule every card takes
-/// ([`next_card_padding`]): iced_aw takes a padding per section, whole
+/// ([`card_padding`]): iced_aw takes a padding per section, whole
 /// (`Card::padding_head`, `padding_body`, `padding_foot`), and paints the
 /// card's border over its whole bounds, its sections inside them with no
 /// inset (iced_aw 0.14.1 `src/widget/card.rs:604-633`), so a side that
 /// meets the card's edge (the head's top, each section's left and right,
-/// the foot's bottom) is [`next_card_padding`]'s side, the stroke width
+/// the foot's bottom) is [`card_padding`]'s side, the stroke width
 /// with it, and a side between two sections the side
 /// `card.container(NONE).padding` states, `layout.container_margin` where it
 /// leaves it unstated, none where that is unstated too, alone. iced_aw's
 /// own padding, which it keeps private (`widget/card.rs:21`), is set aside
 /// on every side.
 #[cfg(feature = "iced_aw")]
-fn next_aw_card_padding(r: &native_theme::next::ResolvedTheme) -> (Padding, Padding, Padding) {
-    let edge = next_card_padding(r);
+fn aw_card_padding(r: &native_theme::ResolvedTheme) -> (Padding, Padding, Padding) {
+    let edge = card_padding(r);
     let margin = r
         .layout
         .container_margin
@@ -21836,26 +21850,28 @@ fn next_aw_card_padding(r: &native_theme::next::ResolvedTheme) -> (Padding, Padd
 
 /// The padding of an `iced_aw` `TabBar`'s tab on the installed 0.8.0 theme:
 /// each side `tab.tab(NONE).padding` states plus the width of the open
-/// tab's outline, as the page tabs' padding ([`next_tab_padding`]) holds it
+/// tab's outline, as the page tabs' padding ([`tab_padding`]) holds it
 /// (the padding starts at the stroke's inner edge, spec §2, and every tab
 /// keeps that room); iced_aw's own side, [`AW_TAB_PADDING`], on a side it
 /// leaves unstated, as iced_aw takes a padding whole. iced_aw pads a
 /// tab's label row by the padding (iced_aw 0.14.1 `src/widget/tab_bar.rs:494`)
 /// and paints the tab's outline on that row's bounds, over the padding
 /// (`:853-873`); the outline is `tab.tab(SELECTED).stroke.width` where
-/// `iced_next::styles::aw::tab_bar` maps it, else iced_aw's own,
+/// `native_theme_iced::styles::aw::tab_bar` maps it, else iced_aw's own,
 /// `tab_label_border_width` 1 (`src/style/tab_bar.rs:58`, which
 /// `tab_bar::primary` keeps, `:92-111`).
 #[cfg(feature = "iced_aw")]
-fn next_aw_tab_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
+fn aw_tab_padding(r: &native_theme::ResolvedTheme) -> Padding {
     let own = iced_aw::style::tab_bar::Style::default().tab_label_border_width;
-    let line = match iced_next::styles::aw::tab_bar(r) {
-        Ok(_) => iced_next::stroke_width_of(&r.tab.tab(WidgetState::SELECTED)).unwrap_or(own),
+    let line = match native_theme_iced::styles::aw::tab_bar(r) {
+        Ok(_) => {
+            native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::SELECTED)).unwrap_or(own)
+        }
         Err(_) => own,
     };
     let tab = r.tab.tab(WidgetState::NONE);
     let sides = stated_sides(&tab, Padding::new(AW_TAB_PADDING));
-    let [top, right, bottom, left] = iced_next::padding_of(&tab);
+    let [top, right, bottom, left] = native_theme_iced::padding_of(&tab);
     let side = |stated: Option<f32>, drawn: f32| stated.map_or(drawn, |_| drawn + line);
     Padding {
         top: side(top, sides.top),
@@ -21866,7 +21882,7 @@ fn next_aw_tab_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 }
 
 /// The padding of the Extra page's `SelectionList`'s rows on the installed
-/// 0.8.0 theme: [`next_list_row_padding`], its top and bottom each half of
+/// 0.8.0 theme: [`list_row_padding`], its top and bottom each half of
 /// what the label, `list.item_label(NONE)` at its size, leaves of
 /// `list.row(NONE).min_size[1]` where that is more than the padding gives:
 /// iced_aw lays a row out as `text_size + padding.y()`
@@ -21876,8 +21892,8 @@ fn next_aw_tab_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
 /// and the list's intrinsic width does read `padding.x()`
 /// (`selection_list.rs:237`, `:244`).
 #[cfg(feature = "iced_aw")]
-fn next_aw_list_padding(r: &native_theme::next::ResolvedTheme) -> Padding {
-    let pad = next_list_row_padding(r);
+fn aw_list_padding(r: &native_theme::ResolvedTheme) -> Padding {
+    let pad = list_row_padding(r);
     let label = r.list.item_label(WidgetState::NONE).size_px;
     match r.list.row(WidgetState::NONE).min_size[1] {
         Some(min) if min - label > pad.y() => {
@@ -21901,12 +21917,12 @@ type AwStatus = iced_aw::style::Status;
 /// `Selected`, `Hovered` or `Active`, `selection_list/list.rs:241-258`).
 /// The style is the 0.8.0 one as the connector maps it on the installed
 /// theme, `own`, iced_aw's own (`primary`, each widget's default class),
-/// where it cannot ([`next_paints`]).
+/// where it cannot ([`status_paints`]).
 #[cfg(feature = "iced_aw")]
 fn aw_paints<O, F: Fn(&Theme, AwStatus) -> O + Clone>(
     state: &State,
     function: &str,
-    style: iced_next::Mapped<F>,
+    style: native_theme_iced::Mapped<F>,
     own: (&str, fn(&Theme, AwStatus) -> O),
     inks: fn(&O) -> Vec<(&'static str, Ink)>,
     statuses: &[(AwStatus, &[(&'static str, &'static str)])],
@@ -21915,7 +21931,7 @@ fn aw_paints<O, F: Fn(&Theme, AwStatus) -> O + Clone>(
     statuses
         .iter()
         .flat_map(|&(status, rows)| {
-            next_paints(
+            status_paints(
                 state,
                 function,
                 style.clone(),
@@ -21932,8 +21948,8 @@ fn aw_paints<O, F: Fn(&Theme, AwStatus) -> O + Clone>(
 #[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw Card.
 fn aw_card_info(state: &State) -> String {
-    let next = state.next_shown();
-    // The corners as `iced_next::styles::aw::card` rounds them where it maps
+    let next = state.shown();
+    // The corners as `native_theme_iced::styles::aw::card` rounds them where it maps
     // the card, iced_aw's own (`card::primary`) where it does not or the
     // theme states none.
     let stated = next
@@ -21941,7 +21957,7 @@ fn aw_card_info(state: &State) -> String {
         .container(WidgetState::NONE)
         .stated
         .contains(PartStated::CORNERS);
-    let radius_s = match iced_next::styles::aw::card(next) {
+    let radius_s = match native_theme_iced::styles::aw::card(next) {
         Ok(style) => format!(
             "{}, {}",
             px_text(style(&Theme::Light, AwStatus::Active).border_radius),
@@ -21962,7 +21978,7 @@ fn aw_card_info(state: &State) -> String {
         &aw_paints(
             state,
             "styles::aw::card",
-            iced_next::styles::aw::card(next),
+            native_theme_iced::styles::aw::card(next),
             (
                 "iced_aw::style::card::primary",
                 iced_aw::style::card::primary,
@@ -21996,18 +22012,19 @@ fn aw_card_info(state: &State) -> String {
                 "card.container(NONE).padding's stated sides, \
                  layout.container_margin on a side it leaves unstated, none \
                  where that is unstated too, as every card \
-                 (next_aw_card_padding), on the head, the body and the foot \
+                 (aw_card_padding), on the head, the body and the foot \
                  alike: a side at the card's edge is that side plus \
                  card.container(NONE).stroke.width, a side between two \
                  sections the side alone; iced_aw's own (widget/card.rs:21) \
                  is set aside",
             ),
-            ("buttons' padding", "next_button_padding"),
+            ("buttons' padding", "button_padding"),
             (
                 "buttons' label",
-                next_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE)).as_str(),
+                themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE))
+                    .as_str(),
             ),
-            ("buttons' min size", next_button_min_size_row(next).as_str()),
+            ("buttons' min size", button_min_size_row(next).as_str()),
         ],
         &[(
             "close icon",
@@ -22022,8 +22039,8 @@ fn aw_card_info(state: &State) -> String {
 #[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw MenuBar and context menu.
 fn aw_menu_info(state: &State) -> String {
-    let next = state.next_shown();
-    let style = || iced_next::styles::aw::menu(next);
+    let next = state.shown();
+    let style = || native_theme_iced::styles::aw::menu(next);
     let own = (
         "iced_aw::style::menu_bar::primary",
         iced_aw::style::menu_bar::primary as fn(&Theme, AwStatus) -> _,
@@ -22068,7 +22085,7 @@ fn aw_menu_info(state: &State) -> String {
         &[
             (
                 "item height",
-                "next_menu_row_height: menu.item(NONE).max_size[1] where the theme \
+                "menu_row_height: menu.item(NONE).max_size[1] where the theme \
                  states it, on the item button of the drop-downs and the context \
                  menu alike, its label centred in it, grown above a text scale of 1 \
                  to hold its line and padding; else at least \
@@ -22079,13 +22096,13 @@ fn aw_menu_info(state: &State) -> String {
                 "item padding",
                 "menu.item(NONE).padding's stated sides, iced's \
                  button::DEFAULT_PADDING for the others, on the item button \
-                 (next_menu_row_padding)",
+                 (menu_row_padding)",
             ),
             (
                 "item label",
                 format!(
                     "{}, the context menu's too",
-                    next_font_row(
+                    themed_font_row(
                         "menu.item_label(NONE)",
                         &next.menu.item_label(WidgetState::NONE)
                     )
@@ -22109,7 +22126,7 @@ fn aw_menu_info(state: &State) -> String {
             ),
             (
                 "title padding",
-                "next_title_padding: menu_bar.item(NONE).padding's stated sides, \
+                "title_padding: menu_bar.item(NONE).padding's stated sides, \
                  the item padding's sides where unstated",
             ),
             (
@@ -22136,8 +22153,8 @@ fn aw_menu_info(state: &State) -> String {
             (
                 "context menu",
                 "our own popup, drawn as the panel \
-                 (iced_next::styles::aw::menu's menu_background, menu_border \
-                 and menu_shadow, next_menu_panel): menu.panel(NONE).fill \
+                 (native_theme_iced::styles::aw::menu's menu_background, menu_border \
+                 and menu_shadow, menu_panel): menu.panel(NONE).fill \
                  framed by menu.panel(NONE).stroke, else popover.panel.stroke, \
                  padded by menu_popup_padding; its entries menu_row",
             ),
@@ -22153,7 +22170,7 @@ fn aw_menu_info(state: &State) -> String {
                 "AW_MENU_GAP, 2px, the showcase's own: a menu's panel lies that far \
                  from the item that opens it, and its rows and the context menu's \
                  entries that far apart, none where menu.panel(NONE).padding \
-                 states its top and bottom (next_aw_menu_row_gap)",
+                 states its top and bottom (aw_menu_row_gap)",
             ),
             (
                 "menu width",
@@ -22168,11 +22185,11 @@ fn aw_menu_info(state: &State) -> String {
 #[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw TabBar and Tabs.
 fn aw_tab_bar_info(state: &State) -> String {
-    let next = state.next_shown();
-    let room = next_flare_room(next);
+    let next = state.shown();
+    let room = flare_room(next);
     let outward = if room > 0.0 {
         format!(
-            "tab.active_outward_corner_radius, {}: iced_next::tab_flares curves the \
+            "tab.active_outward_corner_radius, {}: native_theme_iced::tab_flares curves the \
              selected tab out into the bar at both feet, over each bar, where it maps \
              tab.tab(SELECTED)'s fill and stroke; a container pads each bar by it at both \
              ends, outside it, as iced_aw takes no padding around a bar, filled \
@@ -22189,7 +22206,7 @@ fn aw_tab_bar_info(state: &State) -> String {
         &aw_paints(
             state,
             "styles::aw::tab_bar",
-            iced_next::styles::aw::tab_bar(next),
+            native_theme_iced::styles::aw::tab_bar(next),
             (
                 "iced_aw::style::tab_bar::primary",
                 iced_aw::style::tab_bar::primary,
@@ -22225,19 +22242,19 @@ fn aw_tab_bar_info(state: &State) -> String {
         &[
             (
                 "label",
-                next_font_row("tab.label(NONE)", &next.tab.label(WidgetState::NONE)).as_str(),
+                themed_font_row("tab.label(NONE)", &next.tab.label(WidgetState::NONE)).as_str(),
             ),
             (
                 "tab width",
                 "the TabBar's: the widest label inside iced_aw's paddings, at least \
-                 tab.tab(NONE).min_size[0] where stated (next_aw_tab_width), as \
+                 tab.tab(NONE).min_size[0] where stated (aw_tab_width), as \
                  iced_aw takes one width for every tab; the Tabs' share their bar, \
                  iced_aw's own (tab_width Fill, widget/tab_bar.rs:173)",
             ),
             (
                 "bar height",
                 "the label's line inside iced_aw's paddings, at least \
-                 tab.tab(NONE).min_size[1] where stated (next_aw_tab_height), as \
+                 tab.tab(NONE).min_size[1] where stated (aw_tab_height), as \
                  iced_aw takes one height and cuts a label it leaves too little of",
             ),
             (
@@ -22249,7 +22266,7 @@ fn aw_tab_bar_info(state: &State) -> String {
             (
                 "tab padding",
                 "tab.tab(NONE).padding, each stated side plus tab.tab(SELECTED).stroke.width \
-                 (next_aw_tab_padding); iced_aw's own 5 on a side it leaves unstated \
+                 (aw_tab_padding); iced_aw's own 5 on a side it leaves unstated \
                  (widget/tab_bar.rs:41)",
             ),
             ("outward corners", outward.as_str()),
@@ -22266,13 +22283,13 @@ fn aw_tab_bar_info(state: &State) -> String {
 #[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw Sidebar.
 fn aw_sidebar_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     widget_tooltip(
         "Sidebar",
         &aw_paints(
             state,
             "styles::aw::sidebar",
-            iced_next::styles::aw::sidebar(next),
+            native_theme_iced::styles::aw::sidebar(next),
             (
                 "iced_aw::style::sidebar::primary",
                 iced_aw::style::sidebar::primary,
@@ -22310,9 +22327,9 @@ fn aw_sidebar_info(state: &State) -> String {
         ),
         &[(
             "label",
-            next_font_row(
+            themed_font_row(
                 "sidebar.item_label(NONE)",
-                &state.next_shown().sidebar.item_label(WidgetState::NONE),
+                &state.shown().sidebar.item_label(WidgetState::NONE),
             )
             .as_str(),
         )],
@@ -22332,7 +22349,7 @@ fn aw_spinner_info(state: &State) -> String {
         &style_paints(
             state,
             "styles::aw::spinner",
-            statusless(iced_next::styles::aw::spinner(state.next_shown())),
+            statusless(native_theme_iced::styles::aw::spinner(state.shown())),
             container_inks,
             (),
             &[("orbiting dot", "text_color")],
@@ -22358,11 +22375,11 @@ fn aw_spinner_info(state: &State) -> String {
 #[cfg(feature = "iced_aw")]
 /// The Widget Info of the Extra page's iced_aw SelectionList.
 fn aw_selection_list_info(state: &State) -> String {
-    let next = state.next_shown();
+    let next = state.shown();
     let row_height_s = match next.list.row(WidgetState::NONE).min_size[1] {
         Some(h) => format!(
             "at least {}, list.row(NONE).min_size[1]: the label and \
-             next_aw_list_padding",
+             aw_list_padding",
             px_text(h)
         ),
         None => "list.row(NONE).min_size[1] unstated: the label's and \
@@ -22375,7 +22392,7 @@ fn aw_selection_list_info(state: &State) -> String {
         &aw_paints(
             state,
             "styles::aw::selection_list",
-            iced_next::styles::aw::selection_list(next),
+            native_theme_iced::styles::aw::selection_list(next),
             (
                 "iced_aw::style::selection_list::primary",
                 iced_aw::style::selection_list::primary,
@@ -22413,7 +22430,7 @@ fn aw_selection_list_info(state: &State) -> String {
         &[
             (
                 "row label",
-                next_font_row(
+                themed_font_row(
                     "list.item_label(NONE)",
                     &next.list.item_label(WidgetState::NONE),
                 )
@@ -22435,13 +22452,13 @@ fn aw_selection_list_info(state: &State) -> String {
 /// connector's feature enables.
 #[cfg(feature = "iced_aw")]
 fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let typography = &next.typography;
     let gap = Gaps::from_next(&next.layout);
-    let title = |label: &'static str| text(label).next_text(&next_section_title(next), typography);
-    let caption = |content: &'static str| next_caption_text(state, content, None);
+    let title = |label: &'static str| text(label).text(&section_title(next), typography);
+    let caption = |content: &'static str| caption_text(state, content, None);
 
-    let header = next_section_header(
+    let header = section_header(
         "Extra widgets (iced_aw)",
         "The six styles::aw functions, each through the setter its widget offers",
         state,
@@ -22450,11 +22467,11 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // ---- Card ----
 
     // The card's buttons laid out as the Buttons page's push buttons: the
-    // label `button.label(NONE)`, at least [`next_button_floor`], padded by
-    // [`next_button_padding`].
+    // label `button.label(NONE)`, at least [`button_floor`], padded by
+    // [`button_padding`].
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = next_button_floor(next);
-    let button_pad = next_button_padding(next);
+    let btn_min = button_floor(next);
+    let button_pad = button_padding(next);
     let card_section: Element<'_, Message> = if state.aw_card_open {
         let card = Card::new(
             title("Card"),
@@ -22470,20 +22487,21 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 probes::AW_CARD_DISMISS,
                 Length::Shrink,
                 button(at_least(
-                    text("Dismiss").next_text(&button_label, typography),
+                    text("Dismiss").text(&button_label, typography),
                     btn_min
                 ))
                 .on_press(Message::AwCardToggled)
-                .next_style(iced_next::styles::button(next), |b, style| b.style(style))
+                .themed_style(native_theme_iced::styles::button(next), |b, style| b
+                    .style(style))
                 .padding(button_pad),
             )]
             .spacing(gap.widget),
         ))
         .width(Length::Fixed(420.0))
-        .next_style(iced_next::styles::aw::card(next), |card, style| {
+        .themed_style(native_theme_iced::styles::aw::card(next), |card, style| {
             card.style(style)
         });
-        let (head, body, foot) = next_aw_card_padding(next);
+        let (head, body, foot) = aw_card_padding(next);
         let card = card
             .padding_head(head)
             .padding_body(body)
@@ -22494,13 +22512,14 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             probes::AW_CARD_SHOW,
             Length::Shrink,
             button(at_least(
-                text("Show the card again").next_text(&button_label, typography),
+                text("Show the card again").text(&button_label, typography),
                 btn_min,
             ))
             .on_press(Message::AwCardToggled)
-            .next_style(iced_next::styles::button_primary(next), |b, style| {
-                b.style(style)
-            })
+            .themed_style(
+                native_theme_iced::styles::button_primary(next),
+                |b, style| b.style(style),
+            )
             .padding(button_pad),
         )
     };
@@ -22515,12 +22534,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // ---- MenuBar and Menu ----
 
     // The items are menu rows, as the window's menu bar's are ([`menu_row`],
-    // the titles [`menu_title`], padded by [`next_title_padding`]), in
-    // `menu.item_label(NONE)`, padded by [`next_menu_row_padding`]; a row
-    // [`next_menu_row_height`] tall where the theme states a height or a
+    // the titles [`menu_title`], padded by [`title_padding`]), in
+    // `menu.item_label(NONE)`, padded by [`menu_row_padding`]; a row
+    // [`menu_row_height`] tall where the theme states a height or a
     // least one, its content's height where it states neither.
-    let item_pad = next_menu_row_padding(next);
-    let row_height = next_menu_row_height(next, item_pad);
+    let item_pad = menu_row_padding(next);
+    let row_height = menu_row_height(next, item_pad);
     // A row of the page's menus, the drop-downs' and the context menu's
     // alike, as gpui's context menu is a `PopupMenu` whose rows its
     // drop-downs share (gpui-component 0.9.1 `menu/context_menu.rs`). A row
@@ -22534,7 +22553,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         let entry = button(
             row![
                 text(label)
-                    .next_text(&next.menu.item_label(WidgetState::NONE), typography)
+                    .text(&next.menu.item_label(WidgetState::NONE), typography)
                     .wrapping(text::Wrapping::None)
             ]
             .align_y(iced::Center)
@@ -22559,23 +22578,23 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let menu_root = move |label: &'static str| {
         aw_menu_probe(
             label,
-            button(text(label).next_text(&next.menu.item_label(WidgetState::NONE), typography))
+            button(text(label).text(&next.menu.item_label(WidgetState::NONE), typography))
                 .on_press(Message::AwActionChosen(format!("Menu: {label}")))
                 .style(menu_title(next, false))
-                .padding(next_title_padding(next, item_pad)),
+                .padding(title_padding(next, item_pad)),
         )
     };
     let popup_pad = menu_popup_padding(next);
-    let row_gap = next_aw_menu_row_gap(next);
+    let row_gap = aw_menu_row_gap(next);
     // A menu of the rows `entries`, each with the menu it opens where it
     // opens one, as wide as its widest row where iced draws the label in
-    // the theme's font ([`next_drawn_font`]), iced_aw's own width where it
+    // the theme's font ([`drawn_font`]), iced_aw's own width where it
     // does not. Its panel's side `facing` the item that opens it
     // (`popup_pad.top` under a title, `.left` beside a row) lies
     // [`AW_MENU_GAP`] from that item.
     let drop = |entries: Vec<(&'static str, Option<_>)>, facing: f32| {
         let label = next.menu.item_label(WidgetState::NONE);
-        let width = next_drawn_font(&label).map(|font| {
+        let width = drawn_font(&label).map(|font| {
             menu_width(
                 &state.label_widths,
                 entries.iter().map(|&(label, _)| (label, None)),
@@ -22624,7 +22643,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // The titles side by side with no gap, as the window's menu bar's titles
     // are (iced_aw's own `spacing`, none); the bar has no frame, so no padding:
     // `MenuBar`'s is `Padding::ZERO` (iced_aw 0.14.1 `src/widget/menu/menu_bar.rs:136`).
-    .next_style(iced_next::styles::aw::menu(next), |bar, style| {
+    .themed_style(native_theme_iced::styles::aw::menu(next), |bar, style| {
         bar.style(style)
     });
 
@@ -22639,7 +22658,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     let context_underlay = container(
         column![
-            text("Right-click inside this panel").next_body(next),
+            text("Right-click inside this panel").body(next),
             caption(
                 "ContextMenu gets no styles::aw function: its own Style is a one-field \
                  backdrop scrim and its default class already emits alpha 0 \
@@ -22649,10 +22668,11 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         ]
         .spacing(gap.widget),
     )
-    .padding(next_card_padding(next))
-    .next_style(iced_next::styles::container_card(next), |panel, style| {
-        panel.style(style)
-    })
+    .padding(card_padding(next))
+    .themed_style(
+        native_theme_iced::styles::container_card(next),
+        |panel, style| panel.style(style),
+    )
     .width(Fill);
     let context_underlay = probe(probes::AW_PANELS[0], Fill, context_underlay);
     let context_demo = ContextMenu::new(context_underlay, move || {
@@ -22661,7 +22681,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             probes::AW_CONTEXT_MENU,
             container(column![entry("Copy"), entry("Paste"), entry("Select all")].spacing(row_gap))
                 .padding(popup_pad)
-                .style(next_menu_panel(next))
+                .style(menu_panel(next))
                 .width(Length::Fixed(180.0)),
         )
     });
@@ -22669,16 +22689,16 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // ---- TabBar and Tabs ----
 
     // iced_aw takes a padding whole: the stated sides, iced_aw's own on the
-    // rest ([`next_aw_tab_padding`]).
-    let tab_padding = next_aw_tab_padding(next);
+    // rest ([`aw_tab_padding`]).
+    let tab_padding = aw_tab_padding(next);
     // Both bars one height that holds the label's line, never below
-    // `tab.tab(NONE).min_size[1]` where stated ([`next_aw_tab_height`]), so
+    // `tab.tab(NONE).min_size[1]` where stated ([`aw_tab_height`]), so
     // no label is cut.
-    let tab_height = next_aw_tab_height(next, tab_padding);
+    let tab_height = aw_tab_height(next, tab_padding);
     let tab_label = next.tab.label(WidgetState::NONE);
-    let tab_font = next_measured_font(&tab_label);
+    let tab_font = measured_font(&tab_label);
     // Built where it is drawn, and again where the connector cannot map the
-    // open tab's flares, as `iced_next::tab_flares` takes the bar.
+    // open tab's flares, as `native_theme_iced::tab_flares` takes the bar.
     let build_tab_bar = || {
         let tab_bar = TabBar::new(Message::AwTabBarSelected)
             .push(0usize, TabLabel::Text(AW_TAB_BAR_LABELS[0].to_string()))
@@ -22687,7 +22707,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             .set_active_tab(&state.aw_tab_bar_active)
             .text_size(tab_label.size_px)
             .text_font(tab_font)
-            .tab_width(Length::Fixed(next_aw_tab_width(
+            .tab_width(Length::Fixed(aw_tab_width(
                 state,
                 &AW_TAB_BAR_LABELS,
                 tab_padding,
@@ -22701,11 +22721,10 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             None => tab_bar,
         };
         let tab_bar = tab_bar.padding(tab_padding);
-        aw_tab_bar_probe(
-            tab_bar.next_style(iced_next::styles::aw::tab_bar(next), |bar, style| {
-                bar.style(style)
-            }),
-        )
+        aw_tab_bar_probe(tab_bar.themed_style(
+            native_theme_iced::styles::aw::tab_bar(next),
+            |bar, style| bar.style(style),
+        ))
     };
 
     let tab_bar_body = caption(match state.aw_tab_bar_active {
@@ -22729,7 +22748,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             .push(
                 1usize,
                 TabLabel::Text("Sizes".to_string()),
-                container(next_caption_text(
+                container(caption_text(
                     state,
                     format!(
                         "tab.tab(NONE).min_size {} x {}",
@@ -22745,9 +22764,10 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             .text_font(tab_font)
             .tab_bar_height(Length::Fixed(tab_height))
             .height(Length::Shrink)
-            .next_style(iced_next::styles::aw::tab_bar(next), |tabs, style| {
-                tabs.tab_bar_style(style)
-            });
+            .themed_style(
+                native_theme_iced::styles::aw::tab_bar(next),
+                |tabs, style| tabs.tab_bar_style(style),
+            );
         let tabs = tabs.tab_label_padding(tab_padding);
         let tabs = match next.tab.item_gap {
             Some(gap) => tabs.tab_label_spacing(gap),
@@ -22763,12 +22783,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // whole, the Tabs' through a band as tall as its bar under it, so the
     // content panel's sides stay the page's. A bar the connector cannot
     // draw the flares over is drawn without them.
-    let room = next_flare_room(next);
+    let room = flare_room(next);
     let flared =
         |bar: Element<'a, Message>| container(bar).padding(Padding::ZERO.left(room).right(room));
-    let tab_bar = iced_next::tab_flares(next, build_tab_bar(), &[state.aw_tab_bar_active])
+    let tab_bar = native_theme_iced::tab_flares(next, build_tab_bar(), &[state.aw_tab_bar_active])
         .unwrap_or_else(|_| build_tab_bar());
-    let tabs = iced_next::tab_flares(next, build_tabs(), &[0, state.aw_tabs_active])
+    let tabs = native_theme_iced::tab_flares(next, build_tabs(), &[0, state.aw_tabs_active])
         .unwrap_or_else(|_| build_tabs());
     let tab_demo = hoverable(
         UnlistedKey::AwTabBar,
@@ -22805,14 +22825,13 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         )
         .set_active_tab(&state.aw_sidebar_active)
         .text_size(next.sidebar.item_label(WidgetState::NONE).size_px)
-        .text_font(next_measured_font(
-            &next.sidebar.item_label(WidgetState::NONE),
-        ))
+        .text_font(measured_font(&next.sidebar.item_label(WidgetState::NONE)))
         .width(Length::Fixed(200.0))
         .height(Length::Shrink)
-        .next_style(iced_next::styles::aw::sidebar(next), |bar, style| {
-            bar.style(style)
-        });
+        .themed_style(
+            native_theme_iced::styles::aw::sidebar(next),
+            |bar, style| bar.style(style),
+        );
 
     let side_demo = hoverable(
         UnlistedKey::AwSidebar,
@@ -22830,10 +22849,11 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                         1 => "Appearance: the selected item is sidebar.item(SELECTED).fill.",
                         _ => "Icons: hovering an item paints sidebar.item(HOVER).fill.",
                     }))
-                    .padding(next_card_padding(next))
-                    .next_style(iced_next::styles::container_card(next), |panel, style| {
-                        panel.style(style)
-                    })
+                    .padding(card_padding(next))
+                    .themed_style(
+                        native_theme_iced::styles::container_card(next),
+                        |panel, style| { panel.style(style) }
+                    )
                     .width(Fill),
                 ),
             ]
@@ -22855,7 +22875,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                     .width(Length::Fixed(diameter))
                     .height(Length::Fixed(diameter)),
             )
-            .style(iced_next::styles::aw::spinner(next)),
+            .style(native_theme_iced::styles::aw::spinner(next)),
         ]
         .spacing(gap.widget)
         .into(),
@@ -22867,16 +22887,16 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // (`selection_list/list.rs:118`, `:209`), and has no row height of its
     // own: the rows' padding, `list.row(NONE).padding`'s stated sides and
     // iced_aw's own ([`AW_LIST_PADDING`]) on a side it leaves unstated
-    // ([`next_list_row_padding`]), as the Basic list's rows take it, grown
-    // where `list.row(NONE).min_size[1]` is taller ([`next_aw_list_padding`]).
+    // ([`list_row_padding`]), as the Basic list's rows take it, grown
+    // where `list.row(NONE).min_size[1]` is taller ([`aw_list_padding`]).
     let row_label = next.list.item_label(WidgetState::NONE);
-    let list_padding = next_aw_list_padding(next);
+    let list_padding = aw_list_padding(next);
 
     // `SelectionList::new_with` is the only constructor that gives the rows a
     // class as well as the list, and it demands a `Clone` style function --
     // which every `styles::aw::*` closure is. Where the connector cannot map
     // the list, iced_aw's own class, `selection_list::primary`, stands.
-    let mapped_list = iced_next::styles::aw::selection_list(next);
+    let mapped_list = native_theme_iced::styles::aw::selection_list(next);
     let list_style = move |theme: &Theme, status: AwStatus| match &mapped_list {
         Ok(style) => style(theme, status),
         Err(_) => iced_aw::style::selection_list::primary(theme, status),
@@ -22888,7 +22908,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         list_padding,
         list_style,
         state.aw_list_selected,
-        next_measured_font(&row_label),
+        measured_font(&row_label),
     )
     .width(Length::Fixed(260.0))
     .height(Length::Fixed(180.0));
@@ -22911,7 +22931,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     column![
         header,
-        next_caption_text(state, action_line, None),
+        caption_text(state, action_line, None),
         card_demo,
         separator_line(next),
         menu_demo,
@@ -22936,7 +22956,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 // ---------------------------------------------------------------------------
 
 fn view_icons(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
     let loaded_count = state
         .loaded_icons
@@ -22951,19 +22971,19 @@ fn view_icons(state: &State) -> Element<'_, Message> {
     let total_count = state.loaded_icons.len();
 
     let header = column![
-        text("Icons").next_text(&next_page_title(next), &next.typography),
+        text("Icons").text(&page_title(next), &next.typography),
         text(format!(
             "All {total_count} IconRole variants — \
              {loaded_count} loaded, {system_count} system"
         ))
-        .next_body(next),
+        .body(next),
         separator_line(next),
     ]
     .spacing(gap.widget);
 
     let icon_set_info = column![
-        text(format!("Active icon set: {}", state.icon_set_choice)).next_body(next),
-        next_caption_text(state, state.system_icon_theme_label(), None),
+        text(format!("Active icon set: {}", state.icon_set_choice)).body(next),
+        caption_text(state, state.system_icon_theme_label(), None),
     ]
     .spacing(gap.widget);
 
@@ -22971,7 +22991,7 @@ fn view_icons(state: &State) -> Element<'_, Message> {
     // lines as the page's width needs, its cells and its lines a gallery's,
     // `ICON_GRID_GAP_REMS` of the gpui rem apart, as the gpui showcase's
     // `flex_wrap` of cells (`pages/icons.rs`).
-    let grid_gap = next_gpui_rems(ICON_GRID_GAP_REMS, next);
+    let grid_gap = gpui_rems(ICON_GRID_GAP_REMS, next);
     let cells: Vec<Element<'_, Message>> = state
         .loaded_icons
         .iter()
@@ -23010,9 +23030,9 @@ fn view_icons(state: &State) -> Element<'_, Message> {
 /// `icon_sizes.large`, in the frame its clock gives, still under reduced
 /// motion, drawn by the connector's `Spinner` (`Indicator`).
 fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
-    let title = text("Animated Icons").next_text(&next_section_title(next), &next.typography);
+    let title = text("Animated Icons").text(&section_title(next), &next.typography);
     let divider = separator_line(next);
     let set_name = state
         .icon_set_choice
@@ -23030,7 +23050,7 @@ fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
                 }
                 Playback::Spin { period_ms } => format!("{set_name} - Spin ({period_ms}ms)"),
             };
-            let label = next_caption_text(state, label, None);
+            let label = caption_text(state, label, None);
             column![icon, label]
                 .spacing(gap.widget)
                 .align_x(iced::Center)
@@ -23039,7 +23059,7 @@ fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
     let mut content = column![title, divider].spacing(gap.widget);
 
     if reduced {
-        content = content.push(next_caption_text(
+        content = content.push(caption_text(
             state,
             "prefers-reduced-motion: showing static frames",
             None,
@@ -23048,7 +23068,7 @@ fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
 
     content = match spinner {
         Some(spinner) => content.push(row![spinner].spacing(gap.widget)),
-        None => content.push(next_caption_text(
+        None => content.push(caption_text(
             state,
             "No animated icons available for this configuration.",
             None,
@@ -23059,7 +23079,7 @@ fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
 }
 
 /// The space between two cells of the Icons page's grid, and between two of
-/// its rows, in gpui rems ([`next_gpui_rems`]) (spec §3.1): the gpui showcase's
+/// its rows, in gpui rems ([`gpui_rems`]) (spec §3.1): the gpui showcase's
 /// `ICON_GRID_GAP`, `rems(0.5)` (`showcase-gpui/pages/mod.rs`), as the theme
 /// states no icon grid and the cells are a gallery's, not a row of widgets
 /// (Addendum F row 1). The cell's Widget Info names it.
@@ -23075,13 +23095,13 @@ const ICON_CELL_GAP_REMS: f32 = 0.25;
 /// rems (spec §3.1): the gpui showcase's `ICON_CELL_PADDING`, `rems(0.5)`
 /// (`showcase-gpui/demo.rs`), which pads its gallery cells, as the theme
 /// states no icon grid and a cell is a gallery's, not a card's: the cell
-/// takes gpui's padding, not [`next_card_padding`], though it is drawn on a
+/// takes gpui's padding, not [`card_padding`], though it is drawn on a
 /// card's fill. The cell's Widget Info names it.
 const ICON_CELL_PADDING_REMS: f32 = 0.5;
 
 /// An Icons page cell: the icon loaded for its role, its role and its
 /// source, [`ICON_CELL_GAP_REMS`] apart and centred on one another, on a
-/// card's fill (`iced_next::styles::container_card`), padded
+/// card's fill (`native_theme_iced::styles::container_card`), padded
 /// [`ICON_CELL_PADDING_REMS`] round them and as wide as the widest of them,
 /// as the gpui showcase's gallery cell is sized to its content
 /// (`demo::icon_cell`), on the installed 0.8.0 theme `r`: the icon
@@ -23091,12 +23111,12 @@ const ICON_CELL_PADDING_REMS: f32 = 0.5;
 fn build_icon_cell<'a>(
     loaded: &LoadedIcon,
     probe_id: &'static str,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> Element<'a, Message> {
     let role_name = format!("{:?}", loaded.role);
     let source_label = loaded.source.label();
     let icon_px = r.icons.sizes.toolbar;
-    let caption = &native_theme_iced::next::text_scale(r).caption;
+    let caption = &native_theme_iced::text_scale(r).caption;
 
     let icon_element: Element<'a, Message> = match (loaded.handle.clone(), icon_px) {
         (Some(IconHandle::Svg(handle)), Some(px)) => svg(handle)
@@ -23126,16 +23146,17 @@ fn build_icon_cell<'a>(
             container(
                 column![
                     icon_box,
-                    text(role_name.clone()).next_text(caption, &r.typography),
-                    text(source_label).next_text(caption, &r.typography),
+                    text(role_name.clone()).text(caption, &r.typography),
+                    text(source_label).text(caption, &r.typography),
                 ]
-                .spacing(next_gpui_rems(ICON_CELL_GAP_REMS, r))
+                .spacing(gpui_rems(ICON_CELL_GAP_REMS, r))
                 .align_x(iced::Center),
             )
-            .padding(next_gpui_rems(ICON_CELL_PADDING_REMS, r))
-            .next_style(iced_next::styles::container_card(r), |cell, style| {
-                cell.style(style)
-            }),
+            .padding(gpui_rems(ICON_CELL_PADDING_REMS, r))
+            .themed_style(
+                native_theme_iced::styles::container_card(r),
+                |cell, style| cell.style(style),
+            ),
         ),
     )
 }
@@ -23144,10 +23165,10 @@ fn build_icon_cell<'a>(
 /// it now, where it came from, its sizes, and the padding the cell takes;
 /// empty where none is loaded for the role.
 fn icon_info(state: &State, role: IconRole) -> String {
-    let r = state.next_shown();
-    let pad = px_text(next_gpui_rems(ICON_CELL_PADDING_REMS, r));
-    let cell_gap = px_text(next_gpui_rems(ICON_CELL_GAP_REMS, r));
-    let grid_gap = px_text(next_gpui_rems(ICON_GRID_GAP_REMS, r));
+    let r = state.shown();
+    let pad = px_text(gpui_rems(ICON_CELL_PADDING_REMS, r));
+    let cell_gap = px_text(gpui_rems(ICON_CELL_GAP_REMS, r));
+    let grid_gap = px_text(gpui_rems(ICON_GRID_GAP_REMS, r));
     let size = |home: &str, size: Option<f32>, own: &str| match size {
         Some(px) => format!("{}, {home}", px_text(px)),
         None => format!("{home} unstated: {own}"),
@@ -23175,10 +23196,7 @@ fn icon_info(state: &State, role: IconRole) -> String {
                  typography.body.size_px): the showcase's own, as the theme states no icon grid",
                 loaded.name.unwrap_or("(unmapped)"),
                 loaded.source.label(),
-                next_font_row(
-                    next_caption_home(r),
-                    &native_theme_iced::next::text_scale(r).caption
-                ),
+                themed_font_row(caption_home(r), &native_theme_iced::text_scale(r).caption),
             )
         })
         .unwrap_or_default()
@@ -23189,7 +23207,7 @@ fn icon_info(state: &State, role: IconRole) -> String {
 /// any role; in `typography.body` where the theme states no icon size.
 fn placeholder_icon<'a>(
     icon_px: Option<f32>,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> Element<'a, Message> {
     match icon_px {
         Some(icon_px) => container(
@@ -23200,7 +23218,7 @@ fn placeholder_icon<'a>(
         .center_x(Length::Fixed(icon_px))
         .center_y(Length::Fixed(icon_px))
         .into(),
-        None => text("?").next_body(r).into(),
+        None => text("?").body(r).into(),
     }
 }
 
@@ -23222,19 +23240,15 @@ fn base_palette_info(state: &State) -> String {
             Paint::leaf("danger", "danger", palette.danger),
         ],
         &[],
-        &[(
-            "swatches",
-            theme_map_swatches_line(state.next_shown()).as_str(),
-        )],
+        &[("swatches", theme_map_swatches_line(state.shown()).as_str())],
     )
 }
 
 fn view_theme_map(state: &State) -> Element<'_, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     let gap = Gaps::from_next(&next.layout);
-    let title =
-        |label: &'static str| text(label).next_text(&next_section_title(next), &next.typography);
-    let header = next_section_header(
+    let title = |label: &'static str| text(label).text(&section_title(next), &next.typography);
+    let header = section_header(
         "Theme Map",
         "All palette and extended palette colors from the current theme",
         state,
@@ -23248,7 +23262,7 @@ fn view_theme_map(state: &State) -> Element<'_, Message> {
     // colour.
     let frame = swatch_frame(next);
     let cs = |label: &'static str, color: Color| -> Element<'_, Message> {
-        next_color_swatch(label, color, frame, next)
+        color_swatch(label, color, frame, next)
     };
 
     let swatch_style = SwatchStyle {
@@ -23341,14 +23355,14 @@ type ThemeMapColour = (&'static str, &'static str, Option<Color>);
 /// The Theme Map's resolved colours on the installed 0.8.0 theme `r`, each
 /// named after the 0.7.2 field it showed and read from that field's 0.8.0
 /// home: a colour role as stated, a part's fill as [`drawn_fill`] reads it
-/// and a text's colour as `iced_next::text_color_of` does, each `None`
+/// and a text's colour as `native_theme_iced::text_color_of` does, each `None`
 /// where unstated.
-fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 37] {
+fn theme_map_colours(r: &native_theme::ResolvedTheme) -> [ThemeMapColour; 37] {
     let c = &r.colors;
-    let role = |color: native_theme::next::Color| Some(next_colour(color));
-    let slot = |color: Option<native_theme::next::Color>| color.map(next_colour);
+    let role = |color: native_theme::Color| Some(iced_colour(color));
+    let slot = |color: Option<native_theme::Color>| color.map(iced_colour);
     let none = WidgetState::NONE;
-    let alternate_row = native_theme::next::ListQuery::new(none).alternate(true);
+    let alternate_row = native_theme::ListQuery::new(none).alternate(true);
     [
         ("accent", "colors.accent.fill", role(c.accent.fill)),
         (
@@ -23382,7 +23396,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
         (
             "btn_fg",
             "button.label(NONE).color",
-            iced_next::text_color_of(&r.button.label(none)),
+            native_theme_iced::text_color_of(&r.button.label(none)),
         ),
         (
             "btn_primary",
@@ -23429,7 +23443,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
         (
             "sidebar_fg",
             "sidebar.item_label(NONE).color",
-            iced_next::text_color_of(&r.sidebar.item_label(none)),
+            native_theme_iced::text_color_of(&r.sidebar.item_label(none)),
         ),
         (
             "tooltip_bg",
@@ -23439,7 +23453,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
         (
             "tooltip_fg",
             "tooltip.text.color",
-            iced_next::text_color_of(&r.tooltip.text),
+            native_theme_iced::text_color_of(&r.tooltip.text),
         ),
         (
             "popover_bg",
@@ -23449,7 +23463,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
         (
             "popover_fg",
             "popover.text.color",
-            iced_next::text_color_of(&r.popover.text),
+            native_theme_iced::text_color_of(&r.popover.text),
         ),
         (
             "input_bg",
@@ -23459,7 +23473,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
         (
             "input_fg",
             "input.text(NONE).color",
-            iced_next::text_color_of(&r.input.text(none)),
+            native_theme_iced::text_color_of(&r.input.text(none)),
         ),
         ("disabled_fg", "colors.disabled_text", role(c.disabled_text)),
         ("separator", "separator.color", role(r.separator.color)),
@@ -23491,7 +23505,7 @@ fn theme_map_colours(r: &native_theme::next::ResolvedTheme) -> [ThemeMapColour; 
 /// sRGB byte of it (`Color::to_srgb8`: clamped to `0.0..=1.0`, times 255,
 /// rounded).
 fn color_to_hex(c: Color) -> String {
-    let [r, g, b, a] = native_theme::next::Color {
+    let [r, g, b, a] = native_theme::Color {
         r: c.r,
         g: c.g,
         b: c.b,
@@ -23518,7 +23532,7 @@ const COLOR_SWATCH_PADDING: Padding = Padding {
 };
 
 /// The space between a colour swatch and its label, in gpui rems
-/// ([`next_gpui_rems`]) (spec §3.1): the gpui showcase's `SWATCH_LABEL_GAP`,
+/// ([`gpui_rems`]) (spec §3.1): the gpui showcase's `SWATCH_LABEL_GAP`,
 /// `rems(0.5)` (`showcase-gpui/pages/mod.rs`), as the theme states no
 /// swatch ([`swatches_line`]).
 const SWATCH_LABEL_GAP_REMS: f32 = 0.5;
@@ -23532,26 +23546,26 @@ const SWATCH_GAP_X: f32 = 16.0;
 const SWATCH_GAP_Y: f32 = 4.0;
 
 /// The Widget Info line of a table of colour swatches on the installed
-/// 0.8.0 theme `r` its swatches are laid out on ([`next_color_swatch`]),
+/// 0.8.0 theme `r` its swatches are laid out on ([`color_swatch`]),
 /// its columns spaced as `columns` says: the showcase's own distances it
 /// draws them at.
-fn swatch_table_line(r: &native_theme::next::ResolvedTheme, columns: &str) -> String {
+fn swatch_table_line(r: &native_theme::ResolvedTheme, columns: &str) -> String {
     format!(
         "padded COLOR_SWATCH_PADDING (6px above and below, 4px at the sides), its label \
          {} below (SWATCH_LABEL_GAP_REMS, gpui's SWATCH_LABEL_GAP, a half of \
          typography.body.size_px); two rows SWATCH_GAP_Y (4px) apart, {columns}: \
          gpui's, as the theme states no swatch table",
-        px_text(next_gpui_rems(SWATCH_LABEL_GAP_REMS, r))
+        px_text(gpui_rems(SWATCH_LABEL_GAP_REMS, r))
     )
 }
 
 /// [`swatch_table_line`] of the Theme Map's tables, rows of swatches.
-fn theme_map_swatches_line(r: &native_theme::next::ResolvedTheme) -> String {
+fn theme_map_swatches_line(r: &native_theme::ResolvedTheme) -> String {
     swatch_table_line(r, "and on a row two swatches SWATCH_GAP_X (16px) apart")
 }
 
 /// [`swatch_table_line`] of the Layout page's Grid.
-fn next_swatches_line(r: &native_theme::next::ResolvedTheme) -> String {
+fn swatches_line(r: &native_theme::ResolvedTheme) -> String {
     swatch_table_line(
         r,
         "the columns splitting the grid's width evenly (iced's grid takes one spacing, \
@@ -23559,10 +23573,10 @@ fn next_swatches_line(r: &native_theme::next::ResolvedTheme) -> String {
     )
 }
 
-/// The home of the caption `native_theme_iced::next::text_scale` gives:
+/// The home of the caption `native_theme_iced::text_scale` gives:
 /// `typography.caption`, or `typography.body` where the theme defines no
 /// caption.
-fn next_caption_home(r: &native_theme::next::ResolvedTheme) -> &'static str {
+fn caption_home(r: &native_theme::ResolvedTheme) -> &'static str {
     if r.typography.caption.is_some() {
         "typography.caption"
     } else {
@@ -23572,22 +23586,22 @@ fn next_caption_home(r: &native_theme::next::ResolvedTheme) -> &'static str {
 
 /// A colour swatch on the installed 0.8.0 theme `r`, the Layout page
 /// Grid's and the Theme Map's: [`swatch_of`] with its hex and label in the caption
-/// `native_theme_iced::next::text_scale` gives ([`Typeset::next_text`]),
+/// `native_theme_iced::text_scale` gives ([`Typeset::text`]),
 /// the label [`SWATCH_LABEL_GAP_REMS`] of the 0.8.0 rem below
-/// ([`next_gpui_rems`]).
-fn next_color_swatch<'a>(
+/// ([`gpui_rems`]).
+fn color_swatch<'a>(
     label: &'a str,
     color: Color,
     border: iced::Border,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
 ) -> Element<'a, Message> {
-    let caption = &native_theme_iced::next::text_scale(r).caption;
+    let caption = &native_theme_iced::text_scale(r).caption;
     swatch_of(
         color,
         border,
-        text(color_to_hex(color)).next_text(caption, &r.typography),
-        text(label).next_text(caption, &r.typography),
-        next_gpui_rems(SWATCH_LABEL_GAP_REMS, r),
+        text(color_to_hex(color)).text(caption, &r.typography),
+        text(label).text(caption, &r.typography),
+        gpui_rems(SWATCH_LABEL_GAP_REMS, r),
     )
 }
 
@@ -23636,7 +23650,7 @@ struct SwatchStyle<'s> {
     /// The swatches' frame ([`swatch_frame`]).
     frame: iced::Border,
     /// The theme the headings and the swatches' texts are set in.
-    next: &'s native_theme::next::ResolvedTheme,
+    next: &'s native_theme::ResolvedTheme,
     /// `layout.widget_gap`, between a section's heading and its swatches.
     widget_gap: f32,
 }
@@ -23711,10 +23725,7 @@ fn palette_section_info(state: &State, section: PaletteSection) -> String {
             Paint::leaf("strong.text", "strong.text", strong.text),
         ],
         &[],
-        &[(
-            "swatches",
-            theme_map_swatches_line(state.next_shown()).as_str(),
-        )],
+        &[("swatches", theme_map_swatches_line(state.shown()).as_str())],
     )
 }
 
@@ -23734,10 +23745,10 @@ fn hoverable_ext_section<'a>(
         widget_gap,
     } = *style;
     let cs = |field: &'static str, color: Color| -> Element<'_, Message> {
-        next_color_swatch(field, color, frame, next)
+        color_swatch(field, color, frame, next)
     };
     let content: Element<'a, Message> = column![
-        text(label).next_text(&next_section_title(next), &next.typography),
+        text(label).text(&section_title(next), &next.typography),
         row![
             cs("base.color", base.color),
             cs("base.text", base.text),
@@ -23764,42 +23775,42 @@ fn hoverable_ext_section<'a>(
 /// two scales on one screen.
 trait Typeset {
     /// `style`, one of the 0.8.0 theme's text
-    /// styles (a `typography` role's, [`next_section_title`],
-    /// [`next_page_title`], or a widget's label), at its size as the theme
+    /// styles (a `typography` role's, [`section_title`],
+    /// [`page_title`], or a widget's label), at its size as the theme
     /// resolved it, the context's text scale already applied, on its line
-    /// box ([`next_line_box`]), in its font ([`next_font_from_database`])
+    /// box ([`line_box`]), in its font ([`themed_font_from_database`])
     /// where it gives one iced can draw, else in iced's own (spec §10,
     /// rule 0).
-    fn next_text(self, style: &TextStyle, typography: &Typography) -> Self;
-    /// Body text on the 0.8.0 model: [`next_text`](Typeset::next_text) in
+    fn text(self, style: &TextStyle, typography: &Typography) -> Self;
+    /// Body text on the 0.8.0 model: [`text`](Typeset::text) in
     /// `typography.body`.
-    fn next_body(self, r: &native_theme::next::ResolvedTheme) -> Self;
-    /// [`next_text`](Typeset::next_text) as far as `style` states it: its
-    /// size and line box ([`next_stated_text_box`]), iced's own where it
+    fn body(self, r: &native_theme::ResolvedTheme) -> Self;
+    /// [`text`](Typeset::text) as far as `style` states it: its
+    /// size and line box ([`stated_text_box`]), iced's own where it
     /// states none, in its font where it gives one iced can draw, else in
     /// iced's own (spec §10, rule 0).
-    fn next_stated(self, style: &TextStyle, typography: &Typography) -> Self;
+    fn stated(self, style: &TextStyle, typography: &Typography) -> Self;
 }
 
 impl Typeset for iced::widget::Text<'_> {
-    fn next_text(self, style: &TextStyle, typography: &Typography) -> Self {
+    fn text(self, style: &TextStyle, typography: &Typography) -> Self {
         let text = self
             .size(style.size_px)
-            .line_height(iced::Pixels(next_line_box(typography, style)));
-        match next_font_from_database(style, false) {
+            .line_height(iced::Pixels(line_box(typography, style)));
+        match themed_font_from_database(style, false) {
             Some(drawn) => text.font(drawn.font),
             None => text,
         }
     }
 
-    fn next_body(self, r: &native_theme::next::ResolvedTheme) -> Self {
-        self.next_text(&r.typography.body, &r.typography)
+    fn body(self, r: &native_theme::ResolvedTheme) -> Self {
+        self.text(&r.typography.body, &r.typography)
     }
 
-    fn next_stated(self, style: &TextStyle, typography: &Typography) -> Self {
-        let (size, line_height) = next_stated_text_box(style, typography);
+    fn stated(self, style: &TextStyle, typography: &Typography) -> Self {
+        let (size, line_height) = stated_text_box(style, typography);
         let text = self.size(size).line_height(line_height);
-        match next_font_from_database(style, false) {
+        match themed_font_from_database(style, false) {
             Some(drawn) => text.font(drawn.font),
             None => text,
         }
@@ -23810,7 +23821,7 @@ impl Typeset for iced::widget::Text<'_> {
 /// `line_height` where stated, else its size by
 /// `typography.line_height_multiplier` (spec §4, `Typography`; §5, "A text
 /// part's `line_height`"), as the gpui showcase's (`demo::line_box`).
-fn next_line_box(typography: &Typography, style: &TextStyle) -> f32 {
+fn line_box(typography: &Typography, style: &TextStyle) -> f32 {
     if style.stated.contains(TextStated::LINE_HEIGHT) {
         style.line_height
     } else {
@@ -23822,27 +23833,27 @@ fn next_line_box(typography: &Typography, style: &TextStyle) -> f32 {
 /// the dialog or page title (`docs/platform-facts.md` §2.19), not
 /// `display`, the hero text of onboarding and banners, which KDE does not
 /// have; `typography.title1` laid over the body style, property by
-/// property (`Typography::over_body`; `native_theme_iced::next::text_scale`,
+/// property (`Typography::over_body`; `native_theme_iced::text_scale`,
 /// the table of homes' `text_scale.dialog_title`).
-fn next_page_title(r: &native_theme::next::ResolvedTheme) -> TextStyle {
-    native_theme_iced::next::text_scale(r).dialog_title
+fn page_title(r: &native_theme::ResolvedTheme) -> TextStyle {
+    native_theme_iced::text_scale(r).dialog_title
 }
 
 /// The role a section title within a page is set in, `section_heading`,
 /// the section divider (`docs/platform-facts.md` §2.19), on the 0.8.0
 /// model: `typography.headline` laid over the body style, property by
 /// property (`Typography::over_body`;
-/// `native_theme_iced::next::text_scale`, the table of homes'
+/// `native_theme_iced::text_scale`, the table of homes'
 /// `text_scale.section_heading`).
-fn next_section_title(r: &native_theme::next::ResolvedTheme) -> TextStyle {
-    native_theme_iced::next::text_scale(r).section_heading
+fn section_title(r: &native_theme::ResolvedTheme) -> TextStyle {
+    native_theme_iced::text_scale(r).section_heading
 }
 
 /// The theme's monospace font on the 0.8.0 model: `typography.monospace` as iced
-/// can draw it ([`next_font_from_database`]); `None` where it gives no font
+/// can draw it ([`themed_font_from_database`]); `None` where it gives no font
 /// iced can draw, and iced's own monospace stays.
-fn next_theme_mono_font(r: &native_theme::next::ResolvedTheme) -> Option<iced::Font> {
-    next_font_from_database(&r.typography.monospace, true).map(|drawn| drawn.font)
+fn theme_mono_font(r: &native_theme::ResolvedTheme) -> Option<iced::Font> {
+    themed_font_from_database(&r.typography.monospace, true).map(|drawn| drawn.font)
 }
 
 /// `rems` of gpui-component's rem, its `Theme::font_size` (gpui-component
@@ -23850,29 +23861,29 @@ fn next_theme_mono_font(r: &native_theme::next::ResolvedTheme) -> Option<iced::F
 /// size the 0.8.0 theme resolved, the text scale already applied
 /// (`typography.body.size_px`): the size a gpui showcase constant of
 /// `rems(..)` stands for under the installed theme (Addendum F's rem rule).
-fn next_gpui_rems(rems: f32, r: &native_theme::next::ResolvedTheme) -> f32 {
+fn gpui_rems(rems: f32, r: &native_theme::ResolvedTheme) -> f32 {
     r.typography.body.size_px * rems
 }
 
 /// The drop-down arrow on the 0.8.0 model: the connector's open chevron at
-/// the size `native_theme_iced::next::pick_list_handle` reads. The chevron's
+/// the size `native_theme_iced::pick_list_handle` reads. The chevron's
 /// size is not a `pick_list::Style` field: iced carries the arrow in the
 /// `Handle` the widget is built with (`pick_list.rs:794-801`), so it is set
-/// here rather than in `iced_next::styles::pick_list`.
-fn next_arrow_handle(r: &native_theme::next::ResolvedTheme) -> pick_list::Handle<iced::Font> {
-    native_theme_iced::next::pick_list_handle::<iced::Renderer>(r)
+/// here rather than in `native_theme_iced::styles::pick_list`.
+fn arrow_handle(r: &native_theme::ResolvedTheme) -> pick_list::Handle<iced::Font> {
+    native_theme_iced::pick_list_handle::<iced::Renderer>(r)
 }
 
 /// A widget dressed on the 0.8.0 model in a builder's chain: in what the
 /// theme gives iced, and in iced's own where it gives none (spec §10,
 /// rule 0).
-trait NextDressed: Sized {
+trait Dressed: Sized {
     /// `self` given `style` by `apply` where the connector's 0.8.0 mapping
     /// gives one; iced's own style where the theme lacks a value it needs
-    /// (`native_theme_iced::next::Unmapped`).
-    fn next_style<S>(
+    /// (`native_theme_iced::Unmapped`).
+    fn themed_style<S>(
         self,
-        style: native_theme_iced::next::Mapped<S>,
+        style: native_theme_iced::Mapped<S>,
         apply: impl FnOnce(Self, S) -> Self,
     ) -> Self {
         match style {
@@ -23883,21 +23894,21 @@ trait NextDressed: Sized {
 
     /// `self` given the font of `style`, one of the 0.8.0 theme's text
     /// styles, by `apply` where it gives one iced can draw
-    /// ([`next_font_from_database`]); iced's own font otherwise.
-    fn next_font(self, style: &TextStyle, apply: impl FnOnce(Self, iced::Font) -> Self) -> Self {
-        match next_font_from_database(style, false) {
+    /// ([`themed_font_from_database`]); iced's own font otherwise.
+    fn themed_font(self, style: &TextStyle, apply: impl FnOnce(Self, iced::Font) -> Self) -> Self {
+        match themed_font_from_database(style, false) {
             Some(drawn) => apply(self, drawn.font),
             None => self,
         }
     }
 }
 
-impl<T> NextDressed for T {}
+impl<T> Dressed for T {}
 
 /// A colour of the 0.8.0 model as iced's: the same four gamma-encoded
 /// channels with straight alpha, as the connector's own conversion
-/// (`native_theme_iced::next`, `to_color`, which it does not export).
-fn next_colour(c: native_theme::next::Color) -> Color {
+/// (`native_theme_iced`'s `to_color`, which it does not export).
+fn iced_colour(c: native_theme::Color) -> Color {
     Color {
         r: c.r,
         g: c.g,
@@ -23909,15 +23920,15 @@ fn next_colour(c: native_theme::next::Color) -> Color {
 /// Gives a tooltip the theme's show delay.
 trait ShowDelay {
     /// The tip waits the installed 0.8.0 theme's `timings.tooltip_show_ms`
-    /// before it opens (`native_theme_iced::next::tooltip_show_delay`) where
+    /// before it opens (`native_theme_iced::tooltip_show_delay`) where
     /// the theme states one; where it states none, iced's own delay, none,
     /// stays.
-    fn show_delay(self, r: &native_theme::next::ResolvedTheme) -> Self;
+    fn show_delay(self, r: &native_theme::ResolvedTheme) -> Self;
 }
 
 impl ShowDelay for iced::widget::Tooltip<'_, Message> {
-    fn show_delay(self, r: &native_theme::next::ResolvedTheme) -> Self {
-        match native_theme_iced::next::tooltip_show_delay(r) {
+    fn show_delay(self, r: &native_theme::ResolvedTheme) -> Self {
+        match native_theme_iced::tooltip_show_delay(r) {
             Some(delay) => self.delay(delay),
             None => self,
         }
@@ -23926,20 +23937,17 @@ impl ShowDelay for iced::widget::Tooltip<'_, Message> {
 
 /// A Widget Info row for text on the 0.8.0 model: `style`, a text style of the installed
 /// 0.8.0 theme read at `home`, by what iced draws it in
-/// ([`next_font_from_database`]); where it gives no font iced can draw, its
-/// size and the family iced draws instead, its own ([`next_family_drawing`]),
-/// which [`Typeset::next_text`] leaves the text in.
-fn next_font_row(home: &str, style: &TextStyle) -> String {
-    match (
-        next_font_from_database(style, false),
-        next_slant(style.style),
-    ) {
+/// ([`themed_font_from_database`]); where it gives no font iced can draw, its
+/// size and the family iced draws instead, its own ([`family_drawing`]),
+/// which [`Typeset::text`] leaves the text in.
+fn themed_font_row(home: &str, style: &TextStyle) -> String {
+    match (themed_font_from_database(style, false), slant(style.style)) {
         (Some(drawn), Some(slant)) => {
             stated_font_row(home, &style.family, style.weight, slant, &drawn)
         }
         _ => format!(
             "{home}, size; family {}",
-            next_family_drawing(None).label(&style.family)
+            family_drawing(None).label(&style.family)
         ),
     }
 }
@@ -23947,7 +23955,7 @@ fn next_font_row(home: &str, style: &TextStyle) -> String {
 /// A Widget Info row for text in a font stated as `stated_family`,
 /// `stated_weight` and `stated_style`, given how it is `drawn`: the field
 /// it comes from, and the family, weight and style it is drawn in where
-/// they are not the ones stated ([`next_font_row`]'s). An upright font
+/// they are not the ones stated ([`themed_font_row`]'s). An upright font
 /// drawn upright names no style.
 fn stated_font_row(
     field: &str,
@@ -24166,7 +24174,7 @@ fn iced_style(style: fontdb::Style) -> iced::font::Style {
 /// iced's generic family resolves to.
 #[derive(Clone, Debug, PartialEq)]
 struct Drawn {
-    /// The family iced is asked for, [`native_theme_iced::next::font`]'s: the one
+    /// The family iced is asked for, [`native_theme_iced::font`]'s: the one
     /// the font database files the stated family's face under, or the
     /// platform's substitute's where the system has no face of it.
     asked: Option<&'static str>,
@@ -24194,10 +24202,10 @@ struct Drawn {
 ///
 /// A font is worked out once, the first time a view asks for it, which is
 /// at startup and after a theme change for that theme's fonts:
-/// [`native_theme_iced::next::font`] and `native_theme::fonts::system_face`
+/// [`native_theme_iced::font`] and `native_theme::fonts::system_face`
 /// select a face and copy its bytes on every call. iced's `Family::Name`
 /// takes a `&'static str` (`iced_core` `font.rs:46`): the names the fonts
-/// hold are the ones `native_theme_iced::next::font` leaks, once per family, and
+/// hold are the ones `native_theme_iced::font` leaks, once per family, and
 /// the showcase leaks none of its own.
 static FONTS: Mutex<BTreeMap<FontKey, Drawn>> = Mutex::new(BTreeMap::new());
 
@@ -24216,16 +24224,16 @@ fn style_key(style: FontStyle) -> u8 {
 }
 
 /// How iced draws `style`, a text style of the 0.8.0 theme, from the font
-/// [`native_theme_iced::next::font`] builds for it (its family, weight and
+/// [`native_theme_iced::font`] builds for it (its family, weight and
 /// slant, at its width class where it states one), over the database iced
 /// draws text from and the platform fallback list cosmic-text walks, after
 /// [`register_weight`] has filed the weight a variable face of the drawing
 /// family covers. Worked out once per font ([`FONTS`]). `None` where the style
-/// gives no font iced can draw (`next::font`'s `Unmapped`): the text then
+/// gives no font iced can draw (`native_theme_iced::font`'s `Unmapped`): the text then
 /// keeps iced's own font (spec §10, rule 0).
-fn next_font_from_database(style: &TextStyle, mono: bool) -> Option<Drawn> {
-    let asked = native_theme_iced::next::font(style).ok()?;
-    let slant = next_slant(style.style)?;
+fn themed_font_from_database(style: &TextStyle, mono: bool) -> Option<Drawn> {
+    let asked = native_theme_iced::font(style).ok()?;
+    let slant = slant(style.style)?;
     let key = (
         style.family.clone(),
         style.weight,
@@ -24255,11 +24263,11 @@ enum FontStyle {
 
 /// A 0.8.0 slant as the showcase's [`FontStyle`]; `None` for one fontdb
 /// files no face at.
-fn next_slant(style: native_theme::next::FontStyle) -> Option<FontStyle> {
+fn slant(style: native_theme::FontStyle) -> Option<FontStyle> {
     match style {
-        native_theme::next::FontStyle::Normal => Some(FontStyle::Normal),
-        native_theme::next::FontStyle::Italic => Some(FontStyle::Italic),
-        native_theme::next::FontStyle::Oblique => Some(FontStyle::Oblique),
+        native_theme::FontStyle::Normal => Some(FontStyle::Normal),
+        native_theme::FontStyle::Italic => Some(FontStyle::Italic),
+        native_theme::FontStyle::Oblique => Some(FontStyle::Oblique),
         _ => None,
     }
 }
@@ -24574,19 +24582,19 @@ fn register_weight(
 }
 
 /// A page's header on the installed 0.8.0 theme: the title in
-/// [`next_page_title`], the description in `typography.body`, a
+/// [`page_title`], the description in `typography.body`, a
 /// `layout.widget_gap` apart (none where unstated), over a rule
-/// `separator.thickness` thick, in `iced_next::styles::rule`'s colour.
-fn next_section_header<'a>(
+/// `separator.thickness` thick, in `native_theme_iced::styles::rule`'s colour.
+fn section_header<'a>(
     title: &'a str,
     description: &'a str,
     state: &'a State,
 ) -> Element<'a, Message> {
-    let next = state.next_shown();
+    let next = state.shown();
     column![
-        text(title).next_text(&next_page_title(next), &next.typography),
-        text(description).next_body(next),
-        rule::horizontal(next.separator.thickness).style(iced_next::styles::rule(next)),
+        text(title).text(&page_title(next), &next.typography),
+        text(description).body(next),
+        rule::horizontal(next.separator.thickness).style(native_theme_iced::styles::rule(next)),
     ]
     .spacing(Gaps::from_next(&next.layout).widget)
     .into()
@@ -24663,7 +24671,7 @@ fn subscription(state: &State) -> Subscription<Message> {
 }
 
 /// The message a window's event sends: its opening, its scale factor, and
-/// its focus, which decides a selected row's pair ([`next_selection_pair`]).
+/// its focus, which decides a selected row's pair ([`selection_pair`]).
 fn window_message((id, event): (iced::window::Id, iced::window::Event)) -> Option<Message> {
     match event {
         iced::window::Event::Opened { .. } => Some(Message::WindowOpened(id)),
@@ -24707,8 +24715,9 @@ fn main() -> iced::Result {
         .style(
             // The window's fill on the installed 0.8.0 theme, iced's own
             // application style where the connector cannot map it.
-            |state: &State, theme: &Theme| match iced_next::styles::application(state.next_shown())
-            {
+            |state: &State, theme: &Theme| match native_theme_iced::styles::application(
+                state.shown(),
+            ) {
                 Ok(style) => style(theme),
                 Err(_) => iced::theme::default(theme),
             },
@@ -24791,12 +24800,12 @@ mod tests {
     use iced_test::runtime::UserInterface;
     use iced_test::selector::{self, Candidate};
     use native_theme_iced::icons::animated_frames_to_svg_handles_for;
-    use native_theme_showcase_support::next::patch::{WIDGET_COLOURS, home_patch_toml};
+    use native_theme_showcase_support::patch::{WIDGET_COLOURS, home_patch_toml};
     use std::collections::BTreeSet;
 
     /// The macOS system UI font, the installed 0.8.0 theme's
     /// `typography.body`, stated "SF Pro", is a family iced's font database
-    /// holds under the name `next::system_font_family` gives, and the
+    /// holds under the name `native_theme_iced::system_font_family` gives, and the
     /// inspector shows the stated name alone (egui spec §8.8). Runs on the
     /// screenshot workflow's `macos-latest` runner (plan Task 39).
     #[test]
@@ -24807,8 +24816,8 @@ mod tests {
             return Ok(());
         }
         let state = page_state("macos-monterey", Tab::Display);
-        let font = &state.next_shown().typography.body;
-        let family = iced_next::system_font_family(font).map_err(|e| e.to_string())?;
+        let font = &state.shown().typography.body;
+        let family = native_theme_iced::system_font_family(font).map_err(|e| e.to_string())?;
         let held = {
             let mut system = iced::advanced::graphics::text::font_system()
                 .write()
@@ -24820,7 +24829,7 @@ mod tests {
             "iced's font database holds {family:?} for the stated {:?}",
             font.family
         );
-        let Some(drawn) = next_font_from_database(font, false) else {
+        let Some(drawn) = themed_font_from_database(font, false) else {
             return Err(format!("iced draws no font of {:?}", font.family));
         };
         assert_eq!(
@@ -24843,8 +24852,8 @@ mod tests {
             return Ok(());
         }
         let state = page_state("macos-monterey", Tab::Display);
-        let mono = &state.next_shown().typography.monospace;
-        let family = iced_next::system_font_family(mono).map_err(|e| e.to_string())?;
+        let mono = &state.shown().typography.monospace;
+        let family = native_theme_iced::system_font_family(mono).map_err(|e| e.to_string())?;
         let held = {
             let mut system = iced::advanced::graphics::text::font_system()
                 .write()
@@ -25082,7 +25091,7 @@ mod tests {
     // -----------------------------------------------------------------------
 
     /// The Basic page's selected radio, Option A, is drawn by
-    /// `iced_next::radio` ([`next_radio`]): under kde-breeze its dot is the
+    /// `native_theme_iced::radio` ([`themed_radio`]): under kde-breeze its dot is the
     /// installed 0.8.0 theme's `radio.dot(NONE).min_size[0]`, 6px
     /// (platform-facts.md:1241), centred in the circle,
     /// `radio.indicator(NONE).min_size[0]` wide, in the column of Option B's
@@ -25095,7 +25104,7 @@ mod tests {
             Message::ThemeSelected(ThemeChoice::Preset("kde-breeze".to_string())),
         );
         assert_eq!(state.basic_radio, 0, "Option A is the selected one");
-        let radio = &state.next_shown().radio;
+        let radio = &state.shown().radio;
         assert_eq!(radio.dot(WidgetState::NONE).min_size[0], Some(6.0));
         let circle = radio.indicator(WidgetState::NONE).min_size[0]
             .ok_or("kde-breeze states no radio circle")?;
@@ -25130,7 +25139,7 @@ mod tests {
     /// unstated), each circle `radio.indicator(NONE).min_size[0]`, its label
     /// `checkbox.label_gap` / `radio.label_gap` past it and as tall as the
     /// line box of `checkbox.label(NONE)` / `radio.label(NONE)`
-    /// ([`next_line_box`]).
+    /// ([`line_box`]).
     #[test]
     fn the_basic_checks_and_radios_take_the_0_8_0_geometry() {
         recording(|| {
@@ -25147,7 +25156,7 @@ mod tests {
                     ),
                     "{preset} does not install"
                 );
-                let next = state.next_shown().clone();
+                let next = state.shown().clone();
                 let laid = {
                     let mut ui = interface(&state);
                     let _ = texts(&mut ui);
@@ -25161,14 +25170,14 @@ mod tests {
                         check.indicator(WidgetState::NONE).min_size[0]
                             .unwrap_or(ICED_CHECKBOX_SIZE),
                         check.label_gap,
-                        next_line_box(&next.typography, &check.label(WidgetState::NONE)),
+                        line_box(&next.typography, &check.label(WidgetState::NONE)),
                     ),
                     (
                         "basic.radios.option_b",
                         radio.indicator(WidgetState::NONE).min_size[0]
                             .unwrap_or(iced::widget::Radio::<'_, Message>::DEFAULT_SIZE),
                         radio.label_gap,
-                        next_line_box(&next.typography, &radio.label(WidgetState::NONE)),
+                        line_box(&next.typography, &radio.label(WidgetState::NONE)),
                     ),
                 ];
                 for (id, width, gap, line) in rows {
@@ -25213,8 +25222,7 @@ mod tests {
     /// kde-breeze light.
     #[test]
     fn a_raster_icon_in_the_labels_place_takes_no_tint() {
-        let r =
-            native_theme::next::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let image = IconData::rgba(1, 1, vec![0, 0, 0, 255]);
         let Some(image) = image else {
             panic!("a 1x1 RGBA image is not built");
@@ -25303,15 +25311,14 @@ mod tests {
     /// home in turn, over kde-breeze light.
     #[test]
     fn a_tool_buttons_icon_loads_in_the_stated_icon_colour() {
-        let r =
-            native_theme::next::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-        let theme = match native_theme_iced::next::to_theme(&r) {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let theme = match native_theme_iced::to_theme(&r) {
             Ok(theme) => theme,
             Err(error) => panic!("kde-breeze has no iced theme: {error:?}"),
         };
         let mark = "#13579b";
-        let want = match mark.parse::<native_theme::next::Color>() {
-            Ok(colour) => next_colour(colour),
+        let want = match mark.parse::<native_theme::Color>() {
+            Ok(colour) => iced_colour(colour),
             Err(error) => panic!("{error}"),
         };
         let at = |home: &str| match with_home(&r, home, mark) {
@@ -25350,15 +25357,14 @@ mod tests {
     /// stated at each home in turn, over kde-breeze light.
     #[test]
     fn a_flat_buttons_icon_loads_in_the_stated_icon_colour() {
-        let r =
-            native_theme::next::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-        let theme = match native_theme_iced::next::to_theme(&r) {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let theme = match native_theme_iced::to_theme(&r) {
             Ok(theme) => theme,
             Err(error) => panic!("kde-breeze has no iced theme: {error:?}"),
         };
         let mark = "#13579b";
-        let want = match mark.parse::<native_theme::next::Color>() {
-            Ok(colour) => next_colour(colour),
+        let want = match mark.parse::<native_theme::Color>() {
+            Ok(colour) => iced_colour(colour),
             Err(error) => panic!("{error}"),
         };
         let at = |home: &str| match with_home(&r, home, mark) {
@@ -25452,7 +25458,7 @@ mod tests {
         for key in Preset::ALL.iter().map(|preset| preset.as_str()) {
             let mut state = loaded(key, false);
             let stated = state
-                .next_shown()
+                .shown()
                 .toolbar
                 .button(WidgetState::CHECKED)
                 .from_state
@@ -25468,7 +25474,8 @@ mod tests {
                 .unwrap_or_default();
                 let not_drawn = route.starts_with("not drawn");
                 if not_drawn != (on && stated)
-                    || (!not_drawn && !route.starts_with("iced_next::styles::toolbar_button"))
+                    || (!not_drawn
+                        && !route.starts_with("native_theme_iced::styles::toolbar_button"))
                 {
                     faults.push(format!("{key} (on: {on}, stated: {stated}): {route:?}"));
                 }
@@ -25488,11 +25495,11 @@ mod tests {
 
     /// The Basic page's edit-mode switch, Edit, starts checked and a click
     /// switches it: the icon row hands it
-    /// `iced_next::styles::toolbar_button(r, true)` while it is on, whose
+    /// `native_theme_iced::styles::toolbar_button(r, true)` while it is on, whose
     /// fill is `toolbar.button(CHECKED).fill` (a mark stated there fills the
     /// button) and whose icon is the checked label,
     /// `button.label(CHECKED).color`, and
-    /// `iced_next::styles::toolbar_button(r, false)` once a click
+    /// `native_theme_iced::styles::toolbar_button(r, false)` once a click
     /// (`BasicEditToggled`) turned it off, which leaves it unfilled at rest; a
     /// second click checks it again. Under kde-breeze light, which states the
     /// checked fill and label.
@@ -25504,9 +25511,10 @@ mod tests {
             &mut state,
             Message::ThemeSelected(ThemeChoice::Preset("kde-breeze".to_string())),
         );
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let checked_fill = drawn_state_fill(&r.toolbar.button(WidgetState::CHECKED));
-        let checked_text = iced_next::state_text_color_of(&r.button.label(WidgetState::CHECKED));
+        let checked_text =
+            native_theme_iced::state_text_color_of(&r.button.label(WidgetState::CHECKED));
         assert!(
             checked_fill.is_some() && checked_text.is_some(),
             "kde-breeze no longer states the checked toolbar fill and label, so this test proves nothing"
@@ -25519,22 +25527,22 @@ mod tests {
             );
         }
         let mark = "#13579b";
-        let want = match mark.parse::<native_theme::next::Color>() {
-            Ok(colour) => next_colour(colour).into_rgba8(),
+        let want = match mark.parse::<native_theme::Color>() {
+            Ok(colour) => iced_colour(colour).into_rgba8(),
             Err(error) => panic!("{error}"),
         };
         // Whether the button is filled with the mark stated at the
         // toolbar's checked fill: most of its pixels are the mark.
         let marked = |state: &mut State| {
-            let kept = (state.next_resolved.clone(), state.next_inactive.clone());
-            for next in [&mut state.next_resolved, &mut state.next_inactive] {
+            let kept = (state.resolved.clone(), state.inactive.clone());
+            for next in [&mut state.resolved, &mut state.inactive] {
                 match with_home(next, "toolbar.button(CHECKED).fill", mark) {
                     Some(marked) => *next = marked,
                     None => panic!("no patch reaches toolbar.button(CHECKED).fill"),
                 }
             }
             let (image, laid, scale) = basic_frame(state);
-            (state.next_resolved, state.next_inactive) = kept;
+            (state.resolved, state.inactive) = kept;
             let rect = laid.get("basic.icons.edit");
             assert!(rect.is_some(), "basic.icons.edit is not drawn");
             let pixels = rect.map(|rect| pixels_in(&image, *rect, scale));
@@ -25600,7 +25608,7 @@ mod tests {
     /// in the Disabled status and a click on it sends nothing; its icon loads
     /// in `toolbar.button_icon(DISABLED).color`, #bfbfbf (os-probe run
     /// 45634379188, `aqua.normal.toolbar_image_disabled` `icon`;
-    /// native-theme/src/next/presets/macos.rs, `toolbar_icon_disabled`), not
+    /// native-theme/src/presets/macos.rs, `toolbar_icon_disabled`), not
     /// the rest #4d4d4d ([`disabled_tool_icon_colour`]), and its style fills
     /// it in `toolbar.button(DISABLED).fill`, #ffffff; with that fill patched
     /// to a mark for `DISABLED` alone, most of its pixels are the mark, and
@@ -25615,7 +25623,7 @@ mod tests {
             state.chrome_icons.save.is_some(),
             "the bundled Material set has no Save icon"
         );
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let theme = state.current_theme.clone();
         let grey = |v: u8| Color::from_rgb8(v, v, v).into_rgba8();
         assert_eq!(
@@ -25623,7 +25631,7 @@ mod tests {
             grey(0xbf)
         );
         assert_eq!(tool_icon_colour(&r, &theme, false).into_rgba8(), grey(0x4d));
-        let style = match iced_next::styles::toolbar_button(&r, false) {
+        let style = match native_theme_iced::styles::toolbar_button(&r, false) {
             Ok(style) => style,
             Err(error) => panic!("macos-tahoe light has no toolbar button style: {error:?}"),
         };
@@ -25634,19 +25642,19 @@ mod tests {
         assert_eq!(fill, grey(0xff));
 
         let mark = "#13579b";
-        let want = match mark.parse::<native_theme::next::Color>() {
-            Ok(colour) => next_colour(colour).into_rgba8(),
+        let want = match mark.parse::<native_theme::Color>() {
+            Ok(colour) => iced_colour(colour).into_rgba8(),
             Err(error) => panic!("{error}"),
         };
-        let kept = (state.next_resolved.clone(), state.next_inactive.clone());
-        for next in [&mut state.next_resolved, &mut state.next_inactive] {
+        let kept = (state.resolved.clone(), state.inactive.clone());
+        for next in [&mut state.resolved, &mut state.inactive] {
             match with_home(next, "toolbar.button(DISABLED).fill", mark) {
                 Some(marked) => *next = marked,
                 None => panic!("no patch reaches toolbar.button(DISABLED).fill"),
             }
         }
         let (image, laid, scale) = basic_frame(&state);
-        (state.next_resolved, state.next_inactive) = kept;
+        (state.resolved, state.inactive) = kept;
         assert!(
             laid.contains_key("basic.icons.save.icon"),
             "Save's icon is not drawn"
@@ -25713,7 +25721,7 @@ mod tests {
     #[test]
     fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label()
     -> std::io::Result<()> {
-        use native_theme::next::IconStated;
+        use native_theme::IconStated;
         const NAME: &str =
             "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label";
         const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
@@ -25732,7 +25740,7 @@ mod tests {
                 matches!(state.chrome_icons.save, Some(IconData::Svg(_))),
                 "the fixture's document-save is not loaded"
             );
-            let r = state.next_shown().clone();
+            let r = state.shown().clone();
             let label = r.toolbar.button_label(WidgetState::DISABLED);
             assert!(
                 label.from_state.contains(TextStated::COLOR),
@@ -25745,7 +25753,7 @@ mod tests {
                     .contains(IconStated::COLOR),
                 "kde-breeze states toolbar.button_icon(DISABLED).color"
             );
-            let want = next_colour(label.color).into_rgba8();
+            let want = iced_colour(label.color).into_rgba8();
             let own = Color::from_rgb8(0x23, 0x26, 0x29).into_rgba8();
             assert_eq!(disabled_tool_tint(&r).map(Color::into_rgba8), Some(want));
             let near = |colour: [u8; 4]| {
@@ -25943,11 +25951,7 @@ mod tests {
         // The Selection page's drop-down and combo box are sized in the
         // installed 0.8.0 theme's `combo_box.label(NONE)`, its size already
         // scaled by the text scale the theme was resolved for.
-        let size = state
-            .next_shown()
-            .combo_box
-            .label(WidgetState::NONE)
-            .size_px;
+        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
         let messages = drive(&mut state, |ui| {
             pick_option(
                 ui,
@@ -26145,7 +26149,7 @@ mod tests {
         // needs no selector -- `simulate` never calls `operate` -- and the
         // point is the popup's own padding, the menu panel's
         // (`menu_popup_padding`), plus a few pixels into its first entry.
-        let popup_pad = menu_popup_padding(state.next_shown());
+        let popup_pad = menu_popup_padding(state.shown());
         let messages = drive(state, |ui| {
             let underlay = match ui.find("Right-click inside this panel") {
                 Ok(target) => match target.visible_bounds() {
@@ -26247,12 +26251,8 @@ mod tests {
         };
         // The drop-down as `setting_picker` draws it on the installed 0.8.0
         // theme: its label's size and its padding.
-        let size = state
-            .next_shown()
-            .combo_box
-            .label(WidgetState::NONE)
-            .size_px;
-        let pad = next_drop_down_padding(state.next_shown());
+        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
+        let pad = drop_down_padding(state.shown());
         let messages = drive(state, |ui| {
             pick_option(ui, probes::COLOR_MODE, nth, size, pad)
         });
@@ -26286,7 +26286,7 @@ mod tests {
         );
         let expected = Preset::from_name("material-3")
             .map(|preset| {
-                native_theme::next::Theme::preset(preset)
+                native_theme::Theme::preset(preset)
                     .resolve_current()
                     .name
                     .to_string()
@@ -26316,7 +26316,7 @@ mod tests {
         // that would put a different background on screen, so the assertion
         // is about the installed theme moving and not about which desktop
         // this runs on. The expected theme is the one the showcase builds
-        // for the row's choice in the mode shown ([`State::next_install`]);
+        // for the row's choice in the mode shown ([`State::install`]);
         // the row's index is its place among the picker's rows.
         let (is_dark, prefs) = (state.is_dark, state.preferences());
         let before = theme(state).extended_palette().background.base.color;
@@ -26327,7 +26327,7 @@ mod tests {
                 let ThemeChoice::Preset(key) = &choice else {
                     return None;
                 };
-                let built = state.next_install(&choice, is_dark, &prefs).ok()?.iced;
+                let built = state.install(&choice, is_dark, &prefs).ok()?.iced;
                 (built.extended_palette().background.base.color != before)
                     .then(|| (nth, key.clone(), built))
             });
@@ -26336,12 +26336,8 @@ mod tests {
             None => panic!("no preset of this platform resolves to another background"),
         };
 
-        let size = state
-            .next_shown()
-            .combo_box
-            .label(WidgetState::NONE)
-            .size_px;
-        let pad = next_drop_down_padding(state.next_shown());
+        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
+        let pad = drop_down_padding(state.shown());
         let messages = drive(state, |ui| pick_option(ui, probes::THEME, nth, size, pad));
         assert!(
             matches!(messages.as_slice(), [Message::ThemeSelected(ThemeChoice::Preset(name))] if *name == preset),
@@ -26399,7 +26395,7 @@ mod tests {
     #[test]
     fn a_new_default_preset_rebuilds_the_theme_rows() -> Result<(), String> {
         let mut state = loaded("kde-breeze", false);
-        let other = native_theme::next::Preset::list_for_platform()
+        let other = native_theme::Preset::list_for_platform()
             .into_iter()
             .find(|preset| preset.as_str() != state.default_preset)
             .ok_or_else(|| {
@@ -26419,7 +26415,7 @@ mod tests {
             wanted,
             "the rows were built on {other} already"
         );
-        state.next_system = Some(read);
+        state.system = Some(read);
         state.keep_os_theme();
         assert_eq!(state.default_preset, other);
         assert_eq!(
@@ -26430,7 +26426,7 @@ mod tests {
         Ok(())
     }
 
-    /// The Theme row's field carries its arrow: `next_arrow_handle` gives a
+    /// The Theme row's field carries its arrow: `arrow_handle` gives a
     /// `Handle::Static`, the one kind `theme_picker` turns into the field's
     /// icon, under every preset of the 0.8.0 model in both modes, so the
     /// row's `combo_box.arrow_icon_size_px` route names an icon that is
@@ -26443,10 +26439,7 @@ mod tests {
         {
             let state = loaded(preset, dark);
             assert!(
-                matches!(
-                    next_arrow_handle(state.next_shown()),
-                    pick_list::Handle::Static(_)
-                ),
+                matches!(arrow_handle(state.shown()), pick_list::Handle::Static(_)),
                 "{preset} dark={dark}: the drop-down's arrow is no glyph the Theme row can carry"
             );
         }
@@ -26497,7 +26490,7 @@ mod tests {
                 panic!("{id}: no switch.label_gap row: {:#?}", info.rows);
             };
             assert_eq!(row.value, "4 px", "{id}");
-            assert!(row.how.contains("next_switch_row"), "{id}: {}", row.how);
+            assert!(row.how.contains("switch_row"), "{id}: {}", row.how);
         }
     }
 
@@ -26556,7 +26549,7 @@ mod tests {
         } else {
             ThemeContext::light()
         };
-        let icons = native_theme::next::Theme::preset(Preset::from_name(key)?)
+        let icons = native_theme::Theme::preset(Preset::from_name(key)?)
             .resolve(&ctx)
             .icons;
         Some(default_icon_choice(
@@ -26604,7 +26597,7 @@ mod tests {
     fn a_failed_icon_theme_detection_is_shown_as_a_failure() {
         let state = State {
             detect_icon_theme: || {
-                Err(native_theme::next::Error::PlatformUnsupported {
+                Err(native_theme::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             },
@@ -26625,22 +26618,22 @@ mod tests {
     #[test]
     fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() {
         recording(|| {
-            fn failing() -> native_theme::next::Result<String> {
-                Err(native_theme::next::Error::PlatformUnsupported {
+            fn failing() -> native_theme::Result<String> {
+                Err(native_theme::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             }
-            fn detected() -> native_theme::next::Result<String> {
+            fn detected() -> native_theme::Result<String> {
                 Ok("breeze".to_string())
             }
             for (detect, tipped) in [
-                (failing as fn() -> native_theme::next::Result<String>, true),
+                (failing as fn() -> native_theme::Result<String>, true),
                 (detected, false),
             ] {
                 let mut state = loaded("kde-breeze", false);
                 state.detect_icon_theme = detect;
                 splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
-                let max_width = state.next_shown().tooltip.panel.max_size[0];
+                let max_width = state.shown().tooltip.panel.max_size[0];
                 assert!(
                     max_width.is_some(),
                     "kde-breeze states no tooltip max width"
@@ -26690,10 +26683,7 @@ mod tests {
     /// A state for the Icon theme tooltip's tests: kde-breeze light on both
     /// models, the tip shown at once, the system icon theme's detection
     /// `detect`, the side panel `width` wide in a window of [`WINDOW_SIZE`].
-    fn icon_theme_tip_state(
-        detect: fn() -> native_theme::next::Result<String>,
-        width: f32,
-    ) -> State {
+    fn icon_theme_tip_state(detect: fn() -> native_theme::Result<String>, width: f32) -> State {
         let mut state = loaded("kde-breeze", false);
         splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
         State {
@@ -26707,14 +26697,14 @@ mod tests {
     /// `state`'s installed 0.8.0 theme, in the active window and the
     /// inactive one, changed by `splice`: what a test changes of what the
     /// parts on the 0.8.0 model draw.
-    fn splice_next(state: &mut State, splice: impl Fn(&mut native_theme::next::ResolvedTheme)) {
-        splice(&mut state.next_resolved);
-        splice(&mut state.next_inactive);
+    fn splice_next(state: &mut State, splice: impl Fn(&mut native_theme::ResolvedTheme)) {
+        splice(&mut state.resolved);
+        splice(&mut state.inactive);
     }
 
     /// A detection of the system icon theme that fails.
-    fn failing_icon_theme() -> native_theme::next::Result<String> {
-        Err(native_theme::next::Error::PlatformUnsupported {
+    fn failing_icon_theme() -> native_theme::Result<String> {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
@@ -26854,12 +26844,12 @@ mod tests {
             // The detection is the cached one until Reload System Theme
             // invalidates it (`reload_system_theme`), so the test hands
             // `icon_theme_redetected` the outcome before.
-            fn detected() -> native_theme::next::Result<String> {
+            fn detected() -> native_theme::Result<String> {
                 Ok("breeze".to_string())
             }
             for (detect, now) in [
                 (
-                    failing_icon_theme as fn() -> native_theme::next::Result<String>,
+                    failing_icon_theme as fn() -> native_theme::Result<String>,
                     "fails",
                 ),
                 (detected, "names a theme"),
@@ -26893,7 +26883,7 @@ mod tests {
     #[test]
     fn a_failed_os_theme_read_keeps_the_installed_theme() {
         const TEST: &str = "a_failed_os_theme_read_keeps_the_installed_theme";
-        let preset = match native_theme::next::Preset::list_for_platform().first() {
+        let preset = match native_theme::Preset::list_for_platform().first() {
             Some(preset) => preset.as_str(),
             None => panic!("this platform offers no preset"),
         };
@@ -26910,7 +26900,7 @@ mod tests {
             ),
             (
                 "a switch to default after the startup fallback".to_string(),
-                State::starting_with(failing_next_read),
+                State::starting_with(failing_read),
                 Message::ThemeSelected(ThemeChoice::OsTheme(String::new())),
             ),
             (
@@ -26920,7 +26910,7 @@ mod tests {
             ),
         ];
         for (case, mut state, message) in cases {
-            state.read_next_system = failing_next_read;
+            state.read_system = failing_read;
             state.error_message = None;
             let before = shown(&state);
             let _ = update(&mut state, message);
@@ -26936,7 +26926,7 @@ mod tests {
         } else {
             AppColorMode::Dark
         };
-        let mut state = State::starting_with(failing_next_read);
+        let mut state = State::starting_with(failing_read);
         let choice = ThemeChoice::Preset(preset.to_string());
         assert!(
             state.install_in_mode(choice.clone(), other),
@@ -26966,7 +26956,7 @@ mod tests {
     /// them, never with the ones kept from before the reload.
     #[test]
     fn a_failed_reload_detects_the_os_preferences_again() {
-        let mut state = State::starting_with(failing_next_read);
+        let mut state = State::starting_with(failing_read);
         let detected = native_theme::detect::accessibility_preferences();
         let mut kept = detected.clone();
         kept.text_scaling_factor = detected.text_scaling_factor + 1.0;
@@ -27004,13 +26994,13 @@ mod tests {
         }
         let key = Preset::detect().as_str();
         assert!(
-            native_theme::next::Preset::list_for_platform()
+            native_theme::Preset::list_for_platform()
                 .iter()
                 .any(|preset| preset.as_str() == key),
             "the startup fallback {key} is not a preset of this platform"
         );
         let fallback = ThemeChoice::Preset(key.to_string());
-        let mut state = State::starting_with(failing_next_read);
+        let mut state = State::starting_with(failing_read);
         assert_eq!(state.current_choice, fallback, "the picker at startup");
         assert!(
             state
@@ -27025,7 +27015,7 @@ mod tests {
         } else {
             ThemeContext::light()
         };
-        let icons = native_theme::next::Theme::preset(Preset::detect())
+        let icons = native_theme::Theme::preset(Preset::detect())
             .resolve(&ctx)
             .icons;
         assert_eq!(
@@ -27051,7 +27041,7 @@ mod tests {
             "a colour-mode change after the startup fallback"
         );
 
-        let mut state = State::starting_with(failing_next_read);
+        let mut state = State::starting_with(failing_read);
         apply_cli_args(&mut state, &command_line(&[("--variant", other_name)]));
         assert_eq!(
             installed(&state),
@@ -27070,7 +27060,7 @@ mod tests {
 
     /// RV-G4c22 S-4: a 0.8.0 read of the desktop that succeeds at startup
     /// but whose theme the connector cannot install (it states no
-    /// `colors.window.background`, which `next::to_theme` needs) leaves the
+    /// `colors.window.background`, which `native_theme_iced::to_theme` needs) leaves the
     /// platform's preset drawn (`Preset::detect`), the theme picker naming
     /// it, and the failed install in the banner, which says the fallback is
     /// used; the OS theme's row in the picker still names the read's preset,
@@ -27085,9 +27075,9 @@ mod tests {
                 .find(|preset| *preset != platform)
                 .unwrap_or(platform)
         }
-        fn uninstallable_read() -> native_theme::next::Result<native_theme::next::Theme> {
+        fn uninstallable_read() -> native_theme::Result<native_theme::Theme> {
             os_read_of(read_of_another(), |_| {}).map(|read| {
-                read.with_transform(|r: &mut native_theme::next::ResolvedTheme| {
+                read.with_transform(|r: &mut native_theme::ResolvedTheme| {
                     r.colors.window.background = None;
                 })
             })
@@ -27105,11 +27095,7 @@ mod tests {
             ThemeChoice::Preset(key.to_owned()),
             "the picker at startup"
         );
-        assert_eq!(
-            state.next_resolved.preset,
-            Preset::detect(),
-            "the preset drawn"
-        );
+        assert_eq!(state.resolved.preset, Preset::detect(), "the preset drawn");
         assert!(
             state
                 .error_message
@@ -27126,7 +27112,7 @@ mod tests {
     /// the test, named by `test`.
     fn started_with_os(
         test: &str,
-        read: fn() -> native_theme::next::Result<native_theme::next::Theme>,
+        read: fn() -> native_theme::Result<native_theme::Theme>,
     ) -> State {
         let state = State::starting_with(read);
         assert!(
@@ -27140,10 +27126,10 @@ mod tests {
     /// A fake 0.8.0 read of the desktop, the same on every host: the
     /// platform's preset (`Preset::detect`) alone, in a light context with
     /// `change` made to it, as a reader's snapshot sets the context
-    /// (`next::Theme::from_system`); no system settings over it.
+    /// (`native_theme_iced::Theme::from_system`); no system settings over it.
     fn os_read_with(
         change: impl FnOnce(&mut ThemeContext),
-    ) -> native_theme::next::Result<native_theme::next::Theme> {
+    ) -> native_theme::Result<native_theme::Theme> {
         os_read_of(Preset::detect(), change)
     }
 
@@ -27151,10 +27137,10 @@ mod tests {
     fn os_read_of(
         preset: Preset,
         change: impl FnOnce(&mut ThemeContext),
-    ) -> native_theme::next::Result<native_theme::next::Theme> {
+    ) -> native_theme::Result<native_theme::Theme> {
         let mut ctx = ThemeContext::light();
         change(&mut ctx);
-        Ok(native_theme::next::Theme::preset(preset).with_context(ctx))
+        Ok(native_theme::Theme::preset(preset).with_context(ctx))
     }
 
     /// The icon theme a fake read of a light KDE desktop states
@@ -27171,13 +27157,13 @@ mod tests {
     /// icon theme.
     #[test]
     fn the_os_theme_takes_each_modes_icon_theme() -> Result<(), String> {
-        fn breeze_light() -> native_theme::next::Result<native_theme::next::Theme> {
-            let mut system = native_theme::next::SystemOverrides::default();
+        fn breeze_light() -> native_theme::Result<native_theme::Theme> {
+            let mut system = native_theme::SystemOverrides::default();
             system.scheme = Some(Scheme::Light);
             system.icon_theme = Some(Arc::from(READ_ICON_THEME));
             os_read_of(Preset::KdeBreeze, |_| {}).map(|read| read.with_system_overrides(system))
         }
-        let dark = native_theme::next::Theme::preset(Preset::KdeBreeze)
+        let dark = native_theme::Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::dark())
             .icons
             .theme
@@ -27228,7 +27214,7 @@ mod tests {
     /// OS theme; one the user did not set follows the OS.
     #[test]
     fn a_preference_set_by_the_user_survives_every_install() {
-        fn unscaled() -> native_theme::next::Result<native_theme::next::Theme> {
+        fn unscaled() -> native_theme::Result<native_theme::Theme> {
             os_read_with(|ctx| ctx.text_scale = 1.0)
         }
         let mut state = started_with_os(
@@ -27285,10 +27271,10 @@ mod tests {
     /// native-theme-gpui `forward_reduce_motion`: off is no request).
     #[test]
     fn an_os_motion_request_stops_the_animations_whatever_the_switch_shows() {
-        fn requested() -> native_theme::next::Result<native_theme::next::Theme> {
+        fn requested() -> native_theme::Result<native_theme::Theme> {
             os_read_with(|ctx| ctx.motion = MotionPreference::Reduced)
         }
-        fn not_requested() -> native_theme::next::Result<native_theme::next::Theme> {
+        fn not_requested() -> native_theme::Result<native_theme::Theme> {
             os_read_with(|ctx| ctx.motion = MotionPreference::Full)
         }
         let mut state = started_with_os(
@@ -27329,7 +27315,7 @@ mod tests {
     /// A fake read of the OS theme ([`os_read_with`]), counted in
     /// [`OS_READS`], its text scale the number of the read, so a test sees
     /// which read the installed preferences come from.
-    fn counted_read() -> native_theme::next::Result<native_theme::next::Theme> {
+    fn counted_read() -> native_theme::Result<native_theme::Theme> {
         let read = OS_READS.with(|reads| {
             reads.set(reads.get() + 1);
             reads.get()
@@ -27384,7 +27370,7 @@ mod tests {
     /// the read: the first read in Light, every later one in Dark, as an OS
     /// switched to Dark after the showcase started reads.
     #[cfg(feature = "watch")]
-    fn read_turning_dark() -> native_theme::next::Result<native_theme::next::Theme> {
+    fn read_turning_dark() -> native_theme::Result<native_theme::Theme> {
         let read = OS_READS.with(|reads| {
             reads.set(reads.get() + 1);
             reads.get()
@@ -27448,8 +27434,8 @@ mod tests {
         /// A fake read in the dark scheme whose window background is the
         /// same preset's in the light scheme, so a mode guessed from the
         /// background is light.
-        fn light_dark_variant() -> native_theme::next::Result<native_theme::next::Theme> {
-            let light_bg = native_theme::next::Theme::preset(Preset::detect())
+        fn light_dark_variant() -> native_theme::Result<native_theme::Theme> {
+            let light_bg = native_theme::Theme::preset(Preset::detect())
                 .resolve(&ThemeContext::light())
                 .colors
                 .window
@@ -27462,15 +27448,15 @@ mod tests {
             "the_iced_theme_is_dark_in_the_mode_installed",
             light_dark_variant,
         );
-        let light_bg = native_theme::next::Theme::preset(Preset::detect())
+        let light_bg = native_theme::Theme::preset(Preset::detect())
             .resolve(&ThemeContext::light())
             .colors
             .window
             .background;
         assert_eq!(
             (
-                state.next_resolved.is_dark(),
-                state.next_resolved.colors.window.background
+                state.resolved.is_dark(),
+                state.resolved.colors.window.background
             ),
             (true, light_bg),
             "the read resolved in the dark scheme with the light background"
@@ -27999,10 +27985,8 @@ mod tests {
     /// `icons.sizes.large`, its `spinner.diameter` where that is unstated,
     /// and its `colors.window.foreground`; the error where that is unstated,
     /// as the page then draws no indicator.
-    fn indicator_size_and_colour(
-        state: &State,
-    ) -> Result<(f32, native_theme::next::Color), String> {
-        let r = &state.next_resolved;
+    fn indicator_size_and_colour(state: &State) -> Result<(f32, native_theme::Color), String> {
+        let r = &state.resolved;
         let size = r.icons.sizes.large.unwrap_or(r.spinner.diameter);
         r.colors
             .window
@@ -28031,7 +28015,7 @@ mod tests {
             let sized = indicator_size_and_colour(&state);
             assert!(sized.is_ok(), "{name}: {sized:?}");
             let Ok((size, text)) = sized else { continue };
-            let text = next_colour(text);
+            let text = iced_colour(text);
             let expected = FreedesktopLoader::load_indicator(Some(&name))
                 .and_then(|anim| first_frame_drawn(IconSet::Freedesktop, &anim, text, size));
             let page = state.indicator_at(state.animation_start, true);
@@ -28062,7 +28046,7 @@ mod tests {
         let indicator = Indicator::load(
             IconSet::Freedesktop,
             Some(theme),
-            &State::default().next_resolved,
+            &State::default().resolved,
         );
         assert!(indicator.is_none(), "{theme} has a spinner: {indicator:?}");
     }
@@ -28072,7 +28056,7 @@ mod tests {
     /// so there is no substitute to tell a system icon from.
     #[test]
     fn a_system_set_loads_no_material_icon() {
-        let resolved = State::default().next_resolved;
+        let resolved = State::default().resolved;
         let choice = IconSetChoice::Default("no-such-icon-theme".to_owned());
         let loads = |set| {
             MATERIAL_LOADS.with(|loads| loads.set(0));
@@ -28249,19 +28233,19 @@ mod tests {
                 ..loaded("material-3", false)
             };
             state.reload_icons();
-            let r = &state.next_resolved;
+            let r = &state.resolved;
             let size = r
                 .icons
                 .sizes
                 .large
                 .ok_or("material-3 states no icons.sizes.large")?;
-            let text = next_colour(
+            let text = iced_colour(
                 r.colors
                     .window
                     .foreground
                     .ok_or("material-3 states no colors.window.foreground")?,
             );
-            let fill = next_colour(r.spinner.color);
+            let fill = iced_colour(r.spinner.color);
             assert_ne!(
                 text, fill,
                 "material-3: the text colour is the spinner fill"
@@ -28318,7 +28302,7 @@ mod tests {
             let sized = indicator_size_and_colour(&state);
             assert!(sized.is_ok(), "{set:?}: {sized:?}");
             let Ok((size, text)) = sized else { continue };
-            let text = next_colour(text);
+            let text = iced_colour(text);
             let Some(anim) = load_icon_indicator(set, None) else {
                 panic!("{set:?} has no indicator");
             };
@@ -28467,10 +28451,10 @@ mod tests {
         let sized = indicator_size_and_colour(&state);
         assert!(sized.is_ok(), "{set:?} {theme:?}: {sized:?}");
         let Ok((size, text)) = sized else { return };
-        let mut drawn = state.next_resolved.clone();
+        let mut drawn = state.resolved.clone();
         drawn.spinner.diameter = size;
         drawn.spinner.color = text;
-        let spinner = iced_next::spinner(&drawn, set, theme);
+        let spinner = native_theme_iced::spinner(&drawn, set, theme);
         assert!(
             spinner.is_ok(),
             "{set:?} {theme:?}: the connector builds no spinner: {:?}",
@@ -28553,7 +28537,7 @@ mod tests {
     fn an_icon_choice_that_followed_the_preset_keeps_following_it() {
         let mut state = State::default();
         let is_dark = state.is_dark;
-        let followed = native_theme::next::Preset::list_for_platform()
+        let followed = native_theme::Preset::list_for_platform()
             .into_iter()
             .map(Preset::as_str)
             .find_map(|key| match preset_icon_choice(key, is_dark) {
@@ -28629,7 +28613,7 @@ mod tests {
         apply_cli_args(&mut state, &command_line(&[("--variant", "system")]));
         assert_eq!(state.color_mode, AppColorMode::System, "--variant system");
 
-        let offered = native_theme::next::Preset::list_for_platform();
+        let offered = native_theme::Preset::list_for_platform();
         let foreign = Preset::ALL
             .iter()
             .map(|preset| preset.as_str())
@@ -28780,7 +28764,7 @@ mod tests {
                 "styles::toolbar_button",
                 "styles::segment",
                 "styles::expander",
-                "next_expander_style",
+                "expander_style",
                 "ghost_button",
                 "menu_row",
                 "menu_title",
@@ -28940,14 +28924,14 @@ mod tests {
 
     /// Constructors a connector function dresses itself, as
     /// `(constructor, the style it applies, the function)`:
-    /// [`next_radio`]`(next, || radio(..), ..)` hands the radio its closure
-    /// builds to `iced_next::radio`, which applies the 0.8.0
-    /// `styles::radio` with the platform's geometry and dot; [`next_switch`]
-    /// draws `iced_next::switch`, which applies the 0.8.0
+    /// [`themed_radio`]`(next, || radio(..), ..)` hands the radio its closure
+    /// builds to `native_theme_iced::radio`, which applies the 0.8.0
+    /// `styles::radio` with the platform's geometry and dot; [`switch`]
+    /// draws `native_theme_iced::switch`, which applies the 0.8.0
     /// `styles::toggler_over` (`next/mod.rs`, `switch_over`).
     const CONNECTOR_DRESSED: &[(&str, &str, &str)] = &[
-        ("radio", "styles::radio", "next_radio"),
-        ("toggler", "styles::toggler_over", "next_switch"),
+        ("radio", "styles::radio", "themed_radio"),
+        ("toggler", "styles::toggler_over", "switch"),
     ];
 
     /// Is the constructor at `site` the widget argument of the connector
@@ -29016,13 +29000,13 @@ mod tests {
 
             for required in row.styles {
                 // A widget wears the connector's 0.8.0 style of the name
-                // (`iced_next::styles`), never its 0.7.2 one, or the
+                // (`native_theme_iced::styles`), never its 0.7.2 one, or the
                 // showcase's own style function.
                 let next: Vec<String> = required
                     .iter()
                     .map(|style| {
                         if style.starts_with("styles::") {
-                            format!("iced_next::{style}")
+                            format!("native_theme_iced::{style}")
                         } else {
                             (*style).to_owned()
                         }
@@ -29049,26 +29033,26 @@ mod tests {
         assert!(total > 0, "the coverage table found nothing");
 
         // Every public style function of the connector's 0.8.0 path
-        // (`iced_next::styles`) is demonstrated, itself or through the
+        // (`native_theme_iced::styles`) is demonstrated, itself or through the
         // connector function that applies it.
-        for function in public_functions(include_str!("../src/next/styles.rs")) {
+        for function in public_functions(include_str!("../src/mapping/styles.rs")) {
             let call = format!("styles::{function}");
-            let next = format!("iced_next::styles::{function}");
+            let next = format!("native_theme_iced::styles::{function}");
             let applied_by = CONNECTOR_DRESSED
                 .iter()
                 .filter(|(_, style, _)| *style == call)
                 .any(|(_, _, wrapper)| !call_sites(&source, wrapper).is_empty());
             assert!(
                 !call_sites(&source, &next).is_empty() || applied_by,
-                "iced_next::styles::{function} has no call site in the showcase"
+                "native_theme_iced::styles::{function} has no call site in the showcase"
             );
         }
         if cfg!(feature = "iced_aw") {
-            for function in public_functions(include_str!("../src/next/styles/aw.rs")) {
-                let next = format!("iced_next::styles::aw::{function}");
+            for function in public_functions(include_str!("../src/mapping/styles/aw.rs")) {
+                let next = format!("native_theme_iced::styles::aw::{function}");
                 assert!(
                     !call_sites(&source, &next).is_empty(),
-                    "iced_next::styles::aw::{function} has no call site in the showcase"
+                    "native_theme_iced::styles::aw::{function} has no call site in the showcase"
                 );
             }
         }
@@ -29078,186 +29062,202 @@ mod tests {
     /// id or the id of the group it is under (the longest that matches), as
     /// `(id, the call as the page writes it, whitespace aside, the function
     /// whose rows the export walks it as)`: the connector's 0.8.0 style
-    /// function (`iced_next::styles::<fn>(..)`), or the connector function
+    /// function (`native_theme_iced::styles::<fn>(..)`), or the connector function
     /// that applies one ([`CONNECTOR_DRESSED`]); a call written only up to
-    /// an argument (`next_radio(next,`, whose next argument is the widget's
+    /// an argument (`themed_radio(next,`, whose next argument is the widget's
     /// closure) is held to the page that far and passes no flag.
     /// [`a_drawing_names_the_style_call_the_page_draws_it_in`] holds each
     /// call to the page and [`drawing`] to the calls.
     const PAGE_STYLE_CALLS: &[(&str, &str, &str)] = &[
-        ("basic.buttons", "iced_next::styles::button(next)", "button"),
+        (
+            "basic.buttons",
+            "native_theme_iced::styles::button(next)",
+            "button",
+        ),
         (
             "basic.buttons.primary",
-            "iced_next::styles::button_primary(next)",
+            "native_theme_iced::styles::button_primary(next)",
             "button_primary",
         ),
         (
             "basic.buttons.toggle_on",
-            "iced_next::styles::button_toggle(next, true)",
+            "native_theme_iced::styles::button_toggle(next, true)",
             "button_toggle",
         ),
         (
             "basic.buttons.dialog_default",
-            "iced_next::styles::button_default(next)",
+            "native_theme_iced::styles::button_default(next)",
             "button_default",
         ),
         (
             "basic.buttons.dialog_default",
-            "iced_next::styles::button_default(next)",
+            "native_theme_iced::styles::button_default(next)",
             "button",
         ),
         (
             "basic.buttons.tooltip.bubble",
-            "iced_next::styles::tooltip(r)",
+            "native_theme_iced::styles::tooltip(r)",
             "tooltip",
         ),
         (
             "basic.checkboxes",
-            "iced_next::styles::checkbox_over(next, page)",
+            "native_theme_iced::styles::checkbox_over(next, page)",
             "checkbox",
         ),
-        ("basic.radios", "next_radio(next,", "radio"),
+        ("basic.radios", "themed_radio(next,", "radio"),
         (
             "basic.switches",
-            "next_switch(next, on, enabled.then_some(Message::BasicHeld))",
+            "switch(next, on, enabled.then_some(Message::BasicHeld))",
             "toggler",
         ),
         (
             "basic.text_inputs",
-            "iced_next::styles::text_input(next)",
+            "native_theme_iced::styles::text_input(next)",
             "text_input",
         ),
         (
             "basic.number_input",
-            "iced_next::styles::text_input(next)",
+            "native_theme_iced::styles::text_input(next)",
             "text_input",
         ),
         (
             "basic.text_area",
-            "iced_next::styles::text_editor(next)",
+            "native_theme_iced::styles::text_editor(next)",
             "text_editor",
         ),
         (
             "basic.drop_down",
-            "iced_next::styles::pick_list(next)",
+            "native_theme_iced::styles::pick_list(next)",
             "pick_list",
         ),
-        ("basic.slider", "iced_next::styles::slider(next)", "slider"),
+        (
+            "basic.slider",
+            "native_theme_iced::styles::slider(next)",
+            "slider",
+        ),
         (
             "basic.tabs",
-            "iced_next::styles::aw::tab_bar(next)",
+            "native_theme_iced::styles::aw::tab_bar(next)",
             "aw::tab_bar",
         ),
         (
             "basic.progress_bar",
-            "iced_next::styles::progress_bar(next)",
+            "native_theme_iced::styles::progress_bar(next)",
             "progress_bar",
         ),
         (
             "basic.segmented",
-            "iced_next::styles::segmented_control(next, false)",
+            "native_theme_iced::styles::segmented_control(next, false)",
             "segmented_control",
         ),
         (
             "basic.segmented",
-            "iced_next::styles::segment(next, i == state.basic_segment,",
+            "native_theme_iced::styles::segment(next, i == state.basic_segment,",
             "segment",
         ),
         (
             "basic.segmented.divider_1",
-            "iced_next::styles::segment_separator(next, false)",
+            "native_theme_iced::styles::segment_separator(next, false)",
             "segment_separator",
         ),
         (
             "basic.segmented.divider_2",
-            "iced_next::styles::segment_separator(next, false)",
+            "native_theme_iced::styles::segment_separator(next, false)",
             "segment_separator",
         ),
         (
             "basic.list.scrollbar",
-            "iced_next::styles::scrollable(r, view_focus(window_active))",
+            "native_theme_iced::styles::scrollable(r, view_focus(window_active))",
             "scrollable",
         ),
         (
             "basic.expander",
-            "iced_next::styles::expander(r)",
+            "native_theme_iced::styles::expander(r)",
             "expander",
         ),
         (
             "basic.expander",
-            "iced_next::styles::expander_frame(next)",
+            "native_theme_iced::styles::expander_frame(next)",
             "expander_frame",
         ),
         (
             "basic.card.frame",
-            "iced_next::styles::container_card(next)",
+            "native_theme_iced::styles::container_card(next)",
             "container_card",
         ),
-        ("basic.separator", "iced_next::styles::rule(next)", "rule"),
+        (
+            "basic.separator",
+            "native_theme_iced::styles::rule(next)",
+            "rule",
+        ),
         (
             "basic.typography.link",
-            "iced_next::styles::button_link(next)",
+            "native_theme_iced::styles::button_link(next)",
             "button_link",
         ),
         (
             "basic.icons",
-            "iced_next::styles::toolbar_button(r, spec.selected)",
+            "native_theme_iced::styles::toolbar_button(r, spec.selected)",
             "toolbar_button",
         ),
-        ("chrome.toolbar", "iced_next::styles::toolbar(r)", "toolbar"),
         (
             "chrome.toolbar",
-            "iced_next::styles::toolbar_rule(r)",
+            "native_theme_iced::styles::toolbar(r)",
+            "toolbar",
+        ),
+        (
+            "chrome.toolbar",
+            "native_theme_iced::styles::toolbar_rule(r)",
             "toolbar_rule",
         ),
         (
             "chrome.toolbar.command_palette",
-            "iced_next::styles::toolbar_button(r, spec.selected)",
+            "native_theme_iced::styles::toolbar_button(r, spec.selected)",
             "toolbar_button",
         ),
         (
             "chrome.toolbar.reload_theme",
-            "iced_next::styles::toolbar_button(r, spec.selected)",
+            "native_theme_iced::styles::toolbar_button(r, spec.selected)",
             "toolbar_button",
         ),
         (
             "chrome.toolbar.preferences",
-            "iced_next::styles::toolbar_button(r, spec.selected)",
+            "native_theme_iced::styles::toolbar_button(r, spec.selected)",
             "toolbar_button",
         ),
         (
             "chrome.page_tabs.rule",
-            "iced_next::styles::rule(r)",
+            "native_theme_iced::styles::rule(r)",
             "rule",
         ),
         (
             "chrome.side_panel.separator",
-            "iced_next::styles::rule(r)",
+            "native_theme_iced::styles::rule(r)",
             "rule",
         ),
         (
             "chrome.side_panel.settings.theme",
-            "iced_next::styles::pick_list(r)",
+            "native_theme_iced::styles::pick_list(r)",
             "pick_list",
         ),
         (
             "chrome.side_panel.settings.theme",
-            "iced_next::styles::text_input(r)",
+            "native_theme_iced::styles::text_input(r)",
             "text_input",
         ),
         (
             "chrome.side_panel.settings.palette",
-            "iced_next::styles::pick_list(r)",
+            "native_theme_iced::styles::pick_list(r)",
             "pick_list",
         ),
         (
             "chrome.side_panel.settings.mode",
-            "iced_next::styles::pick_list(r)",
+            "native_theme_iced::styles::pick_list(r)",
             "pick_list",
         ),
         (
             "chrome.side_panel.settings.icon_theme",
-            "iced_next::styles::pick_list(r)",
+            "native_theme_iced::styles::pick_list(r)",
             "pick_list",
         ),
     ];
@@ -29270,17 +29270,17 @@ mod tests {
     /// (`button_default_from`, `src/styles.rs`).
     const WALKED_AS: &[(&str, &str)] = &[
         ("checkbox_over", "checkbox"),
-        ("next_radio", "radio"),
-        ("next_switch", "toggler"),
+        ("themed_radio", "radio"),
+        ("switch", "toggler"),
         ("button_default", "button"),
     ];
 
     /// The function a page call names, `button` of
-    /// `iced_next::styles::button(next)`, `next_radio` of `next_radio(..`,
+    /// `native_theme_iced::styles::button(next)`, `themed_radio` of `themed_radio(..`,
     /// and its arguments after the theme where the call is written whole.
     fn page_call(call: &str) -> Option<(&str, Option<Vec<&str>>)> {
         let (function, args) = call
-            .strip_prefix("iced_next::styles::")
+            .strip_prefix("native_theme_iced::styles::")
             .unwrap_or(call)
             .split_once('(')?;
         let Some(args) = args.strip_suffix(')') else {
@@ -29350,7 +29350,7 @@ mod tests {
             .map_or(SHOWCASE, |(page, _)| page);
         let code = strip_comments_and_strings(page);
         let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let bundled = next_combinations();
+        let bundled = combinations();
         let mut failures = Vec::new();
         let tight =
             |call: &str| -> String { call.chars().filter(|c| !c.is_whitespace()).collect() };
@@ -29408,7 +29408,7 @@ mod tests {
                     });
                 let dressed = inside
                     .as_ref()
-                    .is_some_and(|span| span.contains("iced_next::styles::"));
+                    .is_some_and(|span| span.contains("native_theme_iced::styles::"));
                 if dressed
                     && !inside.is_some_and(|span| calls.iter().any(|call| span.contains(call)))
                 {
@@ -29526,7 +29526,7 @@ mod tests {
     const PADDING_HELPERS: &[&str] = &["button_padding(", "padding_or(", "stated_padding("];
 
     /// Every button dressed in a `styles::button*` class, or its 0.8.0 class
-    /// (`iced_next::styles::button*`), takes the theme's
+    /// (`native_theme_iced::styles::button*`), takes the theme's
     /// padding through one of the connector's padding helpers, rather than a
     /// spacing of the showcase's own or iced's default -- the push buttons
     /// `button.border.padding`, and the buttons that stand in for a menu item
@@ -29546,8 +29546,11 @@ mod tests {
             "styles::button_default",
         ];
         // A button on the 0.8.0 model wears the connector's 0.8.0 class of
-        // the same name (`iced_next::styles`).
-        let next: Vec<String> = old.iter().map(|c| format!("iced_next::{c}")).collect();
+        // the same name (`native_theme_iced::styles`).
+        let next: Vec<String> = old
+            .iter()
+            .map(|c| format!("native_theme_iced::{c}"))
+            .collect();
         let classes: Vec<&str> = old
             .iter()
             .copied()
@@ -29581,7 +29584,10 @@ mod tests {
             let unpadded_link = is_dressed(
                 &source,
                 site,
-                &["styles::button_link", "iced_next::styles::button_link"],
+                &[
+                    "styles::button_link",
+                    "native_theme_iced::styles::button_link",
+                ],
             ) && close_of_call(&source, site).is_some_and(|end| {
                 method_calls(&source, end)
                     .iter()
@@ -29617,15 +29623,15 @@ mod tests {
     /// states for them, not a spacing of the showcase's own: the `Card` and
     /// the `TabBar`/`Tabs` where every side is stated (`iced_aw` keeps their
     /// defaults private), and every container dressed as a card through
-    /// [`next_card_padding`], the one rule, which reads
+    /// [`card_padding`], the one rule, which reads
     /// `card.container(NONE)` and falls back on `layout.container_margin`.
     #[test]
     fn card_and_tab_padding_come_from_the_theme() {
         let source = strip_comments_and_strings(SHOWCASE);
-        // The Extra page's Card pads its sections from `next_aw_card_padding`,
+        // The Extra page's Card pads its sections from `aw_card_padding`,
         // the three it returns by the one card rule, bound in the one `let`
         // that reads them; no other call sets a section's padding.
-        let from_rule = source.find("let (head, body, foot) = next_aw_card_padding(next);");
+        let from_rule = source.find("let (head, body, foot) = aw_card_padding(next);");
         // From that `let` to the Card's probe, where the three are set.
         let within = from_rule.and_then(|from| {
             source[from..]
@@ -29649,12 +29655,12 @@ mod tests {
             }
         }
         for call in [
-            "next_aw_card_padding(next)",
-            "let tab_padding = next_aw_tab_padding(next);",
+            "aw_card_padding(next)",
+            "let tab_padding = aw_tab_padding(next);",
             "let sides = stated_sides(&tab, Padding::new(AW_TAB_PADDING));",
             "let sides = stated_sides(&container, margin);",
             "let inside = stated_sides(&r.card.container(WidgetState::NONE), margin);",
-            ".padding(next_card_padding(next))",
+            ".padding(card_padding(next))",
         ] {
             assert!(
                 source.contains(call),
@@ -29707,7 +29713,7 @@ mod tests {
     /// page, `section_heading` for a section -- and body text is the theme's
     /// font. KDE has no `display` role; set in it, a page title fell to body
     /// size, below its own description. On the 0.8.0 model, the text
-    /// scale's roles as `native_theme_iced::next::text_scale` gives them.
+    /// scale's roles as `native_theme_iced::text_scale` gives them.
     #[test]
     fn page_and_section_titles_take_their_defined_roles() {
         let presets = [
@@ -29718,7 +29724,7 @@ mod tests {
             "windows-11",
         ];
         let mut seen = 0;
-        for (at, r) in next_combinations() {
+        for (at, r) in combinations() {
             if !presets
                 .iter()
                 .any(|preset| at.split('/').next() == Some(*preset))
@@ -29726,20 +29732,20 @@ mod tests {
                 continue;
             }
             seen += 1;
-            let scale = native_theme_iced::next::text_scale(&r);
-            let page = next_page_title(&r).size_px;
-            let section = next_section_title(&r).size_px;
+            let scale = native_theme_iced::text_scale(&r);
+            let page = page_title(&r).size_px;
+            let section = section_title(&r).size_px;
             let body = r.typography.body.size_px;
             assert!(
                 page >= section && section >= body,
                 "{at}: page title {page}px, section title {section}px, body {body}px"
             );
             assert!(
-                next_page_title(&r) == scale.dialog_title,
+                page_title(&r) == scale.dialog_title,
                 "{at}: a page title is not set in dialog_title"
             );
             assert!(
-                next_section_title(&r) == scale.section_heading,
+                section_title(&r) == scale.section_heading,
                 "{at}: a section title is not set in section_heading"
             );
         }
@@ -29775,15 +29781,15 @@ mod tests {
                 }
             }
         }
-        let header = source.find("fn next_section_header").and_then(|start| {
+        let header = source.find("fn section_header").and_then(|start| {
             let rest = source.get(start..)?;
             rest.find("\n}").and_then(|len| rest.get(..len))
         });
         assert!(
             header.is_some_and(|header| {
-                header.contains("next_text(&next_page_title(next), &next.typography)")
+                header.contains("text(&page_title(next), &next.typography)")
             }),
-            "next_section_header is gone, or does not set its title in next_page_title"
+            "section_header is gone, or does not set its title in page_title"
         );
     }
 
@@ -29882,7 +29888,7 @@ mod tests {
             "container(a).padding([0.0, 0.0])",
             "Padding::new(AW_MENU_PADDING)",
             "Padding::ZERO.top(row_inset / 2.0)",
-            "row![a].spacing(next_gpui_rems(ICON_GRID_GAP_REMS, next))",
+            "row![a].spacing(gpui_rems(ICON_GRID_GAP_REMS, next))",
             "space().width(Fill)",
             "container(a).width(Length::Fixed(80.0))",
             "const PAD: Padding = Padding { top: 4.0, right: 8.0, bottom: 4.0, left: 8.0 };",
@@ -30218,7 +30224,7 @@ mod tests {
     /// gpui showcase constant has gpui's value, the chrome-parity rule, read
     /// from the gpui showcase's source (`showcase-gpui/demo.rs` and
     /// `pages/mod.rs`): a `px(..)` constant in logical pixels, a `rems(..)`
-    /// one as iced's `_REMS` constant of [`next_gpui_rems`]. The constants with no
+    /// one as iced's `_REMS` constant of [`gpui_rems`]. The constants with no
     /// gpui counterpart (`COLOR_SWATCH_PADDING`, `AW_MENU_GAP`) say so in
     /// their docs.
     #[test]
@@ -30283,27 +30289,26 @@ mod tests {
     /// iced fixes its default text size when the renderer is created, so text
     /// given no size is drawn at iced's default under every theme. On the
     /// installed 0.8.0 theme: the Buttons page's label and description in
-    /// the line boxes ([`next_line_box`]) of `button.label(NONE)` and
+    /// the line boxes ([`line_box`]) of `button.label(NONE)` and
     /// `typography.body`; the Inputs page's field `input.text(NONE)`'s size
     /// by `typography.line_height_multiplier`, raised to
     /// `input.field(NONE).min_size[1]` where stated, plus
-    /// [`next_input_padding`] (`native_theme_iced::next::control_line_height`).
+    /// [`input_padding`] (`native_theme_iced::control_line_height`).
     #[test]
     fn text_bearing_widgets_take_the_theme_sizes() {
         for preset in ["kde-breeze", "adwaita"] {
             // The OS's text-scaling factor is left out: the sizes compared are
             // the theme's own.
             let mut state = page_state(preset, Tab::Buttons);
-            let next = state.next_shown();
-            let button_line =
-                next_line_box(&next.typography, &next.button.label(WidgetState::NONE));
-            let body_line = next_line_box(&next.typography, &next.typography.body);
+            let next = state.shown();
+            let button_line = line_box(&next.typography, &next.button.label(WidgetState::NONE));
+            let body_line = line_box(&next.typography, &next.typography.body);
             let input_label = next.input.text(WidgetState::NONE);
-            let pad = next_input_padding(next);
+            let pad = input_padding(next);
             let own = input_label.size_px * next.typography.line_height_multiplier;
             let input_height = match next.input.field(WidgetState::NONE).min_size[1] {
                 Some(min) => own.max(min - pad.y()) + pad.y(),
-                None => next_line_box(&next.typography, &input_label) + pad.y(),
+                None => line_box(&next.typography, &input_label) + pad.y(),
             };
 
             let mut ui = interface(&state);
@@ -30330,22 +30335,22 @@ mod tests {
             assert!(
                 (input - input_height).abs() < 0.01,
                 "{preset}: a text input is {input}px tall, input.text(NONE), \
-                 input.field(NONE).min_size and next_input_padding give {input_height}px"
+                 input.field(NONE).min_size and input_padding give {input_height}px"
             );
         }
     }
 
     /// Text in a `typography` role and body text are laid out in the
-    /// installed 0.8.0 theme's line boxes ([`next_line_box`]: the style's
+    /// installed 0.8.0 theme's line boxes ([`line_box`]: the style's
     /// `line_height` where stated, its size by
     /// `typography.line_height_multiplier` where not), not iced's own 1.3:
     /// the Basic tab's section title and its body text.
     #[test]
     fn text_takes_the_themes_line_height() {
         let state = page_state("kde-breeze", Tab::Basic);
-        let r = state.next_shown();
-        let heading = next_line_box(&r.typography, &next_section_title(r));
-        let body = next_line_box(&r.typography, &r.typography.body);
+        let r = state.shown();
+        let heading = line_box(&r.typography, &section_title(r));
+        let body = line_box(&r.typography, &r.typography.body);
         let mut ui = interface(&state);
         let title = height_of(&mut ui, "Checkboxes");
         assert!(
@@ -30386,7 +30391,7 @@ mod tests {
                 && basic.contains("let link = next.link.label(WidgetState::NONE);")
                 && basic.contains(
                     "let underlined = link.decoration.kind == \
-                     native_theme::next::DecorationKind::Underline;"
+                     native_theme::DecorationKind::Underline;"
                 ),
             "the Basic tab's link asks for no underline from link.label(NONE).decoration"
         );
@@ -30398,7 +30403,7 @@ mod tests {
         );
     }
 
-    /// [`next_tooltip_padding`], which every tooltip takes: on the 0.8.0
+    /// [`tooltip_padding`], which every tooltip takes: on the 0.8.0
     /// model's presets the same as on 0.7.2's (0.7.2's
     /// `tooltip.border.padding` plus its line width where its four sides are
     /// alike), `tooltip.panel.padding` plus the stroke where all four sides are
@@ -30410,7 +30415,7 @@ mod tests {
     #[test]
     fn every_tooltip_takes_a_uniform_stated_padding_on_the_0_8_0_model() -> Result<(), String> {
         let patch = |toml: &str| {
-            native_theme::next::ThemePatch::from_toml(toml)
+            native_theme::ThemePatch::from_toml(toml)
                 .map_err(|error| format!("the patch {toml:?}: {error:?}"))
         };
         let sides = patch(
@@ -30425,30 +30430,30 @@ mod tests {
             ("windows-11", None),
         ] {
             let state = loaded(preset, false);
-            let r = state.next_shown();
-            if next_tooltip_padding(r) != expected {
-                failures.push(format!("{preset}: {:?}", next_tooltip_padding(r)));
+            let r = state.shown();
+            if tooltip_padding(r) != expected {
+                failures.push(format!("{preset}: {:?}", tooltip_padding(r)));
             }
-            if next_bubble_padding(r) != expected.unwrap_or(ICED_TOOLTIP_PADDING) {
-                failures.push(format!("{preset}: the bubble's {}", next_bubble_padding(r)));
+            if bubble_padding(r) != expected.unwrap_or(ICED_TOOLTIP_PADDING) {
+                failures.push(format!("{preset}: the bubble's {}", bubble_padding(r)));
             }
             let mut patched = r.clone();
             patched.apply_patch(&sides);
-            let stroke = iced_next::stroke_width_of(&patched.tooltip.panel);
-            if next_tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
+            let stroke = native_theme_iced::stroke_width_of(&patched.tooltip.panel);
+            if tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
                 failures.push(format!(
                     "{preset}: four sides of 6 and the stroke {stroke:?} give {:?}",
-                    next_tooltip_padding(&patched)
+                    tooltip_padding(&patched)
                 ));
             }
             patched.tooltip.panel.stated =
                 patched.tooltip.panel.stated.difference(PartStated::FILL);
-            if iced_next::styles::tooltip(&patched).is_err() {
+            if native_theme_iced::styles::tooltip(&patched).is_err() {
                 failures.push(format!("{preset}: an unfilled panel loses its style"));
-            } else if next_tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
+            } else if tooltip_padding(&patched) != stroke.map(|width| 6.0 + width) {
                 failures.push(format!(
                     "{preset}: the unfilled bubble, its border the theme's, gives {:?}",
-                    next_tooltip_padding(&patched)
+                    tooltip_padding(&patched)
                 ));
             }
         }
@@ -30671,13 +30676,13 @@ mod tests {
 
     /// The tooltips' Widget Info states what [`showcase_tooltip`] dresses the
     /// bubble in on the installed 0.8.0 theme, resolved at the text scale:
-    /// the gap's rule and its value, [`next_tooltip_gap`] (M9-083), in the
+    /// the gap's rule and its value, [`tooltip_gap`] (M9-083), in the
     /// Basic bubble's "Not themeable" line and the Display page's info; and
     /// in that info the tip's maximum width (`tooltip.panel.max_size[0]`,
-    /// M9-089), the bubble's padding ([`next_bubble_padding`]) and the show
+    /// M9-089), the bubble's padding ([`bubble_padding`]) and the show
     /// delay (`timings.tooltip_show_ms`) under Theme config where the theme
     /// states them and under Not themeable, iced's own, where it does not,
-    /// and the label in `tooltip.text` ([`next_font_row`]): under kde-breeze
+    /// and the label in `tooltip.text` ([`themed_font_row`]): under kde-breeze
     /// and adwaita at text scales 1 and 1.5, and under kde-breeze with, on
     /// the 0.8.0 theme only, a 123 px maximum width, sides of 7 and a
     /// 4321 ms delay, all three under Theme config, and with none of the
@@ -30687,7 +30692,7 @@ mod tests {
         let bubble = elements::element("basic.buttons.tooltip.bubble")
             .ok_or("basic.buttons.tooltip.bubble is not listed")?;
         let patch = |toml: &str| {
-            native_theme::next::ThemePatch::from_toml(toml)
+            native_theme::ThemePatch::from_toml(toml)
                 .map_err(|error| format!("the patch {toml:?}: {error:?}"))
         };
         let even = patch(
@@ -30723,10 +30728,10 @@ mod tests {
                 });
             }
             let case = format!("{preset} at {factor}, spliced {}", splice.is_some());
-            let r = state.next_shown();
-            let padding = next_tooltip_padding(r);
+            let r = state.shown();
+            let padding = tooltip_padding(r);
             let max_width = r.tooltip.panel.max_size[0];
-            let shown_delay = native_theme_iced::next::tooltip_show_delay(r);
+            let shown_delay = native_theme_iced::tooltip_show_delay(r);
             let rows = [
                 (
                     match max_width {
@@ -30740,7 +30745,7 @@ mod tests {
                 (
                     format!(
                         "padding: {}, {}",
-                        px_text(next_bubble_padding(r)),
+                        px_text(bubble_padding(r)),
                         if padding.is_some() {
                             "tooltip.panel.padding"
                         } else {
@@ -30759,17 +30764,21 @@ mod tests {
                     shown_delay.is_some(),
                 ),
                 (
-                    format!("label: {}", next_font_row("tooltip.text", &r.tooltip.text)),
+                    format!(
+                        "label: {}",
+                        themed_font_row("tooltip.text", &r.tooltip.text)
+                    ),
                     true,
                 ),
             ];
             if let Some((_, even, width, delay)) = splice {
-                let stroke = iced_next::stroke_width_of(&r.tooltip.panel);
-                let want_padding = match (even, iced_next::styles::tooltip(r).is_ok(), stroke) {
-                    (true, true, Some(stroke)) => Some(7.0 + stroke),
-                    (true, _, _) => return Err(format!("{case}: no stroked bubble")),
-                    (false, _, _) => None,
-                };
+                let stroke = native_theme_iced::stroke_width_of(&r.tooltip.panel);
+                let want_padding =
+                    match (even, native_theme_iced::styles::tooltip(r).is_ok(), stroke) {
+                        (true, true, Some(stroke)) => Some(7.0 + stroke),
+                        (true, _, _) => return Err(format!("{case}: no stroked bubble")),
+                        (false, _, _) => None,
+                    };
                 if max_width != width
                     || shown_delay != delay.map(|ms| Duration::from_millis(u64::from(ms)))
                     || padding != want_padding
@@ -30779,7 +30788,7 @@ mod tests {
                     ));
                 }
             }
-            let gap = px_text(next_tooltip_gap(r));
+            let gap = px_text(tooltip_gap(r));
             let lines = iced_not_themeable(&state, bubble);
             if !lines.iter().any(|line| {
                 line.starts_with("gap to its control: ")
@@ -30836,7 +30845,7 @@ mod tests {
     /// resting on the button past three frames, the tip's as drawn.
     fn display_tips(
         preset: &str,
-        splice_tip: impl Fn(&mut native_theme::next::ResolvedTheme),
+        splice_tip: impl Fn(&mut native_theme::ResolvedTheme),
     ) -> Result<Vec<(Rectangle, Rectangle)>, String> {
         recording(|| {
             let mut state = State {
@@ -30884,18 +30893,18 @@ mod tests {
     /// wider moves each tip 10 further from its button, its
     /// `tooltip.panel.max_size` width spliced to half the narrowest tip
     /// wraps every tip inside it, and each tip, its text in `tooltip.text`,
-    /// is one line of its line box tall ([`next_line_box`]), a spliced line
+    /// is one line of its line box tall ([`line_box`]), a spliced line
     /// height 7 px taller included.
     #[test]
     fn the_display_tooltips_take_the_tooltip_theme() -> Result<(), String> {
         const WIDER: f32 = 10.0;
         let base = display_tips("kde-breeze", |_| {})?;
-        let kde_next = loaded("kde-breeze", false).next_shown().clone();
-        let stated = next_tooltip_padding(&kde_next)
+        let kde_next = loaded("kde-breeze", false).shown().clone();
+        let stated = tooltip_padding(&kde_next)
             .ok_or("kde-breeze states no uniform tooltip padding on the 0.8.0 model")?;
         let mut failures = Vec::new();
 
-        let wider = |r: &mut native_theme::next::ResolvedTheme| {
+        let wider = |r: &mut native_theme::ResolvedTheme| {
             let p = &mut r.tooltip.panel.padding;
             for side in [&mut p.top, &mut p.right, &mut p.bottom, &mut p.left] {
                 *side += WIDER;
@@ -30903,7 +30912,7 @@ mod tests {
         };
         let mut spliced = kde_next.clone();
         wider(&mut spliced);
-        assert_eq!(next_tooltip_padding(&spliced), Some(stated + WIDER));
+        assert_eq!(tooltip_padding(&spliced), Some(stated + WIDER));
         let padded = display_tips("kde-breeze", wider)?;
         for (side, ((_, before), (_, after))) in ["top", "bottom", "left", "right"]
             .into_iter()
@@ -30943,7 +30952,7 @@ mod tests {
             }
         }
 
-        let line = next_line_box(&kde_next.typography, &kde_next.tooltip.text);
+        let line = line_box(&kde_next.typography, &kde_next.tooltip.text);
         let taller_line = line + 7.0;
         let taller = display_tips("kde-breeze", |r| {
             let text = &mut r.tooltip.text;
@@ -30967,7 +30976,7 @@ mod tests {
         }
     }
 
-    /// Every tooltip stands [`next_tooltip_gap`] from its control, the one
+    /// Every tooltip stands [`tooltip_gap`] from its control, the one
     /// rule of gpui-component's tooltip (M9-083): the Basic page's bubble
     /// below its button, and the Display page's four tips beyond their
     /// buttons' edges by the gap and the bubble's padding, under the
@@ -30984,8 +30993,8 @@ mod tests {
                     ..loaded(preset, false)
                 };
                 splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
-                let gap = next_tooltip_gap(state.next_shown());
-                let padding = next_bubble_padding(state.next_shown());
+                let gap = tooltip_gap(state.shown());
+                let padding = bubble_padding(state.shown());
                 let iced_theme = super::theme(&state);
                 let mut ui: Simulator<'_, Message> =
                     Simulator::with_size(Settings::default(), WINDOW_SIZE, view(&state));
@@ -31049,7 +31058,7 @@ mod tests {
         })
     }
 
-    /// The chrome's tooltips stand [`next_tooltip_gap`] and the bubble's padding
+    /// The chrome's tooltips stand [`tooltip_gap`] and the bubble's padding
     /// from their control too (M9-083), the toolbar's below its button and
     /// the status bar's side-panel toggle's above it: below, at the window's
     /// bottom edge, iced's `snap_within_viewport` (on by default, iced_widget
@@ -31062,8 +31071,7 @@ mod tests {
         recording(|| {
             let mut state = loaded("kde-breeze", false);
             splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
-            let want =
-                next_tooltip_gap(state.next_shown()) + next_bubble_padding(state.next_shown());
+            let want = tooltip_gap(state.shown()) + bubble_padding(state.shown());
             let iced_theme = super::theme(&state);
             let mut failures = Vec::new();
             for (control, above) in [
@@ -31121,7 +31129,7 @@ mod tests {
     /// it is not; the two pairs differ, so a selected row swaps, exactly on
     /// kde-breeze's and the two macOS presets' combinations, the presets that
     /// state them apart (macOS's unemphasized selection, platform-facts.md
-    /// (§2.1.3), `native-theme/src/next/presets/macos.rs`).
+    /// (§2.1.3), `native-theme/src/presets/macos.rs`).
     #[test]
     fn a_selected_row_takes_the_unfocused_pair_only_where_the_theme_gives_one() {
         let mut state = State {
@@ -31138,21 +31146,18 @@ mod tests {
                     "{label}: {:?}",
                     state.error_message
                 );
-                let pair = |r: &native_theme::next::ResolvedTheme, state: WidgetState| {
+                let pair = |r: &native_theme::ResolvedTheme, state: WidgetState| {
                     (
                         drawn_state_fill(&r.list.highlight(state)),
-                        iced_next::state_text_color_of(&r.list.item_label(state)),
+                        native_theme_iced::state_text_color_of(&r.list.item_label(state)),
                     )
                 };
                 let selected = WidgetState::SELECTED;
-                let active = pair(&state.next_resolved, selected);
-                let inactive = pair(
-                    &state.next_inactive,
-                    selected.union(WidgetState::UNFOCUSED_VIEW),
-                );
+                let active = pair(&state.resolved, selected);
+                let inactive = pair(&state.inactive, selected.union(WidgetState::UNFOCUSED_VIEW));
                 for (window_active, want) in [(true, active), (false, inactive)] {
                     state.window_active = window_active;
-                    let r = state.next_shown();
+                    let r = state.shown();
                     let table = TableColours::of(r, window_active);
                     if (table.selected_fill, table.selected_ink) != want {
                         faults.push(format!(
@@ -31214,17 +31219,17 @@ mod tests {
             AppColorMode::Light
         ));
         let unfocused = (
-            Some(next_colour(native_theme::next::Color::from_srgb8(
+            Some(iced_colour(native_theme::Color::from_srgb8(
                 0xc2, 0xe0, 0xf5, 0xff,
             ))),
-            Some(next_colour(native_theme::next::Color::from_srgb8(
+            Some(iced_colour(native_theme::Color::from_srgb8(
                 0x23, 0x26, 0x29, 0xff,
             ))),
         );
         let list = (
-            drawn_state_fill(&state.next_resolved.list.highlight(WidgetState::SELECTED)),
-            iced_next::state_text_color_of(
-                &state.next_resolved.list.item_label(WidgetState::SELECTED),
+            drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED)),
+            native_theme_iced::state_text_color_of(
+                &state.resolved.list.item_label(WidgetState::SELECTED),
             ),
         );
         assert!(
@@ -31240,9 +31245,9 @@ mod tests {
         assert!(state.window_active, "Focused makes it active");
         for (active, want) in [(false, unfocused), (true, list)] {
             let next = if active {
-                &state.next_resolved
+                &state.resolved
             } else {
-                &state.next_inactive
+                &state.inactive
             };
             let table = TableColours::of(next, active);
             assert_eq!(
@@ -31285,14 +31290,14 @@ mod tests {
             AppColorMode::Light
         ));
         state.basic_list_selected = Some(1);
-        let fill = |r: &native_theme::next::ResolvedTheme, state: WidgetState| {
+        let fill = |r: &native_theme::ResolvedTheme, state: WidgetState| {
             drawn_state_fill(&r.list.highlight(state)).unwrap_or(Color::TRANSPARENT)
         };
         let inactive = fill(
-            &state.next_inactive,
+            &state.inactive,
             WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
         );
-        let selection = fill(&state.next_resolved, WidgetState::SELECTED);
+        let selection = fill(&state.resolved, WidgetState::SELECTED);
         assert_ne!(inactive, selection, "kde-breeze's two fills differ");
         let table_row = BASIC_TABLE_ROWS
             .get(BASIC_TABLE_SELECTED)
@@ -31373,8 +31378,8 @@ mod tests {
         }
 
         let state = loaded("kde-breeze", false);
-        let r = state.next_shown();
-        let Ok(theme) = native_theme_iced::next::to_theme(r) else {
+        let r = state.shown();
+        let Ok(theme) = native_theme_iced::to_theme(r) else {
             panic!("kde-breeze's 0.8.0 theme maps to no iced theme");
         };
         let hovered = drawn_state_fill(&r.list.header(WidgetState::HOVER));
@@ -31422,7 +31427,7 @@ mod tests {
     /// pair: where the 0.8.0 theme's
     /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill` and
     /// `list.item_label(SELECTED|UNFOCUSED_VIEW).color` are its
-    /// `SELECTED` ones ([`next_selection_pair`]), which kde-breeze and the
+    /// `SELECTED` ones ([`selection_pair`]), which kde-breeze and the
     /// two macOS presets state apart among the presets (macOS's
     /// unemphasized selection, platform-facts.md (§2.1.3)).
     #[test]
@@ -31456,8 +31461,8 @@ mod tests {
                     state.error_message
                 );
                 let (active, inactive) = (
-                    next_selection_pair(state.next_shown(), true),
-                    next_selection_pair(state.next_shown(), false),
+                    selection_pair(state.shown(), true),
+                    selection_pair(state.shown(), false),
                 );
                 let list_swaps = |home: &str| {
                     if home.ends_with("_background") {
@@ -31581,10 +31586,10 @@ mod tests {
                 state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light)
             );
             if let Some(toml) = patch {
-                let patch = native_theme::next::ThemePatch::from_toml(toml);
+                let patch = native_theme::ThemePatch::from_toml(toml);
                 assert!(patch.is_ok(), "the patch: {patch:?}");
                 if let Ok(patch) = patch {
-                    state.next_resolved.apply_patch(&patch);
+                    state.resolved.apply_patch(&patch);
                 }
             }
             let preset = if patch.is_some() {
@@ -31594,7 +31599,7 @@ mod tests {
             };
             // The selected row's highlight on the 0.8.0 model, its margin
             // on the sides it states and its corners.
-            let lit = state.next_shown().list.highlight(WidgetState::SELECTED);
+            let lit = state.shown().list.highlight(WidgetState::SELECTED);
             let stated = |bit: PartStated, v: f32| lit.stated.contains(bit).then_some(v);
             let m = &lit.margin;
             let margin = [
@@ -31603,7 +31608,7 @@ mod tests {
                 stated(PartStated::MARGIN_BOTTOM, m.bottom),
                 stated(PartStated::MARGIN_LEFT, m.left),
             ];
-            let lit_corners = iced_next::radius_of(&lit);
+            let lit_corners = native_theme_iced::radius_of(&lit);
             if want_margin.map_or(margin != [None; 4], |want| margin != want.map(Some))
                 || lit_corners != want_corners
             {
@@ -31619,10 +31624,10 @@ mod tests {
                 width: rect.width - m_left - m_right,
                 height: rect.height - m_top - m_bottom,
             };
-            let r = state.next_shown().clone();
+            let r = state.shown().clone();
             let frame_part = r.list.container(WidgetState::NONE);
-            let w = iced_next::stroke_width_of(&frame_part).unwrap_or_default();
-            let inner = iced_next::radius_of(&frame_part).unwrap_or_default() - w;
+            let w = native_theme_iced::stroke_width_of(&frame_part).unwrap_or_default();
+            let inner = native_theme_iced::radius_of(&frame_part).unwrap_or_default() - w;
             assert!(
                 inner > 0.0,
                 "{preset}: the list's frame is rounded inside its line"
@@ -31656,7 +31661,7 @@ mod tests {
             // The header's sections, in every status: the first rounded at
             // its top left, the last at its top right, as they meet the
             // frame there.
-            let Ok(theme) = native_theme_iced::next::to_theme(&r) else {
+            let Ok(theme) = native_theme_iced::to_theme(&r) else {
                 faults.push(format!("{preset}: the 0.8.0 theme maps to no iced theme"));
                 continue;
             };
@@ -31683,8 +31688,8 @@ mod tests {
             // kde-breeze states the hovered fill, Breeze's #d6ecf8 in light.
             if preset == "kde-breeze" {
                 let hovered = header_section_style(&r, true)(&theme, button::Status::Hovered);
-                let want = Some(iced::Background::Color(next_colour(
-                    native_theme::next::Color::from_srgb8(0xd6, 0xec, 0xf8, 0xff),
+                let want = Some(iced::Background::Color(iced_colour(
+                    native_theme::Color::from_srgb8(0xd6, 0xec, 0xf8, 0xff),
                 )));
                 if hovered.background != want {
                     faults.push(format!(
@@ -31933,20 +31938,20 @@ mod tests {
     #[test]
     fn a_list_bar_with_a_thumb_wider_than_its_groove_keeps_inside_the_frame() -> Result<(), String>
     {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.scrollbar.rules]]\ntrack.min_size = [6.0, \"none\"]\n\
              thumb.min_size = [10.0, \"none\"]\n\
              [[widgets.list.rules]]\ncontainer.corners = 10.0\n\
              container.stroke = { width = 1.0, color = \"#13579b\" }\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
-        let mut r = loaded("kde-breeze", false).next_shown().clone();
+        let mut r = loaded("kde-breeze", false).shown().clone();
         r.apply_patch(&patch);
         r.scrollbar.overlay_mode = false;
-        let theme = native_theme_iced::next::to_theme(&r).map_err(|error| format!("{error:?}"))?;
-        let inner = next_inner_radius(&r);
+        let theme = native_theme_iced::to_theme(&r).map_err(|error| format!("{error:?}"))?;
+        let inner = inner_radius(&r);
         assert_eq!(inner, 9.0, "the inside's radius");
-        assert_eq!(next_bar_widths(&r), (6.0, 10.0), "the groove and the thumb");
+        assert_eq!(bar_widths(&r), (6.0, 10.0), "the groove and the thumb");
         let margin = list_bar_margin(&r);
         assert_eq!(margin, 4.0, "the margin the thumb, the wider part, needs");
         let style = list_bar_style(&r, true)(
@@ -31963,7 +31968,7 @@ mod tests {
             height: 60.0,
         };
         let right = inside.x + inside.width;
-        let (groove, thumb) = next_bar_widths(&r);
+        let (groove, thumb) = bar_widths(&r);
         let centre = right - margin - groove.max(thumb) / 2.0;
         let rail = Rectangle {
             x: centre - groove / 2.0,
@@ -32009,20 +32014,20 @@ mod tests {
     }
 
     /// The routes of the Basic list's scrollbar widths name the homes
-    /// [`next_bar_widths`] reads, on every preset of the 0.8.0 model in both
+    /// [`bar_widths`] reads, on every preset of the 0.8.0 model in both
     /// schemes, where each states them; and each home moves what the list
     /// lays out: a patch stating the groove 7 px and the thumb 9 px gives
     /// those widths and the margin they leave ([`list_bar_margin`]).
     #[test]
     fn the_basic_list_bar_width_routes_name_their_homes() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.scrollbar.rules]]\ntrack.min_size = [7.0, \"none\"]\n\
              thumb.min_size = [9.0, \"none\"]\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
         let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
         let mut faults = Vec::new();
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             for (thumb, home, width) in [
                 (
                     false,
@@ -32042,16 +32047,16 @@ mod tests {
             }
             let mut patched = r.clone();
             patched.apply_patch(&patch);
-            let inner = next_inner_radius(&patched);
+            let inner = inner_radius(&patched);
             let margin = if patched.scrollbar.overlay_mode {
                 inner
             } else {
                 (inner - 9.0 / 2.0).max(0.0)
             };
-            if next_bar_widths(&patched) != (7.0, 9.0) || list_bar_margin(&patched) != margin {
+            if bar_widths(&patched) != (7.0, 9.0) || list_bar_margin(&patched) != margin {
                 faults.push(format!(
                     "{label}, patched: widths {:?}, margin {}, want (7, 9) and {margin}",
-                    next_bar_widths(&patched),
+                    bar_widths(&patched),
                     list_bar_margin(&patched)
                 ));
             }
@@ -32077,7 +32082,7 @@ mod tests {
     /// bottom at the end, lie in the inside's corners, rounded by the inner
     /// radius of the installed 0.8.0 theme's list frame
     /// (`list.container(NONE).corners` less its stroke's width,
-    /// [`next_inner_radius`]), the widths [`next_bar_widths`]'.
+    /// [`inner_radius`]), the widths [`bar_widths`]'.
     /// Under adwaita and ios-13 light, whose bars float over the rows, the
     /// bar is held the inner radius off the frame's right-hand edge, clear of
     /// the corners the rows round into; under material-3 and kde-breeze light,
@@ -32108,10 +32113,10 @@ mod tests {
             assert!(
                 state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light)
             );
-            let next = state.next_shown().clone();
+            let next = state.shown().clone();
             let frame_part = next.list.container(WidgetState::NONE);
-            let w = iced_next::stroke_width_of(&frame_part).unwrap_or_default();
-            let inner = iced_next::radius_of(&frame_part).unwrap_or_default() - w;
+            let w = native_theme_iced::stroke_width_of(&frame_part).unwrap_or_default();
+            let inner = native_theme_iced::radius_of(&frame_part).unwrap_or_default() - w;
             assert!(
                 inner > 0.0,
                 "{preset}: the list's frame is rounded inside its line"
@@ -32266,15 +32271,14 @@ mod tests {
             AppColorMode::Light
         ));
         state.basic_list_selected = Some(1);
-        let border = list_frame_border(&state.next_resolved);
+        let border = list_frame_border(&state.resolved);
         assert!(
             border.radius.top_left > border.width,
             "the list's frame is rounded inside its line"
         );
-        let selection =
-            drawn_state_fill(&state.next_resolved.list.highlight(WidgetState::SELECTED))
-                .map(iced::Background::Color)
-                .ok_or("adwaita: list.highlight(SELECTED).fill is unstated")?;
+        let selection = drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED))
+            .map(iced::Background::Color)
+            .ok_or("adwaita: list.highlight(SELECTED).fill is unstated")?;
         let tall = Size::new(WINDOW_SIZE.0, 2000.0);
         let (_, rects, _) = frame_of(&state, view(&state), tall);
         let rect_of = |rects: &ElementRects, id: &str| match rects.get(id) {
@@ -32341,7 +32345,7 @@ mod tests {
     /// and 1.5, each resolved at its scale: the header row at least
     /// `list.header(NONE).min_size[1]` where the theme states it, else
     /// `list.row(NONE).min_size[1]`, grown to hold the line box of
-    /// `list.header_label(NONE)` ([`next_line_box`]), the padding
+    /// `list.header_label(NONE)` ([`line_box`]), the padding
     /// `list.row(NONE).padding` states (none on a side it leaves unstated)
     /// and its line, `separator.thickness`; the line box and padding, the
     /// line within them, where neither height is stated; the body rows at
@@ -32362,15 +32366,14 @@ mod tests {
                 state.accessibility.text_scaling_factor = factor;
                 state.active_tab = Tab::Basic;
                 rescaled(&mut state, preset, false);
-                let next = state.next_shown();
+                let next = state.shown();
                 let l = &next.list;
                 let row_part = l.row(WidgetState::NONE);
-                let [top, _, bottom, _] = iced_next::padding_of(&row_part);
+                let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
                 let pad_y = top.unwrap_or_default() + bottom.unwrap_or_default();
                 let rule = next.separator.thickness;
-                let header_line =
-                    next_line_box(&next.typography, &l.header_label(WidgetState::NONE));
-                let item_line = next_line_box(&next.typography, &l.item_label(WidgetState::NONE));
+                let header_line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
+                let item_line = line_box(&next.typography, &l.item_label(WidgetState::NONE));
                 let header_least = l.header(WidgetState::NONE).min_size[1];
                 header_stated.insert(header_least.is_some());
                 let want_header = match header_least.or(row_part.min_size[1]) {
@@ -32409,10 +32412,10 @@ mod tests {
     /// The Layout page's table's stated header height holds its text at
     /// every text scale, as the Basic table's header does, on the installed
     /// 0.8.0 theme, whose text styles hold the text scale already: a header
-    /// cell, which holds its padding ([`next_layout_cell_padding`]) and no
+    /// cell, which holds its padding ([`layout_cell_padding`]) and no
     /// rule, is at least `list.header(NONE).min_size[1]` tall where the theme
     /// states it, grown to hold the line box of `list.header_label(NONE)`
-    /// ([`next_line_box`]) and the padding; that line box and padding where
+    /// ([`line_box`]) and the padding; that line box and padding where
     /// it states none, as the rows' cells are. The Table info prints the
     /// height. Every expectation is computed from the theme at test time, at
     /// text scales 1 and 1.5, over presets that state a header height and
@@ -32429,12 +32432,12 @@ mod tests {
                 let mut state = page_state(preset, Tab::Layout);
                 state.accessibility.text_scaling_factor = factor;
                 rescaled(&mut state, preset, false);
-                let next = state.next_shown();
+                let next = state.shown();
                 let l = &next.list;
-                let [top, _, bottom, _] = iced_next::padding_of(&l.row(WidgetState::NONE));
+                let [top, _, bottom, _] = native_theme_iced::padding_of(&l.row(WidgetState::NONE));
                 let pad_y = top.unwrap_or(ICED_TABLE_CELL_PAD.top)
                     + bottom.unwrap_or(ICED_TABLE_CELL_PAD.bottom);
-                let line = next_line_box(&next.typography, &l.header_label(WidgetState::NONE));
+                let line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
                 let stated = l.header(WidgetState::NONE).min_size[1];
                 header_stated.insert(stated.is_some());
                 let want = stated.map_or(line + pad_y, |h| h.max(line + pad_y));
@@ -32475,13 +32478,13 @@ mod tests {
     /// minimum around the drawn text and padding above it). The Basic list's
     /// rows, on the installed 0.8.0 theme, are at every scale at least
     /// `list.row(NONE).min_size[1]` (macos-tahoe, macos-monterey), grown to
-    /// the line box of `list.item_label(NONE)` ([`next_line_box`]) and the
+    /// the line box of `list.item_label(NONE)` ([`line_box`]) and the
     /// row's padding, `list.row(NONE).padding` or iced_aw's 5 px on a side
     /// it leaves unstated. At 1 the window's menu rows are the installed
     /// 0.8.0 theme's `menu.item(NONE).max_size[1]` (adwaita, macos-monterey,
     /// material-3); at 1.5 each is at least the line box of its font at its
     /// scaled size, rounded up, plus its padding (`menu.item(NONE).padding`
-    /// and [`next_line_box`] of `menu.item_label(NONE)`, resolved at 1.5),
+    /// and [`line_box`] of `menu.item_label(NONE)`, resolved at 1.5),
     /// computed from the theme at test time.
     #[test]
     fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() {
@@ -32518,13 +32521,12 @@ mod tests {
                         .or_else(|| surveyed.get(id))
                         .map(|rect| rect.height)
                 };
-                let next = state.next_shown();
+                let next = state.shown();
                 let row_part = next.list.row(WidgetState::NONE);
                 if let Some(min) = row_part.min_size[1] {
-                    let [top, _, bottom, _] = iced_next::padding_of(&row_part);
+                    let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
                     let pad_y = top.unwrap_or(AW_LIST_PADDING) + bottom.unwrap_or(AW_LIST_PADDING);
-                    let line =
-                        next_line_box(&next.typography, &next.list.item_label(WidgetState::NONE));
+                    let line = line_box(&next.typography, &next.list.item_label(WidgetState::NONE));
                     let want = min.max(line + pad_y);
                     match height_of("basic.list.row_1") {
                         Some(height) if (height - want).abs() < 0.01 => {}
@@ -32537,9 +32539,8 @@ mod tests {
                     }
                 }
                 if let Some(h) = next.menu.item(WidgetState::NONE).max_size[1] {
-                    let pad = next_menu_row_padding(next);
-                    let line =
-                        next_line_box(&next.typography, &next.menu.item_label(WidgetState::NONE));
+                    let pad = menu_row_padding(next);
+                    let line = line_box(&next.typography, &next.menu.item_label(WidgetState::NONE));
                     let want = if factor > 1.0 {
                         h.max(line.ceil() + pad.y())
                     } else {
@@ -32611,7 +32612,7 @@ mod tests {
     fn the_pages_rows_are_a_widget_gap_apart() {
         for (preset, dark) in every_preset_in_both_modes() {
             let mut state = loaded(preset, dark);
-            let next_gap = state.next_shown().layout.widget_gap.unwrap_or_default();
+            let next_gap = state.shown().layout.widget_gap.unwrap_or_default();
             let mut gaps = Vec::new();
 
             state.active_tab = Tab::Buttons;
@@ -32680,7 +32681,7 @@ mod tests {
             let mut state = loaded(preset, dark);
             state.active_tab = Tab::Layout;
             let [top, right, bottom, left] =
-                iced_next::padding_of(&state.next_shown().list.row(WidgetState::NONE));
+                native_theme_iced::padding_of(&state.shown().list.row(WidgetState::NONE));
             let pad = Padding {
                 top: top.unwrap_or(ICED_TABLE_CELL_PAD.top),
                 right: right.unwrap_or(ICED_TABLE_CELL_PAD.right),
@@ -32734,7 +32735,7 @@ mod tests {
             let mut state = loaded(preset, dark);
             state.reload_icons();
             state.active_tab = Tab::Icons;
-            let want = state.next_shown().typography.body.size_px * 0.5;
+            let want = state.shown().typography.body.size_px * 0.5;
             let mut ui = interface(&state);
             let [first, second] =
                 [probes::ICON_CELL, probes::ICON_CELL_SECOND].map(|id| probe_bounds(&mut ui, id));
@@ -32746,12 +32747,12 @@ mod tests {
                 .filter(|cell| (cell.y - first.y).abs() < 0.5)
                 .map(|cell| cell.y + cell.height)
                 .fold(first.y + first.height, f32::max);
-            let Some(next_line) = cells.iter().find(|cell| cell.y > first.y + 0.5) else {
+            let Some(line) = cells.iter().find(|cell| cell.y > first.y + 0.5) else {
                 panic!("{preset} (dark: {dark}): the icon grid has one line");
             };
             for (what, drawn) in [
                 ("two cells", second.x - (first.x + first.width)),
-                ("two lines", next_line.y - line_foot),
+                ("two lines", line.y - line_foot),
             ] {
                 assert!(
                     near(drawn, want),
@@ -32809,8 +32810,8 @@ mod tests {
         let unpadded: Vec<(&str, bool)> = Preset::ALL
             .iter()
             .filter(|preset| {
-                iced_next::padding_of(
-                    &native_theme::next::Theme::preset(**preset)
+                native_theme_iced::padding_of(
+                    &native_theme::Theme::preset(**preset)
                         .resolve(&ThemeContext::default())
                         .card
                         .container(WidgetState::NONE),
@@ -32971,15 +32972,15 @@ mod tests {
             let mut state = loaded(preset, dark);
             state.reload_icons();
             state.active_tab = Tab::Icons;
-            let r = state.next_shown();
-            let caption = &native_theme_iced::next::text_scale(r).caption;
-            let pad = next_gpui_rems(ICON_CELL_PADDING_REMS, r);
-            let (size, line) = (caption.size_px, next_line_box(&r.typography, caption));
-            // Where the caption gives no font iced can draw, `next_text`
+            let r = state.shown();
+            let caption = &native_theme_iced::text_scale(r).caption;
+            let pad = gpui_rems(ICON_CELL_PADDING_REMS, r);
+            let (size, line) = (caption.size_px, line_box(&r.typography, caption));
+            // Where the caption gives no font iced can draw, `text`
             // leaves the label in the renderer's default font, which the
             // simulator makes the Fira Sans it bundles for `Font::DEFAULT`
             // (`iced_test` 0.14 `src/simulator.rs`, `Simulator::with_size`).
-            let font = next_font_from_database(caption, false)
+            let font = themed_font_from_database(caption, false)
                 .map_or(iced::Font::with_name("Fira Sans"), |drawn| drawn.font);
             let mut ui = interface(&state);
             let cells: Vec<Rectangle> = [probes::ICON_CELL, probes::ICON_CELL_SECOND]
@@ -33040,8 +33041,8 @@ mod tests {
             let mut state = loaded(preset, dark);
             state.reload_icons();
             state.active_tab = Tab::Icons;
-            let r = state.next_shown();
-            let pad = next_gpui_rems(ICON_CELL_PADDING_REMS, r);
+            let r = state.shown();
+            let pad = gpui_rems(ICON_CELL_PADDING_REMS, r);
             let Some(first) = state.loaded_icons.first() else {
                 panic!("{preset} (dark: {dark}): no icon role is listed");
             };
@@ -33063,7 +33064,7 @@ mod tests {
                 None => panic!("{preset} (dark: {dark}): {label:?} is not drawn in the cell"),
             };
             let (role_at, source_at) = (at(&role), at(source));
-            let top = role_at.y - cell.y - box_px - next_gpui_rems(ICON_CELL_GAP_REMS, r);
+            let top = role_at.y - cell.y - box_px - gpui_rems(ICON_CELL_GAP_REMS, r);
             assert!(
                 near(top, pad),
                 "{preset} (dark: {dark}): the cell's content starts {top}px down, want {pad}px"
@@ -33206,14 +33207,14 @@ mod tests {
                 faults.push(format!("{widget}: its Widget Info names no {leaf}"));
             }
             let mut spliced = page_state("kde-breeze", Tab::Graphics);
-            let patched = with_home(&spliced.next_resolved, home, "#13579b");
+            let patched = with_home(&spliced.resolved, home, "#13579b");
             let Some((patched, theme)) =
-                patched.and_then(|r| iced_next::to_theme(&r).ok().map(|theme| (r, theme)))
+                patched.and_then(|r| native_theme_iced::to_theme(&r).ok().map(|theme| (r, theme)))
             else {
                 faults.push(format!("{widget}: no patch of {home} gives iced a theme"));
                 continue;
             };
-            spliced.next_resolved = patched;
+            spliced.resolved = patched;
             spliced.current_theme = theme;
             let (image, _, scale) = frame_after(&spliced, view(&spliced), size, |ui| {
                 probed = Some(probe_bounds(ui, id));
@@ -33245,7 +33246,7 @@ mod tests {
         }
         let (base, ..) = frame_after(&state, view(&state), size, |_| {});
         let mut spliced = page_state("kde-breeze", Tab::Layout);
-        for next in [&mut spliced.next_resolved, &mut spliced.next_inactive] {
+        for next in [&mut spliced.resolved, &mut spliced.inactive] {
             match with_home(next, "colors.window.border", "#13579b") {
                 Some(patched) => *next = patched,
                 None => faults.push("Grid: no patch reaches colors.window.border".to_owned()),
@@ -33273,13 +33274,13 @@ mod tests {
     #[test]
     fn the_layout_table_takes_the_lists_colours() {
         let mut state = page_state("material-3", Tab::Layout);
-        let theirs = (state.next_resolved.clone(), state.next_inactive.clone());
+        let theirs = (state.resolved.clone(), state.inactive.clone());
         let (base, table, header, cell, scale) = layout_table_frame(&state);
         let fill = spliced_colour("#579b13");
         let mut faults = Vec::new();
         // `state` with `colour` stated at `home` on both 0.8.0 themes.
         let stated = |state: &mut State, home: &str, colour: &str| {
-            for next in [&mut state.next_resolved, &mut state.next_inactive] {
+            for next in [&mut state.resolved, &mut state.inactive] {
                 match with_home(next, home, colour) {
                     Some(patched) => *next = patched,
                     None => panic!("no patch reaches {home}"),
@@ -33291,7 +33292,7 @@ mod tests {
         // left edge: the cell holds its padding, which iced's own table
         // padding would leave unfilled outside it.
         let column = LAYOUT_TEXT_WIDTHS.first().copied().unwrap_or_default()
-            + next_layout_cell_padding(state.next_shown()).x();
+            + layout_cell_padding(state.shown()).x();
         if (header.x - table.x).abs() > 0.01 || (header.width - column).abs() > 0.01 {
             faults.push(format!(
                 "the first header cell is {header:?}, not the {column} px column at the \
@@ -33305,14 +33306,14 @@ mod tests {
             faults.push("list.header_label(NONE).color does not move the header".to_owned());
         }
 
-        (state.next_resolved, state.next_inactive) = theirs.clone();
+        (state.resolved, state.inactive) = theirs.clone();
         stated(&mut state, "list.item_label(NONE).color", "#9b1357");
         let (image, ..) = layout_table_frame(&state);
         if pixels_in(&image, cell, scale) == pixels_in(&base, cell, scale) {
             faults.push("list.item_label(NONE).color does not move the cells".to_owned());
         }
 
-        (state.next_resolved, state.next_inactive) = theirs;
+        (state.resolved, state.inactive) = theirs;
         stated(&mut state, "list.header(NONE).fill", "#579b13");
         let (image, ..) = layout_table_frame(&state);
         let (filled, all) = inked_in(&image, header, scale, fill);
@@ -33327,7 +33328,7 @@ mod tests {
     /// M9-096 (theme-data): the Display page's Spacing & Layout boxes, drawn
     /// as cards, are padded as the page's cards are, by the sides
     /// `card.container(NONE).padding` states inside its stroke
-    /// ([`next_card_padding`]): under kde-breeze and windows-11, which state
+    /// ([`card_padding`]): under kde-breeze and windows-11, which state
     /// a card padding and a card stroke width, the Right-aligned box's label
     /// is the stated side plus the stated line in from its box's left and
     /// top, read from the 0.8.0 theme.
@@ -33335,10 +33336,10 @@ mod tests {
     fn the_spacing_boxes_take_the_cards_padding() {
         for preset in ["kde-breeze", "windows-11"] {
             let state = page_state(preset, Tab::Display);
-            let card = state.next_resolved.card.container(WidgetState::NONE);
+            let card = state.resolved.card.container(WidgetState::NONE);
             let ([Some(top), _, _, Some(left)], Some(line)) = (
-                iced_next::padding_of(&card),
-                iced_next::stroke_width_of(&card),
+                native_theme_iced::padding_of(&card),
+                native_theme_iced::stroke_width_of(&card),
             ) else {
                 panic!("{preset} states no card padding or no card stroke width");
             };
@@ -33398,7 +33399,7 @@ mod tests {
     fn the_theme_map_draws_its_colours_from_their_homes() -> Result<(), String> {
         const HEADING: &str = "Resolved Theme Colors (defaults + per-widget)";
         let mut state = page_state("kde-breeze", Tab::ThemeMap);
-        let installed = state.next_shown().clone();
+        let installed = state.shown().clone();
         // The texts of the table under `state`: each swatch's name with the
         // text drawn nearest above it in its column, its hex.
         let table = |state: &State| -> Result<Vec<(String, Option<String>)>, String> {
@@ -33451,7 +33452,7 @@ mod tests {
             ));
         }
         if drawn.len()
-            != theme_map_colours(state.next_shown())
+            != theme_map_colours(state.shown())
                 .iter()
                 .filter(|c| c.2.is_some())
                 .count()
@@ -33463,25 +33464,23 @@ mod tests {
     }
 
     /// A Theme Map fill stated as layers that are all gradients, which iced
-    /// cannot paint (`iced_next::fill_of`'s `Unmapped`), has no colour there
+    /// cannot paint (`native_theme_iced::fill_of`'s `Unmapped`), has no colour there
     /// ([`theme_map_colours`]), so no swatch: kde-breeze's
     /// `card.container(NONE).fill`, which it states, patched to one.
     #[test]
     fn an_all_gradient_theme_map_fill_has_no_swatch() {
-        use native_theme::next::{
-            CardRule, GradientStop, Paint, PaintLayer, PartPatch, ThemePatch,
-        };
+        use native_theme::{CardRule, GradientStop, Paint, PaintLayer, PartPatch, ThemePatch};
         let stop = |offset, color| GradientStop { offset, color };
         let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
             angle_deg: 90.0,
             stops: std::sync::Arc::from(vec![
-                stop(0.0, native_theme::next::Color::rgb(1.0, 0.0, 0.0)),
-                stop(1.0, native_theme::next::Color::rgb(0.0, 0.0, 1.0)),
+                stop(0.0, native_theme::Color::rgb(1.0, 0.0, 0.0)),
+                stop(1.0, native_theme::Color::rgb(0.0, 0.0, 1.0)),
             ]),
             blend: Default::default(),
         }]);
-        let installed = page_state("kde-breeze", Tab::ThemeMap).next_resolved;
-        let card_bg = |r: &native_theme::next::ResolvedTheme| {
+        let installed = page_state("kde-breeze", Tab::ThemeMap).resolved;
+        let card_bg = |r: &native_theme::ResolvedTheme| {
             theme_map_colours(r)
                 .into_iter()
                 .find(|(name, _, _)| *name == "card_bg")
@@ -33560,7 +33559,7 @@ mod tests {
     /// M9-155: every button of the Buttons page is laid out at the least
     /// size the installed 0.8.0 theme states (`button.body(NONE).min_size`),
     /// or at its own size where its label, padded
-    /// ([`next_button_padding`]), is larger, as the Basic page's push
+    /// ([`button_padding`]), is larger, as the Basic page's push
     /// buttons are and every Buttons-page button of the gpui showcase is
     /// through `geometry::button`; and the Widget Info names that size.
     /// kde-breeze states a least size a short label such as "Primary" falls
@@ -33569,7 +33568,7 @@ mod tests {
     /// under a second font and padding.
     #[test]
     fn the_buttons_page_takes_the_stated_minimum_size() -> Result<(), String> {
-        let raise = native_theme::next::ThemePatch::from_toml(
+        let raise = native_theme::ThemePatch::from_toml(
             "[[widgets.button.rules]]\nbody.min_size = [120.0, 48.0]\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
@@ -33583,14 +33582,14 @@ mod tests {
             if raised {
                 splice_next(&mut state, |r| r.apply_patch(&raise));
             }
-            let next = state.next_shown();
+            let next = state.shown();
             let [min_width, min_height] = next.button.body(WidgetState::NONE).min_size;
             if raised && (min_width, min_height) != (Some(120.0), Some(48.0)) {
                 return Err(format!(
                     "the patch gives {min_width:?} x {min_height:?}, not 120 x 48"
                 ));
             }
-            let pad = next_button_padding(next);
+            let pad = button_padding(next);
             let mut ui = interface(&state);
             for (id, label) in probes::BUTTONS {
                 let button = probe_bounds(&mut ui, id);
@@ -33630,7 +33629,7 @@ mod tests {
     }
 
     /// The Buttons page lays itself out on the installed 0.8.0 theme alone
-    /// ([`view_buttons`], [`next_section_header`]): kde-breeze with, on the
+    /// ([`view_buttons`], [`section_header`]): kde-breeze with, on the
     /// 0.8.0 theme only, a 20 px button label on a 30 px line, a button body
     /// padded 7 on every side and at least 150 wide, a 13 px widget gap, a
     /// 19 px section gap and a 4 px separator draws each button at least
@@ -33639,7 +33638,7 @@ mod tests {
     /// header's description.
     #[test]
     fn the_buttons_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.button.rules]]\nlabel.size_px = 20.0\nlabel.line_height = 30.0\n\
              body.padding = { top = 7.0, right = 7.0, bottom = 7.0, left = 7.0 }\n\
              body.min_size = [150.0, \"none\"]\n",
@@ -33652,7 +33651,7 @@ mod tests {
             r.layout.section_gap = Some(19.0);
             r.separator.thickness = 4.0;
         });
-        let pad = next_button_padding(state.next_shown());
+        let pad = button_padding(state.shown());
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let mut ui = interface(&state);
@@ -33708,12 +33707,12 @@ mod tests {
     /// 19 px caption on a 29 px line, a 13 px widget gap, a 19 px section
     /// gap and a 4 px separator draws the single-line field
     /// `max(20 × line_height_multiplier, 60 − padding) + padding` tall
-    /// ([`next_input_padding`]), 13 px under its title and over its caption,
+    /// ([`input_padding`]), 13 px under its title and over its caption,
     /// the caption 29 tall, and the first group's title 13 + 4 + 19 px under
     /// the header's description.
     #[test]
     fn the_inputs_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.input.rules]]\n\
              field.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
              field.min_size = [\"none\", 60.0]\ntext.size_px = 20.0\n",
@@ -33731,15 +33730,11 @@ mod tests {
             r.layout.section_gap = Some(19.0);
             r.separator.thickness = 4.0;
         });
-        let next = state.next_shown();
-        if native_theme_iced::next::text_scale(next)
-            .caption
-            .line_height
-            != 29.0
-        {
+        let next = state.shown();
+        if native_theme_iced::text_scale(next).caption.line_height != 29.0 {
             return Err("the splice states no caption".into());
         }
-        let pad = next_input_padding(next);
+        let pad = input_padding(next);
         let own = 20.0 * next.typography.line_height_multiplier;
         let field_height = own.max(60.0 - pad.y()) + pad.y();
         let mut faults = Vec::new();
@@ -33794,19 +33789,19 @@ mod tests {
     /// 13 px widget gap, a 19 px section gap and a 4 px separator draws the
     /// check box 30 tall, its label's line, and 20 px wider with a 31 px box
     /// 27 px from its label; with a 33 px radio circle 11 px from its label,
-    /// the radio's row 33 tall ([`next_radio`]), and 20 px wider with a 43 px
+    /// the radio's row 33 tall ([`themed_radio`]), and 20 px wider with a 43 px
     /// circle 21 px from it; with a 50 x 26 switch track, 20 px thumbs and a
-    /// 15 px label gap, the switch 50 x 26 ([`next_switch`]) and its label
+    /// 15 px label gap, the switch 50 x 26 ([`switch`]) and its label
     /// 15 px past it; the switch's label on a 25 px line, its own
     /// (`switch.label(state)`, not the body's 23), 25 tall; the drop-down and the combo box
     /// `max(20 × line_height_multiplier, 50 − padding) + padding` tall
-    /// ([`next_drop_down_padding`], [`next_combo_field_padding`]); a
+    /// ([`drop_down_padding`], [`combo_field_padding`]); a
     /// caption 29 tall; and the first group's title 13 + 4 + 19 px under the
     /// header's description. (The simulator finds no text of a radio's or a
     /// toggler's label.)
     #[test]
     fn the_selection_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.checkbox.rules]]\nindicator.min_size = [21.0, 21.0]\n\
              label.size_px = 20.0\nlabel.line_height = 30.0\n\
              [[widgets.radio.rules]]\nlabel.size_px = 20.0\nlabel.line_height = 30.0\n\
@@ -33816,7 +33811,7 @@ mod tests {
              thumb.min_size = [20.0, 20.0]\nlabel.line_height = 25.0\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
-        let widened = native_theme::next::ThemePatch::from_toml(
+        let widened = native_theme::ThemePatch::from_toml(
             "[[widgets.checkbox.rules]]\nindicator.min_size = [31.0, 31.0]\n\
              [[widgets.radio.rules]]\nindicator.min_size = [43.0, 43.0]\n",
         )
@@ -33838,12 +33833,9 @@ mod tests {
             r.layout.section_gap = Some(19.0);
             r.separator.thickness = 4.0;
         });
-        let next = state.next_shown();
-        if native_theme_iced::next::text_scale(next)
-            .caption
-            .line_height
-            != 29.0
-            || next_check_box_size(next) != 21.0
+        let next = state.shown();
+        if native_theme_iced::text_scale(next).caption.line_height != 29.0
+            || check_box_size(next) != 21.0
             || TOGGLER_LABEL_GAP == 15.0
         {
             return Err("the splice states no caption, or the showcase's own gap".into());
@@ -33851,8 +33843,8 @@ mod tests {
         let own = 20.0 * next.typography.line_height_multiplier;
         let field = |pad: Padding| own.max(50.0 - pad.y()) + pad.y();
         let (list_height, combo_height) = (
-            field(next_drop_down_padding(next)),
-            field(next_combo_field_padding(next)),
+            field(drop_down_padding(next)),
+            field(combo_field_padding(next)),
         );
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
@@ -33907,7 +33899,7 @@ mod tests {
             r.radio.label_gap = 21.0;
             r.apply_patch(&widened);
         });
-        if next_check_box_size(state.next_shown()) != 31.0 {
+        if check_box_size(state.shown()) != 31.0 {
             return Err("the second patch states no 31 px box".into());
         }
         match (narrow, check_box(&state)) {
@@ -33948,8 +33940,8 @@ mod tests {
     }
 
     /// The switch's label takes each of its fields from the installed 0.8.0
-    /// theme ([`next_switch_row`], [`switch_label_colour`],
-    /// [`next_switch_label_rows`]), on kde-breeze patched one field at a
+    /// theme ([`switch_row`], [`switch_label_colour`],
+    /// [`switch_label_rows`]), on kde-breeze patched one field at a
     /// time: `switch.label_side` Leading puts the Selection page's label a
     /// label gap before the switch, and the Basic page's before its track;
     /// `switch.label_gap_stretches` true puts the label and the switch at
@@ -33966,7 +33958,7 @@ mod tests {
     /// and iced's own on the stated input ([`unruled_disabled_label_ink`]).
     #[test]
     fn the_switch_label_takes_its_side_stretch_glyphs_and_colour() -> Result<(), String> {
-        use native_theme::next::LabelSide;
+        use native_theme::LabelSide;
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let measure = |state: &State| {
@@ -33980,12 +33972,12 @@ mod tests {
         };
         let base = page_state("kde-breeze", Tab::Selection);
         let gap = base
-            .next_shown()
+            .shown()
             .switch
             .label_gap
             .ok_or("kde-breeze states no switch label gap")?;
-        if base.next_shown().switch.label_side != Some(LabelSide::Trailing)
-            || base.next_shown().switch.label_gap_stretches != Some(false)
+        if base.shown().switch.label_side != Some(LabelSide::Trailing)
+            || base.shown().switch.label_gap_stretches != Some(false)
         {
             return Err("kde-breeze's switch label is not trailing and kept together".into());
         }
@@ -34062,9 +34054,9 @@ mod tests {
         }
 
         // The colour: kde-breeze's rule, not faded again.
-        let kde = base.next_shown();
+        let kde = base.shown();
         let disabled = WidgetState::DISABLED.union(WidgetState::CHECKED);
-        let ruled = iced_next::text_color_of(&kde.switch.label(disabled))
+        let ruled = native_theme_iced::text_color_of(&kde.switch.label(disabled))
             .ok_or("kde-breeze states no disabled switch label colour")?;
         let mut faded = kde.clone();
         faded.switch.disabled_opacity = Some(0.5);
@@ -34085,24 +34077,24 @@ mod tests {
         // preset states it, its rest colour on every bundled preset; iced's
         // own colour, which no preset leaves, is read on the stated input
         // directly.
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.switch.rules]]\nstates = [\"disabled\"]\nlabel.color = \"#13579b\"\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
-        let unruled = |r: &mut native_theme::next::ResolvedTheme| {
-            use native_theme::next::{SwitchRule, TextPatch, ThemePatch};
+        let unruled = |r: &mut native_theme::ResolvedTheme| {
+            use native_theme::{SwitchRule, TextPatch, ThemePatch};
             let rest = r.switch.label(WidgetState::NONE).color;
             r.apply_patch(
                 &ThemePatch::new().switch(SwitchRule::new().label(TextPatch::new().color(rest))),
             );
         };
-        let ruled = |r: &native_theme::next::ResolvedTheme| {
+        let ruled = |r: &native_theme::ResolvedTheme| {
             [WidgetState::DISABLED, disabled]
                 .iter()
                 .any(|&state| r.switch.label(state).from_state.contains(TextStated::COLOR))
         };
         let (mut stated, mut own) = (0, 0);
-        for (label, mut r) in next_combinations() {
+        for (label, mut r) in combinations() {
             let (on, off) = (
                 r.switch.label(WidgetState::CHECKED).color,
                 r.switch.label(WidgetState::NONE).color,
@@ -34121,7 +34113,7 @@ mod tests {
             }
             r.switch.disabled_opacity = Some(0.5);
             let ink = switch_label_colour(&r, switch_query(true, false));
-            match iced_next::text_color_of(&r.switch.label(WidgetState::CHECKED)) {
+            match native_theme_iced::text_color_of(&r.switch.label(WidgetState::CHECKED)) {
                 Some(colour) => {
                     stated += 1;
                     let want = LabelInk::Stated(Color {
@@ -34193,7 +34185,7 @@ mod tests {
     /// ([`unruled_disabled_label_ink`]).
     #[test]
     fn a_disabled_checked_switch_label_takes_a_two_flag_rule() -> Result<(), String> {
-        use native_theme::next::{SwitchRule, TextPatch, ThemePatch};
+        use native_theme::{SwitchRule, TextPatch, ThemePatch};
         let patch = |states: &str, colour: &str| {
             ThemePatch::from_toml(&format!(
                 "[[widgets.switch.rules]]\nstates = [{states}]\nlabel.color = \"{colour}\"\n"
@@ -34205,7 +34197,7 @@ mod tests {
         let state = switch_query(true, false);
         let mut faults = Vec::new();
         let mut seen = 0;
-        for (label, mut r) in next_combinations() {
+        for (label, mut r) in combinations() {
             let rest = r.switch.label(WidgetState::NONE).color;
             r.apply_patch(
                 &ThemePatch::new().switch(SwitchRule::new().label(TextPatch::new().color(rest))),
@@ -34253,14 +34245,14 @@ mod tests {
     /// ([`view_range`]): kde-breeze with, on the 0.8.0 theme only, a 13 px
     /// progress bar girth, a 30 px slider handle, a body on a 23 px line, a
     /// 19 px caption on a 29 px line, a 15 px widget gap, a 21 px section gap
-    /// and a 4 px separator lays the slider out 30 tall ([`next_slider_girth`],
+    /// and a 4 px separator lays the slider out 30 tall ([`slider_girth`],
     /// 30 across upright too), the body texts 23 tall, the caption 29 tall, the
     /// first progress bar 13 tall between its two labels (each a widget gap
     /// from it), the slider's value a widget gap past the slider, and the
     /// first group's title 15 + 4 + 21 px under the header's description.
     #[test]
     fn the_range_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.progress_bar.rules]]\ntrack.min_size = [\"none\", 13.0]\n\
              [[widgets.slider.rules]]\nthumb.min_size = [30.0, 30.0]\n",
         )
@@ -34279,14 +34271,11 @@ mod tests {
             r.layout.section_gap = Some(21.0);
             r.separator.thickness = 4.0;
         });
-        let next = state.next_shown();
-        if native_theme_iced::next::text_scale(next)
-            .caption
-            .line_height
-            != 29.0
-            || next_progress_girth(next) != 13.0
-            || next_slider_girth(next, Orientation::Horizontal) != 30.0
-            || next_slider_girth(next, Orientation::Vertical) != 30.0
+        let next = state.shown();
+        if native_theme_iced::text_scale(next).caption.line_height != 29.0
+            || progress_girth(next) != 13.0
+            || slider_girth(next, Orientation::Horizontal) != 30.0
+            || slider_girth(next, Orientation::Vertical) != 30.0
         {
             return Err("the splice states no caption or none of its sizes".into());
         }
@@ -34357,7 +34346,7 @@ mod tests {
     /// group's title 15 + 4 + 21 px under the header's description.
     #[test]
     fn the_display_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.card.rules]]\n\
              container.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
              container.stroke = { width = 2.0, color = \"#13579b\" }\n",
@@ -34377,12 +34366,9 @@ mod tests {
             r.layout.section_gap = Some(21.0);
             r.separator.thickness = 4.0;
         });
-        let next = state.next_shown();
-        if native_theme_iced::next::text_scale(next)
-            .caption
-            .line_height
-            != 29.0
-            || next_card_padding(next).top != 11.0
+        let next = state.shown();
+        if native_theme_iced::text_scale(next).caption.line_height != 29.0
+            || card_padding(next).top != 11.0
         {
             return Err("the splice states no caption or no card padding".into());
         }
@@ -34438,7 +34424,7 @@ mod tests {
     /// left edge, and the two panes' bodies 9 px apart.
     #[test]
     fn the_layout_page_lays_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.card.rules]]\n\
              container.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
              container.stroke = { width = 2.0, color = \"#13579b\" }\n",
@@ -34460,12 +34446,9 @@ mod tests {
             r.separator.thickness = 4.0;
             r.splitter.divider_width = 9.0;
         });
-        let next = state.next_shown();
-        if native_theme_iced::next::text_scale(next)
-            .caption
-            .line_height
-            != 29.0
-            || next_card_padding(next).left != 11.0
+        let next = state.shown();
+        if native_theme_iced::text_scale(next).caption.line_height != 29.0
+            || card_padding(next).left != 11.0
         {
             return Err("the splice states no caption or no card padding".into());
         }
@@ -34536,7 +34519,7 @@ mod tests {
     /// `23px` and `31.0px`; the Grid and Table infos say so.
     #[test]
     fn the_layout_grid_and_table_lay_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.list.rules]]\n\
              row.padding = { top = 3.0, right = 7.0, bottom = 5.0, left = 11.0 }\n\
              header.min_size = [\"none\", 41.0]\n",
@@ -34557,14 +34540,14 @@ mod tests {
                 headline.stated = headline.stated.union(TextStated::LINE_HEIGHT);
             }
         });
-        let next = state.next_shown();
+        let next = state.shown();
         let is = |value: Option<f32>, want: f32| value.is_some_and(|value| value == want);
         if !is(
             next.typography.caption.as_ref().map(|c| c.line_height),
             17.0,
         ) || !is(next.typography.headline.as_ref().map(|h| h.size_px), 23.0)
-            || next_layout_cell_padding(next).left != 11.0
-            || !is(iced_next::list_header_height(next), 41.0)
+            || layout_cell_padding(next).left != 11.0
+            || !is(native_theme_iced::list_header_height(next), 41.0)
         {
             return Err("the splice states none of its sizes, or no caption or headline".into());
         }
@@ -34581,7 +34564,7 @@ mod tests {
                 .find(|(content, _)| content == label)
                 .map(|(_, bounds)| *bounds)
         };
-        let hex = color_to_hex(next_colour(next.colors.accent.fill));
+        let hex = color_to_hex(iced_colour(next.colors.accent.fill));
         match (at(&hex), at("accent_color")) {
             (Some(swatch), Some(label))
                 if near(label.height, 17.0) && near(label.y - (swatch.center_y() + 16.0), 9.0) => {}
@@ -34640,13 +34623,13 @@ mod tests {
     }
 
     /// The Buttons, Inputs and Selection infos name the installed 0.8.0
-    /// theme's text styles their pages draw in ([`next_font_row`]): the
+    /// theme's text styles their pages draw in ([`themed_font_row`]): the
     /// button's label row `button.label(NONE)`, the text fields'
     /// `input.text(NONE)`, the editor's `text_area.text(NONE)`, the check
     /// boxes' `checkbox.label(NONE)`, the drop-down's and the combo box's
     /// `combo_box.label(NONE)`; the "Theme fonts" footer of the Button and
     /// Inputs infos `typography.body`'s and `typography.monospace`'s
-    /// families as iced draws them ([`next_family_drawing`]) at their sizes,
+    /// families as iced draws them ([`family_drawing`]) at their sizes,
     /// spliced to 17.5 and 11.5 px on the 0.8.0 theme only, with, at text
     /// scale 1.5, the sizes their source states beside them; and the Tooltip
     /// info's border radius the bubble's, `tooltip.panel.corners`, patched
@@ -34655,9 +34638,9 @@ mod tests {
     fn the_buttons_inputs_and_selection_infos_name_the_0_8_0_fonts() -> Result<(), String> {
         let mut faults = Vec::new();
         let state = page_state("kde-breeze", Tab::Buttons);
-        let next = state.next_shown();
+        let next = state.shown();
         let row = |name: &str, home: &str, style: &TextStyle| {
-            format!("{name}: {}", next_font_row(home, style))
+            format!("{name}: {}", themed_font_row(home, style))
         };
         let (input, combo) = (
             next.input.text(WidgetState::NONE),
@@ -34727,11 +34710,10 @@ mod tests {
                     r.typography.monospace.size_px = 11.5;
                 });
             }
-            let next = state.next_shown();
+            let next = state.shown();
             let (body, mono) = (&next.typography.body, &next.typography.monospace);
             let family = |style: &TextStyle, mono: bool| {
-                next_family_drawing(next_font_from_database(style, mono).as_ref())
-                    .label(&style.family)
+                family_drawing(themed_font_from_database(style, mono).as_ref()).label(&style.family)
             };
             let size = |style: &TextStyle| {
                 if factor == 1.0 {
@@ -34740,7 +34722,7 @@ mod tests {
                     format!(
                         "{} (OS text scaling 1.50: the theme states {})",
                         px_text(style.size_px),
-                        next_status::defined_size(style)
+                        support_status::defined_size(style)
                     )
                 }
             };
@@ -34767,9 +34749,8 @@ mod tests {
             }
         }
 
-        let patch =
-            native_theme::next::ThemePatch::from_toml("[widgets.tooltip]\npanel.corners = 7.0\n")
-                .map_err(|error| format!("the patch: {error:?}"))?;
+        let patch = native_theme::ThemePatch::from_toml("[widgets.tooltip]\npanel.corners = 7.0\n")
+            .map_err(|error| format!("the patch: {error:?}"))?;
         let mut state = page_state("kde-breeze", Tab::Display);
         splice_next(&mut state, |r| r.apply_patch(&patch));
         let info = tooltip_info(&state);
@@ -34788,16 +34769,16 @@ mod tests {
     /// Theme Information name the installed 0.8.0 theme's text styles, which
     /// the pages draw their texts in: the radios' label row
     /// `radio.label(NONE)`, the switch's and iced's toggler's
-    /// `typography.body` ([`next_font_row`]); and the font line
+    /// `typography.body` ([`themed_font_row`]); and the font line
     /// `typography.body`'s and `typography.monospace`'s families as iced
-    /// draws them ([`next_family_drawing`]) at their sizes, spliced to 17.5
+    /// draws them ([`family_drawing`]) at their sizes, spliced to 17.5
     /// and 11.5 px on the 0.8.0 theme only, with, at text scale 1.5, the
     /// sizes their source states beside them (kde-breeze's).
     #[test]
     fn the_selection_and_display_infos_name_the_0_8_0_fonts() -> Result<(), String> {
         let mut faults = Vec::new();
         let state = page_state("kde-breeze", Tab::Selection);
-        let next = state.next_shown();
+        let next = state.shown();
         let label_rows = |info: &str| {
             info.lines()
                 .filter_map(|line| line.trim().strip_prefix("label: ").map(str::to_owned))
@@ -34807,15 +34788,15 @@ mod tests {
         for (key, want) in [
             (
                 UnlistedKey::Radios,
-                next_font_row("radio.label(NONE)", &next.radio.label(WidgetState::NONE)),
+                themed_font_row("radio.label(NONE)", &next.radio.label(WidgetState::NONE)),
             ),
             (
                 UnlistedKey::Switch,
-                next_font_row("switch.label(NONE)", &next.switch.label(WidgetState::NONE)),
+                themed_font_row("switch.label(NONE)", &next.switch.label(WidgetState::NONE)),
             ),
             (
                 UnlistedKey::IcedToggler,
-                next_font_row("switch.label(NONE)", &next.switch.label(WidgetState::NONE)),
+                themed_font_row("switch.label(NONE)", &next.switch.label(WidgetState::NONE)),
             ),
         ] {
             let info = unlisted_info(&state, key);
@@ -34834,11 +34815,10 @@ mod tests {
                     r.typography.monospace.size_px = 11.5;
                 });
             }
-            let next = state.next_shown();
+            let next = state.shown();
             let (body, mono) = (&next.typography.body, &next.typography.monospace);
             let family = |style: &TextStyle, mono: bool| {
-                next_family_drawing(next_font_from_database(style, mono).as_ref())
-                    .label(&style.family)
+                family_drawing(themed_font_from_database(style, mono).as_ref()).label(&style.family)
             };
             let mut want = format!(
                 "Font: {} @ {:.1}px  |  Mono: {} @ {:.1}px",
@@ -34850,8 +34830,8 @@ mod tests {
             if factor != 1.0 {
                 want.push_str(&format!(
                     "  |  OS text scaling 1.50: the theme states {} and {}",
-                    next_status::defined_size(body),
-                    next_status::defined_size(mono)
+                    support_status::defined_size(body),
+                    support_status::defined_size(mono)
                 ));
             }
             let mut ui = interface(&state);
@@ -34893,7 +34873,7 @@ mod tests {
             // The Display page's, on the installed 0.8.0 theme: at least
             // `button.body(NONE).min_size` on each axis it states.
             state.active_tab = Tab::Display;
-            let next = state.next_shown().clone();
+            let next = state.shown().clone();
             let [min_width, min_height] = next.button.body(WidgetState::NONE).min_size;
             let under_next = |what: &str, button: Rectangle| {
                 (min_width.is_some_and(|w| button.width < w - 0.01)
@@ -34911,7 +34891,7 @@ mod tests {
                 faults.extend(under_next(id, probe_bounds(&mut ui, id)));
             }
             drop(ui);
-            let want = format!("buttons' min size: {}", next_button_min_size_row(&next));
+            let want = format!("buttons' min size: {}", button_min_size_row(&next));
             if !tooltip_info(&state).lines().any(|line| line.trim() == want) {
                 faults.push(format!("{preset}: the Tooltip info does not say {want:?}"));
             }
@@ -34933,7 +34913,7 @@ mod tests {
                 faults.extend(under_next(label, control));
             }
             drop(ui);
-            let want = format!("controls' min size: {}", next_button_min_size_row(&next));
+            let want = format!("controls' min size: {}", button_min_size_row(&next));
             if !pane_grid_info(&state)
                 .lines()
                 .any(|line| line.trim() == want)
@@ -34959,7 +34939,7 @@ mod tests {
                 ));
                 drop(ui);
                 state.aw_card_open = true;
-                let want = format!("buttons' min size: {}", next_button_min_size_row(&next));
+                let want = format!("buttons' min size: {}", button_min_size_row(&next));
                 if !aw_card_info(&state).lines().any(|line| line.trim() == want) {
                     faults.push(format!("{preset}: the Card info does not say {want:?}"));
                 }
@@ -34988,7 +34968,7 @@ mod tests {
     /// `combo_box.field(NONE).min_size`), or at their own size where their
     /// content, padded, is larger — as gpui-component's are through
     /// `native_theme_gpui::geometry` and the platform's own are. The button's
-    /// padding is `iced_next::button_padding`'s; the text area holds three
+    /// padding is `native_theme_iced::button_padding`'s; the text area holds three
     /// lines ([`basic_field_faults`]).
     #[test]
     fn basic_controls_take_the_stated_minimum_sizes() -> Result<(), String> {
@@ -35001,13 +34981,14 @@ mod tests {
             if !state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light) {
                 return Err(format!("{preset} does not install"));
             }
-            let next = state.next_shown().clone();
+            let next = state.shown().clone();
             let [min_width, min_height] = next.button.body(WidgetState::NONE).min_size;
             let mut ui = interface(&state);
 
             let button = probe_bounds(&mut ui, probes::BASIC_BUTTON);
             let label = height_of(&mut ui, "Button");
-            let pad = iced_next::button_padding(&next).map_err(|e| format!("{preset}: {e}"))?;
+            let pad =
+                native_theme_iced::button_padding(&next).map_err(|e| format!("{preset}: {e}"))?;
             let min_width = min_width.ok_or(format!("{preset} states no button width"))?;
             assert!(
                 button.width >= min_width - 0.01,
@@ -35033,17 +35014,17 @@ mod tests {
     /// The height a single-line Basic field is laid out at on the 0.8.0
     /// theme `r`: its text `label`'s size by
     /// `typography.line_height_multiplier`, padded by `pad`, and at least
-    /// `min` where stated; `label`'s line box ([`next_line_box`]) padded
-    /// where not ([`next_control_line`]).
-    fn next_field_height(
-        r: &native_theme::next::ResolvedTheme,
+    /// `min` where stated; `label`'s line box ([`line_box`]) padded
+    /// where not ([`control_line`]).
+    fn field_height(
+        r: &native_theme::ResolvedTheme,
         label: &TextStyle,
         min: Option<f32>,
         pad: Padding,
     ) -> f32 {
         match min {
             Some(min) => min.max(label.size_px * r.typography.line_height_multiplier + pad.y()),
-            None => next_line_box(&r.typography, label) + pad.y(),
+            None => line_box(&r.typography, label) + pad.y(),
         }
     }
 
@@ -35051,11 +35032,11 @@ mod tests {
     /// segment `segmented_control.segment(NONE).min_size[1]` tall (its outer
     /// height; a segment has no border), or its label's line box and
     /// padding where taller, inside the track's padding and the control's
-    /// outline ([`NextSegmented::frame`]).
-    fn next_segmented_height(r: &native_theme::next::ResolvedTheme) -> f32 {
-        let sc = NextSegmented::of(r);
+    /// outline ([`Segmented::frame`]).
+    fn segmented_height(r: &native_theme::ResolvedTheme) -> f32 {
+        let sc = Segmented::of(r);
         let label = r.segmented_control.label(WidgetState::NONE);
-        let content = next_line_box(&r.typography, &label) + sc.padding.y();
+        let content = line_box(&r.typography, &label) + sc.padding.y();
         let segment = match sc.min_height {
             Some(min) => min.max(content),
             None => content,
@@ -35076,7 +35057,7 @@ mod tests {
         for mode in [AppColorMode::Light, AppColorMode::Dark] {
             let mut state = page_state("adwaita", Tab::Basic);
             assert!(state.install_in_mode(ThemeChoice::Preset("adwaita".to_owned()), mode));
-            let next = state.next_shown();
+            let next = state.shown();
             let theme = &state.current_theme;
             let mut ui = interface(&state);
             let segmented = probe_bounds(&mut ui, probes::BASIC_SEGMENTED);
@@ -35090,7 +35071,7 @@ mod tests {
                 styles::SegmentPosition::Middle,
                 styles::SegmentPosition::Last,
             ] {
-                let segment = iced_next::styles::segment(next, true, position)
+                let segment = native_theme_iced::styles::segment(next, true, position)
                     .map_err(|e| format!("{mode:?}: the segment: {e}"))?(
                     theme,
                     button::Status::Active,
@@ -35112,7 +35093,7 @@ mod tests {
             if next.expander.frame_enabled != Some(true) {
                 return Err(format!("{mode:?}: adwaita's expander is not framed"));
             }
-            let frame = iced_next::styles::expander_frame(next)
+            let frame = native_theme_iced::styles::expander_frame(next)
                 .map_err(|e| format!("{mode:?}: the frame: {e}"))?(theme);
             if frame.background != Some(iced::Background::Color(fill)) {
                 return Err(format!(
@@ -35140,7 +35121,7 @@ mod tests {
     /// and a body 31 px in; a 5 px separator, lays them out at those sizes.
     #[test]
     fn the_basic_segments_expanders_and_separator_take_the_0_8_0_geometry() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[widgets.segmented_control]\nseparator_width = 3.0\n\
              [[widgets.segmented_control.rules]]\n\
              segment.padding = { top = 7.0, right = 7.0, bottom = 7.0, left = 7.0 }\n\
@@ -35156,7 +35137,7 @@ mod tests {
         let mut state = page_state("kde-breeze", Tab::Basic);
         state.basic_details_open = true;
         splice_next(&mut state, |r| r.apply_patch(&patch));
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let (segmented, header, laid) = recording(|| {
             let mut ui = interface(&state);
             let segmented = probe_bounds(&mut ui, probes::BASIC_SEGMENTED);
@@ -35166,7 +35147,7 @@ mod tests {
         });
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        let height = next_segmented_height(&r);
+        let height = segmented_height(&r);
         if !near(segmented.height, height) || !near(height, 44.0) {
             faults.push(format!(
                 "the segmented control is {segmented:?}, {height} tall"
@@ -35213,7 +35194,7 @@ mod tests {
     /// every host has), lays them out at those sizes.
     #[test]
     fn the_basic_typography_and_icons_take_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[widgets.toolbar]\nitem_gap = 13.0\n\
              [[widgets.link.rules]]\nlabel.size_px = 22.0\nlabel.line_height = 28.0\n",
         )
@@ -35287,14 +35268,14 @@ mod tests {
     }
 
     /// The Basic card's padding and text and the Basic tooltip's text follow
-    /// the installed 0.8.0 theme alone ([`next_card_padding`]): kde-breeze
+    /// the installed 0.8.0 theme alone ([`card_padding`]): kde-breeze
     /// with, on the 0.8.0 theme only, a card padded 9 on every side inside a
     /// 2 px stroke, a body line box of 23 px and a tooltip text line box of
     /// 27 px, lays the card's text 11 px in from the card's top left corner,
     /// 23 px tall, and the open tooltip's text 27 px tall.
     #[test]
     fn the_basic_card_and_tooltip_text_take_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.card.rules]]\n\
              container.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
              container.stroke = { width = 2.0, color = \"#13579b\" }\n\
@@ -35355,25 +35336,25 @@ mod tests {
 
     /// Where the Basic page's text input, drop-down and text area are not
     /// laid out at the sizes the 0.8.0 theme `r` gives them: the input's
-    /// height ([`next_field_height`] of `input.text(NONE)`,
-    /// `input.field(NONE).min_size[1]` and [`next_input_padding`]), the
+    /// height ([`field_height`] of `input.text(NONE)`,
+    /// `input.field(NONE).min_size[1]` and [`input_padding`]), the
     /// drop-down's height (of `combo_box.label(NONE)`,
     /// `combo_box.field(NONE).min_size[1]` and
-    /// `iced_next::combo_box_padding`) and width
-    /// ([`next_drop_down_width`]), the text area's three lines of
-    /// `text_area.text(NONE)` inside [`next_text_area_padding`].
+    /// `native_theme_iced::combo_box_padding`) and width
+    /// ([`drop_down_width`]), the text area's three lines of
+    /// `text_area.text(NONE)` inside [`text_area_padding`].
     fn basic_field_faults(
         ui: &mut Simulator<'_, Message>,
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
     ) -> Vec<String> {
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let input = probe_bounds(ui, probes::BASIC_TEXT_INPUT);
-        let expected = next_field_height(
+        let expected = field_height(
             r,
             &r.input.text(WidgetState::NONE),
             r.input.field(WidgetState::NONE).min_size[1],
-            next_input_padding(r),
+            input_padding(r),
         );
         if !near(input.height, expected) {
             faults.push(format!(
@@ -35381,22 +35362,22 @@ mod tests {
             ));
         }
         let pick = probe_bounds(ui, probes::BASIC_PICK_LIST);
-        let pad = iced_next::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING);
-        let expected = next_field_height(
+        let pad = native_theme_iced::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING);
+        let expected = field_height(
             r,
             &r.combo_box.label(WidgetState::NONE),
             r.combo_box.field(WidgetState::NONE).min_size[1],
             pad,
         );
-        if !near(pick.height, expected) || !near(pick.width, next_drop_down_width(r)) {
+        if !near(pick.height, expected) || !near(pick.width, drop_down_width(r)) {
             faults.push(format!(
                 "the drop-down is {pick:?}, {} x {expected} expected",
-                next_drop_down_width(r)
+                drop_down_width(r)
             ));
         }
         let area = probe_bounds(ui, probes::BASIC_TEXT_AREA);
-        let line = next_line_box(&r.typography, &r.text_area.text(WidgetState::NONE));
-        let expected = BASIC_TEXT_AREA_LINES * line + next_text_area_padding(r).y();
+        let line = line_box(&r.typography, &r.text_area.text(WidgetState::NONE));
+        let expected = BASIC_TEXT_AREA_LINES * line + text_area_padding(r).y();
         if !near(area.height, expected) {
             faults.push(format!(
                 "the text area is {area:?}, {expected}px tall expected"
@@ -35414,7 +35395,7 @@ mod tests {
     /// which are not 0.7.2's.
     #[test]
     fn the_basic_fields_take_the_0_8_0_geometry() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.input.rules]]\n\
              field.padding = { top = 9.0, right = 9.0, bottom = 9.0, left = 9.0 }\n\
              field.min_size = [\"none\", 60.0]\ntext.size_px = 20.0\n\
@@ -35436,7 +35417,7 @@ mod tests {
             return Err("kde-breeze does not install".into());
         }
         splice_next(&mut state, |r| r.apply_patch(&patch));
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let (mut faults, laid) = recording(|| {
             let mut ui = interface(&state);
             let faults = basic_field_faults(&mut ui, &r);
@@ -35445,8 +35426,8 @@ mod tests {
         });
         // Each field's text inside its padding's left side.
         for (field, pad) in [
-            ("basic.text_inputs.filled", next_input_padding(&r)),
-            ("basic.text_area.field", next_text_area_padding(&r)),
+            ("basic.text_inputs.filled", input_padding(&r)),
+            ("basic.text_area.field", text_area_padding(&r)),
         ] {
             match (laid.get(field), laid.get(format!("{field}.text").as_str())) {
                 (Some(outer), Some(inner)) if (inner.x - outer.x - pad.left).abs() < 0.01 => {}
@@ -35475,7 +35456,7 @@ mod tests {
     /// body's.
     #[test]
     fn the_basic_range_and_switches_take_the_0_8_0_geometry() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.slider.rules]]\ntrack.min_size = [\"none\", 9.0]\n\
              thumb.min_size = [22.0, 22.0]\n\
              [[widgets.progress_bar.rules]]\ntrack.min_size = [\"none\", 13.0]\n\
@@ -35495,19 +35476,19 @@ mod tests {
         ) {
             return Err("kde-breeze does not install".into());
         }
-        let old_typography = state.next_shown().typography.clone();
+        let old_typography = state.shown().typography.clone();
         splice_next(&mut state, |r| {
             r.apply_patch(&patch);
             r.typography.body.size_px = 20.0;
             r.typography.body.line_height = 26.0;
         });
-        let r = state.next_shown().clone();
-        let line = next_line_box(&r.typography, &r.switch.label(WidgetState::CHECKED));
-        if line != 27.0 || next_line_box(&r.typography, &r.typography.body) == line {
+        let r = state.shown().clone();
+        let line = line_box(&r.typography, &r.switch.label(WidgetState::CHECKED));
+        if line != 27.0 || line_box(&r.typography, &r.typography.body) == line {
             return Err("the switch label's line box is unpatched".into());
         }
-        if next_line_box(&r.typography, &r.typography.body)
-            == next_line_box(&old_typography, &old_typography.body)
+        if line_box(&r.typography, &r.typography.body)
+            == line_box(&old_typography, &old_typography.body)
         {
             return Err("the body's line box is unpatched".into());
         }
@@ -35610,7 +35591,7 @@ mod tests {
             let state = basic_installed(preset, false);
             assert_eq!(
                 basic_column_count(
-                    state.next_shown(),
+                    state.shown(),
                     basic_tabs_width(&state),
                     basic_segmented_width(&state),
                     content
@@ -35651,7 +35632,7 @@ mod tests {
     fn the_basic_page_has_every_group_in_its_column() {
         let state = State::default();
         let count = basic_column_count(
-            state.next_shown(),
+            state.shown(),
             basic_tabs_width(&state),
             basic_segmented_width(&state),
             content_width(&state),
@@ -35746,7 +35727,7 @@ mod tests {
     }
 
     /// The Basic expander's header on the installed 0.8.0 theme, whose text
-    /// styles hold the text scale already, is [`next_expander_header_height`]
+    /// styles hold the text scale already, is [`expander_header_height`]
     /// tall: at least `expander.header(NONE).min_size[1]`, grown to hold
     /// its title's line box and padding, at text scales of 1 and 1.5, its
     /// title one line, `expander.header_label(NONE)`'s line box; under
@@ -35781,17 +35762,16 @@ mod tests {
             }
             rescaled(&mut state, preset, false);
             if let Some(height) = least {
-                let patch = native_theme::next::ThemePatch::from_toml(&format!(
+                let patch = native_theme::ThemePatch::from_toml(&format!(
                     "[[widgets.expander.rules]]\nheader.min_size = [\"none\", {height:?}]\n"
                 ))
                 .map_err(|error| format!("the patch: {error:?}"))?;
                 splice_next(&mut state, |r| r.apply_patch(&patch));
             }
-            let r = state.next_shown().clone();
-            let pad = next_expander_header_padding(&r);
-            let want = next_expander_header_height(&r, pad);
-            let title_line =
-                next_line_box(&r.typography, &r.expander.header_label(WidgetState::NONE));
+            let r = state.shown().clone();
+            let pad = expander_header_padding(&r);
+            let want = expander_header_height(&r, pad);
+            let title_line = line_box(&r.typography, &r.expander.header_label(WidgetState::NONE));
             if least == Some(60.0) && (want - 60.0).abs() >= 0.01 {
                 faults.push(format!("{preset}: the 60 px header is {want}px"));
             }
@@ -35825,7 +35805,7 @@ mod tests {
     /// wider than the Basic column, on one line, on the installed 0.8.0
     /// theme at its stated least height and at one raised to four lines and
     /// the padding, which a wrapped title would fill; the header is
-    /// [`next_expander_header_height`] at both. iced's default
+    /// [`expander_header_height`] at both. iced's default
     /// `Wrapping::Word` breaks such a title, where a single word never
     /// breaks.
     #[test]
@@ -35833,9 +35813,9 @@ mod tests {
         const TITLE: &str = "Details of a header title long enough to wrap";
         const HEADER: &str = "probe-test-expander-header";
         let state = loaded("kde-breeze", false);
-        let next = state.next_shown().clone();
-        let pad = next_expander_header_padding(&next);
-        let line = next_line_box(
+        let next = state.shown().clone();
+        let pad = expander_header_padding(&next);
+        let line = line_box(
             &next.typography,
             &next.expander.header_label(WidgetState::NONE),
         );
@@ -35843,13 +35823,13 @@ mod tests {
             .ok_or("kde-breeze states no expander header height")?;
         let mut faults = Vec::new();
         for header_height in [stated, 4.0 * line + pad.y()] {
-            let patch = native_theme::next::ThemePatch::from_toml(&format!(
+            let patch = native_theme::ThemePatch::from_toml(&format!(
                 "[[widgets.expander.rules]]\nheader.min_size = [\"none\", {header_height:?}]\n"
             ))
             .map_err(|error| format!("the patch: {error:?}"))?;
             let mut r = next.clone();
             r.apply_patch(&patch);
-            let want = next_expander_header_height(&r, pad);
+            let want = expander_header_height(&r, pad);
             let arrow_gap = r.expander.arrow_gap.unwrap_or_default();
             let header = expander_header(
                 &r,
@@ -35891,7 +35871,7 @@ mod tests {
     /// lines inside the field's padding;
     /// `segmented_control.segment(NONE).min_size[1]` as an outer height,
     /// where the label fits; the expander's header
-    /// [`next_expander_header_height`] tall; three rows of the list, each at least the 0.8.0 home
+    /// [`expander_header_height`] tall; three rows of the list, each at least the 0.8.0 home
     /// `list.row(NONE).min_size[1]`, grown to its content (macos-tahoe's
     /// 24 px, which its label and iced_aw's padding outgrow; windows-11's
     /// 40 px, which holds them).
@@ -35913,33 +35893,33 @@ mod tests {
                 state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light)
             );
             state.basic_spinner = Some(
-                iced_next::spinner(&state.next_resolved, IconSet::Material, None)
+                native_theme_iced::spinner(&state.resolved, IconSet::Material, None)
                     .map_err(|error| format!("{preset}: the spinner: {error:?}"))?,
             );
-            let diameter = state.next_resolved.spinner.diameter;
+            let diameter = state.resolved.spinner.diameter;
             let mut ui = interface(&state);
 
             let area = probe_bounds(&mut ui, probes::BASIC_TEXT_AREA);
-            let next = state.next_shown();
-            let line = next_line_box(&next.typography, &next.text_area.text(WidgetState::NONE));
-            let expected = 3.0 * line + next_text_area_padding(next).y();
+            let next = state.shown();
+            let line = line_box(&next.typography, &next.text_area.text(WidgetState::NONE));
+            let expected = 3.0 * line + text_area_padding(next).y();
             assert!(
                 (area.height - expected).abs() < 0.01 && (area.width - BASIC_WIDE).abs() < 0.01,
                 "{preset}: the text area is {area:?}, expected {BASIC_WIDE} x {expected}"
             );
 
             let segmented = probe_bounds(&mut ui, probes::BASIC_SEGMENTED);
-            let expected = next_segmented_height(next);
+            let expected = segmented_height(next);
             assert!(
                 (segmented.height - expected).abs() < 0.01,
                 "{preset}: the segmented control is {}px tall, expected {expected}px",
                 segmented.height
             );
 
-            // The header [`next_expander_header_height`] tall
+            // The header [`expander_header_height`] tall
             // ([`the_expander_header_takes_the_row_rule`]).
             let header = probe_bounds(&mut ui, probes::BASIC_EXPANDER);
-            let expected = next_expander_header_height(next, next_expander_header_padding(next));
+            let expected = expander_header_height(next, expander_header_padding(next));
             assert!(
                 (header.height - expected).abs() < 0.01,
                 "{preset}: the expander header is {}px tall, expected {expected}px",
@@ -35951,9 +35931,9 @@ mod tests {
             // iced_aw's 5 px on a side it leaves unstated; the rows inside
             // the frame's line, `list.container(NONE).stroke.width`.
             let list = probe_bounds(&mut ui, probes::BASIC_LIST);
-            let next = state.next_shown();
+            let next = state.shown();
             let row_part = next.list.row(WidgetState::NONE);
-            let [top, _, bottom, _] = iced_next::padding_of(&row_part);
+            let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
             let label = next.list.item_label(WidgetState::NONE);
             let line = if label.stated.contains(TextStated::LINE_HEIGHT) {
                 label.line_height
@@ -35963,7 +35943,7 @@ mod tests {
             let content = line + top.unwrap_or(AW_LIST_PADDING) + bottom.unwrap_or(AW_LIST_PADDING);
             let row = row_part.min_size[1].map_or(content, |min| min.max(content));
             let frame = next.list.container(WidgetState::NONE);
-            let line_width = iced_next::stroke_width_of(&frame).unwrap_or_default();
+            let line_width = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
             let expected = BASIC_LIST_VISIBLE * row + 2.0 * line_width;
             assert!(
                 (list.height - expected).abs() < 0.01,
@@ -35979,9 +35959,9 @@ mod tests {
 
             // The switch is its track, or as tall as its thumb where that
             // overhangs the track (kde-breeze, docs/platform-facts.md §2.21),
-            // on the installed 0.8.0 theme ([`next_switch_seat`]).
-            let next = state.next_shown();
-            let seat = next_switch_seat(next).ok_or(format!("{preset} states no switch seat"))?;
+            // on the installed 0.8.0 theme ([`switch_seat`]).
+            let next = state.shown();
+            let seat = switch_seat(next).ok_or(format!("{preset} states no switch seat"))?;
             let [track_width, _] = next.switch.track(WidgetState::NONE).min_size;
             let track_width = track_width.ok_or(format!("{preset} states no track width"))?;
             for (id, on) in [
@@ -36006,9 +35986,9 @@ mod tests {
             // card's border line.
             let card = probe_bounds(&mut ui, probes::BASIC_CARD);
             let container = next.card.container(WidgetState::NONE);
-            let [top, _, _, left] = iced_next::padding_of(&container);
+            let [top, _, _, left] = native_theme_iced::padding_of(&container);
             let margin = next.layout.container_margin.unwrap_or_default();
-            let line = iced_next::stroke_width_of(&container).unwrap_or_default();
+            let line = native_theme_iced::stroke_width_of(&container).unwrap_or_default();
             let inset = Padding {
                 top: top.unwrap_or(margin) + line,
                 left: left.unwrap_or(margin) + line,
@@ -36033,7 +36013,7 @@ mod tests {
     /// ([`State::basic_spinner`]): kde-breeze with, on the 0.8.0 theme only,
     /// a `spinner.diameter` of 37 px draws it 37 px across; with no
     /// `colors.window.foreground` the connector cannot draw it
-    /// (`native_theme_iced::next::spinner`), so the page draws none and
+    /// (`native_theme_iced::spinner`), so the page draws none and
     /// Widget Info routes each of its spinner leaves "not drawn".
     #[test]
     fn the_basic_spinner_takes_the_0_8_0_theme() -> Result<(), String> {
@@ -36092,7 +36072,7 @@ mod tests {
         }
         let on = !state.accessibility.reduce_motion;
         state.set_preference(|set| set.reduce_motion = Some(on));
-        let diameter = state.next_resolved.spinner.diameter;
+        let diameter = state.resolved.spinner.diameter;
         if (diameter - 37.0).abs() <= 0.01 {
             return Err("kde-breeze's spinner is 37 across: this test needs another".into());
         }
@@ -36112,7 +36092,7 @@ mod tests {
     /// colour of `#13579b` draws the large folder icon in it.
     #[test]
     fn the_basic_folder_icons_take_the_0_8_0_text_colour() -> Result<(), String> {
-        let mark = native_theme::next::Color::from_srgb8(0x13, 0x57, 0x9b, 0xff);
+        let mark = native_theme::Color::from_srgb8(0x13, 0x57, 0x9b, 0xff);
         let mut state = page_state("kde-breeze", Tab::Basic);
         state.icon_set_choice = IconSetChoice::Material;
         splice_next(&mut state, |r| {
@@ -36151,11 +36131,11 @@ mod tests {
         ] {
             let label = format!("{preset} dark {dark}");
             let state = loaded(preset, dark);
-            let r = state.next_shown();
+            let r = state.shown();
             let theme = &state.current_theme;
             let frame = r.tab.tab(WidgetState::SELECTED);
-            let width = iced_next::stroke_width_of(&frame);
-            let top = iced_next::radius_of(&frame);
+            let width = native_theme_iced::stroke_width_of(&frame);
+            let top = native_theme_iced::radius_of(&frame);
             if preset == "kde-breeze" && !width.is_some_and(|width| width > 0.0) {
                 failures.push(format!("{label}: the open tab's frame is {width:?} wide"));
             }
@@ -36207,13 +36187,13 @@ mod tests {
     /// the open tab states one of the test's own, and a hover rule another.
     #[test]
     fn a_tab_not_open_takes_its_stated_stroke() -> Result<(), String> {
-        use native_theme::next::{Color as NextColor, PartPatch, Stroke, TabRule, ThemePatch};
+        use native_theme::{Color as NtColor, PartPatch, Stroke, TabRule, ThemePatch};
         let state = loaded("kde-breeze", false);
-        let mut r = state.next_shown().clone();
+        let mut r = state.shown().clone();
         let theme = &state.current_theme;
         let (rest, hover) = (
-            NextColor::from_hex("#2468ac").map_err(|e| e.to_string())?,
-            NextColor::from_hex("#ac6824").map_err(|e| e.to_string())?,
+            NtColor::from_hex("#2468ac").map_err(|e| e.to_string())?,
+            NtColor::from_hex("#ac6824").map_err(|e| e.to_string())?,
         );
         r.apply_patch(
             &ThemePatch::new()
@@ -36223,7 +36203,7 @@ mod tests {
                         .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
                             2.0,
                             rest,
-                            native_theme::next::StrokeAlign::Outside,
+                            native_theme::StrokeAlign::Outside,
                         ))),
                 )
                 .tab(
@@ -36233,7 +36213,7 @@ mod tests {
                         .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
                             3.0,
                             hover,
-                            native_theme::next::StrokeAlign::Outside,
+                            native_theme::StrokeAlign::Outside,
                         ))),
                 ),
         );
@@ -36262,15 +36242,14 @@ mod tests {
     /// so the test states both pairs of its own.
     #[test]
     fn a_pressed_tab_not_open_takes_its_stated_pressed_look() -> Result<(), String> {
-        use native_theme::next::{
-            Color as NextColor, Paint, PartPatch, Stroke, StrokeAlign, TabRule, TextPatch,
-            ThemePatch,
+        use native_theme::{
+            Color as NtColor, Paint, PartPatch, Stroke, StrokeAlign, TabRule, TextPatch, ThemePatch,
         };
         let state = loaded("kde-breeze", false);
-        let mut r = state.next_shown().clone();
+        let mut r = state.shown().clone();
         let theme = &state.current_theme;
-        let hex = |s: &str| NextColor::from_hex(s).map_err(|e| e.to_string());
-        let rule = |state: WidgetState, fill: NextColor, stroke: NextColor, text: NextColor| {
+        let hex = |s: &str| NtColor::from_hex(s).map_err(|e| e.to_string());
+        let rule = |state: WidgetState, fill: NtColor, stroke: NtColor, text: NtColor| {
             TabRule::new()
                 .states(state)
                 .not_states(WidgetState::SELECTED)
@@ -36326,7 +36305,7 @@ mod tests {
     /// it shows reaches across `spinner.diameter` (its two farthest pixels at
     /// least the diameter less a stroke apart), and its body is
     /// `spinner.color`, on each preset's light 0.8.0 theme, as the
-    /// connector's 0.8.0 spinner draws it (`next::spinner`).
+    /// connector's 0.8.0 spinner draws it (`native_theme_iced::spinner`).
     #[test]
     fn the_spinner_arc_reaches_across_its_diameter() {
         let root =
@@ -36336,10 +36315,10 @@ mod tests {
             let Some(id) = Preset::from_name(preset) else {
                 panic!("{preset} is no preset of the 0.8.0 model");
             };
-            let resolved = native_theme::next::Theme::preset(id).resolve(&ThemeContext::light());
+            let resolved = native_theme::Theme::preset(id).resolve(&ThemeContext::light());
             let s = &resolved.spinner;
-            let fill = next_colour(s.color).into_rgba8();
-            let spinner = match iced_next::spinner(&resolved, IconSet::SegoeFluent, None) {
+            let fill = iced_colour(s.color).into_rgba8();
+            let spinner = match native_theme_iced::spinner(&resolved, IconSet::SegoeFluent, None) {
                 Ok(spinner) => spinner,
                 Err(error) => panic!("{preset}: {}", error.home()),
             };
@@ -36527,8 +36506,8 @@ mod tests {
 
     /// Widget Info lists every element by its 0.8.0 homes: a row per home in
     /// the list's order, each value read from the installed 0.8.0 theme
-    /// (`next::values::home_value`), the Basic list's row label's family by
-    /// what iced draws it in (`next_listed_family`); a list row's padding
+    /// (`values::home_value`), the Basic list's row label's family by
+    /// what iced draws it in (`listed_family`); a list row's padding
     /// and its fill's inset are routed apart, each naming what reads its
     /// home, a table row's inset, which `basic_table` does not draw, is said
     /// not drawn, and the open tab's line's greatest thickness, which iced
@@ -36536,27 +36515,26 @@ mod tests {
     #[test]
     fn every_element_is_listed_by_its_homes() -> Result<(), String> {
         let state = route_states().swap_remove(0);
-        let r = state.next_shown();
-        let json = next_theme_json(r)?;
-        let family = |path: &str, font: &StatedFont| next_listed_family(r, path, font);
+        let r = state.shown();
+        let json = theme_json(r)?;
+        let family = |path: &str, font: &StatedFont| listed_family(r, path, font);
         for element in elements::elements() {
             let info = element_info(&state, element);
             let keys: Vec<&str> = info.rows.iter().map(|row| row.leaf.as_str()).collect();
             let homes: Vec<&str> = element.homes.iter().map(String::as_str).collect();
             assert_eq!(keys, homes, "{}: a row per home", element.id);
             for row in &info.rows {
-                let want = native_theme_showcase_support::next::values::home_value(
-                    &row.leaf, r, &json, &family,
-                )
-                .map_err(|e| format!("{}: {e}", element.id))?;
+                let want =
+                    native_theme_showcase_support::values::home_value(&row.leaf, r, &json, &family)
+                        .map_err(|e| format!("{}: {e}", element.id))?;
                 assert_eq!(row.value, want.text, "{} {}", element.id, row.leaf);
             }
         }
         let element = elements::element("basic.list.row_1").ok_or("basic.list.row_1")?;
         let info = element_info(&state, element);
         let label = r.list.item_label(WidgetState::NONE);
-        let drawn = next_family_drawing(next_font_from_database(&label, false).as_ref())
-            .label(&label.family);
+        let drawn =
+            family_drawing(themed_font_from_database(&label, false).as_ref()).label(&label.family);
         let value = info
             .rows
             .iter()
@@ -36567,8 +36545,7 @@ mod tests {
         let route = |home: &str| iced_route(&state, element, home);
         let padding = route("list.row(NONE).padding.left");
         assert!(
-            padding.starts_with("iced: next_list_row_padding")
-                && !padding.contains("list_row_fill"),
+            padding.starts_with("iced: list_row_padding") && !padding.contains("list_row_fill"),
             "{padding}"
         );
         let inset = route("list.highlight(NONE).margin.left");
@@ -36601,12 +36578,12 @@ mod tests {
     }
 
     /// A fill stated as layers that are all gradients, which iced cannot
-    /// paint (`iced_next::fill_of`'s `Unmapped`), is routed as not drawn,
+    /// paint (`native_theme_iced::fill_of`'s `Unmapped`), is routed as not drawn,
     /// naming its home, where Widget Info's arm decides on that fill; the
     /// page draws iced's own there.
     #[test]
     fn an_unmapped_fill_is_routed_as_not_drawn_at_its_home() -> Result<(), String> {
-        use native_theme::next::{
+        use native_theme::{
             GradientStop, ListRule, MenuBarRule, MenuRule, Paint, PaintLayer, PartPatch, TabRule,
             ThemePatch,
         };
@@ -36615,11 +36592,11 @@ mod tests {
             stops: std::sync::Arc::from(vec![
                 GradientStop {
                     offset: 0.0,
-                    color: native_theme::next::Color::rgb(1.0, 0.0, 0.0),
+                    color: native_theme::Color::rgb(1.0, 0.0, 0.0),
                 },
                 GradientStop {
                     offset: 1.0,
-                    color: native_theme::next::Color::rgb(0.0, 0.0, 1.0),
+                    color: native_theme::Color::rgb(0.0, 0.0, 1.0),
                 },
             ]),
             blend: Default::default(),
@@ -36639,7 +36616,7 @@ mod tests {
             .menu(MenuRule::new().panel(gradient.clone()))
             .menu_bar(MenuBarRule::new().states(WidgetState::HOVER).item(gradient));
         let mut state = route_states().swap_remove(0);
-        let mut patched = state.next_resolved.clone();
+        let mut patched = state.resolved.clone();
         patched.apply_patch(&patch);
         let line = |home: &str| {
             format!(
@@ -36674,7 +36651,7 @@ mod tests {
         ] {
             assert_eq!(route, Some(line(home)));
         }
-        state.next_resolved = patched;
+        state.resolved = patched;
         let element = elements::element("basic.list.row_1").ok_or("basic.list.row_1")?;
         assert_eq!(
             iced_route(&state, element, "list.highlight(HOVER).fill"),
@@ -36685,21 +36662,21 @@ mod tests {
 
     /// No bundled preset, light or dark, in an active or an inactive
     /// window, states a value that a style the showcase dresses a widget in
-    /// (`NextDressed::next_style`) cannot map: where one did, the widget
+    /// (`Dressed::themed_style`) cannot map: where one did, the widget
     /// would be iced's own with no Widget Info line naming the home. A
     /// style's `Unmapped` comes from its source alone, so each style is
     /// asked once whatever its other arguments.
     #[test]
     fn no_bundled_preset_leaves_a_dressed_style_unmapped() {
-        use iced_next::styles as s;
+        use native_theme_iced::styles as s;
         let prefs = AccessibilityPreferences::default();
         let mut unmapped = Vec::new();
         for preset in Preset::ALL {
             for dark in [false, true] {
                 for active in [true, false] {
-                    let mut ctx = next_context(None, dark, &prefs);
+                    let mut ctx = context(None, dark, &prefs);
                     ctx.window_active = active;
-                    let r = native_theme::next::Theme::preset(*preset).resolve(&ctx);
+                    let r = native_theme::Theme::preset(*preset).resolve(&ctx);
                     let at = format!("{}, dark {dark}, active {active}", preset.as_str());
                     let position = styles::SegmentPosition::of(0, BASIC_SEGMENTS.len());
                     #[cfg_attr(not(feature = "iced_aw"), allow(unused_mut))]
@@ -36762,7 +36739,7 @@ mod tests {
     /// framed 0.8.0 expander rounds its frame.
     #[test]
     fn the_slider_and_expander_routes_read_the_installed_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.slider.rules]]\nthumb.stroke = \"none\"\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
@@ -36771,8 +36748,8 @@ mod tests {
             state.window_active,
             "the window is active as the showcase opens"
         );
-        state.next_resolved.apply_patch(&patch);
-        state.next_resolved.expander.frame_enabled = Some(true);
+        state.resolved.apply_patch(&patch);
+        state.resolved.expander.frame_enabled = Some(true);
         let route = |id: &str, leaf: &str| {
             elements::element(id)
                 .map(|element| iced_route(&state, element, leaf))
@@ -36810,11 +36787,11 @@ mod tests {
         (
             "basic.text_inputs.focused",
             "focus_ring.stroke.color",
-            "on the 0.8.0 model no style row draws the ring: iced_next::styles::text_input \
+            "on the 0.8.0 model no style row draws the ring: native_theme_iced::styles::text_input \
              draws no focus ring, an inset one included, and its focused border is \
              input.field(FOCUSED).stroke.color or iced's own (next/styles.rs, \
-             `input_source`); native_theme_iced::next::focus_ring paints the ring over \
-             the field (next::part_focus's ring, focus_ring_route)",
+             `input_source`); native_theme_iced::focus_ring paints the ring over \
+             the field (native_theme_iced::part_focus's ring, focus_ring_route)",
         ),
         (
             "basic.icons.edit",
@@ -37011,34 +36988,34 @@ mod tests {
     /// Why the list's scroll bar draws no unfocused view's thumb as the
     /// showcase opens.
     const UNFOCUSED_LIST_BAR: &str = "\
-         list_bar_style draws the bar in iced_next::styles::scrollable at view_focus of the \
+         list_bar_style draws the bar in native_theme_iced::styles::scrollable at view_focus of the \
          window's focus: the UNFOCUSED_VIEW rows only while the window is inactive, and the \
          showcase opens active, its bar in styles::scrollable's own rows";
 
     /// Why the edit switch's rest fill moves no row it draws as it opens.
     const EDIT_ON_REST_FILL: &str = "\
          the edit switch opens on, checked, and toolbar.button(NONE).fill fills only a tool \
-         button that is off, `(false, Active)`: iced_next::styles::toolbar_button fills a \
+         button that is off, `(false, Active)`: native_theme_iced::styles::toolbar_button fills a \
          checked one in toolbar.button(CHECKED).fill, else as the connector's primary button";
 
     /// Why a tool button draws no push button's label.
     const TOOL_BUTTON_PUSH_LABEL: &str = "\
-         native_theme_iced::next::styles::toolbar_button letters a tool button in \
+         native_theme_iced::styles::toolbar_button letters a tool button in \
          toolbar.button_label(<state>).color, at rest where stated, in a state where a rule \
          states it, else as iced's own secondary button changes the label at rest, never in \
-         the push button's button.label(<state>).color (src/next/styles.rs, \
+         the push button's button.label(<state>).color (src/mapping/styles.rs, \
          `toolbar_button`)";
 
     /// Why a tool button draws no push button's hover or pressed fill.
     const TOOL_BUTTON_PUSH_FILL: &str = "\
-         native_theme_iced::next::styles::toolbar_button draws a hovered or pressed fill \
+         native_theme_iced::styles::toolbar_button draws a hovered or pressed fill \
          from toolbar.button(HOVER) or toolbar.button(PRESSED) where a rule states it, else \
          iced's own, never the push button's button.body(HOVER).fill or \
-         button.body(PRESSED).fill (src/next/styles.rs, `toolbar_button`)";
+         button.body(PRESSED).fill (src/mapping/styles.rs, `toolbar_button`)";
 
     /// The contract's home export parses, and holds every colour home the
     /// element list gives an element: a home whose value is a colour in a
-    /// bundled 0.8.0 theme (`next::values::home_value`) is one the walk
+    /// bundled 0.8.0 theme (`values::home_value`) is one the walk
     /// stated colours at. A connector-drawn home's route names a row its
     /// drawing moves in a platform theme, or why no row reads it, save the
     /// homes `DRAWN_IN_NO_BUNDLED_THEME` lists.
@@ -37049,12 +37026,12 @@ mod tests {
             Err(error) => panic!("contract-homes.toml: {error}"),
         };
         assert!(contract_homes().is_some(), "the export is read");
-        let next = next_combinations();
+        let next = combinations();
         let family = |_: &str, font: &StatedFont| font.family.clone();
         let mut failures = Vec::new();
         let mut jsons = Vec::new();
         for (label, r) in &next {
-            match next_theme_json(r) {
+            match theme_json(r) {
                 Ok(json) => jsons.push(json),
                 Err(error) => failures.push(format!("{label}: {error}")),
             }
@@ -37063,7 +37040,7 @@ mod tests {
             for home in &element.homes {
                 // A colour in any bundled combination.
                 let colour = next.iter().zip(&jsons).any(|((_, r), json)| {
-                    native_theme_showcase_support::next::values::home_value(home, r, json, &family)
+                    native_theme_showcase_support::values::home_value(home, r, json, &family)
                         .is_ok_and(|value| value.colour.is_some())
                 });
                 let placed = export.homes.contains_key(home.as_str());
@@ -37112,10 +37089,10 @@ mod tests {
             let key = preset.as_str();
             for (is_dark, mode) in [(false, "light"), (true, "dark")] {
                 state.current_choice = ThemeChoice::Preset(key.to_owned());
-                state.next_resolved.preset = *preset;
+                state.resolved.preset = *preset;
                 state.is_dark = is_dark;
                 // Resolved in the context the export's walk resolves in.
-                state.next_resolved.context = if is_dark {
+                state.resolved.context = if is_dark {
                     ThemeContext::dark()
                 } else {
                     ThemeContext::light()
@@ -37146,31 +37123,31 @@ mod tests {
             "a palette laid over the preset is no walked combination"
         );
         state.theme_palette = None;
-        state.next_resolved.context.text_scale = 2.0;
+        state.resolved.context.text_scale = 2.0;
         assert_eq!(
             state.installed_combination(),
             None,
             "a context the walk did not resolve in names no combination"
         );
-        state.next_resolved.context.text_scale = ThemeContext::dark().text_scale;
-        state.next_resolved.context.contrast = Contrast::High;
+        state.resolved.context.text_scale = ThemeContext::dark().text_scale;
+        state.resolved.context.contrast = Contrast::High;
         assert_eq!(state.installed_combination(), None, "High contrast");
-        state.next_resolved.context.contrast = Contrast::Normal;
+        state.resolved.context.contrast = Contrast::Normal;
         assert!(state.installed_combination().is_some());
         // RV-G4c20 n4: the chosen preset's name only over its own resolve.
-        let chosen = state.next_resolved.preset;
-        state.next_resolved.preset = Preset::ALL
+        let chosen = state.resolved.preset;
+        state.resolved.preset = Preset::ALL
             .iter()
             .copied()
             .find(|other| *other != chosen)
             .unwrap_or(chosen);
-        assert_ne!(state.next_resolved.preset, chosen, "a second preset");
+        assert_ne!(state.resolved.preset, chosen, "a second preset");
         assert_eq!(
             state.installed_combination(),
             None,
             "a resolve of another preset than the chosen one"
         );
-        state.next_resolved.preset = chosen;
+        state.resolved.preset = chosen;
         assert!(state.installed_combination().is_some());
         state.current_choice = ThemeChoice::OsTheme("default".to_owned());
         assert_eq!(
@@ -37192,7 +37169,7 @@ mod tests {
         let Some(export) = contract_homes() else {
             panic!("contract-homes.toml does not parse");
         };
-        let bundled = next_combinations();
+        let bundled = combinations();
         let mut failures = Vec::new();
         for element in elements::elements() {
             for home in &element.homes {
@@ -37342,7 +37319,7 @@ mod tests {
     fn the_list_bar_is_routed_by_the_windows_focus() -> Result<(), String> {
         let element = elements::element("basic.list.scrollbar.thumb")
             .ok_or("basic.list.scrollbar.thumb is not listed")?;
-        let (_, r) = next_combinations()
+        let (_, r) = combinations()
             .into_iter()
             .next()
             .ok_or("no 0.8.0 combination")?;
@@ -37381,7 +37358,7 @@ mod tests {
     /// RV-iced3 S5: a selected list row and table row are routed by the
     /// window's focus, as [`list_row`] and [`basic_table`] draw them: while
     /// the window is inactive, where the `UNFOCUSED_VIEW` pair differs
-    /// ([`next_selection_pair`]), the `SELECTED` fill and label are not
+    /// ([`selection_pair`]), the `SELECTED` fill and label are not
     /// drawn, and while it is active they are routed as drawn; RV-G4c20 SF1:
     /// likewise a hovered list row's fill, outline and label where the
     /// `HOVER|UNFOCUSED_VIEW` state's differ from `HOVER`'s ([`list_lit`];
@@ -37392,11 +37369,8 @@ mod tests {
     fn a_selected_rows_route_follows_the_windows_focus() -> Result<(), String> {
         let mut failures = Vec::new();
         let (mut differing, mut differing_hover) = (0usize, 0usize);
-        for (label, r) in next_combinations() {
-            let (active, inactive) = (
-                next_selection_pair(&r, true),
-                next_selection_pair(&r, false),
-            );
+        for (label, r) in combinations() {
+            let (active, inactive) = (selection_pair(&r, true), selection_pair(&r, false));
             let (hovered, hovered_unfocused) = (
                 list_lit(&r.list, WidgetState::HOVER),
                 list_lit(
@@ -37525,7 +37499,7 @@ mod tests {
         "button.body(PRESSED).fill",
         "button.label(PRESSED).color",
     ];
-    /// And a tool button's own, which `iced_next::styles::toolbar_button`
+    /// And a tool button's own, which `native_theme_iced::styles::toolbar_button`
     /// reads besides, and its icon's, which [`tool_icon_colour`] reads.
     const TOOL_BUTTON_COLOURS: &[&str] = &[
         "button.label(CHECKED).color",
@@ -37615,22 +37589,21 @@ mod tests {
     /// What the Basic table draws under `r`, as text: its colours in a
     /// window active and not ([`TableColours`]), and its header sections'
     /// styles in every status ([`header_section_style`]).
-    fn table_drawn(r: &native_theme::next::ResolvedTheme) -> String {
-        let theme = match native_theme_iced::next::to_theme(r) {
+    fn table_drawn(r: &native_theme::ResolvedTheme) -> String {
+        let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
         let colours = [true, false].map(|active| format!("{:?}", TableColours::of(r, active)));
-        let sections =
-            [true, false].map(|first| next_buttons(&theme, &header_section_style(r, first)));
+        let sections = [true, false].map(|first| buttons(&theme, &header_section_style(r, first)));
         format!("{}|{}", colours.join("|"), sections.join("|"))
     }
 
     /// What the Basic list draws under `r`, as text: its frame's style
     /// where `frame` ([`list_frame`]), else a row's ([`list_row`]) selected
     /// and not, in a window active and not, in every status.
-    fn list_drawn(r: &native_theme::next::ResolvedTheme, frame: bool) -> String {
-        let theme = match native_theme_iced::next::to_theme(r) {
+    fn list_drawn(r: &native_theme::ResolvedTheme, frame: bool) -> String {
+        let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
@@ -37640,7 +37613,7 @@ mod tests {
         [false, true]
             .map(|selected| {
                 [true, false]
-                    .map(|active| next_buttons(&theme, &list_row(r, selected, active)))
+                    .map(|active| buttons(&theme, &list_row(r, selected, active)))
                     .join("/")
             })
             .join("|")
@@ -37651,7 +37624,7 @@ mod tests {
     const STATIC_WIDGETS: &[&str] = &["status_bar", "popover", "dialog", "tooltip", "spinner"];
 
     /// A home the 0.8.0 model has no patch for (the window's frame is no
-    /// widget of `ThemePatch`): [`next_hand_route_faults`] holds the drawing
+    /// widget of `ThemePatch`): [`hand_route_faults`] holds the drawing
     /// to its value instead.
     const UNPATCHED_HOME: &str = "window.frame(normal).fill";
 
@@ -37688,12 +37661,11 @@ mod tests {
     /// `r` with `colour` stated at `home` ([`home_patch_toml`]); `None` where
     /// no patch reaches the home.
     fn with_home(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         home: &str,
         colour: &str,
-    ) -> Option<native_theme::next::ResolvedTheme> {
-        let patch =
-            native_theme::next::ThemePatch::from_toml(&home_patch_toml(home, colour)?).ok()?;
+    ) -> Option<native_theme::ResolvedTheme> {
+        let patch = native_theme::ThemePatch::from_toml(&home_patch_toml(home, colour)?).ok()?;
         let mut patched = r.clone();
         patched.apply_patch(&patch);
         Some(patched)
@@ -37704,8 +37676,8 @@ mod tests {
     /// every tab not open its fill at rest, which clears the fill's
     /// `from_state` bit there (spec §2, `from_state`), the open tab's fills
     /// kept.
-    fn tab_hover_fill_unstated(r: &mut native_theme::next::ResolvedTheme) {
-        use native_theme::next::{PartPatch, TabRule, ThemePatch};
+    fn tab_hover_fill_unstated(r: &mut native_theme::ResolvedTheme) {
+        use native_theme::{PartPatch, TabRule, ThemePatch};
         let rest = r.tab.tab(WidgetState::NONE).fill;
         r.apply_patch(
             &ThemePatch::new().tab(
@@ -37721,9 +37693,9 @@ mod tests {
     /// things, so a home the theme leaves unstated is tested too; `None`
     /// where no patch reaches the home.
     fn home_moves(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         home: &str,
-        drawn: impl Fn(&native_theme::next::ResolvedTheme) -> String,
+        drawn: impl Fn(&native_theme::ResolvedTheme) -> String,
     ) -> Option<bool> {
         let one = with_home(r, home, "#13579b")?;
         let other = with_home(r, home, "#2468ac")?;
@@ -37733,7 +37705,7 @@ mod tests {
     /// Every preset of the 0.8.0 model in both schemes, resolved in the
     /// showcase's context under the default preferences, with its
     /// `<preset>/<scheme>` label.
-    fn next_combinations() -> Vec<(String, native_theme::next::ResolvedTheme)> {
+    fn combinations() -> Vec<(String, native_theme::ResolvedTheme)> {
         let prefs = AccessibilityPreferences::default();
         Preset::ALL
             .iter()
@@ -37741,8 +37713,7 @@ mod tests {
                 [(false, "light"), (true, "dark")].map(|(dark, scheme)| {
                     (
                         format!("{}/{scheme}", preset.as_str()),
-                        native_theme::next::Theme::preset(*preset)
-                            .resolve(&next_context(None, dark, &prefs)),
+                        native_theme::Theme::preset(*preset).resolve(&context(None, dark, &prefs)),
                     )
                 })
             })
@@ -37761,10 +37732,7 @@ mod tests {
 
     /// What the button style `style` draws on `theme` in every status, as
     /// text.
-    fn next_buttons(
-        theme: &Theme,
-        style: &dyn Fn(&Theme, button::Status) -> button::Style,
-    ) -> String {
+    fn buttons(theme: &Theme, style: &dyn Fn(&Theme, button::Status) -> button::Style) -> String {
         [
             button::Status::Active,
             button::Status::Hovered,
@@ -37779,8 +37747,8 @@ mod tests {
     /// hand-written colour route names, draws on `r`, in every state it
     /// draws, as text: what a colour stated at a home it reads must move.
     /// `None` for a name that is no such function.
-    fn next_drawn_by(function: &str, r: &native_theme::next::ResolvedTheme) -> Option<String> {
-        let theme = native_theme_iced::next::to_theme(r).ok()?;
+    fn drawn_by(function: &str, r: &native_theme::ResolvedTheme) -> Option<String> {
+        let theme = native_theme_iced::to_theme(r).ok()?;
         Some(match function {
             "surface" => Surface::ALL
                 .map(|s| format!("{:?}", surface(r, s)(&theme)))
@@ -37792,9 +37760,9 @@ mod tests {
             "swatch_frame" => format!("{:?}", swatch_frame(r)),
             "splitter" => format!("{:?}", [false, true].map(|h| splitter_colour(r, h))),
             "ghost_button" => [false, true]
-                .map(|selected| next_buttons(&theme, &ghost_button(r, selected)))
+                .map(|selected| buttons(&theme, &ghost_button(r, selected)))
                 .join("|"),
-            "copy_button" => next_buttons(&theme, &copy_button(ghost_button(r, false), r)),
+            "copy_button" => buttons(&theme, &copy_button(ghost_button(r, false), r)),
             // The colour it gives a bundled set's icon on a flat button; its
             // label is `ghost_button`'s, which the route names as well.
             "icon_colour" => format!(
@@ -37803,13 +37771,13 @@ mod tests {
             ),
             // The one colour it draws an OS icon theme's icon in on Save.
             "disabled_tool_tint" => format!("{:?}", disabled_tool_tint(r)),
-            "menu_row" => next_buttons(&theme, &menu_row(r)),
+            "menu_row" => buttons(&theme, &menu_row(r)),
             "menu_title" => [false, true]
-                .map(|open| next_buttons(&theme, &menu_title(r, open)))
+                .map(|open| buttons(&theme, &menu_title(r, open)))
                 .join("|"),
             "menu_popup_padding" => format!("{:?}", menu_popup_padding(r)),
             "tab_style" => [false, true]
-                .map(|selected| next_buttons(&theme, &tab_style(r, selected)))
+                .map(|selected| buttons(&theme, &tab_style(r, selected)))
                 .join("|"),
             "list_row" => list_drawn(r, false),
             "list_frame" => list_drawn(r, true),
@@ -37817,7 +37785,7 @@ mod tests {
                 .map(|active| format!("{:?}", TableColours::of(r, active)))
                 .join("|"),
             "header_section_style" => [true, false]
-                .map(|first| next_buttons(&theme, &header_section_style(r, first)))
+                .map(|first| buttons(&theme, &header_section_style(r, first)))
                 .join("|"),
             "menu_bar_row" => format!("{:?}", menu_bar_row(r)),
             "CheckMark" => format!(
@@ -37847,8 +37815,8 @@ mod tests {
     /// stated in two colours in turn, [`home_moves`]); [`UNPATCHED_HOME`]
     /// is held to the colour the window's frame states, which the drawing
     /// must show where the frame states one.
-    fn next_hand_route_faults(
-        combinations: &[(String, native_theme::next::ResolvedTheme)],
+    fn hand_route_faults(
+        combinations: &[(String, native_theme::ResolvedTheme)],
         id: &str,
         leaf: &str,
         route: &str,
@@ -37864,10 +37832,9 @@ mod tests {
         for home in homes {
             if home == UNPATCHED_HOME {
                 let shown = combinations.iter().all(|(_, r)| {
-                    let frame =
-                        drawn_fill(&r.window.frame(native_theme::next::WindowState::default()));
+                    let frame = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
                     frame.is_none_or(|colour| {
-                        next_drawn_by(function, r)
+                        drawn_by(function, r)
                             .is_some_and(|drawn| drawn.contains(&format!("{colour:?}")))
                     })
                 });
@@ -37878,9 +37845,7 @@ mod tests {
             }
             let moved: Vec<Option<bool>> = combinations
                 .iter()
-                .map(|(_, r)| {
-                    home_moves(r, home, |r| next_drawn_by(function, r).unwrap_or_default())
-                })
+                .map(|(_, r)| home_moves(r, home, |r| drawn_by(function, r).unwrap_or_default()))
                 .collect();
             if moved.iter().any(Option::is_none) {
                 faults.push(format!("{id}: {leaf}: no patch reaches {home}"));
@@ -37897,15 +37862,14 @@ mod tests {
     /// the query reads it, and a home it cannot patch is refused.
     #[test]
     fn a_home_patch_states_the_colour_where_the_query_reads_it() -> Result<(), String> {
-        let (_, r) = next_combinations()
+        let (_, r) = combinations()
             .into_iter()
             .next()
             .ok_or("the 0.8.0 model has no preset")?;
         let colour = Some(Color::from_rgb8(0x13, 0x57, 0x9b));
-        let read =
-            |home: &str, query: &dyn Fn(&native_theme::next::ResolvedTheme) -> Option<Color>| {
-                with_home(&r, home, "#13579b").and_then(|patched| query(&patched))
-            };
+        let read = |home: &str, query: &dyn Fn(&native_theme::ResolvedTheme) -> Option<Color>| {
+            with_home(&r, home, "#13579b").and_then(|patched| query(&patched))
+        };
         assert_eq!(
             read("splitter.handle(HOVER).fill", &|r| {
                 drawn_fill(&r.splitter.handle(WidgetState::HOVER))
@@ -37914,13 +37878,13 @@ mod tests {
         );
         assert_eq!(
             read("sidebar.item_label(NONE).color", &|r| {
-                native_theme_iced::next::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
+                native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE))
             }),
             colour
         );
         assert_eq!(
             read("status_bar.bar.stroke.color", &|r| {
-                native_theme_iced::next::stroke_color_of(&r.status_bar.bar)
+                native_theme_iced::stroke_color_of(&r.status_bar.bar)
             }),
             colour
         );
@@ -37929,7 +37893,7 @@ mod tests {
                 .colors
                 .window
                 .border
-                .map(next_colour)),
+                .map(iced_colour)),
             colour
         );
         // A variant written with a space after the `;`, as the element list
@@ -37942,7 +37906,7 @@ mod tests {
         );
         assert_eq!(
             read("button.label(NONE; variant=Primary).color", &|r| {
-                native_theme_iced::next::text_color_of(&r.button.label(ButtonQuery::primary()))
+                native_theme_iced::text_color_of(&r.button.label(ButtonQuery::primary()))
             }),
             colour
         );
@@ -37966,8 +37930,8 @@ mod tests {
     /// text: the fill and the outline's colour in each status a pointer can
     /// give it, the label's colour where the label shows, the icon's where
     /// `icon_button` colours it.
-    fn ghost_drawn(r: &native_theme::next::ResolvedTheme, selected: bool, shows: Shows) -> String {
-        let theme = match native_theme_iced::next::to_theme(r) {
+    fn ghost_drawn(r: &native_theme::ResolvedTheme, selected: bool, shows: Shows) -> String {
+        let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
@@ -38010,7 +37974,7 @@ mod tests {
     /// by the stroke a rule states for the
     /// state, `button.body(HOVER;variant=Flat).stroke` and
     /// `button.body(PRESSED;variant=Flat).stroke` as iced draws it over the
-    /// state's fill ([`next_edge`]); where none does, the border is iced's own
+    /// state's fill ([`part_border`]); where none does, the border is iced's own
     /// flat button's, `button::text`'s. On every preset of the 0.8.0 model,
     /// and on each with a flat hover and pressed stroke stated by a patch;
     /// kde-breeze's hovered flat button is outlined (Breeze's Highlight pen,
@@ -38019,7 +37983,7 @@ mod tests {
     fn a_flat_button_draws_the_stroke_its_state_states() -> Result<(), String> {
         let mut failures = Vec::new();
         let mut breeze = 0;
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let patched = with_home(
                 &r,
                 "button.body(HOVER;variant=Flat).stroke.color",
@@ -38034,7 +37998,7 @@ mod tests {
             })
             .ok_or("no patch reaches the flat button's stroke")?;
             for (name, r) in [(label.clone(), r), (format!("{label}, patched"), patched)] {
-                let theme = native_theme_iced::next::to_theme(&r)
+                let theme = native_theme_iced::to_theme(&r)
                     .map_err(|error| format!("{name}: no iced theme: {error:?}"))?;
                 let style = ghost_button(&r, false);
                 for (status, state) in [
@@ -38046,7 +38010,7 @@ mod tests {
                     let stated = part
                         .from_state
                         .contains(PartStated::STROKE)
-                        .then(|| next_edge(&part, under))
+                        .then(|| part_border(&part, under))
                         .flatten();
                     let drawn = style(&theme, status).border;
                     let expected = stated.unwrap_or(button::text(&theme, status).border);
@@ -38091,7 +38055,7 @@ mod tests {
     /// `button.body(CHECKED;variant=Flat).stroke` so, outlined at
     /// rest by it, under the pointer and pressed by `(CHECKED | HOVER)`'s and
     /// `(CHECKED | PRESSED)`'s, as iced draws each over the checked fill
-    /// ([`next_edge`]); else as the unchecked button in that status; rounded
+    /// ([`part_border`]); else as the unchecked button in that status; rounded
     /// as the unchecked one. On every preset of the 0.8.0 model, and on each
     /// with the checked flat stroke stated by a patch, hovered and pressed in
     /// colours of the test's own, which the unchecked flat button's hovered
@@ -38105,7 +38069,7 @@ mod tests {
         let mut failures = Vec::new();
         let (mut stated, mut primary, mut outlined, mut patched_strokes) = (0, 0, 0, 0);
         let (mut breeze_pressed, mut adwaita_hovered, mut adwaita_pressed) = (0, 0, 0);
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let patched = with_home(
                 &r,
                 "button.body(CHECKED; variant=Flat).stroke.color",
@@ -38130,7 +38094,7 @@ mod tests {
                 (label.clone(), r, false),
                 (format!("{label}, patched"), patched, true),
             ] {
-                let theme = native_theme_iced::next::to_theme(&r)
+                let theme = native_theme_iced::to_theme(&r)
                     .map_err(|error| format!("{name}: no iced theme: {error:?}"))?;
                 let b = &r.button;
                 let checked_stroke = b
@@ -38139,8 +38103,8 @@ mod tests {
                     .contains(PartStated::STROKE);
                 let checked = drawn_state_fill(&b.body(flat(WidgetState::CHECKED)));
                 let checked_label =
-                    iced_next::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
-                let at_rest = iced_next::text_color_of(&b.label(flat(WidgetState::NONE)));
+                    native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
+                let at_rest = native_theme_iced::text_color_of(&b.label(flat(WidgetState::NONE)));
                 let (on, off) = (ghost_button(&r, true), ghost_button(&r, false));
                 for status in [
                     button::Status::Active,
@@ -38159,7 +38123,10 @@ mod tests {
                     );
                     let state_label = (checked_label.is_some()
                         || asked_label.contains(TextStated::COLOR))
-                    .then(|| iced_next::text_color_of(&b.label(flat(checked_in))).or(checked_label))
+                    .then(|| {
+                        native_theme_iced::text_color_of(&b.label(flat(checked_in)))
+                            .or(checked_label)
+                    })
                     .flatten();
                     let state_fill = (checked.is_some() || asked.contains(PartStated::FILL))
                         .then(|| drawn_fill(&b.body(flat(checked_in))).or(checked))
@@ -38189,7 +38156,7 @@ mod tests {
                         }
                         None => {
                             primary += 1;
-                            let shown = match iced_next::styles::button_primary(&r) {
+                            let shown = match native_theme_iced::styles::button_primary(&r) {
                                 Ok(style) => style(&theme, status),
                                 Err(_) => button::primary(&theme, status),
                             };
@@ -38209,7 +38176,7 @@ mod tests {
                         _ => Color::TRANSPARENT,
                     };
                     let expected = (checked_stroke || asked.contains(PartStated::STROKE))
-                        .then(|| next_edge(&b.body(flat(checked_in)), under))
+                        .then(|| part_border(&b.body(flat(checked_in)), under))
                         .flatten()
                         .unwrap_or(unchecked);
                     if seen_edge(drawn.border) != seen_edge(expected)
@@ -38273,17 +38240,17 @@ mod tests {
     /// the preset leaves unstated is `button::DEFAULT_PADDING`'s.
     #[test]
     fn a_flat_button_takes_the_stated_sides_of_the_buttons_padding() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.button.rules]]\nvariant = \"flat\"\nbody.padding = { top = 3.0, right = \
              5.0, bottom = 7.0, left = 9.0 }\n",
         )
         .map_err(|error| format!("the padding patch: {error:?}"))?;
         let own = button::DEFAULT_PADDING;
         let mut failures = Vec::new();
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let shown = ghost_padding(&r);
             let [top, right, bottom, left] =
-                iced_next::padding_of(&r.button.body(flat(WidgetState::NONE)));
+                native_theme_iced::padding_of(&r.button.body(flat(WidgetState::NONE)));
             for (side, stated, drawn, iced) in [
                 ("top", top, shown.top, own.top),
                 ("right", right, shown.right, own.right),
@@ -38310,7 +38277,7 @@ mod tests {
         }
     }
 
-    /// [`next_menu_row_padding`] and [`next_title_padding`] pad the window's
+    /// [`menu_row_padding`] and [`title_padding`] pad the window's
     /// menu rows and titles on the installed 0.8.0 theme: on every preset,
     /// a side `menu.item(NONE).padding` leaves unstated is
     /// `button::DEFAULT_PADDING`'s, and a title's side
@@ -38319,7 +38286,7 @@ mod tests {
     /// 8) gives those.
     #[test]
     fn the_window_menus_take_the_stated_sides_of_their_padding() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.menu.rules]]\nitem.padding = { top = 3.0, right = 5.0, bottom = 7.0, \
              left = 9.0 }\n\n[[widgets.menu_bar.rules]]\nitem.padding = { top = 2.0, right = \
              4.0, bottom = 6.0, left = 8.0 }\n",
@@ -38328,11 +38295,11 @@ mod tests {
         let sides = |p: Padding| (p.top, p.right, p.bottom, p.left);
         let own = sides(button::DEFAULT_PADDING);
         let mut failures = Vec::new();
-        for (label, r) in next_combinations() {
-            let rows = next_menu_row_padding(&r);
-            let titles = next_title_padding(&r, rows);
-            let row_sides = iced_next::padding_of(&r.menu.item(WidgetState::NONE));
-            let title_sides = iced_next::padding_of(&r.menu_bar.item(WidgetState::NONE));
+        for (label, r) in combinations() {
+            let rows = menu_row_padding(&r);
+            let titles = title_padding(&r, rows);
+            let row_sides = native_theme_iced::padding_of(&r.menu.item(WidgetState::NONE));
+            let title_sides = native_theme_iced::padding_of(&r.menu_bar.item(WidgetState::NONE));
             for (i, (row, title)) in row_sides.into_iter().zip(title_sides).enumerate() {
                 let drawn = [rows.top, rows.right, rows.bottom, rows.left];
                 let lit = [titles.top, titles.right, titles.bottom, titles.left];
@@ -38348,8 +38315,8 @@ mod tests {
             }
             let mut patched = r.clone();
             patched.apply_patch(&patch);
-            let rows = next_menu_row_padding(&patched);
-            let titles = next_title_padding(&patched, rows);
+            let rows = menu_row_padding(&patched);
+            let titles = title_padding(&patched, rows);
             if sides(rows) != (3.0, 5.0, 7.0, 9.0) || sides(titles) != (2.0, 4.0, 6.0, 8.0) {
                 failures.push(format!("{label}: patched, {rows:?} and {titles:?}"));
             }
@@ -38361,8 +38328,8 @@ mod tests {
         }
     }
 
-    /// [`next_tab_padding`], [`next_tab_floor`], [`next_tab_gap`],
-    /// [`next_flare_room`] and [`next_tab_width`] lay the page tabs and the
+    /// [`tab_padding`], [`tab_floor`], [`tab_gap`],
+    /// [`flare_room`] and [`tab_width`] lay the page tabs and the
     /// inspector's out on the installed 0.8.0 theme: on every preset, a side
     /// `tab.tab(NONE).padding` leaves unstated is `button::DEFAULT_PADDING`'s
     /// and an axis `tab.tab(NONE).min_size` leaves unstated has no floor; a
@@ -38374,7 +38341,7 @@ mod tests {
     /// at both ends and lays a tab out at least 80 wide.
     #[test]
     fn the_chrome_tabs_take_their_layout_from_the_installed_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[widgets.tab]\nitem_gap = 6.0\nactive_outward_corner_radius = 4.0\n\n\
              [[widgets.tab.rules]]\ntab.padding = { top = 3.0, right = 5.0, bottom = 7.0, \
              left = 9.0 }\ntab.min_size = [80.0, 40.0]\n\n[[widgets.tab.rules]]\nstates = \
@@ -38384,10 +38351,10 @@ mod tests {
         let sides = |p: Padding| (p.top, p.right, p.bottom, p.left);
         let own = button::DEFAULT_PADDING;
         let mut failures = Vec::new();
-        for (label, r) in next_combinations() {
-            let pad = next_tab_padding(&r);
+        for (label, r) in combinations() {
+            let pad = tab_padding(&r);
             let tab = r.tab.tab(WidgetState::NONE);
-            let stated = iced_next::padding_of(&tab);
+            let stated = native_theme_iced::padding_of(&tab);
             let drawn = [pad.top, pad.right, pad.bottom, pad.left];
             let iced = [own.top, own.right, own.bottom, own.left];
             for (i, side) in stated.into_iter().enumerate() {
@@ -38395,7 +38362,7 @@ mod tests {
                     failures.push(format!("{label}: the unstated side {i} is {pad:?}"));
                 }
             }
-            let floor = next_tab_floor(&r, pad);
+            let floor = tab_floor(&r, pad);
             let [width, height] = tab.min_size;
             if (width.is_none() && floor.width != 0.0) || (height.is_none() && floor.height != 0.0)
             {
@@ -38405,27 +38372,27 @@ mod tests {
             }
             let mut patched = r.clone();
             patched.apply_patch(&patch);
-            let pad = next_tab_padding(&patched);
-            let floor = next_tab_floor(&patched, pad);
+            let pad = tab_padding(&patched);
+            let floor = tab_floor(&patched, pad);
             if sides(pad) != (5.0, 7.0, 9.0, 11.0) {
                 failures.push(format!("{label}: patched, the padding is {pad:?}"));
             }
             if (floor.width, floor.height) != (62.0, 26.0) {
                 failures.push(format!("{label}: patched, the floor is {floor:?}"));
             }
-            if next_tab_gap(&patched) != 6.0 || next_flare_room(&patched) != 4.0 {
+            if tab_gap(&patched) != 6.0 || flare_room(&patched) != 4.0 {
                 failures.push(format!(
                     "{label}: patched, the gap is {} and the room {}",
-                    next_tab_gap(&patched),
-                    next_flare_room(&patched)
+                    tab_gap(&patched),
+                    flare_room(&patched)
                 ));
             }
             let state = State {
-                next_resolved: patched.clone(),
-                next_inactive: patched,
+                resolved: patched.clone(),
+                inactive: patched,
                 ..State::default()
             };
-            let width = next_tab_width(&state, "Basic");
+            let width = tab_width(&state, "Basic");
             if width < 80.0 {
                 failures.push(format!("{label}: patched, a tab is {width} wide"));
             }
@@ -38447,7 +38414,7 @@ mod tests {
     /// iced's own border width; no floor.
     #[test]
     fn the_toolbar_takes_its_layout_from_the_installed_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[widgets.toolbar]\nitem_gap = 11.0\n\n[[widgets.toolbar.rules]]\nbar.padding = { \
              top = 3.0, right = 5.0, bottom = 7.0, left = 9.0 }\nbar.stroke = { width = 2.0, \
              color = \"#ff0000\" }\nbar.min_size = [\"none\", 60.0]\nbutton_icon.size = 21.0\n",
@@ -38465,7 +38432,7 @@ mod tests {
             floor: 48.0,
         };
         let mut failures = Vec::new();
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let shown = ToolbarLayout::of(&r);
             let bar = r.toolbar.bar(WidgetState::NONE);
             let gap = r.layout.widget_gap.unwrap_or(TOOLBAR_GAP);
@@ -38473,7 +38440,7 @@ mod tests {
                 failures.push(format!("{label}: the unstated gap is {}", shown.gap));
             }
             let margin = r.layout.container_margin.unwrap_or(TOOLBAR_PADDING);
-            let [top, _, _, left] = iced_next::padding_of(&bar);
+            let [top, _, _, left] = native_theme_iced::padding_of(&bar);
             for (side, stated, drawn) in [
                 ("top", top, shown.padding.top),
                 ("left", left, shown.padding.left),
@@ -38485,7 +38452,7 @@ mod tests {
             if !bar.stated.contains(PartStated::STROKE) && shown.line != 0.0 {
                 failures.push(format!("{label}: the unstated rule is {}", shown.line));
             }
-            if iced_next::toolbar_bar_height(&r).is_none() && shown.floor != 0.0 {
+            if native_theme_iced::toolbar_bar_height(&r).is_none() && shown.floor != 0.0 {
                 failures.push(format!("{label}: the unstated floor is {}", shown.floor));
             }
             let mut patched = r.clone();
@@ -38514,7 +38481,7 @@ mod tests {
     /// ([`home_route_faults`]); of Widget Info's Copy button (`copy`),
     /// [`copy_route`]'s held to what [`copy_button`] draws in every status.
     fn flat_route_faults(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         listed: &str,
         home: &str,
         route: &str,
@@ -38535,7 +38502,7 @@ mod tests {
             },
             |r| {
                 if copy {
-                    next_drawn_by("copy_button", r).unwrap_or_default()
+                    drawn_by("copy_button", r).unwrap_or_default()
                 } else {
                     ghost_drawn(r, selected, shows)
                 }
@@ -38552,15 +38519,15 @@ mod tests {
     /// [`flat_route_faults`], held to the flat home it draws ([`ghost_home`],
     /// [`copy_home`]). Nothing for any other home.
     fn flat_leaf_faults(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         leaf: &str,
         route: &str,
         (selected, shows): (bool, Shows),
         copy: bool,
     ) -> Vec<String> {
-        let drawn = |r: &native_theme::next::ResolvedTheme| {
+        let drawn = |r: &native_theme::ResolvedTheme| {
             if copy {
-                next_drawn_by("copy_button", r).unwrap_or_default()
+                drawn_by("copy_button", r).unwrap_or_default()
             } else {
                 ghost_drawn(r, selected, shows)
             }
@@ -38588,11 +38555,11 @@ mod tests {
     /// flat button's query too) in two colours in turn moving what `drawn`
     /// draws.
     fn push_route_faults(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         leaf: &str,
         flat: &str,
         route: &str,
-        drawn: impl Fn(&native_theme::next::ResolvedTheme) -> String,
+        drawn: impl Fn(&native_theme::ResolvedTheme) -> String,
     ) -> Vec<String> {
         let mut faults = Vec::new();
         if !route.starts_with("not drawn") {
@@ -38620,11 +38587,11 @@ mod tests {
     /// button alone; its flat variant's own home moves it.
     #[test]
     fn a_flat_buttons_push_homes_move_nothing_it_draws() -> Result<(), String> {
-        let (_, r) = next_combinations()
+        let (_, r) = combinations()
             .into_iter()
             .next()
             .ok_or("the 0.8.0 model has no preset")?;
-        let drawn = |r: &native_theme::next::ResolvedTheme| ghost_drawn(r, false, Shows::Label);
+        let drawn = |r: &native_theme::ResolvedTheme| ghost_drawn(r, false, Shows::Label);
         let leaf = "button.body(HOVER).fill";
         let flat = flat_in_place_of(leaf).ok_or("no flat home in place of the hover fill")?;
         let route = push_on_flat_route(&flat);
@@ -38689,7 +38656,7 @@ mod tests {
                 failures.push(format!("the Copy button lists no {listed}"));
             }
         }
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             for listed in copy.homes.iter().map(String::as_str).filter(|home| {
                 copy_home(flat_state_home(home).unwrap_or(*home)).is_some()
                     || flat_in_place_of(home).is_some()
@@ -38718,17 +38685,17 @@ mod tests {
     /// change the route; and the same of `route_on`'s route on `r` with the
     /// home stated, so that a home `r` leaves unstated is tested too.
     fn home_route_faults(
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         home: &str,
         route: &str,
-        route_on: impl Fn(&native_theme::next::ResolvedTheme) -> String,
-        drawn: impl Fn(&native_theme::next::ResolvedTheme) -> String,
+        route_on: impl Fn(&native_theme::ResolvedTheme) -> String,
+        drawn: impl Fn(&native_theme::ResolvedTheme) -> String,
     ) -> Vec<String> {
         let Some(patched) = with_home(r, home, "#13579b") else {
             return vec![format!("no patch reaches {home}")];
         };
         let stated = route_on(&patched);
-        let check = |theme: &native_theme::next::ResolvedTheme, route: &str, on: &str| {
+        let check = |theme: &native_theme::ResolvedTheme, route: &str, on: &str| {
             let moved = home_moves(theme, home, &drawn);
             let drawn = !route.starts_with("not drawn");
             let mut faults = Vec::new();
@@ -38752,17 +38719,17 @@ mod tests {
         faults
     }
 
-    /// What `iced_next::styles::toolbar_button` and the icon draw of a tool
+    /// What `native_theme_iced::styles::toolbar_button` and the icon draw of a tool
     /// button under `r`, the 0.8.0 theme, `checked` or not, as text: the fill
     /// and the border colour in each status a pointer can give it, the
     /// label's colour where the label shows, the icon's where `icon_button`
     /// colours it ([`tool_icon_colour`]).
-    fn toolbar_drawn(r: &native_theme::next::ResolvedTheme, checked: bool, shows: Shows) -> String {
-        let theme = match native_theme_iced::next::to_theme(r) {
+    fn toolbar_drawn(r: &native_theme::ResolvedTheme, checked: bool, shows: Shows) -> String {
+        let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
-        let style = match iced_next::styles::toolbar_button(r, checked) {
+        let style = match native_theme_iced::styles::toolbar_button(r, checked) {
             Ok(style) => style,
             Err(error) => return format!("unmapped: {error:?}"),
         };
@@ -38786,8 +38753,8 @@ mod tests {
 
     /// What `tab_style` draws of a tab under `r`, `open` or not, in each
     /// status a pointer can give it, as text.
-    fn tab_drawn(r: &native_theme::next::ResolvedTheme, open: bool) -> String {
-        let theme = match native_theme_iced::next::to_theme(r) {
+    fn tab_drawn(r: &native_theme::ResolvedTheme, open: bool) -> String {
+        let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
@@ -38821,19 +38788,19 @@ mod tests {
     /// that colour. Read from the drawing, not from the state, so a row that
     /// gives a tab the wrong `open` is seen.
     fn drawn_open(state: &mut State) -> BTreeMap<&'static str, bool> {
-        let mark: native_theme::next::Color = match "#13579b".parse() {
+        let mark: native_theme::Color = match "#13579b".parse() {
             Ok(colour) => colour,
             Err(error) => panic!("{error}"),
         };
-        let want = next_colour(mark).into_rgba8();
-        let kept = (state.next_resolved.clone(), state.next_inactive.clone());
-        for next in [&mut state.next_resolved, &mut state.next_inactive] {
+        let want = iced_colour(mark).into_rgba8();
+        let kept = (state.resolved.clone(), state.inactive.clone());
+        for next in [&mut state.resolved, &mut state.inactive] {
             if let Some(marked) = with_home(next, "tab.tab(SELECTED).fill", "#13579b") {
                 *next = marked;
             }
         }
         let (image, laid, scale) = tab_rows_frame(state);
-        (state.next_resolved, state.next_inactive) = kept;
+        (state.resolved, state.inactive) = kept;
         let mut open = BTreeMap::new();
         for tab in TAB_ROWS.into_iter().flatten() {
             let Some(rect) = laid.get(tab) else {
@@ -38853,7 +38820,7 @@ mod tests {
     /// a check mark the theme states no line for, an `iced_aw` widget the
     /// build has not, a flat button's or a tab's colour its drawing function
     /// does not draw in the state shown (its homes stated in
-    /// `ghost_button`, `iced_next::styles::toolbar_button`, the icon's colour
+    /// `ghost_button`, `native_theme_iced::styles::toolbar_button`, the icon's colour
     /// and `tab_style`), an OS icon theme's icon called
     /// coloured by `icon_button`, a closed tab's line or frame, a spinner's
     /// arc or tint where the set's indicator is drawn. `laid` is what the
@@ -38872,7 +38839,7 @@ mod tests {
         let mut fault = |what: &str| faults.push(format!("{id} {leaf}: {what}: \"{route}\""));
         let not_drawn = route.starts_with("not drawn");
         if id.starts_with("basic.checkboxes.") {
-            match next_check_stroke(state.next_shown()) {
+            match check_stroke(state.shown()) {
                 None if route.contains("CheckMark") => fault("no CheckMark is drawn"),
                 Some(_)
                     if id.ends_with(".mark")
@@ -38910,9 +38877,7 @@ mod tests {
             }
             if tool_button(id) {
                 let exported = contract_homes().is_some_and(|e| e.homes.contains_key(leaf));
-                let moved = home_moves(state.next_shown(), leaf, |r| {
-                    toolbar_drawn(r, selected, shows)
-                });
+                let moved = home_moves(state.shown(), leaf, |r| toolbar_drawn(r, selected, shows));
                 if (BUTTON_COLOURS.contains(&leaf) || TOOL_BUTTON_COLOURS.contains(&leaf))
                     && exported
                     && moved.unwrap_or(false) == not_drawn
@@ -38920,17 +38885,13 @@ mod tests {
                     fault("the tool button's drawing");
                 }
             } else {
-                for what in
-                    flat_leaf_faults(state.next_shown(), leaf, route, (selected, shows), false)
-                {
+                for what in flat_leaf_faults(state.shown(), leaf, route, (selected, shows), false) {
                     fault(&what);
                 }
             }
         }
         if id == "chrome.info.copy" {
-            for what in
-                flat_leaf_faults(state.next_shown(), leaf, route, (false, Shows::Label), true)
-            {
+            for what in flat_leaf_faults(state.shown(), leaf, route, (false, Shows::Label), true) {
                 fault(&format!("copy_button: {what}"));
             }
         }
@@ -38953,15 +38914,15 @@ mod tests {
                     fault("iced_aw draws the tab in another status");
                 }
             } else if let Some(home) = tab_home(leaf) {
-                let route_on = |patched: &native_theme::next::ResolvedTheme| {
+                let route_on = |patched: &native_theme::ResolvedTheme| {
                     shown_tab_route(id, leaf, open).map_or_else(
                         || tab_route(patched, leaf).unwrap_or_default(),
                         str::to_owned,
                     )
                 };
-                for what in home_route_faults(state.next_shown(), home, route, route_on, |r| {
-                    tab_drawn(r, open)
-                }) {
+                for what in
+                    home_route_faults(state.shown(), home, route, route_on, |r| tab_drawn(r, open))
+                {
                     fault(&format!("tab_style: {what}"));
                 }
             }
@@ -38969,11 +38930,11 @@ mod tests {
         if id.starts_with("basic.list.")
             && let Some((home, frame)) = list_home(leaf)
         {
-            let route_on = |patched: &native_theme::next::ResolvedTheme| {
+            let route_on = |patched: &native_theme::ResolvedTheme| {
                 list_route(patched, leaf, id == "basic.list.frame", state.window_active)
                     .unwrap_or_default()
             };
-            for what in home_route_faults(state.next_shown(), home, route, route_on, |r| {
+            for what in home_route_faults(state.shown(), home, route, route_on, |r| {
                 list_drawn(r, frame)
             }) {
                 fault(&format!("the Basic list: {what}"));
@@ -38982,7 +38943,7 @@ mod tests {
         if id.starts_with("basic.table.")
             && let Some(home) = table_home(leaf)
         {
-            let route_on = |patched: &native_theme::next::ResolvedTheme| {
+            let route_on = |patched: &native_theme::ResolvedTheme| {
                 table_route(
                     patched,
                     leaf,
@@ -38991,7 +38952,7 @@ mod tests {
                 )
                 .unwrap_or_default()
             };
-            for what in home_route_faults(state.next_shown(), home, route, route_on, table_drawn) {
+            for what in home_route_faults(state.shown(), home, route, route_on, table_drawn) {
                 fault(&format!("the Basic table: {what}"));
             }
         }
@@ -39063,11 +39024,11 @@ mod tests {
                         state.error_message
                     );
                     if hover_unstated {
-                        tab_hover_fill_unstated(&mut state.next_resolved);
-                        tab_hover_fill_unstated(&mut state.next_inactive);
+                        tab_hover_fill_unstated(&mut state.resolved);
+                        tab_hover_fill_unstated(&mut state.inactive);
                     }
-                    let r = state.next_shown();
-                    seen.insert(("stroke", next_check_stroke(r).is_some()));
+                    let r = state.shown();
+                    seen.insert(("stroke", check_stroke(r).is_some()));
                     // Every bundled preset states a flat button's hover and
                     // pressed fills on the 0.8.0 model; its checked fill is
                     // the state fill some leave to iced.
@@ -39237,7 +39198,7 @@ mod tests {
             ThemeChoice::Preset("kde-breeze".to_owned()),
             AppColorMode::Light
         ));
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let mut failures = Vec::new();
         let mut overridden = 0;
         for leaf in element.homes.iter().filter(|l| {
@@ -39266,12 +39227,12 @@ mod tests {
                     let (part, [top, right, bottom, left]) = if l.starts_with("menu.") {
                         (
                             "[[widgets.menu.rules]]\npanel",
-                            iced_next::padding_of(&r.menu.panel(WidgetState::NONE)),
+                            native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE)),
                         )
                     } else {
                         (
                             "[widgets.popover]\npanel",
-                            iced_next::padding_of(&r.popover.panel),
+                            native_theme_iced::padding_of(&r.popover.panel),
                         )
                     };
                     format!(
@@ -39283,7 +39244,7 @@ mod tests {
                     )
                 }
             };
-            let spliced = native_theme::next::ThemePatch::from_toml(&patch).map(|patch| {
+            let spliced = native_theme::ThemePatch::from_toml(&patch).map(|patch| {
                 let mut spliced = r.clone();
                 spliced.apply_patch(&patch);
                 spliced
@@ -39293,14 +39254,13 @@ mod tests {
                 continue;
             };
             if route.starts_with("not drawn: ")
-                && next_drawn_by("menu_popup_padding", &r)
-                    != next_drawn_by("menu_popup_padding", &spliced)
+                && drawn_by("menu_popup_padding", &r) != drawn_by("menu_popup_padding", &spliced)
             {
                 failures.push(format!("{leaf}: \"{route}\", but menu_popup_padding moves"));
             }
             for function in functions {
-                let moved = next_drawn_by(function, &r)
-                    .zip(next_drawn_by(function, &spliced))
+                let moved = drawn_by(function, &r)
+                    .zip(drawn_by(function, &spliced))
                     .is_some_and(|(before, after)| before != after);
                 if !moved {
                     failures.push(format!("{leaf}: {function} draws nothing it moves"));
@@ -39312,11 +39272,10 @@ mod tests {
                 "{overridden} of the panel's lines are not drawn, want the popover's four sides"
             ));
         }
-        let shadows_none = native_theme::next::ThemePatch::from_toml(
-            "[widgets.popover]\npanel.shadows = \"none\"\n",
-        );
+        let shadows_none =
+            native_theme::ThemePatch::from_toml("[widgets.popover]\npanel.shadows = \"none\"\n");
         let mut kept = [false, false];
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let mut patched = r.clone();
             match &shadows_none {
                 Ok(patch) => patched.apply_patch(patch),
@@ -39332,7 +39291,7 @@ mod tests {
                     .stated
                     .contains(PartStated::SHADOWS)
                     && !r.popover.panel.stated.contains(PartStated::SHADOWS);
-                state.next_resolved = r;
+                state.resolved = r;
                 let lines = iced_not_themeable(&state, element);
                 if lines.iter().any(|l| l.contains("shadow")) != own {
                     failures.push(format!("{name}: iced_aw's shadow {own}, {lines:?}"));
@@ -39391,11 +39350,11 @@ mod tests {
 
     /// M9x CI item I4 (M9-172): the Basic page's focused field is drawn with
     /// the installed 0.8.0 theme's focus ring, the one
-    /// `iced_next::part_focus` picks for the focused field: its stroke's
+    /// `native_theme_iced::part_focus` picks for the focused field: its stroke's
     /// width wide, from its offset out from the field's edge, in its colour
-    /// ([`next_focus_ring`]). Under macos-tahoe (the text field's own ring,
+    /// ([`focus_ring`]). Under macos-tahoe (the text field's own ring,
     /// `input.field(FOCUSED).focus`, 4 at -1, measured: os-probe runs
-    /// 45231684209 and 45252258079, `native-theme/src/next/presets/macos.rs`)
+    /// 45231684209 and 45252258079, `native-theme/src/presets/macos.rs`)
     /// and windows-11 (the global ring, 2 at +1), in both modes, with the
     /// field clicked into, a
     /// pixel left of the field on its middle row that lies wholly in the
@@ -39407,7 +39366,7 @@ mod tests {
     /// the pixel in the band is the ground's, to the same 3 per channel.
     /// Under windows-11 with `focus_ring.trigger` set to `None` and the
     /// indicator made a fill, which iced's ring cannot draw
-    /// (`iced_next::part_ring_look` is `Unmapped`), the field is drawn alone:
+    /// (`native_theme_iced::part_ring_look` is `Unmapped`), the field is drawn alone:
     /// it is laid out, and the pixel in the band is the ground's. Under adwaita (2 at -2, inset at the edge) the ring is the
     /// band over the field's outermost 2 px (spec §2, `FocusIndicator`): a
     /// pixel in it is the ring's colour over the field's fill, read past
@@ -39421,12 +39380,12 @@ mod tests {
     /// `a_modifier_key_alone_is_no_key`), through `operate`.
     #[test]
     fn the_focused_field_draws_the_themes_ring_round_it() {
-        use native_theme::next::{
+        use native_theme::{
             FocusIndicator, FocusKind, FocusTrigger, InputRule, PartPatch, Stroke, ThemePatch,
         };
         let own = std::sync::Arc::new(FocusIndicator::new(
             FocusKind::Ring,
-            Stroke::uniform(3.0, native_theme::next::Color::new(0.9, 0.1, 0.5, 1.0)),
+            Stroke::uniform(3.0, native_theme::Color::new(0.9, 0.1, 0.5, 1.0)),
             Stroke::None,
             1.0,
             None,
@@ -39451,23 +39410,23 @@ mod tests {
                     "{preset} does not install"
                 );
                 if rule_off {
-                    state.next_resolved.focus_ring.trigger = None;
-                    state.next_inactive.focus_ring.trigger = None;
+                    state.resolved.focus_ring.trigger = None;
+                    state.inactive.focus_ring.trigger = None;
                 }
                 if unmapped {
-                    let fill = native_theme::next::FocusKind::Fill;
-                    state.next_resolved.focus_ring.kind = fill;
-                    state.next_inactive.focus_ring.kind = fill;
+                    let fill = native_theme::FocusKind::Fill;
+                    state.resolved.focus_ring.kind = fill;
+                    state.inactive.focus_ring.kind = fill;
                 }
                 if own_ring {
                     let patch = ThemePatch::new()
                         .input(InputRule::new().field(PartPatch::new().focus(Some(own.clone()))));
-                    state.next_resolved.apply_patch(&patch);
-                    state.next_inactive.apply_patch(&patch);
+                    state.resolved.apply_patch(&patch);
+                    state.inactive.apply_patch(&patch);
                 }
-                let field = RingPart::Input.part(state.next_shown(), WidgetState::FOCUSED);
+                let field = RingPart::Input.part(state.shown(), WidgetState::FOCUSED);
                 let homes = RingPart::Input.homes();
-                let Some((ring, _)) = iced_next::part_focus(state.next_shown(), &field, homes)
+                let Some((ring, _)) = native_theme_iced::part_focus(state.shown(), &field, homes)
                 else {
                     faults.push(format!(
                         "{preset} {mode:?}: the field states no focus indicator"
@@ -39482,17 +39441,16 @@ mod tests {
                     continue;
                 }
                 assert_eq!(
-                    iced_next::part_ring_look(state.next_shown(), &field, homes, 0.0).is_err(),
+                    native_theme_iced::part_ring_look(state.shown(), &field, homes, 0.0).is_err(),
                     unmapped,
                     "{preset} {mode:?}: the ring's mapping is not as the run expects"
                 );
                 assert_eq!(
-                    !unmapped
-                        && ring.trigger != Some(native_theme::next::FocusTrigger::KeyboardOnly),
+                    !unmapped && ring.trigger != Some(native_theme::FocusTrigger::KeyboardOnly),
                     ringed,
                     "{preset} {mode:?}: the keyboard rule is not as the run expects"
                 );
-                let native_theme::next::Stroke::Uniform {
+                let native_theme::Stroke::Uniform {
                     width: ring_width,
                     color: ring_color,
                     ..
@@ -39546,7 +39504,7 @@ mod tests {
                 };
                 let ground = Color::from_rgba8(ground[0], ground[1], ground[2], 1.0);
                 let want = if ringed {
-                    styles::composite_over(next_colour(ring_color), ground).into_rgba8()
+                    styles::composite_over(iced_colour(ring_color), ground).into_rgba8()
                 } else {
                     ground.into_rgba8()
                 };
@@ -39586,8 +39544,8 @@ mod tests {
             for scale in [1.0, 2.25] {
                 let mut state = basic_installed(preset, false);
                 let _ = update(&mut state, Message::TextScaleSelected(TextScale(scale)));
-                let gap = state.next_shown().layout.widget_gap.unwrap_or_default();
-                let margin = state.next_shown().layout.window_margin.unwrap_or_default();
+                let gap = state.shown().layout.widget_gap.unwrap_or_default();
+                let margin = state.shown().layout.window_margin.unwrap_or_default();
                 // The window at its size, surveyed as the layout dump surveys
                 // it (`Tagged::operate`), so a group scrolled out of view is
                 // found where the page lays it out, and the page's scroll bar
@@ -39637,8 +39595,8 @@ mod tests {
                 }
                 // A floating bar is drawn over the right margin, its groove
                 // wide.
-                let floating = if state.next_shown().scrollbar.overlay_mode {
-                    next_bar_widths(state.next_shown()).0
+                let floating = if state.shown().scrollbar.overlay_mode {
+                    bar_widths(state.shown()).0
                 } else {
                     0.0
                 };
@@ -39681,22 +39639,22 @@ mod tests {
 
     /// D13b: a separator spans the segments' height: under material-3, which
     /// states a `segmented_control.separator_width` on the installed 0.8.0
-    /// theme the page lays it out by ([`NextSegmented`]), the segments'
+    /// theme the page lays it out by ([`Segmented`]), the segments'
     /// shared 1 px outline (platform-facts.md (§2.25); kde-breeze states
     /// none, an overlap of the tabs' fills, not a line), the line between
     /// Day and Week is the separator's colour as the page draws it
-    /// (`iced_next::styles::segment_separator`) a point below the segments'
+    /// (`native_theme_iced::styles::segment_separator`) a point below the segments'
     /// top and a point above their bottom, the row's `Shrink` height giving
     /// the separator's `Fill` the segments' height and not the page's.
     #[test]
     fn the_separators_span_the_segments_height() -> Result<(), String> {
         let state = page_state("material-3", Tab::Basic);
-        let geometry = NextSegmented::of(state.next_shown());
+        let geometry = Segmented::of(state.shown());
         assert!(
             geometry.separator_width > 0.0,
             "material-3 states no segmented_control.separator_width on the 0.8.0 model"
         );
-        let line = iced_next::styles::segment_separator(state.next_shown(), false)
+        let line = native_theme_iced::styles::segment_separator(state.shown(), false)
             .map_err(|e| format!("material-3's separator: {e}"))?;
         let Some(iced::Background::Color(line)) = line(&state.current_theme).background else {
             return Err("material-3's separator is drawn with no colour".to_owned());
@@ -39732,12 +39690,12 @@ mod tests {
     }
 
     /// D13: the segmented control's group, the fill the page draws the
-    /// control with (`iced_next::styles::segmented_control`, from
+    /// control with (`native_theme_iced::styles::segmented_control`, from
     /// `segmented_control.track(NONE).fill`), is laid once over what the
     /// control lies on, and a segment lays only its own fill over the group:
     /// under windows-11, whose group fill is translucent, an unselected
     /// segment's inside is the group over the page and the selected one its
-    /// fill as the page draws it (`iced_next::styles::segment`, from
+    /// fill as the page draws it (`native_theme_iced::styles::segment`, from
     /// `segmented_control.segment(SELECTED).fill`) over that, in both modes,
     /// where the control was filled with its line colour and each segment
     /// painted the group fill again over it.
@@ -39752,7 +39710,7 @@ mod tests {
                     "windows-11 ({mode:?}): the {what} is drawn with no colour"
                 )),
             };
-            let control = iced_next::styles::segmented_control(state.next_shown(), false)
+            let control = native_theme_iced::styles::segmented_control(state.shown(), false)
                 .map_err(|e| format!("windows-11 ({mode:?}): the group: {e}"))?;
             let group_fill = colour(control(&state.current_theme).background, "group")?;
             assert!(
@@ -39781,8 +39739,8 @@ mod tests {
             for (i, id) in ids.into_iter().enumerate() {
                 let segment = rect(id);
                 let want = if i == state.basic_segment {
-                    let selected = iced_next::styles::segment(
-                        state.next_shown(),
+                    let selected = native_theme_iced::styles::segment(
+                        state.shown(),
                         true,
                         styles::SegmentPosition::of(i, ids.len()),
                     )
@@ -39837,7 +39795,7 @@ mod tests {
     /// M9x CI item I3 (M9-171): the Slider's Widget Info names what the
     /// theme is silent on round the thumb, on the installed 0.8.0 theme.
     /// iced's handle takes no shadow, and no border where the theme states
-    /// no thumb stroke (`iced_next::styles::slider`), so under macos-tahoe
+    /// no thumb stroke (`native_theme_iced::styles::slider`), so under macos-tahoe
     /// light, which states no `slider.thumb(NONE).stroke` above 0 wide, the
     /// thumb is drawn with no outline; the info says so, as "Not
     /// themeable". Under kde-breeze light, which outlines the thumb at rest
@@ -39848,7 +39806,7 @@ mod tests {
             panic!("basic.slider.control is not in the list");
         };
         let state = loaded("macos-tahoe", false);
-        assert!(!slider_rest_outline(state.next_shown()));
+        assert!(!slider_rest_outline(state.shown()));
         let lines = iced_not_themeable(&state, slider);
         assert!(
             lines
@@ -39858,7 +39816,7 @@ mod tests {
         );
         let state = loaded("kde-breeze", false);
         assert!(
-            slider_rest_outline(state.next_shown()),
+            slider_rest_outline(state.shown()),
             "kde-breeze light states the thumb's outline at rest"
         );
         let lines = iced_not_themeable(&state, slider);
@@ -39871,7 +39829,7 @@ mod tests {
 
     /// RV-iced3 S1: a switch's "Not themeable" names iced's toggler gap only
     /// where the theme states no `switch.label_gap`; where it states one,
-    /// [`next_switch_row`] draws the theme's. kde-breeze light states it,
+    /// [`switch_row`] draws the theme's. kde-breeze light states it,
     /// and the same theme with the gap taken out does not.
     #[test]
     fn a_switchs_info_names_iceds_gap_only_where_the_theme_states_none() {
@@ -39881,12 +39839,12 @@ mod tests {
         let iced_gap = |lines: &[Cow<'static, str>]| lines.iter().any(|l| l.contains("label gap"));
         let mut state = loaded("kde-breeze", false);
         assert!(
-            state.next_shown().switch.label_gap.is_some(),
+            state.shown().switch.label_gap.is_some(),
             "kde-breeze light states switch.label_gap"
         );
         let lines = iced_not_themeable(&state, switch);
         assert!(!iced_gap(&lines), "kde-breeze, gap stated: {lines:?}");
-        state.next_resolved.switch.label_gap = None;
+        state.resolved.switch.label_gap = None;
         let lines = iced_not_themeable(&state, switch);
         assert!(iced_gap(&lines), "kde-breeze, gap unstated: {lines:?}");
     }
@@ -39929,7 +39887,7 @@ mod tests {
                         };
                         *not_drawn += 1;
                         let reason = reason.strip_suffix(')').unwrap_or(reason);
-                        if !zero_reason_holds(reason, state.next_shown()) {
+                        if !zero_reason_holds(reason, state.shown()) {
                             failures.push(format!("{key} ({mode:?}): \"{line}\""));
                         }
                     }
@@ -39971,7 +39929,7 @@ mod tests {
                     )
                 );
                 assert_eq!(
-                    next_check_stroke(state.next_shown()).is_some(),
+                    check_stroke(state.shown()).is_some(),
                     stated,
                     "{preset} states a check-mark line"
                 );
@@ -40032,7 +39990,7 @@ mod tests {
             container(rows)
                 .width(Fill)
                 .height(Fill)
-                .style(surface(state.next_shown(), Surface::Window)),
+                .style(surface(state.shown(), Surface::Window)),
         )
         .root();
         frame_of(state, window.into(), Size::new(WINDOW_SIZE.0, 300.0))
@@ -40125,7 +40083,7 @@ mod tests {
     /// as the page tab strip's are, on the installed 0.8.0 theme: under
     /// kde-breeze light, the open tab's fill set apart
     /// (`tab.tab(SELECTED).fill`, which `tab_style` reads without `iced_aw`
-    /// and `iced_next::styles::aw::tab_bar` with it) fills the open tab in
+    /// and `native_theme_iced::styles::aw::tab_bar` with it) fills the open tab in
     /// it, a tab's label colour set apart (`tab.label(NONE).color`) moves
     /// the other tab's label, and a patch of the tab's least width
     /// (`tab.tab(NONE).min_size[0]`) sizes the other tab to it; a click on
@@ -40151,11 +40109,11 @@ mod tests {
             rect(&rects, "basic.tabs.two"),
         );
 
-        let fill: native_theme::next::Color = match "#13579b".parse() {
+        let fill: native_theme::Color = match "#13579b".parse() {
             Ok(colour) => colour,
             Err(error) => panic!("{error}"),
         };
-        let want = next_colour(fill).into_rgba8();
+        let want = iced_colour(fill).into_rgba8();
         let filled = |image: &image::RgbaImage, tab: Rectangle| {
             let pixels = pixels_in(image, tab, scale);
             let inked = pixels
@@ -40164,9 +40122,9 @@ mod tests {
                 .count();
             (inked, pixels.len())
         };
-        let next_theirs = (state.next_resolved.clone(), state.next_inactive.clone());
+        let next_theirs = (state.resolved.clone(), state.inactive.clone());
         let mark = |state: &mut State, home: &str| {
-            for next in [&mut state.next_resolved, &mut state.next_inactive] {
+            for next in [&mut state.resolved, &mut state.inactive] {
                 if let Some(marked) = with_home(next, home, "#13579b") {
                     *next = marked;
                 }
@@ -40190,7 +40148,7 @@ mod tests {
         );
         let _ = drive(&mut state, |ui| click_last_text(ui, "One"));
 
-        (state.next_resolved, state.next_inactive) = next_theirs.clone();
+        (state.resolved, state.inactive) = next_theirs.clone();
         mark(&mut state, "tab.label(NONE).color");
         let (image, _, _) = basic_frame(&state);
         assert_ne!(
@@ -40199,9 +40157,9 @@ mod tests {
             "tab.label(NONE).color does not move the other tab's label"
         );
 
-        (state.next_resolved, state.next_inactive) = next_theirs;
+        (state.resolved, state.inactive) = next_theirs;
         let wide = two.width.max(one.width) + 37.0;
-        let patch = native_theme::next::ThemePatch::from_toml(&format!(
+        let patch = native_theme::ThemePatch::from_toml(&format!(
             "[[widgets.tab.rules]]\ntab.min_size = [{wide:?}, \"none\"]\n"
         ))
         .map_err(|error| format!("the patch: {error:?}"))?;
@@ -40218,7 +40176,7 @@ mod tests {
     }
 
     /// A colour for a splice, from its `#rrggbb`.
-    fn spliced_colour(hex: &str) -> native_theme::next::Color {
+    fn spliced_colour(hex: &str) -> native_theme::Color {
         match hex.parse() {
             Ok(colour) => colour,
             Err(error) => panic!("{hex}: {error}"),
@@ -40243,8 +40201,8 @@ mod tests {
             "windows-11: {:?}",
             state.error_message
         );
-        state.next_resolved.tab.active_outward_corner_radius = radius;
-        state.next_inactive.tab.active_outward_corner_radius = radius;
+        state.resolved.tab.active_outward_corner_radius = radius;
+        state.inactive.tab.active_outward_corner_radius = radius;
         state
     }
 
@@ -40307,11 +40265,11 @@ mod tests {
     #[test]
     fn the_basic_tabs_curve_out_at_the_open_tabs_feet() {
         let fill = spliced_colour("#13579b");
-        let want = next_colour(fill).into_rgba8();
+        let want = iced_colour(fill).into_rgba8();
         for (open, id) in [(0, "basic.tabs.one"), (1, "basic.tabs.two")] {
             for radius in [Some(4.0), None] {
                 let mut state = curving_out(radius);
-                for next in [&mut state.next_resolved, &mut state.next_inactive] {
+                for next in [&mut state.resolved, &mut state.inactive] {
                     if let Some(marked) = with_home(next, "tab.tab(SELECTED).fill", "#13579b") {
                         *next = marked;
                     }
@@ -40346,14 +40304,14 @@ mod tests {
     #[test]
     fn the_basic_page_makes_room_for_both_flares() {
         let state = curving_out(None);
-        let next = state.next_shown();
+        let next = state.shown();
         let layout = &next.layout;
         let margin = layout.window_margin.unwrap_or_default();
         let gap = layout.section_gap.unwrap_or_default();
         let gutter = if next.scrollbar.overlay_mode {
             0.0
         } else {
-            next_bar_widths(next).0
+            bar_widths(next).0
         };
         let tabs = basic_tabs_width(&state);
         assert_eq!(basic_widest(next, tabs), 200.0);
@@ -40376,32 +40334,31 @@ mod tests {
     }
 
     /// The Basic tabs without `iced_aw` follow the installed 0.8.0 theme
-    /// alone ([`basic_tab_row`], [`next_tab_button`], [`basic_tabs_width`]):
+    /// alone ([`basic_tab_row`], [`tab_button`], [`basic_tabs_width`]):
     /// kde-breeze with, on the 0.8.0 theme only, a 60 px tab label, a 9 px
     /// `tab.item_gap` and a 5 px `tab.active_outward_corner_radius` lays the
     /// first tab 5 px into its bar, the second 9 px after it, each as wide as
-    /// [`next_tab_width`] has it (wider than at the label's own size), and
+    /// [`tab_width`] has it (wider than at the label's own size), and
     /// the column rule's widest control holds the row and the room for its
     /// flares at both ends.
     #[cfg(not(feature = "iced_aw"))]
     #[test]
     fn the_basic_tabs_take_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
-            "[[widgets.tab.rules]]\nlabel.size_px = 60.0\n",
-        )
-        .map_err(|error| format!("the patch: {error:?}"))?;
+        let patch =
+            native_theme::ThemePatch::from_toml("[[widgets.tab.rules]]\nlabel.size_px = 60.0\n")
+                .map_err(|error| format!("the patch: {error:?}"))?;
         let mut state = page_state("kde-breeze", Tab::Basic);
-        let before = next_tab_width(&state, "One");
+        let before = tab_width(&state, "One");
         splice_next(&mut state, |r| {
             r.apply_patch(&patch);
             r.tab.item_gap = Some(9.0);
             r.tab.active_outward_corner_radius = Some(5.0);
         });
         state.label_widths.clear();
-        let widths = BASIC_TABS.map(|label| next_tab_width(&state, label));
+        let widths = BASIC_TABS.map(|label| tab_width(&state, label));
         if widths[0] <= before + 1.0 {
             return Err(format!(
-                "next_tab_width is {}px at 60 px, {before}px before: the patch sizes no label",
+                "tab_width is {}px at 60 px, {before}px before: the patch sizes no label",
                 widths[0]
             ));
         }
@@ -40440,13 +40397,13 @@ mod tests {
         for (tab, width) in [(one, widths[0]), (two, widths[1])] {
             if !near(tab.width, width) {
                 faults.push(format!(
-                    "a tab is {}px wide, next_tab_width {width}px",
+                    "a tab is {}px wide, tab_width {width}px",
                     tab.width
                 ));
             }
         }
         let row = two.x + two.width - one.x;
-        let widest = basic_widest(state.next_shown(), basic_tabs_width(&state));
+        let widest = basic_widest(state.shown(), basic_tabs_width(&state));
         if widest + 0.01 < row + 10.0 {
             faults.push(format!(
                 "the column rule counts {widest}px for a {row}px row and 10px of flares"
@@ -40470,7 +40427,7 @@ mod tests {
     /// columns 17 px apart.
     #[test]
     fn the_basic_page_lays_its_columns_out_on_the_0_8_0_theme() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.scrollbar.rules]]\ntrack.min_size = [14.0, \"none\"]\n\
              [[widgets.combo_box.rules]]\nfield.min_size = [300.0, \"none\"]\n",
         )
@@ -40483,7 +40440,7 @@ mod tests {
             r.layout.section_gap = Some(17.0);
         });
         let count = basic_column_count(
-            state.next_shown(),
+            state.shown(),
             basic_tabs_width(&state),
             basic_segmented_width(&state),
             content_width(&state),
@@ -40561,30 +40518,30 @@ mod tests {
         for (id, want) in [
             (
                 "chrome.page_tabs.basic",
-                "native_theme_iced::next::tab_flares, over the row",
+                "native_theme_iced::tab_flares, over the row",
             ),
             (
                 "chrome.side_panel.inspector_tabs.widget",
-                "native_theme_iced::next::tab_flares, over the row",
+                "native_theme_iced::tab_flares, over the row",
             ),
             (
                 "basic.tabs.one",
                 if aw {
-                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                    "native_theme_iced::tab_flares, over the bar (the selected tab under \
                      the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
                      outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
                      tab_bar_from, while its flares, their arcs and the strip stay)"
                 } else {
-                    "native_theme_iced::next::tab_flares, over the row"
+                    "native_theme_iced::tab_flares, over the row"
                 },
             ),
             (
                 "chrome.page_tabs",
-                "the row's padding at both ends (next_flare_room)",
+                "the row's padding at both ends (flare_room)",
             ),
             (
                 "chrome.side_panel.inspector_tabs",
-                "the row's padding at both ends (next_flare_room)",
+                "the row's padding at both ends (flare_room)",
             ),
             (
                 "basic.tabs.bar",
@@ -40592,7 +40549,7 @@ mod tests {
                     "a container's padding outside the bar at both ends, filled \
                      tab.bar(NONE).fill as the bar is"
                 } else {
-                    "the row's padding at both ends (next_flare_room)"
+                    "the row's padding at both ends (flare_room)"
                 },
             ),
             ("basic.page", "room for both flares in basic_column_count"),
@@ -40619,7 +40576,7 @@ mod tests {
         // A stated outline of the unselected tab is the hovered open tab's
         // under iced_aw (styles/aw.rs tab_bar_from), and the route says so.
         if aw {
-            let patch = native_theme::next::ThemePatch::from_toml(
+            let patch = native_theme::ThemePatch::from_toml(
                 "[[widgets.tab.rules]]\ntab.stroke = { width = 1.0, color = \"#13579b\" }\n",
             );
             assert!(patch.is_ok(), "the patch: {patch:?}");
@@ -40656,7 +40613,7 @@ mod tests {
         drawing(
             element,
             "tab.tab(SELECTED).fill",
-            Shown::opening(state.next_shown()),
+            Shown::opening(state.shown()),
         )
         .map(|d| d.rows)
     }
@@ -40667,9 +40624,9 @@ mod tests {
         image: &image::RgbaImage,
         rect: Rectangle,
         scale: f32,
-        colour: native_theme::next::Color,
+        colour: native_theme::Color,
     ) -> (usize, usize) {
-        let want = next_colour(colour).into_rgba8();
+        let want = iced_colour(colour).into_rgba8();
         let pixels = pixels_in(image, rect, scale);
         let inked = pixels
             .iter()
@@ -40703,32 +40660,29 @@ mod tests {
     /// A state's installed 0.8.0 themes, the active window's and the
     /// inactive one's, as a test keeps them to set them back.
     #[cfg(feature = "iced_aw")]
-    type NextThemes = (
-        native_theme::next::ResolvedTheme,
-        native_theme::next::ResolvedTheme,
-    );
+    type Themes = (native_theme::ResolvedTheme, native_theme::ResolvedTheme);
 
-    /// `state`'s installed 0.8.0 themes ([`NextThemes`]).
+    /// `state`'s installed 0.8.0 themes ([`Themes`]).
     #[cfg(feature = "iced_aw")]
-    fn next_themes(state: &State) -> NextThemes {
-        (state.next_resolved.clone(), state.next_inactive.clone())
+    fn themes(state: &State) -> Themes {
+        (state.resolved.clone(), state.inactive.clone())
     }
 
     /// `state`'s installed 0.8.0 themes set back to `themes`.
     #[cfg(feature = "iced_aw")]
-    fn next_restored(state: &mut State, themes: &NextThemes) {
-        state.next_resolved = themes.0.clone();
-        state.next_inactive = themes.1.clone();
+    fn restored(state: &mut State, themes: &Themes) {
+        state.resolved = themes.0.clone();
+        state.inactive = themes.1.clone();
     }
 
     /// `state`'s installed 0.8.0 themes set back to `themes` and patched by
     /// `toml`, a patch of the test's own, in the active window and the
     /// inactive one; an error where the patch does not parse.
     #[cfg(feature = "iced_aw")]
-    fn next_patched(state: &mut State, themes: &NextThemes, toml: &str) -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(toml)
+    fn patched(state: &mut State, themes: &Themes, toml: &str) -> Result<(), String> {
+        let patch = native_theme::ThemePatch::from_toml(toml)
             .map_err(|error| format!("the patch {toml:?}: {error:?}"))?;
-        next_restored(state, themes);
+        restored(state, themes);
         splice_next(state, |r| r.apply_patch(&patch));
         Ok(())
     }
@@ -40792,18 +40746,18 @@ mod tests {
 
     /// M9-150's class on the Extra page (theme-data): the `iced_aw` menus'
     /// text is drawn at its line box, `menu.item_label(NONE)`'s
-    /// ([`next_line_box`]), as the window's menus' is, where iced's own is
+    /// ([`line_box`]), as the window's menus' is, where iced's own is
     /// 1.3 times the size, and a row of a stated height,
     /// `menu.item(NONE).max_size[1]`, grows above a text scale of 1 to hold
     /// its line and padding, as the window's rows do. At 1 and at 1.5 the
     /// File title is that line box plus its padding above and below,
     /// `menu_bar.item(NONE).padding` where stated, else the rows'
-    /// ([`next_title_padding`]); the File menu's first row is the stated
+    /// ([`title_padding`]); the File menu's first row is the stated
     /// height at 1 and at least that line box, rounded up, plus the padding
     /// at 1.5 (adwaita, macos-monterey, material-3), and where the theme
     /// states no row height the line box plus the padding, at least
     /// `menu.item(NONE).min_size[1]` where it states that (kde-breeze,
-    /// [`next_menu_row_height`]), and so is the context
+    /// [`menu_row_height`]), and so is the context
     /// menu's first entry, as gpui's context menu is a `PopupMenu` whose rows
     /// its drop-downs share (gpui-component 0.9.1 `menu/context_menu.rs`).
     /// Each is computed from the theme at test time.
@@ -40818,14 +40772,14 @@ mod tests {
             let mut state = extra_state(preset, AppColorMode::Light);
             state.accessibility.text_scaling_factor = factor;
             rescaled(&mut state, preset, false);
-            let r = state.next_shown().clone();
+            let r = state.shown().clone();
             let label = r.menu.item_label(WidgetState::NONE);
-            let line = next_line_box(&r.typography, &label);
+            let line = line_box(&r.typography, &label);
             assert!(
                 (line - label.size_px * 1.3).abs() > 0.01,
                 "{preset}: the row's line box is iced's own 1.3 times its size, which tells nothing"
             );
-            let pad = next_menu_row_padding(&r);
+            let pad = menu_row_padding(&r);
             let item = r.menu.item(WidgetState::NONE);
             let row = match (item.max_size[1], item.min_size[1]) {
                 (Some(h), _) if factor > 1.0 => h.max(line.ceil() + pad.y()),
@@ -40838,7 +40792,7 @@ mod tests {
                 (
                     "the File title",
                     rects.get(probes::AW_FILE),
-                    line + next_title_padding(&r, pad).y(),
+                    line + title_padding(&r, pad).y(),
                 ),
                 (
                     "the File menu's first row",
@@ -40876,7 +40830,7 @@ mod tests {
     #[test]
     fn the_extra_menu_rows_centre_their_label() -> Result<(), String> {
         let state = extra_state("material-3", AppColorMode::Light);
-        let theirs = next_themes(&state);
+        let theirs = themes(&state);
         // The label's first line below the top of `id`'s row, in logical
         // pixels, with the stated row height `height`: the first line whose
         // pixels a change of `menu.item_label(NONE).color` changes.
@@ -40888,7 +40842,7 @@ mod tests {
                         "[[widgets.menu.rules]]\nitem.max_size = [\"none\", {height:?}]\n{}",
                         home_toml("menu.item_label(NONE).color", label)?
                     );
-                    next_patched(&mut state, &theirs, &toml)?;
+                    patched(&mut state, &theirs, &toml)?;
                     Ok(extra_frame(&state, open))
                 };
                 let (first, rects, scale) = drawn("#9b1357")?;
@@ -40910,7 +40864,7 @@ mod tests {
                     .map(|y| (y - y0) as f32 / scale)
                     .ok_or_else(|| format!("{id}'s label is not drawn in its row"))
             };
-        let stated = state.next_shown().menu.item(WidgetState::NONE).max_size[1]
+        let stated = state.shown().menu.item(WidgetState::NONE).max_size[1]
             .ok_or("material-3 states no menu.item(NONE).max_size[1]")?;
         let mut faults = Vec::new();
         for (what, open, id) in [
@@ -40960,7 +40914,7 @@ mod tests {
     #[test]
     fn the_extra_menus_are_the_themes_menus() -> Result<(), String> {
         let mut state = extra_state("kde-breeze", AppColorMode::Light);
-        let theirs = next_themes(&state);
+        let theirs = themes(&state);
         let [fill_hex, label_hex, panel_hex] = ["#13579b", "#9b1357", "#579b13"];
         let [fill, label, panel_fill] = [fill_hex, label_hex, panel_hex].map(spliced_colour);
         let rect = |rects: &ElementRects, id: &str| {
@@ -40982,18 +40936,18 @@ mod tests {
         // The File title at rest.
         let (base, rects, scale) = extra_frame(&state, |_| {});
         let title = rect(&rects, probes::AW_FILE)?;
-        next_patched(&mut state, &theirs, &push_fill)?;
+        patched(&mut state, &theirs, &push_fill)?;
         let (image, _, _) = extra_frame(&state, |_| {});
         faults.extend(unfilled(&image, scale, "the File title", title));
-        next_patched(&mut state, &theirs, &rest_label)?;
+        patched(&mut state, &theirs, &rest_label)?;
         let (image, _, _) = extra_frame(&state, |_| {});
         let title_moved = pixels_in(&image, title, scale) != pixels_in(&base, title, scale);
 
         // The File menu open, its first row at rest.
-        next_restored(&mut state, &theirs);
+        restored(&mut state, &theirs);
         let (base, rects, _) = extra_frame(&state, open_extra_file_menu);
         let row = rect(&rects, probes::AW_NEW_WINDOW)?;
-        next_patched(&mut state, &theirs, &rest_label)?;
+        patched(&mut state, &theirs, &rest_label)?;
         let (image, _, _) = extra_frame(&state, open_extra_file_menu);
         let row_moved = pixels_in(&image, row, scale) != pixels_in(&base, row, scale);
 
@@ -41001,7 +40955,7 @@ mod tests {
         let r = &theirs.0;
         let line = menu_frame_width(r);
         let [Some(top), Some(right), Some(bottom), Some(left)] =
-            iced_next::padding_of(&r.menu.panel(WidgetState::NONE))
+            native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE))
         else {
             return Err("kde-breeze states no four sides of menu.panel(NONE).padding".into());
         };
@@ -41013,14 +40967,14 @@ mod tests {
             bottom + 9.0,
             left + 9.0
         );
-        next_patched(&mut state, &theirs, &wide)?;
+        patched(&mut state, &theirs, &wide)?;
         let (image, rects, _) = extra_frame(&state, open_extra_file_menu);
         let (title, row) = (
             rect(&rects, probes::AW_FILE)?,
             rect(&rects, probes::AW_NEW_WINDOW)?,
         );
         faults.extend(unfilled(&image, scale, "the File menu's first row", row));
-        let pad = menu_popup_padding(state.next_shown());
+        let pad = menu_popup_padding(state.shown());
         if (pad.left - (left + 9.0 + line)).abs() > 0.01 {
             faults.push(format!(
                 "the patched menu.panel(NONE).padding's left {} gives the panel a left padding \
@@ -41066,7 +41020,7 @@ mod tests {
         }
 
         // The Recent submenu, open beside its row.
-        next_restored(&mut state, &theirs);
+        restored(&mut state, &theirs);
         let (_, rects, _) = extra_frame(&state, open_extra_file_menu);
         let recent = rect(&rects, probes::AW_RECENT)?;
         let (_, rects, _) = extra_frame(&state, move |ui| {
@@ -41077,7 +41031,7 @@ mod tests {
             rect(&rects, probes::AW_RECENT)?,
             rect(&rects, probes::AW_RECENT_FIRST)?,
         );
-        let pad = menu_popup_padding(state.next_shown());
+        let pad = menu_popup_padding(state.shown());
         let clear = (sub.x - pad.left) - (recent.x + recent.width);
         if (clear - AW_MENU_GAP).abs() > 0.5 {
             faults.push(format!(
@@ -41087,7 +41041,7 @@ mod tests {
         }
 
         // The File menu's first row under the pointer.
-        next_restored(&mut state, &theirs);
+        restored(&mut state, &theirs);
         let (_, rects, _) = extra_frame(&state, open_extra_file_menu);
         let row = rect(&rects, probes::AW_NEW_WINDOW)?;
         let hover_row = move |ui: &mut Simulator<'_, Message>| {
@@ -41097,7 +41051,7 @@ mod tests {
         let hover_fill = home_toml("menu.item(HOVER).fill", fill_hex)?;
         let hover_label = home_toml("menu.item_label(HOVER).color", label_hex)?;
         let (hovered, _, _) = extra_frame(&state, hover_row);
-        next_patched(&mut state, &theirs, &hover_fill)?;
+        patched(&mut state, &theirs, &hover_fill)?;
         let (image, _, _) = extra_frame(&state, hover_row);
         let (inked, of) = inked_in(&image, row, scale, fill);
         if inked * 2 <= of {
@@ -41105,12 +41059,12 @@ mod tests {
                 "menu.item(HOVER).fill fills {inked} of the hovered File row's {of} pixels"
             ));
         }
-        next_patched(&mut state, &theirs, &hover_label)?;
+        patched(&mut state, &theirs, &hover_label)?;
         let (image, _, _) = extra_frame(&state, hover_row);
         let hovered_row_moved = pixels_in(&image, row, scale) != pixels_in(&hovered, row, scale);
 
         // The context menu's popup and its first entry at rest.
-        next_restored(&mut state, &theirs);
+        restored(&mut state, &theirs);
         let (base, rects, _) = extra_frame(&state, open_extra_context_menu);
         let (popup, copy) = (
             rect(&rects, probes::AW_CONTEXT_MENU)?,
@@ -41119,7 +41073,7 @@ mod tests {
         let pad = Padding {
             left: left + line,
             top: top + line,
-            ..menu_popup_padding(state.next_shown())
+            ..menu_popup_padding(state.shown())
         };
         if (copy.x - popup.x - pad.left).abs() > 0.5 || (copy.y - popup.y - pad.top).abs() > 0.5 {
             faults.push(format!(
@@ -41131,7 +41085,7 @@ mod tests {
                 pad.top
             ));
         }
-        next_patched(&mut state, &theirs, &rest_label)?;
+        patched(&mut state, &theirs, &rest_label)?;
         let (image, _, _) = extra_frame(&state, open_extra_context_menu);
         let entry_moved = pixels_in(&image, copy, scale) != pixels_in(&base, copy, scale);
         // The patch widens kde-breeze's 1 px frame to 2, in a colour of its
@@ -41154,7 +41108,7 @@ mod tests {
                 format!("[widgets.popover]\n{stroke}"),
             )
         };
-        next_patched(
+        patched(
             &mut state,
             &theirs,
             &format!("{panel_toml}{frame_toml}{push_fill}"),
@@ -41192,13 +41146,13 @@ mod tests {
         }
 
         // The context menu's first entry under the pointer.
-        next_restored(&mut state, &theirs);
+        restored(&mut state, &theirs);
         let hover_entry = move |ui: &mut Simulator<'_, Message>| {
             open_extra_context_menu(ui);
             move_to(ui, copy.center());
         };
         let (hovered, _, _) = extra_frame(&state, hover_entry);
-        next_patched(&mut state, &theirs, &hover_fill)?;
+        patched(&mut state, &theirs, &hover_fill)?;
         let (image, _, _) = extra_frame(&state, hover_entry);
         let (inked, of) = inked_in(&image, copy, scale, fill);
         if inked * 2 <= of {
@@ -41206,7 +41160,7 @@ mod tests {
                 "menu.item(HOVER).fill fills {inked} of the hovered context entry's {of} pixels"
             ));
         }
-        next_patched(&mut state, &theirs, &hover_label)?;
+        patched(&mut state, &theirs, &hover_label)?;
         let (image, _, _) = extra_frame(&state, hover_entry);
         let hovered_entry_moved =
             pixels_in(&image, copy, scale) != pixels_in(&hovered, copy, scale);
@@ -41262,7 +41216,7 @@ mod tests {
     fn the_extra_tab_bars_curve_out_at_the_open_tabs_feet() -> Result<(), String> {
         let [open_fill, bar_fill] = ["#13579b", "#579b13"].map(spliced_colour);
         let is = |image: &image::RgbaImage, x: u32, y: u32, colour| {
-            let want = next_colour(colour).into_rgba8();
+            let want = iced_colour(colour).into_rgba8();
             image
                 .get_pixel_checked(x, y)
                 .is_some_and(|p| p.0.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2))
@@ -41274,8 +41228,8 @@ mod tests {
         );
         for radius in [Some(4.0), None] {
             let mut state = extra_state("windows-11", AppColorMode::Light);
-            let theirs = next_themes(&state);
-            next_patched(&mut state, &theirs, &fills)?;
+            let theirs = themes(&state);
+            patched(&mut state, &theirs, &fills)?;
             splice_next(&mut state, |r| r.tab.active_outward_corner_radius = radius);
             let bar_height = aw_bar_height(&state);
             let (image, rects, scale) = extra_frame(&state, |_| {});
@@ -41322,9 +41276,10 @@ mod tests {
                 };
                 // The tab's outer left edge, its fill's being the open tab's
                 // stroke width in.
-                let line =
-                    iced_next::stroke_width_of(&state.next_shown().tab.tab(WidgetState::SELECTED))
-                        .ok_or("windows-11 states no tab.tab(SELECTED).stroke")?;
+                let line = native_theme_iced::stroke_width_of(
+                    &state.shown().tab.tab(WidgetState::SELECTED),
+                )
+                .ok_or("windows-11 states no tab.tab(SELECTED).stroke")?;
                 let x0 = mid_left as f32 / scale - line;
                 let room = ((x0 - 3.5) * scale).floor() as u32;
                 assert!(
@@ -41361,9 +41316,9 @@ mod tests {
         for preset in installed_presets() {
             for mode in [AppColorMode::Light, AppColorMode::Dark] {
                 let state = extra_state(preset, mode);
-                let r = state.next_shown();
+                let r = state.shown();
                 let style = r.tab.label(WidgetState::NONE);
-                let font = next_measured_font(&style);
+                let font = measured_font(&style);
                 let min_width = r.tab.tab(WidgetState::NONE).min_size[0];
                 let size = style.size_px + 1.0;
                 let line = line_of(size);
@@ -41406,7 +41361,7 @@ mod tests {
     }
 
     /// M9b Step 8, round 2 (ux): the Basic page's `iced_aw` `TabBar` takes
-    /// the Extra page's rule ([`next_aw_tab_width`]): both tabs one width
+    /// the Extra page's rule ([`aw_tab_width`]): both tabs one width
     /// that fits the wider label, never below `tab.tab(NONE).min_size[0]`
     /// where stated, so no label wraps. iced_aw lays a label out at its text
     /// size plus one inside a `Column` padded [`AW_TAB_LABEL_PADDING`]
@@ -41429,18 +41384,18 @@ mod tests {
                         return Err(format!("{preset} does not install"));
                     }
                     if narrow {
-                        let theirs = next_themes(&state);
+                        let theirs = themes(&state);
                         let height = theirs.0.tab.tab(WidgetState::NONE).min_size[1]
                             .map_or_else(|| "\"none\"".to_owned(), |h| format!("{h:?}"));
-                        next_patched(
+                        patched(
                             &mut state,
                             &theirs,
                             &format!("[[widgets.tab.rules]]\ntab.min_size = [20.0, {height}]\n"),
                         )?;
                     }
-                    let r = state.next_shown();
+                    let r = state.shown();
                     let style = r.tab.label(WidgetState::NONE);
-                    let font = next_measured_font(&style);
+                    let font = measured_font(&style);
                     let min_width = r.tab.tab(WidgetState::NONE).min_size[0];
                     if narrow && min_width != Some(20.0) {
                         return Err(format!(
@@ -41448,7 +41403,7 @@ mod tests {
                         ));
                     }
                     let size = style.size_px + 1.0;
-                    let padding = next_aw_tab_padding(r);
+                    let padding = aw_tab_padding(r);
                     let (drawn, _) = drawn_frame(&state);
                     for (label, tab_id) in BASIC_TABS
                         .into_iter()
@@ -41489,12 +41444,12 @@ mod tests {
     }
 
     /// The height the `iced_aw` bars are drawn at under `state`
-    /// ([`next_aw_tab_height`]), at the padding they are drawn with.
+    /// ([`aw_tab_height`]), at the padding they are drawn with.
     #[cfg(feature = "iced_aw")]
     fn aw_bar_height(state: &State) -> f32 {
-        let r = state.next_shown();
-        let padding = next_aw_tab_padding(r);
-        next_aw_tab_height(r, padding)
+        let r = state.shown();
+        let padding = aw_tab_padding(r);
+        aw_tab_height(r, padding)
     }
 
     /// M9x CI item I1 (M9-169): the Basic page's `iced_aw` `TabBar` leaves
@@ -41513,7 +41468,7 @@ mod tests {
         let mut faults = Vec::new();
         for (preset, dark) in every_preset_in_both_modes() {
             let state = loaded(preset, dark);
-            let size = state.next_shown().tab.label(WidgetState::NONE).size_px + 1.0;
+            let size = state.shown().tab.label(WidgetState::NONE).size_px + 1.0;
             let line = f32::from(text::LineHeight::default().to_absolute(iced::Pixels(size)));
             // The row's container, the flares' stack, its bar, then the
             // tab's row, its label's column and the label.
@@ -41570,7 +41525,7 @@ mod tests {
                 state.install_in_mode(ThemeChoice::Preset("windows-11".to_owned()), mode),
                 "windows-11 does not install"
             );
-            let next = state.next_shown();
+            let next = state.shown();
             let label = next.list.item_label(WidgetState::NONE);
             let line = if label.stated.contains(TextStated::LINE_HEIGHT) {
                 label.line_height
@@ -41728,18 +41683,18 @@ mod tests {
     fn the_basic_column_rule_reserves_the_fitted_tabs() -> Result<(), String> {
         let mut state = page_state("kde-breeze", Tab::Basic);
         let least = {
-            let patch = native_theme::next::ThemePatch::from_toml(
+            let patch = native_theme::ThemePatch::from_toml(
                 "[[widgets.tab.rules]]\nlabel.size_px = 40.0\n",
             )
             .map_err(|error| format!("the patch: {error:?}"))?;
             splice_next(&mut state, |r| r.apply_patch(&patch));
-            let r = state.next_shown();
+            let r = state.shown();
             if r.tab.label(WidgetState::NONE).size_px != 40.0 {
                 return Err("the patch does not size the tab label".into());
             }
             let min = r.tab.tab(WidgetState::NONE).min_size[0]
                 .ok_or("kde-breeze states no tab.tab(NONE).min_size[0]")?;
-            2.0 * min + next_tab_gap(r)
+            2.0 * min + tab_gap(r)
         };
         let (drawn, _) = drawn_frame(&state);
         let (Some(one), Some(two)) = (drawn.get("basic.tabs.one"), drawn.get("basic.tabs.two"))
@@ -41747,15 +41702,15 @@ mod tests {
             return Err("the Basic tabs are not drawn".into());
         };
         let row = (two.x + two.width) - one.x;
-        let next = state.next_shown();
-        let others = next_drop_down_width(next).max(BASIC_WIDE).max(BASIC_WIDTH);
+        let next = state.shown();
+        let others = drop_down_width(next).max(BASIC_WIDE).max(BASIC_WIDTH);
         if row <= least.max(others) + 0.01 {
             return Err(format!(
                 "the tab row is {row}px, no wider than two least widths and the gap ({least}) \
                  or the page's other widest control ({others}): the case is not met"
             ));
         }
-        let room = next_flare_room(next);
+        let room = flare_room(next);
         let widest = basic_widest(next, basic_tabs_width(&state));
         if widest + 0.01 >= row + room + room {
             Ok(())
@@ -41773,7 +41728,7 @@ mod tests {
     /// spacing, none, where it does not (`DEFAULT_SPACING`, iced_aw 0.14.1
     /// `src/widget/tab_bar.rs:43`), over every preset the Theme row installs
     /// ([`installed_presets`]) in both modes (adwaita and kde-breeze state
-    /// 0): its tabs are all one width, [`next_aw_tab_width`] (the widest
+    /// 0): its tabs are all one width, [`aw_tab_width`] (the widest
     /// label's, at least `tab.tab(NONE).min_size[0]` where stated), and each
     /// label is centred in its tab, so two neighbours' labels are that width
     /// and the gap apart. The `Tabs` beside it take the same gap: under
@@ -41805,10 +41760,10 @@ mod tests {
         for preset in installed_presets() {
             for mode in [AppColorMode::Light, AppColorMode::Dark] {
                 let state = extra_state(preset, mode);
-                let r = state.next_shown();
-                let padding = next_aw_tab_padding(r);
-                let width = next_aw_tab_width(&state, &AW_TAB_BAR_LABELS, padding);
-                let want = width + next_tab_gap(r);
+                let r = state.shown();
+                let padding = aw_tab_padding(r);
+                let width = aw_tab_width(&state, &AW_TAB_BAR_LABELS, padding);
+                let want = width + tab_gap(r);
                 let [overview, details] = centres(&state);
                 if (details - overview - want).abs() > 0.5 {
                     faults.push(format!(
@@ -41824,13 +41779,13 @@ mod tests {
         let mut state = extra_state("kde-breeze", AppColorMode::Light);
         let [open_hex, other_hex] = ["#13579b", "#9b1357"];
         let [open_fill, other_fill] = [open_hex, other_hex].map(spliced_colour);
-        let theirs = next_themes(&state);
+        let theirs = themes(&state);
         let fills = format!(
             "{}{}",
             home_toml("tab.tab(SELECTED).fill", open_hex)?,
             home_toml("tab.tab(NONE).fill", other_hex)?
         );
-        next_patched(&mut state, &theirs, &fills)?;
+        patched(&mut state, &theirs, &fills)?;
         // How far the Tabs' second tab's fill starts from where the open
         // first tab's ends, across the middle of their bar, in logical
         // pixels: the gap between them, and the open tab's frame.
@@ -41844,8 +41799,8 @@ mod tests {
             // bar out at the width its limits give, which can pass the
             // bounds it reports for the Tabs.
             let xs = (tabs.x * scale) as u32..image.width();
-            let is = |x: u32, colour: native_theme::next::Color| {
-                let want = next_colour(colour).into_rgba8();
+            let is = |x: u32, colour: native_theme::Color| {
+                let want = iced_colour(colour).into_rgba8();
                 x < image.width()
                     && y < image.height()
                     && image
@@ -41866,7 +41821,7 @@ mod tests {
         let [overview, details] = centres(&state);
         let apart = between(&state);
         let gap = state
-            .next_shown()
+            .shown()
             .tab
             .item_gap
             .ok_or("kde-breeze states no tab.item_gap")?
@@ -41888,7 +41843,7 @@ mod tests {
         }
     }
 
-    /// [`next_aw_tab_padding`] pads an `iced_aw` tab by its stated sides
+    /// [`aw_tab_padding`] pads an `iced_aw` tab by its stated sides
     /// plus the open tab's outline as iced_aw draws it, over the padding
     /// (iced_aw 0.14.1 `src/widget/tab_bar.rs:494`, `:853-873`): on every
     /// preset, each side `tab.tab(NONE).padding` states plus
@@ -41905,26 +41860,26 @@ mod tests {
         let sides = |p: Padding| (p.top, p.right, p.bottom, p.left);
         let own = iced_aw::style::tab_bar::Style::default().tab_label_border_width;
         let outline =
-            |r: &native_theme::next::ResolvedTheme| match iced_next::styles::aw::tab_bar(r) {
-                Ok(_) => {
-                    iced_next::stroke_width_of(&r.tab.tab(WidgetState::SELECTED)).unwrap_or(own)
-                }
+            |r: &native_theme::ResolvedTheme| match native_theme_iced::styles::aw::tab_bar(r) {
+                Ok(_) => native_theme_iced::stroke_width_of(&r.tab.tab(WidgetState::SELECTED))
+                    .unwrap_or(own),
                 Err(_) => own,
             };
         let mut failures = Vec::new();
         let mut patched_checked = 0;
         let mut own_sides_checked = 0;
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let line = outline(&r);
             let side = |stated: Option<f32>, line: f32| stated.map_or(AW_TAB_PADDING, |v| v + line);
-            let [top, right, bottom, left] = iced_next::padding_of(&r.tab.tab(WidgetState::NONE));
+            let [top, right, bottom, left] =
+                native_theme_iced::padding_of(&r.tab.tab(WidgetState::NONE));
             let want = (
                 side(top, line),
                 side(right, line),
                 side(bottom, line),
                 side(left, line),
             );
-            let drawn = sides(next_aw_tab_padding(&r));
+            let drawn = sides(aw_tab_padding(&r));
             if drawn != want {
                 failures.push(format!("{label}: {drawn:?}, want {want:?}"));
             }
@@ -41935,7 +41890,7 @@ mod tests {
                 ("{ width = 2.0, color = \"#ff0000\" }", 2.0),
                 ("\"none\"", 0.0),
             ] {
-                let patch = native_theme::next::ThemePatch::from_toml(&format!(
+                let patch = native_theme::ThemePatch::from_toml(&format!(
                     "[[widgets.tab.rules]]\ntab.padding = {{ top = 3.0, right = 5.0, bottom = 7.0, \
                      left = 9.0 }}\n\n[[widgets.tab.rules]]\nstates = [\"selected\"]\n\
                      tab.stroke = {stroke}\n"
@@ -41943,12 +41898,12 @@ mod tests {
                 .map_err(|error| format!("the tab patch: {error:?}"))?;
                 let mut patched = r.clone();
                 patched.apply_patch(&patch);
-                if iced_next::styles::aw::tab_bar(&patched).is_err() {
+                if native_theme_iced::styles::aw::tab_bar(&patched).is_err() {
                     continue;
                 }
                 patched_checked += 1;
                 let want = (3.0 + width, 5.0 + width, 7.0 + width, 9.0 + width);
-                let drawn = sides(next_aw_tab_padding(&patched));
+                let drawn = sides(aw_tab_padding(&patched));
                 if drawn != want {
                     failures.push(format!(
                         "{label}, the open tab's stroke {stroke}: {drawn:?}, want {want:?}"
@@ -41969,33 +41924,33 @@ mod tests {
         }
     }
 
-    /// [`next_aw_list_padding`] gives the `SelectionList`'s rows
+    /// [`aw_list_padding`] gives the `SelectionList`'s rows
     /// `list.row(NONE).min_size[1]` as a least height, never a height the
     /// padding is cut to: iced_aw lays a row out as its text size plus the
     /// padding's top and bottom (iced_aw 0.14.1
     /// `src/widget/selection_list/list.rs:118`, `:209`), so on every preset
     /// that row is the larger of the stated least height and
-    /// `list.item_label(NONE)`'s size plus [`next_list_row_padding`]'s top
+    /// `list.item_label(NONE)`'s size plus [`list_row_padding`]'s top
     /// and bottom, the padding's left and right kept; a patch stating a
     /// 60 px least height makes the row 60 tall, one stating 1 px leaves the
-    /// padding as [`next_list_row_padding`] gives it.
+    /// padding as [`list_row_padding`] gives it.
     #[cfg(feature = "iced_aw")]
     #[test]
     fn the_aw_list_rows_take_the_least_row_height() -> Result<(), String> {
         let mut failures = Vec::new();
-        for (label, theirs) in next_combinations() {
+        for (label, theirs) in combinations() {
             for least in [None, Some(60.0_f32), Some(1.0)] {
                 let mut r = theirs.clone();
                 if let Some(height) = least {
-                    let patch = native_theme::next::ThemePatch::from_toml(&format!(
+                    let patch = native_theme::ThemePatch::from_toml(&format!(
                         "[[widgets.list.rules]]\nrow.min_size = [\"none\", {height:?}]\n"
                     ))
                     .map_err(|error| format!("the list patch: {error:?}"))?;
                     r.apply_patch(&patch);
                 }
                 let what = format!("{label}, least {least:?}");
-                let base = next_list_row_padding(&r);
-                let pad = next_aw_list_padding(&r);
+                let base = list_row_padding(&r);
+                let pad = aw_list_padding(&r);
                 let size = r.list.item_label(WidgetState::NONE).size_px;
                 let row = size + pad.y();
                 let fitted = size + base.y();
@@ -42033,14 +41988,14 @@ mod tests {
     #[test]
     fn the_extra_card_shows_its_border_at_its_sides() -> Result<(), String> {
         let hex = "#13579b";
-        let want = next_colour(spliced_colour(hex));
+        let want = iced_colour(spliced_colour(hex));
         let toml = home_toml("card.container(NONE).stroke.color", hex)?;
         for mode in [AppColorMode::Light, AppColorMode::Dark] {
             let mut state = extra_state("kde-breeze", mode);
-            let theirs = next_themes(&state);
-            next_patched(&mut state, &theirs, &toml)?;
+            let theirs = themes(&state);
+            patched(&mut state, &theirs, &toml)?;
             let radius =
-                iced_next::radius_of(&state.next_shown().card.container(WidgetState::NONE))
+                native_theme_iced::radius_of(&state.shown().card.container(WidgetState::NONE))
                     .ok_or("kde-breeze states no card.container(NONE).corners")?;
             let card = std::cell::Cell::new(Rectangle::default());
             let (image, _, scale) =
@@ -42078,7 +42033,7 @@ mod tests {
     }
 
     /// M9-143, as M9b Step 8 N1 rules it (theme-data): the Extra page's
-    /// `Card` pads each section by the one card rule ([`next_card_padding`]):
+    /// `Card` pads each section by the one card rule ([`card_padding`]):
     /// under kde-breeze, which states every side of
     /// `card.container(NONE).padding`, the head's title and the body's
     /// caption start its left side plus `card.container(NONE).stroke.width`
@@ -42094,11 +42049,11 @@ mod tests {
         let mut faults = Vec::new();
         for preset in ["kde-breeze", "adwaita", "material-3"] {
             let state = extra_state(preset, AppColorMode::Light);
-            let r = state.next_shown();
+            let r = state.shown();
             let container = r.card.container(WidgetState::NONE);
-            let sides = iced_next::padding_of(&container);
-            let line =
-                iced_next::stroke_width_of(&container).unwrap_or(iced::Border::default().width);
+            let sides = native_theme_iced::padding_of(&container);
+            let line = native_theme_iced::stroke_width_of(&container)
+                .unwrap_or(iced::Border::default().width);
             let margin = r.layout.container_margin;
             let side = |stated: Option<f32>| {
                 stated.or(margin).map(|side| side + line).ok_or_else(|| {
@@ -42238,10 +42193,7 @@ mod tests {
     /// `drawn_with_is_what_the_pages_draw_with` reads in the page's code.
     /// Every colour row of such an info is a row of one of them.
     const DRAWN_WITH: &[(&str, &[&str])] = &[
-        (
-            "Switch (native_theme_iced::next::switch)",
-            &["styles::toggler"],
-        ),
+        ("Switch (native_theme_iced::switch)", &["styles::toggler"]),
         ("iced's Toggler", &["styles::toggler"]),
         ("Button (Primary)", &["styles::button_primary"]),
         (
@@ -42291,33 +42243,33 @@ mod tests {
 
     /// The widget functions a page draws a widget through, and the style
     /// function each draws it with: the connector's switch, on the 0.8.0
-    /// model through [`next_switch`] (`next/mod.rs` `switch`, the 0.8.0
+    /// model through [`switch`] (`next/mod.rs` `switch`, the 0.8.0
     /// `styles::toggler_over` over the window background, `styles::toggler`'s
     /// colours there); its radio, on the 0.8.0 model, through
-    /// [`next_radio`] (`next/mod.rs` `radio`, the 0.8.0 `styles::radio`);
+    /// [`themed_radio`] (`next/mod.rs` `radio`, the 0.8.0 `styles::radio`);
     /// the showcase's tooltips, all built by [`showcase_tooltip`], with
     /// `styles::tooltip`.
     const DRAWN_THROUGH: &[(&str, &str)] = &[
-        ("next_switch", "styles::toggler"),
-        ("next_radio", "styles::radio"),
+        ("switch", "styles::toggler"),
+        ("themed_radio", "styles::radio"),
         ("showcase_tooltip", "styles::tooltip"),
     ];
 
     /// The 0.8.0 style functions that paint another's colours, each with
-    /// it: `iced_next::styles::vertical_slider` is `styles::slider` with the
+    /// it: `native_theme_iced::styles::vertical_slider` is `styles::slider` with the
     /// rail as wide as the vertical track (`next/styles.rs`,
     /// `slider_across`).
     const DRAWN_AS: &[(&str, &str)] = &[("styles::vertical_slider", "styles::slider")];
 
     /// The style functions (`styles::<fn>`) `text`, code with its comments and
-    /// strings removed, calls, `iced_next::styles::<fn>`, the same function on
+    /// strings removed, calls, `native_theme_iced::styles::<fn>`, the same function on
     /// the 0.8.0 model, under the same name, those the widget functions
     /// [`DRAWN_THROUGH`] lists that it calls draw with, and those whose
     /// colours a called one paints ([`DRAWN_AS`]).
     fn styles_called(text: &str) -> BTreeSet<String> {
         let mut called = BTreeSet::new();
         for (at, _) in text.match_indices("styles::") {
-            let joined = !text[..at].ends_with("iced_next::")
+            let joined = !text[..at].ends_with("native_theme_iced::")
                 && text[..at]
                     .chars()
                     .next_back()
@@ -42509,7 +42461,7 @@ mod tests {
     /// The functions that build the Basic, Buttons, Inputs, Selection,
     /// Range, Display and Layout pages, and the page helpers they draw
     /// their widgets through.
-    const NEXT_PAGES: &[&str] = &[
+    const PAGES: &[&str] = &[
         "view_basic",
         "basic_table",
         "expander_header",
@@ -42519,12 +42471,12 @@ mod tests {
         "view_range",
         "view_display",
         "view_layout",
-        "next_section_header",
+        "section_header",
     ];
 
     /// The style functions those pages draw with on the installed 0.8.0
-    /// theme alone (`iced_next::styles::<fn>`), never the 0.7.2 namesake.
-    const NEXT_PAGE_STYLES: &[&str] = &[
+    /// theme alone (`native_theme_iced::styles::<fn>`), never the 0.7.2 namesake.
+    const PAGE_STYLES: &[&str] = &[
         "slider",
         "progress_bar",
         "segmented_control",
@@ -42536,9 +42488,9 @@ mod tests {
         "rule",
     ];
 
-    /// The style functions one of [`NEXT_PAGES`] draws with on the
-    /// installed 0.8.0 theme alone, beside [`NEXT_PAGE_STYLES`].
-    const NEXT_PAGE_OWN_STYLES: &[(&str, &[&str])] = &[
+    /// The style functions one of [`PAGES`] draws with on the
+    /// installed 0.8.0 theme alone, beside [`PAGE_STYLES`].
+    const PAGE_OWN_STYLES: &[(&str, &[&str])] = &[
         (
             "view_basic",
             &[
@@ -42588,14 +42540,14 @@ mod tests {
         ),
     ];
 
-    /// Each of [`NEXT_PAGES`] calls none of [`NEXT_PAGE_STYLES`], nor of its
-    /// own [`NEXT_PAGE_OWN_STYLES`], on the 0.7.2 model (`styles::<fn>(` not
-    /// under `iced_next::`).
+    /// Each of [`PAGES`] calls none of [`PAGE_STYLES`], nor of its
+    /// own [`PAGE_OWN_STYLES`], on the 0.7.2 model (`styles::<fn>(` not
+    /// under `native_theme_iced::`).
     #[test]
     fn the_pages_draw_with_the_0_8_0_styles() -> Result<(), String> {
         let source = strip_comments_and_strings(SHOWCASE);
         let mut faults = Vec::new();
-        for page in NEXT_PAGES {
+        for page in PAGES {
             let start = source
                 .find(&format!("\nfn {page}"))
                 .ok_or(format!("no fn {page}"))?;
@@ -42605,11 +42557,11 @@ mod tests {
                 .ok_or(format!("fn {page} has no body"))?;
             let close = close_of_block(&source, open).ok_or(format!("fn {page} is not closed"))?;
             let body = &source[open..close];
-            let own = NEXT_PAGE_OWN_STYLES
+            let own = PAGE_OWN_STYLES
                 .iter()
                 .filter(|(name, _)| name == page)
                 .flat_map(|(_, styles)| styles.iter());
-            for style in NEXT_PAGE_STYLES.iter().chain(own) {
+            for style in PAGE_STYLES.iter().chain(own) {
                 let call = format!("styles::{style}(");
                 for (at, _) in body.match_indices(&call) {
                     let before = &body[..at];
@@ -42617,7 +42569,7 @@ mod tests {
                         .chars()
                         .next_back()
                         .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':');
-                    if !joined || !before.ends_with("iced_next::") {
+                    if !joined || !before.ends_with("native_theme_iced::") {
                         faults.push(format!("{page} calls the 0.7.2 {call}"));
                     }
                 }
@@ -42630,14 +42582,14 @@ mod tests {
         }
     }
 
-    /// The slider's Widget Info sizes are what `iced_next::styles::slider`
+    /// The slider's Widget Info sizes are what `native_theme_iced::styles::slider`
     /// gives iced on the installed 0.8.0 theme: a stated rail and handle,
     /// with their homes; the vertical slider's rail is the vertical track's
-    /// width, `iced_next::styles::vertical_slider`'s, not the horizontal
+    /// width, `native_theme_iced::styles::vertical_slider`'s, not the horizontal
     /// track's height.
     #[test]
     fn the_slider_info_sizes_are_the_0_8_0_slider_s() -> Result<(), String> {
-        let stated = native_theme::next::ThemePatch::from_toml(
+        let stated = native_theme::ThemePatch::from_toml(
             "[[widgets.slider.rules]]\norientation = \"horizontal\"\n\
              track.min_size = [\"none\", 9.0]\n\
              [[widgets.slider.rules]]\norientation = \"vertical\"\n\
@@ -42647,9 +42599,9 @@ mod tests {
         .map_err(|error| format!("the patch: {error:?}"))?;
         let mut state = page_state("kde-breeze", Tab::Range);
         splice_next(&mut state, |r| r.apply_patch(&stated));
-        let next = state.next_shown();
-        let theme = native_theme_iced::next::to_theme(next).map_err(|e| format!("{e:?}"))?;
-        let style = iced_next::styles::slider(next).map_err(|e| format!("{e:?}"))?(
+        let next = state.shown();
+        let theme = native_theme_iced::to_theme(next).map_err(|e| format!("{e:?}"))?;
+        let style = native_theme_iced::styles::slider(next).map_err(|e| format!("{e:?}"))?(
             &theme,
             slider::Status::Active,
         );
@@ -42661,15 +42613,13 @@ mod tests {
         if style.rail.width != 9.0 || radius != 11.5 {
             faults.push(format!("the style draws {} and {radius}", style.rail.width));
         }
-        let vertical = iced_next::styles::vertical_slider(next).map_err(|e| format!("{e:?}"))?(
-            &theme,
-            slider::Status::Active,
-        );
+        let vertical = native_theme_iced::styles::vertical_slider(next)
+            .map_err(|e| format!("{e:?}"))?(&theme, slider::Status::Active);
         if vertical.rail.width != 13.0 {
             faults.push(format!("the vertical style draws {}", vertical.rail.width));
         }
-        let [rail, thumb] = next_slider_size_rows(next, Orientation::Horizontal);
-        let [vertical_rail, vertical_thumb] = next_slider_size_rows(next, Orientation::Vertical);
+        let [rail, thumb] = slider_size_rows(next, Orientation::Horizontal);
+        let [vertical_rail, vertical_thumb] = slider_size_rows(next, Orientation::Vertical);
         for (row, expected) in [
             (
                 &rail,
@@ -42698,18 +42648,18 @@ mod tests {
     /// says so with the home.
     #[test]
     fn the_iced_toggler_takes_the_0_8_0_track_height() -> Result<(), String> {
-        let patch = native_theme::next::ThemePatch::from_toml(
+        let patch = native_theme::ThemePatch::from_toml(
             "[[widgets.switch.rules]]\ntrack.min_size = [\"none\", 31.0]\n",
         )
         .map_err(|error| format!("the patch: {error:?}"))?;
         let mut state = page_state("kde-breeze", Tab::Selection);
         splice_next(&mut state, |r| r.apply_patch(&patch));
-        let next = state.next_shown();
-        if let Err(unmapped) = iced_next::styles::toggler(next) {
+        let next = state.shown();
+        if let Err(unmapped) = native_theme_iced::styles::toggler(next) {
             return Err(format!("the toggler is iced's own: {unmapped}"));
         }
-        let size = next_toggler_size(next);
-        let [_, (_, height), _, _] = next_toggler_rows(next);
+        let size = toggler_size(next);
+        let [_, (_, height), _, _] = toggler_rows(next);
         if size != 31.0 || height != "31px, switch.track(NONE).min_size[1]" {
             return Err(format!("{size} tall, {height:?}"));
         }
@@ -42722,19 +42672,18 @@ mod tests {
     /// colour in every status), on every preset.
     #[test]
     fn the_pressed_expander_title_is_the_stated_pressed_label() -> Result<(), String> {
-        let title = |r: &native_theme::next::ResolvedTheme,
-                     status: button::Status|
-         -> Result<Color, String> {
-            let theme = native_theme_iced::next::to_theme(r).map_err(|e| format!("{e:?}"))?;
-            let style = next_expander_style(r).map_err(|e| format!("{e:?}"))?;
-            Ok(style(&theme, status).text_color)
-        };
+        let title =
+            |r: &native_theme::ResolvedTheme, status: button::Status| -> Result<Color, String> {
+                let theme = native_theme_iced::to_theme(r).map_err(|e| format!("{e:?}"))?;
+                let style = expander_style(r).map_err(|e| format!("{e:?}"))?;
+                Ok(style(&theme, status).text_color)
+            };
         let mut faults = Vec::new();
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let pressed = r.expander.header_label(WidgetState::PRESSED);
             let rest = title(&r, button::Status::Active)?;
             let want = if pressed.from_state.contains(TextStated::COLOR) {
-                next_colour(pressed.color)
+                iced_colour(pressed.color)
             } else {
                 rest
             };
@@ -42777,7 +42726,7 @@ mod tests {
             "styles::button_danger.background (Disabled)",
         ),
         (
-            "Switch (native_theme_iced::next::switch)",
+            "Switch (native_theme_iced::switch)",
             "styles::toggler.foreground (Active { is_toggled: false })",
         ),
         (
@@ -42802,11 +42751,11 @@ mod tests {
     fn row_ink(
         row: &str,
         status: Option<&str>,
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         theme: &Theme,
     ) -> Option<Ink> {
         fn at<S: Copy + std::fmt::Debug, O>(
-            style: iced_next::Mapped<impl Fn(&Theme, S) -> O>,
+            style: native_theme_iced::Mapped<impl Fn(&Theme, S) -> O>,
             statuses: &[S],
             inks: fn(&O) -> Vec<(&'static str, Ink)>,
             (theme, status, field): (&Theme, Option<&str>, &str),
@@ -42830,15 +42779,20 @@ mod tests {
         let (function, field) = row.split_once('.')?;
         let call = (theme, status, field);
         match function {
-            "styles::button" => at(iced_next::styles::button(r), &buttons, button_inks, call),
+            "styles::button" => at(
+                native_theme_iced::styles::button(r),
+                &buttons,
+                button_inks,
+                call,
+            ),
             "styles::button_primary" => at(
-                iced_next::styles::button_primary(r),
+                native_theme_iced::styles::button_primary(r),
                 &buttons,
                 button_inks,
                 call,
             ),
             "styles::button_danger" => at(
-                iced_next::styles::button_danger(r),
+                native_theme_iced::styles::button_danger(r),
                 &buttons,
                 button_inks,
                 call,
@@ -42853,7 +42807,7 @@ mod tests {
                     S::Disabled,
                 ];
                 at(
-                    iced_next::styles::text_input(r),
+                    native_theme_iced::styles::text_input(r),
                     &statuses,
                     text_input_inks,
                     call,
@@ -42869,7 +42823,7 @@ mod tests {
                     S::Disabled,
                 ];
                 at(
-                    iced_next::styles::text_editor(r),
+                    native_theme_iced::styles::text_editor(r),
                     &statuses,
                     text_editor_inks,
                     call,
@@ -42885,7 +42839,7 @@ mod tests {
                     ]
                 });
                 at(
-                    iced_next::styles::checkbox(r),
+                    native_theme_iced::styles::checkbox(r),
                     statuses.as_flattened(),
                     checkbox_inks,
                     call,
@@ -42896,7 +42850,7 @@ mod tests {
                 let statuses = [false, true]
                     .map(|is_selected| [S::Active { is_selected }, S::Hovered { is_selected }]);
                 at(
-                    iced_next::styles::radio(r),
+                    native_theme_iced::styles::radio(r),
                     statuses.as_flattened(),
                     radio_inks,
                     call,
@@ -42912,7 +42866,7 @@ mod tests {
                     ]
                 });
                 at(
-                    iced_next::styles::toggler(r),
+                    native_theme_iced::styles::toggler(r),
                     statuses.as_flattened(),
                     toggler_inks,
                     call,
@@ -42927,14 +42881,14 @@ mod tests {
                     S::Opened { is_hovered: true },
                 ];
                 at(
-                    iced_next::styles::pick_list(r),
+                    native_theme_iced::styles::pick_list(r),
                     &statuses,
                     pick_list_inks,
                     call,
                 )
             }
             "styles::menu" => at(
-                iced_next::styles::menu(r).map(statusless),
+                native_theme_iced::styles::menu(r).map(statusless),
                 &[()],
                 menu_inks,
                 call,
@@ -42942,28 +42896,33 @@ mod tests {
             "styles::slider" => {
                 use slider::Status as S;
                 let statuses = [S::Active, S::Hovered, S::Dragged];
-                at(iced_next::styles::slider(r), &statuses, slider_inks, call)
+                at(
+                    native_theme_iced::styles::slider(r),
+                    &statuses,
+                    slider_inks,
+                    call,
+                )
             }
             "styles::progress_bar" => at(
-                iced_next::styles::progress_bar(r).map(statusless),
+                native_theme_iced::styles::progress_bar(r).map(statusless),
                 &[()],
                 progress_bar_inks,
                 call,
             ),
             "styles::container_card" => at(
-                iced_next::styles::container_card(r).map(statusless),
+                native_theme_iced::styles::container_card(r).map(statusless),
                 &[()],
                 container_inks,
                 call,
             ),
             "styles::tooltip" => at(
-                iced_next::styles::tooltip(r).map(statusless),
+                native_theme_iced::styles::tooltip(r).map(statusless),
                 &[()],
                 container_inks,
                 call,
             ),
             "styles::pane_grid" => at(
-                iced_next::styles::pane_grid(r).map(statusless),
+                native_theme_iced::styles::pane_grid(r).map(statusless),
                 &[()],
                 pane_grid_inks,
                 call,
@@ -42981,37 +42940,37 @@ mod tests {
                 ];
                 match aw {
                     "styles::aw::card" => at(
-                        iced_next::styles::aw::card(r),
+                        native_theme_iced::styles::aw::card(r),
                         &statuses,
                         aw_card_inks,
                         call,
                     ),
                     "styles::aw::menu" => at(
-                        iced_next::styles::aw::menu(r),
+                        native_theme_iced::styles::aw::menu(r),
                         &statuses,
                         aw_menu_inks,
                         call,
                     ),
                     "styles::aw::tab_bar" => at(
-                        iced_next::styles::aw::tab_bar(r),
+                        native_theme_iced::styles::aw::tab_bar(r),
                         &statuses,
                         aw_tab_bar_inks,
                         call,
                     ),
                     "styles::aw::sidebar" => at(
-                        iced_next::styles::aw::sidebar(r),
+                        native_theme_iced::styles::aw::sidebar(r),
                         &statuses,
                         aw_sidebar_inks,
                         call,
                     ),
                     "styles::aw::selection_list" => at(
-                        iced_next::styles::aw::selection_list(r),
+                        native_theme_iced::styles::aw::selection_list(r),
                         &statuses,
                         aw_selection_list_inks,
                         call,
                     ),
                     "styles::aw::spinner" => at(
-                        Ok(statusless(iced_next::styles::aw::spinner(r))),
+                        Ok(statusless(native_theme_iced::styles::aw::spinner(r))),
                         &[()],
                         container_inks,
                         call,
@@ -43029,8 +42988,8 @@ mod tests {
     /// popover's and the tooltip's panels by their fields): the part states
     /// no stroke, states it none or 0 wide; no rule of the state states the
     /// part's stroke; or the splitter's divider is 0 wide.
-    fn zero_reason_holds(reason: &str, r: &native_theme::next::ResolvedTheme) -> bool {
-        use native_theme_showcase_support::next::values::{Styled, ruled_style};
+    fn zero_reason_holds(reason: &str, r: &native_theme::ResolvedTheme) -> bool {
+        use native_theme_showcase_support::values::{Styled, ruled_style};
         let part = |home: &str| -> Option<PartStyle> {
             match home {
                 "popover.panel" => return Some(r.popover.panel.clone()),
@@ -43077,14 +43036,14 @@ mod tests {
     /// body patched to one on kde-breeze.
     #[test]
     fn a_four_side_stroke_of_width_0_is_a_reason_that_holds() {
-        use native_theme::next::{
+        use native_theme::{
             ButtonRule, Color, Paint, PartPatch, StrokeAlign, StrokeSide, ThemePatch,
         };
         let side = || StrokeSide {
             width: 0.0,
             paint: Paint::Solid(Color::rgb(0.0, 0.0, 0.0)),
         };
-        let mut r = loaded("kde-breeze", false).next_shown().clone();
+        let mut r = loaded("kde-breeze", false).shown().clone();
         r.apply_patch(
             &ThemePatch::new().button(ButtonRule::new().body(PartPatch::new().stroke(
                 Stroke::sides(side(), side(), side(), side(), StrokeAlign::Inside),
@@ -43245,7 +43204,7 @@ mod tests {
             if contract_homes().is_none_or(|export| !export.rows.contains_key(row)) {
                 faults.push(format!("{title}: {row} is no row of the export"));
             }
-            let Some(ink) = row_ink(row, status, state.next_shown(), &state.current_theme) else {
+            let Some(ink) = row_ink(row, status, state.shown(), &state.current_theme) else {
                 faults.push(format!(
                     "{title}: {row} at {status:?} is no row the test draws"
                 ));
@@ -43264,7 +43223,7 @@ mod tests {
                 }
                 (None, Some((_, reason))) => {
                     let reason = reason.strip_suffix(')').unwrap_or(reason);
-                    if !zero_reason_holds(reason, state.next_shown()) {
+                    if !zero_reason_holds(reason, state.shown()) {
                         faults.push(format!("{title}: \"{line}\": the theme says otherwise"));
                     }
                 }
@@ -43357,11 +43316,11 @@ mod tests {
         let Some(export) = contract_homes() else {
             panic!("contract-homes.toml does not parse");
         };
-        type Platform = (String, native_theme::next::ResolvedTheme, Theme);
-        let platform: Vec<Platform> = next_combinations()
+        type Platform = (String, native_theme::ResolvedTheme, Theme);
+        let platform: Vec<Platform> = combinations()
             .into_iter()
             .filter(|(label, _)| export.combinations.contains(label))
-            .map(|(label, r)| match iced_next::to_theme(&r) {
+            .map(|(label, r)| match native_theme_iced::to_theme(&r) {
                 Ok(theme) => (label, r, theme),
                 Err(unmapped) => panic!("{label}: {unmapped}"),
             })
@@ -43524,7 +43483,7 @@ mod tests {
     }
 
     /// A field is in the focus ring's wrapper whether the connector maps the
-    /// theme's ring or not ([`next_focus_ring`]): kde-breeze's ring, and the
+    /// theme's ring or not ([`focus_ring`]): kde-breeze's ring, and the
     /// same theme with a `Fill` indicator, which iced cannot draw as a ring,
     /// give one widget tag, not the bare field's, so a switch between such
     /// themes keeps the tree's shape and iced the field's state.
@@ -43533,19 +43492,19 @@ mod tests {
         use iced::advanced::widget::Tree;
 
         let state = loaded("kde-breeze", false);
-        let ringed = state.next_shown();
-        if iced_next::ring_look(ringed, 0.0).is_err() {
+        let ringed = state.shown();
+        if native_theme_iced::ring_look(ringed, 0.0).is_err() {
             return Err("kde-breeze's ring is unmapped: this test needs a mapped one".into());
         }
         let mut fill = ringed.clone();
-        fill.focus_ring.kind = native_theme::next::FocusKind::Fill;
-        if iced_next::ring_look(&fill, 0.0).is_ok() {
+        fill.focus_ring.kind = native_theme::FocusKind::Fill;
+        if native_theme_iced::ring_look(&fill, 0.0).is_ok() {
             return Err("a Fill indicator is mapped: this test needs an unmapped one".into());
         }
         let field = || iced::widget::text_input::<Message, Theme, iced::Renderer>("", "");
         let bare: Element<'_, Message> = field().into();
-        let mapped = next_focus_ring(ringed, RingPart::Input, ICED_FIELD_RADIUS, field());
-        let unmapped = next_focus_ring(&fill, RingPart::Input, ICED_FIELD_RADIUS, field());
+        let mapped = focus_ring(ringed, RingPart::Input, ICED_FIELD_RADIUS, field());
+        let unmapped = focus_ring(&fill, RingPart::Input, ICED_FIELD_RADIUS, field());
         let tag = |element: &Element<'_, Message>| Tree::new(element).tag;
         if tag(&mapped) == tag(&bare) {
             return Err("the ring's wrapper has the field's own tag: the test cannot tell".into());
@@ -43563,20 +43522,20 @@ mod tests {
 
     /// The focused field's focus-ring homes route to what draws the ring on
     /// the installed 0.8.0 theme (M8 T16, M9-172, FR2):
-    /// `native_theme_iced::next::focus_ring`, which paints it over the
+    /// `native_theme_iced::focus_ring`, which paints it over the
     /// field, as a band over the field where the ring is inset at its edge
     /// (adwaita), round it where it is not (macos-tahoe, windows-11,
-    /// kde-breeze), each at the home `iced_next::part_focus` picks: the
+    /// kde-breeze), each at the home `native_theme_iced::part_focus` picks: the
     /// global ring's `focus_ring`, but macos-tahoe's, whose text field states
     /// its own, `input.field(FOCUSED).focus` (measured: os-probe runs
-    /// 45231684209 and 45252258079, `native-theme/src/next/presets/macos.rs`).
+    /// 45231684209 and 45252258079, `native-theme/src/presets/macos.rs`).
     /// The other branches, read directly ([`focus_ring_route`]) on
     /// kde-breeze patched: the field's own ring, named at
     /// `input.field(FOCUSED).focus`; a field that states none; a ring stated
     /// with no stroke; an indicator that is not a ring.
     #[test]
     fn the_focus_ring_routes_name_the_ring_that_draws_it() -> Result<(), String> {
-        use native_theme::next::{FocusKind, InputRule, PartPatch, ThemePatch};
+        use native_theme::{FocusKind, InputRule, PartPatch, ThemePatch};
 
         let Some(element) = elements::element("basic.text_inputs.focused") else {
             return Err("basic.text_inputs.focused is not listed".into());
@@ -43587,7 +43546,7 @@ mod tests {
             "focus_ring.offset",
             "focus_ring.trigger",
         ];
-        let drawn_by = "iced: native_theme_iced::next::focus_ring: ";
+        let drawn_by = "iced: native_theme_iced::focus_ring: ";
         for (preset, band, ring) in [
             ("adwaita", true, "focus_ring."),
             ("macos-tahoe", false, "input.field(FOCUSED).focus."),
@@ -43612,9 +43571,9 @@ mod tests {
         let preset = Preset::from_name("kde-breeze").ok_or("kde-breeze is no 0.8.0 preset")?;
         let prefs = AccessibilityPreferences::default();
         let resolve = |patch: ThemePatch| {
-            native_theme::next::Theme::preset(preset)
+            native_theme::Theme::preset(preset)
                 .with_patch(patch)
-                .resolve(&next_context(None, false, &prefs))
+                .resolve(&context(None, false, &prefs))
         };
         let width = "focus_ring.stroke.width";
         let r = resolve(ThemePatch::new());
@@ -43632,7 +43591,7 @@ mod tests {
             (
                 "own ring",
                 &own,
-                "native_theme_iced::next::focus_ring: the ring's width, \
+                "native_theme_iced::focus_ring: the ring's width, \
                  input.field(FOCUSED).focus.stroke.width, ",
             ),
             (
@@ -43693,7 +43652,7 @@ mod tests {
 
     /// M9-087: the switches' infos size the off thumb as it is drawn. The
     /// connector's switch, drawn on the installed 0.8.0 theme
-    /// ([`next_switch`]), gives the seat it is drawn at under every preset
+    /// ([`switch`]), gives the seat it is drawn at under every preset
     /// the Theme row installs, in both modes: its off thumb
     /// `switch.thumb(NONE).min_size[0]`, its on thumb
     /// `switch.thumb(CHECKED).min_size[0]`, or iced's own toggler where the
@@ -43701,17 +43660,17 @@ mod tests {
     /// `switch.thumb(NONE).min_size[0]` as its padding ratio where it fits
     /// the track, `switch.track(NONE).min_size[1]`, iced's own ratio where
     /// it does not, and iced's own toggler where the theme lacks a value
-    /// `iced_next::styles::toggler` needs.
+    /// `native_theme_iced::styles::toggler` needs.
     #[test]
     fn the_switch_infos_size_the_off_thumb_as_drawn() {
         let mut failures = Vec::new();
         for preset in installed_presets() {
             for dark in [false, true] {
                 let mut state = basic_installed(preset, dark);
-                let r = state.next_shown().clone();
+                let r = state.shown().clone();
                 let rows = match (
-                    iced_next::switch::<Message, iced::Renderer>(&r, false, None),
-                    next_switch_seat(&r),
+                    native_theme_iced::switch::<Message, iced::Renderer>(&r, false, None),
+                    switch_seat(&r),
                 ) {
                     (Ok(_), Some(seat)) => vec![
                         format!(
@@ -43734,7 +43693,7 @@ mod tests {
                     }
                 };
                 let infos = built_infos(&mut state);
-                let title = "Switch (native_theme_iced::next::switch)";
+                let title = "Switch (native_theme_iced::switch)";
                 let info = info_titled(&infos, title);
                 for row in rows {
                     if !info.is_some_and(|info| info.lines().any(|l| l == row)) {
@@ -43750,8 +43709,8 @@ mod tests {
                 let title = "iced's Toggler";
                 let line = info_titled(&infos, title)
                     .and_then(|info| info.lines().find(|l| l.starts_with("  off thumb size: ")));
-                let holds =
-                    line.is_some_and(|l| match (iced_next::styles::toggler(&r), track, off) {
+                let holds = line.is_some_and(|l| {
+                    match (native_theme_iced::styles::toggler(&r), track, off) {
                         (Err(unmapped), _, _) => l.ends_with(&format!(": {unmapped}")),
                         (Ok(_), Some(track), Some(off))
                             if track > 0.0 && (0.0..=track).contains(&off) =>
@@ -43763,7 +43722,8 @@ mod tests {
                                 && l.ends_with(" track: iced's own padding ratio")
                         }
                         (Ok(_), _, _) => l.contains("iced's own padding ratio"),
-                    });
+                    }
+                });
                 if !holds {
                     failures.push(format!(
                         "{preset} (dark: {dark}): {title}: {line:?}, drawn {off:?} ({leaf}) \
@@ -43787,7 +43747,7 @@ mod tests {
             let mut state = page_state("kde-breeze", Tab::Buttons);
             state.accessibility.text_scaling_factor = factor;
             rescaled(&mut state, "kde-breeze", false);
-            let next = state.next_shown().clone();
+            let next = state.shown().clone();
             if factor != 1.0 && next.context.text_scale != factor {
                 panic!(
                     "kde-breeze at {factor} resolved at {}",
@@ -43810,7 +43770,7 @@ mod tests {
                     } else {
                         format!(
                             " {drawn} (OS text scaling {factor:.2}: the theme states {})",
-                            next_status::defined_size(style)
+                            support_status::defined_size(style)
                         )
                     };
                     assert!(
@@ -43825,7 +43785,7 @@ mod tests {
     /// Decision 12 of issue #4's step 1
     /// (`docs/archive/todo_v0.7.1_kde-open-items-step1-spec.md`): the window's
     /// menus keep [`menu_bar_style`], built in every build of the showcase,
-    /// and it returns what the connector's `next::styles::aw::menu` returns,
+    /// and it returns what the connector's `native_theme_iced::styles::aw::menu` returns,
     /// on every preset of the 0.8.0 model in both schemes the connector maps
     /// and every status, and with a stroke stated at the menu item's `HOVER`
     /// home and the popover's frame, so an outline over the highlight is
@@ -43835,15 +43795,15 @@ mod tests {
     #[test]
     fn the_window_menus_draw_as_the_connectors() -> Result<(), String> {
         let mut compared = 0;
-        for (label, r) in next_combinations() {
+        for (label, r) in combinations() {
             let outlined = with_home(&r, "menu.item(HOVER).stroke.color", "#13579b80")
                 .and_then(|r| with_home(&r, "popover.panel.stroke.color", "#2468ac80"))
                 .ok_or("no patch reaches the menu's strokes")?;
             for (label, r) in [(label.clone(), r), (format!("{label}, outlined"), outlined)] {
-                let Ok(theme) = iced_next::to_theme(&r) else {
+                let Ok(theme) = native_theme_iced::to_theme(&r) else {
                     continue;
                 };
-                let Ok(theirs) = iced_next::styles::aw::menu(&r) else {
+                let Ok(theirs) = native_theme_iced::styles::aw::menu(&r) else {
                     continue;
                 };
                 let ours = menu_bar_style(&r);
@@ -43851,7 +43811,7 @@ mod tests {
                     assert_eq!(
                         format!("{:?}", ours(&theme, s)),
                         format!("{:?}", theirs(&theme, s)),
-                        "{label}, {s:?}: menu_bar_style and next::styles::aw::menu differ"
+                        "{label}, {s:?}: menu_bar_style and native_theme_iced::styles::aw::menu differ"
                     );
                 }
                 compared += 1;
@@ -43872,7 +43832,7 @@ mod tests {
     /// lettered #ffffff light and #fcfcfc dark, and outlined in its fill's
     /// colour, 1 px wide and rounded 4.5, as the 0.8.0 preset's `PRESSED`
     /// rule states it (Breeze keeps the item's frame and draws its edge in
-    /// the fill's colour, `native-theme/src/next/presets/kde.rs`, `menu`)
+    /// the fill's colour, `native-theme/src/presets/kde.rs`, `menu`)
     /// and the pressed row is asked with `PRESSED` alone; at rest and
     /// disabled no row is outlined. With a `PRESSED` label (#f0a014) and a
     /// `PRESSED` stroke (#2468ac) stated on the theme a pressed row is
@@ -43892,7 +43852,7 @@ mod tests {
         {
             let label = format!("kde-breeze dark {dark}");
             let state = loaded("kde-breeze", dark);
-            let r = state.next_shown();
+            let r = state.shown();
             let theme = &state.current_theme;
             let row = menu_row(r);
             let hovered = row(theme, button::Status::Hovered);
@@ -43949,7 +43909,7 @@ mod tests {
         for dark in [false, true] {
             let label = format!("adwaita dark {dark}");
             let state = loaded("adwaita", dark);
-            let r = state.next_shown();
+            let r = state.shown();
             if [WidgetState::HOVER, WidgetState::PRESSED]
                 .iter()
                 .any(|state| r.menu.item(*state).from_state.contains(PartStated::STROKE))
@@ -43984,8 +43944,8 @@ mod tests {
     fn menu_titles_take_the_bar_fills_and_padding() -> Result<(), String> {
         let fill = |style: &button::Style| style.background.map(|b| format!("{b:?}"));
         let hex = |hex: &str| {
-            hex.parse::<native_theme::next::Color>()
-                .map(|c| Some(format!("{:?}", iced::Background::Color(next_colour(c)))))
+            hex.parse::<native_theme::Color>()
+                .map(|c| Some(format!("{:?}", iced::Background::Color(iced_colour(c)))))
                 .map_err(|error| format!("{hex}: {error}"))
         };
         let rows = Padding {
@@ -43999,7 +43959,7 @@ mod tests {
             let label = format!("kde-breeze dark {dark}");
             let state = loaded("kde-breeze", dark);
             let theme = &state.current_theme;
-            let next = with_home(state.next_shown(), "menu_bar.item(OPEN).fill", "#f0a014")
+            let next = with_home(state.shown(), "menu_bar.item(OPEN).fill", "#f0a014")
                 .ok_or("no patch reaches menu_bar.item(OPEN).fill")?;
             for (open, status, want) in [
                 (true, button::Status::Active, "#f0a014"),
@@ -44027,7 +43987,7 @@ mod tests {
                     }
                 }
             }
-            let padded = next_title_padding(&next, rows);
+            let padded = title_padding(&next, rows);
             if padded
                 != (Padding {
                     top: 6.0,
@@ -44042,12 +44002,12 @@ mod tests {
         for dark in [false, true] {
             let label = format!("adwaita dark {dark}");
             let state = loaded("adwaita", dark);
-            let (theme, next) = (&state.current_theme, state.next_shown());
+            let (theme, next) = (&state.current_theme, state.shown());
             let b = &next.menu_bar;
             if [WidgetState::HOVER, WidgetState::OPEN].iter().any(|&s| {
                 drawn_state_fill(&b.item(s)).is_some()
-                    || iced_next::state_text_color_of(&b.item_label(s)).is_some()
-            }) || iced_next::padding_of(&b.item(WidgetState::NONE))
+                    || native_theme_iced::state_text_color_of(&b.item_label(s)).is_some()
+            }) || native_theme_iced::padding_of(&b.item(WidgetState::NONE))
                 .iter()
                 .any(Option::is_some)
             {
@@ -44056,7 +44016,7 @@ mod tests {
             let lit = (
                 drawn_state_fill(&next.menu.item(WidgetState::HOVER))
                     .map(|c| format!("{:?}", iced::Background::Color(c))),
-                iced_next::state_text_color_of(&next.menu.item_label(WidgetState::HOVER)),
+                native_theme_iced::state_text_color_of(&next.menu.item_label(WidgetState::HOVER)),
             );
             if lit.0.is_none() || lit.1.is_none() {
                 return Err(format!("{label} states no hovered menu item"));
@@ -44072,11 +44032,12 @@ mod tests {
                 }
             }
             let rest = menu_title(next, false)(theme, button::Status::Active);
-            let label_at_rest = iced_next::text_color_of(&next.menu.item_label(WidgetState::NONE));
+            let label_at_rest =
+                native_theme_iced::text_color_of(&next.menu.item_label(WidgetState::NONE));
             if rest.background.is_some() || Some(rest.text_color) != label_at_rest {
                 failures.push(format!("{label}: a title at rest is {rest:?}"));
             }
-            if next_title_padding(next, rows) != rows {
+            if title_padding(next, rows) != rows {
                 failures.push(format!("{label}: the titles are not padded as the rows"));
             }
         }
@@ -44111,17 +44072,17 @@ mod tests {
 
     /// Issue #4's leftovers, E4: a menu row is at least
     /// `menu.item(NONE).min_size[1]` where the installed 0.8.0 theme states
-    /// no `max_size[1]` ([`next_menu_row_height`]): kde-breeze's rows are
+    /// no `max_size[1]` ([`menu_row_height`]): kde-breeze's rows are
     /// its 29 at a text scale of 1, where their line box and padding are
     /// less, and their content, the line box of `menu.item_label(NONE)`
-    /// ([`next_line_box`], the text scale already applied) plus the padding,
+    /// ([`line_box`], the text scale already applied) plus the padding,
     /// at a text scale of 2, where that is more; material-3's stated 48 is
     /// drawn exactly, with a `min_size[1]` of 60 patched onto its resolved
     /// theme too, as the stated height wins where both are stated (S2). Read
     /// on the Theme menu's Light row, held open.
     #[test]
     fn menu_rows_are_at_least_the_min_row_height() -> Result<(), String> {
-        let least = native_theme::next::ThemePatch::from_toml(
+        let least = native_theme::ThemePatch::from_toml(
             "[[widgets.menu.rules]]\nitem.min_size = [\"none\", 60.0]\n",
         )
         .map_err(|error| format!("the least-row patch: {error:?}"))?;
@@ -44134,14 +44095,13 @@ mod tests {
         ] {
             let (state, _, rects, _) = theme_menu_frame(preset, factor, |state| {
                 if patched {
-                    state.next_resolved.apply_patch(&least);
+                    state.resolved.apply_patch(&least);
                 }
             });
-            let r = state.next_shown();
+            let r = state.shown();
             let item = r.menu.item(WidgetState::NONE);
-            let pad = next_menu_row_padding(r);
-            let content =
-                next_line_box(&r.typography, &r.menu.item_label(WidgetState::NONE)) + pad.y();
+            let pad = menu_row_padding(r);
+            let content = line_box(&r.typography, &r.menu.item_label(WidgetState::NONE)) + pad.y();
             let label = format!("{preset} at {factor}, the least row patched {patched}");
             let want = match (preset, factor) {
                 ("kde-breeze", 1.0) => {
@@ -44166,10 +44126,10 @@ mod tests {
                     48.0
                 }
             };
-            let shown = next_menu_row_height(r, pad);
+            let shown = menu_row_height(r, pad);
             if shown != Some(want) {
                 faults.push(format!(
-                    "{label}: next_menu_row_height gives {shown:?}, want {want}"
+                    "{label}: menu_row_height gives {shown:?}, want {want}"
                 ));
             }
             match rects.get("chrome.menu.theme.light") {
@@ -44189,7 +44149,7 @@ mod tests {
     }
 
     /// Issue #4's leftovers, E4 (S10): the page tabs' menu takes the shared
-    /// row height, [`next_menu_row_height`]. Under adwaita light, whose
+    /// row height, [`menu_row_height`]. Under adwaita light, whose
     /// 0.8.0 theme states `menu.item(NONE).max_size[1]`, the menu opened
     /// from its caret lays its rows out touching (`Menu::new`, iced_aw 0.14.1
     /// `src/widget/menu/menu_tree.rs:155`), each label centred in its row,
@@ -44200,14 +44160,14 @@ mod tests {
     #[test]
     fn the_page_tab_menu_rows_take_the_menu_row_height() -> Result<(), String> {
         let state = loaded("adwaita", false);
-        let r = state.next_shown();
+        let r = state.shown();
         if r.menu.item(WidgetState::NONE).max_size[1].is_none() {
             return Err("adwaita states no menu row height".into());
         }
-        let pad = next_menu_row_padding(r);
+        let pad = menu_row_padding(r);
         let label = r.menu.item_label(WidgetState::NONE);
-        let content = next_line_box(&r.typography, &label) + pad.y();
-        let want = next_menu_row_height(r, pad).ok_or("adwaita: no menu row height")?;
+        let content = line_box(&r.typography, &label) + pad.y();
+        let want = menu_row_height(r, pad).ok_or("adwaita: no menu row height")?;
         if (content - want).abs() <= 0.5 {
             return Err(format!(
                 "adwaita's row content is {content} tall, its row {want}"
@@ -44255,17 +44215,14 @@ mod tests {
     fn menu_panels_take_the_panel_padding() {
         let [frame, panel] = ["#9b1357", "#579b13"].map(spliced_colour);
         let (state, image, rects, scale) = theme_menu_frame("kde-breeze", 1.0, |state| {
-            if let Some(patched) = with_home(
-                &state.next_resolved,
-                "popover.panel.stroke.color",
-                "#9b1357",
-            )
-            .and_then(|r| with_home(&r, "menu.panel(NONE).fill", "#579b13"))
+            if let Some(patched) =
+                with_home(&state.resolved, "popover.panel.stroke.color", "#9b1357")
+                    .and_then(|r| with_home(&r, "menu.panel(NONE).fill", "#579b13"))
             {
-                state.next_resolved = patched;
+                state.resolved = patched;
             }
         });
-        let r = state.next_shown();
+        let r = state.shown();
         let mut faults = Vec::new();
         let pad = menu_popup_padding(r);
         if pad != Padding::new(4.0) {
@@ -44306,16 +44263,16 @@ mod tests {
             ));
         }
         let adwaita = loaded("adwaita", false);
-        let adwaita = adwaita.next_shown();
-        if iced_next::padding_of(&adwaita.menu.panel(WidgetState::NONE))
+        let adwaita = adwaita.shown();
+        if native_theme_iced::padding_of(&adwaita.menu.panel(WidgetState::NONE))
             .iter()
             .any(Option::is_some)
         {
             faults.push("adwaita states a panel padding".to_owned());
         }
-        let line = iced_next::stroke_width_of(&adwaita.popover.panel)
+        let line = native_theme_iced::stroke_width_of(&adwaita.popover.panel)
             .unwrap_or(iced_aw::style::menu_bar::Style::default().menu_border.width);
-        let [top, right, bottom, left] = iced_next::padding_of(&adwaita.popover.panel)
+        let [top, right, bottom, left] = native_theme_iced::padding_of(&adwaita.popover.panel)
             .map(|side| side.map_or(AW_MENU_PADDING, |side| side + line));
         let popover = Padding {
             top,
@@ -44354,7 +44311,7 @@ mod tests {
                 ..State::default()
             };
             assert!(state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), mode));
-            let r = state.next_shown().clone();
+            let r = state.shown().clone();
             let label = format!("{preset} {mode:?}");
             let lit = r.list.highlight(WidgetState::HOVER);
             let Some(hover) = drawn_state_fill(&lit) else {
@@ -44364,7 +44321,7 @@ mod tests {
             let want = lit
                 .from_state
                 .contains(PartStated::STROKE)
-                .then(|| next_edge(&lit, hover))
+                .then(|| part_border(&lit, hover))
                 .flatten();
             if preset == "kde-breeze" && want.map(|b| b.width) != Some(1.0) {
                 failures.push(format!("{label}: the outline is {want:?}"));
@@ -44372,12 +44329,8 @@ mod tests {
             if preset == "kde-breeze"
                 && want.map(|b| b.color)
                     != Some(styles::composite_over(
-                        next_colour(native_theme::next::Color::from_srgb8(
-                            0x3d, 0xae, 0xe9, 0xcc,
-                        )),
-                        next_colour(native_theme::next::Color::from_srgb8(
-                            0x3d, 0xae, 0xe9, 0x4d,
-                        )),
+                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xcc)),
+                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0x4d)),
                     ))
             {
                 failures.push(format!("{label}: the outline is {want:?}"));
@@ -44493,23 +44446,23 @@ mod tests {
         assert!(state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light));
         if patched {
             match with_home(
-                &state.next_resolved,
+                &state.resolved,
                 "list.highlight(HOVER).stroke.color",
                 "#13579b",
             ) {
-                Some(r) => state.next_resolved = r,
+                Some(r) => state.resolved = r,
                 None => return vec![format!("{preset}: no patch reaches the hovered outline")],
             }
         }
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let lit = r.list.highlight(WidgetState::HOVER);
         let (Some(fill), Some(line)) = (
             drawn_state_fill(&lit),
-            iced_next::stroke_width_of(&lit).filter(|line| *line > 0.0),
+            native_theme_iced::stroke_width_of(&lit).filter(|line| *line > 0.0),
         ) else {
             return vec![format!("{preset}: no hovered fill and outline: {lit:?}")];
         };
-        let corners = iced_next::radius_of(&lit);
+        let corners = native_theme_iced::radius_of(&lit);
         let mut failures = Vec::new();
         if corners.is_some() != (preset == "kde-breeze") {
             failures.push(format!(
@@ -44677,10 +44630,10 @@ mod tests {
             ThemeChoice::Preset("kde-breeze".to_owned()),
             AppColorMode::Light
         ));
-        let r = state.next_shown().clone();
+        let r = state.shown().clone();
         let stated = (
             drawn_fill(&r.toolbar.bar(WidgetState::NONE)),
-            drawn_fill(&r.window.frame(native_theme::next::WindowState::default())),
+            drawn_fill(&r.window.frame(native_theme::WindowState::default())),
         );
         let both = stated.0.zip(stated.1);
         assert!(
@@ -44695,10 +44648,8 @@ mod tests {
             tools, window,
             "kde-breeze light's toolbar is its window's fill"
         );
-        let style = menu_bar_style(state.next_shown())(
-            &state.current_theme,
-            iced_aw::style::Status::Active,
-        );
+        let style =
+            menu_bar_style(state.shown())(&state.current_theme, iced_aw::style::Status::Active);
         assert_eq!(
             format!("{:?}", style.bar_background),
             format!("{:?}", iced::Background::Color(tools)),
@@ -44767,7 +44718,7 @@ mod tests {
         ) {
             return Err("material-3 does not install".into());
         }
-        let patched = |reason: &str| -> Result<native_theme::next::ResolvedTheme, String> {
+        let patched = |reason: &str| -> Result<native_theme::ResolvedTheme, String> {
             let home = reason
                 .strip_suffix(".stroke.width 0")
                 .ok_or_else(|| format!("the zero names no stroke 0 wide: {reason:?}"))?;
@@ -44777,9 +44728,9 @@ mod tests {
                 "menu.panel(NONE)" => format!("[[widgets.menu.rules]]\n{stroke}"),
                 other => return Err(format!("no patch for {other}")),
             };
-            let patch = native_theme::next::ThemePatch::from_toml(&toml)
+            let patch = native_theme::ThemePatch::from_toml(&toml)
                 .map_err(|error| format!("the patch: {error:?}"))?;
-            let mut r = state.next_shown().clone();
+            let mut r = state.shown().clone();
             r.apply_patch(&patch);
             Ok(r)
         };
@@ -44790,11 +44741,11 @@ mod tests {
             .find(|p| p.role == "menu border")
             .ok_or("menu_paints has no \"menu border\" row")?;
         let r = patched(&paint.zero)?;
-        let style = iced_next::styles::menu(&r).map_err(|unmapped| unmapped.to_string())?;
+        let style = native_theme_iced::styles::menu(&r).map_err(|unmapped| unmapped.to_string())?;
         let width = style(&state.current_theme).border.width;
         if width != 3.0 {
             failures.push(format!(
-                "the drop-down's Info names {}, and iced_next::styles::menu draws {width} \
+                "the drop-down's Info names {}, and native_theme_iced::styles::menu draws {width} \
                  with it at 3",
                 paint.zero
             ));
@@ -44810,13 +44761,14 @@ mod tests {
                 .and_then(|(_, reason)| reason.strip_suffix(')'))
                 .ok_or_else(|| format!("aw_menu_info names no undrawn panel border:\n{info}"))?;
             let r = patched(named)?;
-            let style = iced_next::styles::aw::menu(&r).map_err(|unmapped| unmapped.to_string())?;
+            let style =
+                native_theme_iced::styles::aw::menu(&r).map_err(|unmapped| unmapped.to_string())?;
             let width = style(&state.current_theme, AwStatus::Active)
                 .menu_border
                 .width;
             if width != 3.0 {
                 failures.push(format!(
-                    "the Extra page's Info names {named}, and iced_next::styles::aw::menu \
+                    "the Extra page's Info names {named}, and native_theme_iced::styles::aw::menu \
                      draws {width} with it at 3"
                 ));
             }
@@ -44830,8 +44782,8 @@ mod tests {
     }
 
     /// A page widget whose 0.8.0 style the connector cannot map is iced's
-    /// own ([`NextDressed::next_style`]), and its Widget Info says so
-    /// ([`next_paints`]): on kde-breeze patched to a menu panel filled with
+    /// own ([`Dressed::themed_style`]), and its Widget Info says so
+    /// ([`status_paints`]): on kde-breeze patched to a menu panel filled with
     /// a gradient alone, which iced cannot paint, every colour row of the
     /// drop-down's menu is what `iced::overlay::menu::default` paints,
     /// naming the home; the table's header, patched so too, is not filled,
@@ -44839,7 +44791,7 @@ mod tests {
     /// row ([`corners_row`]) of each form, read directly.
     #[test]
     fn an_unmapped_style_is_shown_as_iced_s_own() -> Result<(), String> {
-        use native_theme::next::{
+        use native_theme::{
             GradientStop, ListRule, MenuRule, Paint, PaintLayer, PartPatch, ThemePatch,
         };
         let gradient = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
@@ -44847,11 +44799,11 @@ mod tests {
             stops: std::sync::Arc::from(vec![
                 GradientStop {
                     offset: 0.0,
-                    color: native_theme::next::Color::rgb(1.0, 0.0, 0.0),
+                    color: native_theme::Color::rgb(1.0, 0.0, 0.0),
                 },
                 GradientStop {
                     offset: 1.0,
-                    color: native_theme::next::Color::rgb(0.0, 0.0, 1.0),
+                    color: native_theme::Color::rgb(0.0, 0.0, 1.0),
                 },
             ]),
             blend: Default::default(),
@@ -44861,7 +44813,7 @@ mod tests {
             .list(ListRule::new().header(gradient));
         let mut state = page_state("kde-breeze", Tab::Selection);
         splice_next(&mut state, |r| r.apply_patch(&patch));
-        let unmapped = iced_next::styles::menu(state.next_shown())
+        let unmapped = native_theme_iced::styles::menu(state.shown())
             .err()
             .ok_or("the patched menu still maps")?;
         let mut faults = Vec::new();
@@ -44899,10 +44851,10 @@ mod tests {
         zero.stated = PartStated::STROKE | PartStated::CORNERS;
         zero.stroke = Stroke::Uniform {
             width: 0.0,
-            color: native_theme::next::Color::rgb(0.0, 0.0, 0.0),
+            color: native_theme::Color::rgb(0.0, 0.0, 0.0),
             align: StrokeAlign::Inside,
         };
-        zero.corners = native_theme::next::Corners::uniform(4.0);
+        zero.corners = native_theme::Corners::uniform(4.0);
         let unmapped_row = format!("2px, iced's own: {unmapped}");
         for (got, want) in [
             (
@@ -44954,9 +44906,9 @@ mod tests {
 
     /// M9-084: a colour the showcase draws itself is routed by hand, and each
     /// such route names the function that draws it, a function on the 0.8.0
-    /// model ([`next_drawn_by`]), and the homes it draws, each of which moves
+    /// model ([`drawn_by`]), and the homes it draws, each of which moves
     /// what the function draws in at least one combination
-    /// ([`next_hand_route_faults`]): `ghost_button` on
+    /// ([`hand_route_faults`]): `ghost_button` on
     /// `button.label(HOVER;variant=Flat).color`, `menu_row` on
     /// `menu.item(HOVER).fill`. The routes are those of each of
     /// [`route_states`].
@@ -44965,7 +44917,7 @@ mod tests {
         let Some(export) = contract_homes() else {
             panic!("contract-homes.toml does not parse");
         };
-        let next_combinations = next_combinations();
+        let combinations = combinations();
         let mut checked: BTreeSet<(String, String)> = BTreeSet::new();
         let mut failures = Vec::new();
         let states = route_states();
@@ -44997,12 +44949,12 @@ mod tests {
                 }
                 // A function on the 0.8.0 model: its route names the homes
                 // it draws, each stated in turn on a 0.8.0 theme.
-                if next_combinations
+                if combinations
                     .iter()
-                    .any(|(_, r)| next_drawn_by(function, r).is_some())
+                    .any(|(_, r)| drawn_by(function, r).is_some())
                 {
-                    failures.extend(next_hand_route_faults(
-                        &next_combinations,
+                    failures.extend(hand_route_faults(
+                        &combinations,
                         &element.id,
                         leaf,
                         &route,
@@ -45034,10 +44986,10 @@ mod tests {
         recording(|| {
             let state = State::default();
             let theme = theme(&state);
-            let r = state.next_shown();
+            let r = state.shown();
             let label = r.menu.item_label(WidgetState::NONE);
             let pad = stated_sides(&r.menu.item(WidgetState::NONE), button::DEFAULT_PADDING);
-            let font = next_measured_font(&label);
+            let font = measured_font(&label);
             let size = label.size_px;
             let measured = |content: &str| {
                 MeasuredText::new(content.to_owned(), size, size, font)
@@ -45047,7 +44999,7 @@ mod tests {
             let widest = ["Reload System Theme", "System", "Light", "Dark"]
                 .into_iter()
                 .map(measured)
-                .chain([match state.next_shown().layout.widget_gap {
+                .chain([match state.shown().layout.widget_gap {
                     Some(gap) => measured("Preferences…") + gap + measured(&binding(",")),
                     None => measured("Preferences…") + measured(&binding(",")),
                 }])
@@ -45415,7 +45367,7 @@ mod tests {
         let settle = INFO_SETTLE;
         let holds = |state: &State, preset: &str| {
             assert_eq!(
-                Some(state.next_resolved.preset),
+                Some(state.resolved.preset),
                 Preset::from_name(preset),
                 "{preset} was not installed: {:?}",
                 state.error_message
@@ -45691,19 +45643,19 @@ mod tests {
 
     /// Widget Info's listed font rows name the family iced draws, as its own
     /// font rows do: the family part of the Basic body text's
-    /// `typography.body` row is [`next_family_drawing`]'s label of what iced
+    /// `typography.body` row is [`family_drawing`]'s label of what iced
     /// draws the stated family in, and the monospace text's
     /// `typography.monospace` row's of what it draws the monospace style in
-    /// ([`next_font_from_database`], as [`next_listed_family`]), under
+    /// ([`themed_font_from_database`], as [`listed_family`]), under
     /// windows-11 light. Conditioned on the host: where the system lacks
     /// "Segoe UI" or "Cascadia Mono", the rows name what is drawn instead;
     /// where it has them, the stated names alone.
     #[test]
     fn a_listed_font_row_names_the_family_iced_draws() {
         let state = loaded("windows-11", false);
-        let t = &state.next_shown().typography;
+        let t = &state.shown().typography;
         let named = |style: &TextStyle, mono: bool| {
-            next_family_drawing(next_font_from_database(style, mono).as_ref()).label(&style.family)
+            family_drawing(themed_font_from_database(style, mono).as_ref()).label(&style.family)
         };
         let label = named(&t.body, false);
         let mono = named(&t.monospace, true);
@@ -45895,7 +45847,7 @@ mod tests {
                             .filter(|id| id.starts_with("basic.column_"))
                             .count();
                         let count = basic_column_count(
-                            state.next_shown(),
+                            state.shown(),
                             basic_tabs_width(&state),
                             basic_segmented_width(&state),
                             content_width(&state),
@@ -45934,10 +45886,7 @@ mod tests {
                             ("basic.number_input.field", BASIC_WIDTH),
                             ("basic.slider.control", BASIC_WIDTH),
                             ("basic.progress_bar.bar", BASIC_WIDTH),
-                            (
-                                "basic.drop_down.trigger",
-                                next_drop_down_width(state.next_shown()),
-                            ),
+                            ("basic.drop_down.trigger", drop_down_width(state.shown())),
                         ] {
                             match laid.get(id) {
                                 Some(rect) => assert!(
@@ -45953,7 +45902,7 @@ mod tests {
                         }
                         // The columns the count chose hold the widest control it
                         // counted with: a column narrower squeezes that control.
-                        let widest = basic_widest(state.next_shown(), basic_tabs_width(&state));
+                        let widest = basic_widest(state.shown(), basic_tabs_width(&state));
                         for (id, r) in laid
                             .iter()
                             .filter(|(id, _)| id.starts_with("basic.column_"))
@@ -45980,16 +45929,15 @@ mod tests {
     fn the_list_and_menu_rows_draw_no_layout_border_width() -> Result<(), String> {
         for preset in ["kde-breeze", "windows-11"] {
             let state = loaded(preset, false);
-            let r = state.next_shown();
+            let r = state.shown();
             let mut wider = r.clone();
             wider.layout.border_width += 3.0;
             let theme = &state.current_theme;
             for status in [button::Status::Hovered, button::Status::Pressed] {
-                let list = |r: &native_theme::next::ResolvedTheme| {
+                let list = |r: &native_theme::ResolvedTheme| {
                     list_row(r, false, true)(theme, status).border
                 };
-                let menu =
-                    |r: &native_theme::next::ResolvedTheme| menu_row(r)(theme, status).border;
+                let menu = |r: &native_theme::ResolvedTheme| menu_row(r)(theme, status).border;
                 if list(r) != list(&wider) || menu(r) != menu(&wider) {
                     return Err(format!("{preset} {status:?}: a row's border moved"));
                 }
@@ -46015,7 +45963,7 @@ mod tests {
     /// the preset and the scheme installed whatever the desktop's mode, and
     /// the disabled push button's `button.body(DISABLED).fill` and
     /// `button.label(DISABLED).color` rows show the preset's value in that
-    /// scheme (`next::values::home_value` of the preset resolved in it
+    /// scheme (`values::home_value` of the preset resolved in it
     /// alone), routed on that combination, not "(in a platform theme)"; the
     /// two schemes' fills differ. Under a dark desktop the OS theme shows
     /// kde-breeze's dark fill, #272a2e, which `loaded` showed under
@@ -46027,7 +45975,7 @@ mod tests {
             .ok_or("basic.buttons.disabled is not listed")?;
         let homes = ["button.body(DISABLED).fill", "button.label(DISABLED).color"];
         let family = |_: &str, font: &StatedFont| font.family.clone();
-        let combinations = next_combinations();
+        let combinations = combinations();
         for preset in ["kde-breeze", "windows-11"] {
             let mut fills = Vec::new();
             for (dark, scheme, mode) in [
@@ -46040,7 +45988,7 @@ mod tests {
                     .find(|(l, _)| *l == label)
                     .map(|(_, r)| r)
                     .ok_or(format!("{label} is no 0.8.0 combination"))?;
-                let json = next_theme_json(r)?;
+                let json = theme_json(r)?;
                 let mut installed = State {
                     accessibility: native_theme_iced::AccessibilityPreferences::default(),
                     ..State::default()
@@ -46065,7 +46013,7 @@ mod tests {
                             .iter()
                             .find(|row| row.leaf == home)
                             .ok_or(format!("basic.buttons.disabled lists no {home}"))?;
-                        let want = native_theme_showcase_support::next::values::home_value(
+                        let want = native_theme_showcase_support::values::home_value(
                             home, r, &json, &family,
                         )?;
                         if row.value != want.text || row.how.ends_with("(in a platform theme)") {
@@ -46100,7 +46048,7 @@ mod tests {
         };
         let choice = ThemeChoice::Preset(preset.to_string());
         let prefs = state.accessibility.clone();
-        let next = state.next_install(&choice, dark, &prefs);
+        let next = state.install(&choice, dark, &prefs);
         assert!(
             next.is_ok(),
             "{preset} on the 0.8.0 model: {:?}",
@@ -46122,7 +46070,7 @@ mod tests {
     fn rescaled(state: &mut State, preset: &str, dark: bool) {
         let prefs = state.accessibility.clone();
         let choice = ThemeChoice::Preset(preset.to_string());
-        let next = state.next_install(&choice, dark, &prefs);
+        let next = state.install(&choice, dark, &prefs);
         assert!(
             next.is_ok(),
             "{preset} on the 0.8.0 model at {}: {:?}",
@@ -46184,7 +46132,7 @@ mod tests {
             [0.0; 4],
             "a layout that states nothing"
         );
-        let layout = native_theme::next::Theme::preset(Preset::MacosTahoe)
+        let layout = native_theme::Theme::preset(Preset::MacosTahoe)
             .resolve(&ThemeContext::default())
             .layout;
         assert_eq!(
@@ -46233,7 +46181,7 @@ mod tests {
         let gpui_rounds = |length: f32| (length.abs() - 0.5).ceil().copysign(length);
         for (preset, dark) in every_preset_in_both_modes() {
             let state = loaded(preset, dark);
-            let margin = state.next_shown().layout.container_margin;
+            let margin = state.shown().layout.container_margin;
             let (drawn, _) = drawn_frame(&state);
             let rect = |id: &str| match drawn.get(id) {
                 Some(rect) => *rect,
@@ -46249,9 +46197,9 @@ mod tests {
             );
             let bar = rect("chrome.toolbar");
             let first = rect("chrome.toolbar.command_palette");
-            let next = state.next_shown();
+            let next = state.shown();
             let [stated_top, _, _, stated_left] =
-                iced_next::padding_of(&next.toolbar.bar(WidgetState::NONE));
+                native_theme_iced::padding_of(&next.toolbar.bar(WidgetState::NONE));
             let next_margin = next.layout.container_margin;
             let left = stated_left.or(next_margin).unwrap_or(TOOLBAR_PADDING);
             assert!(
@@ -46261,7 +46209,7 @@ mod tests {
             );
             // A stated bar height centres the row: its top is then not the
             // padding's.
-            if iced_next::toolbar_bar_height(next).is_none() {
+            if native_theme_iced::toolbar_bar_height(next).is_none() {
                 let top = stated_top.or(next_margin).unwrap_or(TOOLBAR_PADDING);
                 assert!(
                     near(first.y - bar.y, top),
@@ -46272,7 +46220,7 @@ mod tests {
             }
             let s = next.typography.body.size_px;
             let [stated_top, _, stated_bottom, stated_left] =
-                iced_next::padding_of(&next.status_bar.bar);
+                native_theme_iced::padding_of(&next.status_bar.bar);
             let (left, top, bottom) = (
                 gpui_rounds(stated_left.unwrap_or(s / 2.0)),
                 gpui_rounds(stated_top.unwrap_or(s / 4.0)),
@@ -46342,7 +46290,7 @@ mod tests {
                 None => panic!("{id} is not drawn"),
             };
             let (bar, toggle) = (rect("chrome.status_bar"), rect("chrome.status_bar.toggle"));
-            let under_line = toggle.y - (bar.y + status_line_width(state.next_shown()));
+            let under_line = toggle.y - (bar.y + status_line_width(state.shown()));
             assert!(
                 (under_line - want).abs() < 0.001,
                 "at a reported scale of {scale} the status bar's items are {under_line}px under \
@@ -46366,7 +46314,7 @@ mod tests {
         let mut fractional = 0;
         for (preset, dark) in every_preset_in_both_modes() {
             let state = loaded(preset, dark);
-            let next = state.next_shown();
+            let next = state.shown();
             let label = &next.status_bar.label;
             let line = if label.stated.contains(TextStated::LINE_HEIGHT) {
                 label.line_height
@@ -46407,7 +46355,7 @@ mod tests {
         let bar_with = |family: Option<&str>| {
             let mut state = loaded("kde-breeze", false);
             if let Some(family) = family {
-                for r in [&mut state.next_resolved, &mut state.next_inactive] {
+                for r in [&mut state.resolved, &mut state.inactive] {
                     r.typography.body.family = family.into();
                 }
             }
@@ -46452,7 +46400,7 @@ mod tests {
             "the shown title {title:?} runs past the bar {bar:?}"
         );
         let mut state = loaded("kde-breeze", false);
-        for r in [&mut state.next_resolved, &mut state.next_inactive] {
+        for r in [&mut state.resolved, &mut state.inactive] {
             r.typography.body.family = family.trim_end().into();
         }
         let info = match elements::element("chrome.status_bar.environment") {
@@ -46513,32 +46461,33 @@ mod tests {
     /// `container_margin`, none where unstated. Both tab rows' first tabs
     /// start the room for the open tab's flares further in, where the theme
     /// states them: windows-11's 4, the one bundled preset's, a literal here
-    /// rather than [`next_flare_room`]'s, so the test does not take its room from
+    /// rather than [`flare_room`]'s, so the test does not take its room from
     /// the code it checks. Under the spliced padding the panel's route says
     /// so.
     #[test]
     fn the_side_panel_is_padded_as_gpuis() {
-        use native_theme::next::{Edges, PartPatch, SidebarRule, ThemePatch};
-        let spliced = {
-            let mut state = loaded("kde-breeze", false);
-            assert_eq!(
-                sidebar_padding(&state.next_resolved),
-                None,
-                "kde-breeze states a side panel padding: the patch proves nothing"
-            );
-            state.next_resolved.apply_patch(&ThemePatch::new().sidebar(
-                SidebarRule::new().container(PartPatch::new().padding(Edges {
-                    top: 3.0,
-                    right: 6.0,
-                    bottom: 5.0,
-                    left: 7.0,
-                })),
-            ));
-            (
-                "kde-breeze with a patched sidebar padding".to_string(),
-                state,
-            )
-        };
+        use native_theme::{Edges, PartPatch, SidebarRule, ThemePatch};
+        let spliced =
+            {
+                let mut state = loaded("kde-breeze", false);
+                assert_eq!(
+                    sidebar_padding(&state.resolved),
+                    None,
+                    "kde-breeze states a side panel padding: the patch proves nothing"
+                );
+                state.resolved.apply_patch(&ThemePatch::new().sidebar(
+                    SidebarRule::new().container(PartPatch::new().padding(Edges {
+                        top: 3.0,
+                        right: 6.0,
+                        bottom: 5.0,
+                        left: 7.0,
+                    })),
+                ));
+                (
+                    "kde-breeze with a patched sidebar padding".to_string(),
+                    state,
+                )
+            };
         let route = route_of(
             &spliced.1,
             "chrome.side_panel",
@@ -46554,10 +46503,10 @@ mod tests {
             .chain(std::iter::once(spliced));
         for (case, mut state) in cases {
             state.inspector_tab = InspectorTab::Theme;
-            let next = state.next_shown();
+            let next = state.shown();
             let next_margin = next.layout.container_margin;
             let [s_top, s_right, s_bottom, s_left] =
-                native_theme_iced::next::padding_of(&next.sidebar.container(WidgetState::NONE));
+                native_theme_iced::padding_of(&next.sidebar.container(WidgetState::NONE));
             let own = [s_top, s_right, s_bottom, s_left]
                 .iter()
                 .any(Option::is_some);
@@ -46679,12 +46628,12 @@ mod tests {
     fn the_settings_and_the_toolbar_keep_gpuis_gaps_where_the_theme_states_none() {
         let mut state = loaded("macos-tahoe", false);
         assert!(
-            state.next_resolved.layout.widget_gap.is_some(),
+            state.resolved.layout.widget_gap.is_some(),
             "macos-tahoe states no widget gap on the 0.8.0 model: the splice proves nothing"
         );
-        state.next_resolved.layout.widget_gap = None;
+        state.resolved.layout.widget_gap = None;
         assert_eq!(
-            state.next_resolved.toolbar.item_gap, None,
+            state.resolved.toolbar.item_gap, None,
             "macos-tahoe states a toolbar item gap on the 0.8.0 model: this test needs one that \
              does not"
         );
@@ -46728,7 +46677,7 @@ mod tests {
         for preset in ["macos-tahoe", "kde-breeze"] {
             let mut state = loaded(preset, false);
             state.inspector_tab = InspectorTab::Theme;
-            let layout = state.next_shown().layout.clone();
+            let layout = state.shown().layout.clone();
             let mut ui = interface(&state);
             let found = texts(&mut ui);
             for (name, stated) in [
@@ -46763,7 +46712,7 @@ mod tests {
         // A theme that states the top side alone, 31 (no preset's), and no
         // stroke: the other sides are gpui's, none of them the line wider.
         let mut one_side = loaded("kde-breeze", false);
-        for r in [&mut one_side.next_resolved, &mut one_side.next_inactive] {
+        for r in [&mut one_side.resolved, &mut one_side.inactive] {
             let panel = &mut r.dialog.panel;
             panel.padding.top = 31.0;
             panel.stated = (panel.stated
@@ -46775,8 +46724,8 @@ mod tests {
         }
         states.push(("kde-breeze, the top side alone".to_owned(), one_side));
         for (at_theme, state) in &states {
-            let panel = &state.next_shown().dialog.panel;
-            let line = match iced_next::stroke_width_of(panel) {
+            let panel = &state.shown().dialog.panel;
+            let line = match native_theme_iced::stroke_width_of(panel) {
                 Some(width) => width,
                 None if !panel.stated.contains(PartStated::STROKE) => iced::Border::default().width,
                 None => {
@@ -46785,7 +46734,7 @@ mod tests {
                     ));
                 }
             };
-            let stated = iced_next::padding_of(panel);
+            let stated = native_theme_iced::padding_of(panel);
             let drawn = dialog_padding(state);
             for (side, at, stated) in [
                 ("top", drawn.top, stated[0]),
@@ -47262,7 +47211,7 @@ mod tests {
         let mut drawn_at_1 = None;
         for factor in [1.0, 1.5] {
             let _ = update(&mut state, Message::TextScaleSelected(TextScale(factor)));
-            let next = state.next_shown();
+            let next = state.shown();
             let typography = &next.typography;
             let label_style = next.button.label(WidgetState::NONE);
             if label_style.stated.contains(TextStated::LINE_HEIGHT)
@@ -47286,8 +47235,8 @@ mod tests {
                 ));
             }
             let lines = (
-                next_line_box(typography, &label_style),
-                next_line_box(typography, &typography.body),
+                line_box(typography, &label_style),
+                line_box(typography, &typography.body),
             );
             if !near(lines.0, label_line) || !near(lines.1, body_line) {
                 return Err(format!(
@@ -47352,7 +47301,7 @@ mod tests {
     }
 
     /// The upright font the connector builds for `family` at the CSS
-    /// `weight`, as [`native_theme_iced::next::font`] builds it where the font
+    /// `weight`, as [`native_theme_iced::font`] builds it where the font
     /// database files the family under that name.
     fn asked(family: &'static str, weight: u16) -> iced::Font {
         iced::Font {
@@ -47763,8 +47712,8 @@ mod tests {
     #[test]
     fn a_font_row_claims_only_what_is_drawn() -> Result<(), String> {
         let state = page_state("kde-breeze", Tab::Buttons);
-        let mut font = state.next_shown().button.label(WidgetState::NONE);
-        let row = |font: &TextStyle, drawn: &Drawn| match next_slant(font.style) {
+        let mut font = state.shown().button.label(WidgetState::NONE);
+        let row = |font: &TextStyle, drawn: &Drawn| match slant(font.style) {
             Some(slant) => Ok(stated_font_row(
                 "button.label(NONE)",
                 &font.family,
@@ -47805,7 +47754,7 @@ mod tests {
             "button.label(NONE), size and weight; family Segoe UI (not on this system; drawn in \
              the platform's substitute, Adwaita Sans)"
         );
-        font.style = native_theme::next::FontStyle::Italic;
+        font.style = native_theme::FontStyle::Italic;
         let mut db = database(&[("Theme Sans", 700, false)]);
         push_face(&mut db, "Theme Sans", 700, fontdb::Style::Italic, false);
         let italic = iced::Font {
@@ -47869,7 +47818,7 @@ mod tests {
     /// docs/todo.md, *iced showcase: Widget Info claims a substituted
     /// family*: the status bar's font item names the family iced draws of
     /// the installed 0.8.0 theme's `typography.body`, through the shared
-    /// crate's `next::status::environment_drawn`: the stated
+    /// crate's `status::environment_drawn`: the stated
     /// name alone where the system has a face of it, and the platform's
     /// substitute where it has none and iced draws the substitute asked for
     /// in its place, worked out from this system's fonts at test time
@@ -47886,8 +47835,8 @@ mod tests {
         let mut installed = Vec::new();
         for preset in presets {
             let state = page_state(preset, Tab::Basic);
-            let font = &state.next_shown().typography.body;
-            if next_slant(font.style).is_none() {
+            let font = &state.shown().typography.body;
+            if slant(font.style).is_none() {
                 return Err(format!(
                     "{preset}: a body slant iced has no face for, {:?}",
                     font.style
@@ -47898,7 +47847,7 @@ mod tests {
             if own {
                 installed.push(font.family.to_string());
             }
-            let asked = native_theme_iced::next::system_font_family(font)
+            let asked = native_theme_iced::system_font_family(font)
                 .map_err(|e| format!("{preset}: {}", e.home()))?;
             let held = {
                 let mut system = iced::advanced::graphics::text::font_system()
@@ -47918,7 +47867,7 @@ mod tests {
                     continue;
                 }
             };
-            let want = format!("{family} {}", next_status::defined_size(font));
+            let want = format!("{family} {}", support_status::defined_size(font));
             let items = status_environment(&state);
             assert!(
                 items.contains(&want),
@@ -47944,28 +47893,28 @@ mod tests {
     #[test]
     fn the_status_bar_environment_reads_the_installed_theme() -> Result<(), String> {
         let mut state = loaded("adwaita", false);
-        let r = state.next_shown();
+        let r = state.shown();
         let items = status_environment(&state);
         let scale = format!("text ×{}", r.context.text_scale);
         assert!(items.contains(&scale), "{items:?} lack {scale:?}");
         let body = &r.typography.body;
-        let drawn = next_font_from_database(body, false).ok_or("the body gives no font")?;
+        let drawn = themed_font_from_database(body, false).ok_or("the body gives no font")?;
         let want = format!(
             "{} {}",
             drawn_family(&drawn).label(&body.family),
-            next_status::defined_size(body)
+            support_status::defined_size(body)
         );
         assert_eq!(items.get(2), Some(&want));
-        for r in [&mut state.next_resolved, &mut state.next_inactive] {
+        for r in [&mut state.resolved, &mut state.inactive] {
             r.typography.body.stated = r.typography.body.stated.difference(TextStated::WEIGHT);
         }
-        let body = &state.next_shown().typography.body;
-        assert!(next_font_from_database(body, false).is_none());
+        let body = &state.shown().typography.body;
+        assert!(themed_font_from_database(body, false).is_none());
         let want = format!(
             "{} (iced draws it in its own font's, Font::DEFAULT's, face: its generic \
              sans-serif) {}",
             body.family,
-            next_status::defined_size(body)
+            support_status::defined_size(body)
         );
         assert_eq!(status_environment(&state).get(2), Some(&want));
         Ok(())
@@ -47994,7 +47943,7 @@ mod tests {
     /// Every font the showcase builds comes from `drawable_font`, so role and
     /// widget text carries the theme's family, never iced's generic one
     /// picked outside it. `family_label` only reads the family a font has;
-    /// `next_measured_font` names iced's own font only to measure a text
+    /// `measured_font` names iced's own font only to measure a text
     /// the theme gives no drawable font.
     #[test]
     fn fonts_are_built_from_the_theme_family() {
@@ -48010,15 +47959,15 @@ mod tests {
             },
             None => panic!("{name} is gone"),
         };
-        // `next_measured_font` names iced's own font, which a 0.8.0 text
+        // `measured_font` names iced's own font, which a 0.8.0 text
         // style that gives none iced can draw leaves its text in, only to
-        // measure that text as it is drawn; `next_family_drawing` names it,
+        // measure that text as it is drawn; `family_drawing` names it,
         // and builds the label's `FontDrawing::OtherFont`, no font.
         let helpers = [
             body("fn drawable_font"),
             body("fn family_label"),
-            body("fn next_measured_font"),
-            body("fn next_family_drawing"),
+            body("fn measured_font"),
+            body("fn family_drawing"),
         ];
         let mut generic = Vec::new();
         for token in [
@@ -48407,7 +48356,7 @@ mod tests {
     fn the_side_panel_scrollbar_moves_nothing() {
         let mut state = installed("kde-breeze");
         assert!(
-            !state.next_shown().scrollbar.overlay_mode,
+            !state.shown().scrollbar.overlay_mode,
             "kde-breeze's scrollbar no longer takes room of its own; pick a preset whose does"
         );
         let tallest = built_keys(&mut state)
@@ -48837,6 +48786,13 @@ mod tests {
             }
         };
         for site in call_sites(&source, "text") {
+            // `Typeset::text`'s own declarations are no text widget.
+            if source
+                .get(..site)
+                .is_some_and(|before| before.trim_end().ends_with("fn"))
+            {
+                continue;
+            }
             let calls = match close_of_call(&source, site) {
                 Some(end) => method_calls(&source, end),
                 None => Vec::new(),
@@ -48844,16 +48800,7 @@ mod tests {
             // The one glyph in an icon's slot, `placeholder_icon`'s "?", is
             // sized as the icon.
             let sized = calls.iter().any(|(name, args)| {
-                [
-                    "role",
-                    "body",
-                    "typeset",
-                    "themed",
-                    "next_text",
-                    "next_body",
-                    "next_stated",
-                ]
-                .contains(name)
+                ["role", "body", "typeset", "themed", "text", "stated"].contains(name)
                     || (*name == "size" && *args == "(icon_px)")
             });
             if !sized {
@@ -48925,10 +48872,10 @@ mod tests {
                 }
                 for setter in setters {
                     // A widget on the 0.8.0 model takes its font through
-                    // `NextDressed::next_font`, iced's own where the theme's
+                    // `Dressed::themed_font`, iced's own where the theme's
                     // text style gives none.
-                    let next_font = setter.ends_with("font") && calls.contains(&"next_font");
-                    if !calls.contains(setter) && !next_font {
+                    let themed_font = setter.ends_with("font") && calls.contains(&"themed_font");
+                    if !calls.contains(setter) && !themed_font {
                         by_iced.push(format!(
                             "{ctor} at :{} has no {setter}",
                             line_at(&source, site)
@@ -49413,7 +49360,7 @@ thing(0);
         if native_theme_test_fixtures::in_child() {
             let adwaita = Preset::from_name("adwaita")
                 .ok_or_else(|| std::io::Error::other("the 0.8.0 model has no adwaita"))?;
-            let resolved = native_theme::next::Theme::preset(adwaita).resolve(&next_context(
+            let resolved = native_theme::Theme::preset(adwaita).resolve(&context(
                 None,
                 false,
                 &AccessibilityPreferences::default(),
@@ -49458,8 +49405,8 @@ thing(0);
 
     /// A read of the desktop by the 0.8.0 model that fails, as the test's
     /// does.
-    fn failing_next_read() -> native_theme::next::Result<native_theme::next::Theme> {
-        Err(native_theme::next::Error::PlatformUnsupported {
+    fn failing_read() -> native_theme::Result<native_theme::Theme> {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing 0.8.0 read",
         })
     }
@@ -49467,8 +49414,8 @@ thing(0);
     /// `kde-breeze` light installed on a state whose 0.8.0 read of the
     /// desktop fails, so the context it is resolved in is the default one
     /// every preset alone is resolved in, whatever the host's desktop.
-    fn next_state() -> Result<State, String> {
-        let mut state = State::starting_with(failing_next_read);
+    fn state() -> Result<State, String> {
+        let mut state = State::starting_with(failing_read);
         if state.install_in_mode(
             ThemeChoice::Preset("kde-breeze".to_owned()),
             AppColorMode::Light,
@@ -49495,7 +49442,7 @@ thing(0);
                 ThemeChoice::OsTheme(_) => None,
             })
             .collect();
-        let platform: Vec<String> = native_theme::next::Preset::list_for_platform()
+        let platform: Vec<String> = native_theme::Preset::list_for_platform()
             .into_iter()
             .map(|preset| preset.as_str().to_owned())
             .collect();
@@ -49524,14 +49471,14 @@ thing(0);
     /// background back.
     #[test]
     fn a_palette_recolours_the_iced_theme_and_locks_its_mode() -> Result<(), String> {
-        let mut state = next_state()?;
+        let mut state = state()?;
         let installed = |state: &State| -> Result<Color, String> {
-            native_theme_iced::next::to_theme(&state.next_resolved)
+            native_theme_iced::to_theme(&state.resolved)
                 .map(|theme| theme.palette().background)
                 .map_err(|e| e.home().to_string())
         };
         assert_eq!(state.current_theme.palette().background, installed(&state)?);
-        let own = state.next_resolved.colors.window.background;
+        let own = state.resolved.colors.window.background;
         let dracula = Palette::from_name("dracula").ok_or("no bundled palette dracula")?;
         assert!(
             state.choose_palette(Some("dracula")),
@@ -49540,14 +49487,14 @@ thing(0);
         );
         assert_eq!(state.theme_palette, Some("dracula"));
         assert_eq!(
-            state.next_resolved.colors.window.background,
+            state.resolved.colors.window.background,
             Some(dracula.window_bg)
         );
         assert_eq!(state.current_theme.palette().background, installed(&state)?);
         assert_eq!(state.is_dark, dracula.scheme == Scheme::Dark);
         assert!(state.choose_palette(palette_of_row(cli::NO_PALETTE)));
         assert_eq!(state.theme_palette, None);
-        assert_eq!(state.next_resolved.colors.window.background, own);
+        assert_eq!(state.resolved.colors.window.background, own);
         Ok(())
     }
 
@@ -49556,7 +49503,7 @@ thing(0);
     /// was; `none` takes it off.
     #[test]
     fn the_palette_flag_lays_its_palette_over_the_theme() -> Result<(), String> {
-        let mut state = next_state()?;
+        let mut state = state()?;
         let with = |name: &str| CliArgs {
             palette: Some(name.to_owned()),
             ..CliArgs::default()
@@ -49574,17 +49521,17 @@ thing(0);
     /// context they give: the text scale reaches its text styles.
     #[test]
     fn a_preference_resolves_the_08_theme_again() -> Result<(), String> {
-        let mut state = next_state()?;
-        let before = state.next_resolved.typography.body.size_px;
+        let mut state = state()?;
+        let before = state.resolved.typography.body.size_px;
         let scale = TEXT_SCALES
             .iter()
             .map(|scale| scale.0)
             .find(|&scale| scale > 1.0)
             .ok_or("no text scale above 1")?;
         state.set_preference(|set| set.text_scaling_factor = Some(scale));
-        assert_eq!(state.next_resolved.context.text_scale, scale);
+        assert_eq!(state.resolved.context.text_scale, scale);
         assert!(
-            state.next_resolved.typography.body.size_px > before,
+            state.resolved.typography.body.size_px > before,
             "the body text grows at {scale}"
         );
         assert_eq!(state.accessibility.text_scaling_factor, scale);
@@ -49597,7 +49544,7 @@ thing(0);
     /// why.
     #[test]
     fn high_contrast_held_back_is_said() -> Result<(), String> {
-        let mut state = next_state()?;
+        let mut state = state()?;
         assert_eq!(state.contrast_held, None);
         state.set_preference(|set| set.high_contrast = Some(true));
         assert!(state.accessibility.high_contrast, "the switch reads on");
@@ -49606,7 +49553,7 @@ thing(0);
             .clone()
             .ok_or("kde-breeze is resolved at High contrast")?;
         assert_eq!(held.asked, Contrast::High);
-        assert_eq!(held.used, state.next_resolved.context.contrast);
+        assert_eq!(held.used, state.resolved.context.contrast);
         assert!(!held.by_palette);
         assert!(high_contrast_text(&state).ends_with(&held.sentence()));
         Ok(())
@@ -49618,36 +49565,36 @@ thing(0);
     /// the size by the multiplier, and the fonts are the connector's.
     #[test]
     fn the_08_helpers_read_the_installed_08_theme() -> Result<(), String> {
-        let mut state = next_state()?;
-        assert!(std::ptr::eq(state.next_shown(), &state.next_resolved));
+        let mut state = state()?;
+        assert!(std::ptr::eq(state.shown(), &state.resolved));
         state.window_active = false;
-        assert!(std::ptr::eq(state.next_shown(), &state.next_inactive));
-        let r = &state.next_resolved;
+        assert!(std::ptr::eq(state.shown(), &state.inactive));
+        let r = &state.resolved;
         let t = &r.typography;
-        assert_eq!(next_page_title(r), t.over_body(t.title1.as_ref()));
-        assert_eq!(next_section_title(r), t.over_body(t.headline.as_ref()));
+        assert_eq!(page_title(r), t.over_body(t.title1.as_ref()));
+        assert_eq!(section_title(r), t.over_body(t.headline.as_ref()));
         assert_eq!(
-            next_gpui_rems(TOOLTIP_GAP_REMS, r),
+            gpui_rems(TOOLTIP_GAP_REMS, r),
             t.body.size_px * TOOLTIP_GAP_REMS
         );
         let mut style = t.body.clone();
         style.stated = TextStated::LINE_HEIGHT;
-        assert_eq!(next_line_box(t, &style), style.line_height);
+        assert_eq!(line_box(t, &style), style.line_height);
         style.stated = TextStated::default();
         assert_eq!(
-            next_line_box(t, &style),
+            line_box(t, &style),
             style.size_px * t.line_height_multiplier
         );
-        let body = native_theme_iced::next::font(&t.body).map_err(|e| e.home().to_string())?;
-        let drawn = next_font_from_database(&t.body, false).ok_or("the body gives no font")?;
+        let body = native_theme_iced::font(&t.body).map_err(|e| e.home().to_string())?;
+        let drawn = themed_font_from_database(&t.body, false).ok_or("the body gives no font")?;
         assert_eq!(drawn.font.style, body.style);
-        next_theme_mono_font(r).ok_or("the monospace style gives no font")?;
+        theme_mono_font(r).ok_or("the monospace style gives no font")?;
         assert!(
-            next_font_from_database(&style, false).is_none(),
+            themed_font_from_database(&style, false).is_none(),
             "an unstated family gives none"
         );
-        assert!(matches!(next_arrow_handle(r), pick_list::Handle::Static(_)));
-        let _: Element<'_, Message> = text("Body").next_body(r).into();
+        assert!(matches!(arrow_handle(r), pick_list::Handle::Static(_)));
+        let _: Element<'_, Message> = text("Body").body(r).into();
         Ok(())
     }
 

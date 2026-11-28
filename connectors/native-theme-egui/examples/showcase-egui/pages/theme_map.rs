@@ -55,7 +55,7 @@ pub(crate) fn show(
         .iter()
         .filter(|r| state.theme_map_filter.is_none_or(|v| r.verdict == v))
         .collect();
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     // The header as the Data page's table has it (`TableHeader`).
     let head = super::data::TableHeader::of(ui, r);
     let (header_font, header_color) = (head.font.clone(), head.color);

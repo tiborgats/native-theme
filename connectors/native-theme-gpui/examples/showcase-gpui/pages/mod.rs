@@ -2,9 +2,8 @@
 
 use gpui::{App, Div, Pixels, Rems, px, rems};
 use gpui_component::v_flex;
-use native_theme_gpui::next;
 
-use crate::support::{next_metric, with_gap, with_padding};
+use crate::support::{metric, with_gap, with_padding};
 
 pub(crate) mod basic;
 mod buttons;
@@ -76,9 +75,12 @@ pub(crate) const SWATCH_LABEL_GAP: Rems = rems(0.5);
 /// A page's root, as the Basic page lays out its own: padded by the installed 0.8.0 theme's
 /// `layout.window_margin`, its sections `layout.section_gap` apart, and
 /// neither where the theme states none.
-pub(crate) fn next_page_root(cx: &App) -> Div {
+pub(crate) fn page_root(cx: &App) -> Div {
     with_gap(
-        with_padding(v_flex(), next_metric(cx, next::geometry::window_margin)),
-        next_metric(cx, next::geometry::section_gap),
+        with_padding(
+            v_flex(),
+            metric(cx, native_theme_gpui::geometry::window_margin),
+        ),
+        metric(cx, native_theme_gpui::geometry::section_gap),
     )
 }

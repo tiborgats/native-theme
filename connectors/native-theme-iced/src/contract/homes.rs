@@ -1,6 +1,6 @@
 //! The contract's export on the 0.8.0 model: per colour home of
-//! [`native_theme::next::ResolvedTheme`], the rows of the 0.8.0 path
-//! ([`crate::next`], its `styles::*` outputs, its palette and its colour
+//! [`native_theme::ResolvedTheme`], the rows of the 0.8.0 path
+//! (the crate root's functions, its `styles::*` outputs, its palette and its colour
 //! accessors) a colour stated there moves, under which statuses, and the
 //! platform presets in which it does not. Exported as `contract-homes.toml`
 //! at the crate root and held to the walk by
@@ -12,23 +12,23 @@
 //!
 //! The rows are named as the 0.7.2 walk named them ([`Reached`]): a palette
 //! slot by its path ([`palette_slots`]), `styles::<fn>.<field>` for a field
-//! of `crate::next::styles::<fn>`'s output, `crate::<fn>` for the colour
-//! accessor `crate::next::<fn>`. The export is written by [`render_moves`],
+//! of `crate::styles::<fn>`'s output, `crate::<fn>` for the colour
+//! accessor `crate::<fn>`. The export is written by [`render_moves`],
 //! [`render_named`] and [`render_rows`], the reasons of its `except` lists
 //! by [`render_excepted`].
 
 use super::*;
 
-use crate::next::Mapped;
-use crate::next::styles as next_styles;
-use crate::styles::SegmentPosition;
+use crate::Mapped;
+use crate::styles;
+use crate::toolkit::styles::SegmentPosition;
 use iced_aw::style::{card, menu_bar, selection_list, sidebar, tab_bar};
 use iced_core::Color;
 use iced_core::theme::Theme;
 use iced_widget::overlay::menu;
 use iced_widget::{container, pane_grid, progress_bar, rule};
-use native_theme::next::{Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
-use native_theme_showcase_support::next::patch::home_patch_toml;
+use native_theme::{Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
+use native_theme_showcase_support::patch::home_patch_toml;
 
 /// The exported home-to-row map as committed: the iced showcase reads it to
 /// name the rows a colour home moves in its Widget Info, and the walk takes
@@ -37,7 +37,7 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 
 /// How many colour homes `contract-homes.toml` lists: the 316 it listed when
 /// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
-/// data, and `expander.container(NONE).fill`, which `next::styles::
+/// data, and `expander.container(NONE).fill`, which `styles::
 /// expander_frame` draws since M5 B8 and the showcases list.
 const HOMES_LISTED: usize = 317;
 
@@ -56,16 +56,16 @@ struct UnreadHome {
 
 /// Why iced draws no disabled radio button.
 const NO_DISABLED_RADIO: &str = "iced 0.14's radio has no disabled status (iced_widget \
-     0.14.2 src/radio.rs, `Status`: Active and Hovered), so `next::styles::radio` draws none";
+     0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none";
 
 /// Why no row reads the switch's label colour.
 const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it lays beside \
-     iced's `Toggler`; no connector style reads it (`next::styles::toggler` keeps iced's own \
+     iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
      `text_color`, src/styles.rs, `toggler_from`)";
 
 /// Why no row reads a flat button's own label at rest, its own hovered,
 /// pressed, checked or focused looks or its icon's colour.
-const FLAT_BUTTON: &str = "no `next::styles` function draws a flat button; the iced \
+const FLAT_BUTTON: &str = "no `styles` function draws a flat button; the iced \
      showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label \
      and outline and a checked one's fill, label and outline and its \
      `icon_colour` loads an icon in the colour the theme states for it, each outside the \
@@ -289,7 +289,7 @@ const UNREAD_HOMES: &[UnreadHome] = &[
         kind: "no patch",
         why: "`ThemePatch::from_toml` takes no `widgets.window` table (the walk's patch for it \
              does not parse) and `WindowChrome`'s parts are private, so the walk states no \
-             colour there; `next::styles::application` reads it (src/next/styles.rs, \
+             colour there; `styles::application` reads it (src/mapping/styles.rs, \
              `application`)",
     },
 ];
@@ -706,12 +706,12 @@ const COLOURS: [&str; 3] = ["#13579b", "#2468ac", "#2468ac80"];
 /// its stated bit, a ring's stroke 1 px wide where it states none. `None`
 /// where neither reaches the home.
 fn with_home(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     home: &str,
     colour: &str,
-) -> Option<native_theme::next::ResolvedTheme> {
+) -> Option<native_theme::ResolvedTheme> {
     let mut patched = r.clone();
-    let color: native_theme::next::Color = colour.parse().ok()?;
+    let color: native_theme::Color = colour.parse().ok()?;
     match home {
         "focus_ring.stroke.color" => {
             let width = match patched.focus_ring.stroke {
@@ -1213,12 +1213,12 @@ fn palette_slots(theme: &Theme) -> [(&'static str, Color); 15] {
 
 /// Every row of the 0.8.0 path on one theme, as text keyed by the row's name
 /// and status: the palette slots of [`palette_slots`], each field of each
-/// `crate::next::styles` output under each status, and each colour accessor.
+/// `crate::styles` output under each status, and each colour accessor.
 /// A colour stated at a home moves a row in a status when that text changes.
 #[derive(Default)]
-struct NextReading(BTreeMap<Reached, String>);
+struct Reading(BTreeMap<Reached, String>);
 
-impl NextReading {
+impl Reading {
     fn style<S: Copy + std::fmt::Debug, O>(
         &mut self,
         t: &Theme,
@@ -1246,9 +1246,9 @@ impl NextReading {
         self.0.insert(Reached::row(accessor), format!("{value:?}"));
     }
 
-    fn of(r: &native_theme::next::ResolvedTheme) -> Self {
+    fn of(r: &native_theme::ResolvedTheme) -> Self {
         let mut x = Self::default();
-        let t = match crate::next::to_theme(r) {
+        let t = match crate::to_theme(r) {
             Ok(t) => t,
             Err(unmapped) => {
                 x.0.insert(Reached::row("crate::to_theme"), unmapped.to_string());
@@ -1259,44 +1259,38 @@ impl NextReading {
             x.accessor(slot, color);
         }
 
-        x.accessor("crate::border_color", crate::next::border_color(r));
-        x.accessor("crate::focus_ring_color", crate::next::focus_ring_color(r));
-        x.accessor("crate::link_color", crate::next::link_color(r));
+        x.accessor("crate::border_color", crate::border_color(r));
+        x.accessor("crate::focus_ring_color", crate::focus_ring_color(r));
+        x.accessor("crate::link_color", crate::link_color(r));
         x.accessor(
             "crate::expander_arrow_color",
-            crate::next::expander_arrow_color(r),
+            crate::expander_arrow_color(r),
         );
         x.accessor(
             "crate::dialog_title_font_color",
-            crate::next::dialog_title_font_color(r),
+            crate::dialog_title_font_color(r),
         );
         x.accessor(
             "crate::selection_background",
-            crate::next::selection_background(r),
+            crate::selection_background(r),
         );
         x.accessor(
             "crate::list_header_hover_background",
-            crate::next::list_header_hover_background(r),
+            crate::list_header_hover_background(r),
         );
         x.accessor(
             "crate::list_header_active_background",
-            crate::next::list_header_active_background(r),
+            crate::list_header_active_background(r),
         );
-        x.accessor("crate::info_color", crate::next::info_color(r));
-        x.accessor("crate::info_text_color", crate::next::info_text_color(r));
-        x.accessor(
-            "crate::warning_text_color",
-            crate::next::warning_text_color(r),
-        );
-        x.accessor(
-            "crate::disabled_text_color",
-            crate::next::disabled_text_color(r),
-        );
+        x.accessor("crate::info_color", crate::info_color(r));
+        x.accessor("crate::info_text_color", crate::info_text_color(r));
+        x.accessor("crate::warning_text_color", crate::warning_text_color(r));
+        x.accessor("crate::disabled_text_color", crate::disabled_text_color(r));
         x.accessor(
             "crate::tab_indicator_line",
-            crate::next::tab_indicator_look(r).map(|look| look.map(|look| look.color)),
+            crate::tab_indicator_look(r).map(|look| look.map(|look| look.color)),
         );
-        let flares = crate::next::tab_flares_look(r);
+        let flares = crate::tab_flares_look(r);
         x.accessor(
             "crate::tab_flares (fill)",
             flares
@@ -1315,16 +1309,16 @@ impl NextReading {
         // root parity reads it: its colour and its inner ring's.
         x.accessor(
             "crate::focus_ring_with",
-            crate::next::ring_look(r, crate::next::border_corner_radius(r))
+            crate::ring_look(r, crate::border_corner_radius(r))
                 .map(|look| look.map(|look| (look.color, look.inner.map(|(color, _)| color)))),
         );
         x.accessor(
             "crate::radio (dot)",
-            crate::next::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
+            crate::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
         );
         #[cfg(feature = "spinner")]
         {
-            let spinner = crate::next::spinner_look(r);
+            let spinner = crate::spinner_look(r);
             x.accessor(
                 "crate::Spinner (arc, bundled tint)",
                 spinner.as_ref().map(|look| look.color),
@@ -1339,280 +1333,280 @@ impl NextReading {
         x.style(
             s,
             "styles::button",
-            next_styles::button(r),
+            styles::button(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_primary",
-            next_styles::button_primary(r),
+            styles::button_primary(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_default",
-            next_styles::button_default(r),
+            styles::button_default(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_danger",
-            next_styles::button_danger(r),
+            styles::button_danger(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_success",
-            next_styles::button_success(r),
+            styles::button_success(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_warning",
-            next_styles::button_warning(r),
+            styles::button_warning(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_link",
-            next_styles::button_link(r),
+            styles::button_link(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::button_toggle",
-            flagged(|checked| next_styles::button_toggle(r, checked)),
+            flagged(|checked| styles::button_toggle(r, checked)),
             BUTTON_TOGGLE_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::toolbar_button",
-            flagged(|checked| next_styles::toolbar_button(r, checked)),
+            flagged(|checked| styles::toolbar_button(r, checked)),
             TOOLBAR_BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::expander",
-            next_styles::expander(r),
+            styles::expander(r),
             BUTTON_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::segment",
-            flagged(|selected| next_styles::segment(r, selected, SegmentPosition::Middle)),
+            flagged(|selected| styles::segment(r, selected, SegmentPosition::Middle)),
             SEGMENT_STATUSES,
             button_texts,
         );
         x.style(
             s,
             "styles::text_input",
-            next_styles::text_input(r),
+            styles::text_input(r),
             TEXT_INPUT_STATUSES,
             text_input_texts,
         );
         x.style(
             s,
             "styles::text_editor",
-            next_styles::text_editor(r),
+            styles::text_editor(r),
             TEXT_EDITOR_STATUSES,
             text_editor_texts,
         );
         x.style(
             s,
             "styles::checkbox",
-            next_styles::checkbox(r),
+            styles::checkbox(r),
             CHECKBOX_STATUSES,
             checkbox_texts,
         );
         x.style(
             s,
             "styles::radio",
-            next_styles::radio(r),
+            styles::radio(r),
             RADIO_STATUSES,
             radio_texts,
         );
         x.style(
             s,
             "styles::toggler",
-            next_styles::toggler(r),
+            styles::toggler(r),
             TOGGLER_STATUSES,
             toggler_texts,
         );
         x.style(
             s,
             "styles::pick_list",
-            next_styles::pick_list(r),
+            styles::pick_list(r),
             PICK_LIST_STATUSES,
             pick_list_texts,
         );
         x.style(
             s,
             "styles::menu",
-            next_styles::menu(r).map(statusless),
+            styles::menu(r).map(statusless),
             &[()],
             menu_texts,
         );
         x.style(
             s,
             "styles::slider",
-            next_styles::slider(r),
+            styles::slider(r),
             SLIDER_STATUSES,
             slider_texts,
         );
         x.style(
             s,
             "styles::vertical_slider",
-            next_styles::vertical_slider(r),
+            styles::vertical_slider(r),
             SLIDER_STATUSES,
             slider_texts,
         );
         x.style(
             s,
             "styles::scrollable",
-            next_styles::scrollable(r, WidgetState::NONE),
+            styles::scrollable(r, WidgetState::NONE),
             &scrollable_statuses(),
             scrollable_texts,
         );
         x.style(
             s,
             "styles::scrollable(UNFOCUSED_VIEW)",
-            next_styles::scrollable(r, WidgetState::UNFOCUSED_VIEW),
+            styles::scrollable(r, WidgetState::UNFOCUSED_VIEW),
             &scrollable_statuses(),
             scrollable_texts,
         );
         x.style(
             s,
             "styles::segmented_control",
-            by_flag(|disabled| next_styles::segmented_control(r, disabled)),
+            by_flag(|disabled| styles::segmented_control(r, disabled)),
             SEGMENTED_CONTROL_STATUSES,
             container_texts,
         );
         x.style(
             s,
             "styles::segment_separator",
-            by_flag(|disabled| next_styles::segment_separator(r, disabled)),
+            by_flag(|disabled| styles::segment_separator(r, disabled)),
             SEGMENTED_CONTROL_STATUSES,
             container_texts,
         );
         x.style(
             s,
             "styles::expander_frame",
-            next_styles::expander_frame(r).map(statusless),
+            styles::expander_frame(r).map(statusless),
             &[()],
             container_texts,
         );
         x.style(
             s,
             "styles::tooltip",
-            next_styles::tooltip(r).map(statusless),
+            styles::tooltip(r).map(statusless),
             &[()],
             container_texts,
         );
         x.style(
             s,
             "styles::container_card",
-            next_styles::container_card(r).map(statusless),
+            styles::container_card(r).map(statusless),
             &[()],
             container_texts,
         );
         x.style(
             s,
             "styles::dialog",
-            next_styles::dialog(r).map(statusless),
+            styles::dialog(r).map(statusless),
             &[()],
             container_texts,
         );
         x.style(
             s,
             "styles::toolbar",
-            next_styles::toolbar(r).map(statusless),
+            styles::toolbar(r).map(statusless),
             &[()],
             container_texts,
         );
         x.style(
             s,
             "styles::progress_bar",
-            next_styles::progress_bar(r).map(statusless),
+            styles::progress_bar(r).map(statusless),
             &[()],
             progress_bar_texts,
         );
         x.style(
             s,
             "styles::rule",
-            Ok(statusless(next_styles::rule(r))),
+            Ok(statusless(styles::rule(r))),
             &[()],
             rule_texts,
         );
         x.style(
             s,
             "styles::toolbar_rule",
-            next_styles::toolbar_rule(r).map(statusless),
+            styles::toolbar_rule(r).map(statusless),
             &[()],
             rule_texts,
         );
         x.style(
             s,
             "styles::pane_grid",
-            next_styles::pane_grid(r).map(statusless),
+            styles::pane_grid(r).map(statusless),
             &[()],
             pane_grid_texts,
         );
         x.style(
             s,
             "styles::application",
-            next_styles::application(r).map(statusless),
+            styles::application(r).map(statusless),
             &[()],
             application_texts,
         );
         x.style(
             s,
             "styles::aw::card",
-            next_styles::aw::card(r),
+            styles::aw::card(r),
             AW_STATUSES,
             aw_card_texts,
         );
         x.style(
             s,
             "styles::aw::menu",
-            next_styles::aw::menu(r),
+            styles::aw::menu(r),
             AW_STATUSES,
             aw_menu_texts,
         );
         x.style(
             s,
             "styles::aw::tab_bar",
-            next_styles::aw::tab_bar(r),
+            styles::aw::tab_bar(r),
             AW_STATUSES,
             aw_tab_bar_texts,
         );
         x.style(
             s,
             "styles::aw::sidebar",
-            next_styles::aw::sidebar(r),
+            styles::aw::sidebar(r),
             AW_STATUSES,
             aw_sidebar_texts,
         );
         x.style(
             s,
             "styles::aw::selection_list",
-            next_styles::aw::selection_list(r),
+            styles::aw::selection_list(r),
             AW_STATUSES,
             aw_selection_list_texts,
         );
         x.style(
             s,
             "styles::aw::spinner",
-            Ok(statusless(next_styles::aw::spinner(r))),
+            Ok(statusless(styles::aw::spinner(r))),
             &[()],
             container_texts,
         );
@@ -1704,7 +1698,7 @@ fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
 /// own.
 fn reach_homes() -> Result<HomeReach, String> {
     let homes = colour_homes()?;
-    let bases: Vec<(String, native_theme::next::ResolvedTheme)> = native_theme::next::Preset::ALL
+    let bases: Vec<(String, native_theme::ResolvedTheme)> = native_theme::Preset::ALL
         .iter()
         .flat_map(|&preset| {
             let key = preset.as_str();
@@ -1715,7 +1709,7 @@ fn reach_homes() -> Result<HomeReach, String> {
             .map(|(scheme, ctx)| {
                 (
                     format!("{key}/{scheme}"),
-                    native_theme::next::Theme::preset(preset).resolve(&ctx),
+                    native_theme::Theme::preset(preset).resolve(&ctx),
                 )
             })
         })
@@ -1734,9 +1728,9 @@ fn reach_homes() -> Result<HomeReach, String> {
                     let mut moved = BTreeMap::new();
                     let mut unpatched = BTreeMap::new();
                     for home in homes.keys() {
-                        let readings: Option<Vec<NextReading>> = COLOURS
+                        let readings: Option<Vec<Reading>> = COLOURS
                             .iter()
-                            .map(|colour| with_home(r, home, colour).map(|p| NextReading::of(&p)))
+                            .map(|colour| with_home(r, home, colour).map(|p| Reading::of(&p)))
                             .collect();
                         let Some(readings) = readings else {
                             unpatched.insert(home.clone(), label.clone());
@@ -1823,11 +1817,11 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 # and a text style's colour written into the resolved theme), is a [homes.\"<home>\"] table:
 #   leaves: the 0.7.2 colour leaves next_homes.toml placed at the home, read back with the
 #           home; absent for a state query it named for none;
-#   moves: each row of the 0.8.0 path (`native_theme_iced::next`) the colours tell apart, as
+#   moves: each row of the 0.8.0 path (`native_theme_iced`) the colours tell apart, as
 #          {{ row, statuses, except }}:
 #     row       a palette slot (`palette.*`, `extended.*`), a colour accessor or the
-#               connector's own widget (`crate::<fn>`: `next::<fn>`), or a field of a style
-#               function's output (`styles::<fn>.<field>`: `next::styles::<fn>`; a border is
+#               connector's own widget (`crate::<fn>`), or a field of a style
+#               function's output (`styles::<fn>.<field>`; a border is
 #               the whole border);
 #     statuses  the widget statuses, as `{{:?}}` writes them, it moves the row under;
 #               absent for a row that takes no status;

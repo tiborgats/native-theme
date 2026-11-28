@@ -2,11 +2,11 @@
 
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::parts::Parts;
-use crate::{next, scope};
+use crate::{reads, scope};
 
 /// A determinate progress bar: egui's own, in the `Role::ProgressBar` scope, rounded
 /// `progress_bar.border.corner_radius` and outlined `progress_bar.border.line_width` wide in
@@ -83,16 +83,16 @@ impl Bar {
     /// What a progress bar of a 0.8.0 theme reads: `progress_bar.track(NONE)`'s minimum width,
     /// its corners (a pill's on its minimum height) and its stroke, each where stated; a
     /// stroke stated as none is no outline.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         let track = r.progress_bar.track(WidgetState::NONE);
         let [width, height] = track.min_size;
-        let outline = next::stroke_width_of(&track)
+        let outline = reads::stroke_width_of(&track)
             .and_then(scope::length)
             .filter(|w| *w > 0.0)
-            .zip(next::stroke_color_of(&track));
+            .zip(reads::stroke_color_of(&track));
         Self {
             min_width: width.and_then(scope::length),
-            radius: next::radius(&track, width, height).filter(|r| r.is_finite()),
+            radius: reads::radius(&track, width, height).filter(|r| r.is_finite()),
             outline,
         }
     }
@@ -109,7 +109,7 @@ impl egui::Widget for ProgressBar {
         let theme = ui.ctx().theme();
         let read = atlas
             .as_ref()
-            .and_then(|a| a.next_resolved_for(theme).map(Bar::next_of));
+            .and_then(|a| a.resolved_for(theme).map(Bar::of));
         let min_width = read.and_then(|b| b.min_width);
         let still = atlas
             .as_ref()

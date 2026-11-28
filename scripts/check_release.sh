@@ -1496,7 +1496,7 @@ done
 #
 # scripts/check_connector_parity.py, under the same floor, reads the three
 # connectors' crate-root functions and those of the public modules they
-# share against the 0.8.0 model (native-theme/src/next/), and fails on a read
+# share against the 0.8.0 model (native-theme/src/), and fails on a read
 # the model lacks, on a function of any class present in one connector and
 # absent from a sibling or present there under another signature, unless
 # scripts/connector_parity_exceptions.toml lists it with its reason, or on a

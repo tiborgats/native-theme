@@ -4,8 +4,8 @@
 use egui::Button;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
+use native_theme_egui::icon_size;
 use native_theme_egui::icons::IconContext;
-use native_theme_egui::next::icon_size;
 use native_theme_egui::{Role, RoleVariant};
 use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::switch::Switch;
@@ -21,7 +21,7 @@ pub(crate) fn show(
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
 ) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let (set, icon_theme) = chosen;
     // `icons.sizes.small`; where the theme states none, the icon is not drawn and its button
     // says so.

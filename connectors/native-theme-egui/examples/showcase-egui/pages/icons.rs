@@ -6,9 +6,9 @@
 
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, TransformAnimation};
-use native_theme::next::{ResolvedTheme, WidgetState};
+use native_theme::{ResolvedTheme, WidgetState};
 use native_theme_egui::icons::{self, IconContext};
-use native_theme_egui::next::{border_color, border_corner_radius, icon_size};
+use native_theme_egui::{border_color, border_corner_radius, icon_size};
 use native_theme_showcase_support::rows;
 
 use super::{DemoState, caption};
@@ -38,9 +38,9 @@ pub(crate) fn show(
     atlas: &OldAtlas,
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
-    detect_icon_theme: fn() -> native_theme::next::Result<String>,
+    detect_icon_theme: fn() -> native_theme::Result<String>,
 ) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let (set, icon_theme) = chosen;
     let set_label = set_label(*set, icon_theme.as_deref(), detect_icon_theme);
     let pad = atlas.layout().container_margin;
@@ -251,7 +251,7 @@ fn cell(
 pub(crate) fn set_label(
     set: IconSet,
     icon_theme: Option<&str>,
-    detect_icon_theme: fn() -> native_theme::next::Result<String>,
+    detect_icon_theme: fn() -> native_theme::Result<String>,
 ) -> String {
     if set != IconSet::Freedesktop {
         return set.name().to_string();
@@ -291,7 +291,7 @@ fn icons_indicator(
     chosen: &(IconSet, Option<String>),
     set_label: &str,
 ) {
-    let r = atlas.next_shown(ui.ctx());
+    let r = atlas.shown(ui.ctx());
     let Some(size) = size_of(r, IconContext::Dialog) else {
         demo::base(reg, ui, "loading indicator (no size)", |ui| {
             ui.label(

@@ -13,7 +13,7 @@ use gpui::{
 };
 use gpui_base::ScrollbarHandle as _;
 use gpui_component::{Colorize as _, IconName, Root, WindowExt as _, theme::Theme};
-use native_theme_gpui::{ActiveNativeTheme, next};
+use native_theme_gpui::ActiveNativeTheme;
 use std::{rc::Rc, time::Duration};
 
 use crate::app::{
@@ -23,8 +23,8 @@ use crate::app::{
 use crate::chrome::menus;
 use crate::demo::{AREA_FILL_OPACITY, IconSizeContext, RADAR_FILL_OPACITY};
 use crate::info::{
-    INFO_SETTLE, InfoExt as _, InfoRegistry, NEXT_GEOMETRY_NOTES, WidgetInfo, as_rgba, claim,
-    next_native_info, percent_text,
+    GEOMETRY_NOTES, INFO_SETTLE, InfoExt as _, InfoRegistry, WidgetInfo, as_rgba, claim,
+    native_info, percent_text,
 };
 use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
@@ -80,10 +80,10 @@ const TALL_WINDOW: gpui::Size<Pixels> = size(WINDOW_SIZE.width, px(9000.));
 /// The desktop's settings, as `default` installs them
 /// (`support::read_system_theme`), for a test that installs them. On Linux
 /// it is never an error: a desktop with no reader is the `adwaita` preset
-/// alone (`next::Theme::from_system`), so an error there fails the test
+/// alone (`native_theme_gpui::Theme::from_system`), so an error there fails the test
 /// rather than skip its check. Off Linux a build without a reader feature
 /// has no OS theme, and the error says so.
-fn system_theme() -> native_theme::next::Result<native_theme::next::Theme> {
+fn system_theme() -> native_theme::Result<native_theme::Theme> {
     let system = crate::support::read_system_theme();
     assert!(
         !cfg!(target_os = "linux") || system.is_ok(),
@@ -97,10 +97,10 @@ fn system_theme() -> native_theme::next::Result<native_theme::next::Theme> {
 /// as the showcase reads them back (`app::preferences_of`): a motion
 /// `Reduced` or `Full`, a contrast `High` or `Normal`.
 fn with_os_preferences(
-    system: native_theme::next::Theme,
+    system: native_theme::Theme,
     os: &native_theme_gpui::AccessibilityPreferences,
-) -> native_theme::next::Theme {
-    use native_theme::next::{Contrast, MotionPreference};
+) -> native_theme::Theme {
+    use native_theme::{Contrast, MotionPreference};
     let mut ctx = system.context().clone();
     ctx.text_scale = os.text_scaling_factor;
     ctx.motion = if os.reduce_motion {
@@ -384,16 +384,14 @@ fn install_by_name(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, name
 /// The installed 0.8.0 theme's scrollbar: the vertical groove's width, `scrollbar.track(NONE; orientation=Vertical).min_size[0]`, where
 /// the theme states it, and whether the scrollbar is an overlay; `None`
 /// before a 0.8.0 theme is installed.
-fn next_scrollbar_of(
+fn scrollbar_of(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
 ) -> Option<(Option<Pixels>, bool)> {
     read(cx, showcase, |_this, cx| {
-        crate::support::next_resolved(cx).map(|r| {
+        crate::support::resolved(cx).map(|r| {
             (
-                native_theme_gpui::next::scrollbar_groove_width(r)
-                    .ok()
-                    .map(px),
+                native_theme_gpui::scrollbar_groove_width(r).ok().map(px),
                 r.scrollbar.overlay_mode,
             )
         })
@@ -417,7 +415,7 @@ fn a_non_overlay_scrollbar_keeps_off_the_content(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "macos-monterey"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Inputs);
-        let measured = next_scrollbar_of(&mut cx, &showcase);
+        let measured = scrollbar_of(&mut cx, &showcase);
         assert!(
             matches!(measured, Some((Some(groove), _)) if groove > px(0.)),
             "{preset}: no 0.8.0 theme is installed, or it states no groove, so nothing was measured"
@@ -455,7 +453,7 @@ fn a_page_that_fits_keeps_no_scrollbar_strip(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Basic);
     assert!(
         matches!(
-            next_scrollbar_of(&mut cx, &showcase),
+            scrollbar_of(&mut cx, &showcase),
             Some((Some(groove), false)) if groove > px(0.)
         ),
         "kde-breeze must draw a non-overlay groove"
@@ -507,7 +505,7 @@ fn upstreams_band_follows_the_focus_in_the_showcase(cx: &mut TestAppContext) {
 fn the_demo_frames_and_body_text_read_the_08_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "kde-breeze light installed no 0.8.0 theme");
     let Some(r) = r else { return };
     let width =
@@ -581,12 +579,12 @@ fn the_scroll_area_scrolls_inside_its_frame(cx: &mut TestAppContext) {
 /// twice its width, the row keeps off the wider groove.
 #[gpui::test]
 fn a_settings_row_keeps_off_the_page_scrollbar(cx: &mut TestAppContext) {
-    use native_theme::next::{Orientation, PartPatch, ScrollbarRule, ThemePatch};
+    use native_theme::{Orientation, PartPatch, ScrollbarRule, ThemePatch};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Layout);
     let kept_off = |cx: &mut VisualTestContext, which: &str| {
-        let measured = next_scrollbar_of(cx, &showcase);
+        let measured = scrollbar_of(cx, &showcase);
         assert!(
             matches!(measured, Some((Some(groove), false)) if groove > px(0.)),
             "{which}: kde-breeze must draw a non-overlay groove"
@@ -606,7 +604,7 @@ fn a_settings_row_keeps_off_the_page_scrollbar(cx: &mut TestAppContext) {
     let Some(groove) = kept_off(&mut cx, "kde-breeze") else {
         return;
     };
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     let wider = f32::from(groove) * 2.;
@@ -865,16 +863,15 @@ fn the_list_frames_agree_with_the_list_theme(cx: &mut TestAppContext) {
     for preset in ["material-3", "windows-11"] {
         use_preset(&mut cx, &showcase, preset);
         let native = read(&mut cx, &showcase, |_this, cx| {
-            let container = crate::support::next_resolved(cx)?
+            let container = crate::support::resolved(cx)?
                 .list
-                .container(native_theme::next::WidgetState::NONE);
-            let radius = native_theme_gpui::next::radius_of(&container)?;
-            let width = native_theme_gpui::next::stroke_width_of(&container)?;
+                .container(native_theme::WidgetState::NONE);
+            let radius = native_theme_gpui::radius_of(&container)?;
+            let width = native_theme_gpui::stroke_width_of(&container)?;
             Some((px(radius), px(width)))
         });
         let frame = cx.update(|_w, cx| {
-            crate::support::next_geometry(cx, native_theme_gpui::next::geometry::list)
-                .and_then(Result::ok)
+            crate::support::geometry(cx, native_theme_gpui::geometry::list).and_then(Result::ok)
         });
         assert!(
             native.is_some() && frame.is_some(),
@@ -1407,9 +1404,9 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
 /// the drawing sites draw gpui-component's own (`drawn_fill`).
 #[test]
 fn an_all_gradient_fill_is_named_in_widget_info() {
-    use native_theme::next::{
-        BlendMode, ListRule, Paint, PaintLayer, PartPatch, Preset, Theme as NextTheme,
-        ThemeContext, ThemePatch, WidgetState,
+    use native_theme::{
+        BlendMode, ListRule, Paint, PaintLayer, PartPatch, Preset, Theme as NtTheme, ThemeContext,
+        ThemePatch, WidgetState,
     };
     let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
         angle_deg: 90.0,
@@ -1421,7 +1418,7 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
             .container(PartPatch::new().fill(gradient.clone()))
             .header_separator(PartPatch::new().fill(gradient)),
     );
-    let r = NextTheme::preset(Preset::KdeBreeze)
+    let r = NtTheme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     assert_eq!(drawn_fill(&r.list.container(WidgetState::NONE)), None);
@@ -1450,9 +1447,9 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
 /// its accent swatch not called unstated.
 #[test]
 fn an_all_gradient_fill_the_showcase_alone_reads_is_named_in_widget_info() {
-    use native_theme::next::{
+    use native_theme::{
         BlendMode, MenuRule, Paint, PaintLayer, PartPatch, Preset, SegmentedControlRule,
-        Theme as NextTheme, ThemeContext, ThemePatch, WidgetState,
+        Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
     let t = Theme::default();
     let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
@@ -1465,7 +1462,7 @@ fn an_all_gradient_fill_the_showcase_alone_reads_is_named_in_widget_info() {
         .segmented_control(SegmentedControlRule::new().separator(fill.clone()))
         .menu(MenuRule::new().panel(fill.clone()))
         .menu(MenuRule::new().states(WidgetState::HOVER).item(fill));
-    let r = NextTheme::preset(Preset::KdeBreeze)
+    let r = NtTheme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     let unmapped = |home: &str| {
@@ -1751,11 +1748,9 @@ fn the_toolbar_is_the_models_toolbar(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
         let model = read(&mut cx, &showcase, |_this, cx| {
-            crate::support::next_value(cx, |r| {
+            crate::support::value(cx, |r| {
                 (
-                    r.toolbar
-                        .bar(native_theme::next::WidgetState::NONE)
-                        .min_size[1],
+                    r.toolbar.bar(native_theme::WidgetState::NONE).min_size[1],
                     r.toolbar.item_gap,
                 )
             })
@@ -1893,10 +1888,8 @@ fn the_toolbar_is_padded_where_the_theme_states_none(cx: &mut TestAppContext) {
     };
     let toolbar_padding = |cx: &mut VisualTestContext| {
         read(cx, &showcase, |_this, cx| {
-            crate::support::next_resolved(cx).map(|r| {
-                native_theme_gpui::next::padding_of(
-                    &r.toolbar.bar(native_theme::next::WidgetState::NONE),
-                )
+            crate::support::resolved(cx).map(|r| {
+                native_theme_gpui::padding_of(&r.toolbar.bar(native_theme::WidgetState::NONE))
             })
         })
     };
@@ -1920,7 +1913,11 @@ fn the_toolbar_is_padded_where_the_theme_states_none(cx: &mut TestAppContext) {
         Some([None; 4]),
         "ios-13 states a toolbar padding side, so the fallback is not what is measured"
     );
-    let margin = next_layout_metric(&mut cx, &showcase, next::geometry::container_margin);
+    let margin = layout_metric(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::container_margin,
+    );
     assert!(
         margin.is_some(),
         "ios-13 states no container_margin, so the showcase's constant is measured twice"
@@ -2022,7 +2019,7 @@ fn use_preset_scaled(
 }
 
 /// The narrowest the theme settings' triggers can be: the minimum width
-/// `next::geometry::select` and `next::geometry::combobox` give them under
+/// `native_theme_gpui::geometry::select` and `native_theme_gpui::geometry::combobox` give them under
 /// the installed 0.8.0 theme, `None` where none is installed or they give
 /// none. A trigger takes the settings' width and this minimum where that is
 /// wider, and its wrapper, which the probes are on, is the settings' width
@@ -2034,8 +2031,8 @@ fn settings_trigger_min_width(
 ) -> Option<Pixels> {
     read(cx, showcase, |_this, cx| {
         [
-            crate::support::next_geometry(cx, next::geometry::select),
-            crate::support::next_geometry(cx, next::geometry::combobox),
+            crate::support::geometry(cx, native_theme_gpui::geometry::select),
+            crate::support::geometry(cx, native_theme_gpui::geometry::combobox),
         ]
         .into_iter()
         .flatten()
@@ -2058,7 +2055,7 @@ fn settings_trigger_min_width(
 /// text never widens it, and the narrowest it can be is the minimum its
 /// builder gives it, which the settings have to be at least as wide as
 /// (`settings_trigger_min_width`). Checked under every platform preset
-/// (`native_theme::next::Preset::ALL`; a palette laid over one changes its
+/// (`native_theme::Preset::ALL`; a palette laid over one changes its
 /// colours alone, none of the sizes measured here), whose font sizes differ
 /// -- at a text scale of 1, whatever the host's, and at the font DPI of the
 /// preset's own platform, whatever the host's, so the measurement is the
@@ -2082,7 +2079,7 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
         (CHROME_LABEL_ICON_THEME, PROBE_ICON_THEME),
     ];
     for text_scale in [1.0, 2.0] {
-        for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+        for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
             use_preset_scaled(&mut cx, &showcase, preset, text_scale);
             // The frame the side panel's scroll area asks for where the
             // content's overflow changed its scrollbar's strip
@@ -2134,7 +2131,7 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
                 "{at}: the theme settings at {settings:?} are not in the side panel's content at \
                  {content:?}"
             );
-            let gap = next_layout_metric(&mut cx, &showcase, next::geometry::widget_gap);
+            let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::widget_gap);
             assert!(gap.is_some(), "{preset} states no widget_gap");
             let mut above: Option<Bounds<Pixels>> = None;
             for (label, control) in rows {
@@ -2216,7 +2213,7 @@ fn the_side_panel_holds_the_theme_settings_and_the_inspector(cx: &mut TestAppCon
             let body = read(&mut cx, &showcase, |this, cx| {
                 let margin = crate::demo::side_panel_content_margin(
                     cx,
-                    crate::support::next_metric(cx, next::geometry::container_margin),
+                    crate::support::metric(cx, native_theme_gpui::geometry::container_margin),
                 );
                 this.panel_look
                     .as_ref()
@@ -2415,11 +2412,11 @@ fn the_third_row_reads_icon_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let label = bounds_of(&mut cx, CHROME_LABEL_ICON_THEME);
     let size = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_resolved(cx).and_then(|r| {
-            let label = r.sidebar.item_label(native_theme::next::WidgetState::NONE);
+        crate::support::resolved(cx).and_then(|r| {
+            let label = r.sidebar.item_label(native_theme::WidgetState::NONE);
             label
                 .stated
-                .contains(native_theme::next::TextStated::SIZE_PX)
+                .contains(native_theme::TextStated::SIZE_PX)
                 .then(|| px(label.size_px))
         })
     });
@@ -3414,20 +3411,20 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
 }
 
 /// The page row's menu Button is the 0.8.0 ghost
-/// (`next::variants::ghost_button`, `support::ghost_variant`): under
+/// (`native_theme_gpui::variants::ghost_button`, `support::ghost_variant`): under
 /// kde-breeze light, which states the flat button's hovered outline, it is
 /// edged in `button.body(HOVER; variant=Flat).stroke.color` under the
 /// pointer, and in no colour at rest, where
-/// `next::geometry::ghost_button_rest` makes the edge transparent (spec §10,
+/// `native_theme_gpui::geometry::ghost_button_rest` makes the edge transparent (spec §10,
 /// rule 0).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_page_tabs_menu_draws_the_flat_hover_outline(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonQuery, WidgetState};
-    use native_theme_gpui::next::state_stroke_color_of;
+    use native_theme::{ButtonQuery, WidgetState};
+    use native_theme_gpui::state_stroke_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let outline = next_theme(&mut cx, &showcase).and_then(|r| {
+    let outline = theme(&mut cx, &showcase).and_then(|r| {
         state_stroke_color_of(&r.button.body(ButtonQuery::flat().state(WidgetState::HOVER)))
     });
     assert!(
@@ -3541,8 +3538,8 @@ fn copy_box_edges(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [C
 }
 
 /// The input group's Copy and the Inspector's, unlisted and listed, are the
-/// 0.8.0 flat button (`next::variants::ghost_button`, refined by
-/// `next::geometry::ghost_button_rest_own_padding`): under kde-breeze light,
+/// 0.8.0 flat button (`native_theme_gpui::variants::ghost_button`, refined by
+/// `native_theme_gpui::geometry::ghost_button_rest_own_padding`): under kde-breeze light,
 /// which states the flat button's hovered outline, each is edged in
 /// `button.body(HOVER; variant=Flat).stroke.color` under the pointer and in
 /// no colour at rest. Each keeps the padding the group or upstream gives it,
@@ -3552,11 +3549,11 @@ fn copy_box_edges(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [C
 /// size (spec §10, rule 0).
 #[gpui::test]
 fn the_copy_boxes_draw_the_flat_hover_outline_around_their_own_padding(cx: &mut TestAppContext) {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, ResolvedTheme, Stroke, ThemePatch,
         WidgetState,
     };
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     const PATCHED_WIDTH: f32 = 3.0;
     let flat_outline = |r: &ResolvedTheme| {
         let hovered = r.button.body(ButtonQuery::flat().state(WidgetState::HOVER));
@@ -3565,7 +3562,7 @@ fn the_copy_boxes_draw_the_flat_hover_outline_around_their_own_padding(cx: &mut 
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Inputs);
-    let stated = next_theme(&mut cx, &showcase).and_then(|r| flat_outline(&r));
+    let stated = theme(&mut cx, &showcase).and_then(|r| flat_outline(&r));
     assert!(
         stated.is_some_and(|(c, w)| !c.is_transparent() && w > 0.0 && w != PATCHED_WIDTH),
         "kde-breeze light states no flat hover outline, or one {PATCHED_WIDTH} px wide, so this \
@@ -3631,7 +3628,7 @@ fn the_copy_boxes_draw_the_flat_hover_outline_around_their_own_padding(cx: &mut 
 }
 
 /// The page row's menu icon, the chosen set's ChevronDown, is
-/// `next::geometry::icon_size_small` of the installed 0.8.0 theme as every
+/// `native_theme_gpui::geometry::icon_size_small` of the installed 0.8.0 theme as every
 /// other small icon is (M9-015), and the row's info names that builder while
 /// the icon shows.
 #[cfg(feature = "widgets")]
@@ -3648,7 +3645,7 @@ fn the_page_tabs_menu_icon_is_icon_size_small(cx: &mut TestAppContext) {
     draw(&mut cx);
     let (small, icon) = read(&mut cx, &showcase, |this, cx| {
         (
-            crate::support::next_value(cx, next::geometry::icon_size_small),
+            crate::support::value(cx, native_theme_gpui::geometry::icon_size_small),
             this.info_ui
                 .read(cx)
                 .layout_drawn()
@@ -3662,7 +3659,7 @@ fn the_page_tabs_menu_icon_is_icon_size_small(cx: &mut TestAppContext) {
     };
     assert!(
         small.is_some(),
-        "next::geometry::icon_size_small gives no size under kde-breeze"
+        "native_theme_gpui::geometry::icon_size_small gives no size under kde-breeze"
     );
     assert!(
         icon.is_some(),
@@ -3689,7 +3686,7 @@ fn the_page_tabs_menu_icon_is_icon_size_small(cx: &mut TestAppContext) {
 
 /// A part of a 0.8.0 theme, as a query reads it.
 #[cfg(feature = "widgets")]
-type PartOf = fn(&native_theme::next::ResolvedTheme) -> native_theme::next::PartStyle;
+type PartOf = fn(&native_theme::ResolvedTheme) -> native_theme::PartStyle;
 
 /// The Basic page's theme-drawn controls, the home that fills each one's
 /// widest painted box: the checkbox indicator's fill, the switch track, the
@@ -3699,24 +3696,21 @@ const BASIC_FILLS: [(&str, &str, PartOf); 5] = [
     (
         "basic-checkbox-checked",
         "checkbox.indicator(CHECKED).fill",
-        |r| {
-            r.checkbox
-                .indicator(native_theme::next::WidgetState::CHECKED)
-        },
+        |r| r.checkbox.indicator(native_theme::WidgetState::CHECKED),
     ),
     (
         "basic-checkbox-unchecked",
         "checkbox.indicator(NONE).fill",
-        |r| r.checkbox.indicator(native_theme::next::WidgetState::NONE),
+        |r| r.checkbox.indicator(native_theme::WidgetState::NONE),
     ),
     ("basic-switch-on", "switch.track(CHECKED).fill", |r| {
-        r.switch.track(native_theme::next::WidgetState::CHECKED)
+        r.switch.track(native_theme::WidgetState::CHECKED)
     }),
     ("basic-switch-off", "switch.track(NONE).fill", |r| {
-        r.switch.track(native_theme::next::WidgetState::NONE)
+        r.switch.track(native_theme::WidgetState::NONE)
     }),
     ("basic-slider", "slider.track(NONE).fill", |r| {
-        r.slider.track(native_theme::next::WidgetState::NONE)
+        r.slider.track(native_theme::WidgetState::NONE)
     }),
 ];
 
@@ -3730,7 +3724,7 @@ const BASIC_FILLS: [(&str, &str, PartOf); 5] = [
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
-    use native_theme::next::{
+    use native_theme::{
         CheckboxRule, Color, Paint, PartPatch, SliderRule, SwitchRule, ThemePatch, WidgetState,
     };
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -3764,7 +3758,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     {
         assert_eq!(
             painted_fill(&mut cx, control),
-            Some(crate::info::next_stated(sentinel)),
+            Some(crate::info::stated(sentinel)),
             "{control} is not painted in the patched {home}"
         );
     }
@@ -3775,7 +3769,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
         let info = settle_on(&mut cx, &showcase, control);
         assert_eq!(
             info.as_ref().and_then(|info| claim_of(info, home)),
-            Some(crate::info::next_stated(sentinel)),
+            Some(crate::info::stated(sentinel)),
             "{control}'s info does not claim the patched {home}: {info:?}"
         );
     }
@@ -3784,7 +3778,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
         show(&mut cx, &showcase, Page::Basic);
         for (control, home, part) in BASIC_FILLS {
             let want = read(&mut cx, &showcase, |_, cx| {
-                crate::support::next_resolved(cx).and_then(|r| drawn_fill(&part(r)))
+                crate::support::resolved(cx).and_then(|r| drawn_fill(&part(r)))
             })
             .filter(|c| !c.is_transparent());
             assert_eq!(
@@ -3794,7 +3788,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
             );
         }
         let want = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_resolved(cx)
+            crate::support::resolved(cx)
                 .and_then(|r| drawn_fill(&r.progress_bar.track(WidgetState::NONE)))
         })
         .filter(|c| !c.is_transparent());
@@ -3818,7 +3812,7 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(
         r.is_some_and(|r| r.checkbox.disabled_opacity.is_some_and(|o| o < 1.0)),
         "adwaita no longer states a checkbox.disabled_opacity below 1, so this proves nothing"
@@ -3851,12 +3845,12 @@ fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContex
     for preset in ["ios-13", "material-3", "kde-breeze"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let underlined = next_theme(&mut cx, &showcase).is_some_and(|r| {
+        let underlined = theme(&mut cx, &showcase).is_some_and(|r| {
             r.link
-                .label(native_theme::next::WidgetState::NONE)
+                .label(native_theme::WidgetState::NONE)
                 .decoration
                 .kind
-                == native_theme::next::DecorationKind::Underline
+                == native_theme::DecorationKind::Underline
         });
         if underlined {
             reached.0 = true;
@@ -3920,7 +3914,7 @@ fn the_empty_states_info_prints_its_icons_size(cx: &mut TestAppContext) {
     use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
     show(&mut cx, &showcase, Page::Feedback);
-    let large = next_theme(&mut cx, &showcase).and_then(|r| r.icons.sizes.large);
+    let large = theme(&mut cx, &showcase).and_then(|r| r.icons.sizes.large);
     assert!(large.is_some(), "kde-breeze states no icons.sizes.large");
     let Some(large) = large else { return };
     let line = |info: &Option<WidgetInfo>| {
@@ -3959,7 +3953,7 @@ fn the_empty_states_info_prints_its_icons_size(cx: &mut TestAppContext) {
 /// Both tables draw their header row `list.header(NONE).min_size[1]` tall
 /// where the theme states it (adwaita, 30), and as tall as a body row is
 /// drawn where it does not (kde-breeze, which states no header height): the
-/// Data page's `DataTable` at `next::geometry::data_table_size`'s row height,
+/// Data page's `DataTable` at `native_theme_gpui::geometry::data_table_size`'s row height,
 /// the Basic page's table at `list.row(NONE).min_size[1]`, or else its
 /// cells' padding (`table_cell_padding_y`) and the header label's line, on
 /// the pixel grid -- each read from the installed 0.8.0 theme.
@@ -3968,22 +3962,22 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     for preset in ["adwaita", "kde-breeze"] {
         use_preset(&mut cx, &showcase, preset);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
-        let header = r.list.header_label(native_theme::next::WidgetState::NONE);
+        let header = r.list.header_label(native_theme::WidgetState::NONE);
         let line = crate::demo::line_box(&r.typography, &header);
         let padding = table_cell_padding_y(&r);
         assert!(padding.is_some(), "{preset}: no table cell padding");
         let Some((top, bottom)) = padding else { return };
-        let basic_row = r.list.row(native_theme::next::WidgetState::NONE).min_size[1]
+        let basic_row = r.list.row(native_theme::WidgetState::NONE).min_size[1]
             .map_or(px(top + line + bottom), px);
         // The DataTable reads the installed 0.8.0 theme.
         let next = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_resolved(cx).map(|r| {
+            crate::support::resolved(cx).map(|r| {
                 (
-                    native_theme_gpui::next::geometry::list_header_height(r),
-                    native_theme_gpui::next::geometry::data_table_size(r),
+                    native_theme_gpui::geometry::list_header_height(r),
+                    native_theme_gpui::geometry::data_table_size(r),
                 )
             })
         });
@@ -3991,25 +3985,25 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
             matches!(next, Some((Ok(_), Ok(_)))),
             "{preset}: no 0.8.0 theme is installed, or it maps no table height: {next:?}"
         );
-        let Some((Ok(next_stated), Ok(next_size))) = next else {
+        let Some((Ok(stated), Ok(next_size))) = next else {
             return;
         };
         assert_eq!(
-            next_stated.is_some(),
+            stated.is_some(),
             preset == "adwaita",
             "precondition: {preset}'s list.header(NONE).min_size[1]"
         );
         show(&mut cx, &showcase, Page::Data);
         assert_eq!(
             bounds_of(&mut cx, DATA_TABLE_HEADER).size.height,
-            next_stated.unwrap_or(next_size.table_row_height()),
+            stated.unwrap_or(next_size.table_row_height()),
             "{preset}: the DataTable's header row"
         );
         show(&mut cx, &showcase, Page::Basic);
         // Laid out on the pixel grid: a padding-and-line height rounds.
         let (drawn, want) = (
             bounds_of(&mut cx, "basic-table-header").size.height,
-            next_stated.unwrap_or(basic_row),
+            stated.unwrap_or(basic_row),
         );
         assert!(
             (drawn.as_f32() - want.as_f32()).abs() < 0.5,
@@ -4035,7 +4029,7 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let stated = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_value(cx, crate::demo::ExpanderLook::next_of)
+            crate::support::value(cx, crate::demo::ExpanderLook::of)
         })
         .map(|look| (look.header_height, look.arrow_size));
         assert!(
@@ -4046,10 +4040,13 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
             continue;
         };
         let (card_left, card_line) = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_value(cx, |r| {
-                let container = r.card.container(native_theme::next::WidgetState::NONE);
-                let [_, _, _, left] = next::padding_of(&container);
-                (left, next::stroke_width_of(&container).unwrap_or_default())
+            crate::support::value(cx, |r| {
+                let container = r.card.container(native_theme::WidgetState::NONE);
+                let [_, _, _, left] = native_theme_gpui::padding_of(&container);
+                (
+                    left,
+                    native_theme_gpui::stroke_width_of(&container).unwrap_or_default(),
+                )
             })
         })
         .unwrap_or_default();
@@ -4069,7 +4066,11 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
                 "{preset}: {icon} is not expander.arrow(NONE).size"
             );
         }
-        let margin = next_layout_metric(&mut cx, &showcase, next::geometry::container_margin);
+        let margin = layout_metric(
+            &mut cx,
+            &showcase,
+            native_theme_gpui::geometry::container_margin,
+        );
         let (Some(inset), card, text) = (
             card_left.map(px).or(margin),
             bounds_of(&mut cx, "basic-card"),
@@ -4114,10 +4115,10 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             other => faults.push(format!("{mode:?}: the segmented control is {other:?}")),
         }
         let looks = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_value(cx, |r| {
+            crate::support::value(cx, |r| {
                 (
-                    crate::demo::SegmentedLook::next_of(r),
-                    crate::demo::ExpanderLook::next_of(r),
+                    crate::demo::SegmentedLook::of(r),
+                    crate::demo::ExpanderLook::of(r),
                 )
             })
         });
@@ -4213,13 +4214,13 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             cast.sort_by_key(|s| s.order);
             let painted: Vec<gpui::Hsla> = cast.iter().map(|s| s.color).collect();
             let theme_order: Option<Vec<gpui::Hsla>> = read(&mut cx, &showcase, |_, cx| {
-                crate::support::next_value(cx, |r| {
+                crate::support::value(cx, |r| {
                     r.expander
-                        .container(native_theme::next::WidgetState::NONE)
+                        .container(native_theme::WidgetState::NONE)
                         .shadows
                         .iter()
                         .flat_map(|layers| layers.iter().rev())
-                        .map(|layer| crate::info::next_stated(layer.color))
+                        .map(|layer| crate::info::stated(layer.color))
                         .collect()
                 })
             });
@@ -4249,10 +4250,10 @@ fn kde_breezes_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut T
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
     let looks = read(&mut cx, &showcase, |_, cx| {
-        crate::support::next_value(cx, |r| {
+        crate::support::value(cx, |r| {
             (
-                crate::demo::SegmentedLook::next_of(r),
-                crate::demo::ExpanderLook::next_of(r),
+                crate::demo::SegmentedLook::of(r),
+                crate::demo::ExpanderLook::of(r),
             )
         })
     });
@@ -4313,24 +4314,24 @@ fn names_the_container_margin(info: &WidgetInfo) -> bool {
 /// nothing to pad (the M8 T5 carry-over) -- `card.container(NONE)`'s
 /// padding and `layout.container_margin` of the installed 0.8.0 theme, for
 /// the card and the GroupBoxes alike. Every preset
-/// the preset switch can install (`native_theme::next::Preset::ALL`) in both
+/// the preset switch can install (`native_theme::Preset::ALL`) in both
 /// modes, each expectation read from the theme installed.
 #[gpui::test]
 fn the_card_and_the_group_boxes_name_the_container_margin_where_it_pads(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    let mut next_cases = (false, false);
+    let mut cases = (false, false);
     for mode in [AppColorMode::Light, AppColorMode::Dark] {
         switch_mode(&mut cx, mode);
-        for preset in native_theme::next::Preset::ALL {
+        for preset in native_theme::Preset::ALL {
             let preset = preset.as_str();
             use_preset(&mut cx, &showcase, preset);
             let (sides, next_margin) = read(&mut cx, &showcase, |_, cx| {
-                crate::support::next_value(cx, |r| {
+                crate::support::value(cx, |r| {
                     (
-                        native_theme_gpui::next::padding_of(
-                            &r.card.container(native_theme::next::WidgetState::NONE),
+                        native_theme_gpui::padding_of(
+                            &r.card.container(native_theme::WidgetState::NONE),
                         ),
-                        native_theme_gpui::next::geometry::container_margin(r)
+                        native_theme_gpui::geometry::container_margin(r)
                             .ok()
                             .flatten(),
                     )
@@ -4340,9 +4341,9 @@ fn the_card_and_the_group_boxes_name_the_container_margin_where_it_pads(cx: &mut
             let next_pads = next_margin.is_some() && sides.iter().any(Option::is_none);
             if next_margin.is_some() {
                 if next_pads {
-                    next_cases.0 = true;
+                    cases.0 = true;
                 } else {
-                    next_cases.1 = true;
+                    cases.1 = true;
                 }
             }
             show(&mut cx, &showcase, Page::Basic);
@@ -4385,7 +4386,7 @@ fn the_card_and_the_group_boxes_name_the_container_margin_where_it_pads(cx: &mut
         }
     }
     assert_eq!(
-        next_cases,
+        cases,
         (true, true),
         "the 0.8.0 presets no longer cover a card.container(NONE) padding that leaves a side \
          to the margin and one that states all four"
@@ -4402,11 +4403,13 @@ fn the_card_and_the_group_boxes_name_the_container_margin_where_it_pads(cx: &mut
 fn the_cards_padding_line_names_where_each_side_comes_from() {
     use crate::info::px_text;
     for (name, r, t) in every_next_variant() {
-        let margin = next::geometry::container_margin(&r).ok().flatten();
+        let margin = native_theme_gpui::geometry::container_margin(&r)
+            .ok()
+            .flatten();
         let card = crate::info::layout::card(&t, Some(&r), margin);
         let line = note_of(&card.config, "padding").unwrap_or_default();
         let [top, right, bottom, left] =
-            next::padding_of(&r.card.container(native_theme::next::WidgetState::NONE));
+            native_theme_gpui::padding_of(&r.card.container(native_theme::WidgetState::NONE));
         for (side, stated) in [
             ("top", top),
             ("right", right),
@@ -4459,7 +4462,7 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
         }
         show(&mut cx, &showcase, Page::Basic);
         let look = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_value(cx, crate::demo::ExpanderLook::next_of)
+            crate::support::value(cx, crate::demo::ExpanderLook::of)
         });
         assert!(
             look.as_ref()
@@ -4469,7 +4472,7 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
         let Some(e) = look else {
             continue;
         };
-        let gap = next_layout_metric(&mut cx, &showcase, next::geometry::widget_gap);
+        let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::widget_gap);
         let info = settle_on(&mut cx, &showcase, "basic-expander-header-0");
         assert!(
             info.is_some(),
@@ -4569,7 +4572,7 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
         radius: None,
         fill: None,
         shadows: None,
-        font: native_theme::next::TextStyle::default(),
+        font: native_theme::TextStyle::default(),
         text: None,
         arrow: None,
         arrow_size: None,
@@ -4581,8 +4584,8 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
         content_indent: None,
         frame_enabled: None,
     };
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let stated = ExpanderLook {
         line_width: Some(2.),
         radius: Some(3.),
@@ -4656,26 +4659,26 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
 /// layers told apart by their colours and offsets.
 #[test]
 fn the_first_shadow_layer_is_painted_last() -> Result<(), String> {
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, ThemePatch, WidgetState};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, ThemePatch, WidgetState};
     let patch = ThemePatch::from_toml(
         "[[widgets.expander.rules]]\nstates = []\n\
          container.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#ff0000\" }, \
          { offset_y = 3.0, blur = 6.0, color = \"#0000ff\" }]\n",
     )
     .map_err(|e| e.to_string())?;
-    let r = NextTheme::preset(Preset::Adwaita)
+    let r = NtTheme::preset(Preset::Adwaita)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     let drawn = crate::demo::drawn_shadows(&r.expander.container(WidgetState::NONE))
         .ok_or("the patch states no shadows")?;
-    let red = crate::info::next_stated(native_theme::next::Color::new(1., 0., 0., 1.));
-    let blue = crate::info::next_stated(native_theme::next::Color::new(0., 0., 1., 1.));
+    let red = crate::info::stated(native_theme::Color::new(1., 0., 0., 1.));
+    let blue = crate::info::stated(native_theme::Color::new(0., 0., 1., 1.));
     let painted: Vec<_> = drawn.iter().map(|s| (s.color, s.offset.y)).collect();
     assert_eq!(painted, vec![(blue, px(3.)), (red, px(1.))]);
     let look = crate::demo::ExpanderLook {
         shadows: Some(drawn),
         frame_enabled: Some(true),
-        ..crate::demo::ExpanderLook::next_of(&r)
+        ..crate::demo::ExpanderLook::of(&r)
     };
     let line = crate::info::layout::expander_shadows(&look);
     assert!(
@@ -4701,9 +4704,9 @@ fn the_tab_rows_draw_what_tab_states(cx: &mut TestAppContext) {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let looks = read(&mut cx, &showcase, |_, cx| {
-            use native_theme::next::WidgetState;
-            use native_theme_gpui::next::{stroke_color_of, stroke_width_of};
-            crate::support::next_resolved(cx).map(|r| {
+            use native_theme::WidgetState;
+            use native_theme_gpui::{stroke_color_of, stroke_width_of};
+            crate::support::resolved(cx).map(|r| {
                 let selected = r.tab.tab(WidgetState::SELECTED);
                 (
                     drawn_fill(&selected),
@@ -4785,7 +4788,7 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
     let r = windows_11_curving_out(is_dark);
     install_next(&mut cx, &r);
     draw(&mut cx);
-    let look = native_theme_gpui::widgets::TabLook::next_of(&r);
+    let look = native_theme_gpui::widgets::TabLook::of(&r);
     assert!(
         look.as_ref()
             .is_ok_and(|look| look.outward_radius == Some(px(4.))),
@@ -4850,7 +4853,11 @@ fn the_tab_bars_are_inset_by_the_container_margin(cx: &mut TestAppContext) {
     let slack = device_pixel(&mut cx);
     for preset in ["kde-breeze", "adwaita"] {
         use_preset(&mut cx, &showcase, preset);
-        let margin = next_layout_metric(&mut cx, &showcase, next::geometry::container_margin);
+        let margin = layout_metric(
+            &mut cx,
+            &showcase,
+            native_theme_gpui::geometry::container_margin,
+        );
         let Some(margin) = margin else {
             panic!("{preset} states no layout.container_margin");
         };
@@ -4965,7 +4972,7 @@ fn side_panel_padding(
     showcase: &Entity<Showcase>,
 ) -> gpui::Edges<Pixels> {
     read(cx, showcase, |_, cx| {
-        let margin = crate::support::next_metric(cx, next::geometry::container_margin);
+        let margin = crate::support::metric(cx, native_theme_gpui::geometry::container_margin);
         crate::demo::sidebar_padding(cx).map(|[top, right, bottom, left]| {
             let side = |v: Option<f32>| v.map(px).or(margin).unwrap_or_default();
             gpui::Edges {
@@ -5143,20 +5150,20 @@ fn the_kept_panel_look_follows_every_install(cx: &mut TestAppContext) {
     cx.update(|window, cx| showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx)));
     kept(&mut cx, "the theme watcher's re-read");
 
-    use native_theme::next::{SidebarRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{SidebarRule, TextPatch, ThemePatch, WidgetState};
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     let light = kept(&mut cx, "a light preset install");
     assert!(
         breeze.is_some() && light.is_some(),
         "kde-breeze keeps no panel look"
     );
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
-    let text = native_theme_gpui::next::text_color_of(&r.sidebar.item_label(WidgetState::NONE));
+    let text = native_theme_gpui::text_color_of(&r.sidebar.item_label(WidgetState::NONE));
     let border = r.colors.window.border;
     assert!(
-        text.is_some() && border.is_some() && text != border.map(crate::info::next_stated),
+        text.is_some() && border.is_some() && text != border.map(crate::info::stated),
         "kde-breeze light's sidebar text is unstated or its window border colour, so the test could not tell the two apart"
     );
     let Some(border) = border else { return };
@@ -5232,8 +5239,8 @@ fn the_inspector_copies_the_shown_info(cx: &mut TestAppContext) {
 /// on), where the panel names each leaf with how it applies.
 #[gpui::test]
 fn the_listed_copy_letters_its_label_in_the_panels_text(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonRule, TextPatch, ThemePatch, WidgetState};
-    use native_theme_gpui::next::text_color_of;
+    use native_theme::{ButtonRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::text_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let mut unpatched = None;
     let r = install_patched_breeze(&mut cx, &showcase, Page::Charts, |r| {
@@ -5342,11 +5349,11 @@ fn the_listed_copy_letters_its_label_in_the_panels_text(cx: &mut TestAppContext)
 /// out inside it, with that outline patched to a width of 3 px too.
 #[gpui::test]
 fn the_listed_copy_is_a_small_flat_button(cx: &mut TestAppContext) {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, ResolvedTheme, Stroke, ThemePatch,
         WidgetState,
     };
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     const PATCHED_WIDTH: f32 = 3.0;
     let outline = |r: &ResolvedTheme| {
         let hovered = r.button.body(ButtonQuery::flat().state(WidgetState::HOVER));
@@ -5371,7 +5378,7 @@ fn the_listed_copy_is_a_small_flat_button(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Charts);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let stated = r.as_ref().and_then(outline);
     assert!(
         stated.is_some_and(|(c, w)| !c.is_transparent() && w > 0. && w != PATCHED_WIDTH),
@@ -5449,7 +5456,7 @@ fn a_tool_buttons_info_names_its_icon_theme(cx: &mut TestAppContext) {
     let loaded = read(&mut cx, &showcase, |this, _| {
         this.current_icon_theme.clone()
     });
-    let stated = next_theme(&mut cx, &showcase)
+    let stated = theme(&mut cx, &showcase)
         .and_then(|r| r.icons.theme)
         .map(|name| name.to_string());
     assert!(
@@ -5472,18 +5479,18 @@ fn a_tool_buttons_info_names_its_icon_theme(cx: &mut TestAppContext) {
     );
 }
 
-/// Where the installed theme states a home `next::variants::toolbar_button`
+/// Where the installed theme states a home `native_theme_gpui::variants::toolbar_button`
 /// reads in a form gpui cannot take -- kde-breeze light with
 /// `toolbar.button(HOVER).fill` patched to a gradient, which has no colour
 /// to fall back on (spec §10 rule 2) -- the tool button takes
-/// `variants::ghost_button` and its info says which home it lacked; the
+/// `toolkit::variants::ghost_button` and its info says which home it lacked; the
 /// drawn Basic icon button's info then claims the Ghost's hover and pressed
 /// fills, `secondary_hover` and `secondary_active`, and none of the toolbar
 /// states kde-breeze states (`toolbar.button(PRESSED).fill`,
 /// `toolbar.button(HOVER).stroke.color`), which the Ghost does not paint.
 #[gpui::test]
 fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext) {
-    use native_theme::next::{
+    use native_theme::{
         BlendMode, Paint, PaintLayer, PartPatch, ThemePatch, ToolbarRule, WidgetState,
     };
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -5503,13 +5510,13 @@ fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext)
     });
     let Some(r) = r else { return };
     let (unmapped, variant, ghost, info, tokens) = cx.update(|_window, cx| {
-        let unmapped = native_theme_gpui::next::variants::toolbar_button(&r, cx)
+        let unmapped = native_theme_gpui::variants::toolbar_button(&r, cx)
             .err()
             .map(|unstated| unstated.home());
         let (variant, from) = crate::support::toolbar_variant(cx);
         let t = Theme::global(cx);
         let info = crate::info::buttons::icon_button(t, true, None, Some(&r), from);
-        let ghost = native_theme_gpui::variants::ghost_button(cx);
+        let ghost = native_theme_gpui::toolkit::variants::ghost_button(cx);
         let t = Theme::global(cx);
         (
             unmapped,
@@ -5522,21 +5529,21 @@ fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext)
     assert_eq!(
         unmapped,
         Some("toolbar.button(HOVER).fill"),
-        "the patched theme is one next::variants::toolbar_button takes, so the test proves nothing"
+        "the patched theme is one native_theme_gpui::variants::toolbar_button takes, so the test proves nothing"
     );
     assert_eq!(
         format!("{variant:?}"),
         format!("{ghost:?}"),
-        "the tool button did not fall back on variants::ghost_button"
+        "the tool button did not fall back on toolkit::variants::ghost_button"
     );
     assert!(
         info.contains(
-            "native_theme_gpui::variants::ghost_button: the theme states no value gpui can take \
-             at toolbar.button(HOVER).fill, which next::variants::toolbar_button needs"
+            "native_theme_gpui::toolkit::variants::ghost_button: the theme states no value gpui can take \
+             at toolbar.button(HOVER).fill, which native_theme_gpui::variants::toolbar_button needs"
         ),
         "the tool button's info does not say its variant fell back: {info}"
     );
-    use native_theme_gpui::next::state_stroke_color_of;
+    use native_theme_gpui::state_stroke_color_of;
     assert!(
         drawn_state_fill(&r.toolbar.button(WidgetState::PRESSED)).is_some()
             && state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER)).is_some(),
@@ -5602,7 +5609,7 @@ fn a_page_change_keeps_the_chromes_info(cx: &mut TestAppContext) {
 /// page's own root). The theme has to state the margin, as every bundled
 /// preset does, or the page has no padding to point at.
 fn in_page_padding(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Point<Pixels> {
-    let margin = next_layout_metric(cx, showcase, next::geometry::window_margin);
+    let margin = layout_metric(cx, showcase, native_theme_gpui::geometry::window_margin);
     assert!(
         margin.is_some_and(|m| m > px(0.)),
         "the theme states no layout.window_margin ({margin:?}), so a page root has no padding \
@@ -5759,8 +5766,8 @@ fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpu
 /// gpui-component's own selected ghost's `secondary_active` (spec §10, rule
 /// 0a).
 fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> gpui::Hsla {
-    use native_theme::next::{ButtonQuery, WidgetState};
-    let checked = next_theme(cx, showcase).and_then(|r| {
+    use native_theme::{ButtonQuery, WidgetState};
+    let checked = theme(cx, showcase).and_then(|r| {
         drawn_state_fill(
             &r.button
                 .body(ButtonQuery::flat().state(WidgetState::CHECKED)),
@@ -5784,14 +5791,14 @@ fn within(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
 /// The side-panel toggle, selected while the panel is shown, is edged in the
 /// checked flat button's pen kde-breeze states,
 /// `button.body(CHECKED; variant=Flat).stroke.color`, through
-/// `next::geometry::ghost_button_checked` (N4).
+/// `native_theme_gpui::geometry::ghost_button_checked` (N4).
 #[gpui::test]
 fn the_open_side_panel_toggle_is_edged_in_the_checked_flat_pen(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonQuery, WidgetState};
-    use native_theme_gpui::next::state_stroke_color_of;
+    use native_theme::{ButtonQuery, WidgetState};
+    use native_theme_gpui::state_stroke_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let pen = next_theme(&mut cx, &showcase).and_then(|r| {
+    let pen = theme(&mut cx, &showcase).and_then(|r| {
         state_stroke_color_of(
             &r.button
                 .body(ButtonQuery::flat().state(WidgetState::CHECKED)),
@@ -5906,7 +5913,7 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 /// (icon.rs:213-221), so no debug selector gets there. What is checked:
 ///
 /// - the Icon `demo::sidebar_icon_sized` hands an item has the size
-///   `next::geometry::icon_size_small` gives the installed 0.8.0 theme, read
+///   `native_theme_gpui::geometry::icon_size_small` gives the installed 0.8.0 theme, read
 ///   off its style, and the item's info names that builder;
 /// - in the rail, every item's measured bounds lie within the rail's width,
 ///   and no two items overlap. Neither catches an oversized icon on its
@@ -5942,7 +5949,7 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
         use_preset_with_palette(&mut cx, &showcase, preset, palette);
         let (small, rem) = read(&mut cx, &showcase, |_this, cx| {
             (
-                crate::support::next_value(cx, next::geometry::icon_size_small),
+                crate::support::value(cx, native_theme_gpui::geometry::icon_size_small),
                 gpui_component::ActiveTheme::theme(cx).font_size,
             )
         });
@@ -5952,7 +5959,7 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
         };
         assert!(
             small.is_some(),
-            "{preset}: next::geometry::icon_size_small gives no size"
+            "{preset}: native_theme_gpui::geometry::icon_size_small gives no size"
         );
         let Some(small) = small else {
             return;
@@ -5982,7 +5989,7 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
                     .iter()
                     .any(|n| n.what == "geometry"
                         && n.text.starts_with("geometry::icon_size_small:")),
-                "{preset}: the {label} item's info does not name next::geometry::icon_size_small: {item_info:?}"
+                "{preset}: the {label} item's info does not name native_theme_gpui::geometry::icon_size_small: {item_info:?}"
             );
             let size = Styled::style(&mut icon).size.clone();
             assert_eq!(
@@ -6126,7 +6133,7 @@ fn the_sidebar_samples_report_themselves(cx: &mut TestAppContext) {
 }
 
 /// The Icons page's Icon Sizes section shows an icon at every size
-/// `icons.sizes` names: each laid out at what its `next::geometry` builder
+/// `icons.sizes` names: each laid out at what its `native_theme_gpui::geometry` builder
 /// gives, and each reporting that builder and the home it reads. gpui-component's
 /// own set is chosen, so the icon is there to measure.
 ///
@@ -6175,7 +6182,7 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
         show(&mut cx, &showcase, Page::Icons);
         for context in IconSizeContext::ALL {
             let size = read(&mut cx, &showcase, |_this, cx| {
-                crate::support::next_value(cx, context.builder())
+                crate::support::value(cx, context.builder())
             });
             let Some(Ok(gpui_component::Size::Size(size))) = size else {
                 panic!("{preset}: the {context:?} builder gives {size:?}, not a size");
@@ -6345,7 +6352,7 @@ fn the_status_bars_ends_are_inset_by_its_padding(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     let padding = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_resolved(cx).map(|r| next::padding_of(&r.status_bar.bar))
+        crate::support::resolved(cx).map(|r| native_theme_gpui::padding_of(&r.status_bar.bar))
     });
     let (left, right) = (padding.and_then(|p| p[3]), padding.and_then(|p| p[1]));
     assert_eq!(
@@ -6377,14 +6384,14 @@ fn device_pixel(cx: &mut VisualTestContext) -> Pixels {
 }
 
 /// The width gpui's text system gives `text` at the status bar's text size,
-/// which `next::geometry::status_bar` sets from `status_bar.label`, rounded
+/// which `native_theme_gpui::geometry::status_bar` sets from `status_bar.label`, rounded
 /// up to a whole pixel as gpui lays a text element out (gpui-pre 0.3.12
 /// src/elements/text.rs:772; gpui-fast 0.1.16 src/fast/text.rs:526): the
 /// width the bar draws that text at. `None` before a native theme is
 /// installed, or where it leaves the bar's text unmapped.
 fn status_text_width(cx: &mut VisualTestContext, text: &str) -> Option<Pixels> {
     cx.update(|window, cx| {
-        let size = crate::support::next_geometry(cx, next::geometry::status_bar)?
+        let size = crate::support::geometry(cx, native_theme_gpui::geometry::status_bar)?
             .ok()?
             .text
             .font_size?
@@ -6419,7 +6426,8 @@ fn the_status_bar_items_abut(
     environment: &str,
 ) {
     let right_padding = read(cx, showcase, |_this, cx| {
-        crate::support::next_resolved(cx).and_then(|r| next::padding_of(&r.status_bar.bar)[1])
+        crate::support::resolved(cx)
+            .and_then(|r| native_theme_gpui::padding_of(&r.status_bar.bar)[1])
     });
     assert!(
         right_padding.is_some(),
@@ -6483,7 +6491,7 @@ fn the_status_bar_items_abut(
         // The toggle and the environment are one item, `layout.widget_gap`
         // apart (demo::status_bar); the bar's regions stay `gap_2` apart.
         let widget_gap =
-            next_layout_metric(cx, showcase, next::geometry::widget_gap).unwrap_or(px(0.));
+            layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap).unwrap_or(px(0.));
         for (ix, pair) in drawn.windows(2).enumerate() {
             if let [(a, before), (b, after)] = pair {
                 let expected = if ix == 0 { widget_gap } else { gap };
@@ -6657,12 +6665,12 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
         let labelled = bounds_of(&mut cx, selector);
         // In `button.label(NONE)`'s size and weight where the installed
         // 0.8.0 theme states a font gpui can letter it in
-        // (`next::geometry::button_label`, demo::labelled), else in a Small
+        // (`native_theme_gpui::geometry::button_label`, demo::labelled), else in a Small
         // Button's `text_sm`.
         let font = read(&mut cx, &showcase, |_this, cx| {
-            crate::support::next_value(cx, |r| {
-                let f = r.button.label(native_theme::next::WidgetState::NONE);
-                native_theme_gpui::next::label_font_unmapped(&f, "button.label(NONE)")
+            crate::support::value(cx, |r| {
+                let f = r.button.label(native_theme::WidgetState::NONE);
+                native_theme_gpui::label_font_unmapped(&f, "button.label(NONE)")
                     .is_none()
                     .then(|| (px(f.size_px), gpui::FontWeight(f32::from(f.weight))))
             })
@@ -6688,10 +6696,9 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
         // Padded by the theme's button padding where it states a side, and
         // by the Small Button's own `px_2` where not (demo::tool_button_box).
         let sides = cx.update(|_, cx| {
-            crate::support::next_value(cx, |r| {
-                let [_, right, _, left] = native_theme_gpui::next::padding_of(
-                    &r.button.body(native_theme::next::WidgetState::NONE),
-                );
+            crate::support::value(cx, |r| {
+                let [_, right, _, left] =
+                    native_theme_gpui::padding_of(&r.button.body(native_theme::WidgetState::NONE));
                 (left, right)
             })
         });
@@ -6734,11 +6741,11 @@ fn a_panel_toggle_the_set_has_no_icon_for_is_labelled(cx: &mut TestAppContext) {
 
 /// The boxes painted in the tooltip's fill in the last frame: upstream fills
 /// a tooltip with `popover` (tooltip.rs:118-119), and the connector's
-/// `next::geometry::tooltip` refinement repaints it in the installed 0.8.0
+/// `native_theme_gpui::geometry::tooltip` refinement repaints it in the installed 0.8.0
 /// theme's `tooltip.panel.fill`.
 fn tooltip_boxes(cx: &mut VisualTestContext) -> Vec<Bounds<gpui::ScaledPixels>> {
     cx.update(|window, cx| {
-        let fill = crate::support::next_resolved(cx).and_then(|r| drawn_fill(&r.tooltip.panel));
+        let fill = crate::support::resolved(cx).and_then(|r| drawn_fill(&r.tooltip.panel));
         scene_quads(window)
             .into_iter()
             .filter(|q| fill.is_some() && q.background.as_solid() == fill)
@@ -7002,10 +7009,10 @@ fn a_section_heading_reports_itself(cx: &mut TestAppContext) {
 #[gpui::test]
 fn basic_body_text_takes_the_themes_line_height(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use native_theme::next::TextStated;
+    use native_theme::TextStated;
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     assert!(
@@ -7051,11 +7058,11 @@ fn basic_body_text_takes_the_themes_line_height(cx: &mut TestAppContext) {
 /// would not be drawn.
 #[gpui::test]
 fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
-    use native_theme::next::{TextStated, WidgetState};
+    use native_theme::{TextStated, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let body = r.button.body(WidgetState::NONE);
@@ -7068,8 +7075,8 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
         label.stated.contains(TextStated::SIZE_PX),
         "kde-breeze states no button label size"
     );
-    let [top, _, bottom, _] = native_theme_gpui::next::padding_of(&body);
-    let border = native_theme_gpui::next::stroke_width_of(&body);
+    let [top, _, bottom, _] = native_theme_gpui::padding_of(&body);
+    let border = native_theme_gpui::stroke_width_of(&body);
     assert!(
         top.is_some() && bottom.is_some() && border.is_some(),
         "kde-breeze states no vertical padding or border: {top:?} {bottom:?} {border:?}"
@@ -7090,12 +7097,12 @@ fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
 /// `button.body(DEFAULT).fill`, it is filled with that at rest
-/// (`next::geometry::default_button_rest`) and its info claims it; with the
+/// (`native_theme_gpui::geometry::default_button_rest`) and its info claims it; with the
 /// fill patched to the theme's `colors.window.border`, the button and its
 /// claim follow.
 #[gpui::test]
 fn the_dialog_default_button_takes_the_default_bodys_fill(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
     const ID: &str = "basic-button-dialog-default";
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let mut unpatched = None;
@@ -7183,7 +7190,7 @@ fn a_section_heading_takes_the_section_heading_role(cx: &mut TestAppContext) {
         "the heading's info names no typography.headline: {info:?}"
     );
     let role = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_resolved(cx).map(|r| crate::demo::heading_role(&r.typography))
+        crate::support::resolved(cx).map(|r| crate::demo::heading_role(&r.typography))
     });
     assert!(
         matches!(role, Some(ref role) if role.home == "typography.headline"
@@ -7211,8 +7218,8 @@ fn the_basic_page_counts_its_columns_from_the_theme() {
         BASIC_FIVE, BASIC_FOUR, BASIC_ONE, BASIC_THREE, BASIC_TWO, basic_arrangement,
         basic_column_count,
     };
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, WidgetState};
-    let resolved = |preset: Preset| NextTheme::preset(preset).resolve(&ThemeContext::light());
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
+    let resolved = |preset: Preset| NtTheme::preset(preset).resolve(&ThemeContext::light());
     // The content panel beside the 300px side panel and a 1px splitter.
     for (preset, content, columns) in [
         (Preset::KdeBreeze, 979.0, 5),
@@ -7269,11 +7276,11 @@ fn the_basic_page_counts_its_columns_from_the_theme() {
 /// states (G3 T15), so the tests hold spec §12.2's numbers whatever the
 /// preset says; a resolved theme's fields are public.
 #[cfg(feature = "widgets")]
-fn windows_11_curving_out(is_dark: bool) -> native_theme::next::ResolvedTheme {
-    use native_theme::next::{Preset, Scheme, Theme as NextTheme, ThemeContext};
+fn windows_11_curving_out(is_dark: bool) -> native_theme::ResolvedTheme {
+    use native_theme::{Preset, Scheme, Theme as NtTheme, ThemeContext};
     let scheme = if is_dark { Scheme::Dark } else { Scheme::Light };
     let mut r =
-        NextTheme::preset(Preset::Windows11).resolve(&ThemeContext::default().with_scheme(scheme));
+        NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::default().with_scheme(scheme));
     r.tab.active_outward_corner_radius = Some(4.0);
     r
 }
@@ -7288,31 +7295,30 @@ fn windows_11_curving_out(is_dark: bool) -> native_theme::next::ResolvedTheme {
 #[test]
 fn the_basic_page_makes_room_for_both_flares() {
     use crate::pages::basic::basic_column_count;
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, WidgetState};
-    let mut stated = NextTheme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
+    let mut stated = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     stated.tab.active_outward_corner_radius = Some(4.0);
     assert!(
-        native_theme_gpui::widgets::TabLook::next_of(&stated)
+        native_theme_gpui::widgets::TabLook::of(&stated)
             .is_ok_and(|look| look.outward_radius == Some(px(4.))),
         "widgets::TabBar draws no flares of 4 under windows-11: the test could not see their room"
     );
     let mut unstated = stated.clone();
     unstated.tab.active_outward_corner_radius = None;
-    let metric = |build: fn(
-        &native_theme::next::ResolvedTheme,
-    ) -> native_theme_gpui::next::Mapped<Option<Pixels>>| {
-        build(&stated)
-            .ok()
-            .flatten()
-            .map(f32::from)
-            .unwrap_or_default()
-    };
-    let margin = metric(next::geometry::window_margin);
-    let gap = metric(next::geometry::section_gap);
+    let metric =
+        |build: fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>>| {
+            build(&stated)
+                .ok()
+                .flatten()
+                .map(f32::from)
+                .unwrap_or_default()
+        };
+    let margin = metric(native_theme_gpui::geometry::window_margin);
+    let gap = metric(native_theme_gpui::geometry::section_gap);
     let gutter = if stated.scrollbar.overlay_mode {
         0.0
     } else {
-        native_theme_gpui::next::scrollbar_groove_width(&stated).unwrap_or_default()
+        native_theme_gpui::scrollbar_groove_width(&stated).unwrap_or_default()
     };
     let t = &stated.tab;
     let tab_width = t.tab(WidgetState::NONE).min_size[0];
@@ -7471,12 +7477,12 @@ fn the_basic_controls_take_the_themes_sizes(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "material-3"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let next = next_theme(&mut cx, &showcase);
+        let next = theme(&mut cx, &showcase);
         assert!(next.is_some(), "{preset}: no native theme is installed");
         let Some(next) = next else {
             return;
         };
-        let rest = native_theme::next::WidgetState::NONE;
+        let rest = native_theme::WidgetState::NONE;
         let size =
             |cx: &mut VisualTestContext, selector: &'static str| bounds_of(cx, selector).size;
         // The last indicator the page lays out, a radio button's.
@@ -7499,7 +7505,7 @@ fn the_basic_controls_take_the_themes_sizes(cx: &mut TestAppContext) {
         assert_eq!(
             Some(thumb.width),
             next.switch
-                .thumb(native_theme::next::WidgetState::CHECKED)
+                .thumb(native_theme::WidgetState::CHECKED)
                 .min_size[0]
                 .map(px),
             "{preset}: switch.thumb(CHECKED).min_size[0]"
@@ -7533,7 +7539,7 @@ fn the_basic_controls_take_the_themes_sizes(cx: &mut TestAppContext) {
 
 /// Under a native theme the Feedback page's Small, Medium and Large Spinners
 /// are all the connector's theme-drawn widget, one look at three sizes:
-/// `SpinnerLook::next_of_size`'s diameters, which strictly increase.
+/// `SpinnerLook::of_size`'s diameters, which strictly increase.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContext) {
@@ -7543,7 +7549,7 @@ fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContex
     for preset in ["kde-breeze", "material-3"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Feedback);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no native theme is installed");
         let Some(r) = r else { return };
         let mut widths = Vec::new();
@@ -7553,11 +7559,11 @@ fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContex
             ("feedback-spinner-large", SpinnerKind::Large),
         ] {
             let width = bounds_of(&mut cx, id).size.width;
-            let look = SpinnerLook::next_of_size(&r, kind.size());
+            let look = SpinnerLook::of_size(&r, kind.size());
             assert_eq!(
                 Some(width),
                 look.ok().map(|look| look.diameter),
-                "{preset}: {id} is not SpinnerLook::next_of_size's diameter"
+                "{preset}: {id} is not SpinnerLook::of_size's diameter"
             );
             let info = settle_on(&mut cx, &showcase, id);
             assert!(
@@ -7586,7 +7592,7 @@ fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContex
 fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
     use crate::demo::{SpinnerIcons, SpinnerKind};
     use crate::info::feedback::{native_spinner, spinner_by_upstream};
-    use crate::info::next_stated;
+    use crate::info::stated;
     use native_theme::icons::IconSet;
     let arc = SpinnerIcons::default();
     let tinted = SpinnerIcons {
@@ -7601,7 +7607,7 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
         ..SpinnerIcons::default()
     };
     for (name, r, t) in every_next_variant() {
-        let colour = next_stated(r.spinner.color);
+        let colour = stated(r.spinner.color);
         let info = native_spinner(&r, &t, SpinnerKind::Medium, false, &arc);
         assert_eq!(
             claim_as(&info, "arc"),
@@ -7620,7 +7626,7 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
             r.colors
                 .window
                 .foreground
-                .map(|c| ("colors.window.foreground", next_stated(c))),
+                .map(|c| ("colors.window.foreground", stated(c))),
             "{name}: {info:?}"
         );
     }
@@ -7651,13 +7657,13 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
 /// the new width, and the List is three rows and the new frame tall.
 #[gpui::test]
 fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut TestAppContext) {
-    use native_theme::next::{ComboBoxRule, ListRule, PartPatch, Stroke, ThemePatch, WidgetState};
-    use native_theme_gpui::next::{stroke_color_of, stroke_width_of};
+    use native_theme::{ComboBoxRule, ListRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme_gpui::{stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     let before = bounds_of(&mut cx, "basic-select").size.width;
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let Some(mut r) = r else {
         assert!(r.is_some(), "no 0.8.0 theme is installed");
         return;
@@ -7667,7 +7673,7 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     let frame = stroke_width_of(&container).filter(|w| *w > 0.0);
     let edge = stroke_color_of(&container).map(|c| {
         let c = gpui::Rgba::from(c);
-        native_theme::next::Color::new(c.r, c.g, c.b, c.a)
+        native_theme::Color::new(c.r, c.g, c.b, c.a)
     });
     assert!(
         widget_gap.is_some_and(|g| g > 0.0) && frame.is_some() && edge.is_some(),
@@ -7719,11 +7725,9 @@ fn the_basic_list_shows_three_rows(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Basic);
     let list = bounds_of(&mut cx, "basic-list");
     let row = bounds_of(&mut cx, "basic-list-row-0");
-    let frame = next_theme(&mut cx, &showcase)
+    let frame = theme(&mut cx, &showcase)
         .and_then(|r| {
-            native_theme_gpui::next::stroke_width_of(
-                &r.list.container(native_theme::next::WidgetState::NONE),
-            )
+            native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
         })
         .map(px);
     assert!(
@@ -7787,7 +7791,7 @@ fn the_basic_page_fits_the_window_across(cx: &mut TestAppContext) {
                 "{preset} {mode}: the content width the page counts columns from is not the panel's"
             );
             let count = cx.update(|window, cx| {
-                crate::support::next_value(cx, |r| {
+                crate::support::value(cx, |r| {
                     let segmented = crate::demo::segmented_width(
                         window,
                         Theme::global(cx),
@@ -7836,13 +7840,13 @@ fn the_basic_page_fits_the_window_across(cx: &mut TestAppContext) {
         }
     }
     let mut faults = Vec::new();
-    for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         use_preset_scaled(&mut cx, &showcase, preset, 2.25);
         show(&mut cx, &showcase, Page::Basic);
         let viewport = read(&mut cx, &showcase, |this, _| this.content_scroll.bounds());
         let content = bounds_of(&mut cx, CONTENT_PANEL);
         let count = cx.update(|window, cx| {
-            crate::support::next_value(cx, |r| {
+            crate::support::value(cx, |r| {
                 let segmented = crate::demo::segmented_width(
                     window,
                     Theme::global(cx),
@@ -8123,12 +8127,11 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
     use_preset(&mut cx, &showcase, "material-3");
     run_menu_item(&mut cx, "Theme", "Dark");
     show(&mut cx, &showcase, Page::Basic);
-    let next = next_theme(&mut cx, &showcase);
-    let next_fill =
-        |part: fn(&native_theme::next::ResolvedTheme) -> native_theme::next::PartStyle| {
-            next.as_ref().and_then(|r| drawn_fill(&part(r)))
-        };
-    let sidebar = next_fill(|r| r.sidebar.container(native_theme::next::WidgetState::NONE));
+    let next = theme(&mut cx, &showcase);
+    let next_fill = |part: fn(&native_theme::ResolvedTheme) -> native_theme::PartStyle| {
+        next.as_ref().and_then(|r| drawn_fill(&part(r)))
+    };
+    let sidebar = next_fill(|r| r.sidebar.container(native_theme::WidgetState::NONE));
     assert!(
         sidebar.is_some(),
         "no 0.8.0 theme is installed, or it states no sidebar fill"
@@ -8138,8 +8141,8 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
         sidebar,
         "the side panel is not filled with sidebar.container(NONE).fill"
     );
-    let drop_down = next_fill(|r| r.combo_box.field(native_theme::next::WidgetState::NONE));
-    let text_area = next_fill(|r| r.text_area.field(native_theme::next::WidgetState::NONE));
+    let drop_down = next_fill(|r| r.combo_box.field(native_theme::WidgetState::NONE));
+    let text_area = next_fill(|r| r.text_area.field(native_theme::WidgetState::NONE));
     assert!(
         drop_down.is_some() && text_area.is_some(),
         "no 0.8.0 theme is installed, or it states no fill for the drop-down or the text area"
@@ -8155,7 +8158,7 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
         "the text area is not filled with text_area.field(NONE).fill"
     );
 
-    let divider = next_fill(|r| r.splitter.handle(native_theme::next::WidgetState::NONE));
+    let divider = next_fill(|r| r.splitter.handle(native_theme::WidgetState::NONE));
     let width = next.as_ref().map(|r| r.splitter.divider_width);
     assert!(
         divider.is_some() && width.is_some_and(|w| w > 1.),
@@ -8177,10 +8180,10 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
     hover(&mut cx, title.center());
     draw(&mut cx);
     // A title's hover fill: menu_bar.item(HOVER).fill where a rule states
-    // it, else the menu row's (`MenuLook::next_of`).
+    // it, else the menu row's (`MenuLook::of`).
     let title_hover = next.as_ref().and_then(|r| {
-        drawn_state_fill(&r.menu_bar.item(native_theme::next::WidgetState::HOVER))
-            .or_else(|| drawn_fill(&r.menu.item(native_theme::next::WidgetState::HOVER)))
+        drawn_state_fill(&r.menu_bar.item(native_theme::WidgetState::HOVER))
+            .or_else(|| drawn_fill(&r.menu.item(native_theme::WidgetState::HOVER)))
     });
     assert!(
         title_hover.is_some(),
@@ -8201,7 +8204,7 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
 
     let min_size = next
         .as_ref()
-        .map(|r| r.tab.tab(native_theme::next::WidgetState::NONE).min_size);
+        .map(|r| r.tab.tab(native_theme::WidgetState::NONE).min_size);
     assert!(
         min_size.is_some_and(|[w, h]| w.is_some() || h.is_some()),
         "material-3 dark states no tab.tab(NONE).min_size: {min_size:?}"
@@ -8288,8 +8291,8 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
                     .and_then(|f| f.color())
                     .and_then(|b| b.as_solid())
             };
-            let input_fill = native_theme_gpui::next::geometry::input_fill;
-            match crate::support::next_resolved(cx)
+            let input_fill = native_theme_gpui::geometry::input_fill;
+            match crate::support::resolved(cx)
                 .map(|r| Some((input_fill(r, false).ok()?, input_fill(r, true).ok()?)))
             {
                 Some(Some((rest, disabled))) => {
@@ -8306,7 +8309,7 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
         });
         assert!(
             fill.is_some(),
-            "no 0.8.0 theme is installed, or it leaves a home next::geometry::input_fill reads unstated"
+            "no 0.8.0 theme is installed, or it leaves a home native_theme_gpui::geometry::input_fill reads unstated"
         );
 
         show(&mut cx, &showcase, Page::Inputs);
@@ -8352,11 +8355,11 @@ fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestApp
             "Theme > {item} did not reach Theme::mode, so this proves nothing"
         );
         let stated = read(&mut cx, &showcase, |_this, cx| {
-            let b = &crate::support::next_resolved(cx)?.button;
+            let b = &crate::support::resolved(cx)?.button;
             // Faded by `button.disabled_opacity` too, which gpui folds into
             // the painted fill's alpha.
             let fade = b.disabled_opacity?;
-            drawn_fill(&b.body(native_theme::next::WidgetState::DISABLED)).map(|fill| gpui::Hsla {
+            drawn_fill(&b.body(native_theme::WidgetState::DISABLED)).map(|fill| gpui::Hsla {
                 a: fill.a * fade,
                 ..fill
             })
@@ -8412,12 +8415,8 @@ fn the_height_only_field_takes_the_height_rule(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Inputs);
-    let stated = next_theme(&mut cx, &showcase)
-        .and_then(|r| {
-            r.input
-                .field(native_theme::next::WidgetState::NONE)
-                .min_size[1]
-        })
+    let stated = theme(&mut cx, &showcase)
+        .and_then(|r| r.input.field(native_theme::WidgetState::NONE).min_size[1])
         .map(px);
     assert!(
         stated.is_some(),
@@ -8534,7 +8533,7 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
 /// line, since no row is drawn while the popup is shut.
 #[gpui::test]
 fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     run_menu_item(&mut cx, "Theme", "Dark");
     assert!(
@@ -8542,7 +8541,7 @@ fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut T
         "Theme > Dark did not reach Theme::mode, so this proves nothing"
     );
     let info = settle_on(&mut cx, &showcase, PROBE_COMBOBOX);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let fill = r
         .as_ref()
         .and_then(|r| drawn_fill(&r.combo_box.field(WidgetState::NONE)));
@@ -8818,7 +8817,7 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
 }
 
 /// A List row's text is plain text, so it takes the list font
-/// `next::geometry::list_item` gives the row, and its info says so; without
+/// `native_theme_gpui::geometry::list_item` gives the row, and its info says so; without
 /// a native theme it is ListItem's own foreground.
 #[gpui::test]
 fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
@@ -8826,7 +8825,7 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     show(&mut cx, &showcase, Page::Data);
     let styled = cx.update(|_w, cx| {
         matches!(
-            crate::support::next_geometry(cx, native_theme_gpui::next::geometry::list_item),
+            crate::support::geometry(cx, native_theme_gpui::geometry::list_item),
             Some(Ok(_))
         )
     });
@@ -8888,8 +8887,8 @@ fn a_tree_row_reports_itself(cx: &mut TestAppContext) {
 fn a_hovered_list_or_tree_row_letters_its_label_in_the_lists_hover_text_colour(
     cx: &mut TestAppContext,
 ) {
-    use native_theme::next::{ListRule, TextPatch, ThemePatch, WidgetState};
-    use native_theme_gpui::next::{state_text_color_of, text_color_of};
+    use native_theme::{ListRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::{state_text_color_of, text_color_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Data, |r| {
         r.colors.window.border.map(|border| {
@@ -8991,11 +8990,9 @@ fn a_tree_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppCont
     for preset in ["kde-breeze", "macos-monterey"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Data);
-        let measured = next_scrollbar_of(&mut cx, &showcase);
-        let edge = next_theme(&mut cx, &showcase).and_then(|r| {
-            native_theme_gpui::next::stroke_width_of(
-                &r.list.container(native_theme::next::WidgetState::NONE),
-            )
+        let measured = scrollbar_of(&mut cx, &showcase);
+        let edge = theme(&mut cx, &showcase).and_then(|r| {
+            native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
         });
         assert!(
             measured.is_some_and(|(groove, _)| groove.is_some_and(|g| g > px(0.)))
@@ -9031,7 +9028,7 @@ fn a_list_or_tree_rows_info_names_the_scrollbar_room_it_keeps(cx: &mut TestAppCo
     for preset in ["kde-breeze", "macos-monterey"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Data);
-        let measured = next_scrollbar_of(&mut cx, &showcase);
+        let measured = scrollbar_of(&mut cx, &showcase);
         assert!(
             measured.is_some_and(|(groove, _)| groove.is_some()),
             "{preset}: no native theme is installed, or it states no groove width"
@@ -9242,7 +9239,7 @@ fn the_mono_sample_takes_the_mono_font(cx: &mut TestAppContext) {
             (
                 sample.style().text.clone(),
                 Theme::global(cx).clone(),
-                crate::support::next_resolved(cx).cloned(),
+                crate::support::resolved(cx).cloned(),
             )
         });
         assert!(
@@ -9252,8 +9249,7 @@ fn the_mono_sample_takes_the_mono_font(cx: &mut TestAppContext) {
         let Some(r) = r else { return };
         let mono = &r.typography.monospace;
         assert!(
-            mono.stated
-                .contains(native_theme::next::TextStated::LINE_HEIGHT),
+            mono.stated.contains(native_theme::TextStated::LINE_HEIGHT),
             "kde-breeze's monospace states no line height"
         );
         let size = theme.mono_font_size;
@@ -9272,7 +9268,7 @@ fn the_mono_sample_takes_the_mono_font(cx: &mut TestAppContext) {
             (
                 Some(theme.mono_font_family.clone()),
                 Some(size.into()),
-                native_theme_gpui::next::mono_font_weight(&r)
+                native_theme_gpui::mono_font_weight(&r)
                     .ok()
                     .map(|weight| gpui::FontWeight(f32::from(weight))),
                 Some(px(mono.line_height).into()),
@@ -9295,15 +9291,15 @@ fn the_mono_sample_takes_the_mono_font(cx: &mut TestAppContext) {
 
 /// Where the installed theme's `typography.monospace` states a line height,
 /// the monospace sample's line box is that line height, not its size by
-/// `typography.line_height_multiplier` (`demo::next_text_in`). The theme is
+/// `typography.line_height_multiplier` (`demo::text_in`). The theme is
 /// kde-breeze's with its monospace line height replaced by hand: its size
 /// plus its size by the multiplier, which is neither the preset's line
 /// height nor the size by the multiplier.
 #[gpui::test]
 fn a_stated_mono_line_height_is_the_samples_line_box(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    let mut r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    let mut r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let mono = &mut r.typography.monospace;
     let multiplier = r.typography.line_height_multiplier;
     let stated = mono.size_px + mono.size_px * multiplier;
@@ -9313,8 +9309,8 @@ fn a_stated_mono_line_height_is_the_samples_line_box(cx: &mut TestAppContext) {
         mono.line_height
     );
     mono.line_height = stated;
-    mono.stated |= native_theme::next::TextStated::LINE_HEIGHT;
-    let installed = cx.update(|_window, cx| native_theme_gpui::next::apply(&r, cx));
+    mono.stated |= native_theme::TextStated::LINE_HEIGHT;
+    let installed = cx.update(|_window, cx| native_theme_gpui::apply(&r, cx));
     assert!(
         installed.is_ok(),
         "the hand-built theme does not install: {installed:?}"
@@ -9728,7 +9724,7 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Layout);
     let mut checked = Vec::new();
-    for preset in native_theme::next::Preset::ALL
+    for preset in native_theme::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
     {
@@ -9933,10 +9929,10 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
     ] {
         use_preset_with_palette(&mut cx, &showcase, preset, palette);
         let stated_now = read(&mut cx, &showcase, |_, cx| {
-            crate::support::next_value(cx, |r| {
+            crate::support::value(cx, |r| {
                 (
-                    next::geometry::dialog_entrance(r),
-                    next::tooltip_show_delay(r),
+                    native_theme_gpui::geometry::dialog_entrance(r),
+                    native_theme_gpui::tooltip_show_delay(r),
                 )
             })
         });
@@ -10022,28 +10018,25 @@ fn the_dialog_entrance_and_the_tooltip_delay_follow_the_theme(cx: &mut TestAppCo
 /// A theme stating `dialog.entrance` as an entrance without motion, which
 /// `geometry::dialog_entrance` gives as `DialogEntrance::None` and no
 /// bundled preset states, is told apart from one with motion and from none
-/// (`demo::next_entrance_of`), and the Dialog's animation note then says it
+/// (`demo::entrance_of`), and the Dialog's animation note then says it
 /// appears at once with reduced motion off as well, not that it fades.
 #[test]
 fn a_dialog_entrance_stated_without_motion_says_the_dialog_appears_at_once() {
     use crate::info::chrome::{ThemedEntrance, about_dialog};
     use gpui_component::dialog::DialogEntrance;
     assert_eq!(
-        crate::demo::next_entrance_of(&Some(Ok(Some(DialogEntrance::None)))),
+        crate::demo::entrance_of(&Some(Ok(Some(DialogEntrance::None)))),
         ThemedEntrance::NoneStated
     );
     assert_eq!(
-        crate::demo::next_entrance_of(&Some(Ok(Some(DialogEntrance::Fade)))),
+        crate::demo::entrance_of(&Some(Ok(Some(DialogEntrance::Fade)))),
         ThemedEntrance::Stated
     );
     assert_eq!(
-        crate::demo::next_entrance_of(&Some(Ok(None))),
+        crate::demo::entrance_of(&Some(Ok(None))),
         ThemedEntrance::Unstated
     );
-    assert_eq!(
-        crate::demo::next_entrance_of(&None),
-        ThemedEntrance::Unstated
-    );
+    assert_eq!(crate::demo::entrance_of(&None), ThemedEntrance::Unstated);
     let t = Theme::default();
     for reduce_motion in [false, true] {
         let info = about_dialog(
@@ -11171,14 +11164,14 @@ fn a_trailing_expander_arrow_comes_from_the_chosen_set(cx: &mut TestAppContext) 
 /// out of its gallery.
 #[cfg(feature = "material-icons")]
 fn own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext, preset: &str, leading: bool) {
-    use native_theme::next::ArrowSide;
+    use native_theme::ArrowSide;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
     use_preset(&mut cx, &showcase, preset);
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     show(&mut cx, &showcase, Page::Basic);
     let side = read(&mut cx, &showcase, |_, cx| {
-        crate::support::next_resolved(cx).and_then(|r| r.expander.arrow_side)
+        crate::support::resolved(cx).and_then(|r| r.expander.arrow_side)
     });
     assert_eq!(
         side == Some(ArrowSide::Leading),
@@ -11467,7 +11460,7 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
             "Marker spinner",
             feedback::marker(&t, MarkerKind::Spinner, "text", false, None),
         ),
-        ("Accordion", layout::next_accordion(&t, false, 3, None)),
+        ("Accordion", layout::accordion(&t, false, 3, None)),
         ("Carousel", layout::carousel(&t, false)),
         (
             "Breadcrumb",
@@ -11619,7 +11612,7 @@ impl gpui::PlatformTextSystem for PaintedGlyphs {
 /// `ListState::start_search`), whose row is lettered accent_foreground
 /// (searchable_list/item.rs, `SearchableListItemElement::render`). The test
 /// runs under the first preset the showcase installs
-/// (`native_theme::next::Preset::ALL`), in its light variant and with no
+/// (`native_theme::Preset::ALL`), in its light variant and with no
 /// palette, on which that mix differs from accent_foreground, else it would
 /// prove nothing: on Breeze the resting text is accent_foreground itself, and
 /// in a dark variant every preset's resting text is either the row's own
@@ -11639,7 +11632,7 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
     // The popup fades in, and the test platform's clock stands still.
     without_motion(&mut cx);
     lay_palette(&mut cx, &showcase, crate::support::NO_PALETTE);
-    let matched_apart = native_theme::next::Preset::ALL.iter().find(|preset| {
+    let matched_apart = native_theme::Preset::ALL.iter().find(|preset| {
         use_light_preset(&mut cx, &showcase, preset.as_str());
         read(&mut cx, &showcase, |_, cx| {
             let t = Theme::global(cx);
@@ -11660,7 +11653,7 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
         let t = Theme::global(cx);
         (
             t.list_highlight_foreground,
-            crate::support::next_color(cx, |r| r.colors.window.foreground),
+            crate::support::color(cx, |r| r.colors.window.foreground),
             t.accent_foreground,
             t.accent,
         )
@@ -11773,11 +11766,11 @@ fn painted_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gp
 #[gpui::test]
 fn a_hovered_field_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let edge = r
         .as_ref()
         .and_then(|r| stroke_color_of(&r.input.field(WidgetState::NONE)));
@@ -11866,12 +11859,12 @@ fn edges_inside(cx: &mut VisualTestContext, selector: &'static str, colour: gpui
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
-    use crate::info::{next_stated, state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::{CheckboxRule, Color, PartPatch, Stroke, ThemePatch, WidgetState};
+    use crate::info::{state_stroke_color_of, stated, stroke_color_of, stroke_width_of};
+    use native_theme::{CheckboxRule, Color, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     let hovered = state_stroke_color_of(&r.checkbox.indicator(WidgetState::HOVER));
@@ -11935,7 +11928,7 @@ fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
             &r.checkbox
                 .indicator(WidgetState::HOVER | WidgetState::CHECKED)
         ),
-        Some(next_stated(sentinel)),
+        Some(stated(sentinel)),
         "the patch does not state the sentinel for the hovered checked box"
     );
     install_next(&mut cx, &r);
@@ -11943,13 +11936,13 @@ fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
     away(&mut cx);
     assert_ne!(
         edge_of(&mut cx, checked),
-        Some(next_stated(sentinel)),
+        Some(stated(sentinel)),
         "the checked box at rest is edged in the sentinel, so the test could not tell it from the hover edge"
     );
     hover_row(&mut cx, checked);
     assert_eq!(
         edge_of(&mut cx, checked),
-        Some(next_stated(sentinel)),
+        Some(stated(sentinel)),
         "a hovered checked box is not edged in checkbox.indicator(HOVER|CHECKED).stroke.color"
     );
 }
@@ -11965,7 +11958,7 @@ fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::{ComboBoxRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{ComboBoxRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     for preset in ["kde-breeze", "material-3", "kde-breeze, patched"] {
         let r = if preset == "kde-breeze, patched" {
@@ -11983,7 +11976,7 @@ fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
         } else {
             use_light_preset(&mut cx, &showcase, preset);
             show(&mut cx, &showcase, Page::Basic);
-            next_theme(&mut cx, &showcase)
+            theme(&mut cx, &showcase)
         };
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
@@ -12004,8 +11997,8 @@ fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
             "{preset}'s drop-down is edged in its hover colour at rest, so the test could not tell the two apart"
         );
         if preset == "kde-breeze, patched" {
-            let breeze = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-                .resolve(&native_theme::next::ThemeContext::light());
+            let breeze = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                .resolve(&native_theme::ThemeContext::light());
             assert_ne!(
                 stroke_color_of(&breeze.combo_box.field(WidgetState::HOVER)),
                 Some(hovered),
@@ -12087,12 +12080,12 @@ fn open_menu(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, name: &str
 #[gpui::test]
 fn a_hovered_menu_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let far = point(px(1200.), px(8900.));
     for preset in ["kde-breeze", "adwaita"] {
         use_light_preset(&mut cx, &showcase, preset);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let hovered = r.menu.item(WidgetState::HOVER);
@@ -12165,10 +12158,10 @@ fn a_hovered_menu_row_takes_the_hover_border(cx: &mut TestAppContext) {
 #[cfg(not(target_os = "macos"))]
 #[gpui::test]
 fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
-    use native_theme::next::{WidgetState, WindowState};
+    use native_theme::{WidgetState, WindowState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let fill = drawn_fill(&r.menu_bar.bar(WidgetState::NONE));
@@ -12200,10 +12193,8 @@ fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
 /// (`elements::label_probe`).
 #[gpui::test]
 fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
-    use native_theme::next::{
-        Edges, MenuBarRule, MenuRule, Paint, PartPatch, ThemePatch, WidgetState,
-    };
-    use native_theme_gpui::next::{padding_of, state_text_color_of, text_color_of};
+    use native_theme::{Edges, MenuBarRule, MenuRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::{padding_of, state_text_color_of, text_color_of};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
         r.colors.window.border.map(|border| {
@@ -12301,7 +12292,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     );
 
     use_light_preset(&mut cx, &showcase, "adwaita");
-    let a = next_theme(&mut cx, &showcase);
+    let a = theme(&mut cx, &showcase);
     assert!(a.is_some(), "no 0.8.0 theme is installed");
     let Some(a) = a else { return };
     assert!(
@@ -12355,7 +12346,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 /// pointer, whatever its colour: under kde-breeze light, which outlines a
 /// hovered menu row (`menu.item(HOVER).stroke`) and a hovered list row
 /// (`list.highlight(HOVER).stroke`), the Theme menu's System row
-/// (`MenuLook::next_of`), the Overlays page's first menu row
+/// (`MenuLook::of`), the Overlays page's first menu row
 /// (`MenuRowsLook::of`), the Basic List's first row (`list_hover_edge`) and
 /// the Basic table's first row (`TableLook`), each hovered, draw an outline;
 /// with both strokes patched to 0 wide in their own colours, and with both
@@ -12363,16 +12354,16 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 /// draws none, filled as before, so the pointer is on it.
 #[gpui::test]
 fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppContext) {
-    use native_theme::next::{ListRule, MenuRule, PartPatch, Stroke, ThemePatch, WidgetState};
-    use native_theme_gpui::next::state_stroke_color_of;
+    use native_theme::{ListRule, MenuRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme_gpui::state_stroke_color_of;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let to_model = |c: gpui::Hsla| {
         let c = gpui::Rgba::from(c);
-        native_theme::next::Color::new(c.r, c.g, c.b, c.a)
+        native_theme::Color::new(c.r, c.g, c.b, c.a)
     };
     let menu_edge = state_stroke_color_of(&r.menu.item(WidgetState::HOVER)).map(to_model);
     let list_edge = state_stroke_color_of(&r.list.highlight(WidgetState::HOVER)).map(to_model);
@@ -12471,16 +12462,14 @@ fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppC
 /// they draw no outline while pressed.
 #[gpui::test]
 fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
-    use native_theme::next::{
-        MenuRule, Paint, PartPatch, Stroke, TextPatch, ThemePatch, WidgetState,
-    };
-    use native_theme_gpui::next::{
+    use native_theme::{MenuRule, Paint, PartPatch, Stroke, TextPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::{
         state_stroke_color_of, state_text_color_of, stroke_width_of, text_color_of,
     };
     // The outline a pressed row draws, as `last_edge_inside` reads one: the
     // pressed stroke where a rule states it, none where that is 0 wide or
     // none, else the hover outline.
-    let pressed_edge = |r: &native_theme::next::ResolvedTheme| {
+    let pressed_edge = |r: &native_theme::ResolvedTheme| {
         let hovered = r.menu.item(WidgetState::HOVER);
         let hover = state_stroke_color_of(&hovered)
             .zip(stroke_width_of(&hovered))
@@ -12492,7 +12481,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
     };
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let edge = pressed_edge(&r);
@@ -12684,13 +12673,13 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_menu_rows_pressed_look_is_asked_of_the_pressed_state_alone(cx: &mut TestAppContext) {
     use crate::demo::{MenuRowsLook, MenuRowsParts};
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::state_text_color_of;
+    use native_theme::WidgetState;
+    use native_theme_gpui::state_text_color_of;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     for preset in ["adwaita", "kde-breeze"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Overlays);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let fill = drawn_state_fill(&r.menu.item(WidgetState::PRESSED));
@@ -12747,9 +12736,9 @@ fn a_menu_rows_pressed_look_is_asked_of_the_pressed_state_alone(cx: &mut TestApp
 fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{padding_of, stroke_width_of};
-    let r = next_theme(&mut cx, &showcase);
+    use native_theme::WidgetState;
+    use native_theme_gpui::{padding_of, stroke_width_of};
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let (panel, item) = (
@@ -12850,15 +12839,15 @@ fn the_theme_menu_has_breezes_geometry(cx: &mut TestAppContext) {
 /// the header's lines in `list.grid_color` too.
 #[gpui::test]
 fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     for preset in ["kde-breeze", "adwaita"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
-        let grid = crate::info::next_stated(r.list.grid_color);
+        let grid = crate::info::stated(r.list.grid_color);
         let header_line = drawn_fill(&r.list.header_separator(WidgetState::NONE));
         assert_eq!(
             header_line.is_some(),
@@ -12902,12 +12891,12 @@ fn the_table_headers_separators_take_their_colour(cx: &mut TestAppContext) {
 /// the first row under the pointer is outlined in the patched colour.
 #[gpui::test]
 fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
-    use native_theme::next::{ListRule, PartPatch, Stroke, ThemePatch, WidgetState};
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::{ListRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let expected = r.as_ref().and_then(|r| {
         let hovered = r.list.highlight(WidgetState::HOVER);
         Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
@@ -12976,12 +12965,12 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
 /// (`demo::tree_row`), and at rest it is not, under kde-breeze light.
 #[gpui::test]
 fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let edge = r.as_ref().and_then(|r| {
         let hovered = r.list.highlight(WidgetState::HOVER);
         Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
@@ -13021,12 +13010,12 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
 /// row 1; the selected row 2 never.
 #[gpui::test]
 fn a_hovered_table_row_takes_the_hover_border(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let expected = r.as_ref().and_then(|r| {
         let hovered = r.list.highlight(WidgetState::HOVER);
         Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
@@ -13076,15 +13065,13 @@ fn claim_of(info: &WidgetInfo, field: &str) -> Option<gpui::Hsla> {
 }
 
 /// The top and bottom padding of a Basic table cell under `r`, as
-/// `demo::files_table` pads it: the side `next::geometry::list_item` sets,
+/// `demo::files_table` pads it: the side `native_theme_gpui::geometry::list_item` sets,
 /// else gpui-component's own table cell padding; `None` where the builder
 /// gives no value or a side in other than pixels.
-fn table_cell_padding_y(r: &native_theme::next::ResolvedTheme) -> Option<(f32, f32)> {
+fn table_cell_padding_y(r: &native_theme::ResolvedTheme) -> Option<(f32, f32)> {
     use gpui::{AbsoluteLength, DefiniteLength};
     let own = gpui_component::Size::default().table_cell_padding();
-    let padding = native_theme_gpui::next::geometry::list_item(r)
-        .ok()?
-        .padding;
+    let padding = native_theme_gpui::geometry::list_item(r).ok()?.padding;
     let side = |side: Option<DefiniteLength>, own: Pixels| match side {
         None => Some(f32::from(own)),
         Some(DefiniteLength::Absolute(AbsoluteLength::Pixels(p))) => Some(f32::from(p)),
@@ -13098,13 +13085,11 @@ fn table_cell_padding_y(r: &native_theme::next::ResolvedTheme) -> Option<(f32, f
 
 /// The installed 0.8.0 theme, which the test installed; `None` before one
 /// is, which the caller asserts against.
-fn next_theme(
+fn theme(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
-) -> Option<native_theme::next::ResolvedTheme> {
-    read(cx, showcase, |_, cx| {
-        crate::support::next_resolved(cx).cloned()
-    })
+) -> Option<native_theme::ResolvedTheme> {
+    read(cx, showcase, |_, cx| crate::support::resolved(cx).cloned())
 }
 
 /// The installed 0.8.0 theme installed again with none of the layout's four
@@ -13125,9 +13110,9 @@ fn install_unstated_layout(cx: &mut VisualTestContext, showcase: &Entity<Showcas
 fn install_next_layout(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
-    edit: impl FnOnce(&mut native_theme::next::LayoutMetrics),
+    edit: impl FnOnce(&mut native_theme::LayoutMetrics),
 ) {
-    let r = next_theme(cx, showcase);
+    let r = theme(cx, showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else {
         return;
@@ -13137,24 +13122,22 @@ fn install_next_layout(
 }
 
 /// The installed 0.8.0 theme's layout metric `build` reads
-/// (`next::geometry::widget_gap`, `container_margin`, `window_margin` or
+/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
 /// `section_gap`), as the pages read it.
-fn next_layout_metric(
+fn layout_metric(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
-    build: fn(
-        &native_theme::next::ResolvedTheme,
-    ) -> native_theme_gpui::next::Mapped<Option<Pixels>>,
+    build: fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>>,
 ) -> Option<Pixels> {
-    read(cx, showcase, |_, cx| crate::support::next_metric(cx, build))
+    read(cx, showcase, |_, cx| crate::support::metric(cx, build))
 }
 
 /// Install `r` as the 0.8.0 theme, as an application that changed the
-/// resolved theme would (`native_theme_gpui::next::apply`), and draw the
+/// resolved theme would (`native_theme_gpui::apply`), and draw the
 /// frame it produced. A theme that does not install fails the test.
-fn install_next(cx: &mut VisualTestContext, r: &native_theme::next::ResolvedTheme) {
+fn install_next(cx: &mut VisualTestContext, r: &native_theme::ResolvedTheme) {
     let installed = cx.update(|window, cx| {
-        let installed = native_theme_gpui::next::apply(r, cx);
+        let installed = native_theme_gpui::apply(r, cx);
         window.refresh();
         installed
     });
@@ -13197,11 +13180,11 @@ fn the_text_areas_routes_name_its_surface() {
 #[gpui::test]
 fn the_inputs_pages_textarea_takes_the_hover_edge(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Inputs);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let rest = r.text_area.field(WidgetState::NONE);
@@ -13232,11 +13215,11 @@ fn the_inputs_pages_textarea_takes_the_hover_edge(cx: &mut TestAppContext) {
 /// stroke is 0 wide.
 #[gpui::test]
 fn an_unstroked_textarea_draws_no_edge(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Inputs);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(
         r.as_ref().is_some_and(|r| {
             crate::info::stroke_width_of(&r.text_area.field(WidgetState::NONE))
@@ -13270,7 +13253,7 @@ fn an_unstroked_textarea_draws_no_edge(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     const EDGE: &str = "text_area.field(NONE).stroke.color";
     const HOVERED: &str = "text_area.field(HOVER).stroke.color";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -13280,7 +13263,7 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
     ] {
         use_preset(&mut cx, &showcase, "kde-breeze");
         show(&mut cx, &showcase, page);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let info = settle_on(&mut cx, &showcase, field);
@@ -13347,10 +13330,10 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_text_area_is_framed_by_its_own_edge_colour(cx: &mut TestAppContext) {
     use crate::info::{stroke_color_of, stroke_width_of};
-    use native_theme::next::{InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     let width = stroke_width_of(&r.text_area.field(WidgetState::NONE));
@@ -13400,17 +13383,17 @@ fn a_text_area_is_framed_by_its_own_edge_colour(cx: &mut TestAppContext) {
 }
 
 /// kde-breeze light's 0.8.0 theme with `patch` laid over it, installed
-/// through `next::apply` beside the unchanged 0.7.2 theme the preset switch
+/// through `native_theme_gpui::apply` beside the unchanged 0.7.2 theme the preset switch
 /// keeps, and `page` shown: a reader of the 0.7.2 theme would paint the
 /// unpatched value. `None` where no 0.8.0 theme is installed.
 fn install_patched_breeze(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
     page: Page,
-    patch: impl FnOnce(&native_theme::next::ResolvedTheme) -> Option<native_theme::next::ThemePatch>,
-) -> Option<native_theme::next::ResolvedTheme> {
+    patch: impl FnOnce(&native_theme::ResolvedTheme) -> Option<native_theme::ThemePatch>,
+) -> Option<native_theme::ResolvedTheme> {
     use_light_preset(cx, showcase, "kde-breeze");
-    let r = next_theme(cx, showcase);
+    let r = theme(cx, showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let mut r = r?;
     let patch = patch(&r);
@@ -13432,7 +13415,7 @@ fn install_patched_breeze(
 #[gpui::test]
 fn a_fields_surface_takes_the_patched_fill_and_hover_edge(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_width_of};
-    use native_theme::next::{InputRule, Paint, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{InputRule, Paint, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let mut before = None;
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
@@ -13495,7 +13478,7 @@ fn a_fields_surface_takes_the_patched_fill_and_hover_edge(cx: &mut TestAppContex
 /// frame is filled with it and its info claims it.
 #[gpui::test]
 fn the_number_frame_takes_the_patched_fill(cx: &mut TestAppContext) {
-    use native_theme::next::{InputRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{InputRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let mut before = None;
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
@@ -13532,7 +13515,7 @@ fn the_number_frame_takes_the_patched_fill(cx: &mut TestAppContext) {
 /// Select is filled with it and its info claims it.
 #[gpui::test]
 fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
-    use native_theme::next::{ComboBoxRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ComboBoxRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let mut before = None;
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
@@ -13578,7 +13561,7 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
 fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
     use crate::demo::{FieldGround, RefinedField, combo_look, text_area_surface_of};
     use crate::info::inputs::{FieldTaken, input, input_surface};
-    use native_theme::next::{ComboBoxRule, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{ComboBoxRule, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let none = || PartPatch::new().stroke(Stroke::None);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
@@ -13683,11 +13666,11 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
 #[test]
 fn a_disabled_buttons_surface_line_says_whether_a_line_is_drawn() {
     use crate::demo::SurfaceLine;
-    use native_theme::next::{
-        ButtonRule, PartPatch, Preset, Scheme, Stroke, Theme as NextTheme, ThemeContext,
-        ThemePatch, WidgetState,
+    use native_theme::{
+        ButtonRule, PartPatch, Preset, Scheme, Stroke, Theme as NtTheme, ThemeContext, ThemePatch,
+        WidgetState,
     };
-    let mut r = NextTheme::preset(Preset::KdeBreeze)
+    let mut r = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
     let stroked = SurfaceLine::of(&r.button.body(WidgetState::NONE));
     assert!(
@@ -13739,13 +13722,13 @@ fn the_number_edge_is_upstreams_ring_where_no_focus_edge_is_stated() {
 /// preset does; and the input field's edge at rest, which the state's edge
 /// would otherwise keep or take.
 fn stroked_as_none_in(
-    state: native_theme::next::WidgetState,
-) -> (native_theme::next::ResolvedTheme, Option<gpui::Hsla>) {
-    use native_theme::next::{
-        ComboBoxRule, InputRule, PartPatch, Preset, Scheme, Stroke, Theme as NextTheme,
-        ThemeContext, ThemePatch, WidgetState,
+    state: native_theme::WidgetState,
+) -> (native_theme::ResolvedTheme, Option<gpui::Hsla>) {
+    use native_theme::{
+        ComboBoxRule, InputRule, PartPatch, Preset, Scheme, Stroke, Theme as NtTheme, ThemeContext,
+        ThemePatch, WidgetState,
     };
-    let mut r = NextTheme::preset(Preset::KdeBreeze)
+    let mut r = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
     let rest = crate::info::stroke_color_of(&r.input.field(WidgetState::NONE));
     assert!(
@@ -13766,7 +13749,7 @@ fn stroked_as_none_in(
 /// transparent under the pointer, no edge, not in the edge at rest.
 #[test]
 fn a_hovered_field_stroked_as_none_has_no_edge() {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (r, rest) = stroked_as_none_in(WidgetState::HOVER);
     let surface = crate::demo::FieldSurface::of(
         &r.input.field(WidgetState::NONE),
@@ -13788,7 +13771,7 @@ fn a_hovered_field_stroked_as_none_has_no_edge() {
 #[test]
 fn a_focused_number_field_stroked_as_none_has_no_edge() {
     use crate::demo::{NumberFrame, number_edge};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (r, rest) = stroked_as_none_in(WidgetState::FOCUSED);
     let focus = NumberFrame::of(&r).map(|frame| frame.focus);
     assert!(
@@ -13805,7 +13788,7 @@ fn a_focused_number_field_stroked_as_none_has_no_edge() {
 /// under the trigger takes in place of the one at rest.
 #[test]
 fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (r, _) = stroked_as_none_in(WidgetState::HOVER);
     let edge = crate::demo::combo_look(&r).map(|look| look.hover_edge);
     assert!(
@@ -13821,7 +13804,7 @@ fn a_hovered_drop_down_stroked_as_none_has_no_edge() {
 #[gpui::test]
 fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
     use crate::info::stroke_color_of;
-    use native_theme::next::{ComboBoxRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{ComboBoxRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |_| {
         Some(
@@ -13863,12 +13846,12 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_focused_number_field_takes_upstreams_ring_under_macos(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     for preset in ["macos-monterey", "macos-tahoe"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         assert!(
@@ -13958,11 +13941,11 @@ fn the_unstated_homes_fall_back_to_upstream_and_say_where(cx: &mut TestAppContex
 /// at rest or under the pointer, and its surface line names no frame.
 #[gpui::test]
 fn an_unstroked_inputs_info_claims_no_edge(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Inputs);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(
         r.as_ref().is_some_and(|r| {
             crate::info::stroke_width_of(&r.input.field(WidgetState::NONE))
@@ -14004,11 +13987,11 @@ fn an_unstroked_inputs_info_claims_no_edge(cx: &mut TestAppContext) {
 /// `input_background()`, the window's background in a light theme.
 #[gpui::test]
 fn the_form_fields_take_the_input_fill(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Layout);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let fill = r
         .as_ref()
         .and_then(|r| drawn_fill(&r.input.field(WidgetState::NONE)));
@@ -14035,7 +14018,7 @@ fn the_form_fields_take_the_input_fill(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_refined_inputs_info_claims_its_surfaces_edge(cx: &mut TestAppContext) {
     use crate::info::{stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     for (page, field) in [
@@ -14043,7 +14026,7 @@ fn a_refined_inputs_info_claims_its_surfaces_edge(cx: &mut TestAppContext) {
         (Page::Layout, "layout-form-name"),
     ] {
         show(&mut cx, &showcase, page);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let rest = r.input.field(WidgetState::NONE);
@@ -14123,8 +14106,8 @@ fn a_native_selects_info_claims_no_upstream_trigger_text(cx: &mut TestAppContext
 #[gpui::test]
 fn the_application_drawn_menu_rows_take_the_menu_theme(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, MENU_ROWS_FRAME, menu_frame_value};
-    use native_theme::next::{MenuRule, Paint, PartPatch, ThemePatch, WidgetState};
-    use native_theme_gpui::next::{stroke_color_of, stroke_width_of};
+    use native_theme::{MenuRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::{stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut before = None;
     let r = install_patched_breeze(&mut cx, &showcase, Page::Overlays, |r| {
@@ -14194,11 +14177,11 @@ fn the_application_drawn_menu_rows_take_the_menu_theme(cx: &mut TestAppContext) 
 #[gpui::test]
 fn the_menu_rows_frame_falls_back_to_the_popovers(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, menu_frame_value};
-    use native_theme::next::PartStyle;
-    use native_theme_gpui::next::stroke_width_of;
+    use native_theme::PartStyle;
+    use native_theme_gpui::stroke_width_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let (stated, none) = (&r.popover.panel, &PartStyle::default());
@@ -14279,7 +14262,7 @@ fn a_menu_row_property_the_theme_leaves_unstated_alone_takes_the_showcases_own(
     cx: &mut TestAppContext,
 ) {
     use crate::demo::{MenuRowsLook, MenuRowsParts};
-    use native_theme::next::{PartStated, TextStated};
+    use native_theme::{PartStated, TextStated};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     // The showcase's own tokens from another theme than the parts', so
     // that each differs from the value the parts state.
@@ -14292,7 +14275,7 @@ fn a_menu_row_property_the_theme_leaves_unstated_alone_takes_the_showcases_own(
         "adwaita was not installed in its dark variant"
     );
     use_light_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let border_width = cx.update(|_w, cx| crate::support::demo_border_width(cx));
@@ -14440,14 +14423,14 @@ fn a_menu_row_property_the_theme_leaves_unstated_alone_takes_the_showcases_own(
 #[gpui::test]
 fn the_menu_rows_info_claims_the_menu_leaves(cx: &mut TestAppContext) {
     use crate::demo::{FrameFrom, MenuRowsLook, MenuRowsParts};
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::text_color_of;
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut branches = (false, false);
     for preset in ["adwaita", "material-3"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Overlays);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let t = cx.update(|_w, cx| Theme::global(cx).clone());
@@ -14552,24 +14535,24 @@ fn the_menu_rows_info_claims_the_menu_leaves(cx: &mut TestAppContext) {
 }
 
 /// The chrome popup's rows and titles take `menu.item_label(NONE)`'s font
-/// as `next::geometry::menu_item` sets it, its style included, and the rows
+/// as `native_theme_gpui::geometry::menu_item` sets it, its style included, and the rows
 /// the builder's control-height rule on `menu.item(NONE).max_size[1]` --
 /// `h` at text scale 1, `min_h` above it (M9-012) -- read from adwaita with
 /// its item label patched italic.
 ///
 /// It guards the plumbing: that `MenuLook::row` and `MenuLook::title` apply
-/// the refinement `MenuLook::next_of` takes from `next::geometry::menu_item`. Both
+/// the refinement `MenuLook::of` takes from `native_theme_gpui::geometry::menu_item`. Both
 /// sides of the comparison are that builder's, so it does not show that the
 /// builder's font and height are the theme's: the connector's own geometry
 /// tests (`src/geometry.rs`) hold that.
 #[test]
 fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
-    use native_theme::next::{
-        FontStyle, MenuRule, Preset, TextPatch, Theme as NextTheme, ThemeContext, ThemePatch,
+    use native_theme::{
+        FontStyle, MenuRule, Preset, TextPatch, Theme as NtTheme, ThemeContext, ThemePatch,
         WidgetState,
     };
     for scale in [1.0, 2.0] {
-        let mut resolved = NextTheme::preset(Preset::Adwaita)
+        let mut resolved = NtTheme::preset(Preset::Adwaita)
             .resolve(&ThemeContext::default().with_text_scale(scale));
         assert!(
             resolved.menu.item(WidgetState::NONE).max_size[1].is_some(),
@@ -14579,13 +14562,16 @@ fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
             &ThemePatch::new()
                 .menu(MenuRule::new().item_label(TextPatch::new().style(FontStyle::Italic))),
         );
-        let expected = native_theme_gpui::next::geometry::menu_item(&resolved);
-        assert!(expected.is_ok(), "next::geometry::menu_item: {expected:?}");
+        let expected = native_theme_gpui::geometry::menu_item(&resolved);
+        assert!(
+            expected.is_ok(),
+            "native_theme_gpui::geometry::menu_item: {expected:?}"
+        );
         let Ok(expected) = expected else { return };
         assert_eq!(
             expected.text.font_style,
             Some(gpui::FontStyle::Italic),
-            "next::geometry::menu_item no longer sets the italic fixture's style"
+            "native_theme_gpui::geometry::menu_item no longer sets the italic fixture's style"
         );
         // The font as the builder sets it; the colour is the showcase's own,
         // which the builder leaves unset.
@@ -14620,21 +14606,21 @@ fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
 }
 
 /// A label the showcase draws in a widget's 0.8.0 font
-/// (`demo::next_text_in`: the tab rows' labels without `widgets`, the
+/// (`demo::text_in`: the tab rows' labels without `widgets`, the
 /// segments, the expander's titles and the Basic table's cells) takes the
 /// font as the connector's builders set it (M9-013, M9-040): family, size,
-/// weight and slant as `next::geometry::table` sets `list.item_label(NONE)`,
+/// weight and slant as `native_theme_gpui::geometry::table` sets `list.item_label(NONE)`,
 /// the Basic table cells' font, and its line box, `demo::line_box`, read
 /// from kde-breeze at text scales 1 and 2 with that label patched italic in
 /// the monospace family, other than the body's.
 #[test]
 fn a_label_in_a_widgets_font_takes_it_as_with_text_does() -> Result<(), String> {
-    use native_theme::next::{
-        FontStyle, ListRule, Preset, Scheme, TextPatch, Theme as NextTheme, ThemeContext,
-        ThemePatch, WidgetState,
+    use native_theme::{
+        FontStyle, ListRule, Preset, Scheme, TextPatch, Theme as NtTheme, ThemeContext, ThemePatch,
+        WidgetState,
     };
     for scale in [1.0, 2.0] {
-        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(
+        let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(
             &ThemeContext::default()
                 .with_scheme(Scheme::Light)
                 .with_text_scale(scale),
@@ -14648,11 +14634,10 @@ fn a_label_in_a_widgets_font_takes_it_as_with_text_does() -> Result<(), String> 
             ListRule::new().item_label(TextPatch::new().family(family).style(FontStyle::Italic)),
         ));
         let style = r.list.item_label(WidgetState::NONE);
-        let expected = native_theme_gpui::next::geometry::table(&r)
+        let expected = native_theme_gpui::geometry::table(&r)
             .map_err(|e| e.to_string())?
             .text;
-        let label =
-            crate::demo::next_text_in(&r.typography, &style, "list.item_label(NONE)", "label");
+        let label = crate::demo::text_in(&r.typography, &style, "list.item_label(NONE)", "label");
         assert!(
             label.is_some(),
             "at text scale {scale} the patched label gives no font"
@@ -14689,43 +14674,42 @@ fn a_label_in_a_widgets_font_takes_it_as_with_text_does() -> Result<(), String> 
     Ok(())
 }
 
-/// `demo::next_text_in` maps every `FontStyle` to gpui's as the connector's
-/// own `font_style` does (native-theme-gpui `src/next/mod.rs`, private to
-/// the crate), read through `next::geometry::table`, which applies it to
+/// `demo::text_in` maps every `FontStyle` to gpui's as the connector's
+/// own `font_style` does (native-theme-gpui `src/mapping.rs`, private to
+/// the crate), read through `native_theme_gpui::geometry::table`, which applies it to
 /// `list.item_label(NONE)`, the Basic table cells' font, patched to each
 /// slant over kde-breeze light.
 #[test]
 fn text_ins_style_is_the_connectors_on_every_font_style() -> Result<(), String> {
-    use native_theme::next::{
-        FontStyle, ListRule, Preset, Scheme, TextPatch, Theme as NextTheme, ThemeContext,
-        ThemePatch, WidgetState,
+    use native_theme::{
+        FontStyle, ListRule, Preset, Scheme, TextPatch, Theme as NtTheme, ThemeContext, ThemePatch,
+        WidgetState,
     };
     for slant in [FontStyle::Normal, FontStyle::Italic, FontStyle::Oblique] {
-        let mut r = NextTheme::preset(Preset::KdeBreeze)
+        let mut r = NtTheme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
         r.apply_patch(
             &ThemePatch::new().list(ListRule::new().item_label(TextPatch::new().style(slant))),
         );
         let style = r.list.item_label(WidgetState::NONE);
-        let connector = native_theme_gpui::next::geometry::table(&r)
+        let connector = native_theme_gpui::geometry::table(&r)
             .map_err(|e| e.to_string())?
             .text
             .font_style;
-        let label =
-            crate::demo::next_text_in(&r.typography, &style, "list.item_label(NONE)", "label");
+        let label = crate::demo::text_in(&r.typography, &style, "list.item_label(NONE)", "label");
         assert!(label.is_some(), "the label in {slant:?} gives no font");
         let Some(mut label) = label else { continue };
         assert_eq!(
             label.style().text.font_style,
             connector,
-            "next_text_in draws {slant:?} otherwise than the connector's font_style"
+            "text_in draws {slant:?} otherwise than the connector's font_style"
         );
     }
     Ok(())
 }
 
 /// The font lines of the showcase's own Widget Info name a family the
-/// system lacks as `info::next_drawn_font` does, with the
+/// system lacks as `info::drawn_font` does, with the
 /// substitute gpui is
 /// asked for, where the chrome menus' line named no family and the
 /// theme-drawn Checkbox's and TabBar's named the stated family alone.
@@ -14740,8 +14724,7 @@ fn a_substituted_family_is_named_in_every_own_font_line() {
     let absent: std::sync::Arc<str> = "Native Theme Absent Sans".into();
     #[cfg(feature = "system-fonts")]
     let installed =
-        native_theme::fonts::system_face(&absent, 400, native_theme::next::FontStyle::Normal)
-            .is_some();
+        native_theme::fonts::system_face(&absent, 400, native_theme::FontStyle::Normal).is_some();
     #[cfg(not(feature = "system-fonts"))]
     let installed = false;
     if installed {
@@ -14758,11 +14741,11 @@ fn a_substituted_family_is_named_in_every_own_font_line() {
     }
     let label = native_theme_showcase_support::status::family_label(&absent, Some(drawn.as_ref()));
     let next = {
-        use native_theme::next::{
-            CheckboxRule, MenuRule, Preset, Scheme, TabRule, TextPatch, Theme as NextTheme,
+        use native_theme::{
+            CheckboxRule, MenuRule, Preset, Scheme, TabRule, TextPatch, Theme as NtTheme,
             ThemeContext, ThemePatch,
         };
-        let mut next = NextTheme::preset(Preset::KdeBreeze)
+        let mut next = NtTheme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
         next.apply_patch(
             &ThemePatch::new()
@@ -14772,7 +14755,7 @@ fn a_substituted_family_is_named_in_every_own_font_line() {
         );
         next
     };
-    let theme = native_theme_gpui::next::to_theme(&next);
+    let theme = native_theme_gpui::to_theme(&next);
     assert!(
         theme.is_ok(),
         "gpui cannot take kde-breeze light: {:?}",
@@ -14837,7 +14820,7 @@ fn a_listed_font_row_names_the_family_gpui_draws(cx: &mut TestAppContext) {
     use crate::inspector::PanelLook;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "windows-11");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else {
         return;
@@ -14852,7 +14835,7 @@ fn a_listed_font_row_names_the_family_gpui_draws(cx: &mut TestAppContext) {
         label(&r.typography.body.family),
         label(&r.typography.monospace.family),
     );
-    let switch = label(&r.switch.label(native_theme::next::WidgetState::NONE).family);
+    let switch = label(&r.switch.label(native_theme::WidgetState::NONE).family);
     let mut value = |id: &str, home: &str| {
         let row = read(&mut cx, &showcase, |_, cx| {
             let look = PanelLook::of(cx)?;
@@ -15040,7 +15023,7 @@ fn font_labels(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [(Str
                 .map(|(_, value)| value.clone())
                 .unwrap_or_default()
         };
-        let size = native_theme_showcase_support::next::status::defined_size(&this.original_font);
+        let size = native_theme_showcase_support::status::defined_size(&this.original_font);
         let listed = |id: &str, home: &str| {
             PanelLook::of(cx)
                 .and_then(|look| {
@@ -15056,7 +15039,7 @@ fn font_labels(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [(Str
         // "<family> <size> <unit> <weight>": the monospace font's style is normal.
         let mono = listed("basic.typography.monospace", "typography.monospace");
         let mono_family = mono.rsplitn(4, ' ').nth(3).unwrap_or_default().to_string();
-        let (body, mono_stated) = crate::support::next_resolved(cx)
+        let (body, mono_stated) = crate::support::resolved(cx)
             .map(|r| {
                 (
                     r.typography.body.family.to_string(),
@@ -15095,8 +15078,8 @@ fn font_labels(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [(Str
 
 /// kde-breeze's text styles, resolved light in the default context, as
 /// `use_light_preset` installs the preset.
-fn kde_breeze_light_typography() -> native_theme::next::Typography {
-    use native_theme::next::{Preset, Scheme, Theme, ThemeContext};
+fn kde_breeze_light_typography() -> native_theme::Typography {
+    use native_theme::{Preset, Scheme, Theme, ThemeContext};
     Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light))
         .typography
@@ -15171,13 +15154,13 @@ fn a_family_gpui_finds_no_face_of_is_named_by_its_fallback() {
         };
         // The families the system's settings state, which the showcase
         // installs `default` from.
-        let next_overlay = |system: native_theme::next::Theme| {
+        let next_overlay = |system: native_theme::Theme| {
             let mut overrides = system.system_overrides().cloned().unwrap_or_default();
             for (font, family) in [
                 (&mut overrides.ui_font, absent),
                 (&mut overrides.monospace_font, absent_mono),
             ] {
-                font.get_or_insert_with(native_theme::next::OsFont::default)
+                font.get_or_insert_with(native_theme::OsFont::default)
                     .family = Some(family.into());
             }
             system.with_system_overrides(overrides)
@@ -15367,9 +15350,9 @@ fn the_fallback_stack_copy_is_gpuis() {
 #[test]
 fn a_menu_popup_row_pads_each_side_as_the_theme_states_it() {
     use gpui::DefiniteLength;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     for (name, r, _) in every_next_variant() {
-        let p = native_theme_gpui::next::padding_of(&r.menu.item(WidgetState::NONE));
+        let p = native_theme_gpui::padding_of(&r.menu.item(WidgetState::NONE));
         let [top, right, bottom, left] = p;
         let side = |stated: Option<f32>, unstated: Option<DefiniteLength>| {
             stated.map(|v| DefiniteLength::from(px(v))).or(unstated)
@@ -15431,16 +15414,16 @@ fn the_menus_padding_line_names_what_pads_a_rows_unstated_sides() {
 /// scaled font grows the row.
 #[test]
 fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, WidgetState};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
     let height = gpui::Length::from(crate::demo::MENU_ROW_HEIGHT);
     for (scale, expected) in [
         (1.0, (Some(height), None)),
         (2.0, (Some(gpui::Length::Auto), Some(height))),
     ] {
-        let resolved = NextTheme::preset(Preset::Ios13)
-            .resolve(&ThemeContext::default().with_text_scale(scale));
+        let resolved =
+            NtTheme::preset(Preset::Ios13).resolve(&ThemeContext::default().with_text_scale(scale));
         let item = resolved.menu.item(WidgetState::NONE);
-        let [top, _, bottom, _] = native_theme_gpui::next::padding_of(&item);
+        let [top, _, bottom, _] = native_theme_gpui::padding_of(&item);
         assert!(
             item.min_size[1].is_none()
                 && item.max_size[1].is_none()
@@ -15471,13 +15454,13 @@ fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
 #[gpui::test]
 fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     const FOCUSED: &str = "input.field(FOCUSED).stroke.color";
     const HOVERED: &str = "input.field(HOVER).stroke.color";
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let i = &r.input;
@@ -15574,10 +15557,8 @@ fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
 /// selected row is its claim.
 #[gpui::test]
 fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{
-        state_text_color_of, stroke_color_of, stroke_width_of, text_color_of,
-    };
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_text_color_of, stroke_color_of, stroke_width_of, text_color_of};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     // kde-breeze's inactive fill differs from its selection, so in an
     // inactive window the selected row would paint
@@ -15587,7 +15568,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     activate(&mut cx);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let l = &r.list;
@@ -15597,7 +15578,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
         frame_width > 0.0 && r.separator.thickness > 0.0,
         "kde-breeze no longer frames its list or rules its grid, which this test reads"
     );
-    let grid = Some(crate::info::next_stated(l.grid_color));
+    let grid = Some(crate::info::stated(l.grid_color));
     let header_line = drawn_fill(&l.header_separator(WidgetState::NONE));
     let no_upstream_row = |info: &WidgetInfo, what: &str| {
         assert!(
@@ -15733,7 +15714,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// `defaults.selection_inactive_text_color` in the inactive one.
 #[gpui::test]
 fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppContext) {
-    use crate::info::next_stated;
+    use crate::info::stated;
     #[cfg(feature = "gpui-fast")]
     let mut app = TestAppContext::build_with_text_system(
         base.dispatcher.clone(),
@@ -15745,7 +15726,7 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     let (showcase, _root, mut cx) = open(base, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     assert!(
@@ -15766,12 +15747,12 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
     assert_eq!(
         claimed,
         [
-            drawn_fill(&r.list.highlight(native_theme::next::WidgetState::SELECTED)),
-            native_theme_gpui::next::text_color_of(
-                &r.list.item_label(native_theme::next::WidgetState::SELECTED)
+            drawn_fill(&r.list.highlight(native_theme::WidgetState::SELECTED)),
+            native_theme_gpui::text_color_of(
+                &r.list.item_label(native_theme::WidgetState::SELECTED)
             ),
-            selection.unfocused_background.map(next_stated),
-            selection.unfocused_foreground.map(next_stated),
+            selection.unfocused_background.map(stated),
+            selection.unfocused_foreground.map(stated),
         ],
         "the selected row's info does not claim both pairs: {info:?}"
     );
@@ -15850,9 +15831,9 @@ fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppCon
 #[test]
 fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
     use crate::demo::selection_pair;
-    use crate::info::next_stated;
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::text_color_of;
+    use crate::info::stated;
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
     let mut swapped = Vec::new();
     let mut wrong = Vec::new();
     for (name, r, _) in every_next_variant() {
@@ -15865,12 +15846,9 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
             continue;
         };
         let s = &r.colors.selection;
-        let inactive = s.unfocused_background.map(|fill| {
-            (
-                next_stated(fill),
-                s.unfocused_foreground.map_or(list.1, next_stated),
-            )
-        });
+        let inactive = s
+            .unfocused_background
+            .map(|fill| (stated(fill), s.unfocused_foreground.map_or(list.1, stated)));
         if selection_pair(&r, true) != Ok(list) {
             wrong.push(format!(
                 "{name}: the active window's pair is not the list's"
@@ -15924,10 +15902,10 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "adwaita");
     show(&mut cx, &showcase, Page::Basic);
-    let next = next_theme(&mut cx, &showcase);
+    let next = theme(&mut cx, &showcase);
     assert!(
         next.is_some_and(|next| {
-            crate::info::stroke_width_of(&next.input.field(native_theme::next::WidgetState::NONE))
+            crate::info::stroke_width_of(&next.input.field(native_theme::WidgetState::NONE))
                 .is_some_and(|width| width <= 0.0)
         }),
         "adwaita now strokes its field, so this test no longer runs the number field's no-edge branch"
@@ -15965,10 +15943,10 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
         None,
         "an edge is painted round the number field, whose info claims none"
     );
-    let Some(mut next) = next_theme(&mut cx, &showcase) else {
+    let Some(mut next) = theme(&mut cx, &showcase) else {
         return;
     };
-    let container = next.list.container(native_theme::next::WidgetState::NONE);
+    let container = next.list.container(native_theme::WidgetState::NONE);
     let edge = crate::info::stroke_color_of(&container);
     assert!(
         edge.is_some() && crate::info::stroke_width_of(&container).is_some_and(|w| w > 0.0),
@@ -15976,11 +15954,11 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
     );
     let Some(edge) = edge else { return };
     let edge = gpui::Rgba::from(edge);
-    next.apply_patch(&native_theme::next::ThemePatch::new().list(
-        native_theme::next::ListRule::new().container(native_theme::next::PartPatch::new().stroke(
-            native_theme::next::Stroke::uniform(
+    next.apply_patch(&native_theme::ThemePatch::new().list(
+        native_theme::ListRule::new().container(native_theme::PartPatch::new().stroke(
+            native_theme::Stroke::uniform(
                 0.,
-                native_theme::next::Color::new(edge.r, edge.g, edge.b, edge.a),
+                native_theme::Color::new(edge.r, edge.g, edge.b, edge.a),
             ),
         )),
     ));
@@ -16287,7 +16265,7 @@ fn a_variant_alone_reinstalls_the_theme_in_its_mode(cx: &mut TestAppContext) {
     );
     assert!(
         read(&mut cx, &showcase, |_this, cx| {
-            crate::support::next_resolved(cx).is_some()
+            crate::support::resolved(cx).is_some()
         }),
         "--variant {variant} alone left no native variant installed for its mode"
     );
@@ -16390,7 +16368,7 @@ fn a_failed_icon_theme_detection_is_shown_as_a_failure(cx: &mut TestAppContext) 
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             this.icon_theme_detection_for_test = Some(|| {
-                Err(native_theme::next::Error::PlatformUnsupported {
+                Err(native_theme::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             });
@@ -16427,8 +16405,8 @@ const ICONS_THEME_UNAVAILABLE: &str = "icons-theme-unavailable";
 #[gpui::test]
 fn the_icons_page_says_why_the_system_icon_theme_is_unavailable(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let failing: fn() -> native_theme::next::Result<String> = || {
-        Err(native_theme::next::Error::PlatformUnsupported {
+    let failing: fn() -> native_theme::Result<String> = || {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     };
@@ -16475,7 +16453,7 @@ fn the_icon_theme_select_says_on_hover_why_the_system_theme_is_unavailable(
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
-    let mut hovered = |detect: fn() -> native_theme::next::Result<String>| {
+    let mut hovered = |detect: fn() -> native_theme::Result<String>| {
         cx.update(|_window, cx| {
             showcase.update(cx, |this, cx| {
                 this.icon_theme_detection_for_test = Some(detect);
@@ -16487,7 +16465,7 @@ fn the_icon_theme_select_says_on_hover_why_the_system_theme_is_unavailable(
     };
     let detected = hovered(|| Ok("breeze".to_string()));
     let failed = hovered(|| {
-        Err(native_theme::next::Error::PlatformUnsupported {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     });
@@ -16500,11 +16478,11 @@ fn the_icon_theme_select_says_on_hover_why_the_system_theme_is_unavailable(
 
 /// The preset switch's `default` row and the status bar name the same
 /// preset: the one of the desktop's settings as read
-/// (`next::Theme::preset_id`), which on Linux can differ from the
+/// (`native_theme_gpui::Theme::preset_id`), which on Linux can differ from the
 /// platform's (`Preset::detect`): a desktop with no reader is `adwaita`.
 #[gpui::test]
 fn the_default_row_and_the_status_bar_name_one_preset(cx: &mut TestAppContext) {
-    use native_theme::next::Preset;
+    use native_theme::Preset;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     // A platform preset other than the one Preset::detect gives.
     let (settled, preset) = if Preset::detect() == Preset::Adwaita {
@@ -16512,7 +16490,7 @@ fn the_default_row_and_the_status_bar_name_one_preset(cx: &mut TestAppContext) {
     } else {
         ("adwaita", Preset::Adwaita)
     };
-    let Ok(system) = native_theme::next::Theme::from_system_with_preset(preset) else {
+    let Ok(system) = native_theme::Theme::from_system_with_preset(preset) else {
         return;
     };
     set_preset(&mut cx, &showcase, "default");
@@ -16574,17 +16552,17 @@ fn reads_and_loads() -> (usize, usize) {
 fn kept_system(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
-) -> Option<native_theme::next::Theme> {
+) -> Option<native_theme::Theme> {
     let system = read(cx, showcase, |this, _| {
-        this.next_system.clone().and_then(Result::ok)
+        this.system.clone().and_then(Result::ok)
     });
     assert!(system.is_some(), "`default` kept no desktop theme");
     system
 }
 
 /// The icon theme of `system` resolved in the scheme of `dark`.
-fn icon_theme_in(system: &native_theme::next::Theme, dark: bool) -> Option<String> {
-    use native_theme::next::Scheme;
+fn icon_theme_in(system: &native_theme::Theme, dark: bool) -> Option<String> {
+    use native_theme::Scheme;
     let mut ctx = system.context().clone();
     ctx.scheme = if dark { Scheme::Dark } else { Scheme::Light };
     system
@@ -16657,12 +16635,12 @@ fn an_os_theme_change_is_read_in_every_colour_mode(cx: &mut TestAppContext) {
         let stale = "the read before the OS theme changed";
         cx.update(|_window, cx| {
             showcase.update(cx, |this, _| {
-                if let Some(Ok(system)) = this.next_system.take() {
-                    this.next_system = Some(Ok(system.with_name(stale)));
+                if let Some(Ok(system)) = this.system.take() {
+                    this.system = Some(Ok(system.with_name(stale)));
                 }
             })
         });
-        let name = |system: native_theme::next::Theme| system.resolve_current().name.to_string();
+        let name = |system: native_theme::Theme| system.resolve_current().name.to_string();
         assert_eq!(
             kept_system(&mut cx, &showcase).map(name),
             Some(stale.to_string()),
@@ -16792,12 +16770,12 @@ fn icons_load_only_where_what_they_load_as_changed(cx: &mut TestAppContext) {
             ..Default::default()
         },
     );
-    let in_scheme = |system: &native_theme::next::Theme, dark: bool| {
+    let in_scheme = |system: &native_theme::Theme, dark: bool| {
         let mut ctx = system.context().clone();
         ctx.scheme = if dark {
-            native_theme::next::Scheme::Dark
+            native_theme::Scheme::Dark
         } else {
-            native_theme::next::Scheme::Light
+            native_theme::Scheme::Light
         };
         let resolved = system.resolve(&ctx);
         (resolved.icons.theme, resolved.typography.body.color)
@@ -16901,7 +16879,7 @@ fn timing_a_mode_switch_under_default(cx: &mut TestAppContext) {
 /// too.
 #[test]
 fn icons_take_no_tint_without_a_native_theme() {
-    use native_theme::next::{Color, TextStated, TextStyle};
+    use native_theme::{Color, TextStated, TextStyle};
     let unstated = TextStyle::default();
     let mut stated = TextStyle::default();
     stated.color = Color::from_srgb8(0x23, 0x26, 0x29, 0xff);
@@ -16923,7 +16901,7 @@ fn a_failed_theme_leaves_the_installed_one_named(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     set_preset(&mut cx, &showcase, "material-3");
     lay_palette(&mut cx, &showcase, "nord");
-    let installed_layout = next_theme(&mut cx, &showcase).map(|r| r.layout);
+    let installed_layout = theme(&mut cx, &showcase).map(|r| r.layout);
     assert!(installed_layout.is_some(), "no 0.8.0 theme is installed");
     let named = |cx: &mut VisualTestContext| {
         read(cx, &showcase, |this, cx| {
@@ -16937,7 +16915,7 @@ fn a_failed_theme_leaves_the_installed_one_named(cx: &mut TestAppContext) {
                     .get(1)
                     .cloned()
                     .unwrap_or_default(),
-                crate::support::next_resolved(cx).map(|r| r.layout.clone()),
+                crate::support::resolved(cx).map(|r| r.layout.clone()),
             )
         })
     };
@@ -16985,7 +16963,7 @@ fn drawn_state(
             this.color_mode,
             this.is_dark,
             this.current_theme_name.clone(),
-            format!("{:?}", crate::support::next_resolved(cx).map(|r| &r.layout)),
+            format!("{:?}", crate::support::resolved(cx).map(|r| &r.layout)),
         )
     })
 }
@@ -17146,7 +17124,7 @@ fn a_cli_variant_whose_install_fails_keeps_the_colour_mode_shown(cx: &mut TestAp
 #[gpui::test]
 fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let offered = native_theme::next::Preset::list_for_platform();
+    let offered = native_theme::Preset::list_for_platform();
     let Some(home) = offered.first().map(|preset| preset.as_str().to_string()) else {
         panic!("no preset is offered on this platform");
     };
@@ -17202,7 +17180,7 @@ fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
         );
     }
 
-    let foreign = native_theme::next::Preset::ALL
+    let foreign = native_theme::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
         .find(|key| !offered.iter().any(|preset| preset.as_str() == *key));
@@ -17239,7 +17217,7 @@ fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
         "--theme no-such-preset changed the state"
     );
     // A community preset of the 0.7.2 model, whose colours the showcase
-    // offers as a palette in the theme settings (`cli::next_theme_key`).
+    // offers as a palette in the theme settings (`cli::theme_key`).
     apply_cli(
         &mut cx,
         &showcase,
@@ -17264,7 +17242,7 @@ fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_command_line_installs_what_it_accepts(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let mut accepted: Vec<String> = native_theme::next::Preset::list_for_platform()
+    let mut accepted: Vec<String> = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str().to_string())
         .collect();
@@ -17297,7 +17275,7 @@ fn the_command_line_installs_what_it_accepts(cx: &mut TestAppContext) {
                     .cloned()
                     .unwrap_or_default(),
                 this.error_message.clone(),
-                crate::support::next_resolved(cx).is_some(),
+                crate::support::resolved(cx).is_some(),
             )
         });
         assert_eq!(name, key, "--theme {key} did not install it");
@@ -17346,11 +17324,11 @@ fn the_palette_flag_lays_what_the_palette_select_offers(cx: &mut TestAppContext)
                     .read(cx)
                     .selected_value()
                     .map(|v| v.to_string()),
-                crate::support::next_resolved(cx).map(|r| r.name.to_string()),
+                crate::support::resolved(cx).map(|r| r.name.to_string()),
             )
         })
     };
-    let palette_name = |name: &str| native_theme::next::Palette::from_name(name).map(|p| p.name);
+    let palette_name = |name: &str| native_theme::Palette::from_name(name).map(|p| p.name);
     let dracula = palette_name("dracula");
     assert!(dracula.is_some(), "dracula is not bundled");
     let cases = [
@@ -17392,7 +17370,7 @@ fn the_palette_flag_lays_what_the_palette_select_offers(cx: &mut TestAppContext)
 }
 
 /// A failed read of the desktop's settings by the 0.8.0 model is kept
-/// (`Showcase::next_system`), as a read that succeeded is: a preset switch
+/// (`Showcase::system`), as a read that succeeded is: a preset switch
 /// does not read the desktop again, and a reload does
 /// (`reload_system_theme`).
 #[gpui::test]
@@ -17400,12 +17378,10 @@ fn a_failed_desktop_read_is_kept_until_a_reload(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     let failed = "Failed to load OS theme: the test's failed read".to_string();
-    cx.update(|_window, cx| {
-        showcase.update(cx, |this, _| this.next_system = Some(Err(failed.clone())))
-    });
+    cx.update(|_window, cx| showcase.update(cx, |this, _| this.system = Some(Err(failed.clone()))));
     let kept = |cx: &mut VisualTestContext| {
         read(cx, &showcase, |this, _| {
-            this.next_system
+            this.system
                 .as_ref()
                 .and_then(|read| read.as_ref().err().cloned())
         })
@@ -17728,9 +17704,9 @@ fn the_toolbar_items_are_spaced_where_the_theme_states_no_gap(cx: &mut TestAppCo
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset_with_palette(&mut cx, &showcase, "ios-13", "nord");
     let item_gap = read(&mut cx, &showcase, |_, cx| {
-        crate::support::next_value(cx, |r| r.toolbar.item_gap)
+        crate::support::value(cx, |r| r.toolbar.item_gap)
     });
-    let widget_gap = next_layout_metric(&mut cx, &showcase, next::geometry::widget_gap);
+    let widget_gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::widget_gap);
     assert_eq!(
         item_gap,
         Some(None),
@@ -17866,7 +17842,7 @@ fn the_status_bar_and_the_theme_tab_name_the_drawn_family(cx: &mut TestAppContex
         let family = label(&font.family, &drawn.0);
         let mono_family = label(&mono.family, &drawn.1);
         println!("{preset}: {family}; {mono_family}");
-        let size = native_theme_showcase_support::next::status::defined_size(&font);
+        let size = native_theme_showcase_support::status::defined_size(&font);
         assert_eq!(
             status.get(2),
             Some(&format!("{family} {size}")),
@@ -18049,7 +18025,7 @@ fn the_palette_offers_the_preset_switchs_presets() {
         "the palette's first preset is not the desktop's own, named by its preset"
     );
     let offered: Vec<String> = rows.into_iter().map(|(key, _)| key).collect();
-    let platform: Vec<&str> = native_theme::next::Preset::list_for_platform()
+    let platform: Vec<&str> = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();
@@ -18261,7 +18237,7 @@ fn the_palette_reports_itself(cx: &mut TestAppContext) {
 
 /// A preference changed in the Preferences sheet reaches the installed
 /// theme (spec §2.8): the showcase resolves the theme again for it and
-/// installs it through `native_theme_gpui::next::apply`, which forwards the
+/// installs it through `native_theme_gpui::apply`, which forwards the
 /// reduced motion; the Reduce motion switch, clicked, switches gpui's
 /// reduced motion on. The OS's preferences are the test's, all unset.
 #[gpui::test]
@@ -18327,18 +18303,14 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
         read(cx, &showcase, |_this, cx| {
             (
                 crate::support::requested_preferences(cx).map(|p| p.high_contrast),
-                crate::support::next_resolved(cx).map(|r| r.context.contrast),
+                crate::support::resolved(cx).map(|r| r.context.contrast),
                 crate::support::contrast_held(cx).cloned(),
             )
         })
     };
     assert_eq!(
         state(&mut cx),
-        (
-            Some(false),
-            Some(native_theme::next::Contrast::Normal),
-            None
-        ),
+        (Some(false), Some(native_theme::Contrast::Normal), None),
         "kde-breeze before the click"
     );
     click(&mut cx, PREF_HIGH_CONTRAST);
@@ -18346,14 +18318,14 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
     assert_eq!(asked, Some(true), "the switch does not read on");
     assert_eq!(
         used,
-        Some(native_theme::next::Contrast::Normal),
+        Some(native_theme::Contrast::Normal),
         "kde-breeze was resolved at another level than Normal"
     );
     assert_eq!(
         held,
         Some(crate::support::ContrastHeld {
-            asked: native_theme::next::Contrast::High,
-            used: native_theme::next::Contrast::Normal,
+            asked: native_theme::Contrast::High,
+            used: native_theme::Contrast::Normal,
             by_palette: false,
         })
     );
@@ -18375,7 +18347,7 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
     let (asked, used, held) = state(&mut cx);
     assert_eq!(
         (asked, used, held),
-        (Some(true), Some(native_theme::next::Contrast::High), None),
+        (Some(true), Some(native_theme::Contrast::High), None),
         "adwaita under dracula, High asked for"
     );
     // The palette is set aside while High contrast is on: the palette
@@ -18412,21 +18384,18 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
     // here kde-breeze with the system's High colours for the dark scheme
     // only, in the light mode, under dracula, a dark palette, its context
     // the default one, so the OS's preferences are the defaults.
-    let mut colors = native_theme::next::OsColors::default();
-    colors.accent = Some(native_theme::next::Color::WHITE);
-    let mut overrides = native_theme::next::SystemOverrides::default();
+    let mut colors = native_theme::OsColors::default();
+    colors.accent = Some(native_theme::Color::WHITE);
+    let mut overrides = native_theme::SystemOverrides::default();
     overrides.color_schemes.push((
-        (
-            native_theme::next::Scheme::Dark,
-            native_theme::next::Contrast::High,
-        ),
+        (native_theme::Scheme::Dark, native_theme::Contrast::High),
         colors,
     ));
-    let next = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
+    let next = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
         .with_system_overrides(overrides);
     cx.update(|_window, cx| {
         showcase.update(cx, |this, _| {
-            this.next_system = Some(Ok(next));
+            this.system = Some(Ok(next));
         })
     });
     apply_cli(
@@ -18451,10 +18420,10 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
         (asked, used, held),
         (
             Some(true),
-            Some(native_theme::next::Contrast::Normal),
+            Some(native_theme::Contrast::Normal),
             Some(crate::support::ContrastHeld {
-                asked: native_theme::next::Contrast::High,
-                used: native_theme::next::Contrast::Normal,
+                asked: native_theme::Contrast::High,
+                used: native_theme::Contrast::Normal,
                 by_palette: true,
             })
         ),
@@ -18603,14 +18572,14 @@ fn the_about_dialogs_link_takes_the_themes_underline(cx: &mut TestAppContext) {
     let mut reached = (false, false);
     for preset in ["ios-13", "kde-breeze"] {
         use_preset(&mut cx, &showcase, preset);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let underlined = r.is_some_and(|r| {
             r.link
-                .label(native_theme::next::WidgetState::NONE)
+                .label(native_theme::WidgetState::NONE)
                 .decoration
                 .kind
-                == native_theme::next::DecorationKind::Underline
+                == native_theme::DecorationKind::Underline
         });
         if underlined {
             reached.0 = true;
@@ -18679,7 +18648,7 @@ fn the_about_dialog_follows_a_theme_switch(cx: &mut TestAppContext) {
         bounds_of(cx, OVERLAY_ABOUT_TEXT).top() - bounds_of(cx, OVERLAY_ABOUT_NAME).bottom()
     };
     let gap_of = |cx: &mut VisualTestContext, showcase: &Entity<Showcase>| {
-        next_layout_metric(cx, showcase, next::geometry::widget_gap)
+        layout_metric(cx, showcase, native_theme_gpui::geometry::widget_gap)
     };
     use_preset(&mut cx, &showcase, "kde-breeze");
     run_menu_item(&mut cx, "Help", "About");
@@ -18739,8 +18708,7 @@ fn the_about_content_is_inset_by_the_dialogs_padding(cx: &mut TestAppContext) {
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
     let padding = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_resolved(cx)
-            .map(|r| native_theme_gpui::next::padding_of(&r.dialog.panel))
+        crate::support::resolved(cx).map(|r| native_theme_gpui::padding_of(&r.dialog.panel))
     });
     let (left, right) = (
         padding.and_then(|[_, _, _, left]| left),
@@ -18881,15 +18849,12 @@ fn an_empty_section_is_not_printed() {
 
 #[test]
 fn a_geometry_line_comes_from_the_table() {
-    let what = NEXT_GEOMETRY_NOTES
+    let what = GEOMETRY_NOTES
         .iter()
         .find(|(name, _)| *name == "button")
         .map(|(_, what)| *what);
-    assert!(
-        what.is_some(),
-        "NEXT_GEOMETRY_NOTES has no entry for button"
-    );
-    let text = WidgetInfo::new("Button").next_geometry("button").to_text();
+    assert!(what.is_some(), "GEOMETRY_NOTES has no entry for button");
+    let text = WidgetInfo::new("Button").geometry("button").to_text();
     assert_eq!(
         text,
         format!(
@@ -18902,15 +18867,15 @@ fn a_geometry_line_comes_from_the_table() {
 #[test]
 fn a_builder_the_table_lacks_says_so() {
     let text = WidgetInfo::new("Button")
-        .next_geometry("no_such_builder")
+        .geometry("no_such_builder")
         .to_text();
     assert!(
-        text.contains("  geometry: geometry::no_such_builder: (no NEXT_GEOMETRY_NOTES entry)\n"),
+        text.contains("  geometry: geometry::no_such_builder: (no GEOMETRY_NOTES entry)\n"),
         "{text}"
     );
 }
 
-/// `next_native_info` records a builder exactly when it applies it: before
+/// `native_info` records a builder exactly when it applies it: before
 /// a native theme is installed the widget keeps upstream's geometry and its
 /// info names no builder; after, the widget takes the builder's refinement
 /// for the installed 0.8.0 theme and its info carries the builder's line.
@@ -18918,47 +18883,59 @@ fn a_builder_the_table_lacks_says_so() {
 fn native_info_records_the_builder_only_when_it_applies_it(cx: &mut TestAppContext) {
     let mut bare = WidgetInfo::new("Button");
     let mut unstyled = cx.update(|cx| {
-        next_native_info(gpui::div(), cx, next::geometry::button, "button", &mut bare)
+        native_info(
+            gpui::div(),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut bare,
+        )
     });
     assert_eq!(bare, WidgetInfo::new("Button"));
     assert_eq!(unstyled.style().clone(), gpui::StyleRefinement::default());
 
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
-    let expected = r.as_ref().map(next::geometry::button);
+    let expected = r.as_ref().map(native_theme_gpui::geometry::button);
     assert!(
         matches!(expected, Some(Ok(_))),
-        "kde-breeze's 0.8.0 theme leaves a home next::geometry::button reads unstated: {expected:?}"
+        "kde-breeze's 0.8.0 theme leaves a home native_theme_gpui::geometry::button reads unstated: {expected:?}"
     );
     let mut info = WidgetInfo::new("Button");
     let mut styled = cx.update(|_w, cx| {
-        next_native_info(gpui::div(), cx, next::geometry::button, "button", &mut info)
+        native_info(
+            gpui::div(),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut info,
+        )
     });
     assert_eq!(Some(styled.style().clone()), expected.and_then(Result::ok));
-    assert_eq!(info, WidgetInfo::new("Button").next_geometry("button"));
+    assert_eq!(info, WidgetInfo::new("Button").geometry("button"));
 }
 
 /// The Typography page's code Editor takes the platform's line height
-/// through `next::geometry::editor` under the installed 0.8.0 theme, as
+/// through `native_theme_gpui::geometry::editor` under the installed 0.8.0 theme, as
 /// `demo::editor` refines it, and its info names the builder
-/// (`next_native_info` records it only where it applies it). Its fill claim
+/// (`native_info` records it only where it applies it). Its fill claim
 /// is the platform's field fill, `input.field(NONE).fill`, which the
 /// connector's highlight theme gives the editor.
 #[gpui::test]
 fn the_code_editor_is_refined_by_geometry_editor(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let (line_height, fill) = read(&mut cx, &showcase, |this, cx| {
         let mut info = WidgetInfo::new("Editor");
-        let mut editor = crate::info::next_native_info(
+        let mut editor = crate::info::native_info(
             gpui_component::input::Editor::new(&this.editor_state),
             cx,
-            native_theme_gpui::next::geometry::editor,
+            native_theme_gpui::geometry::editor,
             "editor",
             &mut info,
         );
@@ -18975,7 +18952,7 @@ fn the_code_editor_is_refined_by_geometry_editor(cx: &mut TestAppContext) {
     );
     assert_eq!(
         fill,
-        drawn_fill(&r.input.field(native_theme::next::WidgetState::NONE))
+        drawn_fill(&r.input.field(native_theme::WidgetState::NONE))
     );
     show(&mut cx, &showcase, Page::Typography);
     let shown = settle_on(&mut cx, &showcase, "typography-editor");
@@ -20160,7 +20137,7 @@ fn the_basic_list_labels_are_recorded_centred_down_their_rows(cx: &mut TestAppCo
 /// patch states them, the content then adding none.
 #[gpui::test]
 fn the_side_panel_takes_the_sidebars_padding(cx: &mut TestAppContext) {
-    use native_theme::next::{Edges, PartPatch, SidebarRule, ThemePatch, WidgetState};
+    use native_theme::{Edges, PartPatch, SidebarRule, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     let place = |cx: &mut VisualTestContext| {
@@ -20173,18 +20150,22 @@ fn the_side_panel_takes_the_sidebars_padding(cx: &mut TestAppContext) {
             .zip(settings)
             .map(|(p, s)| (s.left() - p.left(), s.top() - p.top()))
     };
-    let margin = next_layout_metric(&mut cx, &showcase, next::geometry::container_margin);
+    let margin = layout_metric(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::container_margin,
+    );
     assert!(margin.is_some(), "kde-breeze states no container_margin");
     assert_eq!(
         place(&mut cx),
         margin.map(|m| (m, m)),
         "unstated sidebar padding: the settings are not container_margin in"
     );
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     assert!(
-        native_theme_gpui::next::padding_of(&r.sidebar.container(WidgetState::NONE))
+        native_theme_gpui::padding_of(&r.sidebar.container(WidgetState::NONE))
             .iter()
             .all(Option::is_none),
         "kde-breeze now pads its sidebar, so the unstated case above proves nothing"
@@ -20212,14 +20193,14 @@ fn the_side_panel_takes_the_sidebars_padding(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_side_panels_info_names_the_padding_it_draws(cx: &mut TestAppContext) {
     use crate::info::px_text;
-    use native_theme::next::{Edges, PartPatch, SidebarRule, ThemePatch, WidgetState};
+    use native_theme::{Edges, PartPatch, SidebarRule, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let all = ThemePatch::new().sidebar(
         SidebarRule::new().container(PartPatch::new().padding(Edges::new(3.0, 5.0, 4.0, 7.0))),
     );
     let some = [Some(3.0), None, None, Some(7.0)];
-    let stated_sides = |r: &native_theme::next::ResolvedTheme| {
-        native_theme_gpui::next::padding_of(&r.sidebar.container(WidgetState::NONE))
+    let stated_sides = |r: &native_theme::ResolvedTheme| {
+        native_theme_gpui::padding_of(&r.sidebar.container(WidgetState::NONE))
     };
     let mut bundled_all = false;
     for (preset, patch, built) in [
@@ -20229,12 +20210,16 @@ fn the_side_panels_info_names_the_padding_it_draws(cx: &mut TestAppContext) {
         ("adwaita", None, false),
     ] {
         use_preset(&mut cx, &showcase, preset);
-        let margin = next_layout_metric(&mut cx, &showcase, next::geometry::container_margin);
+        let margin = layout_metric(
+            &mut cx,
+            &showcase,
+            native_theme_gpui::geometry::container_margin,
+        );
         assert!(margin.is_some(), "{preset} states no container_margin");
         let Some(margin) = margin else {
             return;
         };
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(mut r) = r else { return };
         if preset == "kde-breeze" {
@@ -20325,10 +20310,8 @@ fn the_side_panels_info_names_the_padding_it_draws(cx: &mut TestAppContext) {
 fn the_side_panels_padding_routes_name_the_margin_on_an_unstated_side(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "windows-11");
-    let p = next_theme(&mut cx, &showcase).map(|r| {
-        native_theme_gpui::next::padding_of(
-            &r.sidebar.container(native_theme::next::WidgetState::NONE),
-        )
+    let p = theme(&mut cx, &showcase).map(|r| {
+        native_theme_gpui::padding_of(&r.sidebar.container(native_theme::WidgetState::NONE))
     });
     assert!(
         p.is_some_and(|[top, _, _, left]| top.is_none() && left.is_some()),
@@ -20392,7 +20375,7 @@ fn the_segmented_controls_padding_line_names_each_side() {
         .into_iter()
         .filter(|(name, _, _)| name.starts_with("material-3 "))
     {
-        let stated = crate::demo::SegmentedLook::next_of(&r).padding;
+        let stated = crate::demo::SegmentedLook::of(&r).padding;
         let [top, right, bottom, _] = stated;
         let spliced = [top, right, bottom, None];
         let info = crate::info::layout::segmented(&t, &["One", "Two"], 0, Some(&r));
@@ -20454,8 +20437,8 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
     use crate::demo::SegmentedLook;
     use crate::info::layout::segmented_lines;
     let t = Theme::default();
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let unstated = SegmentedLook {
         track: None,
         frame: None,
@@ -20467,7 +20450,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         padding: [None; 4],
         selected: None,
         hover: None,
-        font: native_theme::next::TextStyle::default(),
+        font: native_theme::TextStyle::default(),
         text: None,
         selected_text: None,
         hover_text: None,
@@ -20479,9 +20462,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         radius: Some(3.),
         segment_height: Some(30.),
         separator: Ok(Some(t.border)),
-        font: r
-            .segmented_control
-            .label(native_theme::next::WidgetState::NONE),
+        font: r.segmented_control.label(native_theme::WidgetState::NONE),
         ..unstated.clone()
     };
     let line = |look: &SegmentedLook, what: &str| {
@@ -20584,9 +20565,9 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
 #[test]
 fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> {
     use crate::demo::SegmentedLook;
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, ThemePatch};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, ThemePatch};
     let stock =
-        SegmentedLook::next_of(&NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light()));
+        SegmentedLook::of(&NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light()));
     assert_eq!(stock.segment_radius, Some(6.));
     assert!(!stock.segment_corners_unmapped);
     let patch = ThemePatch::from_toml(
@@ -20595,8 +20576,8 @@ fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> 
          bottom_left = 4 } }\n",
     )
     .map_err(|e| e.to_string())?;
-    let look = SegmentedLook::next_of(
-        &NextTheme::preset(Preset::Adwaita)
+    let look = SegmentedLook::of(
+        &NtTheme::preset(Preset::Adwaita)
             .with_patch(patch)
             .resolve(&ThemeContext::light()),
     );
@@ -20632,21 +20613,21 @@ fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> 
 #[test]
 fn a_segmented_controls_hovered_label_and_separators_follow_what_the_theme_states()
 -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         Paint, PartPatch, SegmentedControlRule, TextPatch, ThemePatch, WidgetState,
     };
-    let mut r = native_theme::next::Theme::preset(native_theme::next::Preset::Ios13)
-        .resolve(&native_theme::next::ThemeContext::default());
+    let mut r = native_theme::Theme::preset(native_theme::Preset::Ios13)
+        .resolve(&native_theme::ThemeContext::default());
     // tab_active_foreground is set to the theme's border, which differs
     // from tab_foreground, to tell the two apart.
-    let mut t = native_theme_gpui::next::to_theme(&r).map_err(|e| e.to_string())?;
+    let mut t = native_theme_gpui::to_theme(&r).map_err(|e| e.to_string())?;
     t.tab_active_foreground = t.border;
     assert_ne!(
         t.tab_active_foreground, t.tab_foreground,
         "the border is the tab_foreground"
     );
     let labels = &crate::pages::basic::BASIC_SEGMENTS;
-    let claimed = |r: &native_theme::next::ResolvedTheme, role: &str| {
+    let claimed = |r: &native_theme::ResolvedTheme, role: &str| {
         crate::info::layout::segmented(&t, labels, 0, Some(r))
             .colors
             .iter()
@@ -20654,10 +20635,8 @@ fn a_segmented_controls_hovered_label_and_separators_follow_what_the_theme_state
             .map(|c| (c.field, c.value))
     };
     assert!(
-        native_theme_gpui::next::state_text_color_of(
-            &r.segmented_control.label(WidgetState::HOVER)
-        )
-        .is_none()
+        native_theme_gpui::state_text_color_of(&r.segmented_control.label(WidgetState::HOVER))
+            .is_none()
             && drawn_fill(&r.segmented_control.separator(WidgetState::NONE)).is_none(),
         "ios-13 now states segmented_control.label(HOVER).color or separator(NONE).fill"
     );
@@ -20734,16 +20713,16 @@ fn the_open_theme_menu_is_dumped_with_its_rows(cx: &mut TestAppContext) {
 /// The macOS presets state no fill for the scroll thumb at rest, so the
 /// List's scroll bar and its thumb route their rest fills to what gpui draws
 /// there, gpui-component's own `scrollbar_thumb`, as the Theme Map's
-/// `scrollbar_thumb` token says (`next::thumb_at_rest`).
+/// `scrollbar_thumb` token says (`native_theme_gpui::thumb_at_rest`).
 #[test]
 fn the_thumb_at_rest_names_upstreams_own_where_unstated() {
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, WidgetState};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext, WidgetState};
     for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = NextTheme::preset(preset).resolve(&ctx);
+            let r = NtTheme::preset(preset).resolve(&ctx);
             for state in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
                 assert_eq!(
-                    native_theme_gpui::next::fill_of(&r.scrollbar.thumb(state), "thumb"),
+                    native_theme_gpui::fill_of(&r.scrollbar.thumb(state), "thumb"),
                     Ok(None),
                     "{preset:?} {:?} states a thumb fill at rest {state:?}, so this proves nothing",
                     ctx.scheme
@@ -20833,8 +20812,8 @@ fn the_row_fills_are_rounded_where_they_meet_the_frame(cx: &mut TestAppContext) 
     show(&mut cx, &showcase, Page::Basic);
     use_preset(&mut cx, &showcase, "adwaita");
     without_motion(&mut cx);
-    let inner = next_theme(&mut cx, &showcase)
-        .and_then(|r| crate::demo::next_list_inner_radius(&r))
+    let inner = theme(&mut cx, &showcase)
+        .and_then(|r| crate::demo::list_inner_radius(&r))
         .map(f32::from);
     assert!(
         inner.is_some_and(|inner| inner > 0.0),
@@ -20924,15 +20903,15 @@ fn a_pressed_section_without_a_fill_keeps_the_hovered_one() {
 /// `a_pressed_section_without_a_fill_keeps_the_hovered_one`'s.
 #[gpui::test]
 fn the_tables_header_sections_take_the_hovered_and_pressed_fills(cx: &mut TestAppContext) {
-    use native_theme::next::{ListRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ListRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     without_motion(&mut cx);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
-    let inner = crate::demo::next_list_inner_radius(&r).map(f32::from);
+    let inner = crate::demo::list_inner_radius(&r).map(f32::from);
     assert!(
         inner.is_some_and(|inner| inner > 0.0),
         "kde-breeze's list frame is rounded inside its line"
@@ -20944,19 +20923,19 @@ fn the_tables_header_sections_take_the_hovered_and_pressed_fills(cx: &mut TestAp
         hovered.is_some(),
         "kde-breeze states the header's hovered fill, which this test reads"
     );
-    let sentinel = native_theme::next::Color::new(0.07, 0.2, 0.34, 1.);
+    let sentinel = native_theme::Color::new(0.07, 0.2, 0.34, 1.);
     let painted = [
         drawn_fill(&l.header(WidgetState::NONE)),
         hovered,
         drawn_state_fill(&l.header(WidgetState::PRESSED)),
         drawn_fill(&l.header_separator(WidgetState::NONE)),
-        Some(crate::info::next_stated(l.grid_color)),
+        Some(crate::info::stated(l.grid_color)),
         drawn_fill(&l.container(WidgetState::NONE)),
     ];
     assert!(
         painted
             .iter()
-            .all(|c| *c != Some(crate::info::next_stated(sentinel))),
+            .all(|c| *c != Some(crate::info::stated(sentinel))),
         "a colour kde-breeze light paints the header with is the sentinel, so the test could not tell it from the pressed fill: {painted:?}"
     );
     let section_quad = |cx: &mut VisualTestContext, selector: &'static str| {
@@ -20993,7 +20972,7 @@ fn the_tables_header_sections_take_the_hovered_and_pressed_fills(cx: &mut TestAp
             ),
         );
         install_next(&mut cx, &r);
-        let pressed = Some(crate::info::next_stated(sentinel));
+        let pressed = Some(crate::info::stated(sentinel));
         for (selector, want) in [
             ("basic-table-header-0", [inner, 0.0, 0.0, 0.0]),
             ("basic-table-header-1", [0.0, inner, 0.0, 0.0]),
@@ -21034,8 +21013,8 @@ fn the_tables_header_sections_take_the_hovered_and_pressed_fills(cx: &mut TestAp
 /// The labels the showcase lays out one line of
 /// `typography.line_height_multiplier` tall name the route that does it
 /// (M9-031): widgets::Switch's label, the side panel's labels in
-/// demo::next_text_in's line box (the installed 0.8.0 theme's), the segments
-/// in demo::next_text_in's, the tab rows' labels in widgets::TabBar's, the
+/// demo::text_in's line box (the installed 0.8.0 theme's), the segments
+/// in demo::text_in's, the tab rows' labels in widgets::TabBar's, the
 /// expander's title and body, and the status bar's text in
 /// geometry::status_bar's; none says "not applied" or names gpui's own line
 /// height. The status bar's toggle and environment are `layout.widget_gap`
@@ -21045,12 +21024,12 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
     let line = "typography.line_height_multiplier";
     let routes = [
         ("basic.switches.", line, "widgets::Switch"),
-        ("chrome.side_panel.settings.", line, "demo::next_text_in"),
+        ("chrome.side_panel.settings.", line, "demo::text_in"),
         ("chrome.side_panel.inspector_tabs.", line, "widgets::TabBar"),
         ("chrome.page_tabs.", line, "widgets::TabBar"),
         ("basic.tabs.", line, "widgets::TabBar"),
-        ("basic.segmented.", line, "demo::next_text_in"),
-        ("basic.expander.", line, "demo::next_text_in"),
+        ("basic.segmented.", line, "demo::text_in"),
+        ("basic.expander.", line, "demo::text_in"),
         ("chrome.status_bar", line, "geometry::status_bar"),
         ("chrome.status_bar", "layout.widget_gap", "demo::status_bar"),
     ];
@@ -21191,7 +21170,7 @@ fn the_synthetic_input_feeds_levels_and_stops_with_the_session(cx: &mut TestAppC
 #[gpui::test]
 fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppContext) {
     use gpui_component::speech::SpeechStatus;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
 
     const STOP: &str = "inputs-speech-indicator";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -21211,9 +21190,9 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
         let stop = bounds_of(&mut cx, STOP);
         let (body, rem, scale) = cx.update(|window, cx| {
             (
-                crate::support::next_resolved(cx).map(|r| {
+                crate::support::resolved(cx).map(|r| {
                     let body = r.button.body(WidgetState::NONE);
-                    (body.min_size[1], native_theme_gpui::next::radius_of(&body))
+                    (body.min_size[1], native_theme_gpui::radius_of(&body))
                 }),
                 window.rem_size(),
                 window.scale_factor(),
@@ -21307,8 +21286,8 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
 /// states neither, so both branches are shown.
 #[gpui::test]
 fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::state_text_color_of;
+    use native_theme::WidgetState;
+    use native_theme_gpui::state_text_color_of;
 
     const ON: &str = "basic-toggle-on";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -21325,13 +21304,13 @@ fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppCon
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let expected = cx.update(|_window, cx| {
-            crate::support::next_resolved(cx).map(|r| {
+            crate::support::resolved(cx).map(|r| {
                 let b = &r.button;
-                let checked = native_theme_gpui::next::geometry::button_checked(r).is_ok();
+                let checked = native_theme_gpui::geometry::button_checked(r).is_ok();
                 let fill = if drawn_state_fill(&b.body(WidgetState::CHECKED)).is_some() {
                     "filled with button.body(CHECKED).fill and"
                 } else {
-                    "filled with ThemeColor button_active, which next::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:"
+                    "filled with ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:"
                 };
                 let text = if state_text_color_of(&b.label(WidgetState::CHECKED)).is_some() {
                     "lettered in button.label(CHECKED).color"
@@ -21373,7 +21352,7 @@ fn a_toggle_buttons_state_line_names_what_it_is_painted_with(cx: &mut TestAppCon
 }
 
 /// The toggle button's state line names gpui-component's own selected fill,
-/// `button_active`, which `next::apply` sets from `button.body(PRESSED).fill`,
+/// `button_active`, which `native_theme_gpui::apply` sets from `button.body(PRESSED).fill`,
 /// and its own `button_foreground` label, not the pressed label, where the
 /// theme states no checked fill or label, as a user theme may; and each
 /// stated fill and label where one is.
@@ -21382,7 +21361,7 @@ fn the_toggle_state_line_names_upstreams_fill_where_none_is_stated() {
     use crate::demo::toggle_state_line;
     let none = toggle_state_line(false, false);
     assert!(
-        none.starts_with("selected: on, filled with ThemeColor button_active, which next::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:")
+        none.starts_with("selected: on, filled with ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill:")
             && none.ends_with("lettered in gpui-component's own button_foreground: no rule states button.label(CHECKED).color, so geometry::button_checked sets no text colour, not the pressed label")
             && !none.contains("not the pressed fill"),
         "{none}"
@@ -21404,9 +21383,9 @@ fn the_toggle_state_line_names_upstreams_fill_where_none_is_stated() {
 #[test]
 fn a_heading_without_a_headline_takes_the_body_or_says_what_is_unstated() {
     use crate::demo::heading_role;
-    use native_theme::next::TextStated;
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    use native_theme::TextStated;
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let mut typography = r.typography.clone();
     typography.headline = None;
     typography.body.stated = typography.body.stated.difference(TextStated::LINE_HEIGHT);
@@ -21446,9 +21425,9 @@ fn a_heading_without_a_headline_takes_the_body_or_says_what_is_unstated() {
 #[test]
 fn a_heading_without_a_size_keeps_its_weight() {
     use crate::demo::{heading_role, line_box};
-    use native_theme::next::TextStated;
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    use native_theme::TextStated;
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let mut typography = r.typography.clone();
     assert!(
         typography.body.stated.contains(TextStated::SIZE_PX),
@@ -21520,9 +21499,9 @@ fn a_heading_without_a_size_keeps_its_weight() {
 #[test]
 fn a_heading_without_a_weight_keeps_its_size() {
     use crate::demo::heading_role;
-    use native_theme::next::TextStated;
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    use native_theme::TextStated;
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let mut typography = r.typography.clone();
     let full = heading_role(&typography);
     assert!(
@@ -21577,9 +21556,9 @@ fn a_heading_without_a_weight_keeps_its_size() {
 #[test]
 fn a_heading_takes_the_bodys_family_where_its_slot_states_none() {
     use crate::demo::{TypeRole, type_look};
-    use native_theme::next::TextStated;
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    use native_theme::TextStated;
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let mut typography = r.typography.clone();
     assert!(
         typography.body.stated.contains(TextStated::FAMILY),
@@ -21699,8 +21678,7 @@ fn a_styled_toggle_says_what_its_text_takes(cx: &mut TestAppContext) {
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Buttons);
     let styled = cx.update(|_window, cx| {
-        crate::support::next_resolved(cx)
-            .map(|r| native_theme_gpui::next::geometry::toggle(r).is_ok())
+        crate::support::resolved(cx).map(|r| native_theme_gpui::geometry::toggle(r).is_ok())
     });
     assert_eq!(
         styled,
@@ -21962,19 +21940,18 @@ fn the_dump_readings_take_the_capture_wait() {
     );
 }
 
-/// Every preset of the 0.8.0 model (`native_theme::next::Preset::ALL`) in
+/// Every preset of the 0.8.0 model (`native_theme::Preset::ALL`) in
 /// both schemes, resolved, with the gpui-component theme the connector maps
-/// it to (`native_theme_gpui::next::to_theme`); a preset the connector cannot
+/// it to (`native_theme_gpui::to_theme`); a preset the connector cannot
 /// map fails the test.
-fn every_next_variant() -> Vec<(String, native_theme::next::ResolvedTheme, Theme)> {
-    use native_theme::next::{Preset, Scheme, Theme as NextTheme, ThemeContext};
+fn every_next_variant() -> Vec<(String, native_theme::ResolvedTheme, Theme)> {
+    use native_theme::{Preset, Scheme, Theme as NtTheme, ThemeContext};
     let mut out = Vec::new();
     for preset in Preset::ALL {
         for scheme in [Scheme::Light, Scheme::Dark] {
-            let r =
-                NextTheme::preset(*preset).resolve(&ThemeContext::default().with_scheme(scheme));
+            let r = NtTheme::preset(*preset).resolve(&ThemeContext::default().with_scheme(scheme));
             let name = format!("{} {scheme:?}", preset.as_str());
-            let mapped = native_theme_gpui::next::to_theme(&r);
+            let mapped = native_theme_gpui::to_theme(&r);
             assert!(mapped.is_ok(), "{name} does not map: {mapped:?}");
             let Ok(t) = mapped else { continue };
             out.push((name, r, t));
@@ -22010,7 +21987,7 @@ fn note_of<'a>(notes: &'a [crate::info::Note], what: &str) -> Option<&'a str> {
 fn the_checked_toggles_info_claims_the_edge_it_is_drawn_with() {
     use crate::demo::{ButtonKind, ButtonState};
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let mut branches = (false, false);
     for (name, r, t) in every_next_variant() {
         let body = r.button.body(WidgetState::NONE);
@@ -22031,12 +22008,12 @@ fn the_checked_toggles_info_claims_the_edge_it_is_drawn_with() {
             None,
             "{name}: the toggle that is on claims a hovered edge a selected Button does not take: {info:?}"
         );
-        if native_theme_gpui::next::geometry::button(&r).is_err()
+        if native_theme_gpui::geometry::button(&r).is_err()
             || !stroke_width_of(&body).is_some_and(|width| width > 0.0)
         {
             continue;
         }
-        let pen = native_theme_gpui::next::geometry::button_checked(&r)
+        let pen = native_theme_gpui::geometry::button_checked(&r)
             .ok()
             .and_then(|_| state_stroke_color_of(&r.button.body(WidgetState::CHECKED)));
         match pen {
@@ -22077,10 +22054,10 @@ fn the_checked_toggles_info_claims_the_edge_it_is_drawn_with() {
 fn a_refined_buttons_info_claims_an_edge_only_where_one_is_drawn() {
     use crate::demo::{ButtonKind, ButtonState};
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let mut branches = (false, false);
     for (name, r, t) in every_next_variant() {
-        if native_theme_gpui::next::geometry::button(&r).is_err() {
+        if native_theme_gpui::geometry::button(&r).is_err() {
             continue;
         }
         let body = r.button.body(WidgetState::NONE);
@@ -22159,15 +22136,15 @@ fn a_refined_buttons_info_claims_an_edge_only_where_one_is_drawn() {
 #[test]
 fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     use crate::demo::{ButtonKind, ButtonState};
-    use crate::info::next_stated;
-    use native_theme::next::{
-        ButtonRule, ButtonVariant, Color, PartPatch, Preset, Scheme, Stroke, Theme as NextTheme,
+    use crate::info::stated;
+    use native_theme::{
+        ButtonRule, ButtonVariant, Color, PartPatch, Preset, Scheme, Stroke, Theme as NtTheme,
         ThemeContext, ThemePatch, WidgetState,
     };
     const GREEN: Color = Color::rgb(0.0, 1.0, 0.0);
     const RED: Color = Color::rgb(1.0, 0.0, 0.0);
     let patched = |states: WidgetState, rest_stroke_none: bool| {
-        let mut r = NextTheme::preset(Preset::KdeBreeze)
+        let mut r = NtTheme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
         let mut patch = ThemePatch::new().button(
             ButtonRule::new()
@@ -22186,14 +22163,14 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
                 );
         }
         r.apply_patch(&patch);
-        let t = native_theme_gpui::next::to_theme(&r);
+        let t = native_theme_gpui::to_theme(&r);
         assert!(
             t.is_ok(),
             "the patched kde-breeze light does not map: {t:?}"
         );
         t.ok().map(|t| (r, t))
     };
-    let note = |r: &native_theme::next::ResolvedTheme, t: &Theme| {
+    let note = |r: &native_theme::ResolvedTheme, t: &Theme| {
         let info = crate::info::buttons::button(
             t,
             ButtonKind::Ghost,
@@ -22214,13 +22191,13 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     );
     for band in [false, true] {
         t.focus_ring = band;
-        t.ring = next_stated(GREEN);
+        t.ring = stated(GREEN);
         assert_eq!(
             note(&r, &t),
             None,
             "band {band}: a stated focus stroke ring draws on any focus is reported"
         );
-        t.ring = next_stated(RED);
+        t.ring = stated(RED);
         let text = note(&r, &t);
         assert!(
             text.as_deref()
@@ -22232,7 +22209,7 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     let Some((r, mut t)) = patched(WidgetState::FOCUS_VISIBLE, false) else {
         return;
     };
-    t.ring = next_stated(GREEN);
+    t.ring = stated(GREEN);
     let text = note(&r, &t);
     assert!(
         text.as_deref().is_some_and(
@@ -22248,7 +22225,7 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
         Some(0.0),
         "the patch does not take the button's border width away"
     );
-    t.ring = next_stated(GREEN);
+    t.ring = stated(GREEN);
     t.focus_ring = false;
     let text = note(&r, &t);
     assert!(
@@ -22262,13 +22239,13 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
         None,
         "a stated focus stroke the band's ring draws is reported on an unbordered Button"
     );
-    let unpatched = NextTheme::preset(Preset::KdeBreeze)
+    let unpatched = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
     if !unpatched
         .button
-        .body(native_theme::next::ButtonQuery::flat().state(WidgetState::FOCUS_VISIBLE))
+        .body(native_theme::ButtonQuery::flat().state(WidgetState::FOCUS_VISIBLE))
         .from_state
-        .contains(native_theme::next::PartStated::STROKE)
+        .contains(native_theme::PartStated::STROKE)
     {
         assert_eq!(
             note(&unpatched, &t),
@@ -22287,9 +22264,7 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
 #[gpui::test]
 fn a_bordered_button_is_itself_where_a_hover_border_is_stated(cx: &mut TestAppContext) {
     use crate::demo::ButtonKind;
-    use native_theme::next::{
-        PartStated, Preset, Scheme, Theme as NextTheme, ThemeContext, WidgetState,
-    };
+    use native_theme::{PartStated, Preset, Scheme, Theme as NtTheme, ThemeContext, WidgetState};
     cx.update(|cx| {
         gpui_kit::init(cx);
         let mut bordered = 0usize;
@@ -22297,8 +22272,8 @@ fn a_bordered_button_is_itself_where_a_hover_border_is_stated(cx: &mut TestAppCo
             for is_dark in [false, true] {
                 let scheme = if is_dark { Scheme::Dark } else { Scheme::Light };
                 let r =
-                    NextTheme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-                let installed = native_theme_gpui::next::apply(&r, cx);
+                    NtTheme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+                let installed = native_theme_gpui::apply(&r, cx);
                 assert!(installed.is_ok(), "{preset:?}/{is_dark}: {installed:?}");
                 let stated = r
                     .button
@@ -22356,10 +22331,10 @@ fn a_disabled_buttons_info_prints_its_fade() {
     use crate::demo::{ButtonKind, ButtonState};
     let mut faded = false;
     for (name, r, t) in every_next_variant() {
-        if native_theme_gpui::next::geometry::button(&r).is_err() {
+        if native_theme_gpui::geometry::button(&r).is_err() {
             continue;
         }
-        let pair = native_theme_gpui::next::geometry::button_disabled(&r);
+        let pair = native_theme_gpui::geometry::button_disabled(&r);
         for kind in [ButtonKind::Default, ButtonKind::Primary] {
             let info = crate::info::buttons::button(
                 &t,
@@ -22426,7 +22401,7 @@ fn claim_by_role<'a>(info: &'a WidgetInfo, role: &str) -> Option<&'a crate::info
 type Leaf = (&'static str, &'static str);
 
 /// The home each colour of a checkbox's or a `radio`'s look is read at,
-/// `checked` or not, `disabled` or not, as `CheckboxLook::next_sized` reads
+/// `checked` or not, `disabled` or not, as `CheckboxLook::sized` reads
 /// them, with the line of widgets/checkbox.rs that names it: the fill at
 /// `indicator(DISABLED)` (at the checked state too where checked) where a
 /// rule states a disabled fill (:272-275), else `indicator(CHECKED)` checked
@@ -22449,13 +22424,13 @@ type Leaf = (&'static str, &'static str);
 /// label).
 #[cfg(feature = "widgets")]
 fn checkbox_homes(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     radio: bool,
     checked: bool,
     disabled: bool,
 ) -> [Leaf; 6] {
     use crate::info::inputs::two_queries;
-    use native_theme::next::{IconStated, PartStated, StyleQuery, TextStated, WidgetState};
+    use native_theme::{IconStated, PartStated, StyleQuery, TextStated, WidgetState};
     let at = |checkbox: Leaf, radio_home: Leaf| if radio { radio_home } else { checkbox };
     let indicator = |state: StyleQuery| {
         if radio {
@@ -22480,42 +22455,42 @@ fn checkbox_homes(
     let rest = at(
         (
             "checkbox.indicator(NONE).fill",
-            "native-theme-gpui/widgets/checkbox.rs:224",
+            "native-theme-gpui/widgets/checkbox.rs:216",
         ),
         (
             "radio.indicator(NONE).fill",
-            "native-theme-gpui/widgets/checkbox.rs:225",
+            "native-theme-gpui/widgets/checkbox.rs:217",
         ),
     );
     let fill = match (stated_disabled, checked) {
         (true, false) => at(
             (
                 "checkbox.indicator(DISABLED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:176",
+                "native-theme-gpui/widgets/checkbox.rs:168",
             ),
             (
                 "radio.indicator(DISABLED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:178",
+                "native-theme-gpui/widgets/checkbox.rs:170",
             ),
         ),
         (true, true) => at(
             (
                 "checkbox.indicator(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:177",
+                "native-theme-gpui/widgets/checkbox.rs:169",
             ),
             (
                 "radio.indicator(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:179",
+                "native-theme-gpui/widgets/checkbox.rs:171",
             ),
         ),
         (false, true) => at(
             (
                 "checkbox.indicator(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:231",
+                "native-theme-gpui/widgets/checkbox.rs:223",
             ),
             (
                 "radio.indicator(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:232",
+                "native-theme-gpui/widgets/checkbox.rs:224",
             ),
         ),
         (false, false) => rest,
@@ -22524,22 +22499,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:721",
+                "native-theme-gpui/widgets/checkbox.rs:713",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:723",
+                "native-theme-gpui/widgets/checkbox.rs:715",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:720",
+                "native-theme-gpui/widgets/checkbox.rs:712",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:722",
+                "native-theme-gpui/widgets/checkbox.rs:714",
             ),
         )
     } else {
@@ -22549,22 +22524,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:190",
+                "native-theme-gpui/widgets/checkbox.rs:182",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:192",
+                "native-theme-gpui/widgets/checkbox.rs:184",
             ),
         )
     } else {
         at(
             (
                 "checkbox.indicator(HOVER).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:189",
+                "native-theme-gpui/widgets/checkbox.rs:181",
             ),
             (
                 "radio.indicator(HOVER).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:191",
+                "native-theme-gpui/widgets/checkbox.rs:183",
             ),
         )
     };
@@ -22573,44 +22548,44 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:332",
+                "native-theme-gpui/widgets/checkbox.rs:324",
             ),
             (
                 "radio.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:335",
+                "native-theme-gpui/widgets/checkbox.rs:327",
             ),
         )
     } else if stroked_disabled {
         at(
             (
                 "checkbox.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:330",
+                "native-theme-gpui/widgets/checkbox.rs:322",
             ),
             (
                 "radio.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:334",
+                "native-theme-gpui/widgets/checkbox.rs:326",
             ),
         )
     } else if checked {
         at(
             (
                 "checkbox.indicator(CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:246",
+                "native-theme-gpui/widgets/checkbox.rs:238",
             ),
             (
                 "radio.indicator(CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:247",
+                "native-theme-gpui/widgets/checkbox.rs:239",
             ),
         )
     } else {
         at(
             (
                 "checkbox.indicator(NONE).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:253",
+                "native-theme-gpui/widgets/checkbox.rs:245",
             ),
             (
                 "radio.indicator(NONE).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:254",
+                "native-theme-gpui/widgets/checkbox.rs:246",
             ),
         )
     };
@@ -22629,28 +22604,28 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:275",
+                "native-theme-gpui/widgets/checkbox.rs:267",
             ),
             (
                 "radio.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:277",
+                "native-theme-gpui/widgets/checkbox.rs:269",
             ),
         )
     } else if label_ruled {
         at(
             (
                 "checkbox.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:274",
+                "native-theme-gpui/widgets/checkbox.rs:266",
             ),
             (
                 "radio.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:276",
+                "native-theme-gpui/widgets/checkbox.rs:268",
             ),
         )
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:700",
+            "native-theme-gpui/widgets/checkbox.rs:692",
         )
     };
     let mark_ruled = two_queries(
@@ -22672,22 +22647,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:663",
+                "native-theme-gpui/widgets/checkbox.rs:655",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:313",
+                "native-theme-gpui/widgets/checkbox.rs:305",
             ),
         )
     } else {
         at(
             (
                 "checkbox.checkmark(CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:206",
+                "native-theme-gpui/widgets/checkbox.rs:198",
             ),
             (
                 "radio.dot(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:201",
+                "native-theme-gpui/widgets/checkbox.rs:193",
             ),
         )
     };
@@ -22697,18 +22672,18 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:261",
+                "native-theme-gpui/widgets/checkbox.rs:253",
             ),
             (
                 "radio.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:261",
+                "native-theme-gpui/widgets/checkbox.rs:253",
             ),
         )
     };
     [fill, hover, hover_edge, border, mark, label]
 }
 
-/// `switch_hover_stated` decides as `SwitchLook::next_of` does, on
+/// `switch_hover_stated` decides as `SwitchLook::of` does, on
 /// kde-breeze light patched so that a rule with no required state clears
 /// the hovered track's fill at every state (spec §2: a later rule without
 /// required states clears the `from_state` bit) and the tracks are
@@ -22723,8 +22698,8 @@ fn checkbox_homes(
 #[test]
 fn switch_hover_stated_decides_as_the_switch_look_does() {
     use crate::info::inputs::switch_hover_stated;
-    use native_theme::next::{
-        Color, Paint, PartPatch, Preset, Scheme, SwitchRule, Theme as NextTheme, ThemeContext,
+    use native_theme::{
+        Color, Paint, PartPatch, Preset, Scheme, SwitchRule, Theme as NtTheme, ThemeContext,
         ThemePatch, WidgetState,
     };
     use native_theme_gpui::widgets::SwitchLook;
@@ -22776,17 +22751,17 @@ fn switch_hover_stated_decides_as_the_switch_look_does() {
                 .switch(rule(WidgetState::CHECKED, &on)),
             ThemePatch::switch,
         );
-        let mut r = NextTheme::preset(Preset::KdeBreeze)
+        let mut r = NtTheme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
         r.apply_patch(&patch);
         for checked in [false, true] {
-            let layered = SwitchLook::next_of(&r, checked, false)
+            let layered = SwitchLook::of(&r, checked, false)
                 .map(|look| look.hover_track != Some(look.track))
                 .map_err(|unstated| unstated.home());
             assert_eq!(
                 layered,
                 Ok(if checked { drawn_checked } else { stated }),
-                "{case}, checked {checked}: SwitchLook::next_of"
+                "{case}, checked {checked}: SwitchLook::of"
             );
             assert_eq!(
                 switch_hover_stated(&r, checked),
@@ -22798,7 +22773,7 @@ fn switch_hover_stated_decides_as_the_switch_look_does() {
 }
 
 /// The home each colour of a switch's look is read at, `checked` or not,
-/// `disabled` or not, as `SwitchLook::next_of` reads them, with the line of
+/// `disabled` or not, as `SwitchLook::of` reads them, with the line of
 /// widgets/switch.rs that spells it: the track `switch.track(<state>).fill`
 /// (:263-266) at the switch's state, disabled where a rule states the
 /// track's fill for `DISABLED`, else the enabled one's (:263-264), which
@@ -22815,7 +22790,7 @@ fn switch_hover_stated_decides_as_the_switch_look_does() {
 /// `colors.window.foreground` enabled (:484), as `SwitchLabelHome` names
 /// them -- as (track, hover, track outline, thumb outline, thumb, label).
 #[cfg(feature = "widgets")]
-fn switch_homes(r: &native_theme::next::ResolvedTheme, checked: bool, disabled: bool) -> [Leaf; 6] {
+fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) -> [Leaf; 6] {
     use native_theme_gpui::widgets::SwitchLabelHome;
     let pick = |[none, on, off, off_on]: [Leaf; 4]| match (checked, disabled) {
         (false, false) => none,
@@ -22823,7 +22798,7 @@ fn switch_homes(r: &native_theme::next::ResolvedTheme, checked: bool, disabled: 
         (false, true) => off,
         (true, true) => off_on,
     };
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let state = WidgetState::DISABLED
         | if checked {
             WidgetState::CHECKED
@@ -22836,39 +22811,39 @@ fn switch_homes(r: &native_theme::next::ResolvedTheme, checked: bool, disabled: 
             r.switch
                 .track(query)
                 .from_state
-                .contains(native_theme::next::PartStated::FILL)
+                .contains(native_theme::PartStated::FILL)
         });
     let (off, off_on) = if track_ruled {
         (
             (
                 "switch.track(DISABLED).fill",
-                "native-theme-gpui/widgets/switch.rs:173",
+                "native-theme-gpui/widgets/switch.rs:169",
             ),
             (
                 "switch.track(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/switch.rs:174",
+                "native-theme-gpui/widgets/switch.rs:170",
             ),
         )
     } else {
         (
             (
                 "switch.track(NONE).fill",
-                "native-theme-gpui/widgets/switch.rs:171",
+                "native-theme-gpui/widgets/switch.rs:167",
             ),
             (
                 "switch.track(CHECKED).fill",
-                "native-theme-gpui/widgets/switch.rs:172",
+                "native-theme-gpui/widgets/switch.rs:168",
             ),
         )
     };
     let track = pick([
         (
             "switch.track(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:171",
+            "native-theme-gpui/widgets/switch.rs:167",
         ),
         (
             "switch.track(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:172",
+            "native-theme-gpui/widgets/switch.rs:168",
         ),
         off,
         off_on,
@@ -22887,98 +22862,97 @@ fn switch_homes(r: &native_theme::next::ResolvedTheme, checked: bool, disabled: 
         r.switch
             .track(query)
             .from_state
-            .contains(native_theme::next::PartStated::FILL)
+            .contains(native_theme::PartStated::FILL)
     });
     let hover = match (checked, hover_ruled) {
         (false, true) => (
             "switch.track(HOVER).fill",
-            "native-theme-gpui/widgets/switch.rs:155",
+            "native-theme-gpui/widgets/switch.rs:151",
         ),
         (true, true) => (
             "switch.track(HOVER|CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:150",
+            "native-theme-gpui/widgets/switch.rs:146",
         ),
         (false, false) => (
             "switch.track(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:142",
+            "native-theme-gpui/widgets/switch.rs:138",
         ),
         (true, false) => (
             "switch.track(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:142",
+            "native-theme-gpui/widgets/switch.rs:138",
         ),
     };
     let track_outline = pick([
         (
             "switch.track(NONE).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:190",
+            "native-theme-gpui/widgets/switch.rs:186",
         ),
         (
             "switch.track(CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:191",
+            "native-theme-gpui/widgets/switch.rs:187",
         ),
         (
             "switch.track(DISABLED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:192",
+            "native-theme-gpui/widgets/switch.rs:188",
         ),
         (
             "switch.track(DISABLED|CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:193",
+            "native-theme-gpui/widgets/switch.rs:189",
         ),
     ]);
     let thumb_outline = if checked {
         (
             "switch.thumb(CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:201",
+            "native-theme-gpui/widgets/switch.rs:197",
         )
     } else {
         (
             "switch.thumb(NONE).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:200",
+            "native-theme-gpui/widgets/switch.rs:196",
         )
     };
     let thumb = pick([
         (
             "switch.thumb(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:181",
+            "native-theme-gpui/widgets/switch.rs:177",
         ),
         (
             "switch.thumb(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:182",
+            "native-theme-gpui/widgets/switch.rs:178",
         ),
         (
             "switch.thumb(DISABLED).fill",
-            "native-theme-gpui/widgets/switch.rs:183",
+            "native-theme-gpui/widgets/switch.rs:179",
         ),
         (
             "switch.thumb(DISABLED|CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:184",
+            "native-theme-gpui/widgets/switch.rs:180",
         ),
     ]);
-    let label = match native_theme_gpui::widgets::SwitchLook::next_label_home(r, checked, disabled)
-    {
+    let label = match native_theme_gpui::widgets::SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:345",
+            "native-theme-gpui/widgets/switch.rs:341",
         ),
         Ok(SwitchLabelHome::Checked) => (
             "switch.label(CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:346",
+            "native-theme-gpui/widgets/switch.rs:342",
         ),
         Ok(SwitchLabelHome::Disabled) => (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:347",
+            "native-theme-gpui/widgets/switch.rs:343",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => (
             "switch.label(DISABLED|CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:348",
+            "native-theme-gpui/widgets/switch.rs:344",
         ),
         Ok(SwitchLabelHome::WindowForegroundMuted) => (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/switch.rs:401",
+            "native-theme-gpui/widgets/switch.rs:397",
         ),
         _ => (
             "colors.window.foreground",
-            "native-theme-gpui/widgets/switch.rs:395",
+            "native-theme-gpui/widgets/switch.rs:391",
         ),
     };
     [track, hover, track_outline, thumb_outline, thumb, label]
@@ -23036,25 +23010,25 @@ fn look_findings(
 /// homes are `homes`) is the one `widgets::part_focus` picks, where it is a
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
-/// as `focus_ring.stroke`'s colour, read by `FocusRing::next_of`
+/// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
 /// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
 #[cfg(feature = "widgets")]
-fn next_ring_findings(
+fn ring_findings(
     whose: &str,
     info: &WidgetInfo,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     focusable: bool,
-    part: &native_theme::next::PartStyle,
+    part: &native_theme::PartStyle,
     homes: native_theme_gpui::widgets::RingHomes,
 ) -> Vec<String> {
     use native_theme_gpui::widgets::{RingHomes, part_focus, part_ring_unmapped};
     let drawn = part_focus(r, part, homes)
         .filter(|_| focusable && part_ring_unmapped(r, part, homes).is_none())
         .and_then(|(f, homes)| match &f.stroke {
-            native_theme::next::Stroke::Uniform { width, color, .. }
+            native_theme::Stroke::Uniform { width, color, .. }
                 if width.is_finite() && f.offset.is_finite() && *width > 0.0 =>
             {
                 Some((*color, homes))
@@ -23066,7 +23040,7 @@ fn next_ring_findings(
         .filter(|(_, homes)| *homes == RingHomes::GLOBAL)
         .map(|(color, _)| {
             (
-                crate::info::next_stated(color),
+                crate::info::stated(color),
                 "focus_ring.stroke.color",
                 "native-theme-gpui/widgets/mod.rs:506",
             )
@@ -23105,8 +23079,8 @@ fn next_ring_findings(
 /// each colour it claims is the field of the connector's Look the widget
 /// draws from, each colour under the leaf or the home and the line the Look
 /// reads it from in that state (`checkbox_homes`, `switch_homes`), the mark
-/// only where it is painted, checked -- `CheckboxLook::next_of`,
-/// `next_radio` and `SwitchLook::next_of` of the 0.8.0 theme, faded over the
+/// only where it is painted, checked -- `CheckboxLook::of`,
+/// `radio` and `SwitchLook::of` of the 0.8.0 theme, faded over the
 /// window's `colors.window.background`, as the widget fades a disabled
 /// control (`faded_over`), the switch's two outlines included -- the
 /// radio's circle `radio.indicator(NONE).min_size[0]` (material-3: 20px,
@@ -23120,8 +23094,8 @@ fn next_ring_findings(
 #[cfg(feature = "widgets")]
 #[test]
 fn a_theme_drawn_controls_info_prints_its_look() {
-    use crate::info::{inputs, next_stated, px_text};
-    use native_theme::next::WidgetState;
+    use crate::info::{inputs, px_text, stated};
+    use native_theme::WidgetState;
     use native_theme_gpui::widgets::{CheckboxLook, SwitchLook};
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
@@ -23133,7 +23107,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
     let mut reached = [false; 4];
     let mut wrong = Vec::new();
     for (name, r, _) in every_next_variant() {
-        let ground = r.colors.window.background.map(next_stated);
+        let ground = r.colors.window.background.map(stated);
         assert!(
             ground.is_some(),
             "{name} states no colors.window.background"
@@ -23148,7 +23122,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
             };
 
             let info = inputs::native_checkbox(&r, "label", checked, disabled);
-            let Ok(rest) = CheckboxLook::next_of(&r, checked, disabled) else {
+            let Ok(rest) = CheckboxLook::of(&r, checked, disabled) else {
                 wrong.push(format!("{whose}: a bundled preset gives no CheckboxLook"));
                 continue;
             };
@@ -23173,7 +23147,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
                 ],
                 &["focus ring"],
             ));
-            wrong.extend(next_ring_findings(
+            wrong.extend(ring_findings(
                 &format!("{whose}: the Checkbox"),
                 &info,
                 &r,
@@ -23230,8 +23204,8 @@ fn a_theme_drawn_controls_info_prints_its_look() {
         // The page's radios are never disabled.
         let info = inputs::native_radio_column(&r, &["A", "B"], Some(0));
         let (Ok(selected), Ok(unselected)) = (
-            CheckboxLook::next_radio(&r, true, false),
-            CheckboxLook::next_radio(&r, false, false),
+            CheckboxLook::radio(&r, true, false),
+            CheckboxLook::radio(&r, false, false),
         ) else {
             wrong.push(format!(
                 "{name}: a bundled preset gives no radio CheckboxLook"
@@ -23269,7 +23243,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
             ],
             &["focus ring"],
         ));
-        wrong.extend(next_ring_findings(
+        wrong.extend(ring_findings(
             &format!("{name}: the radios"),
             &info,
             &r,
@@ -23311,7 +23285,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
         }
     }
     for (name, r, _) in every_next_variant() {
-        let Some(ground) = r.colors.window.background.map(next_stated) else {
+        let Some(ground) = r.colors.window.background.map(stated) else {
             continue;
         };
         for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -23323,7 +23297,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
             };
 
             let info = inputs::native_switch(&r, "label", checked, disabled);
-            let Ok(rest) = SwitchLook::next_of(&r, checked, disabled) else {
+            let Ok(rest) = SwitchLook::of(&r, checked, disabled) else {
                 wrong.push(format!("{whose}: a bundled preset gives no SwitchLook"));
                 continue;
             };
@@ -23351,7 +23325,7 @@ fn a_theme_drawn_controls_info_prints_its_look() {
                 ],
                 &["focus ring"],
             ));
-            wrong.extend(next_ring_findings(
+            wrong.extend(ring_findings(
                 &format!("{whose}: the Switch"),
                 &info,
                 &r,
@@ -23421,14 +23395,14 @@ fn a_theme_drawn_controls_info_prints_its_look() {
 
 /// The theme-drawn Switch's label in its info: on kde-breeze light patched
 /// to state the label's colour, size and gap and a disabled colour, each at
-/// the switch's own home, the colour cited at the line `SwitchLook::next_of`
+/// the switch's own home, the colour cited at the line `SwitchLook::of`
 /// reads it at; and on ios-13 light, which states the label but no gap, the
 /// gap gpui-component's own.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_switchs_info_reads_its_label_at_its_own_homes() {
-    use crate::info::{inputs, next_stated};
-    use native_theme::next::{
+    use crate::info::{inputs, stated};
+    use native_theme::{
         Color, Preset, Scheme, SwitchPatch, SwitchRule, TextPatch, Theme, ThemeContext, ThemePatch,
         WidgetPatchMap, WidgetState,
     };
@@ -23465,11 +23439,11 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
     let stated_homes = [
         (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:345",
+            "native-theme-gpui/widgets/switch.rs:341",
         ),
         (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:347",
+            "native-theme-gpui/widgets/switch.rs:343",
         ),
     ];
     for (r, homes, gap, size) in [
@@ -23486,10 +23460,10 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
             "switch.label(NONE).size_px 17px",
         ),
     ] {
-        let ground = r.colors.window.background.map(next_stated);
+        let ground = r.colors.window.background.map(stated);
         for (disabled, (field, cited)) in [false, true].into_iter().zip(homes) {
             let info = inputs::native_switch(r, "label", false, disabled);
-            let look = SwitchLook::next_of(r, false, disabled)
+            let look = SwitchLook::of(r, false, disabled)
                 .ok()
                 .zip(ground)
                 .map(|(look, ground)| look.faded_over(ground).label);
@@ -23514,26 +23488,26 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
 
 /// A theme-drawn Slider's info prints what the widget draws, over every
 /// bundled preset in both modes: each colour it claims is the field of
-/// `SliderLook::next_of` faded over the window's `colors.window.background`
-/// (and of `ThumbOutline::next_of` faded with it), under the home and the
+/// `SliderLook::of` faded over the window's `colors.window.background`
+/// (and of `ThumbOutline::of` faded with it), under the home and the
 /// line the Look reads it at, the hover at `slider.thumb(HOVER).fill` where
 /// a rule states it and the thumb at rest where not; the rail and thumb
 /// lines print the Look's sizes at their homes.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_theme_drawn_sliders_info_prints_its_look() {
-    use crate::info::{inputs, next_stated, px_text};
-    use native_theme::next::WidgetState;
+    use crate::info::{inputs, px_text, stated};
+    use native_theme::WidgetState;
     use native_theme_gpui::widgets::{SliderLook, ThumbOutline};
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
     let mut wrong = Vec::new();
     for (name, r, _) in every_next_variant() {
-        let Some(ground) = r.colors.window.background.map(next_stated) else {
+        let Some(ground) = r.colors.window.background.map(stated) else {
             wrong.push(format!("{name} states no colors.window.background"));
             continue;
         };
-        let Ok(rest) = SliderLook::next_of(&r, false) else {
+        let Ok(rest) = SliderLook::of(&r, false) else {
             wrong.push(format!("{name}: a bundled preset gives no SliderLook"));
             continue;
         };
@@ -23550,7 +23524,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 "native-theme-gpui/widgets/slider.rs:251",
             )
         };
-        let outline = ThumbOutline::next_of(&r, false)
+        let outline = ThumbOutline::of(&r, false)
             .ok()
             .flatten()
             .map(|o| o.faded_over(ground, &rest))
@@ -23616,7 +23590,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
             ],
             &["focus ring"],
         ));
-        wrong.extend(next_ring_findings(
+        wrong.extend(ring_findings(
             &format!("{name}: the Slider"),
             &info,
             &r,
@@ -23654,11 +23628,11 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
 fn the_app_menus_claim_a_menu_edge_only_where_one_is_drawn() {
     use crate::demo::{FrameFrom, MenuLook};
     use crate::info::MenuHost;
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::stroke_color_of;
+    use native_theme::WidgetState;
+    use native_theme_gpui::stroke_color_of;
     let mut branches = (false, false);
     for (name, r, t) in every_next_variant() {
-        let look = MenuLook::next_of(&r, &t);
+        let look = MenuLook::of(&r, &t);
         let (width, from) = look.rows().frame_width;
         assert!(
             from.is_some(),
@@ -23715,7 +23689,7 @@ fn the_app_menus_claim_a_menu_edge_only_where_one_is_drawn() {
 
 /// A theme-drawn ProgressBar claims its frame only where it draws one
 /// (M9-057): `progress_bar.track(NONE).stroke.color` where the stroke
-/// `ProgressBarLook::next_of` reads is above 0 wide, none where it is none or
+/// `ProgressBarLook::of` reads is above 0 wide, none where it is none or
 /// 0 wide, and its frame line names no question only the archived spec
 /// holds -- over every bundled preset in both modes; and where the theme
 /// states no value gpui can take at a home the look reads, which no bundled
@@ -23726,7 +23700,7 @@ fn a_theme_drawn_progress_bar_claims_a_frame_only_where_one_is_drawn() {
     use native_theme_gpui::widgets::ProgressBarLook;
     let mut branches = (false, false);
     for (name, r, t) in every_next_variant() {
-        let look = ProgressBarLook::next_of(&r);
+        let look = ProgressBarLook::of(&r);
         assert!(
             look.is_ok(),
             "{name}: the progress bar's look does not map: {look:?}"
@@ -23792,7 +23766,7 @@ fn a_theme_drawn_progress_bar_claims_a_frame_only_where_one_is_drawn() {
 /// Fill GroupBox's does (`a_group_box_claims_the_card_edge_only_where_one_is_drawn`
 /// holds those to `card.container(NONE)`): the fill
 /// `card.container(NONE).fill`, and the stroke
-/// `next::geometry::group_box_content` draws on the content only where it is
+/// `native_theme_gpui::geometry::group_box_content` draws on the content only where it is
 /// above 0 wide, with the same edge line; and it claims no content text, its
 /// content being a Label that paints foreground on its own element (M9-049)
 /// -- over every bundled preset in both modes, which edge the card at a
@@ -23801,7 +23775,7 @@ fn a_theme_drawn_progress_bar_claims_a_frame_only_where_one_is_drawn() {
 fn a_card_claims_the_card_edge_only_where_one_is_drawn() {
     use crate::demo::GroupBoxKind;
     use crate::info::stroke_width_of;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let mut branches = (false, false);
     for (name, r, t) in every_next_variant() {
         let card = crate::info::layout::card(&t, Some(&r), None);
@@ -23811,8 +23785,7 @@ fn a_card_claims_the_card_edge_only_where_one_is_drawn() {
                 .all(|c| c.role != "content text" && c.field != "group_box_foreground"),
             "{name}: the card's info claims a content text its Label paints over: {card:?}"
         );
-        let fill_box =
-            crate::info::layout::next_group_box(&t, GroupBoxKind::Fill, Some(&r), None, "");
+        let fill_box = crate::info::layout::group_box(&t, GroupBoxKind::Fill, Some(&r), None, "");
         for role in ["fill", "edge"] {
             assert_eq!(
                 claim_as(&card, role),
@@ -23852,7 +23825,7 @@ fn a_card_claims_the_card_edge_only_where_one_is_drawn() {
 }
 
 /// A GroupBox's info on the 0.8.0 model claims the card edge
-/// `next::geometry::group_box_content` draws on the content --
+/// `native_theme_gpui::geometry::group_box_content` draws on the content --
 /// `card.container(NONE)`'s stroke -- only where it is above 0 wide; says
 /// none is drawn where it is 0 wide, an Outline box's note that its own
 /// `border_1` gives way to it; and where the theme states no stroke, claims
@@ -23864,7 +23837,7 @@ fn a_card_claims_the_card_edge_only_where_one_is_drawn() {
 fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
     use crate::demo::GroupBoxKind;
     use crate::info::{px_text, stroke_color_of, stroke_width_of};
-    use native_theme::next::{CardRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    use native_theme::{CardRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let unstroked = every_next_variant()
         .into_iter()
         .next()
@@ -23884,7 +23857,7 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
         .map(|(name, r, t)| (name, r.card.container(WidgetState::NONE), Some(r), t))
         .chain(std::iter::once((
             "a card whose stroke the theme leaves unstated".to_owned(),
-            native_theme::next::PartStyle::default(),
+            native_theme::PartStyle::default(),
             None,
             Theme::default(),
         )));
@@ -23896,7 +23869,7 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
             GroupBoxKind::Outline,
         ] {
             let info = match &r {
-                Some(r) => crate::info::layout::next_group_box(&t, kind, Some(r), None, "Title"),
+                Some(r) => crate::info::layout::group_box(&t, kind, Some(r), None, "Title"),
                 None => crate::info::layout::unstated_card_edge(
                     crate::info::WidgetInfo::new("GroupBox"),
                     &t,
@@ -23980,7 +23953,7 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
         GroupBoxKind::Fill,
         GroupBoxKind::Outline,
     ] {
-        let info = crate::info::layout::next_group_box(&t, kind, None, None, "Title");
+        let info = crate::info::layout::group_box(&t, kind, None, None, "Title");
         assert!(
             info.colors.iter().all(|c| !c.field.starts_with("card.")),
             "the {} box's info without a 0.8.0 theme claims the card: {info:?}",
@@ -23991,8 +23964,8 @@ fn a_group_box_claims_the_card_edge_only_where_one_is_drawn() {
 
 /// The Accordion's info claims upstream's colours for exactly the parts the
 /// installed 0.8.0 theme's builders leave to it: the border and the line
-/// between items where `next::geometry::accordion` lacks a value, the
-/// titles' colours where `next::geometry::accordion_title` does, both
+/// between items where `native_theme_gpui::geometry::accordion` lacks a value, the
+/// titles' colours where `native_theme_gpui::geometry::accordion_title` does, both
 /// without a 0.8.0 theme, which alone says the items take no hover -- the
 /// arms with one builder refining and the other not being ones no bundled
 /// preset need reach.
@@ -24009,7 +23982,7 @@ fn the_accordions_info_claims_upstreams_colours_where_a_builder_lacks_one() {
         (Some((false, true)), true, false),
         (Some((true, true)), true, true),
     ] {
-        let info = crate::info::layout::next_accordion(&t, false, 3, refined);
+        let info = crate::info::layout::accordion(&t, false, 3, refined);
         let claimed = roles(&info);
         for role in edges {
             assert_eq!(
@@ -24093,7 +24066,7 @@ fn a_swatchs_branch_note_follows_what_the_theme_states() {
 fn the_tab_and_side_panel_labels_name_their_homes_or_upstreams() {
     use crate::info::chrome::sidebar_label_font;
     use crate::info::layout::{folder_tab_font, folder_tab_size};
-    use native_theme::next::{TextStated, WidgetState};
+    use native_theme::{TextStated, WidgetState};
     let variants = every_next_variant();
     let first = variants.first();
     assert!(first.is_some(), "no bundled 0.8.0 variant");
@@ -24142,20 +24115,20 @@ fn the_tab_and_side_panel_labels_name_their_homes_or_upstreams() {
 /// upstream gives a custom variant no border width. Under kde-breeze light,
 /// which states the toolbar's outline, the Copy button claims one edge, the
 /// outline under the pointer and while pressed,
-/// `next::geometry::toolbar_button_rest`'s border in
+/// `native_theme_gpui::geometry::toolbar_button_rest`'s border in
 /// `toolbar.button(HOVER).stroke.color`; under windows-11 light, which states
 /// none, it claims no edge. Both edge a Button `geometry::button` refines
 /// (`button.body(NONE).stroke.width` above 0), and under both no config line
 /// names `geometry::button`.
 #[gpui::test]
 fn the_basic_pages_icon_buttons_claim_no_edge_at_rest(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     for preset in ["kde-breeze", "windows-11"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         assert!(
@@ -24205,18 +24178,18 @@ fn the_basic_pages_icon_buttons_claim_no_edge_at_rest(cx: &mut TestAppContext) {
 
 /// A tool button's box keeps its size with the toolbar's outline: under
 /// windows-11 light, which states no `toolbar.button(HOVER).stroke.color`,
-/// so `next::geometry::toolbar_button_rest` gives the Basic page's Copy
+/// so `native_theme_gpui::geometry::toolbar_button_rest` gives the Basic page's Copy
 /// button no border, the button lies where it lies under windows-11 light
 /// with that outline patched in at `button.body(NONE).stroke.width`, since
 /// the border's width comes out of its padding.
 #[gpui::test]
 fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
-    use native_theme::next::{PartPatch, Stroke, ThemePatch, ToolbarRule, WidgetState};
-    use native_theme_gpui::next::{padding_of, state_stroke_color_of, stroke_width_of};
+    use native_theme::{PartPatch, Stroke, ThemePatch, ToolbarRule, WidgetState};
+    use native_theme_gpui::{padding_of, state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "windows-11");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(mut r) = r else { return };
     let body = r.button.body(WidgetState::NONE);
@@ -24232,16 +24205,13 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
     );
     let rest = |cx: &mut VisualTestContext| {
         cx.update(|_w, cx| {
-            crate::support::next_geometry(
-                cx,
-                native_theme_gpui::next::geometry::toolbar_button_rest,
-            )
+            crate::support::geometry(cx, native_theme_gpui::geometry::toolbar_button_rest)
         })
     };
     assert_eq!(
         rest(&mut cx),
         Some(Ok(gpui::StyleRefinement::default())),
-        "with no outline next::geometry::toolbar_button_rest refines the Copy button"
+        "with no outline native_theme_gpui::geometry::toolbar_button_rest refines the Copy button"
     );
     let button = "basic-icon-copy";
     let plain = bounds_of(&mut cx, button);
@@ -24265,7 +24235,7 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
         refined.as_ref().is_some_and(|s| s
             .as_ref()
             .is_ok_and(|s| *s != gpui::StyleRefinement::default())),
-        "next::geometry::toolbar_button_rest gives the outlined Copy button nothing, so this test compares nothing: {refined:?}"
+        "native_theme_gpui::geometry::toolbar_button_rest gives the outlined Copy button nothing, so this test compares nothing: {refined:?}"
     );
     assert_eq!(
         bounds_of(&mut cx, button),
@@ -24281,12 +24251,12 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
 /// `toolbar.button(HOVER).fill`, is transparent).
 #[gpui::test]
 fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_stroke_color_of, stroke_width_of};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let outline = state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER));
@@ -24346,7 +24316,7 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
 /// `secondary_hover`; and its info claims that.
 #[gpui::test]
 fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut TestAppContext) {
-    use native_theme::next::{PartPatch, ThemePatch, ToolbarRule, WidgetState};
+    use native_theme::{PartPatch, ThemePatch, ToolbarRule, WidgetState};
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let button = "basic-icon-copy";
     for mode in [AppColorMode::Light, AppColorMode::Dark] {
@@ -24354,7 +24324,7 @@ fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut Tes
         cx.update(|window, cx| window.dispatch_action(Box::new(SetColorMode(mode)), cx));
         cx.run_until_parked();
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{mode:?}: no 0.8.0 theme is installed");
         let Some(mut r) = r else { return };
         let rest = r.toolbar.button(WidgetState::NONE).fill;
@@ -24411,7 +24381,7 @@ fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut Tes
 /// at rest's colour: no rule states `toolbar.button_icon(CHECKED).color`.
 #[gpui::test]
 fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
-    use native_theme::next::{Color, IconPatch, ThemePatch, ToolbarRule};
+    use native_theme::{Color, IconPatch, ThemePatch, ToolbarRule};
     let line = |info: &Option<crate::info::WidgetInfo>| {
         info.as_ref().and_then(|info| {
             info.instance
@@ -24460,7 +24430,7 @@ fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
 /// The Basic page's Save, a disabled tool button, under macos-tahoe light:
 /// its icon is tinted in `toolbar.button_icon(DISABLED).color`, #bfbfbf
 /// (os-probe run 45634379188, `aqua.normal.toolbar_image_disabled` `icon`;
-/// native-theme/src/next/presets/macos.rs, `toolbar_icon_disabled`), not
+/// native-theme/src/presets/macos.rs, `toolbar_icon_disabled`), not
 /// the rest #4d4d4d, and it is painted in `toolbar.button(DISABLED).fill`,
 /// #ffffff; with that fill patched to a mark for `DISABLED` alone it takes
 /// the mark, which the enabled Copy beside it does not, and the pointer over
@@ -24469,19 +24439,19 @@ fn a_tool_buttons_icon_takes_the_stated_icon_colour(cx: &mut TestAppContext) {
 #[cfg(feature = "material-icons")] // the bundled Material set it chooses
 #[gpui::test]
 fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppContext) {
-    use native_theme::next::{Color, Paint, PartPatch, ThemePatch, ToolbarRule, WidgetState};
+    use native_theme::{Color, Paint, PartPatch, ThemePatch, ToolbarRule, WidgetState};
     let button = "basic-icon-save";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, "macos-tahoe");
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "macos-tahoe installs no 0.8.0 theme");
     let Some(mut r) = r else { return };
     let disabled = r.toolbar.button(WidgetState::DISABLED);
     assert_eq!(
         drawn_fill(&disabled),
-        Some(crate::info::next_stated(Color::from_srgb8(
+        Some(crate::info::stated(Color::from_srgb8(
             0xff, 0xff, 0xff, 0xff
         ))),
         "macos-tahoe light no longer states #ffffff for the disabled tool button"
@@ -24517,7 +24487,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
     install_next(&mut cx, &r);
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
-    let want = Some(crate::info::next_stated(mark));
+    let want = Some(crate::info::stated(mark));
     assert_eq!(
         painted_fill(&mut cx, button),
         want,
@@ -24548,7 +24518,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look(cx: &mut TestAppConte
 /// read: gpui keeps no record of a drawn sprite's colour.
 #[gpui::test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let line = |info: &Option<WidgetInfo>| {
         info.as_ref().and_then(|info| {
@@ -24566,18 +24536,17 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
     ] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset} installs no 0.8.0 theme");
         let Some(r) = r else { return };
-        let label = native_theme_gpui::next::state_text_color_of(
-            &r.toolbar.button_label(WidgetState::DISABLED),
-        );
+        let label =
+            native_theme_gpui::state_text_color_of(&r.toolbar.button_label(WidgetState::DISABLED));
         assert_eq!(
             label.is_some(),
             stated,
             "{preset} light's toolbar.button_label(DISABLED).color is not as the test expects"
         );
-        let built = native_theme_gpui::next::geometry::toolbar_button_disabled(&r)
+        let built = native_theme_gpui::geometry::toolbar_button_disabled(&r)
             .ok()
             .and_then(|s| s.text.color);
         assert_eq!(
@@ -24621,15 +24590,15 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
 /// painted (none where `secondary_active` is transparent).
 #[gpui::test]
 fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{state_stroke_color_of, state_text_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{state_stroke_color_of, state_text_color_of, stroke_width_of};
     let button = "basic-icon-edit";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let away = point(px(4.), px(4.));
     for preset in ["kde-breeze", "windows-11"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        let r = next_theme(&mut cx, &showcase);
+        let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
         let Some(r) = r else { return };
         let fill = drawn_state_fill(&r.toolbar.button(WidgetState::CHECKED));
@@ -24740,7 +24709,7 @@ fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
     }
     use_light_preset(&mut cx, &showcase, "ios-13");
     show(&mut cx, &showcase, Page::Basic);
-    let next = next_theme(&mut cx, &showcase);
+    let next = theme(&mut cx, &showcase);
     assert!(
         next.as_ref()
             .is_some_and(|r| drawn_state_fill(&r.toolbar.button(WidgetState::CHECKED)).is_none()),
@@ -24782,7 +24751,7 @@ fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
 /// Every arm of `checked_fill`, the fill a checked tool Button claims from
 /// the fills it reads -- `toolbar.button(CHECKED).fill`,
 /// `toolbar.button(PRESSED).fill` -- each stated or not, the builder
-/// (`next::geometry::toolbar_button_checked`) applying or not, the rest
+/// (`native_theme_gpui::geometry::toolbar_button_checked`) applying or not, the rest
 /// refinement's transparent fill there or not, the variant built from the
 /// toolbar's states or fallen back on the Ghost: where the builder applies,
 /// the checked fill where stated, else gpui-component's own selected
@@ -24795,10 +24764,10 @@ fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
 #[test]
 fn a_checked_tool_buttons_claimed_fill_takes_each_source_in_order() -> Result<(), String> {
     use crate::info::buttons::{CheckedFill, checked_fill};
-    use native_theme::next::{PartStyle, WidgetState};
+    use native_theme::{PartStyle, WidgetState};
     let none = PartStyle::default();
-    let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-        .resolve(&native_theme::next::ThemeContext::default());
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::default());
     let stated = r.toolbar.button(WidgetState::CHECKED);
     assert!(
         drawn_state_fill(&stated).is_some(),
@@ -24837,9 +24806,9 @@ fn a_checked_tool_buttons_claimed_fill_takes_each_source_in_order() -> Result<()
 }
 
 /// The checked edit button paints the fill its info claims where
-/// `next::geometry::toolbar_button_checked` does not apply -- kde-breeze
+/// `native_theme_gpui::geometry::toolbar_button_checked` does not apply -- kde-breeze
 /// light with `toolbar.button(CHECKED).fill` patched to a gradient, which
-/// gpui cannot take: none where `next::geometry::toolbar_button_rest`
+/// gpui cannot take: none where `native_theme_gpui::geometry::toolbar_button_rest`
 /// clears the fill (kde-breeze outlines its tool buttons), and, where that
 /// builder does not apply either (`button.body(NONE).stroke` patched to
 /// sides of their own), the variant's selected fill, its pressed one
@@ -24854,7 +24823,7 @@ fn a_checked_tool_buttons_claimed_fill_takes_each_source_in_order() -> Result<()
 #[gpui::test]
 fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
     use crate::info::buttons::ToolVariant;
-    use native_theme::next::{
+    use native_theme::{
         BlendMode, ButtonRule, Paint, PaintLayer, PartPatch, Stroke, StrokeAlign, StrokeSide,
         ThemePatch, ToolbarRule, WidgetState,
     };
@@ -24913,8 +24882,8 @@ fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
         let Some(r) = r else { return };
         let (applies, rest, from, active) = cx.update(|_window, cx| {
             (
-                native_theme_gpui::next::geometry::toolbar_button_checked(&r).is_ok(),
-                native_theme_gpui::next::geometry::toolbar_button_rest(&r).is_ok(),
+                native_theme_gpui::geometry::toolbar_button_checked(&r).is_ok(),
+                native_theme_gpui::geometry::toolbar_button_rest(&r).is_ok(),
                 crate::support::toolbar_variant(cx).1,
                 Theme::global(cx).secondary_active,
             )
@@ -24977,15 +24946,13 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
         .into_iter()
         .find(|(name, r, _)| {
             name.ends_with(" Light")
-                && crate::info::stroke_width_of(
-                    &r.input.field(native_theme::next::WidgetState::NONE),
-                )
-                .is_some_and(|width| width > 0.0)
+                && crate::info::stroke_width_of(&r.input.field(native_theme::WidgetState::NONE))
+                    .is_some_and(|width| width > 0.0)
                 && r.input.disabled_opacity.is_some_and(|fade| fade < 1.0)
         })
         .and_then(|(name, r, _)| {
             let faded =
-                crate::info::stroke_color_of(&r.input.field(native_theme::next::WidgetState::NONE))
+                crate::info::stroke_color_of(&r.input.field(native_theme::WidgetState::NONE))
                     .zip(r.input.disabled_opacity)
                     .map(|(edge, fade)| edge.opacity(fade));
             Some((name.strip_suffix(" Light")?.to_string(), faded))
@@ -25202,8 +25169,12 @@ fn page_offset(cx: &mut VisualTestContext, selector: &'static str) -> (Pixels, P
 fn each_page_is_padded_and_spaced_by_the_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
-    let margin = next_layout_metric(&mut cx, &showcase, next::geometry::window_margin);
-    let gap = next_layout_metric(&mut cx, &showcase, next::geometry::section_gap);
+    let margin = layout_metric(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::window_margin,
+    );
+    let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::section_gap);
     assert!(
         margin.is_some() && gap.is_some(),
         "kde-breeze states no window_margin or section_gap: {margin:?}, {gap:?}"
@@ -25332,7 +25303,7 @@ fn an_unstated_layout_spaces_no_page(cx: &mut TestAppContext) {
 /// `secondary_active`, which the connector installs from the pressed fill.
 #[gpui::test]
 fn the_open_side_panels_toggle_is_painted_checked(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonQuery, WidgetState};
+    use native_theme::{ButtonQuery, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
@@ -25342,7 +25313,7 @@ fn the_open_side_panels_toggle_is_painted_checked(cx: &mut TestAppContext) {
         read(&mut cx, &showcase, |this, _| this.side_panel_visible),
         "the side panel is not open at start"
     );
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "kde-breeze: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let flat = |state| ButtonQuery::flat().state(state);
@@ -25414,13 +25385,13 @@ fn toggle_icon_colour(
 /// pressed fill and label: the toggle and its info follow the tokens.
 #[gpui::test]
 fn an_unstated_checked_toggle_is_the_selected_ghost_not_the_pressed_one(cx: &mut TestAppContext) {
-    use native_theme::next::{ButtonQuery, WidgetState};
-    use native_theme_gpui::next::{state_text_color_of, text_color_of};
+    use native_theme::{ButtonQuery, WidgetState};
+    use native_theme_gpui::{state_text_color_of, text_color_of};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "macos-monterey");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(r.is_some(), "macos-monterey: no 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let flat = |state| ButtonQuery::flat().state(state);
@@ -25483,10 +25454,10 @@ fn an_unstated_checked_toggle_is_the_selected_ghost_not_the_pressed_one(cx: &mut
 /// gpui-component's own selected ghost's `secondary_foreground`.
 #[gpui::test]
 fn the_open_toggle_letters_its_icon_in_the_checked_label(cx: &mut TestAppContext) {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
     };
-    use native_theme_gpui::next::state_text_color_of;
+    use native_theme_gpui::state_text_color_of;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let r = install_patched_breeze(&mut cx, &showcase, Page::Basic, |r| {
         r.colors.window.border.map(|border| {
@@ -25540,9 +25511,7 @@ fn the_open_toggle_letters_its_icon_in_the_checked_label(cx: &mut TestAppContext
 /// to state both, apart, it names each in its state.
 #[gpui::test]
 fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
-    use native_theme::next::{
-        ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState};
     let line = |info: &Option<crate::info::WidgetInfo>| {
         info.as_ref().and_then(|info| {
             info.instance
@@ -25613,9 +25582,7 @@ fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_pages_menu_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
-    use native_theme::next::{
-        ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState};
     let line = |info: &Option<crate::info::WidgetInfo>| {
         info.as_ref().and_then(|info| {
             info.instance
@@ -25655,7 +25622,7 @@ fn the_pages_menu_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext
 }
 
 /// The closed side-panel toggle's size note takes the transparent border
-/// `next::geometry::ghost_button_rest` gives it, the hovered flat body's
+/// `native_theme_gpui::geometry::ghost_button_rest` gives it, the hovered flat body's
 /// stroke width, off its stated padding, as the open one's takes the checked
 /// flat pen's: under kde-breeze light, which states that hovered stroke, its
 /// "radius and padding" line names `button.body(HOVER; variant=Flat).stroke.width`.
@@ -25664,7 +25631,7 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     assert!(
         crate::info::buttons::ghost_outline(r.as_ref()).is_some(),
         "kde-breeze light no longer states the flat button's hovered outline, so this test \
@@ -25679,7 +25646,7 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
     let note = shown_note(info.as_ref(), "radius and padding").unwrap_or_default();
     assert!(
         note.contains("button.body(HOVER; variant=Flat).stroke.width")
-            && note.contains("next::geometry::ghost_button_rest"),
+            && note.contains("native_theme_gpui::geometry::ghost_button_rest"),
         "the closed toggle's size note does not take ghost_button_rest's border off its \
          padding: {note:?}"
     );
@@ -25688,7 +25655,7 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
 /// The open side panel's toggle claims the colours it is drawn in: under
 /// kde-breeze light with the flat button's hovered outline patched to
 /// per-side strokes not reduced, which gpui cannot take,
-/// `next::variants::ghost_button` fails and with it
+/// `native_theme_gpui::variants::ghost_button` fails and with it
 /// `demo::ghost_checked_variant`, though the theme still states the flat
 /// button's checked fill. The toggle is then gpui-component's own selected
 /// ghost, and its info claims `secondary_active` and `secondary_foreground`,
@@ -25697,7 +25664,7 @@ fn the_closed_toggles_size_note_takes_the_rest_border_off_its_padding(cx: &mut T
 fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
     cx: &mut TestAppContext,
 ) {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, Stroke, StrokeAlign, StrokeSide,
         ThemePatch, WidgetState,
     };
@@ -25725,14 +25692,14 @@ fn the_open_toggle_claims_the_selected_ghost_where_its_checked_variant_fails(
     );
     let (fails, active, foreground) = cx.update(|_window, cx| {
         (
-            native_theme_gpui::next::variants::ghost_button(&r, cx).is_err(),
+            native_theme_gpui::variants::ghost_button(&r, cx).is_err(),
             Theme::global(cx).secondary_active,
             Theme::global(cx).secondary_foreground,
         )
     });
     assert!(
         fails && checked.is_some_and(|fill| fill != active),
-        "the patched kde-breeze light leaves next::variants::ghost_button building, or states no \
+        "the patched kde-breeze light leaves native_theme_gpui::variants::ghost_button building, or states no \
          checked flat fill apart from secondary_active, so this test proves nothing"
     );
     assert!(
@@ -25993,8 +25960,8 @@ fn the_pages_own_distances_are_named_in_their_infos(cx: &mut TestAppContext) {
             ),
         ];
         #[cfg(feature = "widgets")]
-        if let Some(look) = crate::support::next_resolved(cx)
-            .and_then(|r| native_theme_gpui::widgets::SeparatorLook::next_of(r).ok())
+        if let Some(look) = crate::support::resolved(cx)
+            .and_then(|r| native_theme_gpui::widgets::SeparatorLook::of(r).ok())
         {
             built.push((
                 "a theme-drawn Separator sample",
@@ -26033,8 +26000,8 @@ fn a_badges_count_is_a_widget_gap_from_the_next(cx: &mut TestAppContext) {
             install_next_layout(&mut cx, &showcase, |layout| layout.widget_gap = None);
         }
         show(&mut cx, &showcase, Page::Feedback);
-        let gap =
-            next_layout_metric(&mut cx, &showcase, next::geometry::widget_gap).unwrap_or(px(0.));
+        let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::widget_gap)
+            .unwrap_or(px(0.));
         assert_eq!(stated, gap > px(0.), "kde-breeze states no widget_gap");
         // Messages (5) before Notifications (99): one digit; Notifications
         // before Updates (a dot): two.
@@ -26125,7 +26092,8 @@ fn the_status_bars_info_names_upstreams_edge_only_without_a_theme(cx: &mut TestA
         "under adwaita the status bar's info says upstream's 1px edge stands, which demo::status_bar draws status_bar.bar.stroke.width wide: {upstream:?}"
     );
     let width = cx.update(|_window, cx| {
-        crate::support::next_resolved(cx).and_then(|r| next::stroke_width_of(&r.status_bar.bar))
+        crate::support::resolved(cx)
+            .and_then(|r| native_theme_gpui::stroke_width_of(&r.status_bar.bar))
     });
     let edge = shown_note(info.as_ref(), "top edge");
     assert!(
@@ -26162,11 +26130,11 @@ fn words(text: &str) -> std::collections::BTreeSet<&str> {
 /// for what the theme leaves unstated (M9-035).
 #[gpui::test]
 fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestAppContext) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "adwaita");
-    let padding = next_theme(&mut cx, &showcase)
-        .map(|r| native_theme_gpui::next::padding_of(&r.button.body(WidgetState::NONE)));
+    let padding = theme(&mut cx, &showcase)
+        .map(|r| native_theme_gpui::padding_of(&r.button.body(WidgetState::NONE)));
     assert!(
         padding.is_some_and(|[top, _, bottom, _]| top.is_some() || bottom.is_some()),
         "adwaita states no vertical button.body(NONE) padding side, which this test needs: {padding:?}"
@@ -26209,7 +26177,7 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
 /// padding side of `button.body(NONE)` is stated, its side padding where a
 /// left or right one is not, `button.body(NONE).corners` (or the Theme's
 /// radius where it states none gpui can draw; on the buttons
-/// `next::geometry::toolbar_button_rest` refines, `toolbar.button(NONE).corners`
+/// `native_theme_gpui::geometry::toolbar_button_rest` refines, `toolbar.button(NONE).corners`
 /// where stated, which it sets after the box) and the stated sides named
 /// wherever a native theme is installed (M9-035) -- for the toolbar's
 /// buttons, the status bar's toggle, the Buttons page's toolbar items and
@@ -26217,10 +26185,10 @@ fn the_tool_buttons_info_names_upstreams_size_only_where_unstated(cx: &mut TestA
 #[test]
 fn every_tool_buttons_size_note_follows_the_stated_padding() {
     use crate::info::buttons::ToolVariant;
-    use native_theme::next::WidgetState;
-    use native_theme_gpui::next::{padding_of, radius_of};
+    use native_theme::WidgetState;
+    use native_theme_gpui::{padding_of, radius_of};
     let icon = ChromeIcon::Builtin("Search".into());
-    let infos = |t: &Theme, native: Option<&native_theme::next::ResolvedTheme>| {
+    let infos = |t: &Theme, native: Option<&native_theme::ResolvedTheme>| {
         // The size notes do not follow the variant's outcome, only its
         // colour claims do.
         let from = native.map_or(ToolVariant::Ghost(None), |_| ToolVariant::Toolbar);
@@ -26290,7 +26258,7 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
             // after the box, on every button it refines: all but the toggle.
             let capsule = (which != "panel toggle")
                 .then(|| {
-                    native_theme_gpui::next::geometry::toolbar_button_rest(r)
+                    native_theme_gpui::geometry::toolbar_button_rest(r)
                         .ok()
                         .and_then(|_| radius_of(&r.toolbar.button(WidgetState::NONE)))
                 })
@@ -26340,16 +26308,16 @@ fn every_tool_buttons_size_note_follows_the_stated_padding() {
 
 /// A tool button's fill note names the toolbar button's rest capsule,
 /// `toolbar.button(NONE).fill`, at rest wherever a preset states it and
-/// `next::geometry::toolbar_button_rest`, which lays it over the variant's
+/// `native_theme_gpui::geometry::toolbar_button_rest`, which lays it over the variant's
 /// own, applies (macos-tahoe states it), and nowhere else.
 #[test]
 fn a_tool_buttons_fill_note_names_the_stated_rest_capsule() {
     use crate::info::buttons::ToolVariant;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let icon = ChromeIcon::Builtin("Search".into());
     let mut named = 0usize;
     for (name, r, t) in &every_next_variant() {
-        let stated = native_theme_gpui::next::geometry::toolbar_button_rest(r).is_ok()
+        let stated = native_theme_gpui::geometry::toolbar_button_rest(r).is_ok()
             && drawn_fill(&r.toolbar.button(WidgetState::NONE)).is_some();
         for (which, info) in [
             (
@@ -26389,7 +26357,7 @@ fn a_tool_buttons_fill_note_names_the_stated_rest_capsule() {
 /// without `widgets`, and of every build without a 0.8.0 theme -- is a
 /// per-Size height that `tab.tab(NONE).min_size[1]` raises where a 0.8.0
 /// theme is installed and states it (`demo::tab_bar` gives each Tab `min_h`
-/// through `demo::next_tab`): its info says so there, upstream's own where
+/// through `demo::tab`): its info says so there, upstream's own where
 /// the theme states none, and that nothing applies it only where no theme
 /// is (M9-036). The default build draws the theme's rows with
 /// `widgets::TabBar`, so the info is built here as the build without
@@ -26397,7 +26365,7 @@ fn a_tool_buttons_fill_note_names_the_stated_rest_capsule() {
 /// unstated case is the note's own function, given none.
 #[test]
 fn an_upstream_tab_bars_height_note_follows_the_native_theme() {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let variants = every_next_variant();
     let height = |info: &WidgetInfo| {
         info.not_themeable
@@ -26454,7 +26422,7 @@ fn an_upstream_tab_bars_height_note_follows_the_native_theme() {
 }
 
 /// Every theme-drawn tab row's info marks the selected tab as
-/// `widgets::TabBar` does, from `TabLook::next_of(..).indicator`: a line
+/// `widgets::TabBar` does, from `TabLook::of(..).indicator`: a line
 /// `tab.indicator(SELECTED).min_size[1]` thick along `tab.indicator_side`
 /// in `tab.indicator(SELECTED).fill` where the look has one, claimed then
 /// and only then, and none where it has not; and it gives the gap the look
@@ -26465,14 +26433,13 @@ fn an_upstream_tab_bars_height_note_follows_the_native_theme() {
 #[cfg(feature = "widgets")]
 #[test]
 fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
-    use native_theme::next::{TabIndicatorSide, TabRule, ThemePatch};
+    use native_theme::{TabIndicatorSide, TabRule, ThemePatch};
     use native_theme_gpui::widgets::TabLook;
-    let mut variants: Vec<(String, native_theme::next::ResolvedTheme, Theme)> =
-        every_next_variant();
+    let mut variants: Vec<(String, native_theme::ResolvedTheme, Theme)> = every_next_variant();
     let mut turned = Vec::new();
     for (name, r, t) in &variants {
         let side = r.tab.indicator_side;
-        if let (Ok(look), Some(side)) = (TabLook::next_of(r), side)
+        if let (Ok(look), Some(side)) = (TabLook::of(r), side)
             && look.indicator.is_some()
         {
             let other = match side {
@@ -26491,7 +26458,7 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
     variants.extend(turned);
     let mut seen = (false, false);
     for (name, r, t) in &variants {
-        let look = TabLook::next_of(r);
+        let look = TabLook::of(r);
         assert!(
             look.is_ok(),
             "{name}: the tab look does not build: {look:?}"
@@ -26574,31 +26541,31 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
         .window
         .border
         .ok_or(format!("{name} states no colors.window.border"))?;
-    let other = native_theme::next::Color::rgb(1.0, 0.0, 1.0);
+    let other = native_theme::Color::rgb(1.0, 0.0, 1.0);
     if other == colour {
         return Err(format!("{name}'s window border is the test's other colour"));
     }
-    let side = |colour| native_theme::next::StrokeSide {
+    let side = |colour| native_theme::StrokeSide {
         width: 1.,
-        paint: native_theme::next::Paint::Solid(colour),
+        paint: native_theme::Paint::Solid(colour),
     };
     r.apply_patch(
         &ThemePatch::new().tab(
             TabRule::new()
-                .states(native_theme::next::WidgetState::SELECTED)
-                .tab(native_theme::next::PartPatch::new().stroke(
-                    native_theme::next::Stroke::sides(
+                .states(native_theme::WidgetState::SELECTED)
+                .tab(
+                    native_theme::PartPatch::new().stroke(native_theme::Stroke::sides(
                         side(colour),
                         side(other),
                         side(colour),
                         side(other),
-                        native_theme::next::StrokeAlign::Inside,
-                    ),
-                )),
+                        native_theme::StrokeAlign::Inside,
+                    )),
+                ),
         ),
     );
     assert!(
-        TabLook::next_of(&r).is_err(),
+        TabLook::of(&r).is_err(),
         "{name}: a selected tab's stroke per side still builds a tab look"
     );
     let info = crate::info::layout::native_tab_row(&t, &r, "widgets::TabBar");
@@ -26628,8 +26595,8 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
 #[test]
 fn the_native_tab_rows_info_gives_its_outward_corners() -> Result<(), String> {
     let stated = windows_11_curving_out(false);
-    let t = native_theme_gpui::next::to_theme(&stated).map_err(|e| e.to_string())?;
-    let look = native_theme_gpui::widgets::TabLook::next_of(&stated);
+    let t = native_theme_gpui::to_theme(&stated).map_err(|e| e.to_string())?;
+    let look = native_theme_gpui::widgets::TabLook::of(&stated);
     assert!(
         look.as_ref().is_ok_and(|look| look.border_width > px(0.)),
         "windows-11's selected tab has no outline whose bottom edge the curve could replace: {look:?}"
@@ -27054,10 +27021,10 @@ fn raster_bounds(cx: &mut VisualTestContext, selector: &'static str) -> Option<B
     cx.debug_bounds(selector)
 }
 
-/// A `next::geometry::icon_size_*` builder.
+/// A `native_theme_gpui::geometry::icon_size_*` builder.
 #[cfg(feature = "material-icons")]
 type IconSizeBuilder =
-    fn(&native_theme::next::ResolvedTheme) -> native_theme_gpui::next::Mapped<gpui_component::Size>;
+    fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<gpui_component::Size>;
 
 /// The side `builder` sizes an icon to under the installed 0.8.0 theme;
 /// `None` where it gives none, which the caller asserts against.
@@ -27067,9 +27034,7 @@ fn icon_side(
     showcase: &Entity<Showcase>,
     builder: IconSizeBuilder,
 ) -> Option<Pixels> {
-    match read(cx, showcase, |_this, cx| {
-        crate::support::next_value(cx, builder)
-    }) {
+    match read(cx, showcase, |_this, cx| crate::support::value(cx, builder)) {
         Some(Ok(gpui_component::Size::Size(side))) => Some(side),
         _ => None,
     }
@@ -27112,7 +27077,11 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     let mut roles: Vec<IconRole> = buttons.iter().map(|(_, _, role, _)| *role).collect();
     roles.push(IconRole::FolderOpen);
     rasterize_icons(&mut cx, &showcase, &[], &roles);
-    let toolbar = icon_side(&mut cx, &showcase, next::geometry::icon_size_toolbar);
+    let toolbar = icon_side(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::icon_size_toolbar,
+    );
     assert!(toolbar.is_some(), "macos-tahoe states no toolbar icon size");
     let Some(toolbar) = toolbar else { return };
     let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -27146,9 +27115,18 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
         );
     }
     let builders: [(&str, IconSizeBuilder); 3] = [
-        ("basic-icon-small", next::geometry::icon_size_small),
-        ("basic-icon-toolbar", next::geometry::icon_size_toolbar),
-        ("basic-icon-large", next::geometry::icon_size_large),
+        (
+            "basic-icon-small",
+            native_theme_gpui::geometry::icon_size_small,
+        ),
+        (
+            "basic-icon-toolbar",
+            native_theme_gpui::geometry::icon_size_toolbar,
+        ),
+        (
+            "basic-icon-large",
+            native_theme_gpui::geometry::icon_size_large,
+        ),
     ];
     for (cell, builder) in builders {
         let side = icon_side(&mut cx, &showcase, builder);
@@ -27162,7 +27140,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     }
     // The installed 0.8.0 theme's sizes, not the 0.7.2 theme kept beside it:
     // with icons.sizes.small and large swapped, the two cells swap sizes.
-    let r = next_theme(&mut cx, &showcase);
+    let r = theme(&mut cx, &showcase);
     let Some(mut r) = r else {
         assert!(r.is_some(), "no 0.8.0 theme is installed");
         return;
@@ -27365,14 +27343,14 @@ fn a_raster_sets_chevrons_are_the_expanders_arrows_and_the_steppers(cx: &mut Tes
     use_preset(&mut cx, &showcase, "macos-tahoe");
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     let (leading, side, open) = read(&mut cx, &showcase, |this, cx| {
-        let r = crate::support::next_resolved(cx);
-        let arrow = r.map(|r| r.expander.arrow(native_theme::next::WidgetState::NONE));
+        let r = crate::support::resolved(cx);
+        let arrow = r.map(|r| r.expander.arrow(native_theme::WidgetState::NONE));
         (
             r.and_then(|r| r.expander.arrow_side),
             arrow.and_then(|arrow| {
                 arrow
                     .stated
-                    .contains(native_theme::next::IconStated::SIZE)
+                    .contains(native_theme::IconStated::SIZE)
                     .then_some(arrow.size)
             }),
             this.basic_expanded,
@@ -27380,7 +27358,7 @@ fn a_raster_sets_chevrons_are_the_expanders_arrows_and_the_steppers(cx: &mut Tes
     });
     assert_eq!(
         leading,
-        Some(native_theme::next::ArrowSide::Leading),
+        Some(native_theme::ArrowSide::Leading),
         "macos-tahoe no longer states a leading arrow, so this case tests another one"
     );
     assert_eq!(
@@ -27462,8 +27440,16 @@ fn a_raster_sets_icons_are_drawn_as_images_in_the_chrome(cx: &mut TestAppContext
     // A page that draws no ChevronDown of its own, so the page row's menu
     // holds the one image of it.
     show(&mut cx, &showcase, Page::Charts);
-    let toolbar = icon_side(&mut cx, &showcase, next::geometry::icon_size_toolbar);
-    let small = icon_side(&mut cx, &showcase, next::geometry::icon_size_small);
+    let toolbar = icon_side(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::icon_size_toolbar,
+    );
+    let small = icon_side(
+        &mut cx,
+        &showcase,
+        native_theme_gpui::geometry::icon_size_small,
+    );
     assert!(
         toolbar.is_some() && small.is_some(),
         "windows-11 states no toolbar or small icon size"
@@ -27647,7 +27633,7 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
     let width = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_value(cx, |r| r.separator.thickness)
+        crate::support::value(cx, |r| r.separator.thickness)
     });
     assert!(
         width.is_some_and(|w| w > 0.0 && w < 1.0),
@@ -27686,8 +27672,8 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     draw(&mut cx);
     let (grid, line) = read(&mut cx, &showcase, |_this, cx| {
         (
-            crate::support::next_value(cx, |r| crate::info::next_stated(r.list.grid_color)),
-            crate::support::next_value(cx, |r| crate::info::next_stated(r.separator.color)),
+            crate::support::value(cx, |r| crate::info::stated(r.list.grid_color)),
+            crate::support::value(cx, |r| crate::info::stated(r.separator.color)),
         )
     });
     let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -27730,8 +27716,8 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     cx.run_until_parked();
     draw(&mut cx);
     let menu_line = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_value(cx, |r| {
-            drawn_fill(&r.menu.separator(native_theme::next::WidgetState::NONE))
+        crate::support::value(cx, |r| {
+            drawn_fill(&r.menu.separator(native_theme::WidgetState::NONE))
         })
         .flatten()
     });
@@ -27773,10 +27759,9 @@ fn the_page_menu_button_shows_its_caret_without_the_sets_chevron(cx: &mut TestAp
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     remove_icons(&mut cx, &showcase, &["ChevronDown"]);
     let (padding, rem, menu) = read(&mut cx, &showcase, |this, cx| {
-        let padding = crate::support::next_value(cx, |r| {
-            let [_, right, _, left] = native_theme_gpui::next::padding_of(
-                &r.button.body(native_theme::next::WidgetState::NONE),
-            );
+        let padding = crate::support::value(cx, |r| {
+            let [_, right, _, left] =
+                native_theme_gpui::padding_of(&r.button.body(native_theme::WidgetState::NONE));
             (left, right)
         });
         (
@@ -27811,7 +27796,7 @@ fn the_page_menu_button_shows_its_caret_without_the_sets_chevron(cx: &mut TestAp
 /// between neighbouring widgets, from the next column's left edge, and in the
 /// last column may reach into the page's right margin but keeps
 /// `layout.widget_gap` from the scroll area's edge, under every preset the
-/// preset switch installs (`native_theme::next::Preset::ALL`; a palette laid
+/// preset switch installs (`native_theme::Preset::ALL`; a palette laid
 /// over one changes no size) at a text scale of 1 and 2.25: under
 /// macos-monterey and macos-tahoe at 1 the shared count left it 9 and 13 px
 /// into the next column, and at 2.25 three columns, the old floor, left it
@@ -27829,21 +27814,25 @@ fn the_column_count_holds_the_segmented_control(cx: &mut TestAppContext) {
         ("adwaita", 1.0, 5),
         ("material-3", 1.0, 4),
     ];
-    for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         for scale in [1.0, 2.25] {
             use_preset_scaled(&mut cx, &showcase, preset, scale);
             show(&mut cx, &showcase, Page::Basic);
-            let gap = next_layout_metric(&mut cx, &showcase, next::geometry::widget_gap)
+            let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::widget_gap)
                 .map(f32::from)
                 .unwrap_or_default();
-            let margin = next_layout_metric(&mut cx, &showcase, next::geometry::window_margin)
-                .map(f32::from)
-                .unwrap_or_default();
+            let margin = layout_metric(
+                &mut cx,
+                &showcase,
+                native_theme_gpui::geometry::window_margin,
+            )
+            .map(f32::from)
+            .unwrap_or_default();
             // A floating bar is drawn over the right margin, its stated groove wide.
             let floating = read(&mut cx, &showcase, |_, cx| {
-                crate::support::next_value(cx, |r| {
+                crate::support::value(cx, |r| {
                     if r.scrollbar.overlay_mode {
-                        next::scrollbar_groove_width(r).unwrap_or_default()
+                        native_theme_gpui::scrollbar_groove_width(r).unwrap_or_default()
                     } else {
                         0.0
                     }
@@ -27939,7 +27928,7 @@ fn the_segmented_width_is_the_drawn_controls(cx: &mut TestAppContext) {
                 continue;
             };
             let counted = cx.update(|window, cx| {
-                crate::support::next_value(cx, |r| {
+                crate::support::value(cx, |r| {
                     crate::demo::segmented_width(
                         window,
                         Theme::global(cx),
@@ -28166,7 +28155,7 @@ fn a_fixed_row_keeps_the_widget_icons_where_the_detection_fails(cx: &mut TestApp
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             this.icon_theme_detection_for_test = Some(|| {
-                Err(native_theme::next::Error::PlatformUnsupported {
+                Err(native_theme::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             });
@@ -28340,8 +28329,8 @@ fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
 #[gpui::test]
 fn a_role_icon_in_several_colours_is_an_image(cx: &mut TestAppContext) {
     use native_theme::icons::IconRole;
-    use native_theme::next::{Preset, Scheme, Theme as NextTheme, ThemeContext};
-    let colors = NextTheme::preset(Preset::KdeBreeze)
+    use native_theme::{Preset, Scheme, Theme as NtTheme, ThemeContext};
+    let colors = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light))
         .colors;
     let (text, accent) = (colors.window.foreground, colors.accent.fill);
@@ -28557,11 +28546,11 @@ fn the_picker_offers_the_platform_presets_and_the_palettes() {
     assert_eq!(keys.first().map(String::as_str), Some("default"));
     for key in keys.iter().skip(1) {
         assert!(
-            native_theme::next::Preset::from_name(key).is_some(),
+            native_theme::Preset::from_name(key).is_some(),
             "the picker offers {key}, which is no 0.8.0 preset"
         );
     }
-    let platform: Vec<&str> = native_theme::next::Preset::list_for_platform()
+    let platform: Vec<&str> = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();
@@ -28575,7 +28564,7 @@ fn the_picker_offers_the_platform_presets_and_the_palettes() {
         .collect();
     let mut wanted = vec![crate::support::NO_PALETTE.to_string()];
     wanted.extend(
-        native_theme::next::Palette::BUNDLED_NAMES
+        native_theme::Palette::BUNDLED_NAMES
             .iter()
             .map(|name| name.to_string()),
     );
@@ -28588,13 +28577,13 @@ fn installed_models(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
 ) -> (
-    Option<native_theme::next::ResolvedTheme>,
-    Option<native_theme::next::ResolvedTheme>,
+    Option<native_theme::ResolvedTheme>,
+    Option<native_theme::ResolvedTheme>,
 ) {
     read(cx, showcase, |_this, cx| {
         (
-            crate::support::next_resolved(cx).cloned(),
-            crate::support::next_inactive(cx).cloned(),
+            crate::support::resolved(cx).cloned(),
+            crate::support::inactive(cx).cloned(),
         )
     })
 }
@@ -28607,7 +28596,7 @@ fn listed_row(
     showcase: &Entity<Showcase>,
     id: &str,
     home: &str,
-) -> Option<(String, Option<native_theme::next::Color>)> {
+) -> Option<(String, Option<native_theme::Color>)> {
     read(cx, showcase, |_this, cx| {
         let look = crate::inspector::PanelLook::of(cx)?;
         let element = crate::elements::element(id)?;
@@ -28647,13 +28636,13 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only(cx: &mut TestAppContex
     let frame = "window.frame(normal).fill";
     let preset_row = listed_row(&mut cx, &showcase, "chrome.window", frame);
 
-    let dracula = native_theme::next::Palette::from_name("dracula");
+    let dracula = native_theme::Palette::from_name("dracula");
     assert!(dracula.is_some(), "dracula is not bundled");
     let Some(dracula) = dracula else {
         return;
     };
     assert!(
-        dracula.scheme == native_theme::next::Scheme::Dark,
+        dracula.scheme == native_theme::Scheme::Dark,
         "dracula is not dark, so locking Light to it proves nothing"
     );
     assert!(
@@ -28678,7 +28667,7 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only(cx: &mut TestAppContex
     assert_eq!(next.name, dracula.name);
     assert!(next.is_dark(), "dracula did not lock the scheme to its own");
     let window_bg = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_value(cx, |r| r.colors.window.background)
+        crate::support::value(cx, |r| r.colors.window.background)
     });
     assert_eq!(
         window_bg,
@@ -28704,7 +28693,7 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only(cx: &mut TestAppContex
         "the status bar does not name the palette: {status}"
     );
     assert_eq!(
-        read(&mut cx, &showcase, |_this, cx| crate::support::next_value(
+        read(&mut cx, &showcase, |_this, cx| crate::support::value(
             cx,
             |r| r.is_dark()
         )),
@@ -28762,7 +28751,7 @@ fn a_preference_resolves_the_08_theme_again(cx: &mut TestAppContext) {
         Some(1.5)
     );
     let refined = read(&mut cx, &showcase, |_this, cx| {
-        crate::support::next_geometry(cx, native_theme_gpui::next::geometry::button)
+        crate::support::geometry(cx, native_theme_gpui::geometry::button)
     });
     assert!(
         refined.is_some(),
@@ -28770,7 +28759,7 @@ fn a_preference_resolves_the_08_theme_again(cx: &mut TestAppContext) {
     );
     let styled = read(&mut cx, &showcase, |_this, cx| {
         use crate::support::NativeStyled as _;
-        let mut styled = gpui::div().next_native(cx, native_theme_gpui::next::geometry::button);
+        let mut styled = gpui::div().native(cx, native_theme_gpui::geometry::button);
         styled.style().clone()
     });
     assert!(
@@ -28792,15 +28781,15 @@ fn a_preference_resolves_the_08_theme_again(cx: &mut TestAppContext) {
 #[cfg(feature = "widgets")]
 #[test]
 fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
-    use crate::info::{inputs, next_stated};
-    use native_theme::next::{
-        CheckboxRule, Color, PartPatch, Preset, Stroke, Theme as NextTheme, ThemeContext,
-        ThemePatch, WidgetState,
+    use crate::info::{inputs, stated};
+    use native_theme::{
+        CheckboxRule, Color, PartPatch, Preset, Stroke, Theme as NtTheme, ThemeContext, ThemePatch,
+        WidgetState,
     };
     use native_theme_gpui::widgets::CheckboxLook;
-    let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let ground = r.colors.window.background.map(next_stated);
-    let width = native_theme_gpui::next::stroke_width_of(&r.checkbox.indicator(WidgetState::NONE));
+    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let ground = r.colors.window.background.map(stated);
+    let width = native_theme_gpui::stroke_width_of(&r.checkbox.indicator(WidgetState::NONE));
     assert!(
         ground.is_some() && width.is_some(),
         "kde-breeze states no colors.window.background or checkbox.indicator(NONE).stroke.width"
@@ -28808,16 +28797,16 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
     let (Some(ground), Some(width)) = (ground, width) else {
         return;
     };
-    let claimed = |r: &native_theme::next::ResolvedTheme, checked| {
+    let claimed = |r: &native_theme::ResolvedTheme, checked| {
         let info = inputs::native_checkbox(r, "label", checked, true);
         claim_by_role(&info, "border").map(|c| (c.role, c.field, as_rgba(c.value)))
     };
-    let drawn = |r: &native_theme::next::ResolvedTheme, checked| {
-        CheckboxLook::next_of(r, checked, true)
+    let drawn = |r: &native_theme::ResolvedTheme, checked| {
+        CheckboxLook::of(r, checked, true)
             .ok()
             .map(|look| as_rgba(look.faded_over(ground).border))
     };
-    let enabled = CheckboxLook::next_of(&r, false, false)
+    let enabled = CheckboxLook::of(&r, false, false)
         .ok()
         .map(|look| look.border);
     assert!(
@@ -28825,7 +28814,7 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
         "kde-breeze gives no look, or an unedged one"
     );
     assert_eq!(
-        CheckboxLook::next_of(&r, false, true)
+        CheckboxLook::of(&r, false, true)
             .ok()
             .map(|look| look.border),
         enabled.map(|e| gpui::Hsla { a: e.a * 0.5, ..e }),
@@ -28845,10 +28834,10 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
     // Checked, kde-breeze states Breeze's disabled checked frame for `DISABLED|CHECKED`, which
     // the query at that state asking `DISABLED` states for `DISABLED` (spec §2's two queries).
     assert_eq!(
-        CheckboxLook::next_of(&r, true, true)
+        CheckboxLook::of(&r, true, true)
             .ok()
             .map(|look| look.border),
-        native_theme_gpui::next::state_stroke_color_of(
+        native_theme_gpui::state_stroke_color_of(
             &r.checkbox
                 .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
         ),
@@ -28883,10 +28872,10 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
             "patched, checked {checked}"
         );
         assert_eq!(
-            CheckboxLook::next_of(&r, checked, true)
+            CheckboxLook::of(&r, checked, true)
                 .ok()
                 .map(|look| look.border),
-            Some(next_stated(sentinel)),
+            Some(stated(sentinel)),
             "patched, checked {checked}"
         );
     }
@@ -28905,13 +28894,13 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
 #[cfg(feature = "widgets")]
 #[test]
 fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
-    use crate::info::{inputs, next_stated};
-    use native_theme::next::{
-        CheckboxRule, PartPatch, PartStated, Preset, Theme as NextTheme, ThemeContext, ThemePatch,
+    use crate::info::{inputs, stated};
+    use native_theme::{
+        CheckboxRule, PartPatch, PartStated, Preset, Theme as NtTheme, ThemeContext, ThemePatch,
         WidgetState,
     };
     use native_theme_gpui::widgets::CheckboxLook;
-    let mut r = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let boxed = r.checkbox.indicator(WidgetState::NONE).fill;
     r.apply_patch(
         &ThemePatch::new().checkbox(
@@ -28925,7 +28914,7 @@ fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
                 .indicator(PartPatch::new().fill(boxed)),
         ),
     );
-    let ground = r.colors.window.background.map(next_stated);
+    let ground = r.colors.window.background.map(stated);
     assert!(
         ground.is_some()
             && !r
@@ -28945,7 +28934,7 @@ fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
         ),
     ] {
         let info = inputs::native_checkbox(&r, "label", checked, true);
-        let look = CheckboxLook::next_of(&r, checked, true);
+        let look = CheckboxLook::of(&r, checked, true);
         assert_eq!(
             claim_by_role(&info, "fill").map(|c| (c.role, c.field, as_rgba(c.value))),
             look.ok()
@@ -28956,13 +28945,11 @@ fn a_disabled_checkboxs_info_claims_the_fill_it_draws() {
 }
 
 /// The menus' look under `r` over the gpui theme the connector builds from
-/// it (`next::to_theme`), as the showcase draws them with that theme
+/// it (`native_theme_gpui::to_theme`), as the showcase draws them with that theme
 /// installed; the home `to_theme` leaves without a value gpui can take.
-fn menu_look_of(
-    r: &native_theme::next::ResolvedTheme,
-) -> Result<crate::demo::MenuLook, &'static str> {
-    let t = native_theme_gpui::next::to_theme(r).map_err(|unmapped| unmapped.home())?;
-    Ok(crate::demo::MenuLook::next_of(r, &t))
+fn menu_look_of(r: &native_theme::ResolvedTheme) -> Result<crate::demo::MenuLook, &'static str> {
+    let t = native_theme_gpui::to_theme(r).map_err(|unmapped| unmapped.home())?;
+    Ok(crate::demo::MenuLook::of(r, &t))
 }
 
 /// The menus' look (`demo::MenuLook::of`) takes, property by property, what
@@ -28980,13 +28967,13 @@ fn menu_look_of(
 #[test]
 fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Result<(), String> {
     use crate::demo::{MenuLook, MenuRowsParts};
-    use native_theme::next::{
-        PartStated, Preset, TextStated, Theme as NextTheme, ThemeContext, WidgetState,
+    use native_theme::{
+        PartStated, Preset, TextStated, Theme as NtTheme, ThemeContext, WidgetState,
     };
-    use native_theme_gpui::next::{state_text_color_of, text_color_of};
-    let r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let own = NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
-    let t = native_theme_gpui::next::to_theme(&own).map_err(|u| u.home().to_string())?;
+    use native_theme_gpui::{state_text_color_of, text_color_of};
+    let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let own = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+    let t = native_theme_gpui::to_theme(&own).map_err(|u| u.home().to_string())?;
     let (Some(fill), Some(text), Some(rest_text)) = (
         drawn_state_fill(&r.menu.item(WidgetState::HOVER)),
         state_text_color_of(&r.menu.item_label(WidgetState::HOVER)),
@@ -28998,7 +28985,7 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
         rest_text, t.popover_foreground,
         "the tokens are not adwaita dark's"
     );
-    let full = MenuLook::next_of(&r, &t);
+    let full = MenuLook::of(&r, &t);
     assert_eq!(
         full.row(false).style().text.color,
         Some(rest_text),
@@ -29007,7 +28994,7 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
     let mut parts = MenuRowsParts::of(&r);
     parts.label.stated = parts.label.stated.difference(TextStated::COLOR);
     parts.panel.stated = parts.panel.stated.difference(PartStated::FILL);
-    let look = MenuLook::of(&r, &parts, &t);
+    let look = MenuLook::of_parts(&r, &parts, &t);
     assert_eq!(
         look.row(false).style().text.color,
         Some(t.popover_foreground),
@@ -29047,11 +29034,11 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
 #[test]
 fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Result<(), String> {
     use crate::demo::{MenuRowsLook, MenuRowsParts, state_stroke_unmapped};
-    use native_theme::next::{
-        PartStated, Preset, Stroke, StrokeAlign, StrokeSide, Theme as NextTheme, ThemeContext,
+    use native_theme::{
+        PartStated, Preset, Stroke, StrokeAlign, StrokeSide, Theme as NtTheme, ThemeContext,
     };
-    let r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let t = native_theme_gpui::next::to_theme(&r).map_err(|u| u.home().to_string())?;
+    let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let t = native_theme_gpui::to_theme(&r).map_err(|u| u.home().to_string())?;
     let icon = crate::support::SampleIcon {
         icon: IconName::Copy,
         drawn: ChromeIcon::Missing("Copy"),
@@ -29128,13 +29115,13 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
     use crate::info::{WidgetInfo, data, inputs};
-    use native_theme::next::{
+    use native_theme::{
         ComboBoxRule, InputRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
-        Theme as NextTheme, ThemeContext, ThemePatch, WidgetState,
+        Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
-    let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let t = native_theme_gpui::next::to_theme(&r).map_err(|u| u.home().to_string())?;
-    let notes = |r: &native_theme::next::ResolvedTheme| {
+    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let t = native_theme_gpui::to_theme(&r).map_err(|u| u.home().to_string())?;
+    let notes = |r: &native_theme::ResolvedTheme| {
         [
             note_of(
                 &inputs::input_surface(WidgetInfo::new("Input"), r, 1.).config,
@@ -29219,7 +29206,7 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
 /// states for `menu.item(HOVER)` and `menu.item_label(HOVER)` (spec §2,
 /// `from_state`), and where none does in gpui-component's own `accent` and
 /// `accent_foreground`, the colours the connector writes there
-/// (`next::to_theme`): kde-breeze light, which states both for the hover
+/// (`native_theme_gpui::to_theme`): kde-breeze light, which states both for the hover
 /// state, and the same theme patched by a rule with no required state that
 /// writes the item's fill and label colour, so the hover query still finds
 /// a value but no longer one stated for the state (spec §2: a later rule
@@ -29228,14 +29215,14 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
 #[test]
 fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result<(), String> {
     use crate::demo::{MenuRowsLook, MenuRowsParts};
-    use crate::info::next_stated;
-    use native_theme::next::{
-        Color, MenuRule, Paint, PartPatch, Preset, TextPatch, Theme as NextTheme, ThemeContext,
+    use crate::info::stated;
+    use native_theme::{
+        Color, MenuRule, Paint, PartPatch, Preset, TextPatch, Theme as NtTheme, ThemeContext,
         ThemePatch, WidgetState,
     };
-    use native_theme_gpui::next::{state_text_color_of, text_color_of};
-    let drawn = |r: &native_theme::next::ResolvedTheme| -> Result<_, String> {
-        let t = native_theme_gpui::next::to_theme(r).map_err(|u| u.home().to_string())?;
+    use native_theme_gpui::{state_text_color_of, text_color_of};
+    let drawn = |r: &native_theme::ResolvedTheme| -> Result<_, String> {
+        let t = native_theme_gpui::to_theme(r).map_err(|u| u.home().to_string())?;
         let look = menu_look_of(r)?;
         let mut row = look.row(true);
         let style = row.style();
@@ -29248,7 +29235,7 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
             (rows.hover, rows.hover_text),
         ))
     };
-    let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let (fill, text) = (
         drawn_state_fill(&r.menu.item(WidgetState::HOVER)),
         state_text_color_of(&r.menu.item_label(WidgetState::HOVER)),
@@ -29272,7 +29259,7 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
     let hovered_label = r.menu.item_label(WidgetState::HOVER);
     assert_eq!(
         (drawn_fill(&hovered), text_color_of(&hovered_label)),
-        (Some(next_stated(sentinel)), Some(next_stated(sentinel))),
+        (Some(stated(sentinel)), Some(stated(sentinel))),
         "the patch does not write the hovered row's fill and text"
     );
     assert_eq!(
@@ -29286,7 +29273,7 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
     let (accent, accent_text, menu, rows) = drawn(&r)?;
     assert_ne!(
         accent,
-        next_stated(sentinel),
+        stated(sentinel),
         "the connector's accent is the rest fill"
     );
     assert_eq!(
@@ -29312,22 +29299,22 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
     let (_, accent_text, menu, rows) = drawn(&r)?;
     assert_eq!(
         accent_text,
-        next_stated(sentinel),
+        stated(sentinel),
         "the connector does not letter a stated hover fill in the label at rest"
     );
     assert_ne!(
         gpui_component::theme::ThemeColor::light().accent_foreground,
-        next_stated(sentinel),
+        stated(sentinel),
         "gpui-component's own accent_foreground is the label at rest"
     );
     assert_eq!(
         menu,
-        (Some(fill.into()), Some(next_stated(sentinel))),
+        (Some(fill.into()), Some(stated(sentinel))),
         "a stated fill, its label unstated: the menus"
     );
     assert_eq!(
         rows,
-        (fill, next_stated(sentinel)),
+        (fill, stated(sentinel)),
         "a stated fill, its label unstated: the Overlays rows"
     );
     Ok(())

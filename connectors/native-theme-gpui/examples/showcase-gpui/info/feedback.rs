@@ -5,11 +5,11 @@ use std::time::Duration;
 use gpui::{Pixels, px, transparent_white};
 use gpui_base::TooltipDefaults;
 use gpui_component::{Colorize as _, Size, theme::Theme};
-use native_theme::next::ResolvedTheme as NextTheme;
+use native_theme::ResolvedTheme as NtTheme;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{ProgressBarLook, SpinnerLook};
 
-use super::{ColorClaim, WidgetInfo, claim, next_stated, px_text};
+use super::{ColorClaim, WidgetInfo, claim, px_text, stated};
 #[cfg(feature = "widgets")]
 use super::{edge_claim, stated_claim};
 use crate::demo::{
@@ -193,18 +193,18 @@ fn loading(info: WidgetInfo, reduce_motion: bool, source: &str) -> WidgetInfo {
 /// A theme-drawn `widgets::ProgressBar` at `value`, or loading where `value`
 /// is `None` (spec §2.5 of docs/archive/todo_gpui-widgets-spec.md), under the
 /// installed 0.8.0 theme `r`, drawn while gpui's `reduce_motion` is as given:
-/// what `ProgressBarLook::next_of` gives it, or gpui-component's own `t`
+/// what `ProgressBarLook::of` gives it, or gpui-component's own `t`
 /// draws in its place where the theme states no value gpui can take at a
 /// home the look reads.
 #[cfg(feature = "widgets")]
 pub fn native_progress(
-    r: &NextTheme,
+    r: &NtTheme,
     t: &Theme,
     label: &str,
     value: Option<f32>,
     reduce_motion: bool,
 ) -> WidgetInfo {
-    match ProgressBarLook::next_of(r) {
+    match ProgressBarLook::of(r) {
         Ok(look) => progress_look(look, label, value, reduce_motion),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
@@ -228,7 +228,7 @@ pub(crate) fn progress_by_upstream(
 }
 
 /// A theme-drawn `widgets::ProgressBar` drawn from `look`, which
-/// `ProgressBarLook::next_of` gave it: each claim names the home the look
+/// `ProgressBarLook::of` gave it: each claim names the home the look
 /// reads and cites the line that spells it.
 #[cfg(feature = "widgets")]
 fn progress_look(
@@ -265,18 +265,18 @@ fn progress_look(
 
 /// A theme-drawn `widgets::Spinner` (spec §2.6) of `kind` under the
 /// installed 0.8.0 theme `r`, drawn while gpui's `reduce_motion` is as
-/// given: what `SpinnerLook::next_of_size` gives it, or gpui-component's own
+/// given: what `SpinnerLook::of_size` gives it, or gpui-component's own
 /// `t` draws in its place where the theme states no value gpui can take at
 /// a home the widget reads.
 #[cfg(feature = "widgets")]
 pub fn native_spinner(
-    r: &NextTheme,
+    r: &NtTheme,
     t: &Theme,
     kind: SpinnerKind,
     reduce_motion: bool,
     icons: &crate::demo::SpinnerIcons,
 ) -> WidgetInfo {
-    let look = match SpinnerLook::next_of_size(r, kind.size()) {
+    let look = match SpinnerLook::of_size(r, kind.size()) {
         Ok(look) => look,
         Err(unstated) => return spinner_by_upstream(t, kind, reduce_motion, unstated.home()),
     };
@@ -303,11 +303,11 @@ pub(crate) fn spinner_by_upstream(
 }
 
 /// A theme-drawn `widgets::Spinner` of `kind` drawn from `look`, which
-/// `SpinnerLook::next_of_size` gave it under `r`: each claim names the home
+/// `SpinnerLook::of_size` gave it under `r`: each claim names the home
 /// the widget reads and cites the line that spells it.
 #[cfg(feature = "widgets")]
 fn spinner_look(
-    r: &NextTheme,
+    r: &NtTheme,
     look: SpinnerLook,
     kind: SpinnerKind,
     reduce_motion: bool,
@@ -352,7 +352,7 @@ fn spinner_look(
             info.colors(stated_claim(
                 "indicator",
                 "colors.window.foreground",
-                r.colors.window.foreground.map(next_stated),
+                r.colors.window.foreground.map(stated),
                 "native-theme-gpui/widgets/spinner.rs:437",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui-pre/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
@@ -368,7 +368,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:563"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:560"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
@@ -436,7 +436,7 @@ pub fn progress_circle(
 /// theme, and, where the `widgets` feature is off, under one too (with it,
 /// `native_spinner` describes the theme-drawn one), and where the
 /// theme-drawn one cannot draw its own. A Medium one takes
-/// `next::geometry::spinner_size` where a native theme is installed, whose
+/// `native_theme_gpui::geometry::spinner_size` where a native theme is installed, whose
 /// line is recorded where `demo::spinner` applies it; `styled` is whether it
 /// did. It is drawn while gpui's `reduce_motion` is as given. Its colour is
 /// `native`'s `spinner.color`, which `demo::spinner` hands `Spinner::color`,
@@ -446,7 +446,7 @@ pub fn spinner(
     kind: SpinnerKind,
     styled: bool,
     reduce_motion: bool,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
@@ -458,7 +458,7 @@ pub fn spinner(
         Some(r) => info.color(claim(
             "icon",
             "spinner.color",
-            next_stated(r.spinner.color),
+            stated(r.spinner.color),
             "showcase",
         )),
         // No colour of its own: the Loader icon takes the text colour it
@@ -585,7 +585,7 @@ pub fn shimmer_text(t: &Theme, kind: ShimmerKind, text: &str, reduce_motion: boo
 
 /// The `Empty` state, its media `icon` of the chosen icon theme at `large`
 /// where a native theme is installed and states it --
-/// `next::geometry::icon_size_large`, whose line is recorded where
+/// `native_theme_gpui::geometry::icon_size_large`, whose line is recorded where
 /// `demo::empty` applies it -- and at upstream's size where none is, or it
 /// states none (`large` is `None`).
 pub fn empty(

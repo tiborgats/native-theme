@@ -27,7 +27,7 @@ pub(crate) struct SchemeInput<'a> {
 }
 
 /// What one scheme's styles are read from, filled from the 0.8.0 model's homes
-/// (`next::build::sources`).
+/// (`mapping::build::sources`).
 /// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
 /// no key press and for one that did.
 pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 25];
@@ -41,7 +41,7 @@ pub(crate) struct Sources {
     /// `part_rings[role.index()][variant.index()]`: what the part each role's cell reads
     /// states of its own ring, for a focus that followed no key press and for one that did, at
     /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
-    /// `next::build::part_ring_sources`).
+    /// `mapping::build::part_ring_sources`).
     pub part_rings: PartRingSources,
 }
 

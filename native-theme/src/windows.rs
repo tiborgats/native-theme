@@ -4,7 +4,7 @@
 //! scrollbar and border metrics, the caret's blink time from
 //! GetCaretBlinkTime and, under high contrast, the GetSysColor colours WinUI
 //! 3's HighContrast theme dictionaries draw with, read into
-//! [`WindowsSettings`], which the 0.8.0 reader (`next::reader::windows`)
+//! [`WindowsSettings`], which the 0.8.0 reader (`reader::windows`)
 //! turns into the system's settings. Every system metric is read
 //! in logical pixels (see `logical_system_metric`), and the fonts are read at
 //! 96 DPI and reported with a `font_dpi` of 96, so their points resolve to
@@ -63,7 +63,7 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, USER_DEFAULT_SCREEN_DPI,
 };
 
-use crate::next::{Color, FontSize, OsFont, Srgb8};
+use crate::{Color, FontSize, OsFont, Srgb8};
 
 /// The running Windows version, from the `windows-version` crate's safe
 /// `OsVersion::current()` (`RtlGetVersion`), for the generation table:
@@ -128,7 +128,7 @@ pub(crate) struct WidgetSizing {
 
 /// Everything the reader reads, each as read: what the 0.8.0 reader builds
 /// its snapshot from
-/// (`next::reader::windows`).
+/// (`reader::windows`).
 #[derive(Clone, Debug)]
 pub(crate) struct WindowsSettings {
     /// `UIColorType::Accent`.
@@ -436,8 +436,8 @@ pub(crate) const CARET_BLINK_NONE: u32 = 4_294_967_295;
 /// time-out is written. The settings returned state the caret's fields and
 /// nothing else. The watcher is not told of a change of the blink time: it
 /// shows at the next read.
-pub(crate) fn caret_blink(time: u32) -> crate::next::SystemOverrides {
-    let mut caret = crate::next::SystemOverrides::default();
+pub(crate) fn caret_blink(time: u32) -> crate::SystemOverrides {
+    let mut caret = crate::SystemOverrides::default();
     match time {
         CARET_BLINK_FAILED => {}
         CARET_BLINK_NONE => caret.caret_blink_off_ms = Some(0),
@@ -450,29 +450,29 @@ pub(crate) fn caret_blink(time: u32) -> crate::next::SystemOverrides {
 }
 
 /// Read every setting the reader reads ([`WindowsSettings`]): what the
-/// 0.8.0 reader builds its snapshot from (`next::reader::windows::read`).
+/// 0.8.0 reader builds its snapshot from (`reader::windows::read`).
 ///
 /// Returns `Error::ReaderFailed` if UISettings cannot be created, or the
 /// accent or the foreground cannot be read.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-pub(crate) fn read_windows_settings() -> crate::next::Result<WindowsSettings> {
-    let settings = UISettings::new().map_err(|e| crate::next::Error::ReaderFailed {
-        reader: crate::next::reader_names::WINDOWS,
+pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
+    let settings = UISettings::new().map_err(|e| crate::Error::ReaderFailed {
+        reader: crate::reader_names::WINDOWS,
         message: format!("UISettings unavailable: {e}"),
     })?;
 
     let accent = settings
         .GetColorValue(UIColorType::Accent)
         .map(win_color_to_rgba)
-        .map_err(|e| crate::next::Error::ReaderFailed {
-            reader: crate::next::reader_names::WINDOWS,
+        .map_err(|e| crate::Error::ReaderFailed {
+            reader: crate::reader_names::WINDOWS,
             message: format!("GetColorValue(Accent) failed: {e}"),
         })?;
     let fg = settings
         .GetColorValue(UIColorType::Foreground)
         .map(win_color_to_rgba)
-        .map_err(|e| crate::next::Error::ReaderFailed {
-            reader: crate::next::reader_names::WINDOWS,
+        .map_err(|e| crate::Error::ReaderFailed {
+            reader: crate::reader_names::WINDOWS,
             message: format!("GetColorValue(Foreground) failed: {e}"),
         })?;
 
@@ -696,7 +696,7 @@ mod tests {
         assert_eq!(LOGICAL_DPI, USER_DEFAULT_SCREEN_DPI);
 
         // The 0.8.0 reader states the fonts at `font_dpi` LOGICAL_DPI
-        // (`next::reader::windows::snapshot_from_settings`).
+        // (`reader::windows::snapshot_from_settings`).
         let font_dpi = LOGICAL_DPI as f32;
         let size = read_all_system_fonts()
             .msg

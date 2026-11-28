@@ -27,7 +27,7 @@
 #                                               comparator samples none of theirs outside it
 #   sample = { fill = [0.5, 0.0, 0.0, 2.5] }    (optional) colour sample points, see below
 #
-# `homes` is every home of the 0.8.0 model (`native_theme::next::ResolvedTheme`) the element
+# `homes` is every home of the 0.8.0 model (`native_theme::ResolvedTheme`) the element
 # draws, the global ones it draws included (`typography.line_height_multiplier` for a line of
 # text, `typography.body` for text no widget's text part covers), each home once. A text part or
 # global text style is named whole where the element draws it whole (`button.label(NONE)`: family,
@@ -119,7 +119,7 @@
 # The per-toolkit "how" lines may differ; everything else must be identical for the same element and theme.
 #
 # The quoted brief's `E.leaves` are the entry's `homes` (a Widget Info leaf is a home): a row is
-# an entry of `homes` as written here, `<home> <value>`, the home evaluated by a typed query on `native_theme::next::ResolvedTheme`. A row shows: the value where stated; "not stated"
+# an entry of `homes` as written here, `<home> <value>`, the home evaluated by a typed query on `native_theme::ResolvedTheme`. A row shows: the value where stated; "not stated"
 # where the `stated` bit is clear or the global is `null` (the theme does not state it at all);
 # where the query has a state and the property is stated but its `from_state` bit is clear (the
 # value comes from the part's base or a rule requiring no state, not a rule for that state,
@@ -145,8 +145,8 @@
 # Through native-theme-showcase-support (tools/showcase-support, never published), the crate
 # the three showcases share, which is the list's reader: `elements::showcase_elements()` parses
 # it into `ShowcaseElement`s (every field above but `clip` and `sample`), `elements::elements()`
-# parses it once for a running showcase, `next::values::home_value` gives a home's value in the
-# Widget Info format above and `next::info::listed_info` an element's rows. The crate holds the list through
+# parses it once for a running showcase, `values::home_value` gives a home's value in the
+# Widget Info format above and `info::listed_info` an element's rows. The crate holds the list through
 # `include_str!("../../../docs/showcase-elements.toml")` (in tools/showcase-support/src/) and reads
 # it with the `toml` crate into an untyped `toml::Table`, walked by hand, as the egui showcase
 # also reads its mapping.toml (showcase-egui/info.rs). That adds no crate to Cargo.lock: `toml`
@@ -1001,7 +1001,7 @@ parent = "basic.buttons.default"
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 #        the outline's colours, corners and width twice: at the push button's homes, which gpui's
-#          Primary Button (next::geometry::button) and egui's selected Button read, and at the
+#          Primary Button (geometry::button) and egui's selected Button read, and at the
 #          primary variant's, which iced's styles::button_primary and egui's primary_pen read
 #          (model_only_homes); its hovered and pressed widths egui's alone; its focused outline
 #          (FOCUS_VISIBLE) egui's alone, gpui-component outlining a focused Button in its own ring
@@ -1097,7 +1097,7 @@ sample = { text = "glyph" }
 
 # A checked button: `button.checked_*` (docs/platform-facts.md §2.3), and the pressed fill, which
 # gpui's selected Button is filled in where the theme states no checked fill (its `button_active`,
-# which next::apply sets from it; docs/v0.8.0-spec.md §10, rule 0a). Under the pointer and pressed,
+# which gpui's apply sets from it; docs/v0.8.0-spec.md §10, rule 0a). Under the pointer and pressed,
 # the checked state's answers for HOVER|CHECKED and PRESSED|CHECKED (model_only_homes), which egui
 # and iced draw where CHECKED's are stated; and the pressed label, which the presets give as the
 # answer for PRESSED|CHECKED's label where the PRESSED rule follows every rule for CHECKED (iced's
@@ -1109,7 +1109,7 @@ parent = "basic.buttons.toggle_off"
 # homes: button.hover_border_color: HOVER and PRESSED, a pressed button keeps the hover outline
 #          (0.7.2), and the button is hovered and pressed.
 #        the checked outline at rest, under the pointer and pressed, each colour and width
-#          (model_only_homes), which gpui's next::geometry::button_checked (at rest), iced's
+#          (model_only_homes), which gpui's geometry::button_checked (at rest), iced's
 #          styles::button_toggle and egui's toggle_on_pen draw where a rule states the stroke for
 #          CHECKED.
 homes = ["button.label(NONE)", "button.body(NONE).min_size[0]", "button.body(NONE).min_size[1]", "button.body(CHECKED).fill", "button.label(CHECKED).color", "button.body(PRESSED).fill", "button.body(HOVER|CHECKED).fill", "button.body(PRESSED|CHECKED).fill", "button.label(HOVER|CHECKED).color", "button.label(PRESSED|CHECKED).color", "button.label(PRESSED).color", "button.body(HOVER).stroke.color", "button.body(PRESSED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(NONE).stroke.color", "button.body(NONE).corners", "button.body(NONE).stroke.width", "button.body(CHECKED).stroke.color", "button.body(CHECKED).stroke.width", "button.body(HOVER|CHECKED).stroke.color", "button.body(HOVER|CHECKED).stroke.width", "button.body(PRESSED|CHECKED).stroke.color", "button.body(PRESSED|CHECKED).stroke.width", "button.body(NONE).shadows", "button.body(NONE).padding.top", "button.body(NONE).padding.right", "button.body(NONE).padding.bottom", "button.body(NONE).padding.left", "typography.line_height_multiplier"]

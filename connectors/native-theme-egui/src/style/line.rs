@@ -19,11 +19,11 @@ pub(crate) enum LineAlign {
 
 impl LineAlign {
     /// The 0.8.0 model's alignment; `None` for one this connector does not know.
-    pub(crate) fn of(align: native_theme::next::StrokeAlign) -> Option<Self> {
+    pub(crate) fn of(align: native_theme::StrokeAlign) -> Option<Self> {
         match align {
-            native_theme::next::StrokeAlign::Outside => Some(Self::Outside),
-            native_theme::next::StrokeAlign::Inside => Some(Self::Inside),
-            native_theme::next::StrokeAlign::Center => Some(Self::Center),
+            native_theme::StrokeAlign::Outside => Some(Self::Outside),
+            native_theme::StrokeAlign::Inside => Some(Self::Inside),
+            native_theme::StrokeAlign::Center => Some(Self::Center),
             _ => None,
         }
     }
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn each_model_alignment_is_its_own() {
-        use native_theme::next::StrokeAlign;
+        use native_theme::StrokeAlign;
         assert_eq!(
             [
                 LineAlign::of(StrokeAlign::Outside),

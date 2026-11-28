@@ -721,7 +721,7 @@ pub(crate) fn load_freedesktop_spinner(theme: Option<&str>) -> Option<AnimatedIc
 /// theme where `theme` is `None`.
 fn load_freedesktop_spinner_with(
     theme: Option<&str>,
-    detect: impl FnOnce() -> crate::next::Result<String>,
+    detect: impl FnOnce() -> crate::Result<String>,
 ) -> Option<AnimatedIcon> {
     let detected;
     let theme: &str = match theme {
@@ -972,7 +972,7 @@ mod tests {
     #[test]
     fn spinner_without_a_detected_theme_is_none() {
         let spinner = load_freedesktop_spinner_with(None, || {
-            Err(crate::next::Error::PlatformUnsupported {
+            Err(crate::Error::PlatformUnsupported {
                 platform: "the test's failing detection",
             })
         });

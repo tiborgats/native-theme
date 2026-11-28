@@ -41,7 +41,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     config.highlight = Some(s.highlight.clone());
 }
 
-/// The highlighter style for `mode` that [`crate::next::to_theme`] installs
+/// The highlighter style for `mode` that [`crate::to_theme`] installs
 /// and the `ThemeConfig` it stores carries: upstream's default for the mode,
 /// with the code editor's fill and its gutter's taken from the theme, the
 /// field fill `fill` over the window's `background`.
@@ -52,7 +52,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// in the defaults, else `input_background()`, which is not the platform's
 /// field fill (`src/theme/mod.rs:493-507`). The fill is the field's,
 /// `input.field(NONE).fill`, as
-/// [`geometry::input_fill`](crate::next::geometry::input_fill) gives a text field.
+/// [`geometry::input_fill`](crate::geometry::input_fill) gives a text field.
 /// gpui-base paints the gutter as an overlay above text that scrolls under
 /// it, in `editor_gutter_background` or else the editor's fill, which it
 /// halves in a disabled editor as upstream halves the root's
@@ -252,9 +252,9 @@ pub(crate) fn theme_color_to_config_colors(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::next::{self, Mapped, stated};
+    use crate::{Mapped, stated};
     use gpui_component::theme::Theme as GpuiTheme;
-    use native_theme::next::{Palette, Preset, ResolvedTheme, Theme, ThemeContext, WindowState};
+    use native_theme::{Palette, Preset, ResolvedTheme, Theme, ThemeContext, WindowState};
 
     /// `preset` resolved for the light or the dark scheme.
     fn resolved(preset: Preset, dark: bool) -> ResolvedTheme {
@@ -276,7 +276,7 @@ mod tests {
     /// The styled theme of `r` and the `ThemeConfig` it stores in the slot
     /// of its mode.
     fn config_of(r: &ResolvedTheme) -> Mapped<(GpuiTheme, ThemeConfig)> {
-        let theme = next::to_theme(r)?;
+        let theme = crate::to_theme(r)?;
         let config = if r.is_dark() {
             (*theme.dark_theme).clone()
         } else {
@@ -341,7 +341,7 @@ mod tests {
             Some(r.layout.corner_radius_lg.max(0.0).round() as usize)
         );
         let window = stated(
-            next::radius_of(&r.window.frame(WindowState::default())),
+            crate::radius_of(&r.window.frame(WindowState::default())),
             "window.frame(normal).corners",
         )?;
         assert_eq!(config.window_radius, Some(window.round() as usize));

@@ -67,9 +67,9 @@ use gpui_component::{
     table::{Column, DataTable, TableDelegate, TableState},
     tooltip::Tooltip,
 };
-use native_theme::next::{PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
+use native_theme::{PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 use native_theme_gpui::ActiveNativeTheme as _;
-use native_theme_gpui::next::{Mapped, geometry, padding_of, stroke_width_of};
+use native_theme_gpui::{Mapped, geometry, padding_of, stroke_width_of};
 
 /// A builder of the installed theme's refinement.
 type Geom = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
@@ -113,7 +113,7 @@ fn built<T>(r: &ResolvedTheme, build: fn(&ResolvedTheme) -> Mapped<T>) -> TestRe
 /// inside a view's render, where no error can be returned, a theme that does
 /// not map fails the test here.
 fn installed<T>(cx: &App, build: fn(&ResolvedTheme) -> Mapped<T>) -> Option<T> {
-    let r = cx.native_theme()?.next_resolved(cx)?;
+    let r = cx.native_theme()?.resolved(cx)?;
     let mapped = built(r, build);
     assert!(mapped.is_ok(), "{:?}", mapped.as_ref().err());
     mapped.ok()
@@ -199,7 +199,7 @@ fn laid_out_as<const N: usize>(
 fn install(cx: &mut TestAppContext, resolved: &ResolvedTheme) -> TestResult {
     cx.update(|cx| {
         gpui_component::init(cx);
-        native_theme_gpui::next::apply(resolved, cx)
+        native_theme_gpui::apply(resolved, cx)
     })
     .map_err(|e| format!("the theme maps: {e}"))
 }
@@ -1451,7 +1451,7 @@ fn max_width_way(
 ) -> AnyElement {
     let max = cx
         .native_theme()
-        .and_then(|t| t.next_resolved(cx))
+        .and_then(|t| t.resolved(cx))
         .map(tooltip_max_width);
     assert!(
         max.as_ref().is_none_or(Result::is_ok),

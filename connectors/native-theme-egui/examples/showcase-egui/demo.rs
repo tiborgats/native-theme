@@ -2,15 +2,15 @@
 
 use std::borrow::Cow;
 
+use native_theme::Color;
 use native_theme::icons::{AnimatedIcon, FreedesktopLoader, IconProvider, IconRole, IconSet};
-use native_theme::next::Color;
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, icons, menu_bar_modifier,
     role_modifier,
 };
 use native_theme_showcase_support::DIALOG_PADDING_PX;
-use native_theme_showcase_support::next::values::StatedFont;
 use native_theme_showcase_support::status::DrawnFamily;
+use native_theme_showcase_support::values::StatedFont;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Seam {
@@ -278,7 +278,7 @@ impl Registry {
                 .push((GHOST_NOTE.0, GHOST_NOTE.1.to_string()));
         });
     }
-    /// Note on the last record, a toolbar button ([`next_toolbar_button`]), how it is drawn at
+    /// Note on the last record, a toolbar button ([`toolbar_button`]), how it is drawn at
     /// rest: where `filled`, its border transparent and its fill the theme's
     /// ([`TOOL_REST_NOTE`]); else a Ghost button ([`Self::ghost_last`]).
     pub(crate) fn tool_rest_last(&mut self, filled: bool) {
@@ -367,15 +367,15 @@ pub(crate) fn ghost(ui: &mut egui::Ui) {
 
 /// Make the rest of `ui` a flat button's, for a `Button::frame_when_inactive(false)` drawn in it,
 /// unframed at rest: the installed 0.8.0 theme's flat button laid over the scope
-/// (`next::flat_button`, in the scheme egui draws), `button.body(<state>; variant=Flat)` under
+/// (`native_theme_egui::flat_button`, in the scheme egui draws), `button.body(<state>; variant=Flat)` under
 /// the pointer and pressed or focused where a rule states it for the state, else egui's own
 /// (spec §10, rule 0). Returns the notes on the values it wrote otherwise than stated; without
 /// a 0.8.0 theme, the scope's own and no note.
 pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
     let scheme = ui.ctx().theme();
     let mut visuals = ui.visuals().clone();
-    match next_value(ui, |r| {
-        native_theme_egui::next::flat_button(r, scheme, &mut visuals)
+    match value(ui, |r| {
+        native_theme_egui::flat_button(r, scheme, &mut visuals)
     }) {
         Some(notes) => {
             *ui.visuals_mut() = visuals;
@@ -387,13 +387,10 @@ pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
 
 /// The pen a rule of the installed 0.8.0 theme states for `part` in its state (its stroke, the
 /// `from_state` bit set), one stroke of one colour; none where its width is not positive;
-/// `None` where no rule states one, or in a form egui cannot draw (`next::stroke_width_of`,
-/// `next::state_stroke_color_of`).
-pub(crate) fn state_pen(part: &native_theme::next::PartStyle) -> Option<egui::Stroke> {
-    if !part
-        .from_state
-        .contains(native_theme::next::PartStated::STROKE)
-    {
+/// `None` where no rule states one, or in a form egui cannot draw (`native_theme_egui::stroke_width_of`,
+/// `native_theme_egui::state_stroke_color_of`).
+pub(crate) fn state_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke> {
+    if !part.from_state.contains(native_theme::PartStated::STROKE) {
         return None;
     }
     stated_pen(part)
@@ -401,11 +398,11 @@ pub(crate) fn state_pen(part: &native_theme::next::PartStyle) -> Option<egui::St
 
 /// The pen the installed 0.8.0 theme states for `part` (its stroke, by any rule), one stroke of
 /// one colour; none where its width is not positive; `None` where it states none, or in a form
-/// egui cannot draw (`next::stroke_width_of`, `next::stroke_color_of`).
-pub(crate) fn stated_pen(part: &native_theme::next::PartStyle) -> Option<egui::Stroke> {
+/// egui cannot draw (`native_theme_egui::stroke_width_of`, `native_theme_egui::stroke_color_of`).
+pub(crate) fn stated_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke> {
     match (
-        native_theme_egui::next::stroke_width_of(part),
-        native_theme_egui::next::stroke_color_of(part),
+        native_theme_egui::stroke_width_of(part),
+        native_theme_egui::stroke_color_of(part),
     ) {
         (Some(width), _) if width <= 0.0 => Some(egui::Stroke::NONE),
         (Some(width), Some(colour)) => Some(egui::Stroke::new(width, colour)),
@@ -415,9 +412,9 @@ pub(crate) fn stated_pen(part: &native_theme::next::PartStyle) -> Option<egui::S
 
 /// `pen`, `part`'s, as egui is handed it on a box it paints `fill` under: a translucent colour
 /// laid inside the box or across its edge composited over the fill, as the connector's own
-/// styles hand a stroke (`next::stroke_color_over`); no pen stays none.
+/// styles hand a stroke (`native_theme_egui::stroke_color_over`); no pen stays none.
 pub(crate) fn pen_over(
-    part: &native_theme::next::PartStyle,
+    part: &native_theme::PartStyle,
     pen: egui::Stroke,
     fill: egui::Color32,
 ) -> egui::Stroke {
@@ -426,11 +423,11 @@ pub(crate) fn pen_over(
     }
     egui::Stroke::new(
         pen.width,
-        native_theme_egui::next::stroke_color_over(part, pen.color, Some(fill)),
+        native_theme_egui::stroke_color_over(part, pen.color, Some(fill)),
     )
 }
 
-/// The sides of `padding`, top, right, bottom and left (`next::padding_of`'s order), the theme
+/// The sides of `padding`, top, right, bottom and left (`native_theme_egui::padding_of`'s order), the theme
 /// leaves unstated, joined by ", " in that order as a *Not themeable* line names them; `None`
 /// where it states all four.
 pub(crate) fn unstated_sides(padding: [Option<f32>; 4]) -> Option<String> {
@@ -491,12 +488,12 @@ fn menu_modifier(
     role: Role,
     variant: RoleVariant,
 ) -> Option<egui::style::StyleModifier> {
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::{padding_of, radius_of, stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_egui::{padding_of, radius_of, stroke_color_of, stroke_width_of};
     let theme = ui.ctx().theme();
     let atlas = crate::app::OldAtlas::from_ctx(ui.ctx())?;
     let role_style = atlas.role_modifier(theme, role, variant);
-    let r = atlas.next_shown(ui.ctx())?;
+    let r = atlas.shown(ui.ctx())?;
     let panel = &r.popover.panel;
     let (color, width, radius) = (
         stroke_color_of(panel),
@@ -564,20 +561,20 @@ pub(crate) fn scoped(
 /// gives a row (`egui/src/widgets/button.rs:306-309`) and its `CollapsingHeader` a header
 /// (`egui/src/containers/collapsing_header.rs:531-532`), grown above a text scale of 1 to at
 /// least the row's line box in `menu.item_label(NONE)` or `expander.header_label(NONE)`
-/// ([`next_line_box`]), rounded up, and its padding (`button_padding` above and below)
-/// ([`next_grown`]), as gpui's menu rows grow (`geometry::menu_item`, `with_height_rule`) and
-/// the iced showcase's (`next::rows::scaled_height`); an unstated height is egui's own and is not
+/// ([`line_box`]), rounded up, and its padding (`button_padding` above and below)
+/// ([`grown`]), as gpui's menu rows grow (`geometry::menu_item`, `with_height_rule`) and
+/// the iced showcase's (`native_theme_egui::rows::scaled_height`); an unstated height is egui's own and is not
 /// grown: the one rule every stated row height takes (M9-150; for the
 /// expander the controller's ruling of 2026-10-23, M9c T6b). At a factor of 1 or less the stated
 /// height stands, and the connector fits the cell's vertical padding to it
 /// (`style::roles::fit_row_padding`), so the row is drawn that tall. The companion crate's
 /// `Expander` opens the scope again and follows the rule itself.
 fn grow_rows(ui: &mut egui::Ui, role: Role) {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     // the stated height as the connector wrote it, sanitised
     let stated = ui.spacing().interact_size.y;
     let padding = 2.0 * ui.spacing().button_padding.y;
-    let grown = next_value(ui, |r| {
+    let grown = value(ui, |r| {
         let (height, label) = match role {
             Role::Menu => (
                 r.menu.item(WidgetState::NONE).min_size[1],
@@ -590,8 +587,8 @@ fn grow_rows(ui: &mut egui::Ui, role: Role) {
             _ => return None,
         };
         height.map(|_| {
-            let line = next_line_box(r, &label, label.size_px);
-            next_grown(r, stated, line, padding, 0.0)
+            let line = line_box(r, &label, label.size_px);
+            grown(r, stated, line, padding, 0.0)
         })
     })
     .flatten();
@@ -806,7 +803,7 @@ pub(crate) fn surfaced(
     // the installed 0.8.0 theme's `dialog.panel.padding`, gpui-component's on each side it
     // leaves unstated
     let unstated = (surface == Surface::Dialog)
-        .then(|| next_value(ui, |r| native_theme_egui::next::padding_of(&r.dialog.panel)))
+        .then(|| value(ui, |r| native_theme_egui::padding_of(&r.dialog.panel)))
         .flatten()
         .and_then(|padding| {
             chrome.frame.inner_margin =
@@ -1385,7 +1382,7 @@ pub(crate) fn planned_drawing<'a>(
 /// What egui draws the theme's families in, as the status bar, the Theme tab and Widget Info
 /// name them (the shared crate's `status::DrawnFamily`): the two families the connector's font
 /// plan loads, the installed 0.8.0 light theme's `typography.body.family` and
-/// `typography.monospace.family` (`next::font_plan_from_system(light)`), the atlas's notes on them ([`unavailable_families`],
+/// `typography.monospace.family` (`native_theme_egui::font_plan_from_system(light)`), the atlas's notes on them ([`unavailable_families`],
 /// [`invalid_families`]), and
 /// egui's own first face of its proportional and monospace families in the fonts the pass draws
 /// with, which stays where the plan registers no face. egui draws every font in one of those
@@ -1417,8 +1414,8 @@ impl<'a> DrawnFamilies<'a> {
             })
         };
         // The families the plan loads: the installed 0.8.0 light theme's
-        // (`next::font_plan_from_system(light)`, `app::next_atlas`).
-        let light = atlas.next_resolved(egui::Theme::Light)?;
+        // (`native_theme_egui::font_plan_from_system(light)`, `app::atlas`).
+        let light = atlas.resolved(egui::Theme::Light)?;
         let (body, mono) = (
             light.typography.body.family.to_string(),
             light.typography.monospace.family.to_string(),
@@ -1488,9 +1485,9 @@ impl<'a> DrawnFamilies<'a> {
     }
 
     /// The family of `font`, the text style at the home `path`, as Widget Info's rows show it
-    /// (`next::values::home_value`'s lookup): [`Self::label`], the monospace font's for
+    /// (`values::home_value`'s lookup): [`Self::label`], the monospace font's for
     /// `typography.monospace`, the one text style the connector draws in egui's monospace family
-    /// (`next::font_plan_from_system`, the connector's `fonts.rs` module doc).
+    /// (`native_theme_egui::font_plan_from_system`, the connector's `fonts.rs` module doc).
     pub(crate) fn home_label(&self, path: &str, font: &StatedFont) -> String {
         self.label(&font.family, path == "typography.monospace")
     }
@@ -1499,7 +1496,7 @@ impl<'a> DrawnFamilies<'a> {
 /// The OS's faces of the theme's family at the weights the showcase draws besides the body's:
 /// its semibold face, for the inspector's headings gpui draws `font_semibold()` (parity decision
 /// 3), and the face at each weight of each installed 0.8.0 theme's text roles
-/// (`next::text_role_weight`), table header (`list.header_label(NONE).weight`) and tab label
+/// (`native_theme_egui::text_role_weight`), table header (`list.header_label(NONE).weight`) and tab label
 /// (`tab.label(NONE).weight`), for the page's section headings, its
 /// Typography group, its table and its tabs. Each is `native_theme::fonts::system_face` at its weight, added with
 /// `Context::add_font` after every `ThemeAtlas::install`, whose `set_fonts` replaces the
@@ -1541,17 +1538,17 @@ impl Semibold {
         &mut self,
         ctx: &egui::Context,
         atlas: &crate::app::OldAtlas,
-        face: impl Fn(&str, u16, native_theme::next::FontStyle) -> Option<(Vec<u8>, u32)>,
+        face: impl Fn(&str, u16, native_theme::FontStyle) -> Option<(Vec<u8>, u32)>,
     ) {
-        use native_theme::next::{TextStated, WidgetState};
-        use native_theme_egui::{TextRole, next};
+        use native_theme::{TextStated, WidgetState};
+        use native_theme_egui::TextRole;
 
         self.registrations = self.registrations.saturating_add(1);
         self.invalid.clear();
-        // The faces the connector's font plan asks for (`next::font_plan_from_system(light)`):
+        // The faces the connector's font plan asks for (`native_theme_egui::font_plan_from_system(light)`):
         // the light theme's body text, where it states its family and slant, as the
         // connector's face request reads them, each slant the one `system_face` takes.
-        let Some(light) = atlas.next_resolved(egui::Theme::Light) else {
+        let Some(light) = atlas.resolved(egui::Theme::Light) else {
             return;
         };
         let body = &light.typography.body;
@@ -1564,15 +1561,15 @@ impl Semibold {
             egui::FontFamily::Name(SEMIBOLD_FAMILY.into()),
         )];
         // The weights the pages draw text at besides the body's (`weighted_family`): each
-        // text role's (`next::text_role_weight`, the section headings and the Typography
+        // text role's (`native_theme_egui::text_role_weight`, the section headings and the Typography
         // group), the table header's where stated (`pages::data::TableHeader`) and the tab
-        // label's where stated (`next_tab_label`), of each
-        // scheme's installed theme whose body weight is stated (`next::font_weight`).
+        // label's where stated (`tab_label`), of each
+        // scheme's installed theme whose body weight is stated (`native_theme_egui::font_weight`).
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.next_resolved(scheme) else {
+            let Some(t) = atlas.resolved(scheme) else {
                 continue;
             };
-            let Ok(body_weight) = next::font_weight(t) else {
+            let Ok(body_weight) = native_theme_egui::font_weight(t) else {
                 continue;
             };
             let header = t.list.header_label(WidgetState::NONE);
@@ -1582,12 +1579,12 @@ impl Semibold {
                 TextRole::DialogTitle,
                 TextRole::Display,
             ]
-            .map(|role| next::text_role_weight(t, role));
+            .map(|role| native_theme_egui::text_role_weight(t, role));
             let header = header
                 .stated
                 .contains(TextStated::WEIGHT)
                 .then_some(header.weight);
-            let tab = next::role_font_weight(t, native_theme_egui::Role::Tab).ok();
+            let tab = native_theme_egui::role_font_weight(t, native_theme_egui::Role::Tab).ok();
             for weight in roles.into_iter().chain(header).chain(tab) {
                 let family = weight_family(weight);
                 if weight != body_weight && !families.iter().any(|(_, f)| *f == family) {
@@ -1711,29 +1708,29 @@ pub(crate) fn weighted_family(ui: &egui::Ui, weight: u16, body_weight: u16) -> e
 
 /// A page's or the inspector's section heading, in the installed 0.8.0 theme's section-heading
 /// role (`typography.headline`, the section divider of `docs/platform-facts.md` §2.19): its
-/// size and line height through `next::text_role_font` and `next::text_role_line_height`, its
-/// weight through [`weighted_family`], in the text colour ([`next_role_text`]) — as the iced
+/// size and line height through `native_theme_egui::text_role_font` and `native_theme_egui::text_role_line_height`, its
+/// weight through [`weighted_family`], in the text colour ([`role_text`]) — as the iced
 /// showcase's section titles are. Without an installed 0.8.0 theme, egui's `Body` size,
 /// semibold.
 pub(crate) fn heading_text(ui: &egui::Ui, text: impl Into<String>) -> egui::RichText {
-    if next_value(ui, |_| ()).is_none() {
+    if value(ui, |_| ()).is_none() {
         let size = egui::TextStyle::Body.resolve(ui.style()).size;
         return egui::RichText::new(text)
             .font(semibold_font(ui, size))
             .color(ui.visuals().text_color());
     }
-    next_role_text(ui, native_theme_egui::TextRole::SectionHeading, text)
+    role_text(ui, native_theme_egui::TextRole::SectionHeading, text)
 }
 
 /// `text` one line box tall: the size of the font `ui` sets a widget's text in (its
 /// `override_font_id`, else `style`'s) times the installed 0.8.0 theme's line height
-/// (`next::line_height`, the body text's), the platform's line box, per call. The connector
+/// (`native_theme_egui::line_height`, the body text's), the platform's line box, per call. The connector
 /// writes the line box only where it is taller than the font's own row
 /// (`Spacing::extra_text_line_spacing`, which egui adds between rows, never above the first); a
 /// `TextStyle` is a font and nothing more, so a line box shorter than the row — Adwaita's 1.21 of
 /// a Cantarell-sized font — is reachable only per text, `RichText::line_height`
 /// (`egui/src/widget_text.rs:174`). Without an installed 0.8.0 theme, the text as it is.
-pub(crate) fn next_lined(
+pub(crate) fn lined(
     ui: &egui::Ui,
     text: impl Into<String>,
     style: egui::TextStyle,
@@ -1744,22 +1741,24 @@ pub(crate) fn next_lined(
         .override_font_id
         .as_ref()
         .map_or_else(|| style.resolve(ui.style()).size, |font| font.size);
-    match next_value(ui, native_theme_egui::next::line_height) {
+    match value(ui, native_theme_egui::line_height) {
         Some(line_height) => text.line_height(Some(size * line_height)),
         None => text,
     }
 }
 
-/// A tab's label, one line box tall ([`next_lined`]), at the weight the installed 0.8.0 theme
-/// states for it (`next::role_font_weight(Role::Tab)`, `tab.label(NONE).weight`) where it also
-/// states the body's (`next::font_weight`): in the face [`Semibold`] registers at that weight
+/// A tab's label, one line box tall ([`lined`]), at the weight the installed 0.8.0 theme
+/// states for it (`native_theme_egui::role_font_weight(Role::Tab)`, `tab.label(NONE).weight`) where it also
+/// states the body's (`native_theme_egui::font_weight`): in the face [`Semibold`] registers at that weight
 /// where the fonts hold one, else in the body's ([`weighted_family`]). Where the theme states
 /// no tab weight, egui's own: the scope's proportional face, the body's.
-pub(crate) fn next_tab_label(ui: &egui::Ui, text: &'static str) -> egui::RichText {
-    use native_theme_egui::next;
-    let lined = next_lined(ui, text, egui::TextStyle::Button);
-    match next_value(ui, |r| {
-        (next::role_font_weight(r, Role::Tab), next::font_weight(r))
+pub(crate) fn tab_label(ui: &egui::Ui, text: &'static str) -> egui::RichText {
+    let lined = lined(ui, text, egui::TextStyle::Button);
+    match value(ui, |r| {
+        (
+            native_theme_egui::role_font_weight(r, Role::Tab),
+            native_theme_egui::font_weight(r),
+        )
     }) {
         Some((Ok(weight), Ok(body))) => lined.family(weighted_family(ui, weight, body)),
         _ => lined,
@@ -1768,19 +1767,16 @@ pub(crate) fn next_tab_label(ui: &egui::Ui, text: &'static str) -> egui::RichTex
 
 /// The line box of text in the 0.8.0 text style `style` of the theme `r`, drawn at `drawn`
 /// points: the style's own `line_height` where the theme states one, else `drawn` times the
-/// theme's line height (`next::line_height`), as the gpui showcase's `demo::line_box`.
-pub(crate) fn next_line_box(
-    r: &native_theme::next::ResolvedTheme,
-    style: &native_theme::next::TextStyle,
+/// theme's line height (`native_theme_egui::line_height`), as the gpui showcase's `demo::line_box`.
+pub(crate) fn line_box(
+    r: &native_theme::ResolvedTheme,
+    style: &native_theme::TextStyle,
     drawn: f32,
 ) -> f32 {
-    if style
-        .stated
-        .contains(native_theme::next::TextStated::LINE_HEIGHT)
-    {
+    if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
         style.line_height
     } else {
-        drawn * native_theme_egui::next::line_height(r)
+        drawn * native_theme_egui::line_height(r)
     }
 }
 
@@ -1789,8 +1785,8 @@ pub(crate) fn next_line_box(
 /// less; above 1 at least `line`, the row's line box at the theme's text size, which its resolve
 /// has scaled already, rounded up, with `padding` (the row's top and bottom together) and
 /// `rule`, the width of a line drawn inside the row.
-pub(crate) fn next_grown(
-    r: &native_theme::next::ResolvedTheme,
+pub(crate) fn grown(
+    r: &native_theme::ResolvedTheme,
     stated: f32,
     line: f32,
     padding: f32,
@@ -1807,20 +1803,18 @@ pub(crate) fn next_grown(
 /// showcase's `DRAWN_FILL`.
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
-/// A part's fill as the page draws it: `next::fill_of`'s colour where the theme states one,
+/// A part's fill as the page draws it: `native_theme_egui::fill_of`'s colour where the theme states one,
 /// `None` where it is unstated, or stated as layers that are all gradients (`Unmapped`, spec §10
 /// rule 4), egui's own then drawn there.
-pub(crate) fn drawn_fill(part: &native_theme::next::PartStyle) -> Option<egui::Color32> {
-    native_theme_egui::next::fill_of(part, DRAWN_FILL)
-        .ok()
-        .flatten()
+pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
+    native_theme_egui::fill_of(part, DRAWN_FILL).ok().flatten()
 }
 
 /// A part's fill as the page draws it in a state a rule states it for,
-/// `next::state_fill_of`'s colour; `None` where no rule states it, or it is `Unmapped` (spec §10
+/// `native_theme_egui::state_fill_of`'s colour; `None` where no rule states it, or it is `Unmapped` (spec §10
 /// rule 4), egui's own then drawn there.
-pub(crate) fn drawn_state_fill(part: &native_theme::next::PartStyle) -> Option<egui::Color32> {
-    native_theme_egui::next::state_fill_of(part, DRAWN_FILL)
+pub(crate) fn drawn_state_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
+    native_theme_egui::state_fill_of(part, DRAWN_FILL)
         .ok()
         .flatten()
 }
@@ -1830,24 +1824,24 @@ pub(crate) fn drawn_state_fill(part: &native_theme::next::PartStyle) -> Option<e
 type DrawnPart = (
     &'static str,
     bool,
-    fn(&native_theme::next::ResolvedTheme) -> native_theme::next::PartStyle,
+    fn(&native_theme::ResolvedTheme) -> native_theme::PartStyle,
 );
 
 /// Every fill the showcase's own drawing sites read ([`DrawnPart`]): the menu bar
-/// (`chrome::menu_panel`), the selected tab's line (`next_indicator_line`), the Icons page's
+/// (`chrome::menu_panel`), the selected tab's line (`indicator_line`), the Icons page's
 /// skeleton, the toggle's and the edit switch's checked fills (`pages::basic::toggle_on_at`,
-/// `edit_look`), the edit switch's hovered and pressed ones (`next::toolbar_button_checked`), the
+/// `edit_look`), the edit switch's hovered and pressed ones (`native_theme_egui::toolbar_button_checked`), the
 /// two toggles' hovered and pressed ones, the push button's and the flat button's
 /// (`pages::basic::toggle_on_in`), a
-/// toolbar button's at rest ([`next_toolbar_button`]), the side-panel toggle's, a flat button's
+/// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's, a flat button's
 /// (`chrome::toggle_checked`), the Basic
 /// list's and the table's frames (`list_frame`), their rows and
 /// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
 /// selected or not, and the list's hovered or not; the table's rows are never hovered), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line.
 const DRAWN_FILLS: &[DrawnPart] = {
-    use native_theme::next::ListVariant::{Plain, Table};
-    use native_theme::next::WidgetState as S;
+    use native_theme::ListVariant::{Plain, Table};
+    use native_theme::WidgetState as S;
 
     use crate::pages::basic::list_query as q;
     const H: S = S::HOVER;
@@ -1873,14 +1867,14 @@ const DRAWN_FILLS: &[DrawnPart] = {
         }),
         ("button.body(CHECKED; variant=Flat).fill", true, |r| {
             r.button
-                .body(native_theme::next::ButtonQuery::flat().with_state(S::CHECKED))
+                .body(native_theme::ButtonQuery::flat().with_state(S::CHECKED))
         }),
         (
             "button.body(HOVER|CHECKED; variant=Flat).fill",
             false,
             |r| {
                 r.button
-                    .body(native_theme::next::ButtonQuery::flat().with_state(H | S::CHECKED))
+                    .body(native_theme::ButtonQuery::flat().with_state(H | S::CHECKED))
             },
         ),
         (
@@ -1888,7 +1882,7 @@ const DRAWN_FILLS: &[DrawnPart] = {
             false,
             |r| {
                 r.button
-                    .body(native_theme::next::ButtonQuery::flat().with_state(P | S::CHECKED))
+                    .body(native_theme::ButtonQuery::flat().with_state(P | S::CHECKED))
             },
         ),
         ("toolbar.button(CHECKED).fill", true, |r| {
@@ -1999,15 +1993,15 @@ const DRAWN_FILLS: &[DrawnPart] = {
 /// are all gradients, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
 /// the atlas's notes: the drawing site draws egui's own there ([`drawn_fill`],
 /// [`drawn_state_fill`]; spec §10, rule 4).
-pub(crate) fn drawn_fills_unmapped(r: &native_theme::next::ResolvedTheme) -> Vec<Note> {
+pub(crate) fn drawn_fills_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Note> {
     DRAWN_FILLS
         .iter()
         .filter_map(|&(home, ruled, part)| {
             let part = part(r);
             let read = if ruled {
-                native_theme_egui::next::state_fill_of(&part, home)
+                native_theme_egui::state_fill_of(&part, home)
             } else {
-                native_theme_egui::next::fill_of(&part, home)
+                native_theme_egui::fill_of(&part, home)
             };
             read.err().map(|e| Note::unmapped(e.home()))
         })
@@ -2015,26 +2009,26 @@ pub(crate) fn drawn_fills_unmapped(r: &native_theme::next::ResolvedTheme) -> Vec
 }
 
 /// The value `build` gives for the installed 0.8.0 theme the window shows
-/// (`OldAtlas::next_shown`: the scheme egui draws, for an inactive window while it is not
-/// focused), as the gpui showcase's `support::next_value`; `None` without an installed 0.8.0
+/// (`OldAtlas::shown`: the scheme egui draws, for an inactive window while it is not
+/// focused), as the gpui showcase's `support::value`; `None` without an installed 0.8.0
 /// theme.
-pub(crate) fn next_value<T>(
+pub(crate) fn value<T>(
     ui: &egui::Ui,
-    build: impl FnOnce(&native_theme::next::ResolvedTheme) -> T,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> T,
 ) -> Option<T> {
     let atlas = crate::app::OldAtlas::from_ctx(ui.ctx())?;
-    atlas.next_shown(ui.ctx()).map(build)
+    atlas.shown(ui.ctx()).map(build)
 }
 
 /// One of the four layout metrics of the installed 0.8.0 theme (`layout.widget_gap`,
 /// `container_margin`, `window_margin` or `section_gap`), as `build` reads it from the theme's
 /// layout: `None` where the theme states none, and without an installed 0.8.0 theme, as the
-/// gpui showcase's `support::next_metric`.
-pub(crate) fn next_metric(
+/// gpui showcase's `support::metric`.
+pub(crate) fn metric(
     ui: &egui::Ui,
-    build: fn(&native_theme::next::LayoutMetrics) -> Option<f32>,
+    build: fn(&native_theme::LayoutMetrics) -> Option<f32>,
 ) -> Option<f32> {
-    next_value(ui, |r| build(&r.layout)).flatten()
+    value(ui, |r| build(&r.layout)).flatten()
 }
 
 /// Make the rest of `ui` a tool button's, the icon-only button of a toolbar, the status bar and
@@ -2046,7 +2040,7 @@ pub(crate) fn next_metric(
 /// under the pointer and while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
 /// leaves the scope's own hovered and pressed button's where none does (spec §10, rule 0).
-pub(crate) fn next_tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32>; 4]) {
+pub(crate) fn tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32>; 4]) {
     ghost(ui);
     let own = ui.spacing().button_padding;
     let spacing = ui.spacing_mut();
@@ -2055,18 +2049,18 @@ pub(crate) fn next_tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32
 }
 
 /// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
-/// ([`next_tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
+/// ([`tool_button`]) filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
 /// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
 /// entry, and Ghost, transparent, where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
-pub(crate) fn next_toolbar_button(
+pub(crate) fn toolbar_button(
     ui: &mut egui::Ui,
     padding: [Option<f32>; 4],
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
 ) -> bool {
-    next_tool_button(ui, padding);
-    let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::next::WidgetState::NONE)));
+    tool_button(ui, padding);
+    let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
     }
@@ -2074,7 +2068,7 @@ pub(crate) fn next_toolbar_button(
 }
 
 /// Make the rest of `ui`, a «toolbar» scope in `RoleVariant::Disabled`, a disabled toolbar
-/// button's: a tool button ([`next_tool_button`]) that keeps the fill the connector's Disabled
+/// button's: a tool button ([`tool_button`]) that keeps the fill the connector's Disabled
 /// toolbar cell gives the scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
@@ -2082,15 +2076,15 @@ pub(crate) fn next_toolbar_button(
 /// is filled. Its corners are the scope's, `toolbar.button(DISABLED).corners` where a rule states
 /// it for the state, else `toolbar.button(NONE).corners` where stated; egui fades it all by the
 /// scope's `disabled_alpha` (`Ui::disable`).
-pub(crate) fn next_disabled_toolbar_button(
+pub(crate) fn disabled_toolbar_button(
     ui: &mut egui::Ui,
     padding: [Option<f32>; 4],
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
 ) -> bool {
     let cell = ui.visuals().widgets.inactive.weak_bg_fill;
-    next_tool_button(ui, padding);
+    tool_button(ui, padding);
     let filled = r
-        .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::next::WidgetState::DISABLED)))
+        .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
         .is_some();
     if filled {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = cell;
@@ -2155,11 +2149,11 @@ pub(crate) fn remember_state<S: ResponseState>(
 /// `None` where it states none, or none is installed, and the icon keeps the colour it is
 /// loaded in. Never the label's: no rule makes the icon take it.
 pub(crate) fn tool_icon_color(
-    r: Option<&native_theme::next::ResolvedTheme>,
+    r: Option<&native_theme::ResolvedTheme>,
     (hovered, pressed): (bool, bool),
     checked: bool,
 ) -> Option<egui::Color32> {
-    use native_theme::next::{IconStated, WidgetState};
+    use native_theme::{IconStated, WidgetState};
     let r = r?;
     let state = if pressed {
         WidgetState::PRESSED
@@ -2176,7 +2170,7 @@ pub(crate) fn tool_icon_color(
     let icon = r.toolbar.button_icon(state);
     icon.stated
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::next::to_color32(icon.color))
+        .then(|| native_theme_egui::to_color32(icon.color))
 }
 
 /// The colour `toolbar.button_icon(DISABLED).color` of the installed 0.8.0 theme `r` states for
@@ -2186,14 +2180,12 @@ pub(crate) fn tool_icon_color(
 /// icon with it, by the scope's `disabled_alpha` (`Ui::disable`). `None` where no rule states it,
 /// and the icon loads in the scope's text colour, `toolbar.button_label(NONE).color` where
 /// stated, which egui fades the same way, its own treatment of the state (spec §10, rule 0).
-pub(crate) fn disabled_tool_icon_color(
-    r: &native_theme::next::ResolvedTheme,
-) -> Option<egui::Color32> {
-    use native_theme::next::{IconStated, WidgetState};
+pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Option<egui::Color32> {
+    use native_theme::{IconStated, WidgetState};
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
     icon.from_state
         .contains(IconStated::COLOR)
-        .then(|| native_theme_egui::next::to_color32(icon.color))
+        .then(|| native_theme_egui::to_color32(icon.color))
 }
 
 /// The one colour an OS icon theme's icon on a disabled toolbar button is drawn in over its own
@@ -2201,10 +2193,10 @@ pub(crate) fn disabled_tool_icon_color(
 /// where a rule states it, else `toolbar.button_label(DISABLED).color` where a rule states it for
 /// `DISABLED` (asked alone, spec §2, `from_state`), the label the toolbar's Disabled cell
 /// letters the button in. `None` where neither, and the icon keeps the colours it loads in.
-pub(crate) fn disabled_tool_tint(r: &native_theme::next::ResolvedTheme) -> Option<egui::Color32> {
-    use native_theme::next::WidgetState;
+pub(crate) fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<egui::Color32> {
+    use native_theme::WidgetState;
     disabled_tool_icon_color(r).or_else(|| {
-        native_theme_egui::next::state_text_color_of(&r.toolbar.button_label(WidgetState::DISABLED))
+        native_theme_egui::state_text_color_of(&r.toolbar.button_label(WidgetState::DISABLED))
     })
 }
 
@@ -2227,7 +2219,7 @@ pub(crate) fn loaded_in<T>(
 }
 
 /// The height egui gives an icon-only tool button with a `size` tall icon in a `Role::Button`
-/// scope over `ui` ([`next_tool_button`]), `top` its stated top padding, else the scope's own
+/// scope over `ui` ([`tool_button`]), `top` its stated top padding, else the scope's own
 /// `button_padding.y`: the icon and, above and below it, the padding as egui frames a button,
 /// its inner margin whole points, the padding rounded less the resting border's width rounded
 /// (`Margin::from`, `epaint-0.37.0/src/margin.rs:108-120`;
@@ -2247,22 +2239,20 @@ pub(crate) fn tool_button_height(ui: &egui::Ui, size: f32, top: Option<f32>) -> 
 }
 
 /// A tool button's padding, `button.body(NONE).padding` of the installed 0.8.0 theme `r`, top,
-/// right, bottom, left, each where stated (`next::padding_of`); none without a 0.8.0 theme.
-pub(crate) fn tool_padding(r: Option<&native_theme::next::ResolvedTheme>) -> [Option<f32>; 4] {
+/// right, bottom, left, each where stated (`native_theme_egui::padding_of`); none without a 0.8.0 theme.
+pub(crate) fn tool_padding(r: Option<&native_theme::ResolvedTheme>) -> [Option<f32>; 4] {
     r.map_or([None; 4], |r| {
-        native_theme_egui::next::padding_of(&r.button.body(native_theme::next::WidgetState::NONE))
+        native_theme_egui::padding_of(&r.button.body(native_theme::WidgetState::NONE))
     })
 }
 
 /// A toolbar button's icon size, `toolbar.button_icon(NONE).size`, where the installed 0.8.0
 /// theme `r` states it; `None` where it does not, or none is installed: the button then shows
 /// its label in place of its icon.
-pub(crate) fn tool_icon_size(r: Option<&native_theme::next::ResolvedTheme>) -> Option<f32> {
-    let icon = r?
-        .toolbar
-        .button_icon(native_theme::next::WidgetState::NONE);
+pub(crate) fn tool_icon_size(r: Option<&native_theme::ResolvedTheme>) -> Option<f32> {
+    let icon = r?.toolbar.button_icon(native_theme::WidgetState::NONE);
     icon.stated
-        .contains(native_theme::next::IconStated::SIZE)
+        .contains(native_theme::IconStated::SIZE)
         .then_some(icon.size)
 }
 
@@ -2271,27 +2261,26 @@ pub(crate) fn tool_icon_size(r: Option<&native_theme::next::ResolvedTheme>) -> O
 /// error banner's icon); `None` where it states none, or none is installed: each then shows its
 /// label in place of its icon, or the banner its text alone.
 pub(crate) fn small_icon_size(ui: &egui::Ui) -> Option<f32> {
-    next_value(ui, |r| r.icons.sizes.small).flatten()
+    value(ui, |r| r.icons.sizes.small).flatten()
 }
 
 /// Text in the installed 0.8.0 theme's text role `role`, its
-/// size and line height through `next::text_role_font` and `next::text_role_line_height`, which
+/// size and line height through `native_theme_egui::text_role_font` and `native_theme_egui::text_role_line_height`, which
 /// the theme's resolve has scaled already, its weight through [`weighted_family`], in the text
 /// colour; without an installed 0.8.0 theme, egui's `Body` text.
-pub(crate) fn next_role_text(
+pub(crate) fn role_text(
     ui: &egui::Ui,
     role: native_theme_egui::TextRole,
     text: impl Into<String>,
 ) -> egui::RichText {
-    use native_theme_egui::next;
     let colour = ui.visuals().text_color();
     let text = egui::RichText::new(text).color(colour);
-    let Some((size, line_height, weight, body_weight)) = next_value(ui, |r| {
+    let Some((size, line_height, weight, body_weight)) = value(ui, |r| {
         (
-            next::text_role_font(r, role).size,
-            next::text_role_line_height(r, role),
-            next::text_role_weight(r, role),
-            next::font_weight(r),
+            native_theme_egui::text_role_font(r, role).size,
+            native_theme_egui::text_role_line_height(r, role),
+            native_theme_egui::text_role_weight(r, role),
+            native_theme_egui::font_weight(r),
         )
     }) else {
         return text;
@@ -2338,7 +2327,7 @@ pub(crate) struct TabLine {
 }
 
 /// What a row of tabs ([`tab_bar`]) draws beyond what its `Role::Tab` scope carries, read from
-/// the installed 0.8.0 theme ([`TabLook::next`]): the page and inspector tab rows' and the Basic
+/// the installed 0.8.0 theme ([`TabLook::of`]): the page and inspector tab rows' and the Basic
 /// page's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TabLook {
@@ -2351,7 +2340,7 @@ pub(crate) struct TabLook {
     /// The radius the selected tab's bottom corners curve out by into the bar, where the theme
     /// states a positive, finite one ([`tab_flares`]).
     pub flare: Option<f32>,
-    /// A tab's label, one line box tall, at the tab's weight ([`next_tab_label`]).
+    /// A tab's label, one line box tall, at the tab's weight ([`tab_label`]).
     pub label: fn(&egui::Ui, &'static str) -> egui::RichText,
 }
 
@@ -2360,13 +2349,13 @@ impl TabLook {
     /// rule 0): at least `tab.tab(NONE).min_size[0]` wide, else no least width, as egui's
     /// `Button` has none (egui-0.37.0 `src/widgets/button.rs:67`); the tabs the scope's
     /// `item_spacing.x` apart, `tab.item_gap` where stated, else the layout's own; the line of
-    /// [`next_indicator_line`]; the flares of [`next_outward_radius`], which [`tab_bar`] paints in
+    /// [`indicator_line`]; the flares of [`outward_radius`], which [`tab_bar`] paints in
     /// the scope's selected tab's fill and outline, the ones the connector writes from
-    /// `tab.tab(SELECTED)`; the labels [`next_tab_label`]. Without a 0.8.0 theme, egui's own tabs.
-    pub(crate) fn next(r: Option<&native_theme::next::ResolvedTheme>) -> Self {
+    /// `tab.tab(SELECTED)`; the labels [`tab_label`]. Without a 0.8.0 theme, egui's own tabs.
+    pub(crate) fn of(r: Option<&native_theme::ResolvedTheme>) -> Self {
         Self {
             min_width: r
-                .and_then(|r| r.tab.tab(native_theme::next::WidgetState::NONE).min_size[0])
+                .and_then(|r| r.tab.tab(native_theme::WidgetState::NONE).min_size[0])
                 .unwrap_or_default(),
             gap_unstated: match r {
                 Some(r) if r.tab.item_gap.is_some() => None,
@@ -2380,9 +2369,9 @@ impl TabLook {
                      widgets of a row (item_spacing.x)",
                 ),
             },
-            line: r.and_then(next_indicator_line),
-            flare: r.and_then(next_outward_radius),
-            label: next_tab_label,
+            line: r.and_then(indicator_line),
+            flare: r.and_then(outward_radius),
+            label: tab_label,
         }
     }
 }
@@ -2391,15 +2380,15 @@ impl TabLook {
 /// `tab.indicator(SELECTED)`, its `fill` the line's colour and its exact height (`min_size[1]`)
 /// its thickness, a positive one, along `tab.indicator_side` (spec §5, notes to the table), where
 /// the theme states all three; else no line, as egui's `Button` draws none.
-pub(crate) fn next_indicator_line(r: &native_theme::next::ResolvedTheme) -> Option<TabLine> {
-    let indicator = r.tab.indicator(native_theme::next::WidgetState::SELECTED);
+pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme) -> Option<TabLine> {
+    let indicator = r.tab.indicator(native_theme::WidgetState::SELECTED);
     let colour = drawn_fill(&indicator)?;
     let width = indicator.min_size[1].filter(|w| w.is_finite() && *w > 0.0)?;
     let side = r.tab.indicator_side?;
     Some(TabLine {
         colour,
         width,
-        top: side == native_theme::next::TabIndicatorSide::Top,
+        top: side == native_theme::TabIndicatorSide::Top,
     })
 }
 
@@ -2435,7 +2424,7 @@ fn tab_indicator(
 /// `TabView`), where it states a positive, finite one: [`tab_bar`] draws the flares for it and
 /// the Basic page's column rule makes room for them. `None` where it draws none: unstated, 0,
 /// or not a finite length.
-pub(crate) fn next_outward_radius(r: &native_theme::next::ResolvedTheme) -> Option<f32> {
+pub(crate) fn outward_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
     r.tab
         .active_outward_corner_radius
         .filter(|r| r.is_finite() && *r > 0.0)
@@ -2518,7 +2507,7 @@ fn tab_flares(
 }
 
 /// Scrolls a scrolling tab row so its selected tab, the `index`th, drawn at `tab`, shows whole
-/// with its flares (`flare`, [`next_outward_radius`]), as the iced showcase's page tab strip scrolls
+/// with its flares (`flare`, [`outward_radius`]), as the iced showcase's page tab strip scrolls
 /// to the open tab (`reveal_open_tab`): once each time the selected tab, its place in the row or
 /// the row's view changes, which a page opened from anywhere (`--tab`, the palette, a menu, a
 /// click), a theme install and a window resize do, so a sideways scroll of the user's own stands

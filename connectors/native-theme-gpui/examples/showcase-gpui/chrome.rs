@@ -5,7 +5,6 @@ use gpui::{
     Menu, MenuItem, Pixels, SharedString, Styled as _, StyledText, Window, px,
 };
 use gpui_component::{ActiveTheme as _, IconName, WindowExt as _};
-use native_theme_gpui::next;
 use native_theme_showcase_support::status;
 
 use crate::Page;
@@ -15,7 +14,7 @@ use crate::app::{
     ToggleSidePanel, Zoom,
 };
 use crate::demo::{SeparatorKind, TabBarKind};
-use crate::support::{next_metric, preset_items};
+use crate::support::{metric, preset_items};
 use crate::{
     CHROME_LABEL_ICON_THEME, CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME,
     CHROME_MENU_BAR, CHROME_PAGE_TABS, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_SEPARATOR,
@@ -166,7 +165,7 @@ fn menu_bar(app: &Showcase, cx: &App) -> impl IntoElement {
     demo::menu_bar(
         &app.info_ui,
         cx,
-        next_metric(cx, next::geometry::container_margin),
+        metric(cx, native_theme_gpui::geometry::container_margin),
         &app.menus,
     )
     .debug_selector(|| CHROME_MENU_BAR.into())
@@ -199,8 +198,8 @@ pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
     demo::toolbar(
         ui,
         cx,
-        next_metric(cx, next::geometry::container_margin),
-        next_metric(cx, next::geometry::widget_gap),
+        metric(cx, native_theme_gpui::geometry::container_margin),
+        metric(cx, native_theme_gpui::geometry::widget_gap),
         [
             demo::toolbar_button(
                 ui,
@@ -259,11 +258,11 @@ pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
 /// scroll, on `side_panel_scroll`, where they are taller than the panel.
 pub(crate) fn side_panel(app: &Showcase, cx: &Context<Showcase>) -> impl IntoElement {
     let ui = &app.info_ui;
-    let margin = next_metric(cx, next::geometry::container_margin);
+    let margin = metric(cx, native_theme_gpui::geometry::container_margin);
     let settings = demo::theme_settings(
         ui,
         cx,
-        next_metric(cx, next::geometry::widget_gap),
+        metric(cx, native_theme_gpui::geometry::widget_gap),
         [
             (
                 CHROME_LABEL_THEME,
@@ -326,7 +325,7 @@ pub(crate) fn page_tabs(app: &Showcase, cx: &App) -> impl IntoElement {
         &app.info_ui,
         cx,
         TabBarKind::Pages,
-        next_metric(cx, next::geometry::container_margin),
+        metric(cx, native_theme_gpui::geometry::container_margin),
         Page::ALL.map(|page| (page.label(), page.tab())),
         app.active_page.index(),
         Some(&app.sample_icon(IconName::ChevronDown)),
@@ -385,7 +384,7 @@ pub(crate) fn status_bar(
         environment,
         environment_text,
         shown,
-        next_metric(cx, next::geometry::widget_gap),
+        metric(cx, native_theme_gpui::geometry::widget_gap),
     )
     .rounded_bl(corners.bottom_left)
     .rounded_br(corners.bottom_right)
@@ -393,7 +392,7 @@ pub(crate) fn status_bar(
 }
 
 /// The status bar's environment text (spec §2.7), the shared crate's items
-/// (`next::status::environment_drawn`): the desktop, the preset and colour
+/// (`native_theme_gpui::status::environment_drawn`): the desktop, the preset and colour
 /// mode, the installed theme's `typography.body` (`Showcase::original_font`,
 /// a style stating nothing where no theme could be read) by the family gpui
 /// draws and the size in the unit its source stated, and, once a native
@@ -416,7 +415,7 @@ pub(crate) fn status_environment(app: &Showcase, cx: &App) -> Vec<String> {
             families.drawn(&app.original_font.family, asked)
         });
     let context = crate::support::requested_context(cx);
-    native_theme_showcase_support::next::status::environment_drawn(
+    native_theme_showcase_support::status::environment_drawn(
         &preset,
         mode,
         &app.original_font,

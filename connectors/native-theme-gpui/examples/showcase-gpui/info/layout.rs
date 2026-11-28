@@ -3,15 +3,13 @@
 use gpui::Pixels;
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::next::TabIndicatorSide;
-use native_theme::next::{ResolvedTheme as NextTheme, WidgetState};
-use native_theme_gpui::next::{
-    fill_of, padding_of, state_fill_of, state_text_color_of, text_color_of,
-};
+use native_theme::TabIndicatorSide;
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::ring_stroke_color_of;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{SeparatorLook, TabLook};
+use native_theme_gpui::{fill_of, padding_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
     WidgetInfo,
@@ -48,7 +46,7 @@ pub fn spacing_box(
             .config("container_margin", layout_value(padding))
             .config("widget_gap", layout_value(gap)),
     };
-    let info = info.not_themeable("receivers", "none a theme can write: Theme::spacing_tokens() returns SpacingTokens::default() with no field behind it (gpui-component/theme/mod.rs, spacing_tokens), and its readers get that default: a Dialog's viewport margin (gpui-component/dialog/dialog.rs, Dialog), a GridLayout's gap (gpui-component/grid_layout.rs, grid_layout) and, through Theme::semantic_tokens, a Questionnaire's metrics (gpui-component/questionnaire/components.rs, QuestionnaireMetrics). So these four are the application's to apply (native-theme-gpui/next/geometry.rs, widget_gap)");
+    let info = info.not_themeable("receivers", "none a theme can write: Theme::spacing_tokens() returns SpacingTokens::default() with no field behind it (gpui-component/theme/mod.rs, spacing_tokens), and its readers get that default: a Dialog's viewport margin (gpui-component/dialog/dialog.rs, Dialog), a GridLayout's gap (gpui-component/grid_layout.rs, grid_layout) and, through Theme::semantic_tokens, a Questionnaire's metrics (gpui-component/questionnaire/components.rs, QuestionnaireMetrics). So these four are the application's to apply (native-theme-gpui/mapping/geometry.rs, widget_gap)");
     match kind {
         SpacingBox::Window => info.instance(
             "holds",
@@ -75,7 +73,7 @@ fn sample_room(t: &Theme) -> String {
 }
 
 /// A plain line drawn by `native_theme_gpui::widgets::Separator` in `look`,
-/// the installed 0.8.0 theme's (`SeparatorLook::next_of`), with `room` above
+/// the installed 0.8.0 theme's (`SeparatorLook::of`), with `room` above
 /// and below where `demo::separator` gives it some.
 #[cfg(feature = "widgets")]
 pub fn native_separator(t: &Theme, look: &SeparatorLook, room: bool) -> WidgetInfo {
@@ -108,14 +106,14 @@ pub fn native_separator(t: &Theme, look: &SeparatorLook, room: bool) -> WidgetIn
 pub fn separator(
     t: &Theme,
     kind: SeparatorKind,
-    native: Option<&native_theme::next::ResolvedTheme>,
+    native: Option<&native_theme::ResolvedTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Separator").variant(kind.name());
     let info = match native {
         Some(r) => info.color(claim(
             "line",
             "separator.color",
-            super::next_stated(r.separator.color),
+            super::stated(r.separator.color),
             "showcase",
         )),
         None => info.color(claim(
@@ -167,11 +165,11 @@ pub fn separator(
 
 /// Each side of a GroupBox's content padding, named by where it comes from:
 /// the side
-/// `card.container(NONE)` states (`next::geometry::group_box_content`),
+/// `card.container(NONE)` states (`native_theme_gpui::geometry::group_box_content`),
 /// else `margin`, the installed theme's `layout.container_margin`, which the
-/// showcase pads an unstated side with (`demo::next_padded`), else `own`, the
+/// showcase pads an unstated side with (`demo::padded`), else `own`, the
 /// variant's own.
-fn next_content_padding(native: Option<&NextTheme>, margin: Option<Pixels>, own: &str) -> String {
+fn content_padding(native: Option<&NtTheme>, margin: Option<Pixels>, own: &str) -> String {
     let side = |name: &str, stated: Option<f32>| match (native, stated, margin) {
         (Some(_), Some(v), _) => format!("{name} {}px, card.container(NONE)'s", px_text(v)),
         (Some(_), None, Some(m)) => {
@@ -192,13 +190,13 @@ fn next_content_padding(native: Option<&NextTheme>, margin: Option<Pixels>, own:
 }
 
 /// `info` with the edge
-/// `next::geometry::group_box_content` draws on a GroupBox's content of
+/// `native_theme_gpui::geometry::group_box_content` draws on a GroupBox's content of
 /// `kind`, `card.container(NONE)`'s stroke, and its line: none where the
 /// stroke is 0 wide, which an Outline box's own edge gives way to; where the
 /// theme states no stroke, the builder sets none, and the box keeps
 /// upstream's edge, an Outline box's `border_1` in `border` and none on a
 /// Normal or Fill one.
-fn next_card_edge(info: WidgetInfo, t: &Theme, r: &NextTheme, kind: GroupBoxKind) -> WidgetInfo {
+fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> WidgetInfo {
     let container = r.card.container(WidgetState::NONE);
     let outline = kind == GroupBoxKind::Outline;
     let Some(width) = stroke_width_of(&container) else {
@@ -209,7 +207,7 @@ fn next_card_edge(info: WidgetInfo, t: &Theme, r: &NextTheme, kind: GroupBoxKind
         "card.container(NONE).stroke.color",
         stroke_color_of(&r.card.container(WidgetState::NONE)),
         Some(width),
-        "native-theme-gpui/next/builders.rs:777",
+        "native-theme-gpui/mapping/builders.rs:777",
     ))
     .config("edge", match (width > 0.0, outline) {
         (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
@@ -218,7 +216,7 @@ fn next_card_edge(info: WidgetInfo, t: &Theme, r: &NextTheme, kind: GroupBoxKind
     })
 }
 
-/// [`next_card_edge`] where the theme states no `card.container(NONE)`
+/// [`card_edge`] where the theme states no `card.container(NONE)`
 /// stroke: the variant's own edge.
 pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind) -> WidgetInfo {
     if kind == GroupBoxKind::Outline {
@@ -235,15 +233,15 @@ pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind
 }
 
 /// A `GroupBox` of `kind` titled `title`, on the 0.8.0 model.
-/// `native` is the installed 0.8.0 theme `next::geometry::group_box_content`
+/// `native` is the installed 0.8.0 theme `native_theme_gpui::geometry::group_box_content`
 /// refined its content from, where it did (`demo::group_box`), whose line
 /// is recorded where `demo::group_box` applies the builder, and `margin`
 /// that theme's `layout.container_margin`, which pads the sides the theme
 /// leaves unstated. The caller adds what the content is.
-pub fn next_group_box(
+pub fn group_box(
     t: &Theme,
     kind: GroupBoxKind,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
     margin: Option<Pixels>,
     title: &str,
 ) -> WidgetInfo {
@@ -266,7 +264,7 @@ pub fn next_group_box(
     // (fill, edge) per variant (group_box.rs:143-147), under the card's
     // fill and edge where the builder refined the content.
     let info = match (kind, native) {
-        (_, Some(r)) => next_card_edge(
+        (_, Some(r)) => card_edge(
             info.colors(stated_claim(
                 "fill",
                 "card.container(NONE).fill",
@@ -274,7 +272,7 @@ pub fn next_group_box(
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/next/builders.rs:779",
+                "native-theme-gpui/mapping/builders.rs:779",
             )),
             t,
             r,
@@ -323,8 +321,8 @@ pub fn next_group_box(
         GroupBoxKind::Outline => "p_4, the Outline variant's own",
     };
     let info = match native {
-        Some(_) => info.config("padding", next_content_padding(native, margin, own)),
-        None => info.not_themeable("padding", next_content_padding(None, None, own)),
+        Some(_) => info.config("padding", content_padding(native, margin, own)),
+        None => info.not_themeable("padding", content_padding(None, None, own)),
     };
     info.not_themeable(
         "gaps",
@@ -335,12 +333,12 @@ pub fn next_group_box(
 
 /// The `Accordion`, drawn while gpui's `reduce_motion` is as given.
 /// `refined` is `None` where no 0.8.0 theme is installed, else whether
-/// `next::geometry::accordion_title` refined the titles and
-/// `next::geometry::accordion` coloured the edges, whose geometry lines --
+/// `native_theme_gpui::geometry::accordion_title` refined the titles and
+/// `native_theme_gpui::geometry::accordion` coloured the edges, whose geometry lines --
 /// recorded where `demo::accordion` applies the builders -- then name the
 /// colours; where a builder lacks a value, its part keeps upstream's colours
 /// and its line says at which home (spec §10, rule 0).
-pub fn next_accordion(
+pub fn accordion(
     t: &Theme,
     reduce_motion: bool,
     items: usize,
@@ -381,7 +379,7 @@ pub fn expander(
 
 /// What upstream's Accordion draws of its own, onto `info`: the Layout
 /// page's and, without a native theme, the Basic page's expanders.
-/// `refined` as [`next_accordion`] takes it; `None` for the expanders.
+/// `refined` as [`accordion`] takes it; `None` for the expanders.
 fn upstream_accordion(
     info: WidgetInfo,
     t: &Theme,
@@ -465,19 +463,19 @@ fn upstream_accordion(
 }
 
 /// A card: a Fill `GroupBox` with no title, on the 0.8.0 model. `native` is
-/// the installed 0.8.0 theme `next::geometry::group_box_content` refined its
+/// the installed 0.8.0 theme `native_theme_gpui::geometry::group_box_content` refined its
 /// content from, where it did (`demo::card`): the content then takes
 /// `card.container(NONE)`'s fill and edge. `container_margin` is that
 /// theme's `layout.container_margin`, which pads the sides the theme leaves
 /// unstated. Its geometry line is recorded where the helper applies the
 /// builder.
-pub fn card(t: &Theme, native: Option<&NextTheme>, container_margin: Option<Pixels>) -> WidgetInfo {
+pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels>) -> WidgetInfo {
     // No content text: the content is a Label, which paints foreground on
     // its own element over the group box's colour (label.rs:213) and
     // reports itself.
     let info = WidgetInfo::new("GroupBox").variant("Fill, a card");
     let info = match native {
-        Some(r) => next_card_edge(
+        Some(r) => card_edge(
             info.colors(stated_claim(
                 "fill",
                 "card.container(NONE).fill",
@@ -485,7 +483,7 @@ pub fn card(t: &Theme, native: Option<&NextTheme>, container_margin: Option<Pixe
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/next/builders.rs:779",
+                "native-theme-gpui/mapping/builders.rs:779",
             )),
             t,
             r,
@@ -500,11 +498,8 @@ pub fn card(t: &Theme, native: Option<&NextTheme>, container_margin: Option<Pixe
     };
     let own = "p_4, the Fill variant's own";
     let info = match native {
-        Some(_) => info.config(
-            "padding",
-            next_content_padding(native, container_margin, own),
-        ),
-        None => info.not_themeable("padding", next_content_padding(None, None, own)),
+        Some(_) => info.config("padding", content_padding(native, container_margin, own)),
+        None => info.not_themeable("padding", content_padding(None, None, own)),
     };
     info.instance("content", "a body-text Label, which reports itself")
 }
@@ -515,12 +510,12 @@ const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus
 
 /// A `TabBar` of the Tab variant over `labels`, the one at `selected`
 /// shown, its per-call seams taken from `native` where a 0.8.0 theme is
-/// installed (`demo::tab_row`, `demo::next_tab`).
+/// installed (`demo::tab_row`, `demo::tab`).
 pub fn tab_row(
     t: &Theme,
     labels: &[&'static str],
     selected: usize,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = match native {
         Some(r) => upstream_tab_row(t, WidgetInfo::new("TabBar").variant("Tab"))
@@ -593,12 +588,12 @@ fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
 /// shown and the one at `disabled` taking no click, above the showcase's
 /// panel, its per-call seams taken from `native` where a 0.8.0 theme is
 /// installed (`demo::folder_tab_row`).
-pub fn next_folder_tab_row(
+pub fn folder_tab_row(
     t: &Theme,
     labels: &[&'static str],
     selected: usize,
     disabled: usize,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let from = |field: &str| match native {
         Some(_) => format!(", from layout.{field}"),
@@ -697,16 +692,16 @@ pub fn next_folder_tab_row(
 
 /// The font line of a Folder tab's label of the installed 0.8.0 theme,
 /// whose `typography` and `tab.label(NONE)`, `label`, it is lettered in
-/// (`demo::next_text_in`) where `label` gives a font gpui can letter it in;
+/// (`demo::text_in`) where `label` gives a font gpui can letter it in;
 /// else upstream's own label.
 pub fn folder_tab_font(
-    typography: &native_theme::next::Typography,
-    label: &native_theme::next::TextStyle,
+    typography: &native_theme::Typography,
+    label: &native_theme::TextStyle,
 ) -> String {
-    match native_theme_gpui::next::label_font_unmapped(label, "tab.label(NONE)") {
+    match native_theme_gpui::label_font_unmapped(label, "tab.label(NONE)") {
         None => format!(
             "tab.label(NONE): {}, on each label, a child over the text_sm the Tab sets on itself (tab/tab.rs, RenderOnce for Tab)",
-            super::next_drawn_font(label, &super::typography::line_box_text(typography, label))
+            super::drawn_font(label, &super::typography::line_box_text(typography, label))
         ),
         Some(unstated) => format!(
             "text_sm, the Tab's own: the theme states no value gpui can take at {}, so each label is upstream's (tab/tab.rs, RenderOnce for Tab; spec §10, rule 0)",
@@ -741,14 +736,14 @@ pub fn folder_tab_size(min_size: [Option<f32>; 2]) -> String {
 /// image, which does not turn -- and `gap`, the `layout.widget_gap` that
 /// parts the items where the theme states the frame.
 pub fn native_expander(
-    r: &NextTheme,
+    r: &NtTheme,
     t: &Theme,
     titles: [&'static str; 2],
     open: [bool; 2],
     [arrow, turned]: [&SampleIcon; 2],
     gap: Option<Pixels>,
 ) -> WidgetInfo {
-    let look = ExpanderLook::next_of(r);
+    let look = ExpanderLook::of(r);
     let e = &look;
     // The frame is drawn at the stated stroke's width, upstream's border_1
     // where it states none, unless frame_enabled is false: KDE's expander
@@ -800,7 +795,7 @@ pub fn native_expander(
         .variant("drawn by the showcase")
         .colors(edge)
         .color(title);
-    let leading = e.arrow_side == Some(native_theme::next::ArrowSide::Leading);
+    let leading = e.arrow_side == Some(native_theme::ArrowSide::Leading);
     let glyph = match (leading, arrow.is_raster()) {
         (true, false) => {
             "ChevronRight, before the title and turned down while open, as Breeze and the HIG draw a leading arrow"
@@ -947,20 +942,18 @@ pub fn native_expander(
 /// else upstream's.
 pub(crate) fn expander_title_row(
     e: &ExpanderLook,
-    typography: &native_theme::next::Typography,
+    typography: &native_theme::Typography,
     t: &Theme,
 ) -> String {
     let height = match e.header_height {
         Some(height) => format!("expander.header(NONE).min_size[1], {}px", px_text(height)),
         None => "as tall as its content and padding: the theme states no expander.header(NONE).min_size[1], and upstream's sets no height (gpui-component/accordion.rs, AccordionItem::render)".to_string(),
     };
-    let font = match native_theme_gpui::next::label_font_unmapped(
-        &e.font,
-        "expander.header_label(NONE)",
-    ) {
+    let font = match native_theme_gpui::label_font_unmapped(&e.font, "expander.header_label(NONE)")
+    {
         None => format!(
             "the title in expander.header_label(NONE): {}",
-            super::next_drawn_font(
+            super::drawn_font(
                 &e.font,
                 &super::typography::line_box_text(typography, &e.font)
             )
@@ -1060,7 +1053,7 @@ pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
 /// its body: a stated `expander.header(NONE)` padding side as it states it,
 /// an unstated left or right by upstream's px_3, an unstated top or bottom
 /// by upstream's py_2 (`demo::native_expander`, through
-/// `demo::next_padded`); the body right
+/// `demo::padded`); the body right
 /// and below as upstream's AccordionItem pads it wherever no `gap`
 /// (`layout.widget_gap`) parts it from its title: inside the frame
 /// upstream's draws, where `frame_enabled` is unstated, and where the
@@ -1093,7 +1086,7 @@ pub(crate) fn expander_padding(e: &ExpanderLook, gap: Option<Pixels>) -> String 
 }
 
 /// A row of tabs `native_theme_gpui::widgets::TabBar` draws as the
-/// installed 0.8.0 theme `r`'s `tab.*` states a tab, as `TabLook::next_of`
+/// installed 0.8.0 theme `r`'s `tab.*` states a tab, as `TabLook::of`
 /// reads it (`demo::native_tab_strip`), under `variant`: the page tabs, the
 /// inspector's and the Basic page's. Each claim names the home the look
 /// reads and cites the line of `widgets/tab_bar.rs` that spells it. Where
@@ -1101,10 +1094,10 @@ pub(crate) fn expander_padding(e: &ExpanderLook, gap: Option<Pixels>) -> String 
 /// gpui-component's Tab-variant `TabBar` on `t` in its place
 /// (`TabBar::fallback`), and the info is upstream's, with the reason.
 #[cfg(feature = "widgets")]
-pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> WidgetInfo {
+pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetInfo {
     let label = r.tab.label(WidgetState::NONE);
-    let drawn = TabLook::next_of(r).and_then(|look| {
-        match native_theme_gpui::next::label_font_unmapped(&label, "tab.label(NONE)") {
+    let drawn = TabLook::of(r).and_then(|look| {
+        match native_theme_gpui::label_font_unmapped(&label, "tab.label(NONE)") {
             None => Ok(look),
             Some(unstated) => Err(unstated),
         }
@@ -1113,7 +1106,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
         Ok(look) => look,
         Err(unstated) => {
             let reason = format!(
-                "{unstated}, so widgets::TabBar draws gpui-component's TabBar of the Tab variant in its place (native-theme-gpui/widgets/tab_bar.rs, TabLook::next_of, TabBar::fallback)"
+                "{unstated}, so widgets::TabBar draws gpui-component's TabBar of the Tab variant in its place (native-theme-gpui/widgets/tab_bar.rs, TabLook::of, TabBar::fallback)"
             );
             return upstream_tab_row(t, WidgetInfo::new("TabBar").variant(variant))
                 .config("drawn by", reason.clone())
@@ -1123,7 +1116,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
         }
     };
     let selected = r.tab.tab(WidgetState::SELECTED);
-    // Each value the helper reads at its home, which TabLook::next_of read
+    // Each value the helper reads at its home, which TabLook::of read
     // there too: the look built, every one of them is stated.
     let info = WidgetInfo::new("TabBar")
         .variant(variant)
@@ -1167,7 +1160,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
         .color(claim(
             "rule under the bar",
             "separator.color",
-            super::next_stated(r.separator.color),
+            super::stated(r.separator.color),
             "showcase",
         ))
         .colors(stated_claim(
@@ -1178,7 +1171,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
         ))
         .colors(
             // With no rule for HOVER, gpui-component's own hovered label,
-            // the selected tab's (TabLook::next_of).
+            // the selected tab's (TabLook::of).
             match state_text_color_of(&r.tab.label(WidgetState::HOVER)) {
                 Some(_) => stated_claim(
                     "hovered label",
@@ -1217,10 +1210,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
         Some(v) => format!("{}px", px_text(v)),
         None => "unstated".to_string(),
     };
-    let radius = if selected
-        .stated
-        .contains(native_theme::next::PartStated::CORNERS)
-    {
+    let radius = if selected.stated.contains(native_theme::PartStated::CORNERS) {
         format!(
             "tab.tab(SELECTED).corners, {}px",
             px_text(look.radius.as_f32())
@@ -1256,7 +1246,7 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
             "font",
             format!(
                 "tab.label(NONE): {}",
-                super::next_drawn_font(
+                super::drawn_font(
                     &label,
                     &super::typography::line_box_text(&r.typography, &label)
                 )
@@ -1300,16 +1290,16 @@ pub fn native_tab_row(t: &Theme, r: &NextTheme, variant: &'static str) -> Widget
 }
 
 /// `info` with the focus ring `widgets::TabBar` draws round a tab under the
-/// 0.8.0 theme `r`, as `FocusRing::next_indicator` reads it
+/// 0.8.0 theme `r`, as `FocusRing::indicator` reads it
 /// (native-theme-gpui/widgets/mod.rs): the tab's own where the theme states
 /// one (`tab.tab(FOCUSED).focus`, `widgets::part_focus`), else the global
 /// ring; its stroke's colour, its width wide, inside the tab, and its second
 /// ring inward from it where stated. A ring the bar cannot draw
 /// (`widgets::part_ring_unmapped`) is named at its home, and what the inset
-/// draws other than stated (`TabLook::next_ring_unmapped`) is not mapped.
+/// draws other than stated (`TabLook::ring_unmapped`) is not mapped.
 #[cfg(feature = "widgets")]
-fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
-    use native_theme::next::{FocusTrigger, Stroke};
+fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    use native_theme::{FocusTrigger, Stroke};
     use native_theme_gpui::widgets::{RingHomes, part_focus, part_ring_unmapped};
     let part = r.tab.tab(WidgetState::FOCUSED);
     let Some((f, homes)) = part_focus(r, &part, RingHomes::TAB) else {
@@ -1322,7 +1312,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
         return info.config(
             "focus ring",
             format!(
-                "none: the theme states no value gpui can take at {} (native-theme-gpui/widgets/mod.rs, FocusRing::next_indicator)",
+                "none: the theme states no value gpui can take at {} (native-theme-gpui/widgets/mod.rs, FocusRing::indicator)",
                 unmapped.home()
             ),
         );
@@ -1341,7 +1331,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
         return info.config(
             "focus ring",
             format!(
-                "none: the theme states no ring, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/mod.rs, FocusRing::next_indicator)"
+                "none: the theme states no ring, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/mod.rs, FocusRing::indicator)"
             ),
         );
     };
@@ -1368,7 +1358,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
         info.config(
             "focus ring",
             format!(
-                "the tab's own ring in place of the global one: {} and, where stated, {}, as stated (native-theme-gpui/widgets/mod.rs, part_focus, FocusRing::next_indicator)",
+                "the tab's own ring in place of the global one: {} and, where stated, {}, as stated (native-theme-gpui/widgets/mod.rs, part_focus, FocusRing::indicator)",
                 homes.stroke, homes.inner_stroke
             ),
         )
@@ -1396,19 +1386,19 @@ fn tab_bar_ring(info: WidgetInfo, r: &NextTheme) -> WidgetInfo {
             }
         ),
     );
-    TabLook::next_ring_unmapped(r, &part)
+    TabLook::ring_unmapped(r, &part)
         .into_iter()
         .fold(info, |info, unmapped| {
             let note = if unmapped.home() == homes.offset {
                 format!(
-                    "not mapped: {}, {}px: the inset lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::next_ring_unmapped; gpui-pre/style.rs, overflow_mask)",
+                    "not mapped: {}, {}px: the inset lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui-pre/style.rs, overflow_mask)",
                     unmapped.home(),
                     px_text(offset),
                     px_text(width)
                 )
             } else {
                 format!(
-                    "not mapped: {}: the inset shadow takes the tab's own corners (native-theme-gpui/widgets/tab_bar.rs, TabLook::next_ring_unmapped; gpui-pre/window.rs, paint_inset_shadows)",
+                    "not mapped: {}: the inset shadow takes the tab's own corners (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui-pre/window.rs, paint_inset_shadows)",
                     unmapped.home()
                 )
             };
@@ -1486,7 +1476,7 @@ pub(crate) fn segment_corners(s: &SegmentedLook) -> String {
 /// named.
 pub(crate) fn segmented_lines(
     s: &SegmentedLook,
-    typography: &native_theme::next::Typography,
+    typography: &native_theme::Typography,
     t: &Theme,
 ) -> [String; 4] {
     let size = match s.segment_height {
@@ -1499,13 +1489,13 @@ pub(crate) fn segmented_lines(
             px_text(crate::demo::SEGMENT_HEIGHT.as_f32())
         ),
     };
-    let font = match native_theme_gpui::next::label_font_unmapped(
+    let font = match native_theme_gpui::label_font_unmapped(
         &s.font,
         "segmented_control.label(NONE)",
     ) {
         None => format!(
             "segmented_control.label(NONE): {}",
-            super::next_drawn_font(
+            super::drawn_font(
                 &s.font,
                 &super::typography::line_box_text(typography, &s.font)
             )
@@ -1562,12 +1552,12 @@ pub fn segmented(
     t: &Theme,
     labels: &[&'static str],
     selected: usize,
-    native: Option<&NextTheme>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let shown = labels.get(selected).copied().unwrap_or("none");
     let info = match native {
         Some(r) => {
-            let s = SegmentedLook::next_of(r);
+            let s = SegmentedLook::of(r);
             let track = stated_claim("track", "segmented_control.track(NONE).fill", fill_of(&r.segmented_control.track(WidgetState::NONE), "segmented_control.track(NONE).fill"), "showcase")
                 .or_own(claim("track", "tab_bar_segmented", t.tab_bar_segmented, "showcase"));
             let label = stated_claim("label", "segmented_control.label(NONE).color", text_color_of(&r.segmented_control.label(WidgetState::NONE)), "showcase")
@@ -1679,7 +1669,7 @@ pub fn collapsible_toggle(t: &Theme, open: bool, label: &str, icon: &SampleIcon)
             "fill",
             "none: a Ghost Button is transparent until hovered (button/button.rs, ButtonVariant::hovered)",
         )
-        .instance("variant", "gpui-component's own .ghost(), not native_theme_gpui::variants::ghost_button: it hovers with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm)")
+        .instance("variant", "gpui-component's own .ghost(), not native_theme_gpui::toolkit::variants::ghost_button: it hovers with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm)")
         .instance("label", label.to_string())
         .instance(
             "icon",
@@ -1726,7 +1716,7 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
         .config("focus_ring", format!("{}", t.focus_ring))
         .not_themeable("slide fill", "none: a Carousel paints no slide background. The one theme colour it draws is the focus ring, on an overlay the size of the frame while focus is visible (carousel/carousel.rs, Carousel)")
         .not_themeable("snap motion", "Theme::motion's spring_move (carousel/carousel.rs, spring_move); ResolvedTheme has no motion field")
-        .not_themeable("reduced motion", "gpui's App::reduce_motion, which native_theme_gpui::next::apply switches on where the installed theme's motion is reduced (the showcase installs every theme through it) -- the spring jumps straight to its target (gpui-base/motion.rs, spring)")
+        .not_themeable("reduced motion", "gpui's App::reduce_motion, which native_theme_gpui::apply switches on where the installed theme's motion is reduced (the showcase installs every theme through it) -- the spring jumps straight to its target (gpui-base/motion.rs, spring)")
         .not_themeable("slide controls", "outline Buttons the widget builds itself, disabled at the ends (carousel/carousel.rs, carousel_control)")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so a change of slide jumps straight to it (gpui-base/motion.rs, spring)"
@@ -1844,7 +1834,7 @@ pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
 /// A `Stepper` of `kind` with `count` steps, step `step` the current one
 /// (0-based). A horizontal one shows `icons`, one per step as `(label,
 /// icon)`, of the chosen icon theme, which take
-/// `next::geometry::icon_size_small` where a 0.8.0 theme is installed and
+/// `native_theme_gpui::geometry::icon_size_small` where a 0.8.0 theme is installed and
 /// states `icons.sizes.small`, whose line is recorded where
 /// `demo::stepper` applies it; a step whose icon that theme lacks shows its
 /// number.
@@ -2086,7 +2076,7 @@ pub fn scroll_area(t: &Theme, styled: bool, items: usize) -> WidgetInfo {
             format!("scrollbar_mode: {:?}", t.scrollbar_mode),
         );
     let info = if styled {
-        info.config("track and thumb", "scrollbar.track(NONE; orientation=Vertical).min_size[0] wide, the thumb scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide and at least scrollbar.min_thumb_length long, in scrollbar.track(NONE).fill, scrollbar.thumb(UNFOCUSED_VIEW).fill at rest and scrollbar.thumb(HOVER).fill -- the colours ThemeColor holds as scrollbar, scrollbar_thumb and scrollbar_thumb_hover -- written onto gpui-base by the connector after every rebuild (native-theme-gpui/next/mod.rs, scrollbar_geometry; native-theme-gpui/base_layer.rs, scrollbar_styles)")
+        info.config("track and thumb", "scrollbar.track(NONE; orientation=Vertical).min_size[0] wide, the thumb scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide and at least scrollbar.min_thumb_length long, in scrollbar.track(NONE).fill, scrollbar.thumb(UNFOCUSED_VIEW).fill at rest and scrollbar.thumb(HOVER).fill -- the colours ThemeColor holds as scrollbar, scrollbar_thumb and scrollbar_thumb_hover -- written onto gpui-base by the connector after every rebuild (native-theme-gpui/mapping.rs, scrollbar_geometry; native-theme-gpui/toolkit/base_layer.rs, scrollbar_styles)")
     } else {
         info
     };

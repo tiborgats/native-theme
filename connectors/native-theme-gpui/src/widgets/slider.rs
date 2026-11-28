@@ -14,7 +14,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use super::{A11yDisabled, Part, PartBounds, ThemeSource, faded, length, over, part_bounds};
-use crate::next::{
+use crate::{
     Mapped, Unmapped, fill, state_fill_of, state_stroke_color, stated, stroke_color, stroke_width,
 };
 
@@ -131,9 +131,9 @@ impl ThumbOutline {
     /// # Errors
     ///
     /// [`Unmapped`] where a stroke is stated per side and not reduced
-    /// ([`native_theme::next::Stroke::prevailing`]) or its width is not finite.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
-        use native_theme::next::{PartStated, Stroke, WidgetState};
+    /// ([`native_theme::Stroke::prevailing`]) or its width is not finite.
+    pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
+        use native_theme::{PartStated, Stroke, WidgetState};
         let s = &r.slider;
         let rest = s.thumb(WidgetState::NONE);
         if !rest.stated.contains(PartStated::STROKE) {
@@ -220,8 +220,8 @@ impl SliderLook {
     /// [`Unmapped`] where the theme leaves one of them
     /// unstated, states a fill gpui cannot draw, or gives a length that is
     /// not finite.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use native_theme::next::WidgetState;
+    pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
+        use native_theme::WidgetState;
         let s = &r.slider;
         let state = if disabled {
             WidgetState::DISABLED
@@ -279,12 +279,12 @@ impl SliderLook {
             thumb_color: s.thumb,
             hover_thumb,
             outline: s.fill.opacity(THUMB_OUTLINE_ALPHA),
-            opacity: super::next_disabled_opacity(disabled, s.disabled_opacity),
+            opacity: super::disabled_opacity_of(disabled, s.disabled_opacity),
         })
     }
 }
 
-/// The values [`SliderLook::next_of`] builds the look from: the rail, the
+/// The values [`SliderLook::of`] builds the look from: the rail, the
 /// filled stretch and the thumb at the slider's state, the thumb at rest and
 /// its hovered fill, the whole fill (spec §9, step 2).
 struct SliderReads {
@@ -535,14 +535,14 @@ impl RenderOnce for Slider {
         let Some(theme) = ThemeSource::of(cx) else {
             return self.fallback();
         };
-        let Some(look) = theme.look(|r| SliderLook::next_of(r, disabled)) else {
+        let Some(look) = theme.look(|r| SliderLook::of(r, disabled)) else {
             return self.fallback();
         };
         let Some(ground) = self.backdrop.or_else(|| theme.background()) else {
             return self.fallback();
         };
         let outline = theme
-            .look(|r| ThumbOutline::next_of(r, disabled))
+            .look(|r| ThumbOutline::of(r, disabled))
             .flatten()
             .map(|o| o.faded_over(ground, &look));
         let look = look.faded_over(ground);

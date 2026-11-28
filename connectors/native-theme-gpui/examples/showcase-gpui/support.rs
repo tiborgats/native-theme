@@ -24,9 +24,9 @@ use native_theme::icons::{
     FreedesktopLoader, IconData, IconRole, IconSetChoice, LucideLoader, MaterialLoader,
     SegoeFluentLoader, SfSymbolsLoader,
 };
-use native_theme::next::{Contrast, Palette, Preset, ThemeContext};
+use native_theme::{Contrast, Palette, Preset, ThemeContext};
+use native_theme_gpui::Mapped;
 use native_theme_gpui::icons::{IconUse, load_gpui_icon, mask_drawable};
-use native_theme_gpui::next::Mapped;
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme};
 use native_theme_showcase_support::rows;
 
@@ -152,7 +152,7 @@ use native_theme::SystemTheme;
 use native_theme_gpui::{ColorMode, apply_system_theme};
 
 /// Install the desktop's colors, fonts and geometry into gpui-component.
-fn install(cx: &mut App) -> native_theme::next::Result<()> {
+fn install(cx: &mut App) -> native_theme::Result<()> {
     let system = SystemTheme::from_system()?;
     let mode = match system.mode.is_dark() {
         true => ColorMode::Dark,
@@ -183,7 +183,7 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 +++ b/src/install.rs
 @@ -5,12 +5,12 @@
  /// Install the desktop's colors, fonts and geometry into gpui-component.
- fn install(cx: &mut App) -> native_theme::next::Result<()> {
+ fn install(cx: &mut App) -> native_theme::Result<()> {
      let system = SystemTheme::from_system()?;
 -    let mode = match system.mode.is_dark() {
 -        true => ColorMode::Dark,
@@ -237,13 +237,13 @@ apply_system_theme(&system, cx);
 
 /// The 0.8.0 theme of the installed choice resolved for an inactive window
 /// (`ThemeContext::window_active` false), beside the one installed, for the
-/// views of an inactive window (`native_theme_gpui::next::geometry::title_bar_inactive`).
-pub(crate) struct NextInactive(pub(crate) native_theme::next::ResolvedTheme);
+/// views of an inactive window (`native_theme_gpui::geometry::title_bar_inactive`).
+pub(crate) struct Inactive(pub(crate) native_theme::ResolvedTheme);
 
-impl gpui::Global for NextInactive {}
+impl gpui::Global for Inactive {}
 
 /// What the installed 0.8.0 theme was asked for (`Showcase::try_install`):
-/// the context it was resolved in (`Showcase::next_context`) and the
+/// the context it was resolved in (`Showcase::context`) and the
 /// preferences that context was made with -- the OS's with the user's over
 /// them (`demo::PreferenceOverrides`) -- which the Preferences sheet and the
 /// status bar show, why the theme's contrast is lower than they ask, where
@@ -298,7 +298,7 @@ impl ContrastHeld {
 /// The accessibility preferences the installed 0.8.0 theme was asked for
 /// ([`Requested`]); `None` before a theme was installed.
 pub(crate) fn requested_preferences(cx: &App) -> Option<AccessibilityPreferences> {
-    cx.native_theme()?.next_resolved(cx)?;
+    cx.native_theme()?.resolved(cx)?;
     cx.try_global::<Requested>()
         .map(|requested| requested.preferences.clone())
 }
@@ -306,7 +306,7 @@ pub(crate) fn requested_preferences(cx: &App) -> Option<AccessibilityPreferences
 /// The context the installed 0.8.0 theme was asked to be resolved in
 /// ([`Requested`]); `None` before a theme was installed.
 pub(crate) fn requested_context(cx: &App) -> Option<&ThemeContext> {
-    cx.native_theme()?.next_resolved(cx)?;
+    cx.native_theme()?.resolved(cx)?;
     cx.try_global::<Requested>()
         .map(|requested| &requested.context)
 }
@@ -315,7 +315,7 @@ pub(crate) fn requested_context(cx: &App) -> Option<&ThemeContext> {
 /// ask ([`Requested`]); `None` where it is not, or no 0.8.0 theme is
 /// installed.
 pub(crate) fn contrast_held(cx: &App) -> Option<&ContrastHeld> {
-    cx.native_theme()?.next_resolved(cx)?;
+    cx.native_theme()?.resolved(cx)?;
     cx.try_global::<Requested>()?.contrast_held.as_ref()
 }
 
@@ -325,7 +325,7 @@ pub(crate) fn contrast_held(cx: &App) -> Option<&ContrastHeld> {
 /// back once High contrast is off (docs/v0.8.0-spec.md §6, resolution step
 /// 1). `None` where no palette is set aside, or no 0.8.0 theme is installed.
 pub(crate) fn palette_set_aside(cx: &App) -> Option<&'static str> {
-    cx.native_theme()?.next_resolved(cx)?;
+    cx.native_theme()?.resolved(cx)?;
     cx.try_global::<Requested>()?.palette_set_aside
 }
 
@@ -341,15 +341,15 @@ pub(crate) fn palette_set_aside_text(palette: &str) -> String {
 }
 
 /// The installed 0.8.0 theme for the styled theme's mode, or `None` before
-/// `native_theme_gpui::next::apply` ran.
-pub(crate) fn next_resolved(cx: &App) -> Option<&native_theme::next::ResolvedTheme> {
-    cx.native_theme()?.next_resolved(cx)
+/// `native_theme_gpui::apply` ran.
+pub(crate) fn resolved(cx: &App) -> Option<&native_theme::ResolvedTheme> {
+    cx.native_theme()?.resolved(cx)
 }
 
 /// The tool buttons' variant for the installed 0.8.0 theme,
-/// `next::variants::toolbar_button`; where no theme is installed, or it
+/// `native_theme_gpui::variants::toolbar_button`; where no theme is installed, or it
 /// states a home the builder reads in a form gpui cannot take,
-/// `variants::ghost_button`, the variant that builder starts from, with no
+/// `toolkit::variants::ghost_button`, the variant that builder starts from, with no
 /// state of the theme's over it. With it, what it is built from, which the
 /// tool button's info claims its colours by and which says the home lacked
 /// (`info::buttons::ToolVariant`). The fallback is not the flat button's
@@ -357,75 +357,73 @@ pub(crate) fn next_resolved(cx: &App) -> Option<&native_theme::next::ResolvedThe
 /// cannot be drawn, and reports that, and the flat button's outline would
 /// draw another element's homes on a tool button.
 pub(crate) fn toolbar_variant(cx: &App) -> (ButtonCustomVariant, ToolVariant) {
-    match next_resolved(cx).map(|r| native_theme_gpui::next::variants::toolbar_button(r, cx)) {
+    match resolved(cx).map(|r| native_theme_gpui::variants::toolbar_button(r, cx)) {
         Some(Ok(variant)) => (variant, ToolVariant::Toolbar),
         Some(Err(unstated)) => (
-            native_theme_gpui::variants::ghost_button(cx),
+            native_theme_gpui::toolkit::variants::ghost_button(cx),
             ToolVariant::Ghost(Some(unstated)),
         ),
         None => (
-            native_theme_gpui::variants::ghost_button(cx),
+            native_theme_gpui::toolkit::variants::ghost_button(cx),
             ToolVariant::Ghost(None),
         ),
     }
 }
 
 /// The flat buttons' variant for the installed 0.8.0 theme,
-/// `next::variants::ghost_button`, edged in the flat button's hovered
+/// `native_theme_gpui::variants::ghost_button`, edged in the flat button's hovered
 /// outline where a rule states it; where no theme is installed, or it states
-/// that outline in a form gpui cannot take, `variants::ghost_button`, the
+/// that outline in a form gpui cannot take, `toolkit::variants::ghost_button`, the
 /// variant that builder starts from. A Button of it is refined by
-/// `next::geometry::ghost_button_rest` after its box, which fails for the
+/// `native_theme_gpui::geometry::ghost_button_rest` after its box, which fails for the
 /// same home and then says so in the Button's info.
 pub(crate) fn ghost_variant(cx: &App) -> ButtonCustomVariant {
-    next_resolved(cx)
-        .and_then(|r| native_theme_gpui::next::variants::ghost_button(r, cx).ok())
-        .unwrap_or_else(|| native_theme_gpui::variants::ghost_button(cx))
+    resolved(cx)
+        .and_then(|r| native_theme_gpui::variants::ghost_button(r, cx).ok())
+        .unwrap_or_else(|| native_theme_gpui::toolkit::variants::ghost_button(cx))
 }
 
 /// The installed 0.8.0 theme resolved for an inactive window
-/// ([`NextInactive`]), or `None` before `native_theme_gpui::next::apply` ran.
-pub(crate) fn next_inactive(cx: &App) -> Option<&native_theme::next::ResolvedTheme> {
-    next_resolved(cx)?;
-    cx.try_global::<NextInactive>().map(|inactive| &inactive.0)
+/// ([`Inactive`]), or `None` before `native_theme_gpui::apply` ran.
+pub(crate) fn inactive(cx: &App) -> Option<&native_theme::ResolvedTheme> {
+    resolved(cx)?;
+    cx.try_global::<Inactive>().map(|inactive| &inactive.0)
 }
 
 /// The value `build` gives for the installed 0.8.0 theme, or `None` before
-/// `native_theme_gpui::next::apply` ran.
-pub(crate) fn next_value<T, F: FnOnce(&native_theme::next::ResolvedTheme) -> T>(
+/// `native_theme_gpui::apply` ran.
+pub(crate) fn value<T, F: FnOnce(&native_theme::ResolvedTheme) -> T>(
     cx: &App,
     build: F,
 ) -> Option<T> {
-    next_resolved(cx).map(build)
+    resolved(cx).map(build)
 }
 
 /// One of the four layout metrics of the installed 0.8.0 theme, as `build`
-/// (`next::geometry::widget_gap`, `container_margin`, `window_margin` or
+/// (`native_theme_gpui::geometry::widget_gap`, `container_margin`, `window_margin` or
 /// `section_gap`) reads it: `None` where the platform specifies none
-/// (platform-facts §2.20), and before `native_theme_gpui::next::apply` ran.
-pub(crate) fn next_metric(
+/// (platform-facts §2.20), and before `native_theme_gpui::apply` ran.
+pub(crate) fn metric(
     cx: &App,
-    build: fn(&native_theme::next::ResolvedTheme) -> Mapped<Option<Pixels>>,
+    build: fn(&native_theme::ResolvedTheme) -> Mapped<Option<Pixels>>,
 ) -> Option<Pixels> {
-    next_value(cx, build).and_then(Result::ok).flatten()
+    value(cx, build).and_then(Result::ok).flatten()
 }
 
 /// The refinement a builder of
-/// `native_theme_gpui::next::geometry` produces for the installed 0.8.0
+/// `native_theme_gpui::geometry` produces for the installed 0.8.0
 /// theme, or the source it lacks (`Unmapped`); `None` before
-/// `native_theme_gpui::next::apply` ran.
-pub(crate) fn next_geometry<
-    F: FnOnce(&native_theme::next::ResolvedTheme) -> Mapped<StyleRefinement>,
->(
+/// `native_theme_gpui::apply` ran.
+pub(crate) fn geometry<F: FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>>(
     cx: &App,
     build: F,
 ) -> Option<Mapped<StyleRefinement>> {
-    next_resolved(cx).map(build)
+    resolved(cx).map(build)
 }
 
 /// The colour `pick` gives for the
 /// installed 0.8.0 theme, as gpui paints it; `None` before
-/// `native_theme_gpui::next::apply` ran, or where the theme states no such
+/// `native_theme_gpui::apply` ran, or where the theme states no such
 /// colour (`pick` gives `None`).
 #[cfg_attr(
     not(all(test, feature = "gpui-fast")),
@@ -434,13 +432,11 @@ pub(crate) fn next_geometry<
         reason = "the page groups call it as they move to the 0.8.0 model"
     )
 )]
-pub(crate) fn next_color<
-    F: FnOnce(&native_theme::next::ResolvedTheme) -> Option<native_theme::next::Color>,
->(
+pub(crate) fn color<F: FnOnce(&native_theme::ResolvedTheme) -> Option<native_theme::Color>>(
     cx: &App,
     pick: F,
 ) -> Option<gpui::Hsla> {
-    next_value(cx, pick).flatten().map(|color| {
+    value(cx, pick).flatten().map(|color| {
         gpui::Hsla::from(gpui::Rgba {
             r: color.r,
             g: color.g,
@@ -455,28 +451,26 @@ pub(crate) fn next_color<
 /// no error, so the home is not read there; Widget Info names it.
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
-/// A part's fill as the page draws it: `next::fill_of`'s colour where the
+/// A part's fill as the page draws it: `native_theme_gpui::fill_of`'s colour where the
 /// theme states one, `None` where it is unstated, or stated as layers that
 /// are all gradients (`Unmapped`, spec §10 rule 4), gpui-component's own
 /// then drawn there.
-pub(crate) fn drawn_fill(part: &native_theme::next::PartStyle) -> Option<gpui::Hsla> {
-    native_theme_gpui::next::fill_of(part, DRAWN_FILL)
-        .ok()
-        .flatten()
+pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
+    native_theme_gpui::fill_of(part, DRAWN_FILL).ok().flatten()
 }
 
 /// A part's fill as the page draws it in a state a rule states it for,
-/// `next::state_fill_of`'s colour; `None` where no rule states it, or it is
+/// `native_theme_gpui::state_fill_of`'s colour; `None` where no rule states it, or it is
 /// `Unmapped` (spec §10 rule 4), gpui-component's own then drawn there.
-pub(crate) fn drawn_state_fill(part: &native_theme::next::PartStyle) -> Option<gpui::Hsla> {
-    native_theme_gpui::next::state_fill_of(part, DRAWN_FILL)
+pub(crate) fn drawn_state_fill(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
+    native_theme_gpui::state_fill_of(part, DRAWN_FILL)
         .ok()
         .flatten()
 }
 
 /// Applies a geometry refinement when one is available; the widget keeps
 /// upstream's geometry otherwise.
-/// `.next_native(cx, next::geometry::button)`: the builder's refinement when
+/// `.native(cx, native_theme_gpui::geometry::button)`: the builder's refinement when
 /// the native theme is installed, nothing otherwise. Called straight after
 /// the constructor, so any style the call site sets afterwards still wins.
 ///
@@ -488,17 +482,17 @@ pub(crate) fn drawn_state_fill(part: &native_theme::next::PartStyle) -> Option<g
 /// `DropdownButton` children still take `geometry::button_label` on their
 /// label; it is their frame the group manages.
 pub(crate) trait NativeStyled: Styled + Sized {
-    /// `.next_native(cx, next::geometry::button)`: the builder's
+    /// `.native(cx, native_theme_gpui::geometry::button)`: the builder's
     /// refinement when a 0.8.0 theme is
     /// installed and states what the builder needs; nothing otherwise, so
     /// the widget keeps upstream's geometry where the theme states none
     /// (spec §10, rule 0).
-    fn next_native(
+    fn native(
         self,
         cx: &App,
-        build: fn(&native_theme::next::ResolvedTheme) -> Mapped<StyleRefinement>,
+        build: fn(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
     ) -> Self {
-        refined(self, next_geometry(cx, build).and_then(Result::ok).as_ref())
+        refined(self, geometry(cx, build).and_then(Result::ok).as_ref())
     }
 
     /// `.demo_frame(cx)`: the one frame this showcase draws around a
@@ -535,7 +529,7 @@ impl<W: Styled> NativeStyled for W {}
 /// native theme is installed yet. The fallback is gpui's own width, never a
 /// theme value.
 pub(crate) fn demo_border_width(cx: &App) -> Pixels {
-    next_value(cx, |r| px(r.layout.border_width)).unwrap_or(px(1.0))
+    value(cx, |r| px(r.layout.border_width)).unwrap_or(px(1.0))
 }
 
 /// Hand the images a cache is about to replace back to gpui.
@@ -587,7 +581,7 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// root the caller sizes, a scroll area filling it, the content at least the
 /// area's height, the scrollbar laid over the root; this one leaves out the root's flex
 /// column, :203-207, and the `gpui_base::ScrollBounce` 0.9.1 wraps the area in, :209-215),
-/// on the application's own `handle`, so the content keeps `next::geometry::scrollbar_gutter`'s
+/// on the application's own `handle`, so the content keeps `native_theme_gpui::geometry::scrollbar_gutter`'s
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (spec §10, rule 0). gpui-base hides the bar while the
@@ -607,7 +601,7 @@ pub(crate) fn gutter_scroll(
     let overflows = |h: &gpui::ScrollHandle| h.max_offset().y > px(0.);
     let reserved = overflows(handle);
     let content = if reserved {
-        content.next_native(cx, native_theme_gpui::next::geometry::scrollbar_gutter)
+        content.native(cx, native_theme_gpui::geometry::scrollbar_gutter)
     } else {
         content
     };
@@ -713,12 +707,12 @@ pub(crate) fn is_system_set(set: IconSet) -> bool {
     )
 }
 
-/// The desktop's settings, read: `next::Theme::from_system`, which
+/// The desktop's settings, read: `native_theme_gpui::Theme::from_system`, which
 /// `default` installs. Counted in the self-tests (`SYSTEM_READS`).
-pub(crate) fn read_system_theme() -> native_theme::next::Result<native_theme::next::Theme> {
+pub(crate) fn read_system_theme() -> native_theme::Result<native_theme::Theme> {
     #[cfg(test)]
     SYSTEM_READS.with(|reads| reads.set(reads.get().saturating_add(1)));
-    native_theme::next::Theme::from_system()
+    native_theme::Theme::from_system()
 }
 
 #[cfg(test)]
@@ -742,7 +736,7 @@ thread_local! {
 pub(crate) fn load_all_icons(
     icon_set: IconSet,
     theme: Option<&str>,
-    fg_color: Option<native_theme::next::Color>,
+    fg_color: Option<native_theme::Color>,
 ) -> Vec<(IconRole, Option<IconData>, IconSource)> {
     #[cfg(test)]
     ICON_LOADS.with(|loads| loads.set(loads.get().saturating_add(1)));
@@ -939,7 +933,7 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 pub(crate) fn load_gpui_icons(
     icon_set: Option<IconSet>,
     theme: Option<&str>,
-    fg_color: Option<native_theme::next::Color>,
+    fg_color: Option<native_theme::Color>,
 ) -> GpuiIconsLoad {
     let Some(icon_set) = icon_set else {
         // "gpui-builtin" — no native-theme data loaded

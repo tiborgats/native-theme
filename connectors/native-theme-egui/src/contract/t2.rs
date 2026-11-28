@@ -9,10 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Theme;
-use native_theme::next::{Preset, ResolvedTheme, TextStated, ThemeContext, ThemePatch};
-use native_theme_showcase_support::next::patch::STATE_NAMES;
+use native_theme::{Preset, ResolvedTheme, TextStated, ThemeContext, ThemePatch};
+use native_theme_showcase_support::patch::STATE_NAMES;
 
-use super::{NextCombination, Styled, at_home, pair_of, ruled_home};
+use super::{Combination, Styled, at_home, pair_of, ruled_home};
 use crate::mapping_doc::{Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key};
 use crate::mapping_tests::{built_from, covers, no_row_write, role_by_key, variant_by_key};
 use crate::style_diff::{Change, Location, atlas_diff};
@@ -52,7 +52,7 @@ const NO_ROUTE: [&str; 6] = [
     "window.title(normal).style",
 ];
 
-/// The globals no patch section states (`native_theme::next::ThemePatch`), set in place.
+/// The globals no patch section states (`native_theme::ThemePatch`), set in place.
 const GLOBALS: [&str; 6] = [
     "layout",
     "typography",
@@ -95,13 +95,13 @@ const PROPERTIES: [&str; 22] = [
 struct Base {
     key: &'static str,
     themes: Box<[ResolvedTheme; 4]>,
-    combo: NextCombination,
+    combo: Combination,
     stated: BTreeSet<String>,
 }
 
 impl Base {
     fn of(m: &Manifest, preset: Preset) -> Result<[Box<Self>; 2], String> {
-        let theme = native_theme::next::Theme::preset(preset);
+        let theme = native_theme::Theme::preset(preset);
         let themes = Box::new(
             [
                 ThemeContext::light(),
@@ -113,7 +113,7 @@ impl Base {
         );
         let key = preset.as_str();
         let [light, dark] = pair_of(key, (*themes).clone()).map_err(|e| e.to_string())?;
-        let one = |combo: NextCombination| {
+        let one = |combo: Combination| {
             Box::new(Self {
                 key,
                 themes: themes.clone(),
@@ -138,7 +138,7 @@ impl Base {
     }
 
     /// `self` with `edit` made on both themes of its scheme, rebuilt.
-    fn with(&self, edit: &Edit) -> Result<NextCombination, String> {
+    fn with(&self, edit: &Edit) -> Result<Combination, String> {
         let mut themes = self.themes.clone();
         for (n, slot) in self.slots().into_iter().enumerate() {
             let theme = themes
@@ -314,10 +314,10 @@ fn json_at<'a>(json: &'a serde_json::Value, path: &[&str]) -> &'a serde_json::Va
     })
 }
 
-fn locate(c: &NextCombination, home: &str) -> Result<Located, String> {
+fn locate(c: &Combination, home: &str) -> Result<Located, String> {
     if let Some([widget, part, query, prop]) = ruled_home(home) {
         let (styled, route) = if widget == "window" {
-            let normal = native_theme::next::WindowState::default();
+            let normal = native_theme::WindowState::default();
             let w = &c.resolved.window;
             let styled = match part {
                 "frame" => Styled::Part(w.frame(normal)),
@@ -327,7 +327,7 @@ fn locate(c: &NextCombination, home: &str) -> Result<Located, String> {
             };
             (styled, Route::Window)
         } else {
-            let (styled, _) = native_theme_showcase_support::next::values::ruled_style(
+            let (styled, _) = native_theme_showcase_support::values::ruled_style(
                 &c.resolved,
                 widget,
                 part,
@@ -641,7 +641,7 @@ fn neighbours(m: &Manifest, home: &str) -> BTreeSet<String> {
 /// serialised form, which tells apart what `at_home` reads as one (a family, a style).
 type Reading = (Result<super::Native, String>, Option<serde_json::Value>);
 
-fn reading(c: &NextCombination, home: &str) -> Reading {
+fn reading(c: &Combination, home: &str) -> Reading {
     (
         at_home(c, home),
         locate(c, home).ok().and_then(|at| at.value().cloned()),
@@ -672,12 +672,12 @@ fn entry_of(home: &str) -> &str {
 /// unstated before (a stroke's colour stated where it states no stroke states its width too);
 /// and, for the window
 /// chrome, which T2 can only splice whole, the other rows' homes of the chrome, the title bar's
-/// read in the inactive window included (`next::build::frame_source`). The rows that moved are
+/// read in the inactive window included (`mapping::build::frame_source`). The rows that moved are
 /// returned, `home` first; the reason where the splice does not state `home` so.
 fn guarded(
     m: &Manifest,
-    a: &NextCombination,
-    spliced: &NextCombination,
+    a: &Combination,
+    spliced: &Combination,
     (home, want, whole): (&str, Option<&super::Native>, bool),
     neighbours: &BTreeSet<String>,
 ) -> Result<Vec<String>, String> {
@@ -712,7 +712,7 @@ fn guarded(
         }
     }
     const TITLE_BAR: &str = "window.title_bar(normal).fill";
-    let normal = native_theme::next::WindowState::default();
+    let normal = native_theme::WindowState::default();
     if window
         && !moved.iter().any(|h| h == TITLE_BAR)
         && a.inactive.window.title_bar(normal) != spliced.inactive.window.title_bar(normal)
@@ -951,7 +951,7 @@ fn splice(
     a: &Base,
     from: Result<&Base, &serde_json::Value>,
     neighbours: &BTreeSet<String>,
-) -> Result<(NextCombination, Vec<String>), String> {
+) -> Result<(Combination, Vec<String>), String> {
     let mut at = locate(&a.combo, home)?;
     let mut whole = false;
     let (value, want, b) = match from {
@@ -1045,7 +1045,7 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
         let mut refused = BTreeSet::new();
         let mut differs = Vec::new();
         let mut run = |a: &Base,
-                       (spliced, homes): (NextCombination, Vec<String>),
+                       (spliced, homes): (Combination, Vec<String>),
                        ctx: String|
          -> Result<(), String> {
             let changes = atlas_diff(&a.combo.atlas, &spliced.atlas);

@@ -21,7 +21,7 @@ impl fmt::Display for PlatformPreset {
 
 /// How the running OS version relates to the generation of the preset the
 /// macOS and Windows readers read over (the diagnostic
-/// `next::reader::os_version_diagnostic` makes of it).
+/// `reader::os_version_diagnostic` makes of it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum VersionMatch {
     /// The running version lies between the first version of the preset's
@@ -378,7 +378,7 @@ mod generation_tests {
         for table in [MACOS_GENERATIONS, WINDOWS_GENERATIONS] {
             for row in table.rows() {
                 let key = row.preset;
-                assert!(crate::next::Preset::from_name(key).is_some(), "{key}");
+                assert!(crate::Preset::from_name(key).is_some(), "{key}");
             }
         }
     }

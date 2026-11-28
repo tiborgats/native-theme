@@ -3,12 +3,10 @@
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
 use gpui_component::{IconName, Placement, WindowExt, h_flex};
 
-use native_theme_gpui::next;
-
 use crate::app::Showcase;
 use crate::demo::{self, Overlay, SheetSide};
-use crate::pages::next_page_root;
-use crate::support::{next_metric, with_gap};
+use crate::pages::page_root;
+use crate::support::{metric, with_gap};
 use crate::{
     OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
     OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PROBE_ALERT_DIALOG, probe,
@@ -33,7 +31,7 @@ impl Showcase {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
-        let widget_gap = next_metric(cx, next::geometry::widget_gap);
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         // A dialog's icon is read as each frame builds it
         // (`Showcase::dialog_icons`), and is the one it opened with only
         // until the view has set one.
@@ -105,7 +103,7 @@ impl Showcase {
                 )
             });
         });
-        next_page_root(cx)
+        page_root(cx)
             .flex_1()
             // Dialog
             .child(demo::heading(ui, cx, "overlays-heading-dialog", "Dialog"))

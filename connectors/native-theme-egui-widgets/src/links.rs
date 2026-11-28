@@ -31,12 +31,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::next::{
-    DecorationKind, ResolvedTheme as NextResolvedTheme, TextStated, WidgetState,
+use native_theme_egui::native_theme::{
+    DecorationKind, ResolvedTheme as NtResolvedTheme, TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
-use crate::next;
+use crate::reads;
 
 /// The URLs a [`hyperlink`] of this `Context` was clicked for: its visited set, kept in
 /// `Context` data for the life of the `Context`. Shared, so a read clones the `Arc` and not the
@@ -72,25 +72,25 @@ impl Look {
     /// `link.container(NONE)`'s fill, the hovered fill `link.container(HOVER)`'s where a
     /// rule for `HOVER` states it (spec §2, `from_state`), and the underline at rest, whether
     /// `link.label(NONE)`'s stated decoration is an underline.
-    pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
-        Self::next_noted(r, &mut Vec::new())
+    pub(crate) fn of(r: &NtResolvedTheme) -> Self {
+        Self::noted(r, &mut Vec::new())
     }
 
-    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
-    /// theme states as layers that are all gradients, read as unstated ([`next::fill`]).
-    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
+    /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
+    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]).
+    pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let l = &r.link;
-        let label = |s: WidgetState| next::text_color_of(&l.label(s));
+        let label = |s: WidgetState| reads::text_color_of(&l.label(s));
         let rest = l.label(WidgetState::NONE);
         let hover = l.container(WidgetState::HOVER);
         Self {
-            text_color: next::text_color_of(&rest),
-            background_color: next::fill(
+            text_color: reads::text_color_of(&rest),
+            background_color: reads::fill(
                 &l.container(WidgetState::NONE),
                 "link.container(NONE).fill",
                 unmapped,
             ),
-            hover_background: next::ruled_fill(
+            hover_background: reads::ruled_fill(
                 &hover,
                 &hover,
                 "link.container(HOVER).fill",
@@ -134,7 +134,7 @@ impl Look {
 /// one.
 fn link_theme(ui: &egui::Ui) -> Option<Look> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
-    atlas.next_resolved_for(ui.ctx().theme()).map(Look::next_of)
+    atlas.resolved_for(ui.ctx().theme()).map(Look::of)
 }
 
 /// egui's `Link` in `link.*`'s colours. `ui` is read for the atlas and the scheme only.

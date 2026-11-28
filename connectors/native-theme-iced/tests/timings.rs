@@ -1,5 +1,5 @@
 //! Wall-clock timings of the connector's theme switch, a preset resolved and converted by
-//! `next::to_theme`, for every bundled preset in both schemes. Ignored by default; run on the
+//! `to_theme`, for every bundled preset in both schemes. Ignored by default; run on the
 //! release profile, before and after a perf fix:
 //!
 //! `cargo test -p native-theme-iced --release --all-features --test timings -- --ignored --nocapture --test-threads=1`
@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use native_theme::next::{Preset, Theme, ThemeContext};
+use native_theme::{Preset, Theme, ThemeContext};
 
 fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
     let mut times: Vec<Duration> = (0..runs)
@@ -24,7 +24,7 @@ fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
 
 /// The theme switch to `preset` in `ctx`'s scheme.
 fn switch(preset: Preset, ctx: &ThemeContext) -> bool {
-    native_theme_iced::next::to_theme(&Theme::preset(preset).resolve(ctx)).is_ok()
+    native_theme_iced::to_theme(&Theme::preset(preset).resolve(ctx)).is_ok()
 }
 
 #[test]

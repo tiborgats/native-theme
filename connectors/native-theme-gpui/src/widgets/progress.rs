@@ -15,7 +15,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use super::{Part, PartBounds, ThemeSource, finite, length, part_bounds};
-use crate::next::{Mapped, fill, radius, stated, stroke_color, stroke_width};
+use crate::{Mapped, fill, radius, stated, stroke_color, stroke_width};
 
 /// The period of an indeterminate bar's sweep, which the model does not
 /// state: gpui-component's `Animation::new(Duration::from_secs(1)).repeat()`
@@ -72,11 +72,11 @@ impl ProgressBarLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::next::Unmapped) where the theme leaves one of them
+    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
     /// unstated, states it in a form gpui cannot draw, or gives a length that
     /// is not finite.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme) -> Mapped<Self> {
-        use native_theme::next::WidgetState;
+    pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        use native_theme::WidgetState;
         let p = &r.progress_bar;
         let track = p.track(WidgetState::NONE);
         finite(
@@ -106,7 +106,7 @@ impl ProgressBarLook {
     }
 }
 
-/// The values [`ProgressBarLook::next_of`] builds the look from.
+/// The values [`ProgressBarLook::of`] builds the look from.
 struct ProgressBarReads {
     height: f32,
     min_width: f32,
@@ -211,7 +211,7 @@ impl Styled for ProgressBar {
 
 impl RenderOnce for ProgressBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(ProgressBarLook::next_of)) else {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(ProgressBarLook::of)) else {
             return self.fallback();
         };
         let motion = cx.theme().motion_tokens();

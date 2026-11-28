@@ -40,7 +40,7 @@
 //! Everything it draws is driven by the `ResolvedTheme` of the atlas the
 //! connector installed ([`ThemeAtlas::from_ctx`](native_theme_egui::ThemeAtlas::from_ctx)),
 //! in the colour scheme egui is drawing. Under an atlas of the 0.8.0 model
-//! ([`next::to_theme`](native_theme_egui::next::to_theme)) every widget reads the 0.8.0
+//! ([`to_theme`](native_theme_egui::to_theme)) every widget reads the 0.8.0
 //! theme, each value where the theme states it and egui's own where it does not (the README's
 //! section "Under an atlas of the 0.8.0 model" lists what each reads). It contains no colour,
 //! no radius and no metric of its own: a size the theme leaves unstated is the value egui
@@ -139,7 +139,7 @@ pub mod slider;
 pub mod spinner;
 pub mod switch;
 
-mod next;
+mod reads;
 mod scope;
 
 pub use native_theme_egui as connector;
@@ -157,19 +157,17 @@ pub use native_theme_egui as connector;
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
 /// the outline. Empty where every value they read is mapped. The switch's state glyphs are
-/// [`switch::Switch::next_glyphs_unmapped`]'s.
+/// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
-pub fn next_fills_unmapped(
-    r: &connector::native_theme::next::ResolvedTheme,
-) -> Vec<connector::Note> {
+pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connector::Note> {
     let mut unmapped = Vec::new();
-    switch::Look::next_noted(r, &mut unmapped);
-    slider::Look::next_noted(r, &mut unmapped);
-    links::Look::next_noted(r, &mut unmapped);
-    segmented_control::Look::next_noted(r, &mut unmapped);
-    expander::Look::next_noted(r, &mut unmapped);
+    switch::Look::noted(r, &mut unmapped);
+    slider::Look::noted(r, &mut unmapped);
+    links::Look::noted(r, &mut unmapped);
+    segmented_control::Look::noted(r, &mut unmapped);
+    expander::Look::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
-        radio_button::Over::next_noted(r, checked, disabled, &mut unmapped);
+        radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }
     unmapped
 }

@@ -1,10 +1,10 @@
 //! The atlas handle, its builder and its diagnostics (spec §4.2, §4.3): `Note`, `ThemeAtlas`,
-//! `AtlasInner`, `SchemeStyles`, `NextBuilder`.
+//! `AtlasInner`, `SchemeStyles`, `Builder`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use native_theme::next::{LayoutMetrics, ResolvedTheme, Scheme};
+use native_theme::{LayoutMetrics, ResolvedTheme, Scheme};
 
 use crate::fonts::FontPlan;
 use crate::style::base::sanitised_size;
@@ -42,7 +42,7 @@ pub enum Note {
         path: &'static str,
     },
     /// The theme asked for a font family for which the plan holds no bytes — or, from
-    /// `next::font_plan_from_system`, which the OS has no face of under that name (compared
+    /// `font_plan_from_system`, which the OS has no face of under that name (compared
     /// case-insensitively, spec §8.2).
     /// From `font_plan_from_system`, the family the platform draws in its place —
     /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux,
@@ -89,13 +89,13 @@ pub enum Note {
     },
     /// A 0.8.0 theme states a value in a form egui cannot draw, and egui's own stays in its
     /// place (spec §10, rule 2): corners whose radii differ corner by corner, or concentric
-    /// ones (egui rounds a widget by one radius, [`crate::next::radius_of`]), or a stroke
+    /// ones (egui rounds a widget by one radius, [`crate::radius_of`]), or a stroke
     /// stated per side that `Stroke::prevailing` does not reduce (egui strokes a widget by one
     /// `egui::Stroke`). A whole-theme failure,
-    /// such as a focus indicator that is not a ring, is [`crate::next::Unmapped`] instead.
+    /// such as a focus indicator that is not a ring, is [`crate::Unmapped`] instead.
     #[non_exhaustive]
     Unmapped {
-        /// The value's home in the 0.8.0 model, as [`crate::next::Unmapped`] names it
+        /// The value's home in the 0.8.0 model, as [`crate::Unmapped`] names it
         /// (`"button.body(NONE).corners"`).
         path: &'static str,
     },
@@ -267,13 +267,13 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// [`IconSet`] and the icon-theme name per `egui::Theme` (`Option<String>` each) it carries, the
 /// focus ring per `egui::Theme` (spec §6.18: an `Option` of an `egui::Stroke`, an `f32` offset
 /// and a `bool`, whether it shows for keyboard focus only),
-/// and the `egui::FontDefinitions` [`NextBuilder::build`] made from its [`fonts::FontPlan`](crate::fonts::FontPlan) for
+/// and the `egui::FontDefinitions` [`Builder::build`] made from its [`fonts::FontPlan`](crate::fonts::FontPlan) for
 /// [`ThemeAtlas::install`] (none when no plan was given), which are `BTreeMap`s of `String`,
 /// `FontFamily` (an `Arc<str>` in `Name`) and `Arc<FontData>`
 /// (`epaint-0.37.0/src/text/font_definitions.rs:47-60`), a `FontData` being a `Blob`,
 /// `Arc<dyn AsRef<[u8]> + Send + Sync>`, a `u32` and a `FontTweak` of plain values
 /// (`epaint-0.37.0/src/text/font_data.rs:10-28`, `font_tweak.rs:6-62`) —
-/// [`NextBuilder::style_patch`]'s closure is applied at build and not kept; the widest glyph of
+/// [`Builder::style_patch`]'s closure is applied at build and not kept; the widest glyph of
 /// those faces (`Option<f32>`) and the [`ThemeAtlas::text_size_cap`] the install plugin
 /// derives from it (an `AtomicU32`, shared by every clone); and a [`ResolvedTheme`] is
 /// `Send + Sync` (the atlas's own test `the_atlas_is_send_and_sync` holds it at compile time).
@@ -312,17 +312,17 @@ impl ThemeAtlas {
 
     /// The source [`ResolvedTheme`] for an `egui::Theme`: pass `ctx.theme()` for the scheme
     /// egui is drawing. Always `Some`: every atlas is built from the 0.8.0 model
-    /// ([`NextBuilder`]); the `Option` stands until the cut's renames settle this function's
+    /// ([`Builder`]); the `Option` stands until the cut's renames settle this function's
     /// name and type.
     #[must_use]
-    pub fn next_resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
+    pub fn resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
         Some(self.0.source(theme))
     }
 
     /// The accessibility preferences of the light theme's context the atlas was built from
     /// (`text_scaling_factor` its `text_scale`), whose text sizes the theme's resolve has
-    /// already scaled: a size read with a `next` accessor (`next::font_size`,
-    /// `next::text_role_font`) is the installed size as it is, and scaling it again by these
+    /// already scaled: a size read with a `next` accessor (`font_size`,
+    /// `text_role_font`) is the installed size as it is, and scaling it again by these
     /// preferences scales it twice.
     #[must_use]
     pub fn accessibility(&self) -> &AccessibilityPreferences {
@@ -337,7 +337,7 @@ impl ThemeAtlas {
         &self.0.layout
     }
 
-    /// The OS colour mode the atlas carries: the value given to [`NextBuilder::os_mode`], or
+    /// The OS colour mode the atlas carries: the value given to [`Builder::os_mode`], or
     /// `None` without that call. The install plugin feeds it to egui where the integration
     /// reports no OS scheme (spec §3.2, §10.3).
     #[must_use]
@@ -473,7 +473,7 @@ impl ThemeAtlas {
     /// hinting rounds its pixels per em up to an integer
     /// (`skrifa-0.44.0/src/outline/glyf/mod.rs:175-186`), over the width at one point of `w`,
     /// the widest glyph of the faces the atlas installs in em of the font size, `u` the same
-    /// before `FontTweak::scale` ([`NextBuilder::fonts`] names the faces). Per face: a TrueType
+    /// before `FontTweak::scale` ([`Builder::fonts`] names the faces). Per face: a TrueType
     /// face whose outlines do not vary — static, or with `fvar` but no `gvar` — gives its
     /// `head` box (skrifa's `Metrics::bounds`, `skrifa-0.44.0/src/metrics.rs:72-102`), which the
     /// `head` table states over all its glyphs; a `gvar`, `CFF` or `CFF2` face, whose `head`
@@ -503,9 +503,9 @@ impl ThemeAtlas {
     /// lowered. It is the cap of the pass in progress: an immediate viewport's pass, run inside
     /// its parent's, puts the parent's back when it ends; an atlas installed into several
     /// `Context`s reports the last pass's. A size handed to
-    /// egui by the application — from [`text_role_font`](crate::next::text_role_font),
-    /// [`window_title_bar_font`](crate::next::window_title_bar_font) or
-    /// [`list_header_font`](crate::next::list_header_font) — is the application's to clamp to
+    /// egui by the application — from [`text_role_font`](crate::text_role_font),
+    /// [`window_title_bar_font`](crate::window_title_bar_font) or
+    /// [`list_header_font`](crate::list_header_font) — is the application's to clamp to
     /// it.
     /// Not bounded by it: the horizontal hinting epaint's default target still allows — a
     /// TrueType `ISECT` instruction, the autohinter's non-default script groups (CJK, Indic) —
@@ -688,7 +688,7 @@ impl ThemeAtlas {
             .colors
             .window
             .foreground
-            .map(crate::next::build::rgba)
+            .map(crate::mapping::build::rgba)
     }
 
     /// The widest glyph of the faces the atlas installs (M7-04).
@@ -747,18 +747,18 @@ pub(crate) fn row_height(
         })
 }
 
-/// Additive builder for a [`ThemeAtlas`] of 0.8.0 themes ([`ThemeAtlas::next_builder`]). Every
+/// Additive builder for a [`ThemeAtlas`] of 0.8.0 themes ([`ThemeAtlas::builder`]). Every
 /// optional input is a method here, so a future optional input never changes an existing
 /// signature. A 0.8.0 theme carries as its own values the name, the layout gaps, the
 /// accessibility preferences (the theme's context), the icon set and each scheme's icon theme.
 /// What it does not carry is a method here: the application's font plan, the OS colour mode
 /// and the style patch.
 #[must_use = "call `build()` to produce the atlas"]
-pub struct NextBuilder<'a> {
-    light: &'a native_theme::next::ResolvedTheme,
-    light_inactive: &'a native_theme::next::ResolvedTheme,
-    dark: &'a native_theme::next::ResolvedTheme,
-    dark_inactive: &'a native_theme::next::ResolvedTheme,
+pub struct Builder<'a> {
+    light: &'a native_theme::ResolvedTheme,
+    light_inactive: &'a native_theme::ResolvedTheme,
+    dark: &'a native_theme::ResolvedTheme,
+    dark_inactive: &'a native_theme::ResolvedTheme,
     fonts: Option<FontPlan>,
     os_mode: Option<Scheme>,
     style_patch: Option<StylePatch<'a>>,
@@ -768,15 +768,15 @@ impl ThemeAtlas {
     /// Start building from 0.8.0 themes: `light` for the light scheme and `dark` for the dark
     /// one, each beside the same theme resolved for a window that is not active
     /// (`ThemeContext::window_active` false), which its `WindowTitleBar` frame fills from.
-    /// [`crate::next::to_theme`] is the shortcut with the OS's faces for the theme's text.
+    /// [`crate::to_theme`] is the shortcut with the OS's faces for the theme's text.
     #[must_use = "this starts the builder; call `build()` to produce the atlas"]
-    pub fn next_builder<'a>(
-        light: &'a native_theme::next::ResolvedTheme,
-        light_inactive: &'a native_theme::next::ResolvedTheme,
-        dark: &'a native_theme::next::ResolvedTheme,
-        dark_inactive: &'a native_theme::next::ResolvedTheme,
-    ) -> NextBuilder<'a> {
-        NextBuilder {
+    pub fn builder<'a>(
+        light: &'a native_theme::ResolvedTheme,
+        light_inactive: &'a native_theme::ResolvedTheme,
+        dark: &'a native_theme::ResolvedTheme,
+        dark_inactive: &'a native_theme::ResolvedTheme,
+    ) -> Builder<'a> {
+        Builder {
             light,
             light_inactive,
             dark,
@@ -788,12 +788,12 @@ impl ThemeAtlas {
     }
 }
 
-impl<'a> NextBuilder<'a> {
-    /// Font bytes: the faces [`crate::next::font_definitions`] makes of the plan for the light
+impl<'a> Builder<'a> {
+    /// Font bytes: the faces [`crate::font_definitions`] makes of the plan for the light
     /// theme's text, installed by [`ThemeAtlas::install`]. Without a plan the atlas maps font
     /// **sizes** only, leaves the `Context`'s fonts as they are and measures the Body row and
     /// the widest glyph on `egui::FontDefinitions::default()`'s faces. For the OS's own
-    /// typefaces pass [`crate::next::font_plan_from_system`]'s plan (feature `system-fonts`),
+    /// typefaces pass [`crate::font_plan_from_system`]'s plan (feature `system-fonts`),
     /// whose lookup notes then join [`ThemeAtlas::notes`].
     ///
     /// The faces of the `FontDefinitions` the plan makes — without a plan,
@@ -818,7 +818,7 @@ impl<'a> NextBuilder<'a> {
     /// both base styles and every role style, after all theme data — for settings that are
     /// the application's, not the theme's (`Style::interaction`, `Style::debug` in a debug build, a
     /// `TextStyle::Name` key of its own, a `Spacing` value it wants fixed). It runs once per
-    /// style at [`NextBuilder::build`] and is not kept, so a `ThemeWatcher` rebuild keeps it only
+    /// style at [`Builder::build`] and is not kept, so a `ThemeWatcher` rebuild keeps it only
     /// because the application's `rebuild` closure sets it again, as every builder input is
     /// set again. It can override a native value, deliberately: that is the application's
     /// decision, and nothing here second-guesses it. An application that installs fonts of
@@ -830,7 +830,7 @@ impl<'a> NextBuilder<'a> {
     }
 
     /// Build: each scheme compiled with the preferences of its own theme's context
-    /// (`next::accessibility_of`), on the faces the atlas installs. What the atlas holds once
+    /// (`accessibility_of`), on the faces the atlas installs. What the atlas holds once
     /// (its name, preferences, layout gaps, icon set and fonts) is the light theme's; its icon
     /// theme is each scheme's own. Every face of the font plan is validated here, once, with
     /// the parse epaint will make; each rejected face is a [`Note::FontDataInvalid`] in
@@ -858,16 +858,16 @@ impl<'a> NextBuilder<'a> {
     ///
     /// # Errors
     ///
-    /// [`crate::next::Unmapped`] `focus_ring.kind` where either theme's focus indicator is not a
-    /// ring, a value of the focus ring egui cannot draw, and [`crate::next::font_definitions`]'
+    /// [`crate::Unmapped`] `focus_ring.kind` where either theme's focus indicator is not a
+    /// ring, a value of the focus ring egui cannot draw, and [`crate::font_definitions`]'
     /// error. Every other value the mapping reads is optional, egui's own standing in where the
     /// theme states none.
-    pub fn build(self) -> crate::next::Mapped<ThemeAtlas> {
+    pub fn build(self) -> crate::Mapped<ThemeAtlas> {
         let (light, dark) = (self.light, self.dark);
         let mut notes = Vec::new();
         let fonts = match &self.fonts {
             Some(plan) => {
-                let (defs, plan_notes) = crate::next::font_definitions(light, plan)?;
+                let (defs, plan_notes) = crate::font_definitions(light, plan)?;
                 notes.extend(plan_notes);
                 Some(defs)
             }
@@ -881,10 +881,10 @@ impl<'a> NextBuilder<'a> {
         // (`Theme::with_palette`) puts a dark theme in the light slot, which egui then draws as
         // dark (`Visuals::dark_mode`, the dark text transfer function).
         let mut compiled = |theme, inactive| {
-            let prefs = crate::next::accessibility_of(theme);
-            let sources = crate::next::build::sources(theme, inactive, &mut notes)?;
+            let prefs = crate::accessibility_of(theme);
+            let sources = crate::mapping::build::sources(theme, inactive, &mut notes)?;
             Ok(compile_scheme(
-                crate::next::egui_scheme(theme),
+                crate::egui_scheme(theme),
                 &sources,
                 &prefs,
                 &defs,
@@ -902,7 +902,7 @@ impl<'a> NextBuilder<'a> {
             light: Box::new(light.clone()),
             dark: Box::new(dark.clone()),
             schemes,
-            accessibility: crate::next::accessibility_of(light),
+            accessibility: crate::accessibility_of(light),
             layout: light.layout.clone(),
             os_mode: self.os_mode,
             icon_set: light.icons.set,

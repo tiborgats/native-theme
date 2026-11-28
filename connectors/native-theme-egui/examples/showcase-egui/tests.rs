@@ -20,7 +20,7 @@ use crate::{
 
 /// A platform preset every platform offers (`native-theme/src/presets.rs`, `PRESET_INFOS`: it
 /// names no platform), which the 0.8.0 model has a `Preset` of, so the Theme row and `--theme`
-/// take it (`cli::next_theme_key`): the community presets of the 0.7.2 model are palettes in the
+/// take it (`cli::theme_key`): the community presets of the 0.7.2 model are palettes in the
 /// 0.8.0 one.
 pub(crate) const TEST_PRESET: &str = "material-3";
 
@@ -191,8 +191,8 @@ fn the_command_line_rejects_what_it_cannot_honour() {
     apply_cli_args(&mut settings, &cli(&[("--variant", "system")]));
     assert_eq!(settings.mode, ModeChoice::System);
 
-    let offered = native_theme::next::Preset::list_for_platform();
-    let foreign = native_theme::next::Preset::ALL
+    let offered = native_theme::Preset::list_for_platform();
+    let foreign = native_theme::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
         .find(|key| !offered.iter().any(|o| o.as_str() == *key))
@@ -410,7 +410,7 @@ fn pick_mode(harness: &mut Harness<'_, App>, mode: &str) {
 fn interactive_controls_respond() -> Result<(), String> {
     let mut harness = open_default();
     harness.run_steps(SETTLE);
-    let (other, other_name) = native_theme::next::Preset::list_for_platform()
+    let (other, other_name) = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
@@ -637,7 +637,7 @@ fn the_chrome_is_where_the_layout_puts_it() {
 /// egui's style of that scheme (`pages::basic::ColumnRule::of`).
 fn column_rule(harness: &Harness<'_, App>, theme: egui::Theme) -> crate::pages::basic::ColumnRule {
     crate::pages::basic::ColumnRule::of(
-        harness.state().atlas.next_resolved(theme),
+        harness.state().atlas.resolved(theme),
         &harness.ctx.style_of(theme),
     )
 }
@@ -656,7 +656,7 @@ fn column_rule(harness: &Harness<'_, App>, theme: egui::Theme) -> crate::pages::
 #[test]
 fn the_column_count_holds_the_segmented_control() {
     let mut faults = Vec::new();
-    for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         for scale in [1.0, 2.25] {
             let harness = open_page_scaled(Page::Basic, preset, scale);
             let rule = column_rule(&harness, egui::Theme::Light);
@@ -782,12 +782,12 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 /// inside the tab on both sides.
 #[test]
 fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
-    use native_theme::next::{PartStated, WidgetState};
+    use native_theme::{PartStated, WidgetState};
     let harness = open_scaled("macos-tahoe", "basic", 1.0);
     let stated = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| r.tab.tab(WidgetState::NONE).stated);
     assert!(
         stated.is_some_and(|s| !s.intersects(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)),
@@ -907,7 +907,7 @@ fn the_page_menu_lists_and_shows_every_page() {
 /// Widget Info routes that home to the call that paints it.
 #[test]
 fn the_open_side_panels_toggle_is_painted_checked() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, WidgetState};
+    use native_theme::{ButtonQuery, WidgetState};
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     harness.run_steps(SETTLE);
     assert!(
@@ -917,7 +917,7 @@ fn the_open_side_panels_toggle_is_painted_checked() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?;
     let flat = |state| ButtonQuery::flat().with_state(state);
     let checked = crate::demo::drawn_state_fill(&r.button.body(flat(WidgetState::CHECKED)))
@@ -963,7 +963,7 @@ fn the_open_side_panels_toggle_is_painted_checked() -> Result<(), String> {
 /// `button.body(CHECKED; variant=Flat).fill` with the theme's value, as the gpui showcase's does.
 #[test]
 fn the_open_toggle_names_the_checked_fill_it_is_drawn_in() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, Paint, WidgetState};
+    use native_theme::{ButtonQuery, Paint, WidgetState};
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     harness.run_steps(SETTLE);
     assert!(
@@ -973,7 +973,7 @@ fn the_open_toggle_names_the_checked_fill_it_is_drawn_in() -> Result<(), String>
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?
         .clone();
     let flat = r
@@ -1000,7 +1000,7 @@ fn the_open_toggle_names_the_checked_fill_it_is_drawn_in() -> Result<(), String>
 }
 
 /// The flat buttons' push button's hovered and pressed outlines (the side-panel toggle, the Pages
-/// menu button) are routed not drawn, naming the flat button's homes `next::flat_button` lays
+/// menu button) are routed not drawn, naming the flat button's homes `native_theme_egui::flat_button` lays
 /// over their scope per call in their place, not the push button's row of `mapping.toml`.
 #[test]
 fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
@@ -1022,9 +1022,7 @@ fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
         ] {
             let how = crate::info::listed_how(&manifest, element, home, &seams);
             assert!(
-                how.starts_with("not drawn")
-                    && how.contains(drawn)
-                    && how.contains("next::flat_button"),
+                how.starts_with("not drawn") && how.contains(drawn) && how.contains("flat_button"),
                 "{element} {home}: {how}"
             );
         }
@@ -1038,8 +1036,8 @@ fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
 /// "standard"`) in two colours in turn moves none of the open toggle's colours in any state.
 #[test]
 fn the_toggles_push_checked_homes_move_nothing_it_draws() -> Result<(), String> {
-    use native_theme::next::{Preset, Theme, ThemeContext, ThemePatch};
-    use native_theme_showcase_support::next::patch::home_patch_toml;
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
+    use native_theme_showcase_support::patch::home_patch_toml;
     let manifest = Manifest::parse(MANIFEST)?;
     let seams = [crate::demo::Seam::Role(
         native_theme_egui::Role::Button,
@@ -1062,7 +1060,7 @@ fn the_toggles_push_checked_homes_move_nothing_it_draws() -> Result<(), String> 
             "{home}: {how}"
         );
     }
-    let patched = |r: &native_theme::next::ResolvedTheme, home: &str, colour: &str| {
+    let patched = |r: &native_theme::ResolvedTheme, home: &str, colour: &str| {
         let toml = home_patch_toml(home, colour).ok_or(format!("no patch states {home}"))?;
         let patch = ThemePatch::from_toml(&toml).map_err(|e| format!("{home}: {e}"))?;
         let mut r = r.clone();
@@ -1095,15 +1093,15 @@ fn the_toggles_push_checked_homes_move_nothing_it_draws() -> Result<(), String> 
 
 /// What the routes of the push button's hovered and pressed fill, label and outline on a flat
 /// button claim, "not drawn" ([`crate::info::FLAT_PUSH_FILL`], [`crate::info::FLAT_PUSH_LABEL`],
-/// [`crate::info::FLAT_PUSH_EDGE`]), holds: `next::flat_button` gives the hovered and active
+/// [`crate::info::FLAT_PUSH_EDGE`]), holds: `native_theme_egui::flat_button` gives the hovered and active
 /// entries the same values whatever the scope held there before, and on every preset in both
 /// schemes, each of those homes stated for the push button alone (`variant = "standard"`, as a
 /// rule naming no variant answers the flat button's query too) in two colours in turn moves
 /// neither entry; each flat button's own home, stated so, moves one on some preset.
 #[test]
 fn a_flat_button_reads_none_of_the_push_buttons_states() -> Result<(), String> {
-    use native_theme::next::{Preset, Theme, ThemeContext, ThemePatch};
-    use native_theme_showcase_support::next::patch::home_patch_toml;
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
+    use native_theme_showcase_support::patch::home_patch_toml;
     let homes = [
         "button.body(HOVER).fill",
         "button.body(PRESSED).fill",
@@ -1112,7 +1110,7 @@ fn a_flat_button_reads_none_of_the_push_buttons_states() -> Result<(), String> {
         "button.body(HOVER).stroke.color",
         "button.body(PRESSED).stroke.color",
     ];
-    let entries = |r: &native_theme::next::ResolvedTheme, dark: bool, seed: egui::Color32| {
+    let entries = |r: &native_theme::ResolvedTheme, dark: bool, seed: egui::Color32| {
         let (mut visuals, scheme) = if dark {
             (egui::Visuals::dark(), egui::Theme::Dark)
         } else {
@@ -1123,10 +1121,10 @@ fn a_flat_button_reads_none_of_the_push_buttons_states() -> Result<(), String> {
             entry.fg_stroke.color = seed;
             entry.bg_stroke = egui::Stroke::new(1.0, seed);
         }
-        let _notes = native_theme_egui::next::flat_button(r, scheme, &mut visuals);
+        let _notes = native_theme_egui::flat_button(r, scheme, &mut visuals);
         (visuals.widgets.hovered, visuals.widgets.active)
     };
-    let patched = |r: &native_theme::next::ResolvedTheme, home: &str, colour: &str| {
+    let patched = |r: &native_theme::ResolvedTheme, home: &str, colour: &str| {
         let toml = home_patch_toml(home, colour).ok_or(format!("no patch states {home}"))?;
         let patch = ThemePatch::from_toml(&toml).map_err(|e| format!("{home}: {e}"))?;
         let mut r = r.clone();
@@ -1205,8 +1203,8 @@ fn a_rows_route_is_the_sink_of_the_home_asked() -> Result<(), String> {
             row,
             (
                 &crate::info::InfoTheme::new(
-                    native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-                        .resolve(&native_theme::next::ThemeContext::light()),
+                    native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                        .resolve(&native_theme::ThemeContext::light()),
                 )?,
                 "kde-breeze",
             ),
@@ -1249,13 +1247,13 @@ fn toggle_frame_fills(harness: &Harness<'_, App>) -> Result<Vec<egui::Color32>, 
 /// in it, not left unframed as the flat button at rest.
 #[test]
 fn the_open_toggle_is_outlined_in_the_checked_flat_pen() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, WidgetState};
+    use native_theme::{ButtonQuery, WidgetState};
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     harness.run_steps(SETTLE);
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?;
     let pen = crate::demo::state_pen(
         &r.button
@@ -1289,11 +1287,11 @@ fn the_open_toggle_is_outlined_in_the_checked_flat_pen() -> Result<(), String> {
 /// its Widget Info routes that home to the call that draws it.
 #[test]
 fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
     };
     let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
-    let patch = |_: &native_theme::next::ResolvedTheme| {
+    let patch = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new().button(
                 ButtonRule::new()
@@ -1313,7 +1311,7 @@ fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
         .find(|record| record.info.element.as_deref() == Some("basic.buttons.primary"))
         .map(|record| record.rect)
         .ok_or("the primary button records nothing")?;
-    let pen = egui::Stroke::new(1.0, native_theme_egui::next::to_color32(magenta));
+    let pen = egui::Stroke::new(1.0, native_theme_egui::to_color32(magenta));
     let strokes: Vec<egui::Stroke> = harness
         .output()
         .shapes
@@ -1343,11 +1341,11 @@ fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
 /// HOVER)` (N26); where only the resting one is stated, it holds in every state.
 #[test]
 fn the_toggles_icon_takes_the_stated_flat_icon_colour() {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, IconPatch, Preset, Theme, ThemeContext, ThemePatch,
         WidgetState,
     };
-    use native_theme_egui::next::to_color32;
+    use native_theme_egui::to_color32;
     const REST: (bool, bool) = (false, false);
     const HOVERED: (bool, bool) = (true, false);
     const PRESSED: (bool, bool) = (true, true);
@@ -1406,11 +1404,11 @@ fn the_toggles_icon_takes_the_stated_flat_icon_colour() {
 /// edit switch. Over kde-breeze light patched, which states none.
 #[test]
 fn the_switches_icons_keep_a_colour_stated_at_rest() {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, IconPatch, Preset, Theme, ThemeContext, ThemePatch,
         ToolbarRule, WidgetState,
     };
-    use native_theme_egui::next::to_color32;
+    use native_theme_egui::to_color32;
     let [rest, hover, press] = [
         Color::new(0.0, 1.0, 0.0, 1.0),
         Color::new(0.0, 0.0, 1.0, 1.0),
@@ -1498,7 +1496,7 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() -> Result<(), String>
 {
     use crate::pages::basic::{ToggleOn, toggle_on_at};
-    use native_theme::next::{ButtonQuery, WidgetState};
+    use native_theme::{ButtonQuery, WidgetState};
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
     harness.run_steps(SETTLE);
     assert!(
@@ -1508,7 +1506,7 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?
         .clone();
     let flat = |state| ButtonQuery::flat().with_state(state);
@@ -1563,8 +1561,8 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
 #[test]
 fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), String> {
     use crate::pages::basic::toggle_on_pen;
-    use native_theme::next::{ButtonQuery, Color, Stroke, WidgetState};
-    use native_theme_egui::next::to_color32;
+    use native_theme::{ButtonQuery, Color, Stroke, WidgetState};
+    use native_theme_egui::to_color32;
     let on_accent = Color::from_srgb8(0xff, 0xff, 0xff, 0x14);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = open_page_under(Page::Basic, theme, "windows-11");
@@ -1572,7 +1570,7 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
         let r = harness
             .state()
             .atlas
-            .next_resolved(theme)
+            .resolved(theme)
             .ok_or("no 0.8.0 theme is installed")?
             .clone();
         let on = ButtonQuery::new(WidgetState::CHECKED);
@@ -1633,7 +1631,7 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 #[test]
 fn a_toggle_that_is_on_takes_no_other_states_pen() {
     use crate::pages::basic::toggle_on_pen;
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, ResolvedTheme, Stroke,
         StrokeAlign, StrokeSide, Theme, ThemeContext, ThemePatch, WidgetState,
     };
@@ -1677,7 +1675,7 @@ fn a_toggle_that_is_on_takes_no_other_states_pen() {
 #[test]
 fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> Result<(), String> {
     use crate::pages::basic::toggle_on_at;
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, TextPatch, ThemePatch, WidgetState,
     };
     const LABEL: &str = "Toggle Side Panel";
@@ -1697,7 +1695,7 @@ fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> 
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?
         .clone();
     assert_eq!(
@@ -1712,7 +1710,7 @@ fn the_open_toggle_letters_its_label_in_the_checked_or_the_selected_colour() -> 
         "basic.buttons.primary",
     )?;
     let pressed =
-        native_theme_egui::next::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
+        native_theme_egui::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED)));
     assert_ne!(
         pressed,
         Some(selected),
@@ -1851,7 +1849,7 @@ fn the_menus_run_their_actions() -> Result<(), String> {
         ]),
     );
     harness.run_steps(2);
-    let other = native_theme::next::Preset::list_for_platform()
+    let other = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
@@ -2078,7 +2076,7 @@ fn the_command_palette_runs_what_it_lists() -> Result<(), String> {
 
     // A preset row, found by its key, is named by its display name and installs the preset; a
     // mode row sets the mode it names (the gpui showcase's palette, parity item 19).
-    let (other, other_name) = native_theme::next::Preset::list_for_platform()
+    let (other, other_name) = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
@@ -2434,7 +2432,7 @@ fn open_page(page: Page, theme: egui::Theme) -> Harness<'static, App> {
 const UNSTATED_PRESET: &str = "ios-13";
 
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
-/// platform: `--theme` takes this platform's presets alone (`cli::next_theme_key`). The mode is
+/// platform: `--theme` takes this platform's presets alone (`cli::theme_key`). The mode is
 /// `theme`'s first, as the side panel's mode row sets it: an install sets the mode's theme
 /// preference (`App::apply`), and under `System` egui draws the scheme the integration reports,
 /// which the harness reports none of, so egui's fallback, dark (`egui::Options::fallback_theme`).
@@ -2498,12 +2496,12 @@ fn open_patched(
     page: Page,
     theme: egui::Theme,
     preset: &str,
-    patch: impl FnOnce(&native_theme::next::ResolvedTheme) -> Option<native_theme::next::ThemePatch>,
-) -> Result<(Harness<'static, App>, native_theme::next::ResolvedTheme), String> {
+    patch: impl FnOnce(&native_theme::ResolvedTheme) -> Option<native_theme::ThemePatch>,
+) -> Result<(Harness<'static, App>, native_theme::ResolvedTheme), String> {
     let mut harness = open_page_under(page, theme, preset);
     let atlas = harness.state().atlas.clone();
     let r = atlas
-        .next_resolved(theme)
+        .resolved(theme)
         .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
     let patch = patch(r).ok_or_else(|| format!("{preset} states nothing the patch is made of"))?;
     let patched = atlas.patched(&patch)?;
@@ -2513,7 +2511,7 @@ fn open_patched(
     let r = harness
         .state()
         .atlas
-        .next_resolved(harness.ctx.theme())
+        .resolved(harness.ctx.theme())
         .ok_or("the patched atlas holds no 0.8.0 theme")?
         .clone();
     Ok((harness, r))
@@ -2615,51 +2613,51 @@ macro_rules! per_page {
     };
 }
 
-/// A test per preset of the 0.8.0 model ([`native_theme::next::Preset::ALL`]), named after the
+/// A test per preset of the 0.8.0 model ([`native_theme::Preset::ALL`]), named after the
 /// preset, each `$run(preset, $arg…)`, so that nextest runs the presets in parallel, and a test
 /// that the tests name every preset.
 macro_rules! per_preset {
     ($run:ident $(, $arg:expr)*) => {
-        const PRESETS: &[native_theme::next::Preset] = &[
-            native_theme::next::Preset::Adwaita,
-            native_theme::next::Preset::KdeBreeze,
-            native_theme::next::Preset::MacosMonterey,
-            native_theme::next::Preset::MacosTahoe,
-            native_theme::next::Preset::Windows11,
-            native_theme::next::Preset::Material3,
-            native_theme::next::Preset::Ios13,
+        const PRESETS: &[native_theme::Preset] = &[
+            native_theme::Preset::Adwaita,
+            native_theme::Preset::KdeBreeze,
+            native_theme::Preset::MacosMonterey,
+            native_theme::Preset::MacosTahoe,
+            native_theme::Preset::Windows11,
+            native_theme::Preset::Material3,
+            native_theme::Preset::Ios13,
         ];
         #[test]
         fn every_preset_has_its_test() {
-            assert_eq!(PRESETS, native_theme::next::Preset::ALL);
+            assert_eq!(PRESETS, native_theme::Preset::ALL);
         }
         #[test]
         fn adwaita() -> Result<(), String> {
-            $run(native_theme::next::Preset::Adwaita $(, $arg)*)
+            $run(native_theme::Preset::Adwaita $(, $arg)*)
         }
         #[test]
         fn kde_breeze() -> Result<(), String> {
-            $run(native_theme::next::Preset::KdeBreeze $(, $arg)*)
+            $run(native_theme::Preset::KdeBreeze $(, $arg)*)
         }
         #[test]
         fn macos_monterey() -> Result<(), String> {
-            $run(native_theme::next::Preset::MacosMonterey $(, $arg)*)
+            $run(native_theme::Preset::MacosMonterey $(, $arg)*)
         }
         #[test]
         fn macos_tahoe() -> Result<(), String> {
-            $run(native_theme::next::Preset::MacosTahoe $(, $arg)*)
+            $run(native_theme::Preset::MacosTahoe $(, $arg)*)
         }
         #[test]
         fn windows_11() -> Result<(), String> {
-            $run(native_theme::next::Preset::Windows11 $(, $arg)*)
+            $run(native_theme::Preset::Windows11 $(, $arg)*)
         }
         #[test]
         fn material_3() -> Result<(), String> {
-            $run(native_theme::next::Preset::Material3 $(, $arg)*)
+            $run(native_theme::Preset::Material3 $(, $arg)*)
         }
         #[test]
         fn ios_13() -> Result<(), String> {
-            $run(native_theme::next::Preset::Ios13 $(, $arg)*)
+            $run(native_theme::Preset::Ios13 $(, $arg)*)
         }
     };
 }
@@ -2850,12 +2848,8 @@ fn widget_info_carries_the_mapping_notes() -> Result<(), String> {
         let shown = harness.state().registry.shown().cloned().expect("shown");
         assert_eq!(shown.info.kind, kind);
         let (manifest, json) = manifest_and_json(&harness)?;
-        let [_, right, _, left] = native_theme_egui::next::padding_of(
-            &json
-                .theme
-                .button
-                .body(native_theme::next::WidgetState::NONE),
-        );
+        let [_, right, _, left] =
+            native_theme_egui::padding_of(&json.theme.button.body(native_theme::WidgetState::NONE));
         assert!(
             left.is_none() && right.is_none(),
             "{UNSTATED_PRESET} states a button padding across, so the padding note shows no \
@@ -3111,16 +3105,16 @@ fn button_paint(
 
 /// The Basic page's toggle's colours while on under `r` (`pages::basic::toggle_on_at`, asked
 /// with the checked flag alone).
-fn toggle_on(r: Option<&native_theme::next::ResolvedTheme>) -> crate::pages::basic::ToggleOn {
-    use native_theme::next::{ButtonQuery, WidgetState};
+fn toggle_on(r: Option<&native_theme::ResolvedTheme>) -> crate::pages::basic::ToggleOn {
+    use native_theme::{ButtonQuery, WidgetState};
     crate::pages::basic::toggle_on_at(r, ButtonQuery::new(WidgetState::CHECKED))
 }
 
 /// The first bundled preset whose 0.8.0 theme, light, states neither checked colour of the
 /// toggle (`pages::basic::toggle_on_at`), with that theme.
-fn unchecked_preset() -> Result<(&'static str, native_theme::next::ResolvedTheme), String> {
+fn unchecked_preset() -> Result<(&'static str, native_theme::ResolvedTheme), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     let none = ToggleOn {
         fill: None,
         text: None,
@@ -3142,13 +3136,13 @@ fn unchecked_preset() -> Result<(&'static str, native_theme::next::ResolvedTheme
 #[test]
 fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let (key, r) = unchecked_preset()?;
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, key);
     let installed = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| toggle_on(Some(r)));
     assert_eq!(
         installed,
@@ -3225,7 +3219,7 @@ fn the_toggle_that_is_on_names_the_home_its_fill_is_drawn_in() -> Result<(), Str
 #[test]
 fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     use crate::pages::basic::ToggleOn;
-    use native_theme::next::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, TextPatch, ThemePatch, WidgetState};
     assert_eq!(
         toggle_on(None),
         ToggleOn {
@@ -3233,9 +3227,9 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
             text: None
         }
     );
-    let magenta = native_theme::next::Color::from_srgb8(255, 0, 255, 255);
+    let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let want = egui::Color32::from_rgb(255, 0, 255);
-    let both = |_: &native_theme::next::ResolvedTheme| {
+    let both = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new().button(
                 ButtonRule::new()
@@ -3270,7 +3264,7 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
         "a stated checked colour is named as unstated: {notes:?}"
     );
 
-    let fill_only = |_: &native_theme::next::ResolvedTheme| {
+    let fill_only = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new().button(
                 ButtonRule::new()
@@ -3306,7 +3300,7 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
     Ok(())
 }
 
-/// The mixed check box reads the mixed state from the 0.8.0 model (`next::mixed_checkbox`,
+/// The mixed check box reads the mixed state from the 0.8.0 model (`native_theme_egui::mixed_checkbox`,
 /// spec §2 `from_state`): on kde-breeze with a rule for `INDETERMINATE` stating the box's fill
 /// and outline and the mark's colour, the box is painted in that fill and outline and its dash
 /// in that colour, and its label keeps the unchecked box's colour.
@@ -3317,12 +3311,12 @@ fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
                 indicator.stroke = { width = 3.0, color = \"#00ff00\" }\n\
                 checkmark.color = \"#0000ff\"\n";
     let (harness, r) = open_patched(Page::Selection, egui::Theme::Light, "kde-breeze", |_| {
-        native_theme::next::ThemePatch::from_toml(rule).ok()
+        native_theme::ThemePatch::from_toml(rule).ok()
     })?;
     let [magenta, green, blue] = [[0xff, 0, 0xff], [0, 0xff, 0], [0, 0, 0xff]]
         .map(|[r, g, b]| egui::Color32::from_rgb(r, g, b));
     let mut visuals = egui::Visuals::light();
-    let notes = native_theme_egui::next::mixed_checkbox(&r, egui::Theme::Light, &mut visuals);
+    let notes = native_theme_egui::mixed_checkbox(&r, egui::Theme::Light, &mut visuals);
     let rest = visuals.widgets.inactive;
     assert_eq!(
         (
@@ -3369,7 +3363,7 @@ fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
 
 /// A radio button and a check box take no selected flag of their own: the checked look is
 /// `RoleVariant::Selected` (§4.4), picked per instance from its state; the mixed box is the
-/// unchecked one with what the theme states for the mixed state (`next::mixed_checkbox`).
+/// unchecked one with what the theme states for the mixed state (`native_theme_egui::mixed_checkbox`).
 #[test]
 fn a_checked_radio_or_box_is_drawn_selected() {
     let variant_of = |harness: &Harness<'_, App>, kind: &str| {
@@ -3464,7 +3458,7 @@ const OTHER_PRESET: &str = "windows-11";
 /// none read), as an install or the watcher's rebuild builds it.
 fn preset_atlas_on(
     name: &str,
-    system: &crate::app::NextSystem,
+    system: &crate::app::System,
 ) -> Result<crate::app::OldAtlas, crate::app::BuildError> {
     let mut settings = Settings::for_tests();
     settings.theme = ThemeChoice::Preset(name.to_owned());
@@ -3480,17 +3474,17 @@ fn rebuilt(name: &str) -> Result<crate::app::OldAtlas, crate::app::BuildError> {
 /// The name the unpatched 0.8.0 preset `name` resolves to, the atlas's name
 /// (`ThemeAtlas::name`) of an install of it.
 fn preset_name(name: &str) -> Result<String, String> {
-    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext};
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
     let preset = Preset::from_name(name).ok_or_else(|| format!("no 0.8.0 preset {name}"))?;
-    Ok(NextTheme::preset(preset)
+    Ok(NtTheme::preset(preset)
         .resolve(&ThemeContext::light())
         .name
         .to_string())
 }
 
 #[cfg(feature = "watch")]
-fn watch_failure() -> native_theme::next::Error {
-    native_theme::next::Error::WatchUnavailable {
+fn watch_failure() -> native_theme::Error {
+    native_theme::Error::WatchUnavailable {
         reason: "the showcase's test".to_owned(),
     }
 }
@@ -3794,7 +3788,7 @@ fn a_click_on_the_palette_backdrop_closes_it() {
 /// app's back that the switch does not install — from the Mode row as from the Theme menu.
 #[test]
 fn a_mode_switch_installs_nothing() -> Result<(), String> {
-    let other = native_theme::next::Preset::list_for_platform()
+    let other = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
@@ -3833,9 +3827,9 @@ fn a_mode_switch_installs_nothing() -> Result<(), String> {
 #[test]
 fn a_preset_under_the_system_mode_follows_the_os() {
     let (os_mode, drawn) = if native_theme::detect::system_is_dark() {
-        (native_theme::next::Scheme::Dark, egui::Theme::Dark)
+        (native_theme::Scheme::Dark, egui::Theme::Dark)
     } else {
-        (native_theme::next::Scheme::Light, egui::Theme::Light)
+        (native_theme::Scheme::Light, egui::Theme::Light)
     };
     let mut harness = open(
         egui::Theme::Light,
@@ -3984,12 +3978,7 @@ fn the_nested_panels_stay_inside_the_page() {
 #[test]
 fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let Some(r) = harness
-        .state()
-        .atlas
-        .next_resolved(egui::Theme::Light)
-        .cloned()
-    else {
+    let Some(r) = harness.state().atlas.resolved(egui::Theme::Light).cloned() else {
         return Err("no 0.8.0 theme installed".into());
     };
     // `status_bar.label`'s size, which the theme's resolve has scaled already.
@@ -3997,7 +3986,7 @@ fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
     let line = harness
         .ctx
         .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
-    let [top, _, bottom, _] = native_theme_egui::next::padding_of(&r.status_bar.bar);
+    let [top, _, bottom, _] = native_theme_egui::padding_of(&r.status_bar.bar);
     let (Some(top), Some(bottom)) = (top, bottom) else {
         return Err("kde-breeze states no status_bar.bar padding above and below".into());
     };
@@ -4021,7 +4010,7 @@ fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
         .fold(0.0, f32::max);
     // And the separator line above it, which the panel keeps room for outside its frame
     // (`egui/src/containers/panel.rs:950-966`), in `status_bar.bar.stroke.width`.
-    let rule = native_theme_egui::next::stroke_width_of(&r.status_bar.bar)
+    let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
         .ok_or("kde-breeze states no status_bar.bar stroke width")?;
     let content = line.max(toggle);
     let expected = rule + top + content + bottom;
@@ -4044,7 +4033,7 @@ fn gpui_status_bar_padding(harness: &Harness<'_, App>) -> Result<(f32, f32), Str
     let rem = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .typography
         .body
@@ -4064,10 +4053,10 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?;
         assert!(
-            native_theme_egui::next::padding_of(&r.status_bar.bar)
+            native_theme_egui::padding_of(&r.status_bar.bar)
                 .iter()
                 .all(Option::is_none),
             "{preset} states a status-bar padding"
@@ -4090,7 +4079,7 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
             .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
         // The panel keeps room for its line, rounded to a whole point, outside its frame
         // (`egui/src/containers/panel.rs:961-965`).
-        let rule = native_theme_egui::next::stroke_width_of(&r.status_bar.bar)
+        let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
             .ok_or_else(|| format!("{preset} states no status_bar.bar stroke width"))?
             .round();
         let expected = rule + vertical + line.max(toggle.height()) + vertical;
@@ -4285,13 +4274,13 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
 -> Result<(), String> {
     use crate::chrome::{MENU_BAR_PADDING, TOOLBAR_PADDING};
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::padding_of;
+    use native_theme::WidgetState;
+    use native_theme_egui::padding_of;
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
     assert_eq!(r.layout.container_margin, None);
@@ -4355,7 +4344,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
     // The panel keeps room for its line, rounded to a whole point, outside its frame
     // (`egui/src/containers/panel.rs:961-965`): macos-tahoe's line is half a pixel.
-    let rule = native_theme_egui::next::stroke_width_of(&r.status_bar.bar)
+    let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
         .ok_or("macos-tahoe states no status_bar.bar stroke width")?
         .round();
     let expected = rule + vertical + line.max(toggle.height()) + vertical;
@@ -4442,7 +4431,7 @@ fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gap
     let gaps = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| (r.layout.widget_gap, r.toolbar.item_gap));
     assert_eq!(gaps, Some((None, None)));
     let placed = |id: &str| Some((id.to_owned(), place_of(&harness, id)));
@@ -4500,15 +4489,15 @@ fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gap
 /// keeps them. windows-11 is a preset of another platform here, so it is installed directly.
 #[test]
 fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> Result<(), String> {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let sides = |harness: &Harness<'_, App>| {
         harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .map(|r| {
                 (
-                    native_theme_egui::next::padding_of(&r.sidebar.container(WidgetState::NONE)),
+                    native_theme_egui::padding_of(&r.sidebar.container(WidgetState::NONE)),
                     r.layout.container_margin,
                 )
             })
@@ -4582,12 +4571,12 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
 /// patched padding inside the line and the info names no padding.
 #[test]
 fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Result<(), String> {
-    use native_theme::next::{DialogPatch, Edges, PartPatch, ThemePatch, WidgetPatchMap};
-    use native_theme_egui::next::{padding_of, stroke_width_of};
+    use native_theme::{DialogPatch, Edges, PartPatch, ThemePatch, WidgetPatchMap};
+    use native_theme_egui::{padding_of, stroke_width_of};
     use native_theme_showcase_support::DIALOG_PADDING_PX;
     fn check(
         harness: &mut Harness<'static, App>,
-        r: &native_theme::next::ResolvedTheme,
+        r: &native_theme::ResolvedTheme,
         preset: &str,
     ) -> Result<(), String> {
         harness.get_by_label("Open modal").click();
@@ -4646,7 +4635,7 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
             .clone();
         let stated = padding_of(&r.dialog.panel).map(|side| side.is_some());
@@ -4672,7 +4661,7 @@ fn a_dialog_side_the_theme_leaves_unstated_is_gpui_components_padding() -> Resul
     let unpatched = plain
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| padding_of(&r.dialog.panel))
         .ok_or("no 0.8.0 theme installed")?;
     assert_eq!(
@@ -4773,7 +4762,7 @@ fn the_area_stays_inside_the_page() {
 /// showcase's page `TabBar` does (parity item 9).
 #[test]
 fn the_rows_fit_the_content() -> Result<(), String> {
-    for preset in native_theme::next::Preset::list_for_platform() {
+    for preset in native_theme::Preset::list_for_platform() {
         let key = preset.as_str();
         let mut harness = open(
             egui::Theme::Light,
@@ -4888,7 +4877,7 @@ const ABSENT_ICON_THEME: &str = "native-theme-test-no-such-icon-theme";
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
-    use native_theme::next::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, Paint, PartPatch, ThemePatch, WidgetState};
     let (mut harness, r) = open_patched(Page::Icons, egui::Theme::Light, TEST_PRESET, |r| {
         Some(ThemePatch::new().button(
             ButtonRule::new().body(PartPatch::new().fill(Paint::Solid(r.colors.window.border?))),
@@ -4901,7 +4890,7 @@ fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
     let unpatched = open_page_under(Page::Icons, egui::Theme::Light, TEST_PRESET)
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| crate::demo::drawn_fill(&r.button.body(WidgetState::NONE)))
         .ok_or("no 0.8.0 theme installed")?;
     assert_ne!(
@@ -5108,13 +5097,13 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
 /// light: 18 under a stated 40).
 #[test]
 fn basic_checkbox_and_radio_rows_fit_the_indicator() -> Result<(), String> {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     for preset in ["kde-breeze", "material-3"] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .cloned()
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let indicator = r.checkbox.indicator(WidgetState::NONE).min_size[0]
@@ -5133,9 +5122,8 @@ fn basic_checkbox_and_radio_rows_fit_the_indicator() -> Result<(), String> {
             "{preset}: the controls were not recorded"
         );
         let button = rects("button (enabled)");
-        let tallest_label = r.checkbox.label(WidgetState::NONE).size_px
-            * native_theme_egui::next::line_height(&r)
-            + 1.0;
+        let tallest_label =
+            r.checkbox.label(WidgetState::NONE).size_px * native_theme_egui::line_height(&r) + 1.0;
         for rect in checkboxes.iter().chain(&radios) {
             assert!(
                 rect.height() >= indicator - 0.01,
@@ -5182,9 +5170,7 @@ fn basic_checkbox_and_radio_rows_fit_the_indicator() -> Result<(), String> {
 /// whose radii differ corner by corner.
 #[test]
 fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
-    use native_theme::next::{
-        CornerCurve, CornerRadius, Corners, InputRule, PartPatch, ThemePatch,
-    };
+    use native_theme::{CornerCurve, CornerRadius, Corners, InputRule, PartPatch, ThemePatch};
     let corners = Corners {
         radius: CornerRadius::PerCorner {
             top_left: 2.0,
@@ -5219,7 +5205,7 @@ fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
 /// radius less the frame's stroke; a frame of a length radius keeps the radius less its stroke.
 #[test]
 fn a_pill_list_frames_inside_is_a_pill() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         Corners, ListRule, ListVariant, PartPatch, Preset, Stroke, Theme, ThemeContext, ThemePatch,
     };
     let theme = Theme::preset(Preset::KdeBreeze);
@@ -5276,7 +5262,7 @@ fn a_pill_list_frames_inside_is_a_pill() -> Result<(), String> {
 #[test]
 fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
-    use native_theme::next::{DecorationKind, TextStated, WidgetState};
+    use native_theme::{DecorationKind, TextStated, WidgetState};
     // whether a preset states `button.body(NONE).min_size`'s width, its height and
     // `input.field(NONE).min_size[1]`, so no check below passes on an unstated value alone
     let mut stated = [false; 3];
@@ -5287,7 +5273,7 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .cloned()
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let [min_width, min_height] = r.button.body(WidgetState::NONE).min_size;
@@ -5434,10 +5420,10 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
         let [min_width, _] = harness
             .state()
             .atlas
-            .next_resolved(harness.ctx.theme())
+            .resolved(harness.ctx.theme())
             .ok_or("no 0.8.0 theme installed")?
             .button
-            .body(native_theme::next::WidgetState::NONE)
+            .body(native_theme::WidgetState::NONE)
             .min_size;
         let min_width = min_width.ok_or("no button.body(NONE).min_size[0] stated")?;
         assert!(min_width > 0.0, "a least width that is no case");
@@ -5480,7 +5466,7 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
     // `dialog.panel.max_size[0]`, so a modal sized by the unpatched extents is too narrow
     let mut plain_max_w = None;
     let (mut harness, r) = open_patched(Page::Overlays, egui::Theme::Light, "windows-11", |r| {
-        use native_theme::next::{DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
+        use native_theme::{DialogPatch, PartPatch, ThemePatch, WidgetPatchMap};
         let [max_w, _] = r.dialog.panel.max_size;
         plain_max_w = max_w;
         let min_w = max_w? + 50.0;
@@ -5542,10 +5528,10 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
         let [_, min_height] = harness
             .state()
             .atlas
-            .next_resolved(harness.ctx.theme())
+            .resolved(harness.ctx.theme())
             .ok_or("no 0.8.0 theme installed")?
             .input
-            .field(native_theme::next::WidgetState::NONE)
+            .field(native_theme::WidgetState::NONE)
             .min_size;
         let min_height =
             min_height.ok_or_else(|| format!("{preset}: no input.field(NONE).min_size[1]"))?;
@@ -5584,7 +5570,7 @@ fn the_palette_pages_apply_the_per_call_leaves() -> Result<(), String> {
 #[test]
 fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), String> {
     use crate::pages::overlays::modal_buttons;
-    use native_theme::next::{DialogButtonOrder, DialogPatch, ThemePatch, WidgetPatchMap};
+    use native_theme::{DialogButtonOrder, DialogPatch, ThemePatch, WidgetPatchMap};
     assert_eq!(
         modal_buttons(Some(DialogButtonOrder::PrimaryRight)).0,
         ["Cancel", "OK"]
@@ -5609,7 +5595,7 @@ fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), St
     let unpatched = open_page_under(Page::Overlays, egui::Theme::Light, "kde-breeze")
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| r.dialog.button_order)
         .ok_or("no 0.8.0 theme installed")?;
     assert_eq!(
@@ -5648,7 +5634,7 @@ fn the_modal_takes_the_08_button_order_or_says_it_is_unstated() -> Result<(), St
 #[test]
 fn the_menu_icons_take_the_08_menu_icon_size() -> Result<(), String> {
     use crate::pages::overlays::menu_icon_size;
-    use native_theme::next::{IconPatch, MenuRule, ThemePatch, WidgetState};
+    use native_theme::{IconPatch, MenuRule, ThemePatch, WidgetState};
     assert_eq!(menu_icon_size(None), None);
     let width = |harness: &Harness<'_, App>| -> Result<f32, String> {
         harness
@@ -5667,7 +5653,7 @@ fn the_menu_icons_take_the_08_menu_icon_size() -> Result<(), String> {
 
     let mut plain = open_page_under(Page::Overlays, egui::Theme::Light, "kde-breeze");
     material(&mut plain);
-    let old = menu_icon_size(plain.state().atlas.next_resolved(egui::Theme::Light))
+    let old = menu_icon_size(plain.state().atlas.resolved(egui::Theme::Light))
         .ok_or("the unpatched kde-breeze states no menu.icon(NONE).size")?;
     let (mut harness, r) = open_patched(Page::Overlays, egui::Theme::Light, "kde-breeze", |r| {
         let size = menu_icon_size(Some(r))?;
@@ -5718,7 +5704,7 @@ fn the_least_sizes_are_the_08_themes() -> Result<(), String> {
 
 /// [`the_least_sizes_are_the_08_themes`]'s body.
 fn least_sizes_are_the_08_themes() -> Result<(), String> {
-    use native_theme::next::{ButtonRule, InputRule, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ButtonRule, InputRule, PartPatch, ThemePatch, WidgetState};
     let rect_of = |harness: &Harness<'_, App>, kind: &str| -> Result<egui::Rect, String> {
         harness
             .state()
@@ -5734,11 +5720,11 @@ fn least_sizes_are_the_08_themes() -> Result<(), String> {
     let old_width = plain
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .and_then(|r| r.button.body(WidgetState::NONE).min_size[0])
         .ok_or("the unpatched kde-breeze states no button.body(NONE).min_size[0]")?;
     let wider =
-        |r: &native_theme::next::ResolvedTheme| {
+        |r: &native_theme::ResolvedTheme| {
             let [width, _] = r.button.body(WidgetState::NONE).min_size;
             Some(ThemePatch::new().button(
                 ButtonRule::new().body(PartPatch::new().min_size([Some(1.5 * width?), None])),
@@ -5791,11 +5777,11 @@ fn least_sizes_are_the_08_themes() -> Result<(), String> {
     let old_height = plain
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .and_then(|r| r.input.field(WidgetState::NONE).min_size[1])
         .ok_or("the unpatched kde-breeze states no input.field(NONE).min_size[1]")?;
     let taller =
-        |r: &native_theme::next::ResolvedTheme| {
+        |r: &native_theme::ResolvedTheme| {
             let [_, height] = r.input.field(WidgetState::NONE).min_size;
             Some(ThemePatch::new().input(
                 InputRule::new().field(PartPatch::new().min_size([None, Some(2.0 * height?)])),
@@ -5845,7 +5831,7 @@ fn least_sizes_are_the_08_themes() -> Result<(), String> {
 }
 
 /// The Inputs page builds each field's frame inside its `Role::Input` scope, as
-/// `next::input_frame` and `next::text_area_frame` ask, so the frame takes the field's border,
+/// `native_theme_egui::input_frame` and `native_theme_egui::text_area_frame` ask, so the frame takes the field's border,
 /// not the button's the base style holds: under the 0.8.0 material-3, whose button has no line
 /// and whose field has one, each field's frame (the `Shape::Rect` in the field's fill inside its
 /// rectangle) is stroked at `input.field(NONE)`'s (`text_area.field(NONE)`'s) stroke width and
@@ -5853,13 +5839,13 @@ fn least_sizes_are_the_08_themes() -> Result<(), String> {
 #[test]
 fn the_inputs_page_frames_its_fields_in_their_own_border() -> Result<(), String> {
     use crate::demo::drawn_fill;
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::{radius_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_egui::{radius_of, stroke_width_of};
     let harness = open_page_under(Page::Inputs, egui::Theme::Light, "material-3");
     let r = harness
         .state()
         .atlas
-        .next_resolved(harness.ctx.theme())
+        .resolved(harness.ctx.theme())
         .ok_or("no 0.8.0 theme installed")?;
     let (input, area) = (
         r.input.field(WidgetState::NONE),
@@ -5940,24 +5926,21 @@ fn open_scaled_in(
 /// `with_height_rule`): verbatim at
 /// a text scale of 1 or less; above 1 at least the line box of `label`, its own line height
 /// where the theme states one, else its size, which the resolve has scaled already, at the
-/// theme's line height (`next::line_height`), rounded up, with `padding` (the row's top and
+/// theme's line height (`native_theme_egui::line_height`), rounded up, with `padding` (the row's top and
 /// bottom together).
-fn next_rule(
-    r: &native_theme::next::ResolvedTheme,
+fn rule(
+    r: &native_theme::ResolvedTheme,
     stated: f32,
-    label: &native_theme::next::TextStyle,
+    label: &native_theme::TextStyle,
     padding: f32,
 ) -> f32 {
     if r.context.text_scale <= 1.0 {
         return stated;
     }
-    let line = if label
-        .stated
-        .contains(native_theme::next::TextStated::LINE_HEIGHT)
-    {
+    let line = if label.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
         label.line_height
     } else {
-        label.size_px * native_theme_egui::next::line_height(r)
+        label.size_px * native_theme_egui::line_height(r)
     };
     stated.max(line.ceil() + padding)
 }
@@ -6020,7 +6003,7 @@ fn galley_font(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) ->
 /// M9-102, M9-103: a table's header is drawn in its font at its weight and at the scaled size,
 /// on all three tables, each of the installed 0.8.0 theme: under material-3 at a text-scaling
 /// factor of 1.5, the Basic table's "Name" and the Data and Theme Map tables' header labels are
-/// in `list.header_label(NONE)`'s size (`next::list_header_font`) and the face registered at its
+/// in `list.header_label(NONE)`'s size (`native_theme_egui::list_header_font`) and the face registered at its
 /// weight (`demo::weighted_family`), stated apart from the body's.
 /// The faces are held on every host ([`hold_weights`]), so a header drawn at the body's weight
 /// fails here whatever faces the OS has.
@@ -6031,15 +6014,15 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
     let r = basic
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
-    let label = r.list.header_label(native_theme::next::WidgetState::NONE);
-    let body = native_theme_egui::next::font_weight(&r).map_err(|e| e.to_string())?;
+    let label = r.list.header_label(native_theme::WidgetState::NONE);
+    let body = native_theme_egui::font_weight(&r).map_err(|e| e.to_string())?;
     hold_weights(&mut basic, &[label.weight]);
     assert_eq!(r.context.text_scale, 1.5, "the override is installed");
     let want = egui::FontId::new(
-        native_theme_egui::next::list_header_font(&r)
+        native_theme_egui::list_header_font(&r)
             .map_err(|e| e.to_string())?
             .size,
         weighted(label.weight, body),
@@ -6062,21 +6045,18 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
         let r = page
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?
             .clone();
-        let label = r.list.header_label(native_theme::next::WidgetState::NONE);
-        let body = native_theme_egui::next::font_weight(&r).map_err(|e| e.to_string())?;
+        let label = r.list.header_label(native_theme::WidgetState::NONE);
+        let body = native_theme_egui::font_weight(&r).map_err(|e| e.to_string())?;
         assert!(
-            label
-                .stated
-                .contains(native_theme::next::TextStated::WEIGHT)
-                && label.weight != body,
+            label.stated.contains(native_theme::TextStated::WEIGHT) && label.weight != body,
             "{preset}: the 0.8.0 header's weight is not stated apart from the body's"
         );
         hold_weights(&mut page, &[label.weight]);
         let want = egui::FontId::new(
-            native_theme_egui::next::list_header_font(&r)
+            native_theme_egui::list_header_font(&r)
                 .map_err(|e| e.to_string())?
                 .size,
             weighted(label.weight, body),
@@ -6105,7 +6085,7 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
 /// patched colour.
 #[test]
 fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
-    use native_theme::next::{ListRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme::{ListRule, TextPatch, ThemePatch, WidgetState};
     for (page, kind, title) in [
         (Page::Data, "table header", "Theme"),
         (Page::ThemeMap, "theme map header", "Leaf"),
@@ -6126,10 +6106,10 @@ fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
         })?;
         let plain = plain.ok_or("the patch read no unpatched header label")?;
         let label = r.list.header_label(WidgetState::NONE);
-        let colour = native_theme_egui::next::text_color_of(&label)
+        let colour = native_theme_egui::text_color_of(&label)
             .ok_or("the patch states no list.header_label(NONE).color")?;
         assert!(
-            Some(colour) != native_theme_egui::next::text_color_of(&plain)
+            Some(colour) != native_theme_egui::text_color_of(&plain)
                 && label.size_px != plain.size_px,
             "the patched header is the unpatched preset's, so the test could not tell them apart"
         );
@@ -6165,7 +6145,7 @@ fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
 }
 
 /// M9-107: the Text page's text-role labels are drawn at the weight they name, of the installed
-/// 0.8.0 theme (`demo::next_role_text`): under windows-11, whose display weight is not its
+/// 0.8.0 theme (`demo::role_text`): under windows-11, whose display weight is not its
 /// body's, each role's label names the 0.8.0 weight and is drawn in the face registered at it,
 /// at its role's size. The faces at the
 /// roles' weights are held on every host ([`hold_weights`]), so a label drawn at the body's
@@ -6173,7 +6153,6 @@ fn the_tables_headers_take_the_patched_08_header_label() -> Result<(), String> {
 #[test]
 fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
     use native_theme_egui::TextRole;
-    use native_theme_egui::next;
     const ROLES: [(TextRole, &str); 4] = [
         (TextRole::Caption, "Caption"),
         (TextRole::SectionHeading, "Section heading"),
@@ -6184,17 +6163,17 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
     let weights: Vec<u16> = ROLES
         .iter()
-        .map(|(role, _)| next::text_role_weight(&r, *role))
+        .map(|(role, _)| native_theme_egui::text_role_weight(&r, *role))
         .collect();
     hold_weights(&mut harness, &weights);
-    let body = next::font_weight(&r).map_err(|e| e.to_string())?;
+    let body = native_theme_egui::font_weight(&r).map_err(|e| e.to_string())?;
     assert_ne!(
-        next::text_role_weight(&r, TextRole::Display),
+        native_theme_egui::text_role_weight(&r, TextRole::Display),
         body,
         "windows-11's display weight is not the body's"
     );
@@ -6207,9 +6186,12 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
         .map(|r| r.rect)
         .collect();
     for (role, name) in ROLES {
-        let weight = next::text_role_weight(&r, role);
+        let weight = native_theme_egui::text_role_weight(&r, role);
         let text = format!("{name}, weight {weight}");
-        let want = egui::FontId::new(next::text_role_font(&r, role).size, weighted(weight, body));
+        let want = egui::FontId::new(
+            native_theme_egui::text_role_font(&r, role).size,
+            weighted(weight, body),
+        );
         assert_eq!(galley_font(&harness, &text, &labels), want, "{text}");
     }
     Ok(())
@@ -6224,14 +6206,14 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
 /// `TableBuilder`s, all of the installed 0.8.0 theme, the same rows (`TableRows::of` through
 /// `row_metrics`): its `list.header(NONE).min_size[1]`, else `list.row(NONE).min_size[1]`, else
 /// the header font's line box and the header's padding above and below it, an unstated side
-/// egui_extras' own ([`next_table_row`]). There
+/// egui_extras' own ([`table_row`]). There
 /// the header pushes the first body row down by exactly its height, the body's top the header's
 /// bottom rounded to whole pixels as egui's scroll area lays its content: its cells are one line
 /// in that line box, each centred in its row (`pages/data.rs`, `centred_cells`), and the rows lie
 /// with no spacing between them, so a first-row cell's centre lies half a row below that top, on
 /// egui's layout grid ([`CENTRE_SLACK`]). At a text-scaling
 /// factor of 1.5 a stated height grows to hold its label, as gpui's table rows grow
-/// ([`next_rule`]), and an unstated Basic header is a row of the header font at its scaled size.
+/// ([`rule`]), and an unstated Basic header is a row of the header font at its scaled size.
 #[test]
 fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
     for (preset, factor) in [
@@ -6245,18 +6227,18 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
         let rb = basic
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?
             .clone();
-        let stated = native_theme_egui::next::list_header_height(&rb);
+        let stated = native_theme_egui::list_header_height(&rb);
         assert_eq!(
             stated.is_some(),
             preset != UNSTATED_PRESET,
             "{preset}: the preset's header height"
         );
-        let none = native_theme::next::WidgetState::NONE;
+        let none = native_theme::WidgetState::NONE;
         let header_label = rb.list.header_label(none);
-        let [top, _, bottom, _] = native_theme_egui::next::padding_of(&rb.list.header(none));
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&rb.list.header(none));
         // an unstated side egui_extras' own, half the List scope's item spacing
         let own = 0.5
             * scope_style(&basic, native_theme_egui::Role::List)?
@@ -6264,12 +6246,12 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
                 .item_spacing
                 .y;
         let padding = top.unwrap_or(own) + bottom.unwrap_or(own);
-        let size = native_theme_egui::next::list_header_font(&rb)
+        let size = native_theme_egui::list_header_font(&rb)
             .map_err(|e| e.to_string())?
             .size;
         let want = match stated.or(rb.list.row(none).min_size[1]) {
-            Some(h) => next_rule(&rb, h, &header_label, padding + rb.separator.thickness),
-            None => crate::demo::next_line_box(&rb, &header_label, size) + padding,
+            Some(h) => rule(&rb, h, &header_label, padding + rb.separator.thickness),
+            None => crate::demo::line_box(&rb, &header_label, size) + padding,
         };
         let placed = basic.state().registry.places()["basic.table.header"];
         assert!(
@@ -6287,27 +6269,27 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
                 "theme map cell",
             ),
         ] {
-            use native_theme::next::WidgetState;
+            use native_theme::WidgetState;
             let page = open_page_scaled(page, preset, factor);
             let r = page
                 .state()
                 .atlas
-                .next_resolved(egui::Theme::Light)
+                .resolved(egui::Theme::Light)
                 .ok_or("no 0.8.0 theme installed")?
                 .clone();
             let l = &r.list;
-            let stated = native_theme_egui::next::list_header_height(&r);
+            let stated = native_theme_egui::list_header_height(&r);
             assert_eq!(
                 stated.is_some(),
                 preset != UNSTATED_PRESET,
                 "{preset}: the 0.8.0 preset's header height"
             );
             let item = l.item_label(WidgetState::NONE);
-            let size = native_theme_egui::next::list_header_font(&r)
+            let size = native_theme_egui::list_header_font(&r)
                 .map_err(|e| format!("{preset}: {e}"))?
                 .size;
-            let header = next_table_row(&page, &r, true, size)?;
-            let row = next_table_row(&page, &r, false, item.size_px)?;
+            let header = table_row(&page, &r, true, size)?;
+            let row = table_row(&page, &r, false, item.size_px)?;
             let records = page.state().registry.records();
             let centre = |kind: &str| {
                 records
@@ -6355,7 +6337,7 @@ fn galley_rect(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) ->
 /// windows-11, whose `list.row_height` is taller than a body line, so are the Data table's and
 /// the Theme Map's first body texts in their row. The Basic header row is its place
 /// (`basic.table.header`); a `TableBuilder`'s header row begins at its table's top, its first
-/// body row under it, each [`next_table_row`] of the installed 0.8.0 theme tall.
+/// body row under it, each [`table_row`] of the installed 0.8.0 theme tall.
 #[test]
 fn the_tables_centre_their_text_in_its_row() -> Result<(), String> {
     let mut wrong = Vec::new();
@@ -6386,12 +6368,12 @@ fn the_tables_centre_their_text_in_its_row() -> Result<(), String> {
                 "theme map cell",
             ),
         ] {
-            use native_theme::next::WidgetState;
+            use native_theme::WidgetState;
             let page = open_page_under(page, egui::Theme::Light, preset);
             let r = page
                 .state()
                 .atlas
-                .next_resolved(egui::Theme::Light)
+                .resolved(egui::Theme::Light)
                 .ok_or("no 0.8.0 theme installed")?
                 .clone();
             let l = &r.list;
@@ -6399,7 +6381,7 @@ fn the_tables_centre_their_text_in_its_row() -> Result<(), String> {
                 l.header_label(WidgetState::NONE),
                 l.item_label(WidgetState::NONE),
             );
-            let header_height = next_table_row(&page, &r, true, label.size_px)?;
+            let header_height = table_row(&page, &r, true, label.size_px)?;
             let records = page.state().registry.records();
             let top = records
                 .iter()
@@ -6427,7 +6409,7 @@ fn the_tables_centre_their_text_in_its_row() -> Result<(), String> {
                     let ([leaf, ..], _) = crate::info::row_cells(row, (&json, preset));
                     leaf
                 };
-                let row_height = next_table_row(&page, &r, false, item.size_px)?;
+                let row_height = table_row(&page, &r, false, item.size_px)?;
                 let row = egui::Rect::from_x_y_ranges(
                     0.0..=crate::WINDOW_SIZE.x,
                     header.bottom()..=header.bottom() + row_height,
@@ -6466,7 +6448,7 @@ fn the_data_and_theme_map_tables_lie_inside_the_central_panel() {
     let mut wrong = Vec::new();
     // The presets of the 0.8.0 model, which the Theme Map reads, installed as the picker
     // installs them.
-    for key in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for key in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         for (tab, kinds, factors) in [
             (
                 "data",
@@ -6527,7 +6509,7 @@ mod the_tables_keep_their_columns_at_the_largest_text_scale {
     per_preset!(the_tables_keep_their_columns_under);
 }
 
-fn the_tables_keep_their_columns_under(preset: native_theme::next::Preset) -> Result<(), String> {
+fn the_tables_keep_their_columns_under(preset: native_theme::Preset) -> Result<(), String> {
     let manifest = Manifest::parse(MANIFEST).map_err(|e| format!("the manifest parses: {e}"))?;
     let longest = manifest
         .rows
@@ -6805,8 +6787,8 @@ fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
 }
 
 /// The query of a table's part at rest (`ListVariant::Table`), as the showcase's tables ask it.
-fn table_query() -> native_theme::next::ListQuery {
-    use native_theme::next::{ListKind, ListQuery, ListVariant, WidgetState};
+fn table_query() -> native_theme::ListQuery {
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
     ListQuery::new(WidgetState::NONE).variant(ListKind {
         variant: ListVariant::Table,
         alternate: false,
@@ -6816,15 +6798,15 @@ fn table_query() -> native_theme::next::ListQuery {
 /// The height of a body row, or `header`, the header, of the Data and Theme Map pages'
 /// `TableBuilder`s (`pages/data.rs`, `TableRows::of`), of the installed 0.8.0 theme `r` in
 /// `harness`, a table's ([`table_query`]): the stated height, `list.row(NONE).min_size[1]` (the
-/// header's `list.header(NONE).min_size[1]`, else the row's), as [`next_rule`] grows it with the
+/// header's `list.header(NONE).min_size[1]`, else the row's), as [`rule`] grows it with the
 /// part's padding above and below; where the theme states none, the line box of the label
 /// (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at `drawn` and that padding, on
 /// egui's layout grid. A side of the padding the theme leaves unstated is egui_extras' own, half
 /// the List scope's `item_spacing.y`. A line box is the style's stated `line_height`, else its
 /// size times `typography.line_height_multiplier`.
-fn next_table_row(
+fn table_row(
     harness: &Harness<'_, App>,
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     header: bool,
     drawn: f32,
 ) -> Result<f32, String> {
@@ -6843,25 +6825,22 @@ fn next_table_row(
             .spacing
             .item_spacing
             .y;
-    let [top, _, bottom, _] = native_theme_egui::next::padding_of(&part);
+    let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
     let padding = top.unwrap_or(own) + bottom.unwrap_or(own);
-    let line_box = if style
-        .stated
-        .contains(native_theme::next::TextStated::LINE_HEIGHT)
-    {
+    let line_box = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
         style.line_height
     } else {
         drawn * r.typography.line_height_multiplier
     };
     Ok(match stated {
-        Some(h) => next_rule(r, h, &style, padding),
+        Some(h) => rule(r, h, &style, padding),
         None => egui::emath::GuiRounding::round_ui(line_box + padding),
     })
 }
 
 /// docs/todo.md's G1/G2 item for M9c ("the egui showcase's body rows grow past
 /// `list.row_height`"): the Data and Theme Map tables' body rows are each exactly a row tall,
-/// [`next_table_row`] of the installed 0.8.0 theme, one after another with no spacing between
+/// [`table_row`] of the installed 0.8.0 theme, one after another with no spacing between
 /// them, at text scales 1 and 1.5, where the theme states `list.row(NONE).min_size[1]`
 /// (windows-11, macos-monterey) and where it states none ([`TEST_PRESET`]): every cell is one
 /// line in its line box, the auto-sized columns as wide as their text and the last column's
@@ -6887,14 +6866,14 @@ fn the_data_and_theme_map_rows_are_the_themes_row_height() -> Result<(), String>
             let r = page
                 .state()
                 .atlas
-                .next_resolved(egui::Theme::Light)
+                .resolved(egui::Theme::Light)
                 .ok_or("no 0.8.0 theme installed")?
                 .clone();
             assert_eq!(r.context.text_scale, factor, "{preset}: the text scale");
-            let item = r.list.item_label(native_theme::next::WidgetState::NONE);
+            let item = r.list.item_label(native_theme::WidgetState::NONE);
             let [_, stated] = r.list.row(table_query()).min_size;
             covered.insert(stated.is_some());
-            let want = next_table_row(&page, &r, false, item.size_px)?;
+            let want = table_row(&page, &r, false, item.size_px)?;
             let cells: Vec<egui::Rect> = page
                 .state()
                 .registry
@@ -7068,8 +7047,8 @@ fn the_basic_list_labels_are_placed_as_painted_centred_down_their_rows() {
 fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
     use crate::demo::drawn_fill;
     use crate::pages::basic::{LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED, header_section_fill};
-    use native_theme::next::{ListKind, ListQuery, ListVariant, PartStated, WidgetState};
-    use native_theme_egui::next::{radius_of, stroke_width_of};
+    use native_theme::{ListKind, ListQuery, ListVariant, PartStated, WidgetState};
+    use native_theme_egui::{radius_of, stroke_width_of};
 
     /// The corners of the one filled rectangle at `place`, in `fill` where given.
     fn corners_of(
@@ -7095,7 +7074,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
         found[0]
     }
     /// `row` inset by the highlight `part`'s margin on each side it states.
-    fn lit(part: &native_theme::next::PartStyle, row: egui::Rect) -> egui::Rect {
+    fn lit(part: &native_theme::PartStyle, row: egui::Rect) -> egui::Rect {
         let side = |bit: PartStated, v: f32| {
             if part.stated.contains(bit) { v } else { 0.0 }
         };
@@ -7131,11 +7110,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
     let mut stated_corners = Vec::new();
     for preset in ["adwaita", "kde-breeze", "macos-tahoe"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let r = harness
-            .state()
-            .atlas
-            .next_resolved(egui::Theme::Light)
-            .cloned();
+        let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
         let l = &r.list;
@@ -7249,22 +7224,18 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
 #[test]
 fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
     for preset in ["kde-breeze", "adwaita"] {
-        use native_theme::next::{PartStated, WidgetState};
+        use native_theme::{PartStated, WidgetState};
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         // The list on the 0.8.0 model: the hovered row's outline where a rule states it, else
         // egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke`.
-        let r = harness
-            .state()
-            .atlas
-            .next_resolved(egui::Theme::Light)
-            .cloned();
+        let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
         let hover = r.list.highlight(WidgetState::HOVER);
         let stated = hover.from_state.contains(PartStated::STROKE);
         let list_outline = if stated {
-            let width = native_theme_egui::next::stroke_width_of(&hover);
-            let colour = native_theme_egui::next::state_stroke_color_of(&hover);
+            let width = native_theme_egui::stroke_width_of(&hover);
+            let colour = native_theme_egui::state_stroke_color_of(&hover);
             assert_eq!(width, Some(1.0), "{preset}");
             colour.map(|c| egui::Stroke::new(1.0, c))
         } else {
@@ -7277,9 +7248,8 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         );
         let hover_fill = crate::demo::drawn_state_fill(&hover);
         let stroked = |r: &egui::epaint::RectShape| r.stroke.width > 0.0 && r.stroke.color.a() > 0;
-        let outline = native_theme_egui::next::state_stroke_color_of(&hover).map(|colour| {
-            let width =
-                native_theme_egui::next::stroke_width_of(&hover).unwrap_or(r.layout.border_width);
+        let outline = native_theme_egui::state_stroke_color_of(&hover).map(|colour| {
+            let width = native_theme_egui::stroke_width_of(&hover).unwrap_or(r.layout.border_width);
             egui::Stroke::new(width, colour)
         });
         assert_eq!(
@@ -7458,14 +7428,10 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
         most
     }
     use crate::demo::drawn_state_fill;
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let r = harness
-        .state()
-        .atlas
-        .next_resolved(egui::Theme::Light)
-        .cloned();
+    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
     assert!(r.is_some(), "kde-breeze's 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let hover = r.list.highlight(WidgetState::HOVER);
@@ -7575,14 +7541,14 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
 #[test]
 fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
-    use native_theme::next::{MenuBarRule, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{MenuBarRule, Paint, PartPatch, ThemePatch, WidgetState};
     fn check(harness: &mut Harness<'static, App>, want: egui::Color32) -> Result<(), String> {
         harness.state_mut().open_menu = Some("theme".to_string());
         harness.run_steps(4);
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?;
         let open = drawn_state_fill(&r.menu_bar.item(WidgetState::OPEN))
             .ok_or("kde-breeze states no open title fill")?;
@@ -7619,7 +7585,7 @@ fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Res
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
     let fill =
         drawn_fill(&r.menu_bar.bar(WidgetState::NONE)).ok_or("kde-breeze states no bar fill")?;
@@ -7629,7 +7595,7 @@ fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Res
         harness.ctx.style_of(egui::Theme::Light).visuals.panel_fill
     );
     check(&mut harness, fill)?;
-    let magenta = native_theme::next::Color::from_srgb8(255, 0, 255, 255);
+    let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
         Some(
             ThemePatch::new()
@@ -7659,11 +7625,11 @@ fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Res
 #[test]
 fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), String> {
     use crate::demo::drawn_fill;
-    use native_theme::next::{
+    use native_theme::{
         Edges, MenuRule, PartPatch, PopoverPatch, ResolvedTheme, Stroke, ThemePatch,
         WidgetPatchMap, WidgetState,
     };
-    use native_theme_egui::next::{padding_of, stroke_color_of, stroke_width_of};
+    use native_theme_egui::{padding_of, stroke_color_of, stroke_width_of};
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
         match shape {
             egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
@@ -7732,7 +7698,7 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
             .clone();
         let menu = padding_of(&r.menu.panel(WidgetState::NONE));
@@ -7773,7 +7739,7 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
     let old = plain
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
     let patched = stroke_color_of(&r.popover.panel);
     assert_ne!(
@@ -7803,20 +7769,16 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 /// none, and every line is the grid's.
 #[test]
 fn the_table_headers_lines_take_the_header_separator_colour() {
-    use native_theme::next::ListVariant;
+    use native_theme::ListVariant;
     for preset in ["kde-breeze", "adwaita"] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let r = harness
-            .state()
-            .atlas
-            .next_resolved(egui::Theme::Light)
-            .cloned();
+        let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
-        let grid = native_theme_egui::next::to_color32(r.list.grid_color);
+        let grid = native_theme_egui::to_color32(r.list.grid_color);
         let stated = crate::demo::drawn_fill(
             &r.list
-                .header_separator(native_theme::next::ListQuery::from(ListVariant::Table)),
+                .header_separator(native_theme::ListQuery::from(ListVariant::Table)),
         );
         let head = if preset == "kde-breeze" {
             assert_eq!(
@@ -7892,7 +7854,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
 #[test]
 fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), String> {
     use crate::pages::basic::header_section_fill;
-    use native_theme::next::{ListRule, ListVariant, Paint, PartPatch, ThemePatch, WidgetState};
+    use native_theme::{ListRule, ListVariant, Paint, PartPatch, ThemePatch, WidgetState};
 
     let (_harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |r| {
         Some(
@@ -7904,7 +7866,7 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
         )
     })?;
     let table = |state: WidgetState| {
-        let q = native_theme::next::ListQuery::new(state).variant(native_theme::next::ListKind {
+        let q = native_theme::ListQuery::new(state).variant(native_theme::ListKind {
             variant: ListVariant::Table,
             alternate: false,
         });
@@ -7912,11 +7874,7 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
     };
     let hovered = table(WidgetState::HOVER);
     let pressed = table(WidgetState::HOVER.union(WidgetState::PRESSED));
-    let border = r
-        .colors
-        .window
-        .border
-        .map(native_theme_egui::next::to_color32);
+    let border = r.colors.window.border.map(native_theme_egui::to_color32);
     if hovered.is_none() || pressed != border || hovered == pressed {
         return Err(format!(
             "kde-breeze states the hovered section {hovered:?}, the patched pressed one \
@@ -7924,7 +7882,7 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
         ));
     }
     let states = [(false, false), (true, false), (false, true), (true, true)];
-    let fills = |r: Option<&native_theme::next::ResolvedTheme>| {
+    let fills = |r: Option<&native_theme::ResolvedTheme>| {
         states.map(|(hover, press)| header_section_fill(r, hover, press))
     };
     assert_eq!(fills(Some(&r)), [None, hovered, pressed, pressed]);
@@ -7943,12 +7901,12 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
 fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
     use crate::pages::basic::{LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
-    use native_theme::next::{
+    use native_theme::{
         ListKind, ListQuery, ListRule, ListVariant, Paint, PartPatch, Preset, Theme, ThemeContext,
         ThemePatch, WidgetState,
     };
 
-    let row_of = |r: &native_theme::next::ResolvedTheme, alternate: bool| {
+    let row_of = |r: &native_theme::ResolvedTheme, alternate: bool| {
         let q = ListQuery::new(WidgetState::NONE).variant(ListKind {
             variant: ListVariant::Plain,
             alternate,
@@ -7972,11 +7930,7 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
             ),
         )
     })?;
-    let border = r
-        .colors
-        .window
-        .border
-        .map(native_theme_egui::next::to_color32);
+    let border = r.colors.window.border.map(native_theme_egui::to_color32);
     let fill = row_of(&r, false);
     if fill.is_none() || fill != border || row_of(&r, true) != row_of(&own, true) {
         return Err(format!(
@@ -8057,15 +8011,11 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
 fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
     use crate::demo::drawn_state_fill;
     use crate::pages::basic::TABLE_SELECTED;
-    use native_theme::next::{ListKind, ListQuery, ListVariant, WidgetState};
-    use native_theme_egui::next::state_text_color_of;
+    use native_theme::{ListKind, ListQuery, ListVariant, WidgetState};
+    use native_theme_egui::state_text_color_of;
 
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let r = harness
-        .state()
-        .atlas
-        .next_resolved(egui::Theme::Light)
-        .cloned();
+    let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
     assert!(r.is_some(), "kde-breeze's 0.8.0 theme is installed");
     let Some(r) = r else { return };
     let pair = |variant: ListVariant, state: WidgetState| {
@@ -8163,12 +8113,12 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
 /// its least (`interact_size.y`), drew the row 27 tall; at 1.5 and 1.75 each is the
 /// stated height or the line box of its font at its scaled size and line height, rounded up,
 /// plus its padding (`list.border.padding`, the menu's button padding), whichever is more,
-/// computed from the 0.8.0 theme at test time ([`next_rule`], its sizes scaled already): 1.75 puts macos-monterey's menu line box at 36.09, which
+/// computed from the 0.8.0 theme at test time ([`rule`], its sizes scaled already): 1.75 puts macos-monterey's menu line box at 36.09, which
 /// egui's own growth would leave a pixel short of the rounded-up 37.
 #[test]
 fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(), String> {
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::{padding_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_egui::{padding_of, stroke_width_of};
     let mut faults = Vec::new();
     let mut seen = (0, 0);
     for (preset, factor) in ["adwaita", "macos-monterey", "material-3"]
@@ -8181,7 +8131,7 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
             .clone();
         let places = harness.state().registry.places();
@@ -8204,7 +8154,7 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
             let padding = top.unwrap_or(own) + bottom.unwrap_or(own);
             check(
                 "basic.list.row_1",
-                egui::emath::GuiRounding::round_ui(next_rule(
+                egui::emath::GuiRounding::round_ui(rule(
                     &r,
                     h,
                     &r.list.item_label(WidgetState::NONE),
@@ -8228,7 +8178,7 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
                 .sum();
             check(
                 "chrome.menu.theme.light",
-                next_rule(&r, h, &r.menu.item_label(WidgetState::NONE), padding),
+                rule(&r, h, &r.menu.item_label(WidgetState::NONE), padding),
             );
         }
     }
@@ -8244,7 +8194,7 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
 /// `expander.header(NONE).min_size[1]` follows the one rule every stated row height takes, the
 /// stated height at a text scale of 1 or less and above 1 at least the line box of
 /// `expander.header_label(NONE)` at its size, which the resolve has scaled already, and the
-/// theme's line height, rounded up ([`next_rule`]), plus the header's own padding
+/// theme's line height, rounded up ([`rule`]), plus the header's own padding
 /// (controller's ruling, 2026-10-23, M9c T6b). The Basic page's
 /// expander (the companion crate's: painted under kde-breeze and adwaita, egui's own
 /// `CollapsingHeader` under material-3 and ios-13), whose title is one line box tall
@@ -8261,8 +8211,8 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
 /// its 53.95 line box rounded up, all three 58.
 #[test]
 fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), String> {
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::{padding_of, stroke_width_of};
+    use native_theme::WidgetState;
+    use native_theme_egui::{padding_of, stroke_width_of};
     let mut faults = Vec::new();
     for (preset, factor) in ["kde-breeze", "adwaita", "material-3", "ios-13"]
         .into_iter()
@@ -8273,7 +8223,7 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or(format!("{preset}: no 0.8.0 theme installed"))?
             .clone();
         let e = &r.expander;
@@ -8307,7 +8257,7 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
         } else {
             scope + scope
         };
-        let want = next_rule(&r, stated, &label, padding);
+        let want = rule(&r, stated, &label, padding);
         match harness
             .state()
             .registry
@@ -8332,7 +8282,7 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
         // whose row is taller than the line box grows the header past the rule. The title's row
         // is read off its painted galley: the header is exactly the taller of the two, bounded
         // below by the rule and above by its title and padding.
-        let rule = next_rule(&r, stated, &label, scope + scope);
+        let rule = rule(&r, stated, &label, scope + scope);
         for (kind, title) in [
             (
                 "CollapsingHeader (expander_icon)",
@@ -8390,13 +8340,13 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
     Ok(())
 }
 
-/// The Containers page's `CollapsingHeader` draws its arrow with `next::expander_icon` of the
+/// The Containers page's `CollapsingHeader` draws its arrow with `native_theme_egui::expander_icon` of the
 /// installed 0.8.0 theme: under kde-breeze with `expander.arrow(NONE).color` patched to
 /// `colors.window.border`, a colour of the same theme the unpatched `expander.arrow(NONE).color`
 /// is not, a shape in the header is filled with it.
 #[test]
 fn the_containers_expander_takes_the_08_arrow_colour() -> Result<(), String> {
-    use native_theme::next::{ExpanderRule, IconPatch, ThemePatch};
+    use native_theme::{ExpanderRule, IconPatch, ThemePatch};
     const KIND: &str = "CollapsingHeader (expander_icon)";
     let (mut harness, r) =
         open_patched(Page::Containers, egui::Theme::Light, "kde-breeze", |r| {
@@ -8404,17 +8354,17 @@ fn the_containers_expander_takes_the_08_arrow_colour() -> Result<(), String> {
                 ExpanderRule::new().arrow(IconPatch::new().color(r.colors.window.border?)),
             ))
         })?;
-    let colour = native_theme_egui::next::border_color(&r).map_err(|e| e.to_string())?;
+    let colour = native_theme_egui::border_color(&r).map_err(|e| e.to_string())?;
     let old = open_page_under(Page::Containers, egui::Theme::Light, "kde-breeze")
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .map(|r| {
-            let arrow = r.expander.arrow(native_theme::next::WidgetState::NONE);
+            let arrow = r.expander.arrow(native_theme::WidgetState::NONE);
             arrow
                 .stated
-                .contains(native_theme::next::IconStated::COLOR)
-                .then(|| native_theme_egui::next::to_color32(arrow.color))
+                .contains(native_theme::IconStated::COLOR)
+                .then(|| native_theme_egui::to_color32(arrow.color))
         })
         .ok_or("no 0.8.0 theme installed")?;
     assert_ne!(
@@ -8504,7 +8454,7 @@ mod no_widget_changes_size_when_hovered {
 }
 
 fn no_widget_changes_size_when_hovered_on(
-    preset: native_theme::next::Preset,
+    preset: native_theme::Preset,
     page: Page,
     theme: egui::Theme,
 ) -> Result<(), String> {
@@ -8604,7 +8554,7 @@ fn the_side_panel_keeps_its_width_under(preset: &str, theme: egui::Theme) -> Res
         + harness
             .state()
             .atlas
-            .next_resolved(theme)
+            .resolved(theme)
             .ok_or("no 0.8.0 theme installed")?
             .splitter
             .divider_width;
@@ -8723,18 +8673,18 @@ fn a_setting_wider_than_the_side_panel_keeps_the_panel_its_width() {
 /// both cases run on every host.
 #[test]
 fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() {
-    fn failing() -> native_theme::next::Result<String> {
-        Err(native_theme::next::Error::PlatformUnsupported {
+    fn failing() -> native_theme::Result<String> {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
-    fn detected() -> native_theme::next::Result<String> {
+    fn detected() -> native_theme::Result<String> {
         Ok("breeze".to_string())
     }
     const REASON: &str =
         "System icon theme: unavailable (platform not supported: the test's failing detection)";
     for (detect, failed) in [
-        (failing as fn() -> native_theme::next::Result<String>, true),
+        (failing as fn() -> native_theme::Result<String>, true),
         (detected, false),
     ] {
         let mut harness = open(
@@ -8793,13 +8743,13 @@ fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() 
 /// environment (`scripts/run_in_runner_env.sh`) and on a desktop the detection does not know.
 #[test]
 fn the_icons_page_says_why_the_system_icon_theme_is_unavailable() {
-    fn failing() -> native_theme::next::Result<String> {
-        Err(native_theme::next::Error::PlatformUnsupported {
+    fn failing() -> native_theme::Result<String> {
+        Err(native_theme::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
     for detect in [
-        failing as fn() -> native_theme::next::Result<String>,
+        failing as fn() -> native_theme::Result<String>,
         native_theme::detect::system_icon_theme,
     ] {
         let mut harness = open(
@@ -8837,7 +8787,7 @@ fn groups_and_columns_are_a_section_gap_apart() {
     let Some(gap) = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .and_then(|r| r.layout.section_gap)
     else {
         panic!("kde-breeze states layout.section_gap");
@@ -8924,7 +8874,7 @@ fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_
     assert_eq!(
         state
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .map(|r| r.layout.section_gap),
         Some(None),
         "macos-tahoe states no layout.section_gap"
@@ -9160,11 +9110,11 @@ fn the_basic_page_has_every_group_in_its_column() {
         let line = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .and_then(|r| {
-                let part = r.list.container(native_theme::next::WidgetState::NONE);
-                native_theme_egui::next::stroke_width_of(&part)
-                    .filter(|_| native_theme_egui::next::stroke_color_of(&part).is_some())
+                let part = r.list.container(native_theme::WidgetState::NONE);
+                native_theme_egui::stroke_width_of(&part)
+                    .filter(|_| native_theme_egui::stroke_color_of(&part).is_some())
             })
             .unwrap_or(egui::Frame::NONE.stroke.width);
         let list = records
@@ -9229,7 +9179,7 @@ fn the_basic_page_fits_the_window_across() {
                 harness
                     .state()
                     .atlas
-                    .next_resolved(theme)
+                    .resolved(theme)
                     .map(|r| r.layout.section_gap),
                 Some(None),
                 "macos-tahoe {theme:?} states a section gap"
@@ -9256,7 +9206,7 @@ fn the_basic_page_fits_the_window_across() {
         }
     }
     // Every bundled preset at the largest text scale (item 15(1) of the round 2-3 review).
-    for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         let harness = open_page_scaled(Page::Basic, preset, 2.25);
         fits_across(&harness, egui::Theme::Light, &format!("{preset} at 2.25"));
     }
@@ -9344,14 +9294,14 @@ fn set_content_width(harness: &mut Harness<'_, App>, width: f32) {
 /// (`install_under`: a preset of another platform, which `--theme` does not take here), then
 /// its 0.8.0 themes changed and installed as an install keeps them (`OldAtlas::edited`,
 /// `App::adopt_pair`), at rest: each 0.8.0 theme, which the three tab bars read
-/// (`demo::TabLook::next`), with `tab.active_outward_corner_radius` set to `radius` and
+/// (`demo::TabLook::of`), with `tab.active_outward_corner_radius` set to `radius` and
 /// `edit_next` made of it. The preset
 /// states 4 (G3 T15); the tests set the radius on the resolved themes, whose fields are public,
 /// to try it unstated and at other values too.
 fn open_curving_out(
     theme: egui::Theme,
     radius: Option<f32>,
-    edit_next: impl Fn(&mut native_theme::next::ResolvedTheme),
+    edit_next: impl Fn(&mut native_theme::ResolvedTheme),
 ) -> Result<Harness<'static, App>, String> {
     open_curving_out_at(theme, radius, 1.0, edit_next)
 }
@@ -9361,7 +9311,7 @@ fn open_curving_out_at(
     theme: egui::Theme,
     radius: Option<f32>,
     pixels_per_point: f32,
-    edit_next: impl Fn(&mut native_theme::next::ResolvedTheme),
+    edit_next: impl Fn(&mut native_theme::ResolvedTheme),
 ) -> Result<Harness<'static, App>, String> {
     let mut harness = open_at(
         theme,
@@ -9385,7 +9335,7 @@ fn open_curving_out_at(
 /// The fill and the outline the selected tab `one_id` of the bar `bar_id` of [`TAB_BARS`] has
 /// its flares painted in: the Basic bar's the ones egui draws that tab's frame in, its tab
 /// scope's selected button's, which the connector writes from the installed 0.8.0 theme's
-/// `tab.tab(SELECTED)` (`demo::TabLook::next`), on each of the three bars.
+/// `tab.tab(SELECTED)` (`demo::TabLook::of`), on each of the three bars.
 fn flare_paint(
     harness: &Harness<'_, App>,
     one_id: &str,
@@ -9603,7 +9553,7 @@ fn the_tab_bars_draw_the_selected_tabs_outward_corners() -> Result<(), String> {
         assert_eq!(
             state
                 .atlas
-                .next_resolved(theme)
+                .resolved(theme)
                 .map(|r| r.tab.active_outward_corner_radius),
             Some(Some(4.0))
         );
@@ -9783,7 +9733,7 @@ fn at_a_fractional_scale_the_flares_sit_on_the_tabs_pixel_grid() -> Result<(), S
 /// the tab's outer edge, and no strip covers a bottom edge the tab does not have.
 #[test]
 fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
-    use native_theme::next::{PartPatch, Stroke, TabRule, ThemePatch, WidgetState};
+    use native_theme::{PartPatch, Stroke, TabRule, ThemePatch, WidgetState};
     let harness = open_curving_out(egui::Theme::Light, Some(4.0), |r| {
         r.apply_patch(
             &ThemePatch::new().tab(
@@ -9842,7 +9792,7 @@ fn without_the_radius_the_tab_bars_draw_no_flares() -> Result<(), String> {
     let unpatched = plain
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .tab
         .active_outward_corner_radius;
@@ -9898,7 +9848,7 @@ fn without_the_radius_the_tab_bars_draw_no_flares() -> Result<(), String> {
 /// and `tab.indicator_side`.
 #[test]
 fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         Color, Paint, PartPatch, TabIndicatorSide, TabRule, ThemePatch, WidgetState,
     };
     let magenta = Color::from_srgb8(255, 0, 255, 255);
@@ -9973,7 +9923,7 @@ fn a_bottom_indicator_lies_under_the_flares() -> Result<(), String> {
 #[test]
 fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
     use crate::pages::basic::{ColumnRule, column_count};
-    use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
+    use native_theme::{Preset, Theme, ThemeContext, WidgetState};
     let own = egui::Style::default();
     let mut stated = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     stated.tab.active_outward_corner_radius = Some(4.0);
@@ -10025,7 +9975,7 @@ fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
         stock
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .map(|r| r.tab.active_outward_corner_radius),
         Some(None),
         "kde-breeze's tabs curve out"
@@ -10033,9 +9983,9 @@ fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
     let flare = stock.state().demo_state.content_width / 10.0;
     let (patched, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
         Some(
-            native_theme::next::ThemePatch::new().widget_rules(
-                native_theme::next::WidgetPatchMap::new()
-                    .tab(native_theme::next::TabPatch::new().active_outward_corner_radius(flare)),
+            native_theme::ThemePatch::new().widget_rules(
+                native_theme::WidgetPatchMap::new()
+                    .tab(native_theme::TabPatch::new().active_outward_corner_radius(flare)),
             ),
         )
     })?;
@@ -10060,7 +10010,7 @@ fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
 #[test]
 fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(), String> {
     use crate::pages::basic::ColumnRule;
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     let mut own = egui::Style::default();
     own.spacing.item_spacing = egui::vec2(5.0, 2.0);
     let stated = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -10114,7 +10064,7 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
 #[test]
 fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), String> {
     use crate::pages::basic::ColumnRule;
-    use native_theme::next::{Orientation, Preset, StyleQuery, WidgetState};
+    use native_theme::{Orientation, Preset, StyleQuery, WidgetState};
     let vertical = || StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
     let mut own = egui::Style::default();
     own.spacing.scroll.floating = !own.spacing.scroll.floating;
@@ -10125,7 +10075,7 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
             let r = harness
                 .state()
                 .atlas
-                .next_resolved(theme)
+                .resolved(theme)
                 .ok_or_else(|| format!("{preset} {theme:?}: no 0.8.0 theme installed"))?;
             let style = harness.ctx.style_of(theme);
             let laid = &style.spacing.scroll;
@@ -10169,20 +10119,20 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
 
 /// Spec §10 rule 0 for `tab.item_gap` (ES-G2d question 3): the column rule counts the two tabs
 /// the gap the tab bar lays them out apart, `tab.item_gap` where stated and else the page
-/// style's `item_spacing.x`, which the tab scope keeps (`demo::TabLook::next`), never 0: under
+/// style's `item_spacing.x`, which the tab scope keeps (`demo::TabLook::of`), never 0: under
 /// windows-11's 0.8.0 theme, whose widest fixed-width control is the two tabs, with its tab gap
 /// unstated, the widest control grows with the page style's `item_spacing.x`, set to two
 /// different values; with the gap stated, it is the theme's whatever the style's.
 #[test]
 fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), String> {
     use crate::pages::basic::ColumnRule;
-    use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
+    use native_theme::{Preset, Theme, ThemeContext, WidgetState};
     let stated = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     let mut unstated = stated.clone();
     unstated.tab.item_gap = None;
     let tab_min = stated.tab.tab(WidgetState::NONE).min_size[0]
         .ok_or("windows-11 states no tab.tab(NONE).min_size[0]")?;
-    let flare = crate::demo::next_outward_radius(&stated).unwrap_or_default();
+    let flare = crate::demo::outward_radius(&stated).unwrap_or_default();
     let item_gap = stated
         .tab
         .item_gap
@@ -10214,7 +10164,7 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
     Ok(())
 }
 
-/// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::next`): under each bundled preset
+/// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
 /// that leaves `tab.item_gap` unstated (ios-13, macos-monterey, macos-tahoe, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (spec §10 rule 0), the gap egui lays a
 /// row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
@@ -10223,14 +10173,14 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
-    use native_theme::next::{PartPatch, Preset, TabRule, ThemePatch};
+    use native_theme::{PartPatch, Preset, TabRule, ThemePatch};
     let mut unstated = Vec::new();
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let state = harness.state();
         let r = state
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         // The tab scope's `item_spacing.x`: `tab.item_gap`, else the base style's, which the
         // connector writes from `layout.widget_gap`, else egui's own (egui-0.37.0
@@ -10303,7 +10253,7 @@ fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
         )
     })?;
     assert_eq!(
-        r.tab.tab(native_theme::next::WidgetState::NONE).min_size[0],
+        r.tab.tab(native_theme::WidgetState::NONE).min_size[0],
         Some(wide)
     );
     let one = patched
@@ -10322,26 +10272,25 @@ fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
 }
 
 /// A page's section headings are set in the installed 0.8.0 theme's section-heading role
-/// (`next::text_role_font`, `text_role_line_height`, `text_role_weight`), as the iced
+/// (`native_theme_egui::text_role_font`, `text_role_line_height`, `text_role_weight`), as the iced
 /// showcase's section titles are: its size and line height, and at the body's weight
-/// (`next::font_weight`) in the proportional family; at another weight (adwaita's) in the face
+/// (`native_theme_egui::font_weight`) in the proportional family; at another weight (adwaita's) in the face
 /// registered at that weight, where the fonts hold one, and the proportional family where they
 /// do not.
 #[test]
 fn section_headings_take_the_section_heading_role() -> Result<(), String> {
-    use native_theme_egui::next;
     let mut other_weight = Vec::new();
     for preset in ["kde-breeze", TEST_PRESET, "adwaita"] {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .cloned()
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let role = native_theme_egui::TextRole::SectionHeading;
-        let size = next::text_role_font(&r, role).size;
-        let line_height = next::text_role_line_height(&r, role);
+        let size = native_theme_egui::text_role_font(&r, role).size;
+        let line_height = native_theme_egui::text_role_line_height(&r, role);
         // The page's own "Buttons" heading, not the page tab of that name.
         let headings: Vec<egui::Rect> = harness
             .state()
@@ -10370,8 +10319,8 @@ fn section_headings_take_the_section_heading_role() -> Result<(), String> {
             Some(line_height),
             "{preset}: heading line height"
         );
-        let weight = next::text_role_weight(&r, role);
-        let body = next::font_weight(&r).map_err(|e| format!("{preset}: {e}"))?;
+        let weight = native_theme_egui::text_role_weight(&r, role);
+        let body = native_theme_egui::font_weight(&r).map_err(|e| format!("{preset}: {e}"))?;
         if weight == body {
             assert_eq!(
                 format.font_id.family,
@@ -10426,7 +10375,7 @@ fn the_pointer_flag_is_a_point() {
 /// and pressed with `button.body(PRESSED).fill`, each stated under kde-breeze light.
 #[test]
 fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String> {
-    use native_theme::next::WidgetState;
+    use native_theme::WidgetState;
     let args = [("--theme", TEST_PRESET), ("--tab", "basic")];
     let mut probe = open(egui::Theme::Light, cli(&args));
     install_under(&mut probe, egui::Theme::Light, "kde-breeze");
@@ -10443,7 +10392,7 @@ fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String
     let r = probe
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .cloned()
         .ok_or("no 0.8.0 theme installed")?;
     let fill = |state| {
@@ -10489,7 +10438,7 @@ fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String
 /// takes only the platform's presets.
 #[test]
 fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, PartPatch, Stroke, StrokeAlign, ThemePatch, WidgetState,
     };
     const KIND: &str = "button (dialog default)";
@@ -10519,7 +10468,7 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
     };
     // The pointer held over the button under kde-breeze, with `patch` over its 0.8.0 themes
     // where given (`OldAtlas::patched`), pressed or not.
-    let held = |press: bool, patch: Option<&native_theme::next::ThemePatch>| {
+    let held = |press: bool, patch: Option<&native_theme::ThemePatch>| {
         let mut args = cli(&args);
         args.pointer = Some((rect.center().x as u16, rect.center().y as u16));
         args.press = press;
@@ -10544,8 +10493,8 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
         harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
-            .and_then(|r| native_theme_egui::next::default_button(r).ok().flatten())
+            .resolved(egui::Theme::Light)
+            .and_then(|r| native_theme_egui::default_button(r).ok().flatten())
     };
 
     let hovered = held(false, None)?;
@@ -10564,7 +10513,7 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
     let active = pressed
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .and_then(|r| crate::demo::drawn_state_fill(&r.button.body(WidgetState::PRESSED)))
         .ok_or("kde-breeze light states no button.body(PRESSED).fill")?;
     assert_ne!(active, d.fill, "the pressed fill is not told apart");
@@ -10576,7 +10525,7 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
 
     // A hover frame patched into the 0.8.0 theme: the hovered button is drawn in it, not in the
     // focus frame.
-    let magenta = native_theme::next::Color::from_srgb8(255, 0, 255, 255);
+    let magenta = native_theme::Color::from_srgb8(255, 0, 255, 255);
     let patch = ThemePatch::new().button(ButtonRule::new().states(WidgetState::HOVER).body(
         PartPatch::new().stroke(Stroke::Uniform {
             width: 3.0,
@@ -10614,9 +10563,9 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
     let r = adwaita
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("adwaita: no 0.8.0 theme installed")?;
-    assert_eq!(native_theme_egui::next::default_button(r), Ok(None));
+    assert_eq!(native_theme_egui::default_button(r), Ok(None));
     let primary = crate::demo::drawn_fill(&r.button.body(ButtonQuery::primary()))
         .ok_or("adwaita states no primary fill")?;
     assert_ne!(
@@ -10824,10 +10773,10 @@ fn a_set_preference_is_a_selected_switch() -> Result<(), String> {
     // the user's: the desktop's settings, read with reduced motion, the context's source. The
     // switch shows the user's request, so it is off, and a change of another switch stores no
     // request for Reduce motion.
-    let preset = native_theme::next::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
-    let mut os = native_theme::next::ThemeContext::light();
-    os.motion = native_theme::next::MotionPreference::Reduced;
-    let system = Ok(native_theme::next::Theme::preset(preset).with_context(os));
+    let preset = native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
+    let mut os = native_theme::ThemeContext::light();
+    os.motion = native_theme::MotionPreference::Reduced;
+    let system = Ok(native_theme::Theme::preset(preset).with_context(os));
     let atlas = preset_atlas_on(TEST_PRESET, &system).map_err(|e| e.to_string())?;
     assert!(atlas.asked().reduce_motion, "the OS's request is asked for");
     harness.state_mut().settings.prefs = None;
@@ -10876,11 +10825,10 @@ fn the_icons_page_image_is_icon_sized() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_resolved(harness.ctx.theme())
+        .resolved(harness.ctx.theme())
         .ok_or("no 0.8.0 theme installed")?;
-    let size =
-        native_theme_egui::next::icon_size(r, native_theme_egui::icons::IconContext::Toolbar)
-            .map_err(|e| e.to_string())?;
+    let size = native_theme_egui::icon_size(r, native_theme_egui::icons::IconContext::Toolbar)
+        .map_err(|e| e.to_string())?;
     let rect = harness
         .state()
         .registry
@@ -11194,13 +11142,13 @@ fn the_info_is_the_manifest() {
         }
     }
     seams.extend(Surface::all().iter().map(|s| Seam::Surface(*s)));
-    for preset in native_theme::next::Preset::ALL {
+    for preset in native_theme::Preset::ALL {
         let key = preset.as_str();
         for context in [
-            native_theme::next::ThemeContext::light(),
-            native_theme::next::ThemeContext::dark(),
+            native_theme::ThemeContext::light(),
+            native_theme::ThemeContext::dark(),
         ] {
-            let resolved = native_theme::next::Theme::preset(*preset).resolve(&context);
+            let resolved = native_theme::Theme::preset(*preset).resolve(&context);
             // The values the info must print, read here and not through the info module: a
             // global home's colour or name, through a JSON pointer into the serialised form.
             let expected = serde_json::to_value(&resolved).unwrap_or_default();
@@ -11272,7 +11220,7 @@ fn the_info_is_the_manifest() {
     }
 
     // After a preset switch the shown info prints the new preset's values.
-    let other = native_theme::next::Preset::list_for_platform()
+    let other = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|k| *k != TEST_PRESET)
@@ -11306,13 +11254,13 @@ fn the_info_is_the_manifest() {
     // through a JSON pointer, and at least one of them differs from the previous preset's.
     let scheme_of = |key: &str| {
         let context = match harness.ctx.theme() {
-            egui::Theme::Light => native_theme::next::ThemeContext::light(),
-            egui::Theme::Dark => native_theme::next::ThemeContext::dark(),
+            egui::Theme::Light => native_theme::ThemeContext::light(),
+            egui::Theme::Dark => native_theme::ThemeContext::dark(),
         };
-        native_theme::next::Preset::ALL
+        native_theme::Preset::ALL
             .iter()
             .find(|p| p.as_str() == key)
-            .map(|p| native_theme::next::Theme::preset(*p).resolve(&context))
+            .map(|p| native_theme::Theme::preset(*p).resolve(&context))
             .and_then(|r| serde_json::to_value(&r).ok())
             .unwrap_or_default()
     };
@@ -11791,7 +11739,7 @@ fn every_role_and_surface_is_demonstrated() {
 fn the_chrome_reports_itself() -> Result<(), String> {
     // Under every bundled preset, installed on any platform.
     let mut ownless = Vec::new();
-    for preset in native_theme::next::Preset::ALL.iter().map(|p| p.as_str()) {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         ownless.extend(
             chrome_reports_itself_under(preset)?
                 .into_iter()
@@ -12125,7 +12073,7 @@ fn style_literals(source: &str) -> Vec<String> {
 /// 0.8.0 theme's tooltip delay with " ms", and its route is that of its `mapping.toml` row.
 #[test]
 fn a_ms_home_reads_its_value() -> Result<(), String> {
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let delay = r.timings.tooltip_show_ms;
     assert!(delay.is_some(), "kde-breeze states a tooltip delay");
@@ -12322,7 +12270,7 @@ fn widget_info_shows_the_listed_elements_rows() -> Result<(), String> {
 
 /// The Basic tabs, the page tabs and the inspector's tabs take their least width, the selected
 /// tab's line and its outward corners per call from the installed 0.8.0 theme
-/// (`demo::TabLook::next`), so those rows' routes name the showcase's call, not the 0.7.2
+/// (`demo::TabLook::of`), so those rows' routes name the showcase's call, not the 0.7.2
 /// connector helpers' tests `mapping.toml` names (`tested_by = "T18(a)"`); an element that is
 /// no tab keeps the manifest's route.
 #[test]
@@ -13107,7 +13055,7 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
 }
 
 /// The Pages menu button and the side-panel toggle, padded as the tool buttons are
-/// (`demo::next_tool_button`, which pads by the left and top sides alone), take the tool
+/// (`demo::tool_button`, which pads by the left and top sides alone), take the tool
 /// buttons' padding routes, their right and bottom sides not drawn where the left and top stand
 /// for them, not `mapping.toml`'s rows; Widget Info's Copy, which `info::widget_tab` pads per
 /// side, takes its own: each push padding side drawn, each flat one not drawn.
@@ -13173,7 +13121,7 @@ fn the_flat_buttons_padding_routes_name_what_pads_them() -> Result<(), String> {
 /// all four are the scope's own.
 #[test]
 fn the_copy_box_keeps_egui_s_padding_where_the_theme_states_none() -> Result<(), String> {
-    use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
+    use native_theme::{Preset, Theme, ThemeContext, WidgetState};
     let own = egui::Style::default().spacing.button_padding;
     assert_eq!(
         crate::info::copy_padding(own, None),
@@ -13187,7 +13135,7 @@ fn the_copy_box_keeps_egui_s_padding_where_the_theme_states_none() -> Result<(),
             ("dark", ThemeContext::dark()),
         ] {
             let r = Theme::preset(preset).resolve(&context);
-            let stated = native_theme_egui::next::padding_of(&r.button.body(WidgetState::NONE));
+            let stated = native_theme_egui::padding_of(&r.button.body(WidgetState::NONE));
             let drawn = crate::info::copy_padding(own, Some(&r));
             for ((side, stated), (drawn, egui)) in ["top", "right", "bottom", "left"]
                 .into_iter()
@@ -13265,7 +13213,7 @@ fn the_switch_label_routes_name_the_switch_that_draws_them() -> Result<(), Strin
 }
 
 /// A tab's label is drawn at the weight the theme states for it, so the tabs' Widget Info names
-/// the call that applies it (`demo::next_tab_label`) for the label's weight, its other fields
+/// the call that applies it (`demo::tab_label`) for the label's weight, its other fields
 /// by their `mapping.toml` rows: on material-3, whose `tab.label(NONE).weight` is stated apart
 /// from the body's, each page tab and inspector tab is in the face registered at that weight
 /// (`demo::weighted_family`), the faces held on every host ([`hold_weights`]).
@@ -13290,7 +13238,7 @@ fn a_tab_label_is_drawn_at_its_stated_weight() -> Result<(), String> {
         );
     }
     assert!(
-        !plain.contains("demo::next_tab_label"),
+        !plain.contains("demo::tab_label"),
         "an element that is no tab keeps the manifest's routes: {plain:?}"
     );
 
@@ -13299,12 +13247,12 @@ fn a_tab_label_is_drawn_at_its_stated_weight() -> Result<(), String> {
     let r = basic
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?
         .clone();
-    let weight = native_theme_egui::next::role_font_weight(&r, native_theme_egui::Role::Tab)
+    let weight = native_theme_egui::role_font_weight(&r, native_theme_egui::Role::Tab)
         .map_err(|e| e.to_string())?;
-    let body = native_theme_egui::next::font_weight(&r).map_err(|e| e.to_string())?;
+    let body = native_theme_egui::font_weight(&r).map_err(|e| e.to_string())?;
     assert_ne!(weight, body, "{preset}: the tab's weight is not the body's");
     hold_weights(&mut basic, &[weight]);
     for (id, label) in [
@@ -13336,19 +13284,18 @@ fn the_tab_labels_weight_face_is_registered_by_semibold() -> Result<(), String> 
     let preset = "material-3";
     let mut basic = open_page_under(Page::Basic, egui::Theme::Light, preset);
     let unpatched = basic.state().atlas.clone();
-    let patch =
-        native_theme::next::ThemePatch::from_toml("[[widgets.tab.rules]]\nlabel.weight = 800\n")
-            .map_err(|e| e.to_string())?;
+    let patch = native_theme::ThemePatch::from_toml("[[widgets.tab.rules]]\nlabel.weight = 800\n")
+        .map_err(|e| e.to_string())?;
     let atlas = unpatched.patched(&patch)?;
     let ctx = basic.ctx.clone();
     basic.state_mut().adopt_pair(&ctx, atlas.clone());
     basic.run_steps(4);
     let r = atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
-    let weight = native_theme_egui::next::role_font_weight(r, native_theme_egui::Role::Tab)
+    let weight = native_theme_egui::role_font_weight(r, native_theme_egui::Role::Tab)
         .map_err(|e| e.to_string())?;
-    let body = native_theme_egui::next::font_weight(r).map_err(|e| e.to_string())?;
+    let body = native_theme_egui::font_weight(r).map_err(|e| e.to_string())?;
     assert_eq!(weight, 800, "{preset}: the patched tab weight");
     assert_ne!(weight, body, "{preset}: the tab's weight is not the body's");
     let family = crate::demo::weight_family(weight);
@@ -13690,11 +13637,11 @@ fn the_theme_tabs_section_names_are_the_widget_tabs_semibold() -> Result<(), Str
     let [want] = shown.as_slice() else {
         panic!("the Widget tab paints one \"Theme\" section name: {shown:?}");
     };
-    let heading = native_theme_egui::next::text_role_font(
+    let heading = native_theme_egui::text_role_font(
         harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("no 0.8.0 theme installed")?,
         native_theme_egui::TextRole::SectionHeading,
     );
@@ -13808,7 +13755,7 @@ fn every_font_label_names_the_drawn_family() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .cloned()
         .ok_or("windows-11: no 0.8.0 theme installed")?;
     let (body_family, mono_family) = (&r.typography.body.family, &r.typography.monospace.family);
@@ -13816,9 +13763,9 @@ fn every_font_label_names_the_drawn_family() -> Result<(), String> {
     println!("windows-11's {body_family:?} is shown as {body:?}");
     let mono = drawn_label(&harness, mono_family, true);
     println!("windows-11's {mono_family:?} is shown as {mono:?}");
-    let button_family = r.button.label(native_theme::next::WidgetState::NONE).family;
+    let button_family = r.button.label(native_theme::WidgetState::NONE).family;
     let button = drawn_label(&harness, &button_family, false);
-    let switch_family = r.switch.label(native_theme::next::WidgetState::NONE).family;
+    let switch_family = r.switch.label(native_theme::WidgetState::NONE).family;
     let switch = drawn_label(&harness, &switch_family, false);
     // A `Label`'s text is its AccessKit value (`egui/src/response.rs:962-964`).
     let values = |harness: &Harness<'_, App>| -> Vec<String> {
@@ -13829,7 +13776,7 @@ fn every_font_label_names_the_drawn_family() -> Result<(), String> {
     };
     let font_item = format!(
         "{body} {}",
-        native_theme_showcase_support::next::status::defined_size(&r.typography.body)
+        native_theme_showcase_support::status::defined_size(&r.typography.body)
     );
     let environment = values(&harness)
         .into_iter()
@@ -13890,7 +13837,7 @@ fn other_font_label(
     let light = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 light theme installed")?;
     let (font, planned) = if mono {
         (
@@ -13921,7 +13868,7 @@ fn other_font_label(
 /// menu font), hover the Basic "Button".
 #[test]
 fn a_widget_font_of_another_family_is_named_by_the_face_egui_draws() -> Result<(), String> {
-    use native_theme::next::{ButtonRule, TextPatch, ThemePatch};
+    use native_theme::{ButtonRule, TextPatch, ThemePatch};
     let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
         Some(
             ThemePatch::new()
@@ -13941,13 +13888,13 @@ fn a_widget_font_of_another_family_is_named_by_the_face_egui_draws() -> Result<(
 
 /// Under a dark theme whose `typography.body.family` is not the light one's, the status bar and
 /// the Theme tab name the face egui draws, the light theme's: the connector's font plan reads
-/// the light theme alone (`next::font_plan_from_system(light)`). No bundled preset or OS reader
+/// the light theme alone (`native_theme_egui::font_plan_from_system(light)`). No bundled preset or OS reader
 /// gives the two schemes other families; the test sets one on the installed 0.8.0 themes.
 #[test]
 fn a_dark_family_of_its_own_is_named_by_the_face_egui_draws() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
     let edited = harness.state().atlas.edited(|r| {
-        if r.context.scheme == native_theme::next::Scheme::Dark {
+        if r.context.scheme == native_theme::Scheme::Dark {
             r.typography.body.family = "Noto Serif".into();
         }
     })?;
@@ -13959,7 +13906,7 @@ fn a_dark_family_of_its_own_is_named_by_the_face_egui_draws() -> Result<(), Stri
     let body = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Dark)
+        .resolved(egui::Theme::Dark)
         .map(|r| r.typography.body.clone())
         .ok_or("no 0.8.0 dark theme installed")?;
     assert_eq!(&*body.family, "Noto Serif");
@@ -13971,7 +13918,7 @@ fn a_dark_family_of_its_own_is_named_by_the_face_egui_draws() -> Result<(), Stri
     };
     let font_item = format!(
         "{label} {}",
-        native_theme_showcase_support::next::status::defined_size(&body)
+        native_theme_showcase_support::status::defined_size(&body)
     );
     let environment = values(&harness)
         .into_iter()
@@ -14288,14 +14235,14 @@ fn a_capture_without_the_scale_factor_is_refused() {
 #[test]
 fn the_basic_edit_button_starts_checked_and_switches() -> Result<(), String> {
     use crate::pages::basic::{ToggleOn, edit_look};
-    use native_theme::next::WidgetState;
-    use native_theme_egui::next::state_stroke_color_of;
+    use native_theme::WidgetState;
+    use native_theme_egui::state_stroke_color_of;
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     harness.run_steps(SETTLE);
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .cloned()
         .ok_or("kde-breeze's 0.8.0 theme is not installed")?;
     // Each colour from its home in kde-breeze light's preset: `toolbar.button(CHECKED).fill`,
@@ -14359,7 +14306,7 @@ fn the_basic_edit_button_starts_checked_and_switches() -> Result<(), String> {
     // light's #d1d1d2, 1 px; under the pointer in the one `CHECKED | HOVER` states, #3daee9
     let pen_of = |state: WidgetState| {
         let part = r.toolbar.button(state);
-        native_theme_egui::next::stroke_width_of(&part)
+        native_theme_egui::stroke_width_of(&part)
             .zip(state_stroke_color_of(&part))
             .map(|(width, colour)| egui::Stroke::new(width, colour))
     };
@@ -14472,7 +14419,7 @@ fn the_basic_edit_button_is_lettered_in_the_toolbars_checked_label() -> Result<(
         let r = harness
             .state()
             .atlas
-            .next_resolved(theme)
+            .resolved(theme)
             .cloned()
             .ok_or("macos-monterey's 0.8.0 theme is not installed")?;
         assert!(
@@ -14514,12 +14461,12 @@ fn filled_in(harness: &Harness<'_, App>, id: &str, fill: egui::Color32) -> bool 
 
 /// The Basic page's edit-mode switch while on, under the pointer and pressed, takes the fill and
 /// the label macos-monterey light states for the checked toolbar button in that state, in the
-/// state of its previous response (`pages::basic::edit_look_at`, `next::toolbar_button_checked`):
+/// state of its previous response (`pages::basic::edit_look_at`, `native_theme_egui::toolbar_button_checked`):
 /// at rest `toolbar.button(CHECKED)`'s #dfdfdf and label #424242, hovered `(HOVER|CHECKED)`'s
 /// #c6c6c6 and #343434, pressed `(PRESSED|CHECKED)`'s #b9b9b9 and #343434, the toolbar-bezel
 /// button as an on toggle (os-probe run 45634379188, `controls-toolbar_states_sheet.toml`,
 /// `aqua.{normal,hovered,pressed}.toolbar_toggle_on` `fill`, `label`;
-/// native-theme/src/next/presets/macos.rs, `toolbar_checked_off_accent`,
+/// native-theme/src/presets/macos.rs, `toolbar_checked_off_accent`,
 /// `toolbar_checked_label`), not egui's selected fill in every state.
 #[test]
 fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_looks()
@@ -14568,7 +14515,7 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 /// Basic page's icon row and in the chrome's toolbar: macos-tahoe light's rest capsule, #ffffff,
 /// a pill, egui's largest radius (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
-/// native-theme/src/next/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
+/// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
 /// not the Ghost's transparent one; kde-breeze, which states no rest fill, keeps the Ghost.
 #[test]
 fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
@@ -14624,7 +14571,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
 /// A toolbar button's icon is loaded in `toolbar.button_icon(<state>).color` where the theme
 /// states it, in the state of its previous response: macos-monterey light's #676767 at rest and
 /// #666666 hovered (os-probe run 45634379188, `controls-toolbar_states_sheet.toml`,
-/// `aqua.{normal,hovered}.toolbar_image` `ink`; native-theme/src/next/presets/macos.rs,
+/// `aqua.{normal,hovered}.toolbar_image` `ink`; native-theme/src/presets/macos.rs,
 /// `toolbar_icon`). Checked, in the colour a rule states for `CHECKED` in the state: macos-monterey
 /// light's #4b4b4b at rest, #3b3b3b hovered and pressed, macos-tahoe's #ffffff in each (os-probe
 /// run 45663039135, `controls-toolbar_states_sheet.toml`,
@@ -14637,7 +14584,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
 #[test]
 fn a_toolbar_buttons_icon_takes_the_stated_icon_colour() -> Result<(), String> {
     use crate::demo::tool_icon_color;
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     let grey = |v: u8| Some(egui::Color32::from_rgb(v, v, v));
     let monterey = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
     let r = Some(&monterey);
@@ -14715,8 +14662,8 @@ fn a_toolbar_buttons_icon_takes_the_stated_icon_colour() -> Result<(), String> {
 #[test]
 fn a_checked_tool_icon_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
     use crate::demo::tool_icon_color;
-    use native_theme::next::{Preset, Theme, ThemeContext, ThemePatch};
-    type Read = fn(&native_theme::next::ResolvedTheme, (bool, bool)) -> Option<egui::Color32>;
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
+    type Read = fn(&native_theme::ResolvedTheme, (bool, bool)) -> Option<egui::Color32>;
     let magenta = Some(egui::Color32::from_rgb(0xff, 0, 0xff));
     let sites: [(&str, &str, Read); 2] = [
         ("toolbar", "button_icon.color", |r, was| {
@@ -14769,9 +14716,9 @@ fn checked_site<T: PartialEq + std::fmt::Debug>(
     (widget, property): (&str, &str),
     [base, value]: [&str; 2],
     drawn: &T,
-    read: impl Fn(&native_theme::next::ResolvedTheme, (bool, bool)) -> T,
+    read: impl Fn(&native_theme::ResolvedTheme, (bool, bool)) -> T,
 ) -> Result<(), String> {
-    use native_theme::next::{Preset, Theme, ThemeContext, ThemePatch};
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
     let base = format!("[[widgets.{widget}.rules]]\nstates = []\n{property} = {base}\n");
     for (was, flag) in [((true, false), "hover"), ((false, true), "pressed")] {
         for (states, stated) in [
@@ -14804,14 +14751,14 @@ fn checked_site<T: PartialEq + std::fmt::Debug>(
 /// The Basic page's toggle and edit switch and the side-panel toggle take a hovered or pressed
 /// checked fill, label colour and outline the theme states for `CHECKED` by either of the two
 /// queries ([`checked_site`]): `pages::basic::toggle_on_in`, `pages::basic::edit_look_at`
-/// (`next::toolbar_button_checked`), `chrome::toggle_checked_in` and
+/// (`native_theme_egui::toolbar_button_checked`), `chrome::toggle_checked_in` and
 /// `chrome::toggle_checked_pens`. The icons' colours take the plain query's answer
 /// (`a_checked_tool_icon_takes_a_rule_for_its_state_with_checked`).
 #[test]
 fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
     use crate::chrome::{toggle_checked_in, toggle_checked_pens};
     use crate::pages::basic::{edit_look_at, toggle_on_in};
-    use native_theme::next::{ButtonQuery, WidgetState};
+    use native_theme::{ButtonQuery, WidgetState};
     let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
     let colours = ["\"#101010\"", "\"#ff00ff\""];
     let lines = [
@@ -14897,7 +14844,7 @@ fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String
 #[test]
 fn the_side_toggle_notes_a_checked_value_stated_for_its_state_only() -> Result<(), String> {
     use crate::chrome::toggle_stated_notes;
-    use native_theme::next::{Preset, Theme, ThemeContext, ThemePatch};
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
     let mut misses = Vec::new();
     for (slot, property, base, value, home) in [
         (
@@ -15003,7 +14950,7 @@ fn the_checked_edit_icon_is_not_loaded_in_the_resting_icon_colour() -> Result<()
 
 /// The Basic page's Save, a disabled tool button, under macos-tahoe light, a bundled Material
 /// icon: its icon loads in `toolbar.button_icon(DISABLED).color`, #bfbfbf (os-probe run
-/// 45634379188, `aqua.normal.toolbar_image_disabled` `icon`; native-theme/src/next/presets/
+/// 45634379188, `aqua.normal.toolbar_image_disabled` `icon`; native-theme/src/presets/
 /// macos.rs, `toolbar_icon_disabled`), not the rest #4d4d4d, and it is framed in
 /// `toolbar.button(DISABLED).fill`, #ffffff, macos-tahoe dimming by no opacity
 /// (`colors.disabled_opacity` 1, docs/platform-facts.md §2.1.6); the pointer over it leaves that
@@ -15017,7 +14964,7 @@ fn the_checked_edit_icon_is_not_loaded_in_the_resting_icon_colour() -> Result<()
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::next::{
+    use native_theme::{
         Color, IconPatch, IconStated, Paint, PartPatch, Preset, Theme, ThemeContext, ThemePatch,
         ToolbarRule, WidgetState,
     };
@@ -15078,7 +15025,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
     // (egui-0.37.0 src/widgets/image.rs, Image::paint_at).
     let loaded_in = |harness: &Harness<'_, App>, colour| -> Result<egui::TextureId, String> {
         let app = harness.state();
-        let r = app.atlas.next_shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
+        let r = app.atlas.shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
         let size = crate::demo::tool_icon_size(Some(r)).ok_or("no toolbar icon size")?;
         let (set, icon_theme) = app.chosen_icons();
         let role = IconRole::ActionSave;
@@ -15172,9 +15119,9 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::next::{IconStated, TextStated, WidgetState};
+    use native_theme::{IconStated, TextStated, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_image};
-    use native_theme_egui::next::to_color32;
+    use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
     for preset in ["kde-breeze", "material-3", "windows-11"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
@@ -15185,7 +15132,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
         let r = harness
             .state()
             .atlas
-            .next_shown(&harness.ctx)
+            .shown(&harness.ctx)
             .cloned()
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let label = r.toolbar.button_label(WidgetState::DISABLED);
@@ -15315,9 +15262,9 @@ fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label() -> s
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 fn disabled_os_icon_in_the_label() -> Result<(), String> {
     use native_theme::icons::{IconData, IconRole, IconSet};
-    use native_theme::next::{IconStated, TextStated, WidgetState};
+    use native_theme::{IconStated, TextStated, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_image_source, to_image_source};
-    use native_theme_egui::next::to_color32;
+    use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     harness.state_mut().settings.icon = IconSetChoice::Freedesktop("styled".into());
@@ -15327,7 +15274,7 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_shown(&harness.ctx)
+        .shown(&harness.ctx)
         .cloned()
         .ok_or("no 0.8.0 theme installed")?;
     let label = r.toolbar.button_label(WidgetState::DISABLED);
@@ -15400,7 +15347,7 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
     let coloured = native_theme::icons::colorize_monochrome_svg(
         bytes,
-        native_theme::next::Color::from_srgb8(red, green, blue, alpha),
+        native_theme::Color::from_srgb8(red, green, blue, alpha),
     );
     let hex = format!("#{red:02x}{green:02x}{blue:02x}");
     let coloured_text = String::from_utf8_lossy(&coloured);
@@ -15438,8 +15385,8 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 /// which states `toolbar.button(HOVER)`'s outline, a hovered Copy is lined in it.
 #[test]
 fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> Result<(), String> {
-    use native_theme::next::{Preset, WidgetState};
-    use native_theme_egui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::{Preset, WidgetState};
+    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     let mut rounded_away = false;
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
@@ -15448,7 +15395,7 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .cloned()
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let gap =
@@ -15490,8 +15437,7 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 paste.left() - copy.right()
             );
         }
-        let [top, _, _, left] =
-            native_theme_egui::next::padding_of(&r.button.body(WidgetState::NONE));
+        let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(WidgetState::NONE));
         let shapes = &harness.output().shapes;
         let frame = shapes
             .iter()
@@ -15589,7 +15535,7 @@ fn scope_style(
 }
 
 /// The chrome toolbar's tool buttons are outlined hovered and pressed in the «toolbar» scope's
-/// hovered and pressed button's stroke, which `demo::next_tool_button` leaves to the scope: where
+/// hovered and pressed button's stroke, which `demo::tool_button` leaves to the scope: where
 /// a rule states `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke, its width
 /// (kde-breeze light patched to twice its stated hover width, which the unpatched
 /// `toolbar.button(HOVER)` width is not), and where none does, the scope's own hovered
@@ -15598,8 +15544,8 @@ fn scope_style(
 /// button, hovered and then pressed, is painted in that pen.
 #[test]
 fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
-    use native_theme::next::{PartPatch, PartStated, Stroke, ThemePatch, ToolbarRule, WidgetState};
-    use native_theme_egui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme::{PartPatch, PartStated, Stroke, ThemePatch, ToolbarRule, WidgetState};
+    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     const ID: &str = "chrome.toolbar.command_palette";
     /// Whether the button, hovered and then pressed, is painted in `hovered` and `pressed`.
     fn lined(
@@ -15670,7 +15616,7 @@ fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("windows-11: no 0.8.0 theme installed")?;
     for state in [WidgetState::HOVER, WidgetState::PRESSED] {
         assert!(
@@ -15698,16 +15644,16 @@ fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
 
 /// The flat buttons — the Buttons page's frameless button and the status bar's side-panel
 /// toggle, a Ghost button — are outlined hovered and focused in the flat button's stated
-/// outlines (`demo::flat`, `next::flat_button`): kde-breeze light patched with a rule for the
+/// outlines (`demo::flat`, `native_theme_egui::flat_button`): kde-breeze light patched with a rule for the
 /// flat variant that states `HOVER`'s and `FOCUS_VISIBLE`'s stroke, which the push button's
 /// `HOVER` and `FOCUS_VISIBLE` strokes are not. Each button, hovered and then focused, is
 /// painted in that pen.
 #[test]
 fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, Stroke, ThemePatch, WidgetState,
     };
-    use native_theme_egui::next::{state_stroke_color_of, stroke_width_of};
+    use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     /// Whether `place`, hovered and then focused by the button labelled `label`, is painted in
     /// `hovered` and `focused`.
     fn lined(
@@ -15740,8 +15686,8 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
         let focus = painted(harness, focused);
         Ok([hover, focus])
     }
-    let magenta = native_theme::next::Color::new(1.0, 0.0, 1.0, 1.0);
-    let green = native_theme::next::Color::new(0.0, 1.0, 0.0, 1.0);
+    let magenta = native_theme::Color::new(1.0, 0.0, 1.0, 1.0);
+    let green = native_theme::Color::new(0.0, 1.0, 0.0, 1.0);
     let (mut harness, r) = open_patched(Page::Buttons, egui::Theme::Light, "kde-breeze", |_| {
         let flat = |state: WidgetState, width: f32, colour| {
             ButtonRule::new()
@@ -15755,7 +15701,7 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
                 .button(flat(WidgetState::FOCUS_VISIBLE, 4.0, green)),
         )
     })?;
-    let pen = |part: &native_theme::next::PartStyle| {
+    let pen = |part: &native_theme::PartStyle| {
         stroke_width_of(part)
             .zip(state_stroke_color_of(part))
             .map(|(width, colour)| egui::Stroke::new(width, colour))
@@ -16215,7 +16161,7 @@ fn the_icon_cache_is_forgotten_where_the_icon_choice_changes() -> std::io::Resul
 /// asserted against too.
 #[test]
 fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
-    use native_theme::next::Preset;
+    use native_theme::Preset;
     let harness = open_default();
     let rows = harness.state().theme_rows();
     assert!(
@@ -16229,7 +16175,7 @@ fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
             ThemeChoice::Default => None,
         })
         .collect();
-    let here: BTreeSet<&str> = native_theme::next::Preset::list_for_platform()
+    let here: BTreeSet<&str> = native_theme::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();
@@ -16250,10 +16196,10 @@ fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
 /// `none` brings back the preset's own colours in each scheme.
 #[test]
 fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String> {
-    let dracula = native_theme::next::Palette::from_name("dracula").ok_or("dracula is bundled")?;
+    let dracula = native_theme::Palette::from_name("dracula").ok_or("dracula is bundled")?;
     assert_eq!(
         dracula.scheme,
-        native_theme::next::Scheme::Dark,
+        native_theme::Scheme::Dark,
         "dracula is not dark, so locking the light slot to it proves nothing"
     );
     let mut harness = open(
@@ -16265,13 +16211,13 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String
         let app = harness.state();
         assert_eq!(app.settings.palette, Some("dracula"));
         assert_eq!(app.theme_error, None);
-        let preset = native_theme::next::Theme::preset(
-            native_theme::next::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?,
+        let preset = native_theme::Theme::preset(
+            native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?,
         );
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             let next = app
                 .atlas
-                .next_resolved(theme)
+                .resolved(theme)
                 .ok_or("no 0.8.0 theme installed")?;
             assert_eq!(next.name, dracula.name, "{theme:?}");
             assert!(next.is_dark(), "{theme:?}: dracula did not lock the scheme");
@@ -16304,7 +16250,7 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String
     for (theme, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
         let next = app
             .atlas
-            .next_resolved(theme)
+            .resolved(theme)
             .ok_or("no 0.8.0 theme installed")?;
         assert_ne!(next.name, dracula.name, "{theme:?}");
         assert_eq!(next.is_dark(), dark, "{theme:?}");
@@ -16321,11 +16267,11 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String
 /// egui's light style and the status bar says light.
 #[test]
 fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String> {
-    let mocha = native_theme::next::Palette::from_name("catppuccin-mocha")
+    let mocha = native_theme::Palette::from_name("catppuccin-mocha")
         .ok_or("catppuccin-mocha is bundled")?;
     assert_eq!(
         mocha.scheme,
-        native_theme::next::Scheme::Dark,
+        native_theme::Scheme::Dark,
         "catppuccin-mocha is not dark, so locking the light slot to it proves nothing"
     );
     let dark_own = egui::Theme::Dark.default_style().visuals;
@@ -16342,7 +16288,7 @@ fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String
         assert_eq!(harness.ctx.theme(), egui::Theme::Light, "{palette:?}");
         let next = app
             .atlas
-            .next_shown(&harness.ctx)
+            .shown(&harness.ctx)
             .ok_or("no 0.8.0 theme installed")?;
         assert_eq!(next.is_dark(), dark, "{palette:?}: the resolved scheme");
         let status = crate::chrome::environment(app, &harness.ctx).join(" · ");
@@ -16372,7 +16318,7 @@ fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String
 /// (`ContrastHeld::sentence`, docs/v0.8.0-spec.md §6).
 #[test]
 fn high_contrast_shows_the_request_and_why_the_theme_holds_it_back() -> Result<(), String> {
-    use native_theme::next::Contrast;
+    use native_theme::Contrast;
     let mut harness = open_default();
     harness.run_steps(SETTLE);
     let mut prefs = harness.state().atlas.asked().clone();
@@ -16387,7 +16333,7 @@ fn high_contrast_shows_the_request_and_why_the_theme_holds_it_back() -> Result<(
     let atlas = &harness.state().atlas;
     assert!(atlas.asked().high_contrast);
     let next = atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
     assert_eq!(next.context.contrast, Contrast::Normal);
     let held = atlas
@@ -16415,7 +16361,7 @@ fn a_failed_desktop_read_starts_the_platform_preset_and_says_so() {
     let mut harness = open(egui::Theme::Light, CliArgs::default());
     harness.run_steps(SETTLE);
     let app = harness.state();
-    match crate::app::read_next_system() {
+    match crate::app::read_system() {
         Err(error) => {
             assert_eq!(
                 app.settings.theme,
@@ -16423,7 +16369,7 @@ fn a_failed_desktop_read_starts_the_platform_preset_and_says_so() {
             );
             assert_eq!(
                 app.default_preset,
-                native_theme::next::Preset::detect().as_str(),
+                native_theme::Preset::detect().as_str(),
                 "the platform's preset stands in"
             );
             let shown = app.theme_error.clone().unwrap_or_default();
@@ -16439,7 +16385,7 @@ fn a_failed_desktop_read_starts_the_platform_preset_and_says_so() {
     }
 }
 
-/// Widget Info and the Theme Map read the theme the pages draw (`OldAtlas::next_shown`): the
+/// Widget Info and the Theme Map read the theme the pages draw (`OldAtlas::shown`): the
 /// inactive window's while the viewport is unfocused, the active one's while it is focused.
 #[test]
 fn widget_info_reads_the_theme_the_pages_draw() -> Result<(), String> {
@@ -16455,7 +16401,7 @@ fn widget_info_reads_the_theme_the_pages_draw() -> Result<(), String> {
             .focused = Some(focused);
         harness.run_steps(3);
         let app = harness.state();
-        let shown = app.atlas.next_shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
+        let shown = app.atlas.shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
         assert_eq!(shown.context.window_active, focused, "the pages' theme");
         let info = app
             .json
@@ -16468,18 +16414,18 @@ fn widget_info_reads_the_theme_the_pages_draw() -> Result<(), String> {
 }
 
 /// The page groups' helpers on the 0.8.0 model read the installed 0.8.0 theme the window shows:
-/// `next_value` its values, `next_lined` its line height, `next_role_text` a text role's size and
-/// line height, `next_metric` a layout gap; beside it the theme for an inactive window.
+/// `value` its values, `lined` its line height, `role_text` a text role's size and
+/// line height, `metric` a layout gap; beside it the theme for an inactive window.
 #[test]
 fn the_next_helpers_read_the_installed_08_theme() -> Result<(), String> {
-    use native_theme_egui::{TextRole, next};
+    use native_theme_egui::TextRole;
     let mut harness = open_default();
     harness.run_steps(SETTLE);
     let atlas =
         crate::app::OldAtlas::from_ctx(&harness.ctx).ok_or("no atlas kept in the context")?;
     let theme = harness.ctx.theme();
-    let active = atlas.next_resolved(theme).ok_or("no 0.8.0 theme")?.clone();
-    let inactive = atlas.next_inactive(theme);
+    let active = atlas.resolved(theme).ok_or("no 0.8.0 theme")?.clone();
+    let inactive = atlas.inactive(theme);
     assert!(active.context.window_active && !inactive.context.window_active);
     assert_eq!(inactive.name, active.name);
 
@@ -16500,15 +16446,11 @@ fn the_next_helpers_read_the_installed_08_theme() -> Result<(), String> {
         };
         let body = egui::TextStyle::Body.resolve(&style).size;
         read = Some((
-            crate::demo::next_value(ui, |r| r.name.to_string()),
-            job(crate::demo::next_lined(ui, "x", egui::TextStyle::Body)),
+            crate::demo::value(ui, |r| r.name.to_string()),
+            job(crate::demo::lined(ui, "x", egui::TextStyle::Body)),
             body,
-            job(crate::demo::next_role_text(
-                ui,
-                TextRole::SectionHeading,
-                "x",
-            )),
-            crate::demo::next_metric(ui, |layout| layout.widget_gap),
+            job(crate::demo::role_text(ui, TextRole::SectionHeading, "x")),
+            crate::demo::metric(ui, |layout| layout.widget_gap),
         ));
     });
     // No painter takes the pass's textures.
@@ -16517,13 +16459,13 @@ fn the_next_helpers_read_the_installed_08_theme() -> Result<(), String> {
     assert_eq!(name.as_deref(), Some(&*active.name));
     assert_eq!(
         lined.and_then(|(_, line_height)| line_height),
-        Some(body * next::line_height(&active))
+        Some(body * native_theme_egui::line_height(&active))
     );
     assert_eq!(
         role,
         Some((
-            next::text_role_font(&active, TextRole::SectionHeading).size,
-            Some(next::text_role_line_height(
+            native_theme_egui::text_role_font(&active, TextRole::SectionHeading).size,
+            Some(native_theme_egui::text_role_line_height(
                 &active,
                 TextRole::SectionHeading
             ))
@@ -16729,14 +16671,14 @@ fn the_page_tabs_hide_no_tab_behind_the_page_menu() -> Result<(), String> {
 #[test]
 fn the_basic_tables_record_names_egui_own_row() -> Result<(), String> {
     use crate::pages::basic::{OWN_ROW, TABLE_SELECTED};
-    use native_theme::next::{ListKind, ListQuery, ListVariant, PartStated, Preset, WidgetState};
+    use native_theme::{ListKind, ListQuery, ListVariant, PartStated, Preset, WidgetState};
     let (mut own_stroke, mut own_none) = (false, false);
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let lit = r
             .list
@@ -16807,14 +16749,14 @@ fn the_basic_tables_record_names_egui_own_row() -> Result<(), String> {
 /// one preset leaves it unstated, so the test can see egui's own.
 #[test]
 fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), String> {
-    use native_theme::next::{ListKind, ListQuery, ListVariant, Preset, WidgetState};
+    use native_theme::{ListKind, ListQuery, ListVariant, Preset, WidgetState};
     let mut unstated = Vec::new();
     for preset in Preset::ALL.iter().map(|p| p.as_str()) {
         let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
         let r = harness
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let q = ListQuery::new(WidgetState::NONE).variant(ListKind {
             variant: ListVariant::Table,
@@ -16830,7 +16772,7 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
             (r.list.row(q), "basic.table.row_1", "a.txt"),
             (r.list.header(q), "basic.table.header.name", "Name"),
         ] {
-            let [_, _, _, left] = native_theme_egui::next::padding_of(&part);
+            let [_, _, _, left] = native_theme_egui::padding_of(&part);
             if left.is_none() {
                 unstated.push(format!("{preset} {place}"));
             }
@@ -16875,7 +16817,7 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
 /// short at the cell's width less both sides (`TextWrapping::truncate_at_width`).
 #[test]
 fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
-    use native_theme::next::{Edges, ListRule, ListVariant, PartPatch, PartStyle, ThemePatch};
+    use native_theme::{Edges, ListRule, ListVariant, PartPatch, PartStyle, ThemePatch};
     const SLACK: f32 = 0.05;
     let plain = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
     let own = 0.5
@@ -16885,7 +16827,7 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             .x;
     assert!(own > 0.0, "the List scope's item spacing is 0");
     let (header_sides, body_sides) = ([4.0 * own, 3.0 * own], [2.0 * own, 5.0 * own]);
-    let patch = |r: &native_theme::next::ResolvedTheme| {
+    let patch = |r: &native_theme::ResolvedTheme| {
         let q = table_query();
         let across = |part: PartStyle, [left, right]: [f32; 2]| {
             let p = part.padding;
@@ -16900,10 +16842,10 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             ),
         )
     };
-    let stated = |r: &native_theme::next::ResolvedTheme| -> Result<(), String> {
+    let stated = |r: &native_theme::ResolvedTheme| -> Result<(), String> {
         let q = table_query();
         let sides = |part: &PartStyle| {
-            let [_, right, _, left] = native_theme_egui::next::padding_of(part);
+            let [_, right, _, left] = native_theme_egui::padding_of(part);
             [left, right]
         };
         let got = (sides(&r.list.header(q)), sides(&r.list.row(q)));
@@ -16946,9 +16888,9 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
         let plain_left = unpatched
             .state()
             .atlas
-            .next_resolved(egui::Theme::Light)
+            .resolved(egui::Theme::Light)
             .ok_or("kde-breeze: no 0.8.0 theme installed")
-            .map(|r| native_theme_egui::next::padding_of(&r.list.header(table_query()))[3])?
+            .map(|r| native_theme_egui::padding_of(&r.list.header(table_query()))[3])?
             .unwrap_or(own);
         let table_left = rects(&unpatched, header_kind)
             .first()
@@ -17080,7 +17022,7 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
 /// holds the list of the parts the sites read).
 #[test]
 fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::{Preset, Theme, ThemeContext};
     let mut unmapped = Vec::new();
     for preset in Preset::ALL {
         for (scheme, ctx) in [
@@ -17104,7 +17046,7 @@ fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
 /// hovered and pressed checked fills the rule answers too (`chrome::toggle_checked_in`).
 #[test]
 fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset,
         Theme, ThemeContext, ThemePatch, WidgetState,
     };
@@ -17148,10 +17090,10 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
 /// reads (`tab.indicator(SELECTED).fill`, the selected tab's line) and at one a companion
 /// widget reads (`switch.track(CHECKED).fill`, the switch), is listed under the Theme tab's
 /// Notes as `Unmapped` at its home (`demo::drawn_fills_unmapped`,
-/// `native_theme_egui_widgets::next_fills_unmapped`); the unpatched preset lists neither.
+/// `native_theme_egui_widgets::fills_unmapped`); the unpatched preset lists neither.
 #[test]
 fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
         WidgetState,
     };
@@ -17186,7 +17128,7 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
         blend: Default::default(),
     }]);
     let fill = PartPatch::new().fill(gradient);
-    let patch = |_: &native_theme::next::ResolvedTheme| {
+    let patch = |_: &native_theme::ResolvedTheme| {
         Some(
             ThemePatch::new()
                 .tab(
@@ -17219,7 +17161,7 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
 /// passes.
 fn held_at(
     preset: &str,
-    patch: Option<&native_theme::next::ThemePatch>,
+    patch: Option<&native_theme::ThemePatch>,
     point: egui::Pos2,
     press: bool,
 ) -> Result<Harness<'static, App>, String> {
@@ -17288,7 +17230,7 @@ fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32
 /// pen.
 #[test]
 fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, PartStated, Stroke, WidgetState};
+    use native_theme::{ButtonQuery, PartStated, Stroke, WidgetState};
     const ID: &str = "basic.buttons.primary";
     let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
     probe.run_steps(SETTLE);
@@ -17297,7 +17239,7 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
     let r = probe
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("windows-11: no 0.8.0 theme installed")?;
     let at = |state| r.button.body(ButtonQuery::primary().with_state(state));
     assert!(
@@ -17355,10 +17297,9 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
 /// state's whole pen, its width too, not the resting one's.
 #[test]
 fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState,
     };
-    use native_theme_egui::next;
     const ID: &str = "basic.buttons.primary";
     let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
     let green = Color::new(0.0, 1.0, 0.0, 1.0);
@@ -17379,12 +17320,12 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     for (press, want, what) in [
         (
             false,
-            egui::Stroke::new(3.0, next::to_color32(magenta)),
+            egui::Stroke::new(3.0, native_theme_egui::to_color32(magenta)),
             "hovered",
         ),
         (
             true,
-            egui::Stroke::new(2.0, next::to_color32(green)),
+            egui::Stroke::new(2.0, native_theme_egui::to_color32(green)),
             "pressed",
         ),
     ] {
@@ -17410,7 +17351,7 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
     assert_eq!(
         strokes,
-        [egui::Stroke::new(4.0, next::to_color32(blue))],
+        [egui::Stroke::new(4.0, native_theme_egui::to_color32(blue))],
         "focused"
     );
     Ok(())
@@ -17421,14 +17362,14 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
 /// button scope's own active entry, egui's treatment of a focused button (spec §10, rule 0).
 #[test]
 fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, PartStated, WidgetState};
+    use native_theme::{ButtonQuery, PartStated, WidgetState};
     const ID: &str = "basic.buttons.primary";
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
     harness.run_steps(SETTLE);
     let r = harness
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("macos-monterey: no 0.8.0 theme installed")?;
     assert!(
         !r.button
@@ -17462,11 +17403,10 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
 /// `(CHECKED | HOVER)`'s. A translucent checked pen laid inside is composited over the fill.
 #[test]
 fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, ButtonVariant, Color, PartPatch, Preset, Stroke, StrokeAlign,
         Theme, ThemeContext, ThemePatch, WidgetState as S,
     };
-    use native_theme_egui::next;
     let fill = egui::Color32::from_rgb(200, 100, 50);
     let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
     let green = Color::new(0.0, 1.0, 0.0, 1.0);
@@ -17476,7 +17416,7 @@ fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
             .states(state)
             .body(PartPatch::new().stroke(stroke))
     };
-    let pen = |r: &native_theme::next::ResolvedTheme, state| {
+    let pen = |r: &native_theme::ResolvedTheme, state| {
         crate::demo::state_pen(&r.button.body(ButtonQuery::flat().with_state(state)))
     };
     let pressed =
@@ -17485,7 +17425,7 @@ fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
         .with_patch(pressed)
         .resolve(&ThemeContext::light());
     let [rest, hovered, active] = crate::chrome::toggle_checked_pens(Some(&breeze), fill);
-    let magenta_pen = egui::Stroke::new(3.0, next::to_color32(magenta));
+    let magenta_pen = egui::Stroke::new(3.0, native_theme_egui::to_color32(magenta));
     assert_eq!(rest, pen(&breeze, S::CHECKED));
     assert_eq!(hovered, pen(&breeze, S::CHECKED | S::HOVER));
     assert_eq!(active, pen(&breeze, S::CHECKED | S::FOCUS_VISIBLE));
@@ -17505,7 +17445,7 @@ fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
         .resolve(&ThemeContext::light());
     assert_eq!(pen(&monterey, S::FOCUS_VISIBLE), None);
     let [rest, hovered, active] = crate::chrome::toggle_checked_pens(Some(&monterey), fill);
-    let green = next::to_color32(green);
+    let green = native_theme_egui::to_color32(green);
     assert_eq!(rest, Some(egui::Stroke::new(2.0, green)));
     assert_eq!(hovered, Some(egui::Stroke::new(4.0, green)));
     assert_eq!(active, Some(magenta_pen));
@@ -17520,7 +17460,10 @@ fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
     let [rest, ..] = crate::chrome::toggle_checked_pens(Some(&inside), fill);
     assert_eq!(
         rest,
-        Some(egui::Stroke::new(1.0, fill.blend(next::to_color32(half))))
+        Some(egui::Stroke::new(
+            1.0,
+            fill.blend(native_theme_egui::to_color32(half))
+        ))
     );
     assert_eq!(crate::chrome::toggle_checked_pens(None, fill), [None; 3]);
     Ok(())
@@ -17532,10 +17475,9 @@ fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
 /// `chrome::toggle_checked_pens` lays over egui's hovered and active entries.
 #[test]
 fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), String> {
-    use native_theme::next::{
+    use native_theme::{
         ButtonRule, ButtonVariant, Color, PartPatch, Stroke, ThemePatch, WidgetState as S,
     };
-    use native_theme_egui::next;
     const ID: &str = "chrome.status_bar.toggle";
     let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
     let green = Color::new(0.0, 1.0, 0.0, 1.0);
@@ -17558,12 +17500,12 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
     for (press, want, what) in [
         (
             false,
-            egui::Stroke::new(3.0, next::to_color32(magenta)),
+            egui::Stroke::new(3.0, native_theme_egui::to_color32(magenta)),
             "hovered",
         ),
         (
             true,
-            egui::Stroke::new(2.0, next::to_color32(green)),
+            egui::Stroke::new(2.0, native_theme_egui::to_color32(green)),
             "pressed",
         ),
     ] {
@@ -17585,7 +17527,7 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
 /// the resting checked fill in every state.
 #[test]
 fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Result<(), String> {
-    use native_theme::next::{ButtonQuery, WidgetState as S};
+    use native_theme::{ButtonQuery, WidgetState as S};
     const ID: &str = "chrome.status_bar.toggle";
     let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     probe.run_steps(SETTLE);
@@ -17597,7 +17539,7 @@ fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Resul
     let r = probe
         .state()
         .atlas
-        .next_resolved(egui::Theme::Light)
+        .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme is installed")?;
     let fill =
         |state| crate::demo::drawn_fill(&r.button.body(ButtonQuery::flat().with_state(state)));
@@ -17631,11 +17573,11 @@ fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Resul
 #[test]
 fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), String> {
     use crate::pages::basic::{ToggleOn, toggle_on_in};
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, TextPatch, Theme, ThemeContext,
         ThemePatch, WidgetState as S,
     };
-    use native_theme_egui::next::to_color32;
+    use native_theme_egui::to_color32;
     let [on, hover, press] = [
         Color::new(1.0, 0.0, 1.0, 1.0),
         Color::new(0.0, 0.0, 1.0, 1.0),
@@ -17702,10 +17644,7 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
 #[test]
 fn the_toggles_icon_is_loaded_in_the_stated_flat_icon_colour() -> Result<(), String> {
     use crate::demo::IconLoad;
-    use native_theme::next::{
-        ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState,
-    };
-    use native_theme_egui::next;
+    use native_theme::{ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState};
     const NAME: &str = "tests::the_toggles_icon_is_loaded_in_the_stated_flat_icon_colour";
     if native_theme_test_fixtures::in_child() {
         let [on, off] = [
@@ -17749,13 +17688,13 @@ fn the_toggles_icon_is_loaded_in_the_stated_flat_icon_colour() -> Result<(), Str
             "the side panel starts open"
         );
         let open_key = last_toggle(&harness, from).ok_or("the open toggle loads no icon")?;
-        let on = next::to_color32(on);
+        let on = native_theme_egui::to_color32(on);
         assert_eq!(open_key.clone().tint(on), open_key, "open: tinted {on:?}");
         let from = harness.state().icon_cache.loads.len();
         harness.state_mut().side_panel_visible = false;
         harness.run_steps(4);
         let closed_key = last_toggle(&harness, from).ok_or("the closed toggle loads no icon")?;
-        let off = next::to_color32(off);
+        let off = native_theme_egui::to_color32(off);
         assert_eq!(
             closed_key.clone().tint(off),
             closed_key,
@@ -17794,9 +17733,7 @@ fn the_toggles_icon_is_loaded_in_the_stated_flat_icon_colour() -> Result<(), Str
 #[test]
 fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::next::{
-        ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState,
-    };
+    use native_theme::{ButtonRule, ButtonVariant, Color, IconPatch, ThemePatch, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_image};
     const ID: &str = "chrome.page_tabs.menu.icon";
     // The textures painted inside the caret's place.
@@ -17820,7 +17757,7 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
     // Image::paint_at).
     let loaded_in = |harness: &Harness<'_, App>, colour| -> Result<egui::TextureId, String> {
         let app = harness.state();
-        let r = app.atlas.next_shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
+        let r = app.atlas.shown(&harness.ctx).ok_or("no 0.8.0 theme")?;
         let size = r.icons.sizes.small.ok_or("no small icon size")?;
         let (set, icon_theme) = app.chosen_icons();
         let role = IconRole::NavDown;
@@ -17856,7 +17793,7 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
     let stock = harness
         .state()
         .atlas
-        .next_shown(&harness.ctx)
+        .shown(&harness.ctx)
         .cloned()
         .ok_or("kde-breeze: no 0.8.0 theme installed")?;
     assert_eq!(
@@ -17915,7 +17852,7 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 #[test]
 fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<(), String> {
     use crate::pages::basic::{edit_look, edit_look_at, toggle_on_in};
-    use native_theme::next::{
+    use native_theme::{
         ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,
         ThemeContext, ThemePatch, ToolbarRule, WidgetState as S,
     };

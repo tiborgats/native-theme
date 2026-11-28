@@ -422,10 +422,10 @@ impl Debounce {
 ///
 /// # Errors
 ///
-/// Returns [`Error::WatchUnavailable`](crate::next::Error::WatchUnavailable) if no
+/// Returns [`Error::WatchUnavailable`](crate::Error::WatchUnavailable) if no
 /// platform-specific backend is available for the current desktop
 /// environment or platform, and
-/// [`Error::ReaderFailed`](crate::next::Error::ReaderFailed) if the backend could
+/// [`Error::ReaderFailed`](crate::Error::ReaderFailed) if the backend could
 /// not start: KDE, the config directory is unresolved (`$XDG_CONFIG_HOME` is
 /// not an absolute path and `$HOME` is unset or empty) or cannot be watched
 /// (it does not exist, or the inotify limits are reached); GNOME and Budgie,
@@ -438,7 +438,7 @@ impl Debounce {
 /// calling thread and does not fail.
 pub fn on_theme_change(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::next::Result<ThemeSubscription> {
+) -> crate::Result<ThemeSubscription> {
     let callback = invalidating_caches_first(callback);
     #[cfg(target_os = "linux")]
     {
@@ -451,7 +451,7 @@ pub fn on_theme_change(
             #[cfg(feature = "portal")]
             Some(LinuxBackend::Gnome) => gnome::watch_gnome(callback),
 
-            _ => Err(crate::next::Error::WatchUnavailable {
+            _ => Err(crate::Error::WatchUnavailable {
                 reason: "theme watching not supported for this desktop environment".to_owned(),
             }),
         }
@@ -466,7 +466,7 @@ pub fn on_theme_change(
         #[cfg(not(feature = "macos"))]
         {
             let _ = callback;
-            Err(crate::next::Error::WatchUnavailable {
+            Err(crate::Error::WatchUnavailable {
                 reason: "enable the 'macos' feature for macOS theme watching".to_owned(),
             })
         }
@@ -481,7 +481,7 @@ pub fn on_theme_change(
         #[cfg(not(feature = "windows"))]
         {
             let _ = callback;
-            Err(crate::next::Error::WatchUnavailable {
+            Err(crate::Error::WatchUnavailable {
                 reason: "enable the 'windows' feature for Windows theme watching".to_owned(),
             })
         }
@@ -490,7 +490,7 @@ pub fn on_theme_change(
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
         let _ = callback;
-        Err(crate::next::Error::PlatformUnsupported {
+        Err(crate::Error::PlatformUnsupported {
             platform: std::env::consts::OS,
         })
     }
@@ -895,7 +895,7 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(
-            matches!(&err, crate::next::Error::PlatformUnsupported { .. }),
+            matches!(&err, crate::Error::PlatformUnsupported { .. }),
             "expected PlatformUnsupported, got: {err:?}"
         );
     }
@@ -912,9 +912,9 @@ mod tests {
             matches!(
                 &result,
                 Ok(_)
-                    | Err(crate::next::Error::WatchUnavailable { .. })
-                    | Err(crate::next::Error::PlatformUnsupported { .. })
-                    | Err(crate::next::Error::ReaderFailed { .. })
+                    | Err(crate::Error::WatchUnavailable { .. })
+                    | Err(crate::Error::PlatformUnsupported { .. })
+                    | Err(crate::Error::ReaderFailed { .. })
             ),
             "unexpected result: {result:?}"
         );
@@ -1106,7 +1106,7 @@ mod tests {
             });
             match done_rx.recv_timeout(per_drop_timeout) {
                 Ok(Ok(())) => {}
-                Ok(Err(crate::next::Error::WatchUnavailable { .. })) => return,
+                Ok(Err(crate::Error::WatchUnavailable { .. })) => return,
                 Ok(Err(err)) => panic!("round {round}: on_theme_change failed: {err:?}"),
                 Err(_) => panic!(
                     "round {round}: subscribing and dropping did not return within {per_drop_timeout:?}"

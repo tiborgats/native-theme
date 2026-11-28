@@ -7,7 +7,7 @@ use gpui::{
 use gpui_component::StyledExt as _;
 
 use super::{ThemeSource, finite, length};
-use crate::next::{Mapped, hsla};
+use crate::{Mapped, hsla};
 
 /// What a separator paints, from `SeparatorTheme`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,8 +25,8 @@ impl SeparatorLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::next::Unmapped) where the thickness is not finite.
-    pub fn next_of(r: &native_theme::next::ResolvedTheme) -> Mapped<Self> {
+    /// [`Unmapped`](crate::Unmapped) where the thickness is not finite.
+    pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
         finite(
             length(r.separator.thickness).map(|width| Self {
                 color: hsla(r.separator.color),
@@ -88,7 +88,7 @@ impl Styled for Separator {
 
 impl RenderOnce for Separator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(SeparatorLook::next_of)) else {
+        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(SeparatorLook::of)) else {
             return self.fallback();
         };
         // The line is a box filled in its colour, at least one device pixel

@@ -199,7 +199,7 @@ fn kdeglobals_exists() -> bool {
 ///
 /// For live dark-mode tracking, use `watch::on_theme_change` (feature
 /// `watch`): it calls [`invalidate_caches()`] before each event; on each
-/// event re-read [`crate::next::Theme::from_system()`].
+/// event re-read [`crate::Theme::from_system()`].
 ///
 /// # Platform Behavior
 ///
@@ -653,7 +653,7 @@ fn detect_is_dark_inner() -> bool {
 /// Each platform's read is the one its theme reader makes, so the result is
 /// the `reduce_motion` of
 /// [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system)
-/// and of the context [`Theme::from_system`](crate::next::Theme::from_system)
+/// and of the context [`Theme::from_system`](crate::Theme::from_system)
 /// reads.
 ///
 /// - **Linux:** by the desktop the reader is chosen by. KDE (with the `kde`
@@ -698,7 +698,7 @@ pub fn detect_reduced_motion() -> bool {
 /// reads, without running the platform reader again.
 ///
 /// The cache holds the accessibility preferences of the last platform reader
-/// run: [`Theme::from_system`](crate::next::Theme::from_system) and
+/// run: [`Theme::from_system`](crate::Theme::from_system) and
 /// `from_system_with_preset` fill it, and where neither has run since the
 /// last [`invalidate_caches()`], the first call runs the reader itself.
 /// [`invalidate_caches()`] clears it. A reader that fails is not reported:
@@ -723,12 +723,12 @@ pub fn accessibility_preferences() -> crate::AccessibilityPreferences {
 }
 
 /// The accessibility preferences the platform's reader reads
-/// ([`crate::next::Theme::from_system`]), uncached: those its context
+/// ([`crate::Theme::from_system`]), uncached: those its context
 /// states ([`accessibility_from_context`]); where the reader fails or the
 /// platform has none, the defaults with `reduce_motion` the platform's
 /// [`detect_reduced_motion()`].
 pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
-    match crate::next::Theme::from_system() {
+    match crate::Theme::from_system() {
         Ok(theme) => accessibility_from_context(theme.context()),
         Err(_) => crate::AccessibilityPreferences {
             reduce_motion: detect_reduced_motion(),
@@ -743,12 +743,12 @@ pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
 /// Increase contrast, which the reader reads as `Contrast::Increased`, is
 /// 0.7.2's `high_contrast`); its reduced transparency.
 pub(crate) fn accessibility_from_context(
-    context: &crate::next::ThemeContext,
+    context: &crate::ThemeContext,
 ) -> crate::AccessibilityPreferences {
     crate::AccessibilityPreferences {
         text_scaling_factor: context.text_scale,
-        reduce_motion: context.motion != crate::next::MotionPreference::Full,
-        high_contrast: context.contrast != crate::next::Contrast::Normal,
+        reduce_motion: context.motion != crate::MotionPreference::Full,
+        high_contrast: context.contrast != crate::Contrast::Normal,
         reduce_transparency: context.reduced_transparency,
     }
 }
@@ -1076,7 +1076,7 @@ impl DetectionContext {
     ///
     /// As [`system_icon_theme()`]: no theme stands in for one that could
     /// not be detected.
-    pub fn icon_theme(&self) -> crate::next::Result<String> {
+    pub fn icon_theme(&self) -> crate::Result<String> {
         self.icon_theme_with(detect_icon_theme_inner)
     }
 
@@ -1085,7 +1085,7 @@ impl DetectionContext {
     fn icon_theme_with(
         &self,
         detect: impl FnOnce() -> Result<String, IconThemeFailure>,
-    ) -> crate::next::Result<String> {
+    ) -> crate::Result<String> {
         self.icon_theme
             .get_or_fill(detect)
             .map_err(|failure| failure.to_error())
@@ -1443,7 +1443,7 @@ mod cache_slot_tests {
 #[cfg(test)]
 mod reader_accessibility_tests {
     use super::*;
-    use crate::next::{Contrast, MotionPreference, ThemeContext};
+    use crate::{Contrast, MotionPreference, ThemeContext};
 
     #[test]
     fn the_default_context_states_the_default_preferences() {

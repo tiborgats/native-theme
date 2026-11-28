@@ -19,7 +19,6 @@ use gpui::{
 use gpui_component::{ActiveTheme as _, IconName, h_flex, v_flex};
 
 use native_theme::icons::IconRole;
-use native_theme_gpui::next;
 
 use crate::app::Showcase;
 use crate::demo::{
@@ -27,7 +26,7 @@ use crate::demo::{
     SeparatorKind, SpinnerKind, StepIcons, TypeRole,
 };
 use crate::elements;
-use crate::support::{next_metric, next_value, with_gap, with_padding};
+use crate::support::{metric, value, with_gap, with_padding};
 
 /// The width, in logical pixels, of the Basic page's text fields, drop-down,
 /// number input, slider and progress bar. The model states no such width;
@@ -139,17 +138,25 @@ const TABLE_SELECTED: usize = 1;
 /// egui showcases' too.
 type SizedIcon = (
     &'static str,
-    fn(&native_theme::next::ResolvedTheme) -> next::Mapped<gpui_component::Size>,
+    fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<gpui_component::Size>,
     &'static str,
 );
 const ICONS: [SizedIcon; 3] = [
-    ("basic-icon-small", next::geometry::icon_size_small, "Small"),
+    (
+        "basic-icon-small",
+        native_theme_gpui::geometry::icon_size_small,
+        "Small",
+    ),
     (
         "basic-icon-toolbar",
-        next::geometry::icon_size_toolbar,
+        native_theme_gpui::geometry::icon_size_toolbar,
         "Toolbar",
     ),
-    ("basic-icon-large", next::geometry::icon_size_large, "Large"),
+    (
+        "basic-icon-large",
+        native_theme_gpui::geometry::icon_size_large,
+        "Large",
+    ),
 ];
 
 /// A group of the page, as `(heading id, heading)`.
@@ -255,10 +262,10 @@ fn segmented_in_last_column(columns: usize) -> bool {
 /// `layout.window_margin` on both sides and, where `scrollbar.overlay_mode`
 /// is false, the groove a scrolling page keeps free,
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]`
-/// (`next::scrollbar_groove_width`). A width or a metric the theme leaves
+/// (`native_theme_gpui::scrollbar_groove_width`). A width or a metric the theme leaves
 /// unstated takes no room: gpui-component's tabs and drop-down have no
 /// minimum width of their own, and the page sets no gap, margin or gutter
-/// the theme does not state (`support::with_gap`, `next_metric`). The
+/// the theme does not state (`support::with_gap`, `metric`). The
 /// column also holds `segmented`, the
 /// Segmented control's own width (`demo::segmented_width`, as gpui measures
 /// its labels), whose segments stay on one row: the control may reach into
@@ -271,17 +278,18 @@ fn segmented_in_last_column(columns: usize) -> bool {
 /// groove width taken off the room. One
 /// where not even one does: the page is then wider than its area.
 pub(crate) fn basic_column_count(
-    r: &native_theme::next::ResolvedTheme,
+    r: &native_theme::ResolvedTheme,
     content_width: f32,
     segmented: f32,
 ) -> usize {
-    use native_theme::next::WidgetState;
-    let metric = |build: fn(&native_theme::next::ResolvedTheme) -> next::Mapped<Option<Pixels>>| {
-        build(r).ok().flatten().map(f32::from).unwrap_or_default()
-    };
-    let margin = metric(next::geometry::window_margin);
-    let gap = metric(next::geometry::section_gap);
-    let groove = next::scrollbar_groove_width(r).unwrap_or_default();
+    use native_theme::WidgetState;
+    let metric =
+        |build: fn(&native_theme::ResolvedTheme) -> native_theme_gpui::Mapped<Option<Pixels>>| {
+            build(r).ok().flatten().map(f32::from).unwrap_or_default()
+        };
+    let margin = metric(native_theme_gpui::geometry::window_margin);
+    let gap = metric(native_theme_gpui::geometry::section_gap);
+    let groove = native_theme_gpui::scrollbar_groove_width(r).unwrap_or_default();
     let overlay_mode = r.scrollbar.overlay_mode;
     let gutter = if overlay_mode { 0.0 } else { groove };
     // a floating bar takes no width of the page, and is drawn over its right margin
@@ -296,7 +304,7 @@ pub(crate) fn basic_column_count(
         .max(tabs)
         .max(BASIC_WIDE)
         .max(BASIC_WIDTH);
-    let widget_gap = metric(next::geometry::widget_gap);
+    let widget_gap = metric(native_theme_gpui::geometry::widget_gap);
     (MIN_COLUMNS..=MAX_COLUMNS)
         .rev()
         .find(|&n| {
@@ -315,14 +323,14 @@ pub(crate) fn basic_column_count(
 }
 
 /// The radius of the selected tab's flares as `widgets::TabBar` draws them
-/// (`TabLook::next_of`), 0 where it draws none: a radius the theme leaves
+/// (`TabLook::of`), 0 where it draws none: a radius the theme leaves
 /// unstated, states as 0, or states as a length the bar does not take, a
 /// theme the bar cannot be drawn from, or a build without the `widgets`
 /// feature, whose Basic tabs are gpui-component's.
-fn outward_radius(r: &native_theme::next::ResolvedTheme) -> f32 {
+fn outward_radius(r: &native_theme::ResolvedTheme) -> f32 {
     #[cfg(feature = "widgets")]
     {
-        native_theme_gpui::widgets::TabLook::next_of(r)
+        native_theme_gpui::widgets::TabLook::of(r)
             .ok()
             .and_then(|look| look.outward_radius)
             .map(f32::from)
@@ -361,14 +369,14 @@ impl Showcase {
         let wide = px(BASIC_WIDE);
         let list_height = self.basic_list_height(window, cx, wide);
         let ui = &self.info_ui;
-        let widget_gap = next_metric(cx, next::geometry::widget_gap);
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         // The space between the columns, between the groups, and round the
         // page: the theme's section gap and window margin, as the iced and
         // egui Basic pages lay them out.
-        let section_gap = next_metric(cx, next::geometry::section_gap);
-        let window_margin = next_metric(cx, next::geometry::window_margin);
+        let section_gap = metric(cx, native_theme_gpui::geometry::section_gap);
+        let window_margin = metric(cx, native_theme_gpui::geometry::window_margin);
         let width = px(BASIC_WIDTH);
-        let tool_gap = next_value(cx, |r| r.toolbar.item_gap).flatten().map(px);
+        let tool_gap = value(cx, |r| r.toolbar.item_gap).flatten().map(px);
 
         let on_radio = cx.listener(|this, ix: &usize, _w, cx| {
             this.basic_radio = Some(*ix);
@@ -528,13 +536,11 @@ impl Showcase {
                         &self.basic_select,
                         "Pick a fruit",
                         // At least `combo_box.field(NONE).min_size[0]`, which
-                        // `next::geometry::select` sets on the trigger inside
+                        // `native_theme_gpui::geometry::select` sets on the trigger inside
                         // where the theme states it: the box round it too, as
                         // the iced and egui pages size theirs.
-                        next_value(cx, |r| {
-                            r.combo_box
-                                .field(native_theme::next::WidgetState::NONE)
-                                .min_size[0]
+                        value(cx, |r| {
+                            r.combo_box.field(native_theme::WidgetState::NONE).min_size[0]
                         })
                         .flatten()
                         .map_or(width, |min| px(BASIC_WIDTH.max(min))),
@@ -806,7 +812,7 @@ impl Showcase {
                     "basic-card-text",
                     "Card content",
                     wide,
-                    next_metric(cx, next::geometry::container_margin),
+                    metric(cx, native_theme_gpui::geometry::container_margin),
                 )
                 .into_any_element(),
             ],
@@ -894,7 +900,7 @@ impl Showcase {
             .map(Some)
             .collect();
         let content_width = self.content_width(window, cx);
-        let count = next_value(cx, |r| {
+        let count = value(cx, |r| {
             let segmented = demo::segmented_width(window, cx.theme(), r, &BASIC_SEGMENTS);
             basic_column_count(r, f32::from(content_width), segmented)
         })
@@ -948,7 +954,7 @@ impl Showcase {
     /// (list/list.rs, `ListState::prepare_items_if_needed`), `wide` wide, so
     /// the height is the row the theme gives, stated or not; the frame is
     /// `list.container(NONE).stroke.width` above and below, which
-    /// `next::geometry::list` draws, none where the theme states no width
+    /// `native_theme_gpui::geometry::list` draws, none where the theme states no width
     /// gpui can take.
     fn basic_list_height(
         &self,
@@ -963,8 +969,8 @@ impl Showcase {
             window,
             cx,
         );
-        let frame = px(next_value(cx, |r| {
-            crate::info::stroke_width_of(&r.list.container(native_theme::next::WidgetState::NONE))
+        let frame = px(value(cx, |r| {
+            crate::info::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
         })
         .flatten()
         .unwrap_or_default());

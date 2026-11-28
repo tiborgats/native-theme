@@ -10,10 +10,10 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use native_theme::next::{Preset, ResolvedTheme, ThemeContext, ThemePatch};
+use native_theme::{Preset, ResolvedTheme, ThemeContext, ThemePatch};
 use serde_json::{Map, Value, json};
 
-use super::{Native, NextCombination, at_home, pair_of};
+use super::{Combination, Native, at_home, pair_of};
 use crate::mapping_doc::{Manifest, Verdict};
 use crate::style_diff::{Location, all_frames, all_styles, self_equal};
 use crate::{NativeThemeUiExt, Note, Role, RoleVariant, ThemeAtlas};
@@ -206,7 +206,7 @@ fn parts(json: &Value) -> Result<Vec<Part<'_>>, String> {
 /// states at `v`. A patch's rules come after the preset's in order, so every state keeps its
 /// colours and reads its lengths at `v`.
 fn bound_patch(r: &ResolvedTheme, v: f32) -> Result<ThemePatch, String> {
-    let json = native_theme_showcase_support::next::values::theme_json(r)?;
+    let json = native_theme_showcase_support::values::theme_json(r)?;
     let mut out: Map<String, Value> = Map::new();
     let mut rules: Map<String, Value> = Map::new();
     for (widget, fields) in widgets(&json)? {
@@ -276,7 +276,7 @@ fn bound_patch(r: &ResolvedTheme, v: f32) -> Result<ThemePatch, String> {
     patch_of(out)
 }
 
-/// The four contexts a pair is built from (`next_pair`), at the text scale `scale`.
+/// The four contexts a pair is built from (`pair`), at the text scale `scale`.
 fn contexts(scale: f32) -> [ThemeContext; 4] {
     [
         ThemeContext::light(),
@@ -292,14 +292,14 @@ fn contexts(scale: f32) -> [ThemeContext; 4] {
 struct Case {
     what: String,
     bound: Option<f32>,
-    pair: [NextCombination; 2],
+    pair: [Combination; 2],
 }
 
 /// The preset's own pair, and its hostile cases: at each text scale, and with every length at
 /// each bound.
-fn cases(preset: Preset) -> Result<([NextCombination; 2], Vec<Case>), Box<dyn std::error::Error>> {
+fn cases(preset: Preset) -> Result<([Combination; 2], Vec<Case>), Box<dyn std::error::Error>> {
     let key = preset.as_str();
-    let theme = native_theme::next::Theme::preset(preset);
+    let theme = native_theme::Theme::preset(preset);
     let own = pair_of(key, contexts(1.0).map(|ctx| theme.resolve(&ctx)))?;
     let mut out = Vec::new();
     for scale in TEXT_SCALES {
@@ -362,9 +362,9 @@ fn finite_everywhere(atlas: &ThemeAtlas, ctx: &str) -> Vec<String> {
 
 /// What the per-call functions build from `case`'s themes is finite as [`finite_everywhere`]
 /// holds the atlas: the flat button and the mixed check box laid over their scope's `Normal`
-/// cell (`next::flat_button`, `next::mixed_checkbox`), and the single- and the multi-line
-/// field's frame drawn in the `Role::Input` scope (`next::input_frame`,
-/// `next::text_area_frame`); a frame refused as `Unmapped` builds nothing to check. Returns the
+/// cell (`flat_button`, `mixed_checkbox`), and the single- and the multi-line
+/// field's frame drawn in the `Role::Input` scope (`input_frame`,
+/// `text_area_frame`); a frame refused as `Unmapped` builds nothing to check. Returns the
 /// findings and how many frames were built.
 fn per_call_finite(case: &Case) -> (Vec<String>, usize) {
     let mut out = Vec::new();
@@ -384,27 +384,20 @@ fn per_call_finite(case: &Case) -> (Vec<String>, usize) {
             }
         };
         let mut flat = c.cell(Role::Button, RoleVariant::Normal).visuals.clone();
-        let _notes = crate::next::flat_button(&c.resolved, c.scheme, &mut flat);
-        check("next::flat_button", format!("{flat:?}"), self_equal(&flat));
+        let _notes = crate::flat_button(&c.resolved, c.scheme, &mut flat);
+        check("flat_button", format!("{flat:?}"), self_equal(&flat));
         let mut mixed = c.cell(Role::Checkbox, RoleVariant::Normal).visuals.clone();
-        let _notes = crate::next::mixed_checkbox(&c.resolved, c.scheme, &mut mixed);
-        check(
-            "next::mixed_checkbox",
-            format!("{mixed:?}"),
-            self_equal(&mixed),
-        );
+        let _notes = crate::mixed_checkbox(&c.resolved, c.scheme, &mut mixed);
+        check("mixed_checkbox", format!("{mixed:?}"), self_equal(&mixed));
         ctx.set_theme(c.scheme);
         let mut frames = Vec::new();
         let _ = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
                 let id = egui::Id::unique("t4-field");
+                frames.push(("input_frame", crate::input_frame(ui, id, &c.resolved).ok()));
                 frames.push((
-                    "next::input_frame",
-                    crate::next::input_frame(ui, id, &c.resolved).ok(),
-                ));
-                frames.push((
-                    "next::text_area_frame",
-                    crate::next::text_area_frame(ui, id, &c.resolved)
+                    "text_area_frame",
+                    crate::text_area_frame(ui, id, &c.resolved)
                         .ok()
                         .map(|(frame, _)| frame),
                 ));
@@ -429,11 +422,7 @@ fn note_set(notes: &[Note]) -> BTreeSet<String> {
 /// value causes —, at the home, for a row the build reads (one with sinks that is not
 /// `unmappable`): a text size that is not a positive normal `f32` sanitised (§8.5), a length an
 /// `i8` margin takes saturated (§6.17).
-fn predicted(
-    m: &Manifest,
-    own: &[NextCombination; 2],
-    case: &[NextCombination; 2],
-) -> BTreeSet<String> {
+fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (home, row) in &m.rows {
         if row.verdict == Verdict::Unmappable || row.sinks.is_empty() {
