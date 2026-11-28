@@ -995,7 +995,9 @@ fn a_macos_toolbar_button_takes_the_stated_rest_and_disabled_fill() -> TestResul
 
 /// The iced theme's light/dark flag (`Extended::is_dark`, which iced uses
 /// for the window title bar) is the scheme the theme was resolved in, on
-/// every preset.
+/// every preset; a dark theme given the light scheme's window background is
+/// still dark, where iced's lightness test of the background would call it
+/// light.
 #[test]
 fn the_iced_themes_is_dark_is_the_resolved_scheme() -> TestResult {
     use native_theme::next::Scheme;
@@ -1007,6 +1009,17 @@ fn the_iced_themes_is_dark_is_the_resolved_scheme() -> TestResult {
             "{preset:?} {:?}",
             r.context.scheme
         );
+    }
+    for &preset in Preset::ALL {
+        let light = Theme::preset(preset).resolve(&ThemeContext::light());
+        let mut dark = Theme::preset(preset).resolve(&ThemeContext::dark());
+        dark.colors.window.background = light.colors.window.background;
+        let theme = super::to_theme(&dark)?;
+        assert!(
+            !iced_core::theme::palette::is_dark(theme.palette().background),
+            "{preset:?}: precondition, iced's test calls the background light"
+        );
+        assert!(theme.extended_palette().is_dark, "{preset:?}");
     }
     Ok(())
 }
@@ -1131,14 +1144,34 @@ fn a_padding_fills_unstated_sides_from_iceds_default() -> TestResult {
 }
 
 /// Each widget's padding is its part's padding inside the border over that
-/// widget's own iced default, on every preset.
+/// widget's own iced default, on every preset; each widget's part leaves a
+/// side unstated on some preset (ios-13's all four, the macOS presets' text
+/// area), so its default is held.
 #[cfg(feature = "widgets")]
 #[test]
 fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
     use native_theme::next::{InputQuery, WidgetState};
 
     let input = InputQuery::from(WidgetState::NONE);
+    let mut unstated = Vec::new();
     for (preset, r) in every_preset() {
+        for (what, part) in [
+            ("button", r.button.body(WidgetState::NONE)),
+            ("input", r.input.field(input)),
+            ("text area", r.text_area.field(input)),
+            ("combo box", r.combo_box.field(WidgetState::NONE)),
+        ] {
+            for side in [
+                native_theme::next::PartStated::PADDING_TOP,
+                native_theme::next::PartStated::PADDING_RIGHT,
+                native_theme::next::PartStated::PADDING_BOTTOM,
+                native_theme::next::PartStated::PADDING_LEFT,
+            ] {
+                if !part.stated.contains(side) && !unstated.contains(&what) {
+                    unstated.push(what);
+                }
+            }
+        }
         assert_eq!(
             super::button_padding(&r)?,
             super::padding_inside(
@@ -1176,6 +1209,12 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             "{preset:?} combo box"
         );
     }
+    unstated.sort_unstable();
+    assert_eq!(
+        unstated,
+        ["button", "combo box", "input", "text area"],
+        "each widget's own default is held on a side some preset leaves unstated"
+    );
     Ok(())
 }
 
@@ -1232,28 +1271,62 @@ fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze states a 32px minimum for the text input and a 13px body
-/// font (10 pt in whole pixels, as Qt rounds it) at a 1.36 line height:
-/// the input's line box fills the minimum inside its padding, and the
-/// theme's own line box stands where it is taller.
+/// kde-breeze states a 32px minimum for the text input and the combo box,
+/// and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
+/// line height: each control's line box fills the minimum inside its
+/// padding, and the theme's own line box stands where it is taller.
 #[cfg(feature = "widgets")]
 #[test]
 fn control_line_height_reaches_the_stated_minimum() -> TestResult {
+    use native_theme::next::WidgetState;
+
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let pad = super::input_padding(&r)?;
-    let size = r.typography.body.size_px;
-    let line = |min: f32| match super::control_line_height(&r, size, min, pad) {
+    let multiplier = r.typography.line_height_multiplier;
+    let line = |size: f32, min: f32, pad: iced_core::Padding| match super::control_line_height(
+        &r, size, min, pad,
+    ) {
         iced_core::text::LineHeight::Absolute(px) => px.0,
         iced_core::text::LineHeight::Relative(_) => f32::NAN,
     };
+    let input_pad = super::input_padding(&r)?;
+    let [_, input_min] = r.input.field(WidgetState::NONE).min_size;
+    let [_, combo_min] = r.combo_box.field(WidgetState::NONE).min_size;
+    for (what, size, min, pad) in [
+        (
+            "input",
+            r.input.text(WidgetState::NONE).size_px,
+            input_min,
+            input_pad,
+        ),
+        (
+            "combo box",
+            r.combo_box.label(WidgetState::NONE).size_px,
+            combo_min,
+            super::combo_box_padding(&r)?,
+        ),
+    ] {
+        let min = min.ok_or(format!("kde-breeze states no {what} least height"))?;
+        assert_eq!(min, 32.0, "{what}: kde-breeze's stated minimum");
+        let height = line(size, min, pad) + pad.top + pad.bottom;
+        let own = size * multiplier + pad.top + pad.bottom;
+        assert_eq!(height, min.max(own), "{what}: {height} for {min}");
+    }
     // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
     // line box is below the 18 the minimum leaves, which it fills; a 40px
     // minimum leaves 26.
-    let own = size * r.typography.line_height_multiplier;
+    let size = r.input.text(WidgetState::NONE).size_px;
+    let own = size * multiplier;
     assert!(own < 18.0, "the input's own line box is {own}");
-    assert_eq!(line(32.0), 18.0);
-    assert_eq!(line(40.0), 26.0);
-    assert_eq!(line(0.0), own, "a minimum below the line box leaves it");
+    let input_min = input_min.ok_or("kde-breeze states no input least height")?;
+    assert_eq!(line(size, input_min, input_pad), 18.0);
+    assert_eq!(line(size, 40.0, input_pad), 26.0);
+    // A minimum below the theme's own line box leaves that line box.
+    let body = r.typography.body.size_px;
+    assert_eq!(
+        line(body, 0.0, input_pad),
+        body * multiplier,
+        "a minimum below the line box leaves it"
+    );
     Ok(())
 }
 
@@ -1277,6 +1350,18 @@ fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
         )
     );
     assert_eq!((min_width, min_height), (Some(68.0), None));
+    let patch = ThemePatch::new().button(
+        native_theme::next::ButtonRule::new()
+            .body(native_theme::next::PartPatch::new().min_size([Some(0.0), Some(0.0)])),
+    );
+    let small = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(
+        super::button_content_min_size(&small)?,
+        [Some(0.0), Some(0.0)],
+        "never below zero"
+    );
     Ok(())
 }
 

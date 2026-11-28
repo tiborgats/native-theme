@@ -1059,8 +1059,9 @@ where
 /// exactly that size. This column holds a `min.width`-wide space above a row
 /// of a `min.height`-tall space and the content: a column is as wide as its
 /// widest child and a row as tall as its tallest, so the pair is the floor,
-/// and the content grows past it. `button(at_least(label, button_content_min_size(&r)))`
-/// is a button at least `button.min_width` by `button.min_height`.
+/// and the content grows past it. `button(at_least(label, min))`, `min` the
+/// [`next::button_content_min_size`] of the theme as a `Size` (0 on an axis
+/// it is `None`), is a button at least `button.body(NONE).min_size`.
 ///
 /// Requires the `widgets` feature (on by default).
 #[cfg(feature = "widgets")]

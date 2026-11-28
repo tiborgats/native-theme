@@ -976,9 +976,10 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 
 /// The smallest content box a themed button has: its least size on each
 /// axis (`button.body(NONE).min_size`) less its padding
-/// ([`button_padding`]), no less than 0; hand it to [`crate::at_least`]
-/// round the button's label. `None` on an axis the theme states no minimum
-/// for (issue #4's `Z1`: a minimum width and no minimum height).
+/// ([`button_padding`]), no less than 0. `None` on an axis the theme states
+/// no minimum for (issue #4's `Z1`: a minimum width and no minimum height).
+/// For [`crate::at_least`] round the button's label, as an
+/// `iced_core::Size` with no floor (0) on an axis that is `None`.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
