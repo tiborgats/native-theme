@@ -26333,9 +26333,8 @@ mod tests {
     #[test]
     fn a_new_default_preset_rebuilds_the_theme_rows() -> Result<(), String> {
         let mut state = loaded("kde-breeze", false);
-        let other = native_theme::theme::Theme::list_presets_for_platform()
-            .iter()
-            .filter_map(|info| Preset::from_name(info.key))
+        let other = native_theme_showcase_support::platform_presets()
+            .into_iter()
             .find(|preset| preset.as_str() != state.default_preset)
             .ok_or_else(|| {
                 format!(
@@ -26825,8 +26824,8 @@ mod tests {
     #[test]
     fn a_failed_os_theme_read_keeps_the_installed_theme() {
         const TEST: &str = "a_failed_os_theme_read_keeps_the_installed_theme";
-        let preset = match native_theme::theme::Theme::list_presets_for_platform().first() {
-            Some(info) => info.key,
+        let preset = match native_theme_showcase_support::platform_presets().first() {
+            Some(preset) => preset.as_str(),
             None => panic!("this platform offers no preset"),
         };
         let mut under_preset = State::default();
@@ -26936,9 +26935,9 @@ mod tests {
         }
         let key = Preset::detect().as_str();
         assert!(
-            native_theme::theme::Theme::list_presets_for_platform()
+            native_theme_showcase_support::platform_presets()
                 .iter()
-                .any(|info| info.key == key),
+                .any(|preset| preset.as_str() == key),
             "the startup fallback {key} is not a preset of this platform"
         );
         let fallback = ThemeChoice::Preset(key.to_string());
@@ -28485,10 +28484,11 @@ mod tests {
     fn an_icon_choice_that_followed_the_preset_keeps_following_it() {
         let mut state = State::default();
         let is_dark = state.is_dark;
-        let followed = native_theme::theme::Theme::list_presets_for_platform()
-            .iter()
-            .find_map(|info| match preset_icon_choice(info.key, is_dark) {
-                Some(choice @ IconSetChoice::Default(_)) => Some((info.key.to_string(), choice)),
+        let followed = native_theme_showcase_support::platform_presets()
+            .into_iter()
+            .map(Preset::as_str)
+            .find_map(|key| match preset_icon_choice(key, is_dark) {
+                Some(choice @ IconSetChoice::Default(_)) => Some((key.to_string(), choice)),
                 _ => None,
             });
         let (preset, expected) = match followed {
@@ -28560,11 +28560,11 @@ mod tests {
         apply_cli_args(&mut state, &command_line(&[("--variant", "system")]));
         assert_eq!(state.color_mode, AppColorMode::System, "--variant system");
 
-        let offered = native_theme::theme::Theme::list_presets_for_platform();
+        let offered = native_theme_showcase_support::platform_presets();
         let foreign = Preset::ALL
             .iter()
             .map(|preset| preset.as_str())
-            .find(|key| !offered.iter().any(|o| o.key == *key));
+            .find(|key| !offered.iter().any(|o| o.as_str() == *key));
         let foreign = match foreign {
             Some(key) => key,
             None => panic!("every bundled preset is offered on this platform"),
@@ -28594,7 +28594,7 @@ mod tests {
         );
 
         let preset = match offered.first() {
-            Some(info) => info.key,
+            Some(preset) => preset.as_str(),
             None => panic!("this platform offers no preset"),
         };
         let _ = update(
@@ -49302,11 +49302,9 @@ thing(0);
                 ThemeChoice::OsTheme(_) => None,
             })
             .collect();
-        let platform: Vec<String> = native_theme::theme::Theme::list_presets_for_platform()
-            .iter()
-            .map(|info| info.key)
-            .filter(|key| Preset::from_name(key).is_some())
-            .map(str::to_owned)
+        let platform: Vec<String> = native_theme_showcase_support::platform_presets()
+            .into_iter()
+            .map(|preset| preset.as_str().to_owned())
             .collect();
         assert!(!offered.is_empty(), "no preset is offered");
         assert_eq!(offered, platform);

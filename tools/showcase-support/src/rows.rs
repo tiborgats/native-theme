@@ -3,8 +3,6 @@
 //! under the text scale is [`crate::next::rows`]'s.
 
 use native_theme::icons::{IconSet, IconSetChoice, default_icon_choice};
-use native_theme::next::Preset;
-use native_theme::theme::Theme;
 
 /// The name the preset picker, the command palette and the status bar give
 /// `default`, the desktop's own theme, built on the platform preset
@@ -27,11 +25,12 @@ pub struct PresetRow {
 /// The presets a showcase offers, in the order it offers them: the
 /// desktop's own theme, keyed `default` and labelled with `default_preset`,
 /// the preset it builds on ([`default_label`]), then the presets meant for
-/// this platform (`Theme::list_presets_for_platform`) the 0.8.0 model has a
-/// [`Preset`] of, by [`Preset::as_str`] and [`Preset::display_name`], which
-/// are what `--theme` takes ([`crate::cli::next_theme_key`]). The community
-/// presets of the 0.7.2 model are not offered: their colours are palettes in
-/// the 0.8.0 model ([`crate::cli::palette_key`]).
+/// this platform ([`crate::platform_presets`]), by
+/// [`Preset::as_str`](native_theme::next::Preset::as_str) and
+/// [`Preset::display_name`](native_theme::next::Preset::display_name),
+/// which are what `--theme` takes ([`crate::cli::next_theme_key`]). The
+/// community presets of the 0.7.2 model are not offered: their colours are
+/// palettes in the 0.8.0 model ([`crate::cli::palette_key`]).
 #[must_use]
 pub fn preset_rows(default_preset: &str) -> Vec<PresetRow> {
     let default = PresetRow {
@@ -40,9 +39,8 @@ pub fn preset_rows(default_preset: &str) -> Vec<PresetRow> {
     };
     std::iter::once(default)
         .chain(
-            Theme::list_presets_for_platform()
-                .iter()
-                .filter_map(|info| Preset::from_name(info.key))
+            crate::platform_presets()
+                .into_iter()
                 .map(|preset| PresetRow {
                     key: preset.as_str().to_string(),
                     display_name: preset.display_name().to_string(),
@@ -114,10 +112,9 @@ mod tests {
                 display_name: "default (kde-breeze)".into(),
             }
         );
-        let offered: Vec<(&str, &str)> = Theme::list_presets_for_platform()
-            .iter()
-            .filter(|info| Preset::from_name(info.key).is_some())
-            .map(|info| (info.key, info.display_name))
+        let offered: Vec<(&str, &str)> = crate::platform_presets()
+            .into_iter()
+            .map(|preset| (preset.as_str(), preset.display_name()))
             .collect();
         assert!(!offered.is_empty(), "this platform offers no preset");
         let listed: Vec<(&str, &str)> = presets

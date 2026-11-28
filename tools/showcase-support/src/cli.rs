@@ -21,7 +21,6 @@
 
 use native_theme::icons::IconSetChoice;
 use native_theme::next::{Palette, Preset};
-use native_theme::theme::Theme;
 
 use crate::Kind;
 
@@ -341,24 +340,23 @@ pub enum ThemeKey {
 }
 
 /// The theme `--theme` names in a showcase on the 0.8.0 model: `default`,
-/// the desktop's own, or a key of `Theme::list_presets_for_platform()` the
-/// 0.8.0 model has a preset of (`native_theme::next::Preset`), the presets
-/// the preset picker offers ([`crate::rows::preset_rows`]): not the
-/// community presets of the 0.7.2 model, whose colours are bundled palettes
-/// in the 0.8.0 one ([`palette_key`]).
-/// A preset of another platform, a community preset and an unknown name
-/// each get their own text, which lists what is offered; a community
-/// preset's names the bundled palettes whose names start with its key
-/// (`gruvbox`: `gruvbox-light` and `gruvbox-dark`).
+/// the desktop's own, or a key of this platform's presets
+/// ([`crate::platform_presets`]), the presets the preset picker offers
+/// ([`crate::rows::preset_rows`]): not the community presets of the 0.7.2
+/// model, whose colours are bundled palettes in the 0.8.0 one
+/// ([`palette_key`]).
+/// A preset of another platform, a palette's name and an unknown name each
+/// get their own text, which lists what is offered. A name is a palette's
+/// where it is a bundled palette's name (`Palette::BUNDLED_NAMES`) or the
+/// start of one up to a `-` (0.7.2's `gruvbox`: `gruvbox-light` and
+/// `gruvbox-dark`); its text names those palettes.
 pub fn next_theme_key(name: &str) -> Result<ThemeKey, String> {
     if name == "default" {
         return Ok(ThemeKey::Default);
     }
-    let platform = |key: &str| Preset::from_name(key).is_some();
-    let offered: Vec<&str> = Theme::list_presets_for_platform()
-        .iter()
-        .map(|info| info.key)
-        .filter(|key| platform(key))
+    let offered: Vec<&str> = crate::platform_presets()
+        .into_iter()
+        .map(Preset::as_str)
         .collect();
     if offered.contains(&name) {
         return Ok(ThemeKey::Preset(name.to_string()));
@@ -367,25 +365,25 @@ pub fn next_theme_key(name: &str) -> Result<ThemeKey, String> {
         .chain(offered)
         .collect::<Vec<&str>>()
         .join(", ");
-    if platform(name) {
+    let palettes: Vec<String> = Palette::BUNDLED_NAMES
+        .iter()
+        .filter(|palette| {
+            palette
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        })
+        .map(|palette| format!("--palette {palette}"))
+        .collect();
+    if Preset::from_name(name).is_some() {
         Err(format!(
             "--theme {name}: a preset of another platform; only this platform's presets run \
              here: {names}"
         ))
-    } else if Theme::list_presets().iter().any(|info| info.key == name) {
-        let palettes: Vec<String> = Palette::BUNDLED_NAMES
-            .iter()
-            .filter(|palette| palette.starts_with(name))
-            .map(|palette| format!("--palette {palette}"))
-            .collect();
-        let palette = if palettes.is_empty() {
-            "--palette".to_string()
-        } else {
-            palettes.join(" or ")
-        };
+    } else if !palettes.is_empty() {
         Err(format!(
-            "--theme {name}: a community preset of the 0.7.2 model, whose colours are a palette \
-             in the 0.8.0 model: lay it over a preset with {palette}; the presets are: {names}"
+            "--theme {name}: the name of a palette, as 0.7.2's community presets are in the \
+             0.8.0 model: lay it over a preset with {}; the presets are: {names}",
+            palettes.join(" or ")
         ))
     } else {
         Err(format!(
@@ -872,16 +870,15 @@ mod tests {
     }
 
     /// `--theme` on the 0.8.0 model takes `default` and this platform's
-    /// presets the 0.8.0 model has; a preset of another platform, a
-    /// community preset of the 0.7.2 model and an unknown name each get their
+    /// presets; a preset of another platform, a palette's name (each of
+    /// 0.7.2's community presets is one) and an unknown name each get their
     /// own text, which lists what is offered and names no community preset.
     #[test]
     fn the_08_theme_flag_takes_this_platforms_presets_alone() {
         assert_eq!(next_theme_key("default"), Ok(ThemeKey::Default));
-        let offered: Vec<&str> = Theme::list_presets_for_platform()
-            .iter()
-            .map(|info| info.key)
-            .filter(|key| Preset::from_name(key).is_some())
+        let offered: Vec<&str> = crate::platform_presets()
+            .into_iter()
+            .map(Preset::as_str)
             .collect();
         for key in &offered {
             assert_eq!(next_theme_key(key), Ok(ThemeKey::Preset(key.to_string())));
@@ -902,43 +899,56 @@ mod tests {
                  run here: {names}"
             ))
         );
-        let community: Vec<&str> = Theme::list_presets()
-            .iter()
-            .map(|info| info.key)
-            .filter(|key| Preset::from_name(key).is_none())
-            .collect();
-        assert!(
-            community.contains(&"nord") && community.contains(&"gruvbox"),
-            "nord and gruvbox are no longer community presets: {community:?}"
-        );
-        for key in &community {
+        // 0.7.2's community presets (`native-theme/src/presets.rs`,
+        // `bundled_presets!`).
+        let community = [
+            "catppuccin-latte",
+            "catppuccin-frappe",
+            "catppuccin-macchiato",
+            "catppuccin-mocha",
+            "nord",
+            "dracula",
+            "gruvbox",
+            "solarized",
+            "tokyo-night",
+            "one-dark",
+        ];
+        for key in community {
             assert!(
-                !names.split(", ").any(|name| name == *key),
+                !names.split(", ").any(|name| name == key),
                 "{key} is listed as a preset: {names}"
+            );
+            let refused = next_theme_key(key);
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|text| text.contains("the name of a palette")),
+                "{key}: {refused:?}"
             );
         }
         assert_eq!(
             next_theme_key("nord"),
             Err(format!(
-                "--theme nord: a community preset of the 0.7.2 model, whose colours are a \
-                 palette in the 0.8.0 model: lay it over a preset with --palette nord; the \
-                 presets are: {names}"
+                "--theme nord: the name of a palette, as 0.7.2's community presets are in the \
+                 0.8.0 model: lay it over a preset with --palette nord; the presets are: {names}"
             ))
         );
         assert_eq!(
             next_theme_key("gruvbox"),
             Err(format!(
-                "--theme gruvbox: a community preset of the 0.7.2 model, whose colours are a \
-                 palette in the 0.8.0 model: lay it over a preset with --palette gruvbox-light \
-                 or --palette gruvbox-dark; the presets are: {names}"
+                "--theme gruvbox: the name of a palette, as 0.7.2's community presets are in \
+                 the 0.8.0 model: lay it over a preset with --palette gruvbox-light or \
+                 --palette gruvbox-dark; the presets are: {names}"
             ))
         );
-        assert_eq!(
-            next_theme_key("no-such-preset"),
-            Err(format!(
-                "--theme no-such-preset: no such preset; the presets are: {names}"
-            ))
-        );
+        for unknown in ["no-such-preset", "gruv"] {
+            assert_eq!(
+                next_theme_key(unknown),
+                Err(format!(
+                    "--theme {unknown}: no such preset; the presets are: {names}"
+                ))
+            );
+        }
     }
 
     /// `--palette` takes `none` and every bundled palette by its name; an

@@ -1447,7 +1447,7 @@ pub fn preset_combobox(
         )
         .instance(
             "switch",
-            "choosing a row installs that preset. The rows are default -- the desktop's own theme, read from the system and labelled with the preset it builds on -- and the presets meant for this platform, as Theme::list_presets_for_platform lists them; typing filters them by name or key",
+            "choosing a row installs that preset. The rows are default -- the desktop's own theme, read from the system and labelled with the preset it builds on -- and the presets meant for this platform, as showcase-support's platform_presets lists them; typing filters them by name or key",
         )
         .instance(
             "delegate",
@@ -2108,7 +2108,7 @@ pub fn command_palette(t: &Theme, set: &str) -> WidgetInfo {
         )
         .instance(
             "entries",
-            "every page, then the presets the theme settings' preset switch offers -- default, and those Theme::list_presets_for_platform lists -- then the three colour modes. Each runs an action: ShowPage, SetPreset or SetColorMode",
+            "every page, then the presets the theme settings' preset switch offers -- default, and those showcase-support's platform_presets lists -- then the three colour modes. Each runs an action: ShowPage, SetPreset or SetColorMode",
         )
         .instance(
             "entry icons",

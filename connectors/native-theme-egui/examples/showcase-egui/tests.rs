@@ -191,11 +191,11 @@ fn the_command_line_rejects_what_it_cannot_honour() {
     apply_cli_args(&mut settings, &cli(&[("--variant", "system")]));
     assert_eq!(settings.mode, ModeChoice::System);
 
-    let offered = native_theme::theme::Theme::list_presets_for_platform();
+    let offered = native_theme_showcase_support::platform_presets();
     let foreign = native_theme::next::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
-        .find(|key| !offered.iter().any(|o| o.key == *key))
+        .find(|key| !offered.iter().any(|o| o.as_str() == *key))
         .expect("every bundled preset is offered on this platform");
     let before = settings.clone();
     apply_cli_args(&mut settings, &cli(&[("--theme", foreign)]));
@@ -410,9 +410,9 @@ fn pick_mode(harness: &mut Harness<'_, App>, mode: &str) {
 fn interactive_controls_respond() -> Result<(), String> {
     let mut harness = open_default();
     harness.run_steps(SETTLE);
-    let (other, other_name) = native_theme::theme::Theme::list_presets_for_platform()
+    let (other, other_name) = native_theme_showcase_support::platform_presets()
         .into_iter()
-        .map(|info| (info.key, info.display_name))
+        .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
         .ok_or("no second preset is offered on this platform")?;
 
@@ -1851,9 +1851,9 @@ fn the_menus_run_their_actions() -> Result<(), String> {
         ]),
     );
     harness.run_steps(2);
-    let other = native_theme::theme::Theme::list_presets_for_platform()
+    let other = native_theme_showcase_support::platform_presets()
         .into_iter()
-        .map(|info| info.key)
+        .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
         .ok_or("no second preset is offered on this platform")?;
     let reloaded = preset_name(other)?;
@@ -2078,9 +2078,9 @@ fn the_command_palette_runs_what_it_lists() -> Result<(), String> {
 
     // A preset row, found by its key, is named by its display name and installs the preset; a
     // mode row sets the mode it names (the gpui showcase's palette, parity item 19).
-    let (other, other_name) = native_theme::theme::Theme::list_presets_for_platform()
+    let (other, other_name) = native_theme_showcase_support::platform_presets()
         .into_iter()
-        .map(|info| (info.key, info.display_name))
+        .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
         .ok_or("no second preset is offered on this platform")?;
     for (typed, row) in [(other, other_name), ("Dark", "Dark")] {
@@ -3794,9 +3794,9 @@ fn a_click_on_the_palette_backdrop_closes_it() {
 /// app's back that the switch does not install — from the Mode row as from the Theme menu.
 #[test]
 fn a_mode_switch_installs_nothing() -> Result<(), String> {
-    let other = native_theme::theme::Theme::list_presets_for_platform()
+    let other = native_theme_showcase_support::platform_presets()
         .into_iter()
-        .map(|info| info.key)
+        .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
         .ok_or("no second preset is offered on this platform")?;
     let installed = preset_name(TEST_PRESET)?;
@@ -4772,11 +4772,12 @@ fn the_area_stays_inside_the_page() {
 /// and the tab row scrolls, its page menu at its right end inside the content, as the gpui
 /// showcase's page `TabBar` does (parity item 9).
 #[test]
-fn the_rows_fit_the_content() {
-    for info in native_theme::theme::Theme::list_presets_for_platform() {
+fn the_rows_fit_the_content() -> Result<(), String> {
+    for preset in native_theme_showcase_support::platform_presets() {
+        let key = preset.as_str();
         let mut harness = open(
             egui::Theme::Light,
-            cli(&[("--theme", info.key), ("--tab", Page::Text.key())]),
+            cli(&[("--theme", key), ("--tab", Page::Text.key())]),
         );
         harness.run_steps(4);
         let records = harness.state().registry.records();
@@ -4785,23 +4786,22 @@ fn the_rows_fit_the_content() {
                 .iter()
                 .find(|r| r.info.kind == kind)
                 .map(|r| r.rect)
-                .unwrap_or_else(|| panic!("{}: no {kind} record", info.key))
+                .ok_or_else(|| format!("{key}: no {kind} record"))
         };
-        let right_of = |kind: &str| rect_of(kind).right();
+        let right_of = |kind: &str| rect_of(kind).map(|rect| rect.right());
         let (content, bar, menu) = (
-            rect_of("Central panel"),
-            rect_of("TabBar · Pages"),
-            rect_of("Menu button · Pages"),
+            rect_of("Central panel")?,
+            rect_of("TabBar · Pages")?,
+            rect_of("Menu button · Pages")?,
         );
         assert!(
             content.contains_rect(bar) && bar.contains_rect(menu),
-            "{}: the tab row {bar:?} or its menu {menu:?} is outside the content {content:?}",
-            info.key
+            "{key}: the tab row {bar:?} or its menu {menu:?} is outside the content {content:?}"
         );
         // A horizontal separator spans the page's width, less a scroll bar where the page
         // scrolls.
         let rows = [(
-            right_of("Separator (horizontal)"),
+            right_of("Separator (horizontal)")?,
             &[
                 "Hyperlink",
                 "Link",
@@ -4819,19 +4819,16 @@ fn the_rows_fit_the_content() {
                 .filter(|r| kinds.contains(&r.info.kind))
                 .map(|r| r.id.accesskit_id())
                 .collect();
-            assert!(ids.len() >= kinds.len(), "{}: {kinds:?}", info.key);
+            assert!(ids.len() >= kinds.len(), "{key}: {kinds:?}");
             let cut: Vec<(String, egui::Rect)> = harness
                 .query_all(By::new().predicate(move |n| ids.contains(&n.locate().0)))
                 .filter(|n| n.rect().right() > edge)
                 .map(|n| (n.accesskit_node().label().unwrap_or_default(), n.rect()))
                 .collect();
-            assert!(
-                cut.is_empty(),
-                "{}: past the right edge {edge}: {cut:?}",
-                info.key
-            );
+            assert!(cut.is_empty(), "{key}: past the right edge {edge}: {cut:?}");
         }
     }
+    Ok(())
 }
 
 /// Parity item 23: the Icons page's sections are the gpui showcase's, the Icon Sizes cells in
@@ -11275,9 +11272,9 @@ fn the_info_is_the_manifest() {
     }
 
     // After a preset switch the shown info prints the new preset's values.
-    let other = native_theme::theme::Theme::list_presets_for_platform()
+    let other = native_theme_showcase_support::platform_presets()
         .into_iter()
-        .map(|i| i.key)
+        .map(|preset| preset.as_str())
         .find(|k| *k != TEST_PRESET)
         .expect("a second preset");
     // Light held, so the install cannot move the pass to the other scheme's values.
@@ -16637,10 +16634,9 @@ fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
             ThemeChoice::Default => None,
         })
         .collect();
-    let here: BTreeSet<&str> = native_theme::theme::Theme::list_presets_for_platform()
-        .iter()
-        .map(|info| info.key)
-        .filter(|key| Preset::from_name(key).is_some())
+    let here: BTreeSet<&str> = native_theme_showcase_support::platform_presets()
+        .into_iter()
+        .map(|preset| preset.as_str())
         .collect();
     assert_eq!(offered, here);
     assert!(offered.contains(TEST_PRESET));
