@@ -1065,19 +1065,6 @@ fn leaked_family(family: &str) -> &'static str {
     name
 }
 
-/// Scales a text size by the user's text-scaling preference.
-///
-/// A factor that is not finite and positive is ignored, and a size whose
-/// product with the factor is not a normal positive number is returned as
-/// it is ([`AccessibilityPreferences::scaled`]).
-/// `native_theme_egui::scaled_text_size` returns that product as it is, by
-/// the egui connector's spec, §8.6, and the egui atlas writes egui's own
-/// size in its place, with a `Note::ValueSanitised`.
-#[must_use]
-pub fn scaled_text_size(size: f32, prefs: &AccessibilityPreferences) -> f32 {
-    prefs.scaled(size)
-}
-
 /// Convert a CSS font weight (100-900) to an iced [`Weight`](iced_core::font::Weight) enum.
 ///
 /// Non-standard weights are rounded to the nearest standard value
@@ -1225,32 +1212,6 @@ mod tests {
         assert_ne!(drawn, spec.family, "the stated family is not drawn");
         assert_eq!(drawn, face.family);
         Ok(())
-    }
-
-    fn scaled_prefs(text_scaling_factor: f32) -> AccessibilityPreferences {
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.text_scaling_factor = text_scaling_factor;
-        prefs
-    }
-
-    /// A size, a widget's label's and a text role's alike, is scaled by a
-    /// finite, positive factor and left as it is by another.
-    #[test]
-    fn scaled_text_size_scales_every_size_alike() {
-        let r = native_theme::next::Theme::preset(native_theme::next::Preset::KdeBreeze)
-            .resolve(&native_theme::next::ThemeContext::light());
-        let caption = next::text_scale(&r).caption;
-        let button = r.button.label(native_theme::next::WidgetState::NONE);
-        for size in [button.size_px, caption.size_px] {
-            assert_eq!(scaled_text_size(size, &scaled_prefs(1.5)), size * 1.5);
-            for factor in [0.0, f32::NAN, -1.0, f32::INFINITY] {
-                assert_eq!(
-                    scaled_text_size(size, &scaled_prefs(factor)),
-                    size,
-                    "factor {factor} should leave the size unscaled"
-                );
-            }
-        }
     }
 
     /// `at_least` is the floor and no ceiling: laid out headlessly (iced's

@@ -389,23 +389,6 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     theme.highlight_theme = std::sync::Arc::new(highlight);
 }
 
-/// Scales a text size from the resolved theme by the user's text-scaling
-/// preference, as `to_theme` scales `font_size` and the `geometry` builders
-/// scale the widget fonts they apply.
-///
-/// For a size the connector does not apply itself: a `text_scale` role's
-/// (`resolved.text_scale.caption.size`, …) or a widget font set by hand. The
-/// factor applies to every text size alike. A factor that is not finite and
-/// positive is ignored, and a size whose product with the factor is not a
-/// normal positive number is returned as it is
-/// ([`AccessibilityPreferences::scaled`]). `native_theme_egui::scaled_text_size`
-/// returns that product as it is, by the egui connector's spec, §8.6, and the
-/// egui atlas writes egui's own size in its place, with a `Note::ValueSanitised`.
-#[must_use]
-pub fn scaled_text_size(size: f32, prefs: &AccessibilityPreferences) -> f32 {
-    prefs.scaled(size)
-}
-
 /// `layer` composited over `base` as the connector composites a theme's
 /// state layers: source-over with straight alpha in sRGB, so the result
 /// covers `layer.a + base.a × (1 − layer.a)`
@@ -1294,26 +1277,6 @@ mod tests {
         );
         assert_eq!(caret_blink_of(None, Some(500), None), None);
         assert_eq!(caret_blink_of(None, None, None), None);
-    }
-
-    /// A text size the connector does not apply itself scales as the ones it
-    /// does, and a degenerate factor leaves it as the theme states it.
-    #[test]
-    fn scaled_text_size_scales_every_size_alike() {
-        use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
-        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
-        let mut prefs = AccessibilityPreferences::default();
-        for size in [
-            r.button.label(WidgetState::NONE).size_px,
-            next::text_scale(&r).caption.size_px,
-        ] {
-            prefs.text_scaling_factor = 1.5;
-            assert_eq!(scaled_text_size(size, &prefs), size * 1.5);
-            for factor in [0.0, -1.0, f32::NAN, f32::INFINITY] {
-                prefs.text_scaling_factor = factor;
-                assert_eq!(scaled_text_size(size, &prefs), size, "factor {factor}");
-            }
-        }
     }
 
     /// The crate root re-exports native-theme, so an application names its

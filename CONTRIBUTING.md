@@ -91,7 +91,9 @@ on Linux the three showcases' tests in CI's runner environment
 server outage skips them with a warning),
 `cargo build --examples` for the crates that have examples, the widget-coverage
 check (`scripts/check_widget_coverage.py`, Python 3.11+), the connector-parity
-check (`scripts/check_connector_parity.py` and its `--self-test`), the
+check (`scripts/check_connector_parity.py` and its `--self-test`: every
+connector function in each sibling under one signature, and the connectors'
+reads of the 0.8.0 model; it no longer checks function names), the
 README-version check (`scripts/check_readme_versions.py` and its `--self-test`), the showcase-parity
 comparator's static modes (`scripts/check_showcase_parity.py --check-list` and
 `--self-test`, which needs Pillow), the data-document checks
