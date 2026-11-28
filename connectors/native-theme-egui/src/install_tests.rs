@@ -2606,8 +2606,10 @@ mod t18_accessors {
         Ok(())
     }
 
-    /// T18 (e): the text accessors return their leaves, `scaled_text_size`d, as `Proportional`
-    /// `FontId`s.
+    /// T18 (e): the text accessors return their leaves, as `Proportional` `FontId`s, at the
+    /// text scale the theme was resolved for (`ThemeContext::with_text_scale`), which windows-11
+    /// applies linearly: the leaf at 1 times the factor; an inactive window's title colour is
+    /// read from the theme resolved for one.
     #[test]
     fn t18_e_the_text_accessors_return_their_leaves_scaled() -> TestResult {
         let theme = Theme::preset(Preset::Windows11);
@@ -4373,40 +4375,40 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
 /// the faces the host has. Above 1 the theme's padding stands, for the application's own
 /// growth of the row.
 #[test]
-fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() {
+fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() -> TestResult {
+    use native_theme::next::WidgetState;
     let mut faults = Vec::new();
     let mut checked = 0;
-    for name in Theme::list_presets() {
-        for (scheme, is_dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
-            let prefs = AccessibilityPreferences::default();
-            let (atlas, _) = crate::from_preset(name.key, is_dark, &prefs).unwrap();
-            let Some(t) = atlas.resolved_for(scheme).cloned() else {
-                faults.push(format!("{} {scheme:?}: no 0.7.2 theme", name.key));
+    for &preset in Preset::ALL {
+        let name = format!("{preset:?}");
+        let atlas = next_atlas(preset)?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let Some(t) = atlas.next_resolved_for(scheme).cloned() else {
+                faults.push(format!("{name} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
+            // `menu.row_height`'s home is `menu.item(NONE).max_size[1]`, `list.row_height`'s
+            // `list.row(NONE).min_size[1]` (native-theme/tests/next_homes.toml)
             for (role, stated) in [
-                (Role::Menu, t.menu.row_height),
-                (Role::List, t.list.row_height),
+                (Role::Menu, t.menu.item(WidgetState::NONE).max_size[1]),
+                (Role::List, t.list.row(WidgetState::NONE).min_size[1]),
             ] {
                 let Some(stated) = stated else { continue };
                 checked += 1;
                 let (drawn, label) = drawn_row_height(&atlas, role, scheme);
                 if label > stated {
                     eprintln!(
-                        "{} {scheme:?} {role:?}: the label alone is {label} of the stated \
-                         {stated}; drawn {drawn}",
-                        name.key
+                        "{name} {scheme:?} {role:?}: the label alone is {label} of the stated \
+                         {stated}; drawn {drawn}"
                     );
                     if (drawn - label.round()).abs() > 0.01 {
                         faults.push(format!(
-                            "{} {scheme:?} {role:?}: drawn {drawn}, its label {label}",
-                            name.key
+                            "{name} {scheme:?} {role:?}: drawn {drawn}, its label {label}"
                         ));
                     }
                 } else if (drawn - stated).abs() > 0.01 {
                     faults.push(format!(
-                        "{} {scheme:?} {role:?}: drawn {drawn}, stated {stated}",
-                        name.key
+                        "{name} {scheme:?} {role:?}: drawn {drawn}, stated {stated}"
                     ));
                 }
             }
@@ -4414,26 +4416,40 @@ fn a_stated_row_height_is_the_drawn_row_at_a_text_scale_of_one() {
     }
     assert!(checked > 0, "no bundled preset states a row height");
     assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
 }
 
-/// Above a text scale of 1 the menu cell's vertical padding is the theme's, unfitted
-/// (`to_button_padding` over egui's `menu_style` padding), so a row grown to hold its scaled
-/// text keeps the stated padding round it: macos-monterey's 3.
+/// Above a text scale of 1 the menu cell's vertical padding is the theme's, unfitted (the
+/// pair rule, `button_padding_outside`, over egui's `menu_style` padding, of
+/// `menu.item(NONE)`'s padding outside its stroke), so a row grown to hold its scaled text
+/// keeps the stated padding round it: macos-monterey's 3.
 #[test]
-fn above_a_text_scale_of_one_the_row_padding_is_the_themes() {
-    let mut prefs = AccessibilityPreferences::default();
-    prefs.text_scaling_factor = 1.5;
-    let (atlas, _) = crate::from_preset("macos-monterey", false, &prefs).unwrap();
+fn above_a_text_scale_of_one_the_row_padding_is_the_themes() -> TestResult {
+    use native_theme::next::WidgetState;
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|c| NextTheme::preset(Preset::MacosMonterey).resolve(&c.with_text_scale(1.5)));
+    let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
     let mut own = egui::Style::default();
     egui::containers::menu::menu_style(&mut own);
-    let want = atlas
-        .resolved_for(egui::Theme::Light)
-        .map(|t| crate::convert::to_button_padding(own.spacing.button_padding, &t.menu.border).y);
-    assert_eq!(want, Some(3.0), "macos-monterey's stated menu padding");
+    let item = light.menu.item(WidgetState::NONE);
+    let sides = crate::next::padding_of(&item);
+    // a stroke the theme states none of adds no width, as `accessors::Padded` measures it
+    let outside = match crate::next::stroke_width_of(&item) {
+        Some(w) => crate::convert::padding_with_line(sides, w),
+        None => crate::convert::padding_with_line(sides, 0.0),
+    };
+    let want = crate::convert::button_padding_outside(own.spacing.button_padding, outside).y;
+    assert_eq!(want, 3.0, "macos-monterey's stated menu padding");
     let cell = atlas
         .scheme(egui::Theme::Light)
         .cell(Role::Menu, RoleVariant::Normal);
-    assert_eq!(Some(cell.spacing.button_padding.y), want);
+    assert_eq!(cell.spacing.button_padding.y, want);
+    Ok(())
 }
 
 /// The height egui's own `CollapsingHeader` is drawn at in the `Role::Expander` scope
@@ -4473,32 +4489,32 @@ fn drawn_header_height(atlas: &ThemeAtlas, scheme: egui::Theme) -> (f32, f32) {
 /// above and below its title. Where the title alone is taller than the stated height the
 /// padding has nothing left to give, and the header is the title's height.
 #[test]
-fn a_stated_header_height_is_the_drawn_header_at_a_text_scale_of_one() {
-    let prefs = AccessibilityPreferences::default();
+fn a_stated_header_height_is_the_drawn_header_at_a_text_scale_of_one() -> TestResult {
+    use native_theme::next::WidgetState;
+    let header = |t: &NextResolved| t.expander.header(WidgetState::NONE).min_size[1];
     let mut atlases = Vec::new();
-    for name in Theme::list_presets() {
-        for (scheme, is_dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
-            let (atlas, _) = crate::from_preset(name.key, is_dark, &prefs).unwrap();
-            atlases.push((name.key.to_string(), scheme, atlas));
+    for &preset in Preset::ALL {
+        let atlas = next_atlas(preset)?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            atlases.push((format!("{preset:?}"), scheme, atlas.clone()));
         }
     }
-    let mut low = resolved("material-3", ColorMode::Light);
-    assert_eq!(
-        low.expander.header_height, 48.0,
-        "material-3's stated header"
-    );
-    low.expander.header_height = 24.0;
-    let atlas = ThemeAtlas::builder("low", &low, &low)
-        .accessibility(&prefs)
-        .build();
-    atlases.push(("material-3 at 24".to_string(), egui::Theme::Light, atlas));
+    let [m3, ..] = next_schemes(&NextTheme::preset(Preset::Material3));
+    assert_eq!(header(&m3), Some(48.0), "material-3's stated header");
+    let low = NextTheme::preset(Preset::Material3).with_patch(ThemePatch::from_toml(
+        "[[widgets.expander.rules]]\nheader.min_size = [\"none\", 24.0]\n",
+    )?);
+    let [low_light, ..] = next_schemes(&low);
+    assert_eq!(header(&low_light), Some(24.0), "material-3 at 24");
+    atlases.push((
+        "material-3 at 24".to_string(),
+        egui::Theme::Light,
+        next_theme_atlas(&low)?,
+    ));
     let mut faults = Vec::new();
     for (name, scheme, atlas) in &atlases {
-        let Some(stated) = atlas
-            .resolved_for(*scheme)
-            .map(|t| t.expander.header_height)
-        else {
-            faults.push(format!("{name} {scheme:?}: no 0.7.2 theme"));
+        let Some(stated) = atlas.next_resolved_for(*scheme).and_then(header) else {
+            faults.push(format!("{name} {scheme:?}: no stated header height"));
             continue;
         };
         let (drawn, title) = drawn_header_height(atlas, *scheme);
@@ -4514,6 +4530,7 @@ fn a_stated_header_height_is_the_drawn_header_at_a_text_scale_of_one() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
 }
 
 /// What a single-line field at rest in the `Role::Input` scope measures from
@@ -4530,10 +4547,11 @@ struct FieldInsets {
 }
 
 /// The field of [`FieldInsets`] under `atlas` in `scheme`, drawn plain (`framed` false) or with
-/// `input_frame`, after the passes that load its fonts.
+/// `next::input_frame`, after the passes that load its fonts; drawn plain where `input_frame`
+/// is `Unmapped`, which the caller checks first.
 fn field_insets(
     atlas: &ThemeAtlas,
-    t: &ResolvedTheme,
+    t: &NextResolved,
     scheme: egui::Theme,
     framed: bool,
 ) -> FieldInsets {
@@ -4548,10 +4566,9 @@ fn field_insets(
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
             ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
                 let edit = egui::TextEdit::singleline(&mut text).id(id);
-                let edit = if framed {
-                    edit.frame(crate::input_frame(ui, id, t))
-                } else {
-                    edit
+                let edit = match crate::next::input_frame(ui, id, t) {
+                    Ok(frame) if framed => edit.frame(frame),
+                    _ => edit,
                 };
                 let out = edit.show(ui);
                 let rect = out.response.response.rect;
@@ -4570,10 +4587,11 @@ fn field_insets(
 }
 
 /// E6: a single-line field at rest in the `Role::Input` scope keeps the platform's padding
-/// inside its border, drawn plain or with `input_frame`. With w = `input.border.line_width`,
-/// a side the theme states is w + that side's padding with `input_frame`; drawn plain, an axis
-/// with both sides stated is w + their mean, `to_button_padding`'s pair rule, so the two ways
-/// agree on every preset but windows-11, whose sides differ. On an unstated side the two ways
+/// inside its border, drawn plain or with `input_frame`. With w = `input.field(NONE)`'s stroke
+/// width (0 where it states no stroke), a side the theme states is w + that side's padding with
+/// `input_frame`; drawn plain, an axis with both sides stated is w + their mean, the pair rule
+/// (`convert::button_padding_outside`), so the two ways agree on every preset but windows-11,
+/// whose sides differ. On an unstated side the two ways
 /// agree, and the cell's `button_padding` component is the base style's. The bottom is
 /// asserted through the height: the larger of `interact_size.y` and the top, the text's row
 /// and the expected bottom. Every expected value passes through egui's own rounding
@@ -4582,20 +4600,24 @@ fn field_insets(
 /// (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<TextEditStyle>`), and the height
 /// through the GUI rounding of the rect egui allocates.
 #[test]
-fn e6_a_resting_field_keeps_the_platform_padding_either_way() {
+fn e6_a_resting_field_keeps_the_platform_padding_either_way() -> TestResult {
     use egui::emath::GuiRounding as _;
-    const SIDES_DIFFER: &[&str] = &["windows-11"];
+    use native_theme::next::WidgetState;
+    const SIDES_DIFFER: &[Preset] = &[Preset::Windows11];
     let mut faults = Vec::new();
     let mut differ = Vec::new();
-    for name in Theme::list_presets() {
-        let light = resolved(name.key, ColorMode::Light);
-        let dark = resolved(name.key, ColorMode::Dark);
-        let atlas = ThemeAtlas::builder(name.key, &light, &dark).build();
+    for &preset in Preset::ALL {
+        let atlas = next_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.resolved_for(scheme) else {
-                faults.push(format!("{} {scheme:?}: no 0.7.2 theme", name.key));
+            let Some(t) = atlas.next_resolved_for(scheme) else {
+                faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
+            let field = t.input.field(WidgetState::NONE);
+            if let Err(e) = crate::next::input_margin(t) {
+                faults.push(format!("{preset:?} {scheme:?}: {e}"));
+                continue;
+            }
             let styles = atlas.scheme(scheme);
             let cell = styles.cell(Role::Input, RoleVariant::Normal);
             let state = cell.visuals.widgets.inactive;
@@ -4607,11 +4629,13 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() {
                 .apply_stroke_and_expansion_without_layout_shift(state.bg_stroke, state.expansion)
                 .total_margin()
             };
-            let w = t.input.border.line_width;
-            let p = &t.input.border.padding;
-            let side = |v: Option<f32>| v.filter(|v| v.is_finite()).map(|v| w + v);
-            let (left, right, top, bottom) =
-                (side(p.left), side(p.right), side(p.top), side(p.bottom));
+            let p = crate::next::padding_of(&field);
+            let w = crate::next::stroke_width_of(&field);
+            // each stated, finite side plus the stroke width, none where no stroke is stated
+            let [top, right, bottom, left] = match w {
+                Some(w) => crate::convert::padding_with_line(p, w),
+                None => crate::convert::padding_with_line(p, 0.0),
+            };
             let pair = |a: Option<f32>, b: Option<f32>| a.zip(b).map(|(a, b)| f32::midpoint(a, b));
             let base = styles.base.spacing.button_padding;
             let unstated = through_egui(egui::Margin::from(base));
@@ -4635,10 +4659,10 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() {
             ];
             let plain = field_insets(&atlas, t, scheme, false);
             let framed = field_insets(&atlas, t, scheme, true);
-            let tag = format!("{} {scheme:?}", name.key);
+            let tag = format!("{preset:?} {scheme:?}");
             if left.is_some() != right.is_some() || top.is_some() != bottom.is_some() {
                 faults.push(format!(
-                    "{tag}: an axis states one side only: {p:?}, line width {w}"
+                    "{tag}: an axis states one side only: {p:?}, stroke width {w:?}"
                 ));
             }
             for (way, got, want) in [
@@ -4697,34 +4721,35 @@ fn e6_a_resting_field_keeps_the_platform_padding_either_way() {
                 ));
             }
             if accessor_want != plain_want && scheme == egui::Theme::Light {
-                differ.push(name.key);
+                differ.push(preset);
             }
         }
     }
     assert_eq!(differ, SIDES_DIFFER, "the presets whose two ways differ");
     assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
 }
 
-/// E6: on every bundled preset in both modes, a side [`crate::input_margin`] or
-/// [`crate::text_area_margin`] takes from no stated padding is the «input» cell's
+/// E6: on every bundled preset in both modes, a side [`crate::next::input_margin`] or
+/// [`crate::next::text_area_margin`] takes from no stated padding is the «input» cell's
 /// `spacing.button_padding` component as egui's own `TextEdit` frame narrows it to a `Margin`
 /// (`Margin::from(Vec2)`, `egui-0.37.0/src/theme/default_style.rs`,
 /// `StyleProvider<TextEditStyle>`); an unstated `text_area` side is `input_margin`'s; and the
 /// mean of a stated pair of `input_margin`'s sides is the cell's component, spec §5's pair rule
-/// (`convert::to_button_padding`), each narrowed to a whole point as egui narrows a margin
-/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): a half-point line width beside a
-/// stated side (macos-monterey, macos-tahoe; ios-13's, the third, has none) leaves the
-/// component on a half point, and windows-11's sides 6 / 7 leave their mean there.
+/// (`convert::button_padding_outside`), each narrowed to a whole point as egui narrows a margin
+/// (`Margin::from(f32)`, `epaint-0.37.0/src/margin.rs`): the half-point stroke width of
+/// macos-monterey's and macos-tahoe's input field beside their stated sides leaves the
+/// component on a half point, and windows-11's top and bottom, 6 / 7 with the stroke, leave
+/// their mean there.
 #[test]
-fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() {
+fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() -> TestResult {
+    use native_theme::next::WidgetState;
     let mut faults = Vec::new();
-    for name in Theme::list_presets() {
-        let light = resolved(name.key, ColorMode::Light);
-        let dark = resolved(name.key, ColorMode::Dark);
-        let atlas = ThemeAtlas::builder(name.key, &light, &dark).build();
+    for &preset in Preset::ALL {
+        let atlas = next_atlas(preset)?;
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let Some(t) = atlas.resolved_for(scheme) else {
-                faults.push(format!("{} {scheme:?}: no 0.7.2 theme", name.key));
+            let Some(t) = atlas.next_resolved_for(scheme) else {
+                faults.push(format!("{preset:?} {scheme:?}: no 0.8.0 theme"));
                 continue;
             };
             let cell = egui::Margin::from(
@@ -4734,26 +4759,29 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() {
                     .spacing
                     .button_padding,
             );
-            let input = crate::input_margin(t);
-            let area = crate::text_area_margin(t);
+            let input = crate::next::input_margin(t)?;
+            let area = crate::next::text_area_margin(t)?;
             let stated = |v: Option<f32>| v.is_some_and(f32::is_finite);
-            let (ip, ap) = (&t.input.border.padding, &t.text_area.border.padding);
-            let tag = format!("{} {scheme:?}", name.key);
+            let [ip_top, ip_right, ip_bottom, ip_left] =
+                crate::next::padding_of(&t.input.field(WidgetState::NONE));
+            let [ap_top, ap_right, ap_bottom, ap_left] =
+                crate::next::padding_of(&t.text_area.field(WidgetState::NONE));
+            let tag = format!("{preset:?} {scheme:?}");
             let sides = [
-                ("left", ip.left, ap.left, input.left, area.left, cell.left),
+                ("left", ip_left, ap_left, input.left, area.left, cell.left),
                 (
                     "right",
-                    ip.right,
-                    ap.right,
+                    ip_right,
+                    ap_right,
                     input.right,
                     area.right,
                     cell.right,
                 ),
-                ("top", ip.top, ap.top, input.top, area.top, cell.top),
+                ("top", ip_top, ap_top, input.top, area.top, cell.top),
                 (
                     "bottom",
-                    ip.bottom,
-                    ap.bottom,
+                    ip_bottom,
+                    ap_bottom,
                     input.bottom,
                     area.bottom,
                     cell.bottom,
@@ -4775,16 +4803,16 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() {
             let pairs = [
                 (
                     "x",
-                    ip.left,
-                    ip.right,
+                    ip_left,
+                    ip_right,
                     input.leftf(),
                     input.rightf(),
                     cell.left,
                 ),
                 (
                     "y",
-                    ip.top,
-                    ip.bottom,
+                    ip_top,
+                    ip_bottom,
                     input.topf(),
                     input.bottomf(),
                     cell.top,
@@ -4803,71 +4831,81 @@ fn the_field_accessors_take_the_input_cell_s_padding_where_none_is_stated() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
 }
 
-/// The bundled presets in both modes, in `Theme::list_presets`' order, whose built style
-/// satisfies `keeps`.
-fn presets_where(keeps: impl Fn(&crate::atlas::SchemeStyles) -> bool) -> [Vec<&'static str>; 2] {
-    [egui::Theme::Light, egui::Theme::Dark].map(|scheme| {
-        Theme::list_presets()
-            .iter()
-            .filter(|name| {
-                let light = resolved(name.key, ColorMode::Light);
-                let dark = resolved(name.key, ColorMode::Dark);
-                keeps(
-                    ThemeAtlas::builder(name.key, &light, &dark)
-                        .build()
-                        .scheme(scheme),
-                )
-            })
-            .map(|name| name.key)
-            .collect()
-    })
-}
-
-/// The presets on which egui's own `button_padding` stands in the base style, because the
-/// theme states no `button.border.padding` (`egui-0.37.0/src/style.rs:1568`): the ten community
-/// presets and ios-13, read from the built styles against `egui::Style::default()`.
+/// egui's own `button_padding` stands in the base style on an axis exactly where the theme
+/// states neither side of `button.body(NONE)`'s padding on it (`egui-0.37.0/src/style.rs:1568`;
+/// a stated side moves the axis by the pair rule, `convert::button_padding_outside`), read from
+/// the built styles of every bundled preset in both schemes against `egui::Style::default()`;
+/// the presets give both kinds (ios-13 states none).
 #[test]
-fn egui_s_own_button_padding_stands_on_the_eleven() {
-    const ELEVEN: &[&str] = &[
-        "ios-13",
-        "catppuccin-latte",
-        "catppuccin-frappe",
-        "catppuccin-macchiato",
-        "catppuccin-mocha",
-        "nord",
-        "dracula",
-        "gruvbox",
-        "solarized",
-        "tokyo-night",
-        "one-dark",
-    ];
+fn egui_s_own_button_padding_stands_where_the_theme_states_none() -> TestResult {
+    use native_theme::next::WidgetState;
     let own = egui::Style::default().spacing.button_padding;
-    for got in presets_where(|s| s.base.spacing.button_padding == own) {
-        assert_eq!(got, ELEVEN);
+    let (mut own_seen, mut stated_seen) = (false, false);
+    for &preset in Preset::ALL {
+        let atlas = next_atlas(preset)?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            let [top, right, bottom, left] =
+                crate::next::padding_of(&t.button.body(WidgetState::NONE));
+            let base = atlas.scheme(scheme).base.spacing.button_padding;
+            let at = format!("{preset:?} {scheme:?}");
+            let (x_unstated, y_unstated) = (
+                left.is_none() && right.is_none(),
+                top.is_none() && bottom.is_none(),
+            );
+            assert_eq!(base.x == own.x, x_unstated, "{at}: x");
+            assert_eq!(base.y == own.y, y_unstated, "{at}: y");
+            own_seen |= x_unstated && y_unstated;
+            stated_seen |= !x_unstated && !y_unstated;
+        }
     }
+    assert!(own_seen && stated_seen, "the presets give both kinds");
+    Ok(())
 }
 
-/// The presets with a «menu», «list» or «toolbar» cell whose `interact_size.y` is egui's own
-/// (`egui-0.37.0/src/style.rs:1570`), the row height the theme leaves unstated there
-/// (`style::roles::row_height`): all but macos-monterey, read from the built styles against
-/// `egui::Style::default()`.
+/// A «menu», «list» or «toolbar» cell's `interact_size.y` is egui's own
+/// (`egui-0.37.0/src/style.rs:1570`) exactly where the theme leaves its row height unstated
+/// there (`style::roles::row_height`): the menu's `menu.item(NONE).max_size[1]` and
+/// `min_size[1]`, the list's `list.row(NONE).min_size[1]`, the toolbar's
+/// `toolbar.bar(NONE).min_size[1]`; read from the built styles of every bundled preset in both
+/// schemes against `egui::Style::default()`, the presets giving both kinds for each role.
 #[test]
-fn egui_s_own_row_height_stands_on_all_but_macos_monterey() {
+fn egui_s_own_row_height_stands_where_the_theme_states_none() -> TestResult {
+    use native_theme::next::WidgetState;
     let own = egui::Style::default().spacing.interact_size.y;
-    let want: Vec<&str> = Theme::list_presets()
-        .iter()
-        .map(|name| name.key)
-        .filter(|key| *key != "macos-monterey")
-        .collect();
-    for got in presets_where(|s| {
-        [Role::Menu, Role::List, Role::Toolbar]
-            .into_iter()
-            .any(|role| s.cell(role, RoleVariant::Normal).spacing.interact_size.y == own)
-    }) {
-        assert_eq!(got, want);
+    let mut seen = [(false, false); 3];
+    for &preset in Preset::ALL {
+        let atlas = next_atlas(preset)?;
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let t = atlas.next_resolved_for(scheme).ok_or("a 0.8.0 atlas")?;
+            let none = WidgetState::NONE;
+            let item = t.menu.item(none);
+            let unstated = [
+                (
+                    Role::Menu,
+                    item.max_size[1].is_none() && item.min_size[1].is_none(),
+                ),
+                (Role::List, t.list.row(none).min_size[1].is_none()),
+                (Role::Toolbar, t.toolbar.bar(none).min_size[1].is_none()),
+            ];
+            for ((role, unstated), seen) in unstated.into_iter().zip(&mut seen) {
+                let drawn = atlas
+                    .scheme(scheme)
+                    .cell(role, RoleVariant::Normal)
+                    .spacing
+                    .interact_size
+                    .y;
+                assert_eq!(drawn == own, unstated, "{preset:?} {scheme:?} {role:?}");
+                seen.0 |= unstated;
+                seen.1 |= !unstated;
+            }
+        }
     }
+    assert_eq!(seen, [(true, true); 3], "the presets give both kinds");
+    Ok(())
 }
 
 /// The 0.8.0 kde-breeze with `patch` laid over it, its atlas installed with a probe after it.
