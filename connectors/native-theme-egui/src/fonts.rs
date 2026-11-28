@@ -656,7 +656,7 @@ mod tests {
         ] {
             let key = preset.as_str();
             let t = Theme::preset(preset).resolve(&ThemeContext::light());
-            let (defs, _) = crate::font_definitions(&t, &crate::font_plan_from_system(&t)?)?;
+            let (defs, _) = crate::font_definitions(&t, &crate::font_plan_from_system(&t));
             for (name, plan_data) in &defs.font_data {
                 let parsed = skrifa::FontRef::from_index(plan_data.bytes(), plan_data.index);
                 assert!(parsed.is_ok(), "{name}: the plan's face parses");
@@ -788,8 +788,8 @@ mod tests {
     fn system_faces_resolve() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::Arc;
         for (label, t) in runner_themes()? {
-            let plan = crate::font_plan_from_system(&t)?;
-            let (_, notes) = crate::font_definitions(&t, &plan)?;
+            let plan = crate::font_plan_from_system(&t);
+            let (_, notes) = crate::font_definitions(&t, &plan);
             let unavailable: Vec<Arc<str>> = notes
                 .iter()
                 .filter_map(|n| match n {
@@ -878,8 +878,8 @@ mod tests {
     fn system_line_spacing() -> Result<(), Box<dyn std::error::Error>> {
         use egui::{FontId, TextStyle};
         for (label, t) in runner_themes()? {
-            let plan = crate::font_plan_from_system(&t)?;
-            let (defs, _) = crate::font_definitions(&t, &plan)?;
+            let plan = crate::font_plan_from_system(&t);
+            let (defs, _) = crate::font_definitions(&t, &plan);
             let atlas = crate::ThemeAtlas::builder(&t, &t, &t, &t)
                 .fonts(plan)
                 .build()?;

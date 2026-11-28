@@ -483,7 +483,7 @@ fn atlas(
         BuildError(format!("Theme '{}' cannot be installed: {e}", light.name))
     };
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(native_theme_egui::font_plan_from_system(light).map_err(unmapped)?);
+    let builder = builder.fonts(native_theme_egui::font_plan_from_system(light));
     builder.build().map_err(unmapped)
 }
 

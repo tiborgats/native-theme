@@ -1973,7 +1973,7 @@ fn the_next_builder_takes_fonts_os_mode_and_a_style_patch() -> Result<(), Box<dy
 
     // a given plan: its definitions are the atlas's and `install` sets them
     let plan = FontPlan::default();
-    let (want, _) = super::font_definitions(&light, &plan)?;
+    let (want, _) = super::font_definitions(&light, &plan);
     let atlas = builder().fonts(plan).build()?;
     assert_eq!(atlas.fonts(), Some(&want));
     let mut own = egui::FontDefinitions::default();
@@ -2245,14 +2245,14 @@ fn an_unstated_family_keeps_eguis_own_face() -> Result<(), super::Unmapped> {
                     )
                 },
             );
-            let (stated, _) = super::font_definitions(&r, &plan)?;
+            let (stated, _) = super::font_definitions(&r, &plan);
             assert_ne!(
                 chain(&stated, egui::FontFamily::Proportional),
                 chain(&own, egui::FontFamily::Proportional),
                 "{key}: the stated body takes the plan's face, or the check proves nothing"
             );
             r.typography.body.stated = r.typography.body.stated.difference(unstated);
-            let (defs, notes) = super::font_definitions(&r, &plan)?;
+            let (defs, notes) = super::font_definitions(&r, &plan);
             assert_eq!(
                 chain(&defs, egui::FontFamily::Proportional),
                 chain(&own, egui::FontFamily::Proportional),

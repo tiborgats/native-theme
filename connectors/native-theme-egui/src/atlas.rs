@@ -859,15 +859,15 @@ impl<'a> Builder<'a> {
     /// # Errors
     ///
     /// [`crate::Unmapped`] `focus_ring.kind` where either theme's focus indicator is not a
-    /// ring, a value of the focus ring egui cannot draw, and [`crate::font_definitions`]'
-    /// error. Every other value the mapping reads is optional, egui's own standing in where the
+    /// ring, or a value of the focus ring egui cannot draw. Every other value the mapping
+    /// reads is optional, egui's own standing in where the
     /// theme states none.
     pub fn build(self) -> crate::Mapped<ThemeAtlas> {
         let (light, dark) = (self.light, self.dark);
         let mut notes = Vec::new();
         let fonts = match &self.fonts {
             Some(plan) => {
-                let (defs, plan_notes) = crate::font_definitions(light, plan)?;
+                let (defs, plan_notes) = crate::font_definitions(light, plan);
                 notes.extend(plan_notes);
                 Some(defs)
             }

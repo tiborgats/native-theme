@@ -362,7 +362,7 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 ///
 /// # Errors
 ///
-/// As [`crate::Builder::build`], and `font_plan_from_system`'s error.
+/// As [`crate::Builder::build`].
 pub fn to_theme(
     light: &ResolvedTheme,
     light_inactive: &ResolvedTheme,
@@ -371,7 +371,7 @@ pub fn to_theme(
 ) -> Mapped<crate::ThemeAtlas> {
     let builder = crate::ThemeAtlas::builder(light, light_inactive, dark, dark_inactive);
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(font_plan_from_system(light)?);
+    let builder = builder.fonts(font_plan_from_system(light));
     builder.build()
 }
 
@@ -941,11 +941,11 @@ fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
 /// The faces the body text (`typography.body`) and the monospace text
 /// (`typography.monospace`) ask the `Proportional` and the `Monospace`
 /// chain for, as 0.7.2's `defaults.font` and `defaults.mono_font`.
-fn face_requests(r: &ResolvedTheme) -> Mapped<crate::fonts::FaceRequests<'_>> {
-    Ok([
+fn face_requests(r: &ResolvedTheme) -> crate::fonts::FaceRequests<'_> {
+    [
         face_request(&r.typography.body),
         face_request(&r.typography.monospace),
-    ])
+    ]
 }
 
 /// Build a `FontDefinitions` that puts the theme's faces at the head of
@@ -985,16 +985,12 @@ fn face_requests(r: &ResolvedTheme) -> Mapped<crate::fonts::FaceRequests<'_>> {
 /// none of whose faces remains is left as the base had it. The `Vec` also
 /// carries the notes the plan holds from `font_plan_from_system`. Faces
 /// already in the base are the caller's and are not checked.
-///
-/// # Errors
-///
-/// [`Unmapped`] where the body or monospace text states a slant egui's faces
-/// are not matched by.
+#[must_use]
 pub fn font_definitions(
     r: &ResolvedTheme,
     plan: &crate::fonts::FontPlan,
-) -> Mapped<(egui::FontDefinitions, Vec<crate::Note>)> {
-    Ok(crate::fonts::definitions_for(&face_requests(r)?, plan))
+) -> (egui::FontDefinitions, Vec<crate::Note>) {
+    crate::fonts::definitions_for(&face_requests(r), plan)
 }
 
 /// The OS's own faces for the body text's and the monospace text's family,
@@ -1025,13 +1021,9 @@ pub fn font_definitions(
 /// native-theme's own `system-fonts` feature. That the names the macOS and
 /// Windows readers report resolve is verified on those platforms' CI
 /// runners (spec §8.2, §13).
-///
-/// # Errors
-///
-/// As [`font_definitions`].
 #[cfg(feature = "system-fonts")]
-pub fn font_plan_from_system(r: &ResolvedTheme) -> Mapped<crate::fonts::FontPlan> {
-    Ok(crate::fonts::FontPlan::from_system_for(&face_requests(r)?))
+pub fn font_plan_from_system(r: &ResolvedTheme) -> crate::fonts::FontPlan {
+    crate::fonts::FontPlan::from_system_for(&face_requests(r))
 }
 
 // ---------------------------------------------------------------------------

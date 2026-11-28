@@ -166,7 +166,6 @@ impl ThemeWatcher {
     /// # Errors
     /// [`RebuildError::Theme`] with `native_theme::Theme::from_system`'s error, and
     /// [`RebuildError::Unmapped`] with [`Builder::build`](crate::Builder::build)'s
-    /// and [`font_plan_from_system`](crate::font_plan_from_system)'s
     /// [`Unmapped`](crate::Unmapped).
     pub fn system_rebuild() -> Result<ThemeAtlas, RebuildError> {
         use native_theme::Scheme;
@@ -187,7 +186,7 @@ impl ThemeWatcher {
         let builder =
             ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).os_mode(os.scheme);
         #[cfg(feature = "system-fonts")]
-        let builder = builder.fonts(crate::font_plan_from_system(&light)?);
+        let builder = builder.fonts(crate::font_plan_from_system(&light));
         Ok(builder.build()?)
     }
 

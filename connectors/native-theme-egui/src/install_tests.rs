@@ -1635,7 +1635,7 @@ mod t6_fonts {
     #[test]
     fn t6_a_never_a_name_family_and_an_empty_plan_is_a_no_op() -> TestResult {
         let [t, t_inactive, dark, dark_inactive] = schemes(&Theme::preset(Preset::KdeBreeze));
-        let (defs, notes) = font_definitions(&t, &FontPlan::new())?;
+        let (defs, notes) = font_definitions(&t, &FontPlan::new());
         assert_eq!(defs, FontDefinitions::default());
         assert!(notes.is_empty());
 
@@ -1644,7 +1644,7 @@ mod t6_fonts {
             &t.typography.monospace,
             FontBytes::Static(hack()),
         )?;
-        let (defs, _) = font_definitions(&t, &plan)?;
+        let (defs, _) = font_definitions(&t, &plan);
         assert!(
             defs.families
                 .keys()
@@ -1729,7 +1729,7 @@ mod t6_fonts {
         ];
         let stock = FontDefinitions::default();
         for (label, plan) in cases {
-            let (defs, notes) = font_definitions(&t, &plan)?;
+            let (defs, notes) = font_definitions(&t, &plan);
             assert_eq!(
                 defs.families.get(&FontFamily::Proportional),
                 stock.families.get(&FontFamily::Proportional),
@@ -1785,7 +1785,7 @@ mod t6_fonts {
                 FontStyle::Normal,
                 FontBytes::Static(hack()),
             );
-        let (defs, notes) = font_definitions(&t, &plan)?;
+        let (defs, notes) = font_definitions(&t, &plan);
         let head = defs
             .families
             .get(&FontFamily::Proportional)
@@ -1843,7 +1843,7 @@ mod t6_fonts {
             ),
         ];
         for (label, plan) in cases {
-            let (defs, _) = font_definitions(&t, &plan)?;
+            let (defs, _) = font_definitions(&t, &plan);
             for family in [FontFamily::Proportional, FontFamily::Monospace] {
                 assert!(defs.families.contains_key(&family), "{label}: {family}");
             }
@@ -1878,7 +1878,7 @@ mod t6_fonts {
         let mono: Arc<str> = Arc::from(format!("native-theme-egui-no-such-mono-{pid}"));
         t.typography.body.family = Arc::clone(&sans);
         t.typography.monospace.family = Arc::clone(&mono);
-        let plan = crate::font_plan_from_system(&t)?;
+        let plan = crate::font_plan_from_system(&t);
         let substituted = |text: &NtText| -> Result<_, &'static str> {
             let style = slant(text.style)?;
             Ok(
@@ -1889,7 +1889,7 @@ mod t6_fonts {
         };
         let sans_face = substituted(&t.typography.body)?;
         let mono_face = substituted(&t.typography.monospace)?;
-        let (defs, notes) = font_definitions(&t, &plan)?;
+        let (defs, notes) = font_definitions(&t, &plan);
         let unavailable: Vec<&Note> = notes
             .iter()
             .filter(|n| matches!(n, Note::FontFamilyUnavailable { .. }))
@@ -2011,7 +2011,7 @@ mod t6_fonts {
                 FontStyle::Normal,
                 FontBytes::Static(epaint_default_fonts::EMOJI_ICON),
             );
-        let (defs, notes) = font_definitions(&t, &plan)?;
+        let (defs, notes) = font_definitions(&t, &plan);
         assert!(notes.is_empty(), "{notes:?}");
         let head = |family: FontFamily| {
             defs.families
@@ -2049,7 +2049,7 @@ mod t6_fonts {
         base.families
             .insert(app.clone(), vec!["app-face".to_owned()]);
         let plan = plan_for(&t, hack())?.with_base(base.clone());
-        let (defs, _) = font_definitions(&t, &plan)?;
+        let (defs, _) = font_definitions(&t, &plan);
         assert_eq!(defs.families.get(&app), base.families.get(&app));
         assert_eq!(
             defs.font_data.get("app-face"),
@@ -2069,7 +2069,7 @@ mod t6_fonts {
                 let builder = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
                 let (atlas, defs) = if with_plan {
                     let plan = plan_for(&light, hack())?;
-                    let (defs, _) = font_definitions(&light, &plan)?;
+                    let (defs, _) = font_definitions(&light, &plan);
                     (builder.fonts(plan).build()?, defs)
                 } else {
                     (builder.build()?, FontDefinitions::default())
@@ -3063,7 +3063,7 @@ mod t18_constructors {
         let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
         let builder = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive);
         #[cfg(feature = "system-fonts")]
-        let builder = builder.fonts(crate::font_plan_from_system(&light)?);
+        let builder = builder.fonts(crate::font_plan_from_system(&light));
         let direct = builder.build()?;
         assert_eq!(atlas.name(), &*light.name);
         assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&light));
