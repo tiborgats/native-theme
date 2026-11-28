@@ -1102,6 +1102,29 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
     Ok(())
 }
 
+/// Segment corners the theme states as radii that differ corner by corner, which egui cannot
+/// draw as one radius, are reported at their home (spec §10, rule 4), and the segments are
+/// rounded as where the theme states none; adwaita's own 6 on every corner is drawn, unnoted.
+#[test]
+fn segment_corners_egui_cannot_draw_are_reported_at_their_home() -> TestResult {
+    use crate::segmented_control::Look;
+    use native_theme_egui::Note;
+    let home = Note::unmapped("segmented_control.segment(NONE).corners");
+    let stock = patched(Preset::Adwaita, "")?;
+    assert_eq!(Look::next_of(&stock).segment_radius, Some(6.0));
+    assert!(!crate::next_fills_unmapped(&stock).contains(&home));
+    let patch = "[[widgets.segmented_control.rules]]\nstates = []\n\
+                 segment.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
+                 bottom_left = 4 } }\n";
+    let r = patched(Preset::Adwaita, patch)?;
+    let mut notes = Vec::new();
+    let look = Look::next_noted(&r, &mut notes);
+    assert_eq!(look.segment_radius, None);
+    assert_eq!(notes, vec![home.clone()]);
+    assert!(crate::next_fills_unmapped(&r).contains(&home));
+    Ok(())
+}
+
 /// A drop-down field stroked per side and not reduced, which egui cannot draw as one outline,
 /// keeps egui's border width and the theme's stated padding and arrow column (spec §10, rule
 /// 0, per property).

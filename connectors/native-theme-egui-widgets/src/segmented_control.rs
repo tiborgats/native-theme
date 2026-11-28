@@ -162,7 +162,9 @@ impl Look {
 
     /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at the hover fill's and the
     /// dividers' homes where the theme states one as layers that are all gradients, read as
-    /// unstated ([`next::fill`]).
+    /// unstated ([`next::fill`]), and at the segments' corners' where the theme states them in a
+    /// form egui cannot draw as one radius, each segment then rounding only the corners it
+    /// shares with the outline ([`next::corners`]).
     pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let sc = &r.segmented_control;
         let hover = sc.segment(WidgetState::HOVER);
@@ -190,7 +192,11 @@ impl Look {
                     left,
                 }
             },
-            segment_radius: next::radius_of(&sc.segment(WidgetState::NONE)),
+            segment_radius: next::corners(
+                &sc.segment(WidgetState::NONE),
+                "segmented_control.segment(NONE).corners",
+                unmapped,
+            ),
         }
     }
 }

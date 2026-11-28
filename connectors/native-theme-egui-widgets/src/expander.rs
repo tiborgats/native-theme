@@ -128,7 +128,8 @@ impl Look {
     }
 }
 
-/// `expander.container(NONE).shadows` as egui paints them, in order: each outset layer whose
+/// `expander.container(NONE).shadows` as egui holds them, in the theme's order, the first on
+/// top, which [`painted`] paints last: each outset layer whose
 /// lengths are finite, as egui's `Shadow` holds one (`epaint-0.37.0/src/shadow.rs`: an offset,
 /// a blur and a spread in whole points, saturated, and a colour). egui paints no inset shadow,
 /// so an inset layer is not drawn (the README's limits). None where the theme states none or
@@ -491,8 +492,10 @@ fn painted<R>(
     });
     let (header_response, body_returned, mut parts) = out.inner;
     if let Some(under) = under {
+        // The theme's first layer is on top (CSS `box-shadow`), so it is painted last.
         let cast = shadows
             .iter()
+            .rev()
             .map(|shadow| {
                 shadow
                     .as_shape(out.response.rect, edge.corner_radius)

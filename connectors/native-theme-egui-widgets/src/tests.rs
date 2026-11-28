@@ -3112,6 +3112,69 @@ fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult
     Ok(())
 }
 
+/// Where the theme states a track padding and no segment corners, an end segment's corners
+/// on the outline are concentric with it, the outline's radius less its width and the larger
+/// of the two paddings that meet there, and every other corner is square: material-3, which
+/// states no segment corners, with a padding of 4, 3, 1 and 2 on the top, right, bottom and
+/// left, so that the larger of each two is the top's at the top corners and the side's at the
+/// bottom ones.
+#[test]
+fn unstated_segment_corners_are_concentric_less_the_track_padding() -> TestResult {
+    let patch = "[[widgets.segmented_control.rules]]\nstates = []\n\
+                 track.padding = { top = 4.0, right = 3.0, bottom = 1.0, left = 2.0 }\n";
+    let theme = patched_theme(Preset::Material3, patch);
+    let r = light(&theme);
+    let look = crate::segmented_control::Look::next_of(&r);
+    assert_eq!(look.segment_radius, None, "the case this covers");
+    let idle = segmented_visuals(&theme)?.widgets.inactive;
+    let (radius, inset) = (
+        idle.corner_radius,
+        native_theme_egui::convert::u8_from_f32_saturating(idle.bg_stroke.width),
+    );
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 1, ["Day", "Week", "Month"]));
+    let _ = response(&ctx, at(0.0), add);
+    let (out, control) = response(&ctx, at(0.0), add);
+    let parts = Parts::of(&control).ok_or("no parts")?;
+    let all = rects(&out);
+    let inner = |r: u8, pad: u8| r.saturating_sub(inset).saturating_sub(pad);
+    assert!(
+        [radius.nw, radius.ne, radius.sw, radius.se]
+            .iter()
+            .all(|&r| inner(r, 4) > 0),
+        "the case this covers: {radius:?}"
+    );
+    let want = [
+        egui::CornerRadius {
+            nw: inner(radius.nw, 4),
+            ne: 0,
+            sw: inner(radius.sw, 2),
+            se: 0,
+        },
+        egui::CornerRadius::ZERO,
+        egui::CornerRadius {
+            nw: 0,
+            ne: inner(radius.ne, 4),
+            sw: 0,
+            se: inner(radius.se, 3),
+        },
+    ];
+    for (i, want) in want.iter().enumerate() {
+        let segment = parts
+            .get(&format!("segment_{i}"))
+            .ok_or(format!("no segment_{i}"))?;
+        let painted = all
+            .iter()
+            .find(|s| s.rect == segment)
+            .ok_or(format!("segment_{i} not painted in {all:#?}"))?;
+        assert_eq!(painted.corner_radius, *want, "segment_{i}");
+    }
+    let first = parts.get("segment_0").ok_or("no segment_0")?;
+    assert_eq!(first.top() - control.rect.top(), f32::from(inset) + 4.0);
+    assert_eq!(first.left() - control.rect.left(), f32::from(inset) + 2.0);
+    Ok(())
+}
+
 /// D15: a disabled windows-11 segmented control faded as one by 0.55 over the window draws the
 /// values `docs/platform-facts.md` §2.25 (`disabled_opacity`) composes: the group #f0f0f0 /
 /// #1e1e1e and the edge, composed over the window as the track's outside stroke lays it,
@@ -3188,6 +3251,30 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
             "{scheme:?}: a shadow is painted over the frame"
         );
     }
+    Ok(())
+}
+
+/// The expander's shadow layers are painted in the theme's order with the first on top (CSS
+/// `box-shadow`), so the first is painted last: two layers told apart by their colours.
+#[test]
+fn the_expanders_first_shadow_layer_is_painted_on_top() -> TestResult {
+    let patch = "[[widgets.expander.rules]]\nstates = []\n\
+                 container.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#ff0000\" }, \
+                 { offset_y = 3.0, blur = 6.0, color = \"#0000ff\" }]\n";
+    let theme = patched_theme(Preset::Adwaita, patch);
+    let ctx = installed(&theme);
+    let out = pass(&ctx, at(0.0), |ui| {
+        let _ = Expander::new("Details").show(ui, |_| ());
+    });
+    let all = rects(&out);
+    let at = |colour: egui::Color32| {
+        all.iter()
+            .position(|s| s.fill == colour && s.blur_width > 0.0)
+            .ok_or(format!("no shadow in {colour:?} in {all:#?}"))
+    };
+    let top = at(egui::Color32::from_rgb(255, 0, 0))?;
+    let below = at(egui::Color32::from_rgb(0, 0, 255))?;
+    assert!(below < top, "the first layer is painted under the second");
     Ok(())
 }
 

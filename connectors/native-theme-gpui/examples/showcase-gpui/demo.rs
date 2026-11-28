@@ -2844,6 +2844,12 @@ pub(crate) struct SegmentedLook {
     /// segment; else an end segment's outer corners concentric with the
     /// track and the others square ([`Self::segment_corners`]).
     pub segment_radius: Option<f32>,
+    /// Whether the theme states `segmented_control.segment(NONE).corners` in
+    /// a form gpui cannot draw as one radius (radii that differ corner by
+    /// corner, a concentric radius): the segments are then rounded as where
+    /// the theme states none, and the Widget Info says the value is not
+    /// drawn (spec §10, rule 4).
+    pub segment_corners_unmapped: bool,
     /// `segmented_control.segment(NONE).min_size[1]`; else
     /// [`SEGMENT_HEIGHT`].
     pub segment_height: Option<f32>,
@@ -2890,12 +2896,17 @@ impl SegmentedLook {
         let s = &r.segmented_control;
         let track = s.track(WidgetState::NONE);
         let segment = s.segment(WidgetState::NONE);
+        let segment_radius = next::radius_of(&segment);
         Self {
             track: drawn_fill(&track),
             frame: next::stroke_color_of(&track).zip(next::stroke_width_of(&track)),
             radius: next::radius_of(&track),
             track_padding: next::padding_of(&track),
-            segment_radius: next::radius_of(&segment),
+            segment_radius,
+            segment_corners_unmapped: segment_radius.is_none()
+                && segment
+                    .stated
+                    .contains(native_theme::next::PartStated::CORNERS),
             segment_height: segment.min_size[1],
             padding: next::padding_of(&segment),
             selected: drawn_fill(&s.segment(WidgetState::SELECTED)),
@@ -8941,8 +8952,8 @@ pub(crate) struct ExpanderLook {
     /// AccordionItem fills itself (accordion.rs, `RenderOnce for
     /// AccordionItem`).
     pub fill: Option<Hsla>,
-    /// `expander.container(NONE).shadows`, every layer the frame casts
-    /// ([`drawn_shadows`]); else none, as upstream's Accordion casts none
+    /// `expander.container(NONE).shadows`, every layer the frame casts, in
+    /// gpui's paint order, the theme's last first ([`drawn_shadows`]); else none, as upstream's Accordion casts none
     /// (accordion.rs, `RenderOnce for Accordion`).
     pub shadows: Option<Vec<gpui::BoxShadow>>,
     /// `expander.header_label(NONE)`, the title's font where it gives one
@@ -9018,11 +9029,16 @@ pub(crate) fn expander_arrow_turn(closed_is_raster: bool, is_open: bool, open_tu
 }
 
 /// `part`'s shadows as gpui draws them, where the theme states the part's
-/// shadows: every layer, in order, with its offset, blur, spread, colour
-/// and whether it is inset, the five a `gpui::BoxShadow` holds (gpui-pre
-/// 0.3.12 src/style.rs, `BoxShadow`; `Style::paint` casts the outset ones
-/// under the fill and the inset ones over it); none where it states none;
-/// `None` where it states nothing, upstream's own then.
+/// shadows: every layer, with its offset, blur, spread, colour and whether
+/// it is inset, the five a `gpui::BoxShadow` holds (gpui-pre 0.3.12
+/// src/style.rs, `BoxShadow`; `Style::paint` casts the outset ones under
+/// the fill and the inset ones over it), in the reverse of the theme's
+/// order: the theme's first layer is on top (CSS `box-shadow`), and gpui
+/// paints the list in its order, each layer over the one before (gpui-pre
+/// 0.3.12 src/window.rs, `Window::paint_drop_shadows` and
+/// `paint_inset_shadows`, each layer's draw order one above the layers it
+/// overlaps, src/bounds_tree.rs, `BoundsTree::insert`); none where it
+/// states none; `None` where it states nothing, upstream's own then.
 pub(crate) fn drawn_shadows(part: &native_theme::next::PartStyle) -> Option<Vec<gpui::BoxShadow>> {
     if !part
         .stated
@@ -9033,7 +9049,7 @@ pub(crate) fn drawn_shadows(part: &native_theme::next::PartStyle) -> Option<Vec<
     Some(
         part.shadows
             .iter()
-            .flat_map(|layers| layers.iter())
+            .flat_map(|layers| layers.iter().rev())
             .map(|layer| gpui::BoxShadow {
                 color: info::next_stated(layer.color),
                 offset: gpui::point(px(layer.offset_x), px(layer.offset_y)),

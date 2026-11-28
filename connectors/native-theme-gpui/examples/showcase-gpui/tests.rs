@@ -4195,19 +4195,108 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
         }
         #[cfg(feature = "gpui-fast")]
         {
-            let cast = cx.update(|window, _| {
+            let mut cast = cx.update(|window, _| {
                 let item = item.scale(window.scale_factor());
                 scene_shadows(window)
-                    .iter()
+                    .into_iter()
                     .filter(|s| s.element_bounds == item)
-                    .count()
+                    .collect::<Vec<_>>()
             });
-            if cast != 2 {
-                faults.push(format!("{mode:?}: the expander item casts {cast} shadows"));
+            if cast.len() != 2 {
+                faults.push(format!(
+                    "{mode:?}: the expander item casts {} shadows",
+                    cast.len()
+                ));
+            }
+            // Painted in draw order, the later over the earlier: the
+            // theme's first layer last, on top (CSS `box-shadow`).
+            cast.sort_by_key(|s| s.order);
+            let painted: Vec<gpui::Hsla> = cast.iter().map(|s| s.color).collect();
+            let theme_order: Option<Vec<gpui::Hsla>> = read(&mut cx, &showcase, |_, cx| {
+                crate::support::next_value(cx, |r| {
+                    r.expander
+                        .container(native_theme::next::WidgetState::NONE)
+                        .shadows
+                        .iter()
+                        .flat_map(|layers| layers.iter().rev())
+                        .map(|layer| crate::info::next_stated(layer.color))
+                        .collect()
+                })
+            });
+            let theme_order = theme_order.unwrap_or_default();
+            if painted != theme_order {
+                faults.push(format!(
+                    "{mode:?}: the expander's shadows are painted {painted:?}, not the theme's last first {theme_order:?}"
+                ));
             }
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// What gpui draws where the theme leaves them unstated (spec §10, rule 0):
+/// kde-breeze states no `segmented_control.track(NONE)` padding, so the
+/// first segment lies upstream's 4 px in from the track's left border and
+/// none below its top one, as upstream's segmented `TabBar` pads its tabs
+/// (tab/tab_bar.rs, `TabBar::render`), and no `expander.container(NONE)`
+/// fill, so the expander item is filled with upstream's `accordion`, as
+/// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
+/// AccordionItem`): read from the drawn layout and the scene's quads.
+#[gpui::test]
+fn kde_breezes_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    draw(&mut cx);
+    let looks = read(&mut cx, &showcase, |_, cx| {
+        crate::support::next_value(cx, |r| {
+            (
+                crate::demo::SegmentedLook::next_of(r),
+                crate::demo::ExpanderLook::next_of(r),
+            )
+        })
+    });
+    assert!(looks.is_some(), "no 0.8.0 theme is installed");
+    let Some((segmented, expander)) = looks else {
+        return;
+    };
+    assert_eq!(segmented.track_padding, [None; 4], "the case this covers");
+    assert_eq!(expander.fill, None, "the case this covers");
+    let drawn = read(&mut cx, &showcase, |this, cx| {
+        this.info_ui.read(cx).layout_drawn()
+    });
+    let (control, day, item) = (
+        drawn.get("basic.segmented.control").copied(),
+        drawn.get("basic.segmented.day").copied(),
+        drawn.get("basic.expander.details").copied(),
+    );
+    assert!(
+        control.is_some() && day.is_some() && item.is_some(),
+        "the segmented control or the expander item is not drawn: {drawn:?}"
+    );
+    let (Some(control), Some(day), Some(item)) = (control, day, item) else {
+        return;
+    };
+    let line = px(segmented.frame_width().unwrap_or_default());
+    assert_eq!(crate::demo::SEGMENTED_TRACK_PADDING, 4.);
+    assert_eq!(
+        day.left() - control.left(),
+        line + px(4.),
+        "{day:?} in {control:?}"
+    );
+    assert_eq!(day.top() - control.top(), line, "{day:?} in {control:?}");
+    let accordion = read(&mut cx, &showcase, |_, cx| Theme::global(cx).accordion);
+    assert!(!accordion.is_transparent(), "the case this covers");
+    let filled = cx.update(|window, _| {
+        let item = item.scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .any(|q| q.bounds == item && q.background.as_solid() == Some(accordion))
+    });
+    assert!(
+        filled,
+        "the expander item is not filled with accordion {accordion:?}"
+    );
 }
 
 /// Whether `info` records `geometry::container_margin`'s line.
@@ -4558,6 +4647,42 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
             "the shadows line {line:?} does not say {want:?}"
         );
     }
+}
+
+/// The theme's first shadow layer is on top (CSS `box-shadow`), and gpui
+/// paints a `BoxShadow` list in its order, each over the one before:
+/// `demo::drawn_shadows` gives the theme's layers last first, so the first
+/// is painted last; the Widget Info lists them in the theme's order. Two
+/// layers told apart by their colours and offsets.
+#[test]
+fn the_first_shadow_layer_is_painted_last() -> Result<(), String> {
+    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, ThemePatch, WidgetState};
+    let patch = ThemePatch::from_toml(
+        "[[widgets.expander.rules]]\nstates = []\n\
+         container.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#ff0000\" }, \
+         { offset_y = 3.0, blur = 6.0, color = \"#0000ff\" }]\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let r = NextTheme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let drawn = crate::demo::drawn_shadows(&r.expander.container(WidgetState::NONE))
+        .ok_or("the patch states no shadows")?;
+    let red = crate::info::next_stated(native_theme::next::Color::new(1., 0., 0., 1.));
+    let blue = crate::info::next_stated(native_theme::next::Color::new(0., 0., 1., 1.));
+    let painted: Vec<_> = drawn.iter().map(|s| (s.color, s.offset.y)).collect();
+    assert_eq!(painted, vec![(blue, px(3.)), (red, px(1.))]);
+    let look = crate::demo::ExpanderLook {
+        shadows: Some(drawn),
+        frame_enabled: Some(true),
+        ..crate::demo::ExpanderLook::next_of(&r)
+    };
+    let line = crate::info::layout::expander_shadows(&look);
+    assert!(
+        line.contains("the first on top (x y blur spread): 0 1 2 0, 0 3 6 0"),
+        "{line:?}"
+    );
+    Ok(())
 }
 
 /// The tab rows draw exactly what `tab.*` states (ISSUES D7), through the
@@ -20337,6 +20462,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         radius: None,
         track_padding: [None; 4],
         segment_radius: None,
+        segment_corners_unmapped: false,
         segment_height: None,
         padding: [None; 4],
         selected: None,
@@ -20442,12 +20568,59 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         ),
         (&rounded, "every corner of every segment: 6px"),
     ] {
-        let line = crate::info::layout::segment_corners(look.segment_radius);
+        let line = crate::info::layout::segment_corners(look);
         assert!(
             line.contains(want),
             "the segment corners line {line:?} does not say {want:?}"
         );
     }
+}
+
+/// Segment corners the theme states as radii that differ corner by corner,
+/// which gpui cannot draw as one radius, are named in the Widget Info as
+/// not drawn, not as unstated (spec §10, rule 4); the segments are rounded
+/// as where the theme states none, an end segment's outer corners
+/// concentric with the track. adwaita's own 6 on every corner is drawn.
+#[test]
+fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> {
+    use crate::demo::SegmentedLook;
+    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext, ThemePatch};
+    let stock =
+        SegmentedLook::next_of(&NextTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light()));
+    assert_eq!(stock.segment_radius, Some(6.));
+    assert!(!stock.segment_corners_unmapped);
+    let patch = ThemePatch::from_toml(
+        "[[widgets.segmented_control.rules]]\nstates = []\n\
+         segment.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
+         bottom_left = 4 } }\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let look = SegmentedLook::next_of(
+        &NextTheme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light()),
+    );
+    assert_eq!(look.segment_radius, None);
+    assert!(look.segment_corners_unmapped);
+    let line = crate::info::layout::segment_corners(&look);
+    assert!(
+        line.contains("not mapped: the theme states segmented_control.segment(NONE).corners"),
+        "{line:?}"
+    );
+    assert!(!line.contains("not stated"), "{line:?}");
+    let [top, right, bottom, left] = look.drawn_track_padding();
+    let line = look.frame_width().unwrap_or_default();
+    let inner = |a: f32, b: f32| (9. - line - a.max(b)).max(0.);
+    assert_eq!(
+        look.segment_corners(9., 0, 3),
+        [inner(top, left), 0., 0., inner(bottom, left)]
+    );
+    assert_eq!(look.segment_corners(9., 1, 3), [0.; 4]);
+    assert_eq!(
+        look.segment_corners(9., 2, 3),
+        [0., inner(top, right), inner(bottom, right), 0.]
+    );
+    Ok(())
 }
 
 /// The theme-drawn segmented control's hovered label and its lines between
