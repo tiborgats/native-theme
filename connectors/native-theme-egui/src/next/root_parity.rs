@@ -400,10 +400,8 @@ fn fonts(p: &mut Pairs, old: &ResolvedTheme, new: &native_theme::next::ResolvedT
 /// The widgets' parts the application draws: the default button, the field
 /// margins, the field frames at rest and focused (built in one pass of a
 /// `Ui` in egui's own style), the colour the expander's arrow closure paints
-/// in, and the icon sizes.
+/// in.
 fn parts(p: &mut Pairs, old: &ResolvedTheme, new: &native_theme::next::ResolvedTheme) {
-    use crate::icons::IconContext;
-
     p.pair(
         "default_button",
         ok(crate::default_button(old)),
@@ -424,19 +422,6 @@ fn parts(p: &mut Pairs, old: &ResolvedTheme, new: &native_theme::next::ResolvedT
         crate::accessors::expander_arrow(old),
         super::expander_arrow(new),
     );
-    for context in [
-        IconContext::Small,
-        IconContext::Toolbar,
-        IconContext::Panel,
-        IconContext::Dialog,
-        IconContext::Large,
-    ] {
-        p.pair(
-            "icons::icon_size",
-            (context, ok(crate::icons::icon_size(old, context))),
-            (context, super::icon_size(new, context)),
-        );
-    }
     let ctx = egui::Context::default();
     for focused in [false, true] {
         let id = egui::Id::unique(("root-parity-field", focused));

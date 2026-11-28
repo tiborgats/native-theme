@@ -56,7 +56,7 @@
 //!
 //! What no atlas holds, the crate root's functions, is compared in [`super::root_parity`]:
 //! among them `default_button`, `input_margin`, `input_frame`, `text_area_margin`,
-//! `text_area_frame`, the expander's arrow, `icons::icon_size`, and the fonts a plan makes
+//! `text_area_frame`, the expander's arrow, and the fonts a plan makes
 //! (`fonts::font_definitions`, with `system-fonts` of `FontPlan::from_system`'s plan).
 
 use std::collections::HashSet;

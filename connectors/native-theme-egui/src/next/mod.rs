@@ -1373,8 +1373,10 @@ pub fn flat_button(
     notes
 }
 
-/// [`crate::icons::icon_size`]: the icon size for a context, in logical
-/// pixels (`icons.sizes.small`, `.toolbar`, `.panel`, `.dialog`, `.large`).
+/// The icon size for a context, in logical pixels (`icons.sizes.small`,
+/// `.toolbar`, `.panel`, `.dialog`, `.large`), for
+/// `Image::fit_to_exact_size(Vec2::splat(..))` (`egui/src/widgets/image.rs:177`).
+/// Do **not** pre-multiply by `Context::pixels_per_point`.
 ///
 /// # Errors
 ///

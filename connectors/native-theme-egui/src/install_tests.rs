@@ -2094,7 +2094,6 @@ mod t18_accessors {
 
     use super::{pass, resolved};
     use crate::convert::to_color32;
-    use crate::icons::IconContext;
     use crate::{
         NativeThemeUiExt, Note, Role, RoleVariant, TextRole, ThemeAtlas, scaled_text_size,
     };
@@ -2396,7 +2395,7 @@ mod t18_accessors {
     }
 
     /// T18 (e): the text accessors return their leaves, `scaled_text_size`d, as `Proportional`
-    /// `FontId`s; `icon_size` takes no preferences and returns its leaf as stated.
+    /// `FontId`s.
     #[test]
     fn t18_e_the_text_accessors_return_their_leaves_scaled() {
         let t = resolved("windows-11", ColorMode::Dark);
@@ -2445,17 +2444,6 @@ mod t18_accessors {
                 crate::mono_font_size(&t, &prefs),
                 s(t.defaults.mono_font.size)
             );
-        }
-        let sizes = &t.defaults.icon_sizes;
-        let contexts = [
-            (IconContext::Small, sizes.small),
-            (IconContext::Toolbar, sizes.toolbar),
-            (IconContext::Panel, sizes.panel),
-            (IconContext::Dialog, sizes.dialog),
-            (IconContext::Large, sizes.large),
-        ];
-        for (context, leaf) in contexts {
-            assert_eq!(crate::icons::icon_size(&t, context), leaf, "{context:?}");
         }
     }
 

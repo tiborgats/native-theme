@@ -2746,3 +2746,49 @@ fn a_checked_tool_buttons_states_take_a_rule_for_their_state_with_checked()
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
+
+/// `icon_size` is the size the theme states for each context, as it is, and `Unmapped` at
+/// the context's home where the theme states none, on every
+/// preset in both schemes; one context stated apart from the others moves its own size alone.
+#[test]
+fn icon_size_is_each_contexts_stated_size() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::icons::IconContext as C;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let s = &r.icons.sizes;
+            for (context, size, home) in [
+                (C::Small, s.small, "icons.sizes.small"),
+                (C::Toolbar, s.toolbar, "icons.sizes.toolbar"),
+                (C::Panel, s.panel, "icons.sizes.panel"),
+                (C::Dialog, s.dialog, "icons.sizes.dialog"),
+                (C::Large, s.large, "icons.sizes.large"),
+            ] {
+                assert_eq!(
+                    super::icon_size(&r, context),
+                    size.ok_or(super::Unmapped(home)),
+                    "{preset:?} {context:?}"
+                );
+            }
+        }
+    }
+    let r = Theme::preset(Preset::Windows11)
+        .with_transform(|r| {
+            r.icons.sizes.small = Some(13.5);
+            r.icons.sizes.large = None;
+        })
+        .resolve(&ThemeContext::dark());
+    assert_eq!(super::icon_size(&r, C::Small), Ok(13.5));
+    assert_eq!(
+        super::icon_size(&r, C::Large),
+        Err(super::Unmapped("icons.sizes.large"))
+    );
+    assert_eq!(
+        super::icon_size(&r, C::Toolbar),
+        r.icons
+            .sizes
+            .toolbar
+            .ok_or(super::Unmapped("icons.sizes.toolbar"))
+    );
+    Ok(())
+}

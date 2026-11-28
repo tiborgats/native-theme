@@ -15,39 +15,24 @@ use native_theme::color::Rgba;
 use native_theme::icons::IconSet;
 use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, TransformAnimation};
 
-use crate::{ResolvedTheme, ThemeAtlas};
+use crate::ThemeAtlas;
 
 /// Which of native-theme's five per-context icon sizes to use
-/// (`ResolvedIconSizes`, `native-theme/src/model/resolved.rs:16-27`). egui has no icon-size
-/// vocabulary of its own (spec §9.4).
+/// ([`next::icon_size`](crate::next::icon_size), the theme's `icons.sizes`). egui has no
+/// icon-size vocabulary of its own (spec §9.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum IconContext {
-    /// Small icon size for inline use: `defaults.icon_sizes.small`.
+    /// Small icon size for inline use: `icons.sizes.small`.
     Small,
-    /// Icon size for toolbar buttons: `defaults.icon_sizes.toolbar`.
+    /// Icon size for toolbar buttons: `icons.sizes.toolbar`.
     Toolbar,
-    /// Icon size for panel headers: `defaults.icon_sizes.panel`.
+    /// Icon size for panel headers: `icons.sizes.panel`.
     Panel,
-    /// Icon size for dialog buttons: `defaults.icon_sizes.dialog`.
+    /// Icon size for dialog buttons: `icons.sizes.dialog`.
     Dialog,
-    /// Large icon size for menus and lists: `defaults.icon_sizes.large`.
+    /// Large icon size for menus and lists: `icons.sizes.large`.
     Large,
-}
-
-/// The icon size for a context, in logical pixels, for
-/// `Image::fit_to_exact_size(Vec2::splat(..))` (`egui/src/widgets/image.rs:177`). Do **not**
-/// pre-multiply by `Context::pixels_per_point`.
-#[must_use]
-pub fn icon_size(theme: &ResolvedTheme, context: IconContext) -> f32 {
-    let sizes = &theme.defaults.icon_sizes;
-    match context {
-        IconContext::Small => sizes.small,
-        IconContext::Toolbar => sizes.toolbar,
-        IconContext::Panel => sizes.panel,
-        IconContext::Dialog => sizes.dialog,
-        IconContext::Large => sizes.large,
-    }
 }
 
 const URI_PREFIX: &str = "bytes://native-theme/";
