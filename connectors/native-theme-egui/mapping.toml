@@ -2565,6 +2565,12 @@ leaf    = "segmented_control.border.padding.top"
 verdict = "derived"
 sinks   = [{ path = "spacing.button_padding.y", scope = "segmented_control" }]
 
+["segmented_control.segment(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no corner radius of a segment; every corner of every segment's fill"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::corners): each segment is a Button the widget rounds itself (Button::corner_radius); egui's own row of buttons rounds each by the scope's one corner_radius, which segmented_control.track(NONE).corners writes"
+
 ["segmented_control.segment(SELECTED).fill"]
 leaf    = "segmented_control.active_background"
 verdict = "scoped"
@@ -2596,6 +2602,30 @@ sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
+
+["segmented_control.track(NONE).padding.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no track padding; the room between the outline and the segments"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::frame, the frame's inner margin): egui's own row of buttons has no frame round it to pad"
+
+["segmented_control.track(NONE).padding.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no track padding; the room between the outline and the segments"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::frame, the frame's inner margin): egui's own row of buttons has no frame round it to pad"
+
+["segmented_control.track(NONE).padding.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no track padding; the room between the outline and the segments"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::frame, the frame's inner margin): egui's own row of buttons has no frame round it to pad"
+
+["segmented_control.track(NONE).padding.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no track padding; the room between the outline and the segments"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outline::frame, the frame's inner margin): egui's own row of buttons has no frame round it to pad"
 
 ["segmented_control.track(NONE).shadows"]
 leaf    = "segmented_control.border.shadow_enabled"
@@ -4146,11 +4176,17 @@ sinks   = [
   { path = "visuals.widgets.open.corner_radius", scope = "expander" },
 ]
 
+["expander.container(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [expander] has no fill; the frame's fill under header and body"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Expander (expander::Look, painted): the frame frame_enabled draws is filled with it; egui's CollapsingHeader has no frame round header and body to fill (containers/collapsing_header.rs:561-568), so no Style field holds it"
+
 ["expander.container(NONE).shadows"]
 leaf    = "expander.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Expander (expander::next_shadows, painted): every outset layer cast under the frame frame_enabled draws, egui's Frame casting one shadow and egui none inset (epaint-0.37.0/src/shadow.rs); egui's CollapsingHeader has no frame to cast one"
 
 ["expander.container(NONE).stroke.color"]
 leaf    = "expander.border.color"

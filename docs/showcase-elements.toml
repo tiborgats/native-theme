@@ -309,6 +309,12 @@ model_only_homes = [
   { home = "scrollbar.thumb(NONE).corners", reason = "the scroll bar thumb's own corners (docs/v0.8.0-spec.md §5, `scrollbar`'s `thumb` part); 0.7.2's `[scrollbar]` (docs/property-registry.toml) has no radius field" },
   { home = "scrollbar.thumb(UNFOCUSED_VIEW).corners", reason = "the thumb's corners in a view without the focus (docs/v0.8.0-spec.md §5, `scrollbar`); 0.7.2 has no radius field for the thumb in any state" },
   { home = "segmented_control.separator(NONE).fill", reason = "the colour of the line between two segments (docs/v0.8.0-spec.md §5, `segmented_control`'s `separator` part); 0.7.2 states only the line's width, segmented_control.separator_width, and no colour of its own" },
+  { home = "segmented_control.track(NONE).padding.top", reason = "the room between the segmented control's outline and its segments (docs/v0.8.0-spec.md §5, `segmented_control`'s `track` part); 0.7.2's `[segmented_control]` has no track padding, its border.padding being a segment's" },
+  { home = "segmented_control.track(NONE).padding.right", reason = "as segmented_control.track(NONE).padding.top, on the right" },
+  { home = "segmented_control.track(NONE).padding.bottom", reason = "as segmented_control.track(NONE).padding.top, below" },
+  { home = "segmented_control.track(NONE).padding.left", reason = "as segmented_control.track(NONE).padding.top, on the left" },
+  { home = "segmented_control.segment(NONE).corners", reason = "a segment's own corners (docs/v0.8.0-spec.md §5, `segmented_control`'s `segment` part); 0.7.2's `[segmented_control]` has one radius, border.corner_radius, the control's" },
+  { home = "expander.container(NONE).fill", reason = "the fill of the expander's frame (docs/v0.8.0-spec.md §5, `expander`'s `container` part); 0.7.2's `[expander]` has no fill" },
   { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
 ]
 
@@ -1823,7 +1829,7 @@ sample = { text = "glyph" }
 id = "basic.segmented.control"
 name = "Segmented control"
 parent = "basic.segmented.heading"
-homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.separator_width", "segmented_control.segment(HOVER).fill", "segmented_control.track(NONE).stroke.color", "segmented_control.track(NONE).corners", "segmented_control.track(NONE).stroke.width", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.separator_width", "segmented_control.segment(HOVER).fill", "segmented_control.track(NONE).stroke.color", "segmented_control.track(NONE).corners", "segmented_control.track(NONE).stroke.width", "segmented_control.track(NONE).padding.top", "segmented_control.track(NONE).padding.right", "segmented_control.track(NONE).padding.bottom", "segmented_control.track(NONE).padding.left", "segmented_control.segment(NONE).corners", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Week"]
 sample = { border = [0.0, 0.5, 0.5, 0.0] }
 
@@ -1831,7 +1837,7 @@ sample = { border = [0.0, 0.5, 0.5, 0.0] }
 id = "basic.segmented.day"
 name = "Segment"
 parent = "basic.segmented.control"
-homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).corners", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -1852,7 +1858,7 @@ sample = { line = [0.5, 0.5] }
 id = "basic.segmented.week"
 name = "Segment"
 parent = "basic.segmented.day"
-homes = ["segmented_control.label(NONE)", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["segmented_control.label(NONE)", "segmented_control.segment(SELECTED).fill", "segmented_control.label(SELECTED).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(NONE).corners", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Selected"]
 part = true
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -1873,7 +1879,7 @@ sample = { line = [0.5, 0.5] }
 id = "basic.segmented.month"
 name = "Segment"
 parent = "basic.segmented.week"
-homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["segmented_control.track(NONE).fill", "segmented_control.label(NONE)", "segmented_control.label(NONE).color", "segmented_control.segment(NONE).min_size[1]", "segmented_control.segment(HOVER).fill", "segmented_control.segment(NONE).corners", "segmented_control.segment(NONE).padding.top", "segmented_control.segment(NONE).padding.right", "segmented_control.segment(NONE).padding.bottom", "segmented_control.segment(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
 sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } }
@@ -2277,7 +2283,7 @@ sample = { text = "glyph" }
 id = "basic.expander.details"
 name = "Expander"
 parent = "basic.expander.heading"
-homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.content_indent", "expander.frame_enabled", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.body", "typography.body.color", "typography.line_height_multiplier"]
+homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.content_indent", "expander.frame_enabled", "expander.container(NONE).fill", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.container(NONE).shadows", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.body", "typography.body.color", "typography.line_height_multiplier"]
 states = ["Expanded"]
 sample = { border = [0.0, 0.5, 0.5, 0.0] }
 
@@ -2320,7 +2326,7 @@ sample = { text = "glyph" }
 id = "basic.expander.more"
 name = "Expander"
 parent = "basic.expander.details"
-homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.frame_enabled", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.line_height_multiplier"]
+homes = ["expander.header_label(NONE)", "expander.header_label(NONE).color", "expander.header(NONE).min_size[1]", "expander.arrow(NONE).size", "expander.header(HOVER).fill", "expander.arrow(NONE).color", "expander.arrow_side", "expander.arrow_gap", "expander.frame_enabled", "expander.container(NONE).fill", "expander.container(NONE).stroke.color", "expander.container(NONE).corners", "expander.container(NONE).stroke.width", "expander.container(NONE).shadows", "expander.header(NONE).padding.top", "expander.header(NONE).padding.right", "expander.header(NONE).padding.bottom", "expander.header(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Collapsed"]
 
 [[element]]

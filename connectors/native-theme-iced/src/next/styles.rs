@@ -14,7 +14,8 @@ use native_theme::next::{
 };
 
 use super::borders::{
-    flagged, line, line_or_none, outline_or_iced, part_outline, radius, state_line, stroke_width,
+    flagged, line, line_or_none, outline_or_iced, part_outline, part_radii, radius, state_line,
+    stroke_width,
 };
 use super::{
     Mapped, Unmapped, fill, fill_of, padding_of, state_fill_of, state_text_color, stated,
@@ -1623,6 +1624,7 @@ pub fn scrollbar(r: &ResolvedTheme) -> iced_widget::scrollable::Scrollbar {
 fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
     let s = &r.segmented_control;
     let track = s.track(WidgetState::NONE);
+    let segment = s.segment(WidgetState::NONE);
     let separator = s.separator(WidgetState::NONE);
     Ok(SegmentedSource {
         window_background: to_color(stated(
@@ -1659,6 +1661,14 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         disabled_opacity: s.disabled_opacity,
         shadow: shadow(&track),
         padding: padding_of(&track).map(|side| side.unwrap_or(Padding::ZERO.top)),
+        segment_radius: if segment.stated.contains(PartStated::CORNERS) {
+            Some(part_radii(
+                &segment,
+                "segmented_control.segment(NONE).corners",
+            )?)
+        } else {
+            None
+        },
     })
 }
 
@@ -1738,14 +1748,16 @@ pub fn segment_separator(
 /// faded as one with the control, as [`segmented_control`] says: iced gives
 /// a button `Status::Disabled` when it has no `on_press`, so a disabled
 /// control's segments are built without one, and its container and
-/// separators are styled with `disabled` true to agree. Each segment rounds
-/// the corners it shares with the control's outline concentric with it --
-/// the outline's corner radius less its width and the larger of the track's
-/// two paddings that meet at the corner, and never below zero -- so its fill
-/// stays inside the rounded outline; its other corners are square. On
-/// adwaita that is 9 less 0 and 3, 6, libadwaita's own toggle radius,
-/// `calc($button_radius - var(---group-padding))` (`_toggle-group.scss:29`
-/// at libadwaita a5030fc), which libadwaita gives every corner of a toggle. The segment has no border of its own -- the control's
+/// separators are styled with `disabled` true to agree. Each segment is
+/// rounded by `segmented_control.segment(NONE).corners` on every corner
+/// where the theme states them (adwaita's 6, libadwaita's
+/// `calc($button_radius - var(---group-padding))` on every toggle,
+/// `_toggle-group.scss:29` at libadwaita 1.10.0). Where it states none, a
+/// segment rounds the corners it shares with the control's outline
+/// concentric with it -- the outline's corner radius less its width and the
+/// larger of the track's two paddings that meet at the corner, and never
+/// below zero -- so its fill stays inside the rounded outline; its other
+/// corners are square. The segment has no border of its own -- the control's
 /// outline is the container's, its separators [`segment_separator`]'s -- so
 /// the border's colour and width are iced's own for a button,
 /// `button::Style::default()`'s none, and so are `shadow` and `snap`.

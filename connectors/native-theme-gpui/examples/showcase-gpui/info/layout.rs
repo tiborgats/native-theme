@@ -908,7 +908,7 @@ pub fn native_expander(
         ),
         Ok(None) => info.not_themeable(
             "fill",
-            "none: the theme states no expander.container(NONE).fill, so the window's background shows",
+            "not stated: each item upstream's accordion, as its AccordionItem fills itself (gpui-component/accordion.rs, RenderOnce for AccordionItem)",
         ),
     };
     info.config("title row", expander_title_row(e, &r.typography, t))
@@ -1024,7 +1024,8 @@ pub(crate) fn expander_edge(e: &ExpanderLook, t: &Theme, gap: Option<Pixels>) ->
 
 /// The shadows the theme-drawn expander `e`'s frame casts
 /// (`demo::drawn_shadows`): every layer `expander.container(NONE).shadows`
-/// states, its offset, blur and spread, where the frame is drawn; none
+/// states, its offset, blur and spread, in the theme's order (`e`'s is
+/// gpui's paint order, its reverse), where the frame is drawn; none
 /// where it states none, or the expander is unframed; none where it states
 /// nothing, as upstream's Accordion casts none.
 pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
@@ -1037,9 +1038,10 @@ pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
             "none: expander.container(NONE).shadows states none".to_string()
         }
         (Some(layers), _) => format!(
-            "expander.container(NONE).shadows, every layer as gpui's BoxShadow draws it (x y blur spread): {}",
+            "expander.container(NONE).shadows, every layer as gpui's BoxShadow draws it, in the theme's order, the first on top (x y blur spread): {}",
             layers
                 .iter()
+                .rev()
                 .map(|layer| format!(
                     "{}{} {} {} {}",
                     if layer.inset { "inset " } else { "" },
@@ -1437,20 +1439,45 @@ pub(crate) fn segment_padding(padding: [Option<f32>; 4]) -> String {
 
 /// Each side of the track's padding round the segments as `demo::segmented`
 /// draws it: a side `segmented_control.track(NONE)` states by its value, an
-/// unstated one by none.
+/// unstated left or right by upstream's `demo::SEGMENTED_TRACK_PADDING`, an
+/// unstated top or bottom by none.
 pub(crate) fn track_padding(padding: [Option<f32>; 4]) -> String {
     let [top, right, bottom, left] = padding;
-    let side = |name: &str, stated: Option<f32>| match stated {
-        Some(v) => format!("{name} {}px", px_text(v)),
-        None => format!("{name} none, unstated"),
+    let side = |name: &str, stated: Option<f32>, across: bool| match (stated, across) {
+        (Some(v), _) => format!("{name} {}px", px_text(v)),
+        (None, true) => format!(
+            "{name} {}px, unstated: upstream's segmented TabBar's (tab/tab_bar.rs, TabBar::render)",
+            px_text(crate::demo::SEGMENTED_TRACK_PADDING)
+        ),
+        (None, false) => format!("{name} none, unstated"),
     };
     format!(
         "segmented_control.track(NONE).padding per side, inside the border: {}; {}; {}; {}",
-        side("top", top),
-        side("right", right),
-        side("bottom", bottom),
-        side("left", left),
+        side("top", top, false),
+        side("right", right, true),
+        side("bottom", bottom, false),
+        side("left", left, true),
     )
+}
+
+/// The segments' corners as `demo::segmented` draws them
+/// (`SegmentedLook::segment_corners`): every corner of every segment by
+/// `segmented_control.segment(NONE).corners` where stated; else an end
+/// segment's outer corners concentric with the track and the rest square,
+/// the value named as not drawn where the theme states it in a form gpui
+/// cannot draw as one radius (spec §10, rule 4).
+pub(crate) fn segment_corners(s: &SegmentedLook) -> String {
+    const FALLBACK: &str = "an end segment's outer corners concentric with the track (its radius less the border and the track's padding), the others square";
+    match s.segment_radius {
+        Some(r) => format!(
+            "segmented_control.segment(NONE).corners, every corner of every segment: {}px",
+            px_text(r.max(0.0))
+        ),
+        None if s.segment_corners_unmapped => format!(
+            "not mapped: the theme states segmented_control.segment(NONE).corners in a form gpui cannot draw as one radius (radii that differ corner by corner, or concentric), so they are not drawn: {FALLBACK}"
+        ),
+        None => format!("not stated: {FALLBACK}"),
+    }
 }
 
 /// The size, font, border and separator lines of the theme-drawn segmented
@@ -1574,6 +1601,7 @@ pub fn segmented(
                 .config("size", size)
                 .config("padding", segment_padding(s.padding))
                 .config("track padding", track_padding(s.track_padding))
+                .config("segment corners", segment_corners(&s))
                 .config("font", font)
                 .config("border", border)
                 .config("separators", separators)

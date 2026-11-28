@@ -41,6 +41,26 @@ pub(crate) fn fill(
     })
 }
 
+/// [`radius_of`] `part` at `home`: the corners as one radius where the theme states them so,
+/// `None` where it does not, egui's own there (spec §10, rule 0); where it states them in a form
+/// egui cannot draw as one radius (radii that differ corner by corner, a concentric radius),
+/// `None` too, egui's own drawn there, and a [`Note::Unmapped`] at `home` in `unmapped` (spec
+/// §10, rule 4).
+pub(crate) fn corners(
+    part: &PartStyle,
+    home: &'static str,
+    unmapped: &mut Vec<Note>,
+) -> Option<f32> {
+    let radius = radius_of(part);
+    if radius.is_none() && part.stated.contains(PartStated::CORNERS) {
+        let note = Note::unmapped(home);
+        if !unmapped.contains(&note) {
+            unmapped.push(note);
+        }
+    }
+    radius
+}
+
 /// [`fill`] `part` at `home` where the theme states the fill for a state's flag (spec §2,
 /// `from_state`, the two queries): `ruled`, the part queried with the flag alone, or `part`, the
 /// part's own query asking the flag, has its bit: a state's fill laid over another state

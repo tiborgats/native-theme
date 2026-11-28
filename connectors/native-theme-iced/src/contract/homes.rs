@@ -37,8 +37,9 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 
 /// How many colour homes `contract-homes.toml` lists: the 316 it listed when
 /// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
-/// data.
-const HOMES_LISTED: usize = 316;
+/// data, and `expander.container(NONE).fill`, which `next::styles::
+/// expander_frame` draws since M5 B8 and the showcases list.
+const HOMES_LISTED: usize = 317;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

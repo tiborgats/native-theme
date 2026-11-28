@@ -358,10 +358,10 @@ jobs:
           python3 --version
           python3 scripts/check_widget_coverage.py
           python3 scripts/check_widget_coverage.py --self-test
-      # Fails on a connector accessor named unlike the `ResolvedTheme` leaf it
-      # reads, or a function absent from a sibling connector or present there
-      # under another signature, unless
-      # scripts/connector_parity_exceptions.toml lists it. Reads sources only.
+      # Fails on a connector's read the 0.8.0 model lacks, or a function absent
+      # from a sibling connector or present there under another signature,
+      # unless scripts/connector_parity_exceptions.toml lists it. Reads sources
+      # only.
       - name: Connector parity
         if: matrix.package == 'native-theme-iced'
         run: |

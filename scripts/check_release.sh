@@ -1496,9 +1496,9 @@ done
 #
 # scripts/check_connector_parity.py, under the same floor, reads the three
 # connectors' crate-root functions and those of the public modules they
-# share, and fails on an accessor named unlike the `ResolvedTheme` leaf it
-# reads, or a function of any class present in one connector and absent from
-# a sibling or present there under another signature, unless
+# share against the 0.8.0 model (native-theme/src/next/), and fails on a read
+# the model lacks, on a function of any class present in one connector and
+# absent from a sibling or present there under another signature, unless
 # scripts/connector_parity_exceptions.toml lists it with its reason, or on a
 # stale exception. Its self-test plants each violation in a synthetic tree.
 #
@@ -1525,7 +1525,7 @@ run_check "widget coverage (gpui · iced_widget · iced_aw · egui · egui_ui ·
     python3 scripts/check_widget_coverage.py
 run_check "widget coverage: self-test" \
     python3 scripts/check_widget_coverage.py --self-test
-run_check "connector parity: names and signatures (iced · gpui · egui)" \
+run_check "connector parity: functions and signatures (iced · gpui · egui)" \
     python3 scripts/check_connector_parity.py
 run_check "connector parity: self-test" \
     python3 scripts/check_connector_parity.py --self-test

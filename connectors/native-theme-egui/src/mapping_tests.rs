@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 94, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 746, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 100, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 752, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,12 +349,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 94 rows of [`MODEL_ONLY`] (Surfaces 1 SCOPED, Buttons 3 DIRECT and 53 SCOPED, Inputs 12
-/// SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED), the homes the 0.8.0 build reads not
+/// the 100 rows of [`MODEL_ONLY`] (Surfaces 1 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
+/// UNMAPPABLE, Inputs 12 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED and 1
+/// UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (16 source-side gap, 64 widgets-crate, 87 egui-limited, 2 source-void); the resting
+/// sub-tags (15 source-side gap, 73 widgets-crate, 89 egui-limited, 2 source-void; the
+/// expander's shadows widgets-crate since the widget casts them, M5 B8); the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6). Read through
 /// the typed reader.
@@ -383,10 +385,10 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 43, 10],
         [8, 62, 38, 18],
-        [17, 101, 38, 74],
+        [17, 101, 38, 79],
         [3, 52, 41, 27],
         [5, 19, 15, 24],
-        [0, 79, 30, 20],
+        [0, 79, 30, 21],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -397,8 +399,8 @@ fn verdict_totals_match_the_specification() {
         );
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
-    assert_eq!(tags.get("source-side gap").copied(), Some(16));
-    assert_eq!(tags.get("widgets-crate").copied(), Some(66));
+    assert_eq!(tags.get("source-side gap").copied(), Some(15));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(73));
     assert_eq!(tags.get("egui-limited").copied(), Some(89));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1366,7 +1368,10 @@ const HOMES: &[&str] = &[
 /// segmented control's hovered outline, the menu item's hovered outline width, the hovered and
 /// pressed outline widths of the tab and the tool button, and the scroll bar thumb's corners;
 /// with the tab's hovered and pressed outline colour, which no bundled preset states, but which
-/// a probe of the outline width states with it. Each row has no `leaf` and
+/// a probe of the outline width states with it; and the six homes adwaita states that
+/// native-theme-egui-widgets draws (M5 B8): the expander frame's fill, the segments' own
+/// corners and the segmented control's track padding on each side, unmappable widgets-crate,
+/// as no egui `Style` field holds them. Each row has no `leaf` and
 /// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1463,4 +1468,10 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label(DISABLED).color",
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
+    "expander.container(NONE).fill",
+    "segmented_control.segment(NONE).corners",
+    "segmented_control.track(NONE).padding.bottom",
+    "segmented_control.track(NONE).padding.left",
+    "segmented_control.track(NONE).padding.right",
+    "segmented_control.track(NONE).padding.top",
 ];

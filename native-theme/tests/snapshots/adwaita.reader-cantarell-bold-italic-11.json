@@ -2124,6 +2124,7 @@
     },
     "segment": {
       "base": {
+        "corners": 6.0,
         "padding": {
           "top": 0.0,
           "right": 8.0,

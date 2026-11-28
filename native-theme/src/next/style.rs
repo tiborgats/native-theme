@@ -176,7 +176,8 @@ pub struct PartStyle {
     pub stroke: Stroke, // 24 B
     /// The corners.
     pub corners: Corners, // 24 B
-    /// The shadows; `None` with the bit set states that there are none.
+    /// The shadows, in the source's order, the first layer on top (CSS `box-shadow`); `None` with
+    /// the bit set states that there are none.
     pub shadows: Option<Arc<[ShadowLayer]>>, // 16 B
     /// The opacity, `0.0..=1.0`.
     pub opacity: f32, // 4 B  (default 1.0)

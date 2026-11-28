@@ -1,12 +1,13 @@
 //! [`Expander`]: a disclosure header and the body it reveals, laid out as `expander.*` states.
 
+use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::next::{
-    ArrowSide as NextArrowSide, IconStated, ResolvedTheme as NextResolvedTheme, TextStated,
-    WidgetState,
+    ArrowSide as NextArrowSide, IconStated, PartStated, ResolvedTheme as NextResolvedTheme,
+    TextStated, WidgetState,
 };
-use native_theme_egui::next::{expander_icon as next_expander_icon, padding_of};
-use native_theme_egui::{NativeThemeUiExt as _, Role, ThemeAtlas};
+use native_theme_egui::next::{expander_icon as next_expander_icon, padding_of, stroke_color_over};
+use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
 
 use crate::next;
 use crate::parts::Parts;
@@ -45,8 +46,9 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 /// * the body is `content_indent` in (`Spacing::indent` where unstated), with no guide line;
 /// * where `frame_enabled` is true, one frame in `expander.border`'s colour as stated, width and
 ///   radius (the scope's `noninteractive` stroke width and radius) holds the header and the
-///   body; where it
-///   is false or unstated there is none.
+///   body, filled with `expander.container(NONE).fill` and casting every outset layer of
+///   `expander.container(NONE).shadows` where the theme states them (egui paints no inset
+///   shadow); where it is false or unstated there is none.
 ///
 /// Where the theme states none of the four, or with no atlas installed, it is egui's own
 /// `CollapsingHeader` (in the expander's scope, with the connector's `expander_icon`, where an
@@ -93,22 +95,71 @@ pub struct ExpanderResponse<R> {
 pub(crate) struct Look {
     /// `expander.arrow_color`: the arrow, egui's `fg_stroke` where unstated.
     pub(crate) arrow_color: Option<egui::Color32>,
-    /// `expander.border.color`: the frame, as stated; the scope's `noninteractive` stroke
-    /// colour where unstated.
+    /// `expander.border.color`: the frame, as stated, composited over [`Self::fill`] by the
+    /// stroke's alignment; the scope's `noninteractive` stroke colour where unstated.
     pub(crate) frame: Option<egui::Color32>,
+    /// `expander.container(NONE).fill`: the frame's fill under header and body; none where
+    /// unstated, as egui's own `CollapsingHeader` has no frame to fill.
+    pub(crate) fill: Option<egui::Color32>,
 }
 
 impl Look {
-    /// The colours of an expander of a 0.8.0 theme: `expander.arrow(NONE)`'s and the frame's,
-    /// `expander.container(NONE)`'s stroke colour, where stated. The frame is that colour as
-    /// stated, not the scope's `noninteractive` stroke: the connector composites a translucent
-    /// stroke laid inside a part over the entry's fill, and the frame has no fill under it.
+    /// The colours of an expander of a 0.8.0 theme: `expander.arrow(NONE)`'s, and
+    /// `expander.container(NONE)`'s fill and stroke colour, where stated. The frame is that
+    /// colour, not the scope's `noninteractive` stroke, composited over the frame's own fill
+    /// (`native_theme_egui::next::stroke_color_over`): epaint fills a rectangle inside its
+    /// stroke, so a translucent stroke the theme lays inside the part over the fill is drawn
+    /// as that composite, and one over no fill as stated.
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
+        Self::next_noted(r, &mut Vec::new())
+    }
+
+    /// [`Self::next_of`], with a [`Note::Unmapped`] in `unmapped` at the fill's home where the
+    /// theme states it as layers that are all gradients, read as unstated ([`next::fill`]).
+    pub(crate) fn next_noted(r: &NextResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
+        let container = r.expander.container(WidgetState::NONE);
+        let fill = next::fill(&container, "expander.container(NONE).fill", unmapped);
         Self {
             arrow_color: next::icon(&r.expander.arrow(WidgetState::NONE)),
-            frame: next::stroke_color_of(&r.expander.container(WidgetState::NONE)),
+            frame: next::stroke_color_of(&container)
+                .map(|colour| stroke_color_over(&container, colour, fill)),
+            fill,
         }
     }
+}
+
+/// `expander.container(NONE).shadows` as egui holds them, in the theme's order, the first on
+/// top, which [`painted`] paints last: each outset layer whose
+/// lengths are finite, as egui's `Shadow` holds one (`epaint-0.37.0/src/shadow.rs`: an offset,
+/// a blur and a spread in whole points, saturated, and a colour). egui paints no inset shadow,
+/// so an inset layer is not drawn (the README's limits). None where the theme states none or
+/// nothing, as egui's own `CollapsingHeader` casts none.
+pub(crate) fn next_shadows(r: &NextResolvedTheme) -> Vec<egui::Shadow> {
+    let container = r.expander.container(WidgetState::NONE);
+    if !container.stated.contains(PartStated::SHADOWS) {
+        return Vec::new();
+    }
+    let finite = |v: f32| v.is_finite().then_some(v);
+    // The casts saturate at the field's bounds, rounded to a whole point as the connector's
+    // shadows are.
+    let offset = |v: f32| v.round() as i8;
+    container
+        .shadows
+        .iter()
+        .flat_map(|layers| layers.iter())
+        .filter(|layer| !layer.inset)
+        .filter_map(|layer| {
+            Some(egui::Shadow {
+                offset: [
+                    offset(finite(layer.offset_x)?),
+                    offset(finite(layer.offset_y)?),
+                ],
+                blur: u8_from_f32_saturating(finite(layer.blur)?),
+                spread: u8_from_f32_saturating(finite(layer.spread)?),
+                color: next::to_color32(layer.color),
+            })
+        })
+        .collect()
 }
 
 /// What an expander's layout reads of a theme, of either model, each `None` where the theme
@@ -257,8 +308,9 @@ impl Expander {
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
+        let shadows = next_shadows(model);
         scope::open(ui, Role::Expander, enabled, |ui| {
-            painted(ui, self, layout, look, add_body)
+            painted(ui, self, (layout, look, &shadows), add_body)
         })
     }
 }
@@ -382,12 +434,12 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
 }
 
 /// The expander laid out as `layout` states it, its header's height by its line box
-/// ([`next_line`]).
+/// ([`next_line`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
+/// `shadows` ([`next_shadows`]), each painted under it.
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
-    layout: Layout,
-    look: Look,
+    (layout, look, shadows): (Layout, Look, &[egui::Shadow]),
     add_body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> ExpanderResponse<R> {
     let Expander {
@@ -408,11 +460,15 @@ fn painted<R>(
     let frame = if framed {
         let colour = look.frame.unwrap_or(edge.bg_stroke.color);
         egui::Frame::NONE
+            .fill(look.fill.unwrap_or(egui::Color32::TRANSPARENT))
             .stroke(egui::Stroke::new(edge.bg_stroke.width, colour))
             .corner_radius(edge.corner_radius)
     } else {
         egui::Frame::NONE
     };
+    // egui's `Frame` casts one shadow; every layer is painted here, under the frame, in the
+    // slot taken before the frame takes its own.
+    let under = (framed && !shadows.is_empty()).then(|| ui.painter().add(egui::Shape::Noop));
     let out = frame.show(ui, |ui| {
         let (header, mut parts) = header(ui, &mut state, id, open, title, (layout, look));
         let own_indent = ui.spacing().indent;
@@ -435,6 +491,19 @@ fn painted<R>(
         (header, body.map(|b| b.inner), parts)
     });
     let (header_response, body_returned, mut parts) = out.inner;
+    if let Some(under) = under {
+        // The theme's first layer is on top (CSS `box-shadow`), so it is painted last.
+        let cast = shadows
+            .iter()
+            .rev()
+            .map(|shadow| {
+                shadow
+                    .as_shape(out.response.rect, edge.corner_radius)
+                    .into()
+            })
+            .collect();
+        ui.painter().set(under, egui::Shape::Vec(cast));
+    }
     // The frame around header and body, where `frame_enabled` draws one.
     if framed {
         parts.push("frame", out.response.rect);

@@ -1731,6 +1731,16 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     (
         "",
+        &["expander.container(NONE).fill"],
+        "gpui: expander.container(NONE).fill, the frame's fill, where framed; each item upstream's accordion where unstated (demo::native_expander, ExpanderLook)",
+    ),
+    (
+        "",
+        &["expander.container(NONE).shadows"],
+        "gpui: expander.container(NONE).shadows, every layer as a BoxShadow of the frame, where framed; none where unstated, as upstream's Accordion casts none (demo::native_expander, demo::drawn_shadows)",
+    ),
+    (
+        "",
         &["expander.header(NONE).padding.top"],
         "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's py_2 where not (demo::native_expander)",
     ),
@@ -2707,6 +2717,27 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "",
         &["segmented_control.track(NONE).stroke.width"],
         "gpui: segmented_control.track(NONE).stroke.width, the frame's width; none where unstated, as upstream's (demo::segmented, SegmentedLook)",
+    ),
+    (
+        "",
+        &[
+            "segmented_control.track(NONE).padding.top",
+            "segmented_control.track(NONE).padding.bottom",
+        ],
+        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame where stated; none where not, as upstream's (demo::segmented, SegmentedLook::drawn_track_padding)",
+    ),
+    (
+        "",
+        &[
+            "segmented_control.track(NONE).padding.right",
+            "segmented_control.track(NONE).padding.left",
+        ],
+        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame, SEGMENTED_TRACK_PADDING, upstream's, where unstated (demo::segmented, SegmentedLook::drawn_track_padding)",
+    ),
+    (
+        "",
+        &["segmented_control.segment(NONE).corners"],
+        "gpui: segmented_control.segment(NONE).corners, every corner of each segment's fill; where unstated an end segment's outer corners concentric with the frame and the others square (demo::segmented, SegmentedLook::segment_corners)",
     ),
     (
         "",

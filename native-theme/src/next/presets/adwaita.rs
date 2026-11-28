@@ -711,7 +711,7 @@ const TROUGH_ALPHA: f32 = 0.15;
 
 /// The alpha of the window text a hovered off switch's track is filled with:
 /// `$trough_hover_color`, `color-mix(in srgb, currentColor 20%, transparent)`
-/// in place of the rest `$trough_color` (_switch.scss:6-8, _colors.scss:281 at
+/// in place of the rest `$trough_color` (_switch.scss:6-8, _colors.scss:280-281 at
 /// libadwaita 1.10.0), translucent over what lies behind as [`TROUGH_ALPHA`]:
 /// RGB(0 0 6 / 16%) in light, RGB(255 255 255 / 20%) in dark.
 // `switch.hover_unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_hover_color`
@@ -3468,6 +3468,11 @@ fn segmented_control(
                 Edges::symmetric(SEGMENT_PADDING_VERTICAL, SEGMENT_PADDING_HORIZONTAL),
                 direction,
             )),
+            // Every toggle rounds all four corners to the group's radius less its padding,
+            // `> toggle { border-radius: calc(#{$button_radius} - var(---group-padding)) }`
+            // (_toggle-group.scss:29, :10 at libadwaita 1.10.0), `$button_radius: 9px`
+            // (_common.scss:8), the track's corners: 9 − 3 = 6.
+            corners(layout.corner_radius - SEGMENT_GROUP_PADDING),
             focus_ring(roles, SEGMENT_FOCUS_RING_OFFSET),
         ])
         // Hovered and pressed, no outline: a toggle's :hover, :active and .keyboard-activating

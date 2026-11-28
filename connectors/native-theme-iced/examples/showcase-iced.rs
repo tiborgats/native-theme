@@ -5704,13 +5704,19 @@ fn sized_menu<'a>(
 /// (platform-facts §2.11): `tab.tab(NONE).fill` and `tab.label(NONE).color`
 /// at rest; `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color` while
 /// it is the open one, in every status; `tab.tab(HOVER).fill` and
-/// `tab.label(HOVER).color` under the pointer and pressed, where a `HOVER`
-/// rule states them. `tab.tab(SELECTED)`'s stroke frames the open tab only,
+/// `tab.label(HOVER).color` under the pointer, where a `HOVER` rule states
+/// them; pressed, `tab.tab(PRESSED).fill` and `tab.label(PRESSED).color`
+/// where a `PRESSED` rule states them, each else the hovered one's (iced's
+/// `button::Status::Pressed`; spec §10, rule 0). `tab.tab(SELECTED)`'s stroke frames the open tab only,
 /// composited over its fill as the stroke's alignment lays it
 /// ([`next_edge`]), and its corners round the open tab's top corners, as
 /// `styles::aw::tab_bar` frames it (spec §5, `tab.border`: the selected
-/// tab's stroke and corners); another tab has no outline and square
-/// corners. Each property the theme leaves unstated is the rest's, and at
+/// tab's stroke and corners); another tab is outlined by `tab.tab(NONE)`'s
+/// stroke at rest, `tab.tab(HOVER)`'s under the pointer and pressed
+/// `tab.tab(PRESSED)`'s where a `PRESSED` rule states it, else the hovered
+/// one's, composited alike, where the theme states one (none where it states
+/// none, as every preset does), and has square corners. Each property the
+/// theme leaves unstated is the rest's, and at
 /// rest iced's own flat button's, `button::text` ([`in_state`]).
 fn tab_style(
     r: &native_theme::next::ResolvedTheme,
@@ -5733,9 +5739,30 @@ fn tab_style(
             iced_next::state_text_color_of(&t.label(WidgetState::HOVER)),
         )
     };
-    let edge = selected
-        .then(|| next_edge(&open, lit.0.or(rest.0).unwrap_or(Color::TRANSPARENT)))
-        .flatten();
+    let lit_under = lit.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
+    let (edge, lit_edge) = if selected {
+        let edge = next_edge(&open, lit_under);
+        (edge, edge)
+    } else {
+        (
+            next_edge(
+                &t.tab(WidgetState::NONE),
+                rest.0.unwrap_or(Color::TRANSPARENT),
+            ),
+            next_edge(&t.tab(WidgetState::HOVER), lit_under),
+        )
+    };
+    let pressed_part = t.tab(WidgetState::PRESSED);
+    let pressed = (
+        drawn_state_fill(&pressed_part).or(lit.0),
+        iced_next::state_text_color_of(&t.label(WidgetState::PRESSED)).or(lit.1),
+    );
+    let pressed_under = pressed.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
+    let pressed_edge = if pressed_part.from_state.contains(PartStated::STROKE) {
+        next_edge(&pressed_part, pressed_under)
+    } else {
+        next_edge(&t.tab(WidgetState::HOVER), pressed_under)
+    };
     let top = selected.then(|| iced_next::radius_of(&open)).flatten();
     move |theme, status| {
         let shown = match status {
@@ -5745,10 +5772,14 @@ fn tab_style(
         };
         let at_rest = button::text(theme, button::Status::Active);
         let own = button::text(theme, shown);
-        let (fill, text) = if selected || shown == button::Status::Hovered {
-            lit
+        let ((fill, text), edge) = if selected {
+            (lit, lit_edge)
+        } else if status == button::Status::Pressed {
+            (pressed, pressed_edge)
+        } else if shown == button::Status::Hovered {
+            (lit, lit_edge)
         } else {
-            (None, None)
+            ((None, None), edge)
         };
         let border = edge.unwrap_or(own.border);
         button::Style {
@@ -12838,8 +12869,22 @@ fn segmented_route(home: &str) -> Option<String> {
         }
         "segmented_control.track(NONE).corners" => {
             "styles::segmented_control and styles::segment: the outer corners, \
-             segmented_control.track(NONE).corners, an end segment's concentric with them, \
-             less the outline's width and the track's padding"
+             segmented_control.track(NONE).corners; where segmented_control.segment(NONE) \
+             states no corners, an end segment's concentric with them, less the outline's \
+             width and the track's padding"
+        }
+        "segmented_control.segment(NONE).corners" => {
+            "styles::segment: every corner of each segment's fill, \
+             segmented_control.segment(NONE).corners; where unstated, an end segment's shared \
+             corners concentric with the outline and the others square"
+        }
+        "segmented_control.track(NONE).padding.top"
+        | "segmented_control.track(NONE).padding.right"
+        | "segmented_control.track(NONE).padding.bottom"
+        | "segmented_control.track(NONE).padding.left" => {
+            "NextSegmented::frame: the container's padding round the segments, inside the \
+             outline, the side of segmented_control.track(NONE).padding; none, iced's own \
+             container's, where unstated"
         }
         "segmented_control.track(NONE).stroke.width" => {
             "styles::segmented_control: the outline; the container's padding, \
@@ -12924,6 +12969,19 @@ fn expander_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
         "expander.container(NONE).stroke.width" => {
             "not drawn: the expander is unframed (expander.frame_enabled false or unstated), \
              and the header draws no outline"
+        }
+        "expander.container(NONE).shadows" if framed => {
+            "styles::expander_frame: the container's shadow, the first outset layer of \
+             expander.container(NONE).shadows, iced's one Shadow (the README's limits); none \
+             where unstated"
+        }
+        "expander.container(NONE).fill" if framed => {
+            "styles::expander_frame: background, expander.container(NONE).fill, the stroke laid \
+             over it by its alignment; none, iced's own container's, where unstated"
+        }
+        "expander.container(NONE).shadows" | "expander.container(NONE).fill" => {
+            "not drawn: the expander is unframed (expander.frame_enabled false or unstated), so \
+             no frame casts or fills"
         }
         "expander.header(NONE).padding.top"
         | "expander.header(NONE).padding.right"
@@ -35007,8 +35065,9 @@ mod tests {
 
     /// adwaita's segmented control is drawn 34 px tall, its 28 px segments
     /// in the track's 3 px padding with no outline (docs/platform-facts.md
-    /// §2.25), an end segment's outer corners 6, the track's 9 less that
-    /// padding; its framed expander is filled with
+    /// §2.25), every corner of every segment 6, the track's 9 less that
+    /// padding, as libadwaita rounds every toggle (`_toggle-group.scss:29`
+    /// at libadwaita 1.10.0); its framed expander is filled with
     /// `expander.container(NONE).fill` and casts one shadow, the first of the
     /// two layers adwaita states (§2.27), iced's `Shadow` being one (spec
     /// §10, rule 2): in both schemes.
@@ -35026,13 +35085,20 @@ mod tests {
                     "{mode:?}: the segmented control is {segmented:?}, not 34 tall"
                 ));
             }
-            let first = iced_next::styles::segment(next, true, styles::SegmentPosition::First)
-                .map_err(|e| format!("{mode:?}: the segment: {e}"))?(
-                theme, button::Status::Active
-            );
-            let corners = first.border.radius;
-            if (corners.top_left, corners.bottom_left, corners.top_right) != (6.0, 6.0, 0.0) {
-                return Err(format!("{mode:?}: the first segment's corners {corners:?}"));
+            for position in [
+                styles::SegmentPosition::First,
+                styles::SegmentPosition::Middle,
+                styles::SegmentPosition::Last,
+            ] {
+                let segment = iced_next::styles::segment(next, true, position)
+                    .map_err(|e| format!("{mode:?}: the segment: {e}"))?(
+                    theme,
+                    button::Status::Active,
+                );
+                let c = segment.border.radius;
+                if [c.top_left, c.top_right, c.bottom_right, c.bottom_left] != [6.0; 4] {
+                    return Err(format!("{mode:?}: a {position:?} segment's corners {c:?}"));
+                }
             }
             let container = next.expander.container(WidgetState::NONE);
             let layers = container.shadows.as_deref().unwrap_or_default();
@@ -36126,6 +36192,125 @@ mod tests {
                          another {other:?}"
                     ));
                 }
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{failures:#?}"))
+        }
+    }
+
+    /// A tab not open takes the stroke the theme states for it (spec §10,
+    /// rule 0): `tab.tab(NONE)`'s at rest and `tab.tab(HOVER)`'s under the
+    /// pointer, which no bundled preset states visible, so a rule kept off
+    /// the open tab states one of the test's own, and a hover rule another.
+    #[test]
+    fn a_tab_not_open_takes_its_stated_stroke() -> Result<(), String> {
+        use native_theme::next::{Color as NextColor, PartPatch, Stroke, TabRule, ThemePatch};
+        let state = loaded("kde-breeze", false);
+        let mut r = state.next_shown().clone();
+        let theme = &state.current_theme;
+        let (rest, hover) = (
+            NextColor::from_hex("#2468ac").map_err(|e| e.to_string())?,
+            NextColor::from_hex("#ac6824").map_err(|e| e.to_string())?,
+        );
+        r.apply_patch(
+            &ThemePatch::new()
+                .tab(
+                    TabRule::new()
+                        .not_states(WidgetState::SELECTED)
+                        .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
+                            2.0,
+                            rest,
+                            native_theme::next::StrokeAlign::Outside,
+                        ))),
+                )
+                .tab(
+                    TabRule::new()
+                        .states(WidgetState::HOVER)
+                        .not_states(WidgetState::SELECTED)
+                        .tab(PartPatch::new().stroke(Stroke::uniform_aligned(
+                            3.0,
+                            hover,
+                            native_theme::next::StrokeAlign::Outside,
+                        ))),
+                ),
+        );
+        let mut failures = Vec::new();
+        for (status, width, colour) in [
+            (button::Status::Active, 2.0, "#2468ac"),
+            (button::Status::Hovered, 3.0, "#ac6824"),
+            (button::Status::Pressed, 3.0, "#ac6824"),
+        ] {
+            let other = tab_style(&r, false)(theme, status).border;
+            if other.width != width || color_to_hex(other.color) != colour {
+                failures.push(format!("{status:?}: another tab's frame {other:?}"));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{failures:#?}"))
+        }
+    }
+
+    /// A pressed tab not open takes the fill, stroke and label colour a
+    /// `PRESSED` rule states for it (spec §10, rule 0; iced's
+    /// `button::Status::Pressed`), not the hovered ones a `HOVER` rule
+    /// states, which a hovered tab keeps; no bundled preset states either,
+    /// so the test states both pairs of its own.
+    #[test]
+    fn a_pressed_tab_not_open_takes_its_stated_pressed_look() -> Result<(), String> {
+        use native_theme::next::{
+            Color as NextColor, Paint, PartPatch, Stroke, StrokeAlign, TabRule, TextPatch,
+            ThemePatch,
+        };
+        let state = loaded("kde-breeze", false);
+        let mut r = state.next_shown().clone();
+        let theme = &state.current_theme;
+        let hex = |s: &str| NextColor::from_hex(s).map_err(|e| e.to_string());
+        let rule = |state: WidgetState, fill: NextColor, stroke: NextColor, text: NextColor| {
+            TabRule::new()
+                .states(state)
+                .not_states(WidgetState::SELECTED)
+                .tab(
+                    PartPatch::new()
+                        .fill(Paint::solid(fill))
+                        .stroke(Stroke::uniform_aligned(2.0, stroke, StrokeAlign::Outside)),
+                )
+                .label(TextPatch::new().color(text))
+        };
+        r.apply_patch(
+            &ThemePatch::new()
+                .tab(rule(
+                    WidgetState::HOVER,
+                    hex("#112233")?,
+                    hex("#445566")?,
+                    hex("#778899")?,
+                ))
+                .tab(rule(
+                    WidgetState::PRESSED,
+                    hex("#aa0000")?,
+                    hex("#00aa00")?,
+                    hex("#0000aa")?,
+                )),
+        );
+        let mut failures = Vec::new();
+        for (status, fill, stroke, text) in [
+            (button::Status::Hovered, "#112233", "#445566", "#778899"),
+            (button::Status::Pressed, "#aa0000", "#00aa00", "#0000aa"),
+        ] {
+            let style = tab_style(&r, false)(theme, status);
+            let drawn_fill = match style.background {
+                Some(iced::Background::Color(c)) => color_to_hex(c),
+                other => format!("{other:?}"),
+            };
+            if drawn_fill != fill
+                || color_to_hex(style.border.color) != stroke
+                || color_to_hex(style.text_color) != text
+            {
+                failures.push(format!("{status:?}: another tab is drawn {style:?}"));
             }
         }
         if failures.is_empty() {
