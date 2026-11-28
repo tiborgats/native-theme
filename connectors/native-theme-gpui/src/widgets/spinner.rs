@@ -21,7 +21,8 @@ use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, MAX_ICON_SIZE, TransformAnimation, load_icon_indicator,
 };
 
-use super::{Rgba, ThemeSource, color, finite, length, rgba};
+use super::Rgba;
+use super::{ThemeSource, color, finite, length, rgba};
 use crate::NativeTheme;
 use crate::icons::{animated_frames_to_image_sources_for, with_spin_animation};
 

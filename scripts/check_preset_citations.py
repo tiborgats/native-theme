@@ -39,7 +39,9 @@ Kinds. By the start of the source:
   in parentheses, `(§2.3)` or `(§2.1.3, §2.3)`, or bare, `§2.13`, the
   third form the 0.7.2 TOMLs carry;
 - uncited: `0.7.2 <file> (uncited)`, a value the 0.7.2 TOML `<file>`
-  (native-theme/src/presets/<file>) leaves uncited;
+  (native-theme/src/presets/<file> at the tag v0.7.2; 0.8.0 removed the
+  TOMLs, and a shallow clone fetches the tag first:
+  `git fetch --depth=1 origin tag v0.7.2`) leaves uncited;
 - other: any other source (an upstream file at its version, another
   document of the repository).
 
@@ -54,12 +56,15 @@ not in the form above, or a TOML that does not exist is refused too.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
 
-PRESETS = Path("native-theme/src/presets")
+# The 0.7.2 preset TOMLs a builder's `0.7.2 <file> (uncited)` names, read at
+# the release tag: 0.8.0 removed them.
+PRESETS_TAG = "v0.7.2"
+PRESETS = "native-theme/src/presets"
 BUILDERS = Path("native-theme/src/next/presets")
 FACTS = Path("docs/platform-facts.md")
 
@@ -183,7 +188,7 @@ def check_builder_facts(name: str, text: str, facts: Facts) -> None:
                     raise InputError(f"{where}: platform-facts.md has no section §{section}")
 
 
-def check_builder(name: str, text: str, facts: Facts, presets: Path) -> Counter:
+def check_builder(name: str, text: str, facts: Facts, presets: frozenset[str]) -> Counter:
     """One builder's citations, counted by kind."""
     check_builder_facts(name, text, facts)
     counts: Counter = Counter()
@@ -196,8 +201,10 @@ def check_builder(name: str, text: str, facts: Facts, presets: Path) -> Counter:
         if RS_LEADS_WITH_FACTS.match(source):
             counts["facts"] += 1
         elif uncited:
-            if not (presets / uncited.group(1)).is_file():
-                raise InputError(f"{where}: no 0.7.2 preset {presets / uncited.group(1)}")
+            if uncited.group(1) not in presets:
+                raise InputError(
+                    f"{where}: no 0.7.2 preset {PRESETS}/{uncited.group(1)} at {PRESETS_TAG}"
+                )
             counts["uncited"] += 1
         else:
             counts["other"] += 1
@@ -206,8 +213,34 @@ def check_builder(name: str, text: str, facts: Facts, presets: Path) -> Counter:
     return counts
 
 
-def count_builder_citations(builders: dict[str, str], facts: Facts, presets: Path) -> dict[str, Counter]:
+def count_builder_citations(
+    builders: dict[str, str], facts: Facts, presets: frozenset[str]
+) -> dict[str, Counter]:
     return {name: check_builder(name, text, facts, presets) for name, text in builders.items()}
+
+
+def load_preset_names(tag: str, root: str) -> frozenset[str]:
+    """The `.toml` file names under `root` at `tag`; an InputError where git
+    fails, the tag missing from a shallow clone among the causes."""
+    try:
+        done = subprocess.run(
+            ["git", "ls-tree", "--name-only", f"{tag}:{root}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except OSError as err:
+        raise InputError(f"git: {err}") from err
+    if done.returncode != 0:
+        raise InputError(
+            f"git ls-tree {tag}:{root}: {done.stderr.strip()} (a shallow clone fetches "
+            f"the tag with `git fetch --depth=1 origin tag {tag}`)"
+        )
+    names = frozenset(n for n in done.stdout.splitlines() if n.endswith(".toml"))
+    if not names:
+        raise InputError(f"{tag}:{root}: no presets")
+    return names
 
 
 def load_builders(root: Path) -> dict[str, str]:
@@ -265,27 +298,26 @@ def self_test() -> int:
     except InputError:
         pass
     facts = Facts(SELF_TEST_FACTS)
-    with tempfile.TemporaryDirectory() as root:
-        (Path(root) / "p.toml").write_text("", encoding="utf-8")
-        counts = count_builder_citations({"p.rs": SELF_TEST_BUILDER}, facts, Path(root))
-        want = {"citations": 8, "facts": 4, "uncited": 2, "other": 2}
-        if dict(counts["p.rs"]) != want:
-            failures.append(f"builder counts: got {dict(counts['p.rs'])}, want {want}")
-        for label, builder in (
-            ("a builder citing a line", "// `a`: platform-facts.md:12 (§2.3)\n"),
-            ("a builder citing a line in a doc comment", "/// x (docs/platform-facts.md:12)\n"),
-            ("a builder citing a section the facts lack", "// `a`: platform-facts.md (§2.4)\n"),
-            ("a builder citing a bare section the facts lack", "//! platform-facts.md §9\n"),
-            ("a builder citing more than sections", "// `a`: platform-facts.md (§2.3, rows)\n"),
-            ("a builder citation with no source", "// `a`:\n"),
-            ("a builder citing a TOML that does not exist", "// `a`: 0.7.2 q.toml (uncited)\n"),
-            ("a builder's `(uncited)` in another form", "// `a`: p.toml (uncited)\n"),
-        ):
-            try:
-                count_builder_citations({"p.rs": builder}, facts, Path(root))
-                failures.append(f"{label}: accepted")
-            except InputError:
-                pass
+    presets = frozenset({"p.toml"})
+    counts = count_builder_citations({"p.rs": SELF_TEST_BUILDER}, facts, presets)
+    want = {"citations": 8, "facts": 4, "uncited": 2, "other": 2}
+    if dict(counts["p.rs"]) != want:
+        failures.append(f"builder counts: got {dict(counts['p.rs'])}, want {want}")
+    for label, builder in (
+        ("a builder citing a line", "// `a`: platform-facts.md:12 (§2.3)\n"),
+        ("a builder citing a line in a doc comment", "/// x (docs/platform-facts.md:12)\n"),
+        ("a builder citing a section the facts lack", "// `a`: platform-facts.md (§2.4)\n"),
+        ("a builder citing a bare section the facts lack", "//! platform-facts.md §9\n"),
+        ("a builder citing more than sections", "// `a`: platform-facts.md (§2.3, rows)\n"),
+        ("a builder citation with no source", "// `a`:\n"),
+        ("a builder citing a TOML that does not exist", "// `a`: 0.7.2 q.toml (uncited)\n"),
+        ("a builder's `(uncited)` in another form", "// `a`: p.toml (uncited)\n"),
+    ):
+        try:
+            count_builder_citations({"p.rs": builder}, facts, presets)
+            failures.append(f"{label}: accepted")
+        except InputError:
+            pass
     for failure in failures:
         print(f"self-test FAIL: {failure}", file=sys.stderr)
     if not failures:
@@ -301,7 +333,9 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         facts = Facts(read_text(FACTS))
-        builder_counts = count_builder_citations(load_builders(BUILDERS), facts, PRESETS)
+        builder_counts = count_builder_citations(
+            load_builders(BUILDERS), facts, load_preset_names(PRESETS_TAG, PRESETS)
+        )
     except (OSError, InputError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

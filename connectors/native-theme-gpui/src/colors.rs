@@ -14,9 +14,7 @@ use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
 
 use crate::derive::{active_color, hover_color, light_variant};
 
-/// Convert 8-bit sRGB channels `[r, g, b, a]` (what
-/// [`native_theme::next::Color::to_srgb8`] gives) to `gpui::Hsla`, each byte
-/// over 255.
+/// 8-bit sRGB channels `[r, g, b, a]` (`Color::to_srgb8`'s) as `gpui::Hsla`, each byte / 255.
 pub(crate) fn rgba_to_hsla(rgba: [u8; 4]) -> Hsla {
     channels_to_hsla(rgba.map(|v| f32::from(v) / 255.0))
 }
@@ -35,11 +33,10 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 
 /// `layer` composited over `base`, source-over with straight alpha in sRGB
 /// ([`native_theme::next::Color::composite_over`], through `gpui::Rgba`): the
-/// result covers `a = layer.a + base.a * (1 - layer.a)`. An opaque layer
-/// composites to itself, a transparent one to `base`, and a layer over a
-/// transparent base to the layer, each returned as it is; where the composite
-/// is one of the two, that `Hsla` is returned as it is, with no round trip
-/// through `Rgba`.
+/// result covers `a = layer.a + base.a * (1 - layer.a)`. An opaque layer, a
+/// transparent one and a layer over a transparent base return the layer, `base`
+/// and the layer as they are, as does a composite equal to one of the two, with
+/// no round trip through `Rgba`.
 ///
 /// Where `base` or `layer` is opaque this is `Hsla::blend` bit for bit (the
 /// same products, added in the same order, and `a` is exactly 1); `blend`
@@ -52,16 +49,9 @@ pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
         native_theme::next::Color::new(r, g, b, a)
     };
     let (below, above) = (color(base), color(layer));
-    if above.a >= 1.0 {
-        return layer;
-    }
-    if above.a <= 0.0 {
-        return base;
-    }
-    if below.a <= 0.0 {
-        return layer;
-    }
     match above.composite_over(below) {
+        _ if above.a <= 0.0 => base,
+        _ if above.a >= 1.0 || below.a <= 0.0 => layer,
         mixed if mixed == above => layer,
         mixed if mixed == below => base,
         native_theme::next::Color { r, g, b, a } => gpui::Rgba { r, g, b, a }.into(),

@@ -479,6 +479,10 @@ pub(crate) fn gsettings_get(
 /// on Wayland and in the toolkit's `Xft.dpi` scale factor on X11
 /// (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1).
 #[cfg(target_os = "linux")]
+#[cfg_attr(
+    not(any(feature = "kde", feature = "portal")),
+    allow(dead_code, reason = "the KDE and GNOME readers state it")
+)]
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
 /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …).

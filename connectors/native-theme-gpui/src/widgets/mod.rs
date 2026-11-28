@@ -102,10 +102,7 @@ use gpui::{
     InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId, Pixels,
     SharedString, Styled as _, Window, accesskit, canvas, div, px, relative,
 };
-/// A colour's 8-bit sRGB channels, `[r, g, b, a]`
-/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)): what the
-/// spinner keys its loaded indicators by, a colour that hashes.
-type Rgba = [u8; 4];
+type Rgba = [u8; 4]; // A colour's 8-bit channels, `rgba`'s: the spinner keys indicators by it.
 
 use crate::colors::over;
 
