@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 64, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 716, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 66, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 718, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,7 +349,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 64 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 39 SCOPED, Inputs 7 SCOPED and 1
+/// the 66 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 39 SCOPED, Inputs 9 SCOPED and 1
 /// UNMAPPABLE, Indicators 1 SCOPED, Chrome 13 SCOPED), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill and the open combo box's
@@ -382,7 +382,7 @@ fn verdict_totals_match_the_specification() {
         [19, 3, 43, 10],
         [8, 61, 38, 18],
         [17, 87, 40, 72],
-        [3, 49, 43, 23],
+        [3, 51, 43, 23],
         [5, 18, 15, 23],
         [0, 71, 30, 20],
     ];
@@ -576,10 +576,9 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
         || (matches!(role, Role::Menu | Role::List | Role::Toolbar)
             && variant == RoleVariant::Normal
             && path == "spacing.interact_size.y")
-        // spec §10, rule 0: the text field's and the status bar's cells write their hovered and
-        // pressed text colour from their own text's state homes (`input.text(HOVER)`, ...), which
-        // no row holds yet, egui's own where unstated, so they never carry the base style's
-        || (matches!(role, Role::Input | Role::StatusBar)
+        // spec §10, rule 0: the status bar's cell writes its hovered and pressed text colour
+        // egui's own, its label having no state homes, so it never carries the base style's
+        || (role == Role::StatusBar
             && variant == RoleVariant::Normal
             && (path == "visuals.widgets.hovered.fg_stroke.color"
                 || path == "visuals.widgets.active.fg_stroke.color"))
@@ -1349,8 +1348,9 @@ const HOMES: &[&str] = &[
 /// presets state and the build reads outside the atlas (EM5): the flat button's hovered, pressed
 /// and focused fill, label and outline, which `next::flat_button` lays over a scope's visuals,
 /// and the mixed check box's fill, outline and dash at rest, hovered and pressed, which
-/// `next::mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it). Each row has
-/// no `leaf` and notes why.
+/// `next::mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it); and the text
+/// field's hovered and pressed text colour, which its cell writes. Each row has no `leaf` and
+/// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1399,6 +1399,8 @@ const MODEL_ONLY: &[&str] = &[
     "expander.header_label(PRESSED).color",
     "input.field(HOVER).stroke.width",
     "input.field(PRESSED).stroke.width",
+    "input.text(HOVER).color",
+    "input.text(PRESSED).color",
     "list.highlight(PRESSED).fill",
     "segmented_control.label(HOVER).color",
     "segmented_control.label(PRESSED).color",

@@ -3188,6 +3188,16 @@ sinks   = [
   { path = "visuals.widgets.open.fg_stroke.color", scope = "input" },
 ]
 
+["input.text(PRESSED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no pressed text colour; where a rule states it for PRESSED, the pressed text field's text (next::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "input" }]
+
+["input.text(HOVER).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no hovered text colour; where a rule states it for HOVER, the hovered text field's text (next::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "input" }]
+
 ["input.text(NONE).defined_size"]
 leaf    = "input.font.defined_size"
 verdict  = "unmappable"
