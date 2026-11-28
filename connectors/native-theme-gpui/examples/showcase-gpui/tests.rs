@@ -26101,8 +26101,8 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
             Some(line) => {
                 seen.0 = true;
                 let side = match line.side {
-                    native_theme::theme::TabIndicatorSide::Top => "top",
-                    native_theme::theme::TabIndicatorSide::Bottom => "bottom",
+                    TabIndicatorSide::Top => "top",
+                    TabIndicatorSide::Bottom => "bottom",
                 };
                 let width = format!("{}px", crate::info::px_text(f32::from(line.width)));
                 assert!(

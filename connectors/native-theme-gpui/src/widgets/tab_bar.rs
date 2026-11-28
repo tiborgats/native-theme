@@ -12,7 +12,8 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as BaseTabs};
 use gpui_component::StyledExt as _;
-use native_theme::theme::{ResolvedTheme, TabIndicatorSide};
+use native_theme::next::TabIndicatorSide;
+use native_theme::theme::ResolvedTheme;
 
 use super::{Part, PartBounds, ThemeSource, color, length, outer_edge, over, part_bounds_above};
 use crate::next::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
@@ -243,7 +244,10 @@ impl TabLook {
                 (Some(c), Some(width), Some(side)) => Some(TabIndicator {
                     color: color(c),
                     width,
-                    side,
+                    side: match side {
+                        native_theme::theme::TabIndicatorSide::Top => TabIndicatorSide::Top,
+                        native_theme::theme::TabIndicatorSide::Bottom => TabIndicatorSide::Bottom,
+                    },
                 }),
                 _ => None,
             },
@@ -306,10 +310,7 @@ impl TabLook {
                     .then(|| fill(&line, "tab.indicator(SELECTED).fill"))
                     .transpose()?,
                 indicator_width: line.min_size[1],
-                indicator_side: t.indicator_side.map(|side| match side {
-                    native_theme::next::TabIndicatorSide::Top => TabIndicatorSide::Top,
-                    native_theme::next::TabIndicatorSide::Bottom => TabIndicatorSide::Bottom,
-                }),
+                indicator_side: t.indicator_side,
                 outward_radius: t.active_outward_corner_radius,
             }),
             "tab.tab(NONE)",

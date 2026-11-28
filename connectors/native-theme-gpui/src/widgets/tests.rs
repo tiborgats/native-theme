@@ -839,7 +839,10 @@ fn selected_tab_carries_the_stated_indicator(
                 (Some(colour), Some(width), Some(side)) => Some(TabIndicator {
                     color: c(colour),
                     width: px(width),
-                    side,
+                    side: match side {
+                        TabIndicatorSide::Top => native_theme::next::TabIndicatorSide::Top,
+                        TabIndicatorSide::Bottom => native_theme::next::TabIndicatorSide::Bottom,
+                    },
                 }),
                 _ => None,
             },
