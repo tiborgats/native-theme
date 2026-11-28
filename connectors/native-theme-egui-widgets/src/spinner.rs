@@ -297,3 +297,24 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
         egui::Stroke::new(paint.stroke_width, paint.colour),
     ));
 }
+
+/// The bytes of every frame source the indicator entry of `set` (with no icon theme) keeps.
+#[cfg(all(
+    test,
+    any(
+        feature = "material-icons",
+        all(target_os = "linux", feature = "system-icons")
+    )
+))]
+pub(crate) fn kept_frames(ctx: &egui::Context, set: IconSet) -> Vec<egui::load::Bytes> {
+    indicator(ctx, set, None)
+        .sources
+        .lock()
+        .frames
+        .values()
+        .filter_map(|source| match source {
+            egui::ImageSource::Bytes { bytes, .. } => Some(bytes.clone()),
+            _ => None,
+        })
+        .collect()
+}
