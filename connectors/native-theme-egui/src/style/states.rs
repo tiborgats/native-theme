@@ -202,15 +202,8 @@ fn note_transparent(
 
 /// Apply §6.1's policy for one widget to `widgets`: each `Some` of `src` writes the entries
 /// its kind names and nothing else, so a field the role states no value for keeps what the
-/// entry holds. `expansion` is never written. A hover or press the source leaves `None` is
-/// the 0.7.2 model's copy ([`Unstated::Copy`]).
-#[cfg(test)]
-pub(crate) fn write_states(widgets: &mut Widgets, src: &StateSource, notes: &mut Vec<Note>) {
-    write_states_with(widgets, src, Unstated::Copy, notes);
-}
-
-/// §6.1's policy for one widget (`write_states`, the 0.7.2 model's copy, in the tests), a hover
-/// or press the source leaves `None` taking what `unstated` gives.
+/// entry holds. `expansion` is never written. A hover or press the source leaves `None`
+/// takes what `unstated` gives.
 pub(crate) fn write_states_with(
     widgets: &mut Widgets,
     src: &StateSource,
@@ -393,129 +386,157 @@ pub(crate) fn state_borders(
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::theme::ColorMode;
+    use native_theme::next::{Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
 
     use super::*;
-    use crate::convert::{Rgba, clamp_length, composite_over, to_color32, to_corner_radius};
-    use crate::install_tests::resolved;
-    use crate::style::BuildInput;
-    use crate::style::base::base_style;
-    use crate::{AccessibilityPreferences, LayoutTheme, Note, ResolvedTheme};
+    use crate::Note;
+    use crate::convert::{Rgba, clamp_length, to_color32, to_corner_radius};
+    use crate::next::build::base_source;
+    use crate::next::{
+        fill_of, radius_of, state_fill_of, state_text_color_of, stroke_color_of, stroke_color_over,
+        stroke_width_of, text_color_of,
+    };
+    use crate::style::base::{BaseSource, base_style_from};
 
-    fn base(scheme: egui::Theme, t: &ResolvedTheme) -> (egui::Style, Vec<Note>) {
-        let prefs = AccessibilityPreferences::default();
-        let layout = LayoutTheme::default();
-        let input = BuildInput {
-            scheme,
-            theme: t,
-            prefs: &prefs,
-            layout: &layout,
-            row_height: None,
-            defs: None,
-            patch: None,
-        };
-        let mut notes = Vec::new();
-        (base_style(&input, &mut notes), notes)
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn resolved(preset: Preset, scheme: egui::Theme) -> ResolvedTheme {
+        Theme::preset(preset).resolve(&match scheme {
+            egui::Theme::Light => ThemeContext::light(),
+            egui::Theme::Dark => ThemeContext::dark(),
+        })
     }
 
-    /// C17: a translucent hover layer is composited over the idle fill, not written as it
-    /// stands. No bundled preset states one since M2b Step 7b (windows-11 states WinUI's
-    /// replacing fill flattened, `native-theme/src/presets/windows-11.toml:127`), so the
-    /// fixture is windows-11 with that brush as the resource gives it,
-    /// `ControlFillColorSecondary` `#80F9F9F9` (docs/platform-facts.md:1192).
+    fn source(r: &ResolvedTheme) -> BaseSource {
+        base_source(r, &mut Vec::new())
+    }
+
+    /// The base style of `src` on the 0.8.0 path (rule 0), with its notes.
+    fn base_of(scheme: egui::Theme, src: &BaseSource) -> (egui::Style, Vec<Note>) {
+        let mut notes = Vec::new();
+        let s = base_style_from(scheme, None, src, true, &mut notes);
+        (s, notes)
+    }
+
+    fn base(scheme: egui::Theme, r: &ResolvedTheme) -> (egui::Style, Vec<Note>) {
+        let mut notes = Vec::new();
+        let src = base_source(r, &mut notes);
+        let s = base_style_from(scheme, None, &src, true, &mut notes);
+        (s, notes)
+    }
+
+    /// What rule 0 gives an entry the theme states nothing for: egui's own where its entry
+    /// differs from its resting one, else `rest`.
+    fn by_rule_0<T: PartialEq + Copy>(own: T, own_rest: T, rest: T) -> T {
+        if own == own_rest { rest } else { own }
+    }
+
+    /// The 0.8.0 model states each state's whole fill (spec §9, step 2): a stated hovered
+    /// fill is written as given, never composited over the resting one — adwaita's is
+    /// translucent, so a composite would differ from it.
     #[test]
-    fn a_translucent_hover_layer_is_composited_over_the_idle_fill() {
-        let mut t = resolved("windows-11", ColorMode::Light);
-        t.button.hover_background = Rgba::new(0xf9, 0xf9, 0xf9, 0x80);
-        let (s, _) = base(egui::Theme::Light, &t);
+    fn a_stated_hovered_fill_is_written_as_given() -> TestResult {
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let hover = state_fill_of(
+            &r.button.body(WidgetState::HOVER),
+            "button.body(HOVER).fill",
+        )?
+        .ok_or("adwaita states its hovered button fill")?;
+        assert!(hover.a() < 255, "adwaita's hovered fill is translucent");
+        let (s, _) = base(egui::Theme::Light, &r);
+        assert_eq!(s.visuals.widgets.hovered.weak_bg_fill, hover);
+        Ok(())
+    }
+
+    /// Spec §10, rule 0: a pressed fill the theme states nothing for takes egui's own treatment.
+    #[test]
+    fn a_missing_pressed_fill_takes_egui_s_own_treatment() {
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let mut src = source(&r);
+        src.button.fill[2] = None;
+        let (s, _) = base_of(egui::Theme::Light, &src);
         let w = &s.visuals.widgets;
-        assert_eq!(
-            w.hovered.weak_bg_fill,
-            composite_over(t.button.hover_background, t.button.background_color)
-        );
-        assert_ne!(
-            w.hovered.weak_bg_fill,
-            to_color32(t.button.hover_background)
-        );
-        let pressed = t
-            .button
-            .active_background
-            .unwrap_or(t.button.hover_background);
+        let own = egui::Theme::Light.default_style().visuals.widgets;
         assert_eq!(
             w.active.weak_bg_fill,
-            composite_over(pressed, t.button.background_color)
+            by_rule_0(
+                own.active.weak_bg_fill,
+                own.inactive.weak_bg_fill,
+                w.inactive.weak_bg_fill
+            )
         );
     }
 
-    /// An opaque layer composites to itself (`ecolor/src/color32.rs:343-345`), so on adwaita
-    /// the hover fill is the leaf's colour exactly.
+    /// §6.1: a border the widget states no hover or pressed value for is `inactive`'s in every
+    /// entry — egui's stock radius 3 (`egui/src/style.rs:1703-1704`) never appears; the text
+    /// stroke's width, which the theme never states, is egui's own where egui's entries change
+    /// it (rule 0). The button's hover and focus border, where stated, colour `hovered` and
+    /// `active` (`base_style_from`).
     #[test]
-    fn an_opaque_layer_is_written_as_itself() {
-        let t = resolved("adwaita", ColorMode::Light);
-        assert_eq!(t.button.hover_background.a, 255);
-        let (s, _) = base(egui::Theme::Light, &t);
-        assert_eq!(
-            s.visuals.widgets.hovered.weak_bg_fill,
-            to_color32(t.button.hover_background)
-        );
-    }
-
-    /// §6.4: a `None` pressed layer means no fill change on press — `active` copies `hovered`.
-    #[test]
-    fn a_missing_pressed_layer_copies_the_hovered_entry() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.button.active_background = None;
-        let (s, _) = base(egui::Theme::Light, &t);
-        let w = &s.visuals.widgets;
-        assert_eq!(w.active.weak_bg_fill, w.hovered.weak_bg_fill);
-    }
-
-    /// §6.1: a field the widget states no hover or pressed value for is `inactive`'s in every
-    /// entry — egui's stock radius 3 and strokes 1.5 / 2.0 (`egui/src/style.rs:1703-1704`,
-    /// `:1711`) never appear. The button's hover and focus border, where stated, colour
-    /// `hovered` and `active` (`base_style`).
-    #[test]
-    fn hover_and_active_keep_the_resting_stroke_and_radius() {
-        for (preset, mode, scheme) in [
-            ("adwaita", ColorMode::Light, egui::Theme::Light),
-            ("kde-breeze", ColorMode::Dark, egui::Theme::Dark),
+    fn hover_and_active_keep_the_resting_stroke_and_radius() -> TestResult {
+        for (preset, scheme) in [
+            (Preset::Adwaita, egui::Theme::Light),
+            (Preset::KdeBreeze, egui::Theme::Dark),
         ] {
-            let t = resolved(preset, mode);
-            let (s, _) = base(scheme, &t);
+            let r = resolved(preset, scheme);
+            let src = source(&r);
+            let (s, _) = base(scheme, &r);
             let w = &s.visuals.widgets;
-            for e in [&w.hovered, &w.active, &w.open] {
-                assert_eq!(e.bg_stroke.width, w.inactive.bg_stroke.width, "{preset}");
-                assert_eq!(e.corner_radius, w.inactive.corner_radius, "{preset}");
-                assert_eq!(e.fg_stroke.width, w.inactive.fg_stroke.width, "{preset}");
+            let own = scheme.default_style().visuals.widgets;
+            let [hovered_line, active_line] = &src.button.state_border;
+            for (e, line) in [
+                (&w.hovered, hovered_line.as_ref()),
+                (&w.active, active_line.as_ref()),
+                (&w.open, None),
+            ] {
+                if line.is_none_or(|l| l.width.is_none()) {
+                    assert_eq!(e.bg_stroke.width, w.inactive.bg_stroke.width, "{preset:?}");
+                }
+                assert_eq!(e.corner_radius, w.inactive.corner_radius, "{preset:?}");
             }
+            let width = w.inactive.fg_stroke.width;
+            assert_eq!(
+                w.hovered.fg_stroke.width,
+                by_rule_0(
+                    own.hovered.fg_stroke.width,
+                    own.inactive.fg_stroke.width,
+                    width
+                )
+            );
+            assert_eq!(
+                w.active.fg_stroke.width,
+                by_rule_0(
+                    own.active.fg_stroke.width,
+                    own.inactive.fg_stroke.width,
+                    width
+                )
+            );
+            assert_eq!(w.open.fg_stroke.width, width);
             assert_eq!(
                 w.open.bg_stroke.color, w.inactive.bg_stroke.color,
-                "{preset}"
+                "{preset:?}"
             );
+            let rest = r.button.body(WidgetState::NONE);
+            let fill = fill_of(&rest, "button.body(NONE).fill")?;
+            let color = stroke_color_of(&rest).ok_or("the button states its stroke")?;
             assert_eq!(
                 w.inactive.bg_stroke.color,
-                to_color32(t.button.border.color),
-                "{preset}"
+                stroke_color_over(&rest, color, fill),
+                "{preset:?}"
             );
             assert_eq!(
-                w.inactive.bg_stroke.width,
-                clamp_length(t.button.border.line_width),
-                "{preset}"
+                Some(w.inactive.bg_stroke.width),
+                stroke_width_of(&rest).map(clamp_length),
+                "{preset:?}"
             );
+            let corners = radius_of(&rest).ok_or("the button states its corners")?;
             assert_eq!(
                 w.inactive.corner_radius,
-                to_corner_radius(
-                    scheme
-                        .default_style()
-                        .visuals
-                        .widgets
-                        .inactive
-                        .corner_radius,
-                    t.button.border.corner_radius
-                ),
-                "{preset}"
+                to_corner_radius(own.inactive.corner_radius, corners),
+                "{preset:?}"
             );
         }
+        Ok(())
     }
 
     /// §6.1 with a non-finite border: the fallback is `inactive`'s own stroke width and radius,
@@ -524,32 +545,50 @@ mod tests {
     #[test]
     fn a_non_finite_border_falls_back_to_one_value_in_every_interactive_entry() {
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
-            let mut t = resolved("adwaita", ColorMode::Light);
-            t.button.border.corner_radius = f32::NAN;
-            t.button.border.line_width = f32::INFINITY;
-            let (s, _) = base(scheme, &t);
+            let r = resolved(Preset::Adwaita, egui::Theme::Light);
+            let mut src = source(&r);
+            src.button.border.radius = Some(f32::NAN);
+            src.button.border.width = Some(f32::INFINITY);
+            src.button.state_border = [None, None];
+            let border = src.button.border;
+            let (s, _) = base_of(scheme, &src);
             let w = &s.visuals.widgets;
+            let stock = scheme.default_style().visuals.widgets;
+            let rest = w.inactive.bg_stroke;
+            // a hovered or pressed border the theme states nothing for is egui's own (rule 0)
+            for (e, stock_e) in [(&w.hovered, &stock.hovered), (&w.active, &stock.active)] {
+                let stock_rest = stock.inactive.bg_stroke;
+                assert_eq!(
+                    e.bg_stroke,
+                    egui::Stroke::new(
+                        by_rule_0(stock_e.bg_stroke.width, stock_rest.width, rest.width),
+                        by_rule_0(stock_e.bg_stroke.color, stock_rest.color, rest.color)
+                    ),
+                    "{scheme:?}"
+                );
+            }
+            assert_eq!(w.open.bg_stroke, rest, "{scheme:?}");
             for e in [&w.hovered, &w.active, &w.open] {
-                assert_eq!(e.bg_stroke, w.inactive.bg_stroke, "{scheme:?}");
                 assert_eq!(e.corner_radius, w.inactive.corner_radius, "{scheme:?}");
             }
 
             let mut widgets = scheme.default_style().visuals.widgets;
             let own = widgets.clone();
             let mut notes = Vec::new();
-            write_states(
+            write_states_with(
                 &mut widgets,
                 &StateSource {
                     fill: None,
                     text: None,
                     border: Some(BorderSource {
-                        border: Edge::old(&t.button.border),
+                        border,
                         paths: ["test.corner_radius", "test.line_width"],
                         entries: BorderEntries::All,
                         align: LineAlign::Outside,
                     }),
                     open: OpenFrom::Inactive,
                 },
+                Unstated::Egui(&own),
                 &mut notes,
             );
             for e in [&widgets.hovered, &widgets.active, &widgets.open] {
@@ -593,79 +632,95 @@ mod tests {
     /// §6.1: `open` is a field-wise copy of `inactive`, but its `weak_bg_fill` is the title
     /// bar's (`egui/src/containers/window.rs:1427`).
     #[test]
-    fn open_copies_inactive_except_the_title_bar_fill() {
-        let t = resolved("adwaita", ColorMode::Light);
-        let (s, _) = base(egui::Theme::Light, &t);
+    fn open_copies_inactive_except_the_title_bar_fill() -> TestResult {
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let (s, _) = base(egui::Theme::Light, &r);
         let w = &s.visuals.widgets;
-        assert_eq!(
-            w.open.weak_bg_fill,
-            to_color32(t.window.title_bar_background)
-        );
+        let title_bar = fill_of(
+            &r.window
+                .title_bar(native_theme::next::WindowState::default()),
+            "window.title_bar(normal).fill",
+        )?
+        .ok_or("adwaita states its title bar's fill")?;
+        assert_eq!(w.open.weak_bg_fill, title_bar);
         assert_eq!(w.open.bg_fill, w.inactive.bg_fill);
         assert_eq!(w.open.fg_stroke, w.inactive.fg_stroke);
         assert_eq!(w.open.bg_stroke, w.inactive.bg_stroke);
         assert_eq!(w.open.corner_radius, w.inactive.corner_radius);
+        Ok(())
     }
 
     /// §5.9: `inactive`, `open` and `hovered` `bg_fill` are the scrollbar thumb's, written as
-    /// given; `active`'s is D5 (§6.9), the pressed thumb or else the hovered one.
+    /// given; `active`'s is D5 (§6.9), the pressed thumb where stated; an unstated hover or
+    /// press takes egui's own treatment (rule 0).
     #[test]
-    fn the_thumb_colours_fill_bg_fill() {
-        let t = resolved("adwaita", ColorMode::Light);
-        let (s, _) = base(egui::Theme::Light, &t);
+    fn the_thumb_colours_fill_bg_fill() -> TestResult {
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let [rest, hover, press] = source(&r).thumb;
+        let rest = to_color32(rest.ok_or("adwaita states its thumb")?.0);
+        let (s, _) = base(egui::Theme::Light, &r);
         let w = &s.visuals.widgets;
-        assert_eq!(w.inactive.bg_fill, to_color32(t.scrollbar.thumb_color));
-        assert_eq!(w.open.bg_fill, to_color32(t.scrollbar.thumb_color));
-        assert_eq!(w.hovered.bg_fill, to_color32(t.scrollbar.thumb_hover_color));
+        let own = egui::Theme::Light.default_style().visuals.widgets;
+        assert_eq!(w.inactive.bg_fill, rest);
+        assert_eq!(w.open.bg_fill, rest);
         assert_eq!(
-            w.active.bg_fill,
-            to_color32(
-                t.scrollbar
-                    .thumb_active_color
-                    .unwrap_or(t.scrollbar.thumb_hover_color)
+            w.hovered.bg_fill,
+            hover.map_or(
+                by_rule_0(own.hovered.bg_fill, own.inactive.bg_fill, rest),
+                |(c, _)| to_color32(c)
             )
         );
+        assert_eq!(
+            w.active.bg_fill,
+            press.map_or(
+                by_rule_0(own.active.bg_fill, own.inactive.bg_fill, rest),
+                |(c, _)| to_color32(c)
+            )
+        );
+        Ok(())
     }
 
-    /// §6.1's table: `noninteractive` takes `defaults.text_color`, `defaults.border` and the
-    /// panel fill; the interactive entries take the button's text colours, but `active` the
-    /// panel's, which egui's strong text reads (§5.3).
+    /// §6.1's table: `noninteractive` takes the window's foreground, border and fill and the
+    /// layout's border width and radius; the interactive entries take the button's label
+    /// colours, but `active` the window's, which egui's strong text reads (§5.3).
     #[test]
-    fn noninteractive_takes_the_defaults_and_the_interactive_entries_the_button() {
-        let t = resolved("kde-breeze", ColorMode::Dark);
-        let d = &t.defaults;
-        let own = egui::Theme::Dark.default_style();
-        let (s, _) = base(egui::Theme::Dark, &t);
+    fn noninteractive_takes_the_defaults_and_the_interactive_entries_the_button() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Dark);
+        let c = &r.colors.window;
+        let own = egui::Theme::Dark.default_style().visuals.widgets;
+        let (s, _) = base(egui::Theme::Dark, &r);
         let w = &s.visuals.widgets;
-        assert_eq!(w.noninteractive.fg_stroke.color, to_color32(d.text_color));
-        assert_eq!(w.noninteractive.bg_stroke.color, to_color32(d.border.color));
+        let text = to_color32_of(c.foreground)?;
+        assert_eq!(w.noninteractive.fg_stroke.color, text);
+        assert_eq!(w.noninteractive.bg_stroke.color, to_color32_of(c.border)?);
         assert_eq!(
             w.noninteractive.bg_stroke.width,
-            clamp_length(d.border.line_width)
+            clamp_length(r.layout.border_width)
         );
         assert_eq!(
             w.noninteractive.corner_radius,
-            to_corner_radius(
-                own.visuals.widgets.noninteractive.corner_radius,
-                d.border.corner_radius
-            )
+            to_corner_radius(own.noninteractive.corner_radius, r.layout.corner_radius)
         );
-        assert_eq!(w.noninteractive.bg_fill, to_color32(d.background_color));
+        let window = to_color32_of(c.background)?;
+        assert_eq!(w.noninteractive.bg_fill, window);
+        assert_eq!(w.noninteractive.weak_bg_fill, window);
+        let b = &r.button;
         assert_eq!(
-            w.noninteractive.weak_bg_fill,
-            to_color32(d.background_color)
+            Some(w.inactive.weak_bg_fill),
+            fill_of(&b.body(WidgetState::NONE), "button.body(NONE).fill")?
         );
-        assert_eq!(
-            w.inactive.weak_bg_fill,
-            to_color32(t.button.background_color)
-        );
-        assert_eq!(w.inactive.fg_stroke.color, to_color32(t.button.font.color));
+        let label = text_color_of(&b.label(WidgetState::NONE)).ok_or("kde-breeze's label")?;
+        assert_eq!(w.inactive.fg_stroke.color, label);
         assert_eq!(
             w.hovered.fg_stroke.color,
-            to_color32(t.button.hover_text_color)
+            state_text_color_of(&b.label(WidgetState::HOVER)).unwrap_or(by_rule_0(
+                own.hovered.fg_stroke.color,
+                own.inactive.fg_stroke.color,
+                label
+            ))
         );
-        assert_eq!(w.active.fg_stroke.color, to_color32(d.text_color));
-        assert_eq!(w.open.fg_stroke.color, to_color32(t.button.font.color));
+        assert_eq!(w.active.fg_stroke.color, text);
+        assert_eq!(w.open.fg_stroke.color, label);
         for e in [
             &w.noninteractive,
             &w.inactive,
@@ -675,17 +730,23 @@ mod tests {
         ] {
             assert_eq!(e.expansion, 0.0, "expansion is untouched (§6.1)");
         }
+        Ok(())
     }
 
-    /// §6.4: a `bg_fill` written with alpha 0 is written as given and reported.
+    /// A colour of the window's the test's preset states.
+    fn to_color32_of(c: Option<native_theme::next::Color>) -> Result<egui::Color32, String> {
+        c.map(crate::next::to_color32)
+            .ok_or_else(|| "kde-breeze states the window's colours".to_owned())
+    }
+
+    /// §6.4: a `bg_fill` written with alpha 0 is written as given and reported at its home.
     #[test]
-    fn a_transparent_bg_fill_is_written_and_reported() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.scrollbar.thumb_color = Rgba {
-            a: 0,
-            ..t.scrollbar.thumb_color
-        };
-        let (s, notes) = base(egui::Theme::Light, &t);
+    fn a_transparent_bg_fill_is_written_and_reported() -> TestResult {
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let mut src = source(&r);
+        let (thumb, home) = src.thumb[0].ok_or("adwaita states its thumb")?;
+        src.thumb[0] = Some((Rgba { a: 0, ..thumb }, home));
+        let (s, notes) = base_of(egui::Theme::Light, &src);
         assert_eq!(
             s.visuals.widgets.inactive.bg_fill,
             egui::Color32::TRANSPARENT
@@ -693,37 +754,40 @@ mod tests {
         assert_eq!(
             notes
                 .iter()
-                .filter(|n| **n
-                    == Note::TransparentFill {
-                        path: "scrollbar.thumb_color"
-                    })
+                .filter(|n| **n == Note::TransparentFill { path: home })
                 .count(),
             1
         );
+        Ok(())
     }
 
     /// §6.4, §7.2: the base style's `noninteractive.bg_fill` is a `bg_fill` like any other, so a
-    /// transparent `defaults.background_color` is written as given and reported.
+    /// transparent `colors.window.background` is written as given and reported.
     #[test]
-    fn a_transparent_panel_colour_in_noninteractive_is_reported() {
-        let mut t = resolved("adwaita", ColorMode::Light);
-        t.defaults.background_color = Rgba {
-            a: 0,
-            ..t.defaults.background_color
-        };
-        let (s, notes) = base(egui::Theme::Light, &t);
+    fn a_transparent_panel_colour_in_noninteractive_is_reported() -> TestResult {
+        let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let window = r
+            .colors
+            .window
+            .background
+            .ok_or("adwaita states its window fill")?;
+        r.colors.window.background = Some(native_theme::next::Color { a: 0.0, ..window });
+        let (s, notes) = base(egui::Theme::Light, &r);
         assert_eq!(
             s.visuals.widgets.noninteractive.bg_fill,
             egui::Color32::TRANSPARENT
         );
         assert!(notes.contains(&Note::TransparentFill {
-            path: "defaults.background_color"
+            path: "colors.window.background"
         }));
+        Ok(())
     }
 
-    /// `Role::Menu`'s rule: `open` copies `hovered` (`egui/src/containers/menu.rs:382-384`).
+    /// `Role::Menu`'s rule: `open` copies `hovered` (`egui/src/containers/menu.rs:382-384`); a
+    /// press the source leaves unstated takes egui's own treatment (rule 0).
     #[test]
     fn open_copies_hovered_when_asked() {
+        let own = egui::style::Widgets::dark();
         let mut widgets = egui::style::Widgets::dark();
         let idle = Rgba {
             r: 10,
@@ -738,7 +802,7 @@ mod tests {
             a: 255,
         };
         let mut notes = Vec::new();
-        write_states(
+        write_states_with(
             &mut widgets,
             &StateSource {
                 fill: Some(FillSource {
@@ -752,10 +816,18 @@ mod tests {
                 border: None,
                 open: OpenFrom::Hovered,
             },
+            Unstated::Egui(&own),
             &mut notes,
         );
         assert_eq!(widgets.open.weak_bg_fill, to_color32(hover));
-        assert_eq!(widgets.active.weak_bg_fill, to_color32(hover));
+        assert_eq!(
+            widgets.active.weak_bg_fill,
+            by_rule_0(
+                own.active.weak_bg_fill,
+                own.inactive.weak_bg_fill,
+                to_color32(idle)
+            )
+        );
         assert_eq!(widgets.inactive.weak_bg_fill, to_color32(idle));
         assert!(notes.is_empty());
     }
