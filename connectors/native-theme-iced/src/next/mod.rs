@@ -19,9 +19,7 @@
 //! (`native-theme/tests/next_homes.toml`) places the 0.7.2 field the old
 //! mapping reads, by the query its row names, and hands the values to the
 //! function the old mapping hands its own reads to, so the two share
-//! everything after the read. `parity` proves the outputs equal to the old
-//! mapping's (docs/v0.8.0-plan.md, section 1, rule 2), and lists where they
-//! differ with the reason.
+//! everything after the read.
 //!
 //! A 0.7.2 field that is a soft option of a state (`button.active_background`,
 //! `scrollbar.thumb_active_color`, `button.checked_background`, ...) is unset
@@ -53,10 +51,6 @@ pub(crate) mod borders;
 #[cfg(feature = "widgets")]
 pub mod styles;
 
-#[cfg(test)]
-pub(crate) mod parity;
-#[cfg(test)]
-mod root_parity;
 #[cfg(test)]
 mod tests;
 

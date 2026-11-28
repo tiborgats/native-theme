@@ -115,20 +115,6 @@ impl CardSource {
             radius: Some(c.border.corner_radius),
         }
     }
-
-    /// The stroke where it lies as `listed` says, and the stroke or the
-    /// corners `iced_aw`'s own where it says so, for the parity test's
-    /// expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let own = listed.iced_stroke;
-        Self {
-            line: self.line.map(|l| l.aligned(listed.align)).filter(|_| !own),
-            width: self.width.filter(|_| !own),
-            radius: self.radius.filter(|_| !listed.iced_corners),
-            ..self
-        }
-    }
 }
 
 /// [`card`] of what it reads.
@@ -274,16 +260,6 @@ impl MenuSource {
             }),
             hover_width: Some(resolved.defaults.border.line_width),
             item_radius: Some(m.border.corner_radius),
-        }
-    }
-
-    /// The frame's stroke where it lies as `listed` says, for the parity
-    /// test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            frame_line: self.frame_line.map(|l| l.aligned(listed.align)),
-            ..self
         }
     }
 }
@@ -450,24 +426,6 @@ impl TabBarSource {
             // 0.7.2's connector drew a tab not selected with no outline.
             idle_line: None,
             idle_width: Some(0.0),
-        }
-    }
-
-    /// The stroke where it lies as `listed` says, the hovered options it
-    /// names unset and the stroke or the corners `iced_aw`'s own where it
-    /// says so, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (own, s) = (listed.iced_stroke, listed.states);
-        Self {
-            hover_background: self.hover_background.filter(|_| !s.hover_fill),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            line: self.line.map(|l| l.aligned(listed.align)).filter(|_| !own),
-            width: self.width.filter(|_| !own),
-            idle_line: self.idle_line.filter(|_| !own),
-            idle_width: self.idle_width.filter(|_| !own),
-            radius: self.radius.filter(|_| !listed.iced_corners),
-            ..self
         }
     }
 }
@@ -678,21 +636,6 @@ impl ListSource {
             )),
             line: Some(Line::outside(to_color(l.border.color))),
             width: Some(l.border.line_width),
-        }
-    }
-
-    /// The stroke where it lies as `listed` says, the hovered options it
-    /// names unset and the stroke `iced_aw`'s own where it says so, for the
-    /// parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (own, s) = (listed.iced_stroke, listed.states);
-        Self {
-            hover_background: self.hover_background.filter(|_| !s.hover_fill),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            line: self.line.map(|l| l.aligned(listed.align)).filter(|_| !own),
-            width: self.width.filter(|_| !own),
-            ..self
         }
     }
 }

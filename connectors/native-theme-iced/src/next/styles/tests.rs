@@ -21,10 +21,9 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// The presets, each scheme, each with `patch` laid over it.
 fn every_preset_with(patch: &ThemePatch) -> Vec<(Preset, ResolvedTheme)> {
-    crate::next::parity::PRESETS
+    Preset::ALL
         .iter()
-        .map(|&(_, p)| p)
-        .flat_map(|p| {
+        .flat_map(|&p| {
             [ThemeContext::light(), ThemeContext::dark()]
                 .map(|ctx| (p, Theme::preset(p).with_patch(patch.clone()).resolve(&ctx)))
         })
@@ -43,12 +42,11 @@ fn every_state() -> PartPatch {
         .stroke(Stroke::uniform(1.0, LABEL))
 }
 
-/// The presets, each scheme, as the parity test covers them.
+/// The presets, each scheme.
 fn every_preset() -> Vec<(Preset, ResolvedTheme)> {
-    crate::next::parity::PRESETS
+    Preset::ALL
         .iter()
-        .map(|&(_, p)| p)
-        .flat_map(|p| {
+        .flat_map(|&p| {
             [ThemeContext::light(), ThemeContext::dark()]
                 .map(|ctx| (p, Theme::preset(p).resolve(&ctx)))
         })
@@ -361,9 +359,9 @@ fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_stroke() -> Test
         stating,
         [
             Preset::KdeBreeze,
-            Preset::Windows11,
             Preset::MacosMonterey,
-            Preset::MacosTahoe
+            Preset::MacosTahoe,
+            Preset::Windows11
         ]
     );
     Ok(())

@@ -230,13 +230,6 @@ impl Line {
             ),
         }
     }
-
-    /// This stroke where it lies `align`: the 0.7.2 stroke as a 0.8.0 one
-    /// that lies there, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self { align, ..self }
-    }
 }
 
 /// A border as the theme states it: the stroke, its width and its corners.
@@ -313,15 +306,6 @@ impl Outline {
             None => self,
         }
     }
-
-    /// [`Line::aligned`] of the outline's stroke.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self {
-            line: self.line.aligned(align),
-            ..self
-        }
-    }
 }
 
 /// A border of which the theme may leave a property unstated: the stroke
@@ -344,17 +328,6 @@ impl PartOutline {
             line,
             width,
             radius: self.radius.unwrap_or(iced.radius),
-        }
-    }
-
-    /// [`Outline::aligned`] of the stroke, where stated.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        Self {
-            stroke: self
-                .stroke
-                .map(|(line, width)| (line.aligned(align), width)),
-            ..self
         }
     }
 }
@@ -744,46 +717,6 @@ impl ButtonSource {
         (over(self.hover_background), over(self.active_background))
     }
 
-    /// Every stroke where it lies `align`, for the parity test's expected
-    /// values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            border: self.border.aligned(align),
-            primary_border: self.primary_border.aligned(align),
-            hover_border_color: line(self.hover_border_color),
-            pressed_border_color: line(self.pressed_border_color),
-            primary_hover_border_color: line(self.primary_hover_border_color),
-            primary_pressed_border_color: line(self.primary_pressed_border_color),
-            default_border_color: line(self.default_border_color),
-            ..self
-        }
-    }
-
-    /// [`Self::aligned`], and the state options `listed` names unset, for
-    /// the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        let a = self.aligned(listed.align);
-        Self {
-            hover_background: a.hover_background.filter(|_| !s.hover_fill),
-            active_background: a.active_background.filter(|_| !s.pressed_fill),
-            hover_label: a.hover_label.filter(|_| !s.hover_label),
-            active_label: a.active_label.filter(|_| !s.pressed_label),
-            hover_border_color: a.hover_border_color.filter(|_| !s.hover_stroke),
-            primary_hover_border_color: a.primary_hover_border_color.filter(|_| !s.hover_stroke),
-            pressed_border_color: a.pressed_border_color.filter(|_| !s.pressed_stroke),
-            primary_pressed_border_color: a
-                .primary_pressed_border_color
-                .filter(|_| !s.pressed_stroke),
-            checked_background: a.checked_background.filter(|_| !s.checked),
-            checked_primary: a.checked_primary || s.checked,
-            ..a
-        }
-    }
-
     /// The source of the primary button: its own borders in place of the
     /// plain ones.
     fn primary(self) -> Self {
@@ -1137,46 +1070,6 @@ impl ToolbarButtonSource {
             checked_pressed_border_color: checked_hover,
             labels: None,
             outline: None,
-        }
-    }
-
-    /// Every stroke where it lies `align`, for the parity test's expected
-    /// values.
-    #[cfg(test)]
-    pub(crate) fn aligned(self, align: LineAlign) -> Self {
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hover_border_color: line(self.hover_border_color),
-            checked_border_color: line(self.checked_border_color),
-            pressed_border_color: line(self.pressed_border_color),
-            checked_hover_border_color: line(self.checked_hover_border_color),
-            checked_pressed_border_color: line(self.checked_pressed_border_color),
-            outline: self.outline.map(|o| ToolbarOutline {
-                rest: o.rest.aligned(align),
-                disabled: o.disabled.map(|s| StateLine {
-                    line: s.line.aligned(align),
-                    ..s
-                }),
-                checked_disabled: o.checked_disabled.map(|s| StateLine {
-                    line: s.line.aligned(align),
-                    ..s
-                }),
-                ..o
-            }),
-            ..self
-        }
-    }
-
-    /// [`Self::aligned`], and the state fills `listed` names unset, for the
-    /// parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        let a = self.aligned(listed.align);
-        Self {
-            hover_background: a.hover_background.filter(|_| !s.hover_fill),
-            active_background: a.active_background.filter(|_| !s.pressed_fill),
-            ..a
         }
     }
 }
@@ -1696,20 +1589,6 @@ impl LinkSource {
             disabled_opacity: resolved.defaults.disabled_opacity,
         }
     }
-
-    /// The state options `listed` names unset, for the parity test's
-    /// expected values; a link has no stroke.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        Self {
-            hover_background: self.hover_background.filter(|_| !s.hover_fill),
-            pressed_background: self.pressed_background.filter(|_| !s.pressed_fill),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            active_label: self.active_label.filter(|_| !s.pressed_label),
-            ..self
-        }
-    }
 }
 
 /// [`button_link`] of what it reads.
@@ -1938,23 +1817,6 @@ impl InputSource {
             focus_ring: inset.then(|| (to_color(d.focus_ring_color), d.focus_ring_width)),
             placeholder: Some(to_color(i.placeholder_color)),
             selection: to_color(i.selection_background),
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, the hovered and the
-    /// focused stroke unset where it names them, and no inset ring drawn as
-    /// the focused border where it names the ring drawn over the field, for
-    /// the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>, unset: bool| l.map(|l| l.aligned(align)).filter(|_| !unset);
-        Self {
-            border: self.border.aligned(align),
-            hover_border_color: line(self.hover_border_color, s.hover_stroke),
-            focus_border_color: line(self.focus_border_color, s.focus_stroke),
-            focus_ring: self.focus_ring.filter(|_| !s.ring_over),
-            ..self
         }
     }
 }
@@ -2212,24 +2074,6 @@ impl CheckFills {
         }
     }
 
-    /// Every stroke where it lies as `listed` says, and the hover options it
-    /// names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align)).filter(|_| !s.hover_stroke);
-        Self {
-            checked_border: self.checked_border.map(|l| l.aligned(align)),
-            unchecked_border: self.unchecked_border.map(|l| l.aligned(align)),
-            hover_fill: self.hover_fill.filter(|_| !s.hover_fill),
-            checked_hover_fill: self.checked_hover_fill.filter(|_| !s.hover_fill),
-            hover_border: line(self.hover_border),
-            checked_hover_border: line(self.checked_hover_border),
-            hover_label: self.hover_label.filter(|_| !s.hover_label),
-            ..self
-        }
-    }
-
     /// The fill, the border colour and the stroke's width (of the box's
     /// `width`) of a box that is checked or not, under the pointer or not,
     /// the stroke laid over that fill ([`Line::over`]). Under the pointer
@@ -2333,23 +2177,6 @@ impl CheckboxSource {
             checked_disabled_label: Some(to_color(c.disabled_text_color)),
             border_width: Some(c.border.line_width),
             border_radius: Some(c.border.corner_radius),
-        }
-    }
-
-    /// [`CheckFills::listed`] of the box's fills, and its disabled strokes
-    /// where they lie as `listed` says, unset where it names them, for the
-    /// parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let line = |l: Option<Line>| {
-            l.map(|l| l.aligned(listed.align))
-                .filter(|_| !listed.states.disabled_stroke)
-        };
-        Self {
-            fills: self.fills.listed(listed),
-            disabled_border: line(self.disabled_border),
-            checked_disabled_border: line(self.checked_disabled_border),
-            ..self
         }
     }
 }
@@ -2773,24 +2600,6 @@ impl SwitchSource {
             unchecked_thumb_diameter: Some(s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter)),
         }
     }
-
-    /// The hover options `listed` names unset, for the parity test's
-    /// expected values. The strokes keep where 0.7.2's reads lay them (the
-    /// track's inside the track, the thumb's as given), which the 0.8.0
-    /// presets' match.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let s = listed.states;
-        Self {
-            hovered_checked_background: self.hovered_checked_background.filter(|_| !s.hover_fill),
-            hovered_unchecked_background: self
-                .hovered_unchecked_background
-                .filter(|_| !s.hover_fill),
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_thumb),
-            hovered_unchecked_thumb: self.hovered_unchecked_thumb.filter(|_| !s.hover_thumb),
-            ..self
-        }
-    }
 }
 
 /// [`toggler_over`] of what it reads.
@@ -3064,22 +2873,6 @@ impl PickListSource {
             open_hover_border_color: c.open_border_color.map(line),
         }
     }
-
-    /// Every stroke where it lies as `listed` says, and the hover options it
-    /// names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hovered_background: self.hovered_background.filter(|_| !s.hover_fill),
-            border: self.border.aligned(align),
-            hover_border_color: line(self.hover_border_color).filter(|_| !s.hover_stroke),
-            open_border_color: line(self.open_border_color).filter(|_| !s.open_stroke),
-            open_hover_border_color: line(self.open_hover_border_color),
-            ..self
-        }
-    }
 }
 
 /// [`pick_list`] of what it reads.
@@ -3208,17 +3001,6 @@ impl MenuSource {
             width: Some(p.border.line_width),
             radius: Some(m.border.corner_radius),
             shadow: None,
-        }
-    }
-
-    /// The stroke where it lies as `listed` says, and the radius iced's own
-    /// where it says so, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            line: self.line.map(|l| l.aligned(listed.align)),
-            radius: self.radius.filter(|_| !listed.iced_corners),
-            ..self
         }
     }
 }
@@ -3370,25 +3152,6 @@ impl SliderSource {
             thumb_border_color: s.thumb_border_color.map(line),
             thumb_hover_border_color: hover_border,
             thumb_pressed_border_color: hover_border,
-        }
-    }
-
-    /// Every stroke where it lies as `listed` says, and the hover options
-    /// it names unset, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        let (align, s) = (listed.align, listed.states);
-        let line = |l: Option<Line>| l.map(|l| l.aligned(align));
-        Self {
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_fill),
-            hovered_fill_color: self.hovered_fill_color.filter(|_| !s.rail),
-            dragged_fill_color: self.dragged_fill_color.filter(|_| !s.rail),
-            thumb_border_color: line(self.thumb_border_color),
-            thumb_hover_border_color: line(self.thumb_hover_border_color)
-                .filter(|_| !s.hover_stroke),
-            thumb_pressed_border_color: line(self.thumb_pressed_border_color)
-                .filter(|_| !s.pressed_stroke),
-            ..self
         }
     }
 }
@@ -3590,55 +3353,6 @@ impl ScrollbarSource {
             thumb_radius: None,
             hovered_thumb_line: None,
             dragged_thumb_line: None,
-        }
-    }
-
-    /// The state options `listed` names unset, the scroller's outline or
-    /// fills where it names ones the 0.8.0 theme states, and the scroller at
-    /// rest unset where it names it left to iced, for the parity test's
-    /// expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        use crate::next::parity::Added;
-        let s = listed.states;
-        let listed_self = Self {
-            hovered_thumb: self.hovered_thumb.filter(|_| !s.hover_fill),
-            dragged_thumb: self.dragged_thumb.filter(|_| !s.pressed_fill),
-            ..self
-        };
-        match listed.added {
-            Added::Nothing | Added::CheckedButton => listed_self,
-            Added::ScrollerFills {
-                hovered,
-                dragged,
-                iced_rest,
-            } => Self {
-                thumb: listed_self.thumb.filter(|_| !iced_rest),
-                hovered_thumb: Some(hovered),
-                dragged_thumb: Some(dragged),
-                ..listed_self
-            },
-            Added::ScrollerOutline {
-                thumb,
-                width,
-                align,
-                rest,
-                hovered,
-                dragged,
-            } => {
-                let line = |color| Line {
-                    align,
-                    ..Line::outside(color)
-                };
-                Self {
-                    thumb: Some(thumb),
-                    thumb_edge: Some((width, line(rest))),
-                    thumb_radius: Some(pill()),
-                    hovered_thumb_line: Some(line(hovered)),
-                    dragged_thumb_line: Some(line(dragged)),
-                    ..listed_self
-                }
-            }
         }
     }
 }
@@ -4218,21 +3932,6 @@ impl SegmentedSource {
             shadow: None,
         }
     }
-
-    /// The outline's stroke where it lies as `listed` says, and the hovered
-    /// and the pressed fill unset where it names them, for the parity test's
-    /// expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            border: self.border.aligned(listed.align),
-            hover_background: self.hover_background.filter(|_| !listed.states.hover_fill),
-            pressed_background: self
-                .pressed_background
-                .filter(|_| !listed.states.pressed_fill),
-            ..self
-        }
-    }
 }
 
 /// [`segmented_control`] of what it reads.
@@ -4545,19 +4244,6 @@ impl ExpanderSource {
             border: Outline::of(&x.border).into(),
             frame_enabled: x.frame_enabled,
             shadow: None,
-        }
-    }
-
-    /// The frame's stroke where it lies as `listed` says, and the pressed
-    /// fill unset where it names it, for the parity test's expected values.
-    #[cfg(test)]
-    pub(crate) fn listed(self, listed: crate::next::parity::Listed) -> Self {
-        Self {
-            border: self.border.aligned(listed.align),
-            pressed_background: self
-                .pressed_background
-                .filter(|_| !listed.states.pressed_fill),
-            ..self
         }
     }
 }

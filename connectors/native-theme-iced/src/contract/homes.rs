@@ -1404,9 +1404,10 @@ fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
 /// own.
 fn reach_homes() -> Result<HomeReach, String> {
     let homes = colour_homes()?;
-    let bases: Vec<(String, native_theme::next::ResolvedTheme)> = crate::next::parity::PRESETS
+    let bases: Vec<(String, native_theme::next::ResolvedTheme)> = native_theme::next::Preset::ALL
         .iter()
-        .flat_map(|&(key, preset)| {
+        .flat_map(|&preset| {
+            let key = preset.as_str();
             [
                 ("light", ThemeContext::light()),
                 ("dark", ThemeContext::dark()),
