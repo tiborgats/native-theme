@@ -2207,6 +2207,39 @@ mod tests {
         assert_eq!(caret_blink_of(None, Some(500), None), None);
         assert_eq!(caret_blink_of(None, None, None), None);
     }
+
+    /// A text size the connector does not apply itself scales as the ones it
+    /// does, and a degenerate factor leaves it as the theme states it.
+    #[test]
+    fn scaled_text_size_scales_every_size_alike() {
+        use native_theme::next::{Preset, Theme, ThemeContext, WidgetState};
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+        let mut prefs = AccessibilityPreferences::default();
+        for size in [
+            r.button.label(WidgetState::NONE).size_px,
+            next::text_scale(&r).caption.size_px,
+        ] {
+            prefs.text_scaling_factor = 1.5;
+            assert_eq!(scaled_text_size(size, &prefs), size * 1.5);
+            for factor in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+                prefs.text_scaling_factor = factor;
+                assert_eq!(scaled_text_size(size, &prefs), size, "factor {factor}");
+            }
+        }
+    }
+
+    /// The crate root re-exports native-theme, so an application names its
+    /// API through `native_theme_gpui::native_theme` with no dependency of
+    /// its own, and it is the copy the connector's own types come from.
+    #[test]
+    fn native_theme_is_reached_through_the_connector() -> next::Mapped<()> {
+        use crate::native_theme::next::{Preset, Theme, ThemeContext};
+        let _: fn() = crate::native_theme::detect::invalidate_caches;
+        let resolved: crate::native_theme::next::ResolvedTheme =
+            Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        next::to_theme(&resolved)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

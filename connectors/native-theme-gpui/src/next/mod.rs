@@ -2784,4 +2784,191 @@ mod tests {
         assert_eq!(to_theme(&unstated)?.cursor_blink, CursorBlink::default());
         Ok(())
     }
+
+    /// Every bundled preset in both schemes, and kde-breeze under the
+    /// catppuccin-mocha palette resolved for the dark scheme, each with its
+    /// label.
+    fn every_resolved() -> Vec<(String, ResolvedTheme)> {
+        use native_theme::next::{Palette, Preset, Theme, ThemeContext};
+        let mut all: Vec<(String, ResolvedTheme)> = Preset::ALL
+            .iter()
+            .flat_map(|&preset| {
+                [false, true].map(|is_dark| {
+                    (
+                        format!("{preset:?}/{is_dark}"),
+                        resolved_preset(preset, is_dark),
+                    )
+                })
+            })
+            .collect();
+        all.push((
+            String::from("KdeBreeze+catppuccin-mocha/true"),
+            Theme::preset(Preset::KdeBreeze)
+                .with_palette(Palette::catppuccin_mocha())
+                .resolve(&ThemeContext::dark()),
+        ));
+        all
+    }
+
+    /// The styled theme's mode is the scheme the theme was resolved in: the
+    /// one requested for every bundled preset, and a palette's locked scheme
+    /// over the one requested, whose colours are those of that scheme.
+    #[test]
+    fn to_theme_takes_the_scheme_the_theme_was_resolved_in() -> Mapped<()> {
+        use native_theme::next::{Palette, Preset, Theme, ThemeContext};
+        for &preset in Preset::ALL {
+            for is_dark in [false, true] {
+                let r = resolved_preset(preset, is_dark);
+                assert_eq!(r.is_dark(), is_dark, "{preset:?}/{is_dark}: precondition");
+                assert_eq!(to_theme(&r)?.is_dark(), is_dark, "{preset:?}/{is_dark}");
+            }
+        }
+        let latte = |ctx: &ThemeContext| {
+            Theme::preset(Preset::KdeBreeze)
+                .with_palette(Palette::catppuccin_latte())
+                .resolve(ctx)
+        };
+        let asked_dark = to_theme(&latte(&ThemeContext::dark()))?;
+        let asked_light = to_theme(&latte(&ThemeContext::light()))?;
+        assert!(!asked_dark.is_dark());
+        assert_eq!(asked_dark.background, asked_light.background);
+        Ok(())
+    }
+
+    /// The font sizes are the theme's, which its text scale has scaled, in
+    /// the styled theme and in the config of its mode, so `Theme::change`
+    /// reproduces them.
+    #[test]
+    fn to_theme_takes_the_text_scaled_font_sizes() -> Mapped<()> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let unscaled = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_text_scale(1.5));
+            let (body, mono) = (&r.typography.body, &r.typography.monospace);
+            assert_ne!(
+                body.size_px, unscaled.typography.body.size_px,
+                "precondition"
+            );
+            assert_ne!(
+                mono.size_px, unscaled.typography.monospace.size_px,
+                "precondition"
+            );
+            let theme = to_theme(&r)?;
+            assert_eq!(theme.font_size, gpui::px(body.size_px));
+            assert_eq!(theme.mono_font_size, gpui::px(mono.size_px));
+            let config = if r.is_dark() {
+                &theme.dark_theme
+            } else {
+                &theme.light_theme
+            };
+            assert_eq!(config.font_size, Some(body.size_px));
+            assert_eq!(config.mono_font_size, Some(mono.size_px));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn is_dark_resolved_matches_background() -> Mapped<()> {
+        for (at, r) in every_resolved() {
+            let background = stated(r.colors.window.background, "colors.window.background")?;
+            assert_eq!(is_dark_resolved(&r)?, hsla(background).l < 0.5, "{at}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn defaults_field_helpers() {
+        for (at, r) in every_resolved() {
+            assert!(border_line_width(&r) >= 0.0, "{at}");
+            assert!(disabled_opacity(&r) >= 0.0, "{at}");
+            assert!(disabled_opacity(&r) <= 1.0, "{at}");
+            assert!(border_opacity(&r) >= 0.0, "{at}");
+        }
+    }
+
+    #[test]
+    fn icon_sizes_helper() {
+        for (at, r) in every_resolved() {
+            let toolbar = icon_sizes(&r).toolbar;
+            assert!(toolbar.is_some(), "{at}: the toolbar icon size is stated");
+            assert!(toolbar.is_some_and(|size| size > 0.0), "{at}");
+        }
+    }
+
+    #[test]
+    fn text_scale_helper() {
+        for (at, r) in every_resolved() {
+            assert!(text_scale(&r).caption.size_px > 0.0, "{at}");
+        }
+    }
+
+    #[test]
+    fn font_weight_helper() -> Mapped<()> {
+        for (at, r) in every_resolved() {
+            assert!((100..=900).contains(&font_weight(&r)?), "{at}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn mono_font_weight_helper() -> Mapped<()> {
+        for (at, r) in every_resolved() {
+            assert!((100..=900).contains(&mono_font_weight(&r)?), "{at}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dialog_button_order_helper() -> Mapped<()> {
+        for (_, r) in every_resolved() {
+            dialog_button_order(&r)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn line_height_helper() {
+        for (at, r) in every_resolved() {
+            assert!(line_height(&r) > 0.0, "{at}");
+        }
+    }
+
+    #[test]
+    fn geometry_helpers() -> Mapped<()> {
+        for (at, r) in every_resolved() {
+            assert!(dialog_button_gap(&r) >= 0.0, "{at}");
+            assert!(scrollbar_groove_width(&r)? > 0.0, "{at}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn selection_and_disabled_helpers() -> Mapped<()> {
+        for (_, r) in every_resolved() {
+            let _ = selection_text_color(&r);
+            selection_inactive_background(&r)?;
+            selection_inactive_text_color(&r)?;
+            list_header_hover_background(&r)?;
+            list_header_active_background(&r)?;
+            let _ = disabled_text_color(&r);
+        }
+        Ok(())
+    }
+
+    /// The ring's width is never negative; its offset may be (inside the
+    /// part, `FocusRing::offset`: adwaita's is negative), and is finite.
+    #[test]
+    fn focus_ring_helpers() -> Mapped<()> {
+        let mut inside = Vec::new();
+        for (at, r) in every_resolved() {
+            assert!(focus_ring_width(&r)? >= 0.0, "{at}");
+            let offset = focus_ring_offset(&r);
+            assert!(offset.is_finite(), "{at}");
+            if offset < 0.0 {
+                inside.push(at);
+            }
+        }
+        assert!(!inside.is_empty(), "no preset draws its ring inside");
+        Ok(())
+    }
 }
