@@ -1,7 +1,7 @@
-//! [`crate::styles`] on the 0.8.0 model: each function reads what its 0.7.2
-//! namesake reads, at its home in the table of homes, and hands it to the
-//! function that namesake hands its own reads to, so both return the same
-//! style function from the same values.
+//! Style functions that give iced's widgets the platform's own colors: each
+//! function reads its values at their homes in the table of homes into a
+//! source struct and hands it to its core in [`crate::styles`], which
+//! builds the style function.
 //!
 //! Requires the `widgets` feature (on by default).
 

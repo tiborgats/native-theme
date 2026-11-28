@@ -128,14 +128,12 @@ pub(crate) struct Look {
     pub(crate) diameter: f32,
     /// `spinner.stroke_width`: the arc's stroke.
     pub(crate) stroke_width: f32,
-    /// `spinner.fill_color`: the arc, and a Material or Lucide indicator's
-    /// tint.
+    /// `spinner.color`: the arc, and a Material or Lucide indicator's tint.
     pub(crate) color: Color,
-    /// `defaults.text_color`: a freedesktop indicator's `currentColor`.
+    /// `colors.window.foreground`: a freedesktop indicator's `currentColor`.
     pub(crate) current_color: Color,
-    /// The 0.8.0 model's `spinner.period_ms`: the arc's period, a turn a
-    /// second ([`ARC_PERIOD_MS`]) where `None`, as the 0.7.2 model states
-    /// none.
+    /// `spinner.period_ms`: the arc's period, a turn a second
+    /// ([`ARC_PERIOD_MS`]) where `None`.
     pub(crate) period_ms: Option<NonZeroU32>,
 }
 

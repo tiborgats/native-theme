@@ -428,11 +428,10 @@ pub(crate) fn painted(background: Option<Background>) -> Color {
     }
 }
 
-/// A checked button's fill and label under the pointer and pressed, on the
-/// 0.8.0 model the theme's answers for `CHECKED | HOVER` and
-/// `CHECKED | PRESSED`, each where the theme states the checked fill or
-/// label for `CHECKED` alone (spec §10, rule 0; spec §2, `from_state`).
-/// `None` is the checked one at rest, as on 0.7.2's, which states none.
+/// A checked button's fill and label under the pointer and pressed: the
+/// theme's answers for `CHECKED | HOVER` and `CHECKED | PRESSED`, each where
+/// the theme states the checked fill or label for `CHECKED` alone (spec §10,
+/// rule 0; spec §2, `from_state`). `None` is the checked one at rest.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct CheckedStates {
     pub hover_background: Option<Color>,
@@ -486,12 +485,11 @@ pub(crate) struct StateLine {
 }
 
 /// A checked button's stroke at rest, under the pointer, pressed and
-/// disabled, on the 0.8.0 model each the theme's answer for `CHECKED`,
-/// `CHECKED | HOVER`, `CHECKED | PRESSED` and `CHECKED | DISABLED` where it
-/// states the stroke for the state by the spec's two queries (spec §2,
-/// `from_state`; spec §10, rule 0a), at the width it states there. `None`
-/// is the unchecked button's border in that status, as on 0.7.2's, which
-/// states none.
+/// disabled: each the theme's answer for `CHECKED`, `CHECKED | HOVER`,
+/// `CHECKED | PRESSED` and `CHECKED | DISABLED` where it states the stroke
+/// for the state by the spec's two queries (spec §2, `from_state`; spec §10,
+/// rule 0a), at the width it states there. `None` is the unchecked button's
+/// border in that status.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct CheckedBorders {
     pub rest: Option<StateLine>,
@@ -513,36 +511,30 @@ impl CheckedBorders {
     }
 }
 
-/// What the button styles read from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset. A hover or
-/// pressed fill or label no rule states is `None`, and the button is then
-/// iced's own for that status (spec §2, `from_state`), never the idle fill
-/// composited over itself; the disabled look where the theme states no
-/// opacity is iced's own too (spec §10, rule 0). The 0.7.2 model states
-/// both. A fill, a label or a border property at rest the theme leaves
-/// unstated is `None`, iced's own class's at rest (spec §10, rule 0); the
-/// 0.7.2 model states each.
+/// What the button styles read from the theme. A hover or pressed fill or
+/// label no rule states is `None`, and the button is then iced's own for
+/// that status (spec §2, `from_state`), never the idle fill composited over
+/// itself; the disabled look where the theme states no opacity is iced's
+/// own too (spec §10, rule 0). A fill, a label or a border property at rest
+/// the theme leaves unstated is `None`, iced's own class's at rest (spec
+/// §10, rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ButtonSource {
     pub background: Option<Color>,
     pub hover_background: Option<Layer>,
-    /// The pressed fill: 0.7.2's `active_background`, its hover layer where
-    /// that is unset, which its connector drew as the pressed one.
+    /// The pressed fill.
     pub active_background: Option<Layer>,
     pub disabled_background: Option<Color>,
     /// The fill of a disabled checked button where the theme states the
-    /// disabled fill: on the 0.8.0 model its answer for
-    /// `DISABLED | CHECKED`, on 0.7.2's, which states one disabled fill,
-    /// `disabled_background`.
+    /// disabled fill: its answer for `DISABLED | CHECKED`.
     pub checked_disabled_background: Option<Color>,
     pub checked_background: Option<Color>,
     /// Where the theme states no checked fill, whether a checked button is
     /// drawn in the primary button's fill and label in the same status, by
-    /// which iced marks a chosen button (the 0.8.0 model: spec §10, rule
-    /// 0a), else in the pressed pair (0.7.2's chain); and whether a stated
-    /// checked fill the theme states no checked label for is lettered in
-    /// the label at rest (0.8.0: spec §10, rule 0a), else in the pressed one
-    /// (0.7.2).
+    /// which iced marks a chosen button (spec §10, rule 0a), else in the
+    /// pressed pair; and whether a stated checked fill the theme states no
+    /// checked label for is lettered in the label at rest (spec §10, rule
+    /// 0a), else in the pressed one.
     pub checked_primary: bool,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -554,19 +546,16 @@ pub(crate) struct ButtonSource {
     pub checked_states: CheckedStates,
     pub disabled_opacity: Option<f32>,
     pub border: PartOutline,
-    /// The primary button's own border: 0.7.2's `border`, which the model
-    /// gives every button.
+    /// The primary button's own border.
     pub primary_border: PartOutline,
     pub hover_border_color: Option<Line>,
-    /// The border of a pressed button: 0.7.2's `hover_border_color`, which a
-    /// pressed button keeps.
+    /// The border of a pressed button.
     pub pressed_border_color: Option<Line>,
-    /// The primary button's own hovered and pressed borders: 0.7.2's
-    /// `hover_border_color`, which the model gives every button.
+    /// The primary button's own hovered and pressed borders.
     pub primary_hover_border_color: Option<Line>,
     pub primary_pressed_border_color: Option<Line>,
     /// The border of a disabled button where the theme states one for
-    /// `DISABLED`, else the one at rest, faded; 0.7.2 states none.
+    /// `DISABLED`, else the one at rest, faded.
     pub disabled_border_color: Option<Line>,
     /// The primary button's own disabled border.
     pub primary_disabled_border_color: Option<Line>,
@@ -796,45 +785,40 @@ pub(crate) fn button_toggle_from(
     }
 }
 
-/// What [`crate::next::styles::toolbar_button`] reads of the toolbar, of either model: each
-/// `toolbar.button_*` field, `None` where unset.
+/// What [`crate::next::styles::toolbar_button`] reads of the toolbar: each
+/// `toolbar.button(..)` and `toolbar.button_label(..)` value, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ToolbarButtonSource {
-    /// The fill at rest of a button that is off, on the 0.8.0 model where
-    /// the theme states it (`toolbar.button(NONE)`); `None` is no fill, as
-    /// on 0.7.2's.
+    /// The fill at rest of a button that is off, where the theme states it
+    /// (`toolbar.button(NONE)`); `None` is no fill.
     pub rest_background: Option<Color>,
-    /// The fill of a disabled button, on the 0.8.0 model where the theme
-    /// states it (`toolbar.button(DISABLED)`); `None` is no fill, as on
-    /// 0.7.2's.
+    /// The fill of a disabled button, where the theme states it
+    /// (`toolbar.button(DISABLED)`); `None` is no fill.
     pub disabled_background: Option<Color>,
     pub hover_background: Option<Layer>,
     pub active_background: Option<Layer>,
     pub checked_background: Option<Color>,
     /// The fill and the label of a checked button under the pointer and
-    /// pressed, on the 0.8.0 model where the theme states a checked fill or
-    /// label (`toolbar.button(CHECKED | HOVER)`, `(CHECKED | PRESSED)`, and
-    /// their `toolbar.button_label`); `None` is the checked one at rest, as
-    /// on 0.7.2's.
+    /// pressed, where the theme states a checked fill or label
+    /// (`toolbar.button(CHECKED | HOVER)`, `(CHECKED | PRESSED)`, and their
+    /// `toolbar.button_label`); `None` is the checked one at rest.
     pub checked_states: CheckedStates,
-    /// The fill of a disabled checked button, on the 0.8.0 model where the
-    /// theme states it (`toolbar.button(DISABLED | CHECKED)`); `None` is no
-    /// fill, as on 0.7.2's.
+    /// The fill of a disabled checked button, where the theme states it
+    /// (`toolbar.button(DISABLED | CHECKED)`); `None` is no fill.
     pub checked_disabled_background: Option<Color>,
     pub hover_border_color: Option<Line>,
     pub checked_border_color: Option<Line>,
-    /// The outline of a pressed button that is off, and of a checked one
-    /// under the pointer and pressed: 0.7.2's `button_hover_border_color`,
-    /// over `button_checked_border_color` where checked.
+    /// The outline of a pressed button that is off, where a rule states
+    /// `toolbar.button(PRESSED)`'s stroke.
     pub pressed_border_color: Option<Line>,
     pub checked_hover_border_color: Option<Line>,
     pub checked_pressed_border_color: Option<Line>,
-    /// The toolbar's own labels, on the 0.8.0 model; `None` on 0.7.2's,
-    /// whose toolbar button is lettered in the push button's labels.
+    /// The toolbar's own labels; `None` letters the toolbar button in the
+    /// push button's labels.
     pub labels: Option<ToolbarLabels>,
-    /// The toolbar button's own outline, on the 0.8.0 model; `None` on
-    /// 0.7.2's, whose toolbar button is outlined as the push button at rest
-    /// (its width and corners) in no colour at rest.
+    /// The toolbar button's own outline; `None` outlines it as the push
+    /// button at rest (its width and corners) in no colour at rest.
     pub outline: Option<ToolbarOutline>,
 }
 
@@ -1231,18 +1215,17 @@ pub(crate) fn button_default_from(
     }
 }
 
-/// What [`crate::next::styles::button_link`] reads, of either model. A hover or pressed fill or
-/// label `None` is iced's own text button's for the status (spec §2,
+/// What [`crate::next::styles::button_link`] reads. A hover or pressed fill
+/// or label `None` is iced's own text button's for the status (spec §2,
 /// `from_state`). The fill and the label at rest and the disabled label the
 /// theme leaves unstated are `None`, iced's own text button's (spec §10,
-/// rule 0); the 0.7.2 model states each.
+/// rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LinkSource {
     pub background: Option<Color>,
     /// The hover layer over the idle fill.
     pub hover_background: Option<Layer>,
-    /// The pressed layer over the idle fill: on the 0.7.2 model the idle
-    /// fill itself.
+    /// The pressed layer over the idle fill.
     pub pressed_background: Option<Layer>,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -1305,10 +1288,8 @@ pub(crate) fn button_link_from(
 /// [`crate::next::styles::text_editor`] each emit, of the field's
 /// [`InputSource`]: the fill, the border and the value of a field at rest
 /// and disabled, the hovered and focused fields' strokes, and the two
-/// colours every state shares. The 0.7.2 model states one `InputTheme` for
-/// both fields, the multi-line one's border at rest being its own
-/// `text_area.border`; the 0.8.0 model gives the editor every colour of its
-/// own, from `text_area`.
+/// colours every state shares. The model gives the editor every colour of
+/// its own, from `text_area`.
 #[derive(Clone, Copy)]
 struct InputColors {
     active: (Color, Border, Color),
@@ -1416,15 +1397,15 @@ impl InputColors {
     }
 }
 
-/// What the field styles read, of either model: the field's colours, its
-/// border, and the focus ring's colour, width and offset.
+/// What the field styles read: the field's colours, its border, and the
+/// focus ring's colour, width and offset.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InputSource {
     /// The fill, the value, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated,
-    /// iced's own field's (spec §10, rule 0); the 0.7.2 model states each.
+    /// iced's own field's (spec §10, rule 0).
     /// The disabled value where the theme states it for the disabled state
-    /// (on the 0.8.0 model a rule for `DISABLED`, spec §2, `from_state`);
+    /// (a rule for `DISABLED`, spec §2, `from_state`);
     /// `None` where it does not, iced's own disabled value where iced's own
     /// field changes it, else the value at rest ([`in_state`]).
     pub background: Option<Color>,
@@ -1522,19 +1503,14 @@ pub(crate) fn text_editor_from(
 }
 
 /// The fills, the border strokes and the label a box, or a radio, that is
-/// not disabled shows, of either model: the 0.7.2 model states one
-/// `CheckboxTheme` for both controls. The four hover values are `None` where
-/// the theme states nothing for the hovered box, which is then iced's own
-/// (spec §2, `from_state`); the 0.7.2 model's unset soft options are the
-/// platform saying the box looks as it does at rest, and its reads state
-/// that. A fill or a stroke at rest the theme leaves unstated is `None`,
-/// iced's own control's at rest (spec §10, rule 0); the 0.7.2 model states
-/// each.
+/// not disabled shows. The four hover values are `None` where the theme
+/// states nothing for the hovered box, which is then iced's own (spec §2,
+/// `from_state`). A fill or a stroke at rest the theme leaves unstated is
+/// `None`, iced's own control's at rest (spec §10, rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckFills {
     pub checked: Option<Color>,
-    /// The unchecked fill: `checkbox.unchecked_background`, or the box's own
-    /// fill where that is unset.
+    /// The unchecked fill: the indicator's at rest.
     pub unchecked: Option<Color>,
     /// The fill of an unchecked box under the pointer: its hover layer over
     /// the unchecked fill.
@@ -1542,8 +1518,7 @@ pub(crate) struct CheckFills {
     /// The fill of a checked box under the pointer.
     pub checked_hover_fill: Option<Color>,
     pub checked_border: Option<Line>,
-    /// `checkbox.unchecked_border_color`, or the box's own border colour
-    /// where that is unset.
+    /// The unchecked border: the indicator's stroke at rest.
     pub unchecked_border: Option<Line>,
     /// The border of an unchecked box under the pointer.
     pub hover_border: Option<Line>,
@@ -1604,7 +1579,7 @@ impl CheckFills {
     }
 }
 
-/// What the check box style reads from the theme, of either model.
+/// What the check box style reads from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CheckboxSource {
     pub fills: CheckFills,
@@ -1626,12 +1601,12 @@ pub(crate) struct CheckboxSource {
     pub disabled_mark: Option<Color>,
     /// The labels, the mark, the stroke's width and the corners: each
     /// `None` where the theme leaves it unstated, iced's own box's in the
-    /// status (spec §10, rule 0); the 0.7.2 model states each.
+    /// status (spec §10, rule 0).
     pub label: Option<Color>,
     pub disabled_label: Option<Color>,
-    /// The checked disabled box's label: on the 0.8.0 model the one a rule
-    /// for `DISABLED` states at `DISABLED|CHECKED` by spec §2's two
-    /// queries, else the unchecked disabled box's.
+    /// The checked disabled box's label: the one a rule for `DISABLED`
+    /// states at `DISABLED|CHECKED` by spec §2's two queries, else the
+    /// unchecked disabled box's.
     pub checked_disabled_label: Option<Color>,
     pub border_width: Option<f32>,
     pub border_radius: Option<f32>,
@@ -1815,8 +1790,7 @@ pub(crate) fn radio_from(
     }
 }
 
-/// What the switch style reads from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset.
+/// What the switch style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SwitchSource {
     /// `None` where the theme states no disabled opacity: a disabled switch
@@ -1824,21 +1798,18 @@ pub(crate) struct SwitchSource {
     pub disabled_opacity: Option<f32>,
     /// The track and the thumb at rest, on and off: each `None` where the
     /// theme leaves it unstated, iced's own switch's at rest (spec §10, rule
-    /// 0); the 0.7.2 model states each.
+    /// 0).
     pub checked_background: Option<Color>,
     pub unchecked_background: Option<Color>,
     /// The track of a switch under the pointer, on and off: its hover layer
     /// over the track at rest. `None` where the theme states nothing for the
-    /// hovered switch, which is then iced's own (spec §2, `from_state`); the
-    /// 0.7.2 model's unset hover layers are the platform saying the track
-    /// looks as it does at rest, and its reads state that.
+    /// hovered switch, which is then iced's own (spec §2, `from_state`).
     pub hovered_checked_background: Option<Color>,
     pub hovered_unchecked_background: Option<Color>,
     pub disabled_checked_background: Option<Color>,
     pub disabled_unchecked_background: Option<Color>,
     pub thumb_background: Option<Color>,
-    /// The off thumb: `switch.unchecked_thumb_background`, or the on one
-    /// where that is unset.
+    /// The off thumb: `switch.thumb(NONE)`'s fill.
     pub unchecked_thumb_background: Option<Color>,
     /// The thumb of a hovered switch, on and off.
     pub hovered_thumb: Option<Color>,
@@ -2036,35 +2007,31 @@ pub(crate) fn toggler_from(
     }
 }
 
-/// What the drop-down field's style reads from the theme, of either model:
-/// each field's 0.7.2 name, soft options as `None` where unset.
+/// What the drop-down field's style reads from the theme, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PickListSource {
     /// The fill, the label, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated, iced's
-    /// own field's (spec §10, rule 0); the 0.7.2 model states each.
+    /// own field's (spec §10, rule 0).
     pub background: Option<Color>,
     /// The field under the pointer: its hover layer over the idle fill.
     /// `None` where the theme states nothing for the hovered field, which is
-    /// then iced's own (spec §2, `from_state`); the 0.7.2 model's unset hover
-    /// layer is the platform saying the field looks as it does at rest, and
-    /// its reads state that.
+    /// then iced's own (spec §2, `from_state`).
     pub hovered_background: Option<Color>,
     pub label: Option<Color>,
     pub placeholder: Option<Color>,
     /// The open field's layer over the idle fill; `None` where the theme
     /// states none.
     pub open_background: Option<Layer>,
-    /// The open field's layer under the pointer: 0.7.2's
-    /// `open_background`, which the field keeps under the pointer.
+    /// The open field's layer under the pointer.
     pub open_hover_background: Option<Layer>,
     pub border: PartOutline,
     /// The border under the pointer, `None` as the hover fill.
     pub hover_border_color: Option<Line>,
     /// The open field's border; `None` where the theme states none.
     pub open_border_color: Option<Line>,
-    /// The open field's border under the pointer: 0.7.2's
-    /// `open_border_color`.
+    /// The open field's border under the pointer.
     pub open_hover_border_color: Option<Line>,
 }
 
@@ -2130,10 +2097,9 @@ pub(crate) fn pick_list_from(
     }
 }
 
-/// What the menu style reads from the theme, of either model. Each value
-/// `None` is one the theme leaves unstated, iced's own then
-/// (`overlay::menu::default`; spec §10, rule 0, and §2, `from_state`, for
-/// the two hovered values); the 0.7.2 model states all but the shadow.
+/// What the menu style reads from the theme. Each value `None` is one the
+/// theme leaves unstated, iced's own then (`overlay::menu::default`; spec
+/// §10, rule 0, and §2, `from_state`, for the two hovered values).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MenuSource {
     pub background: Option<Color>,
@@ -2195,16 +2161,15 @@ pub(crate) fn menu_from(
     }
 }
 
-/// What the slider style reads from the theme, of either model: each
-/// field's 0.7.2 name, soft options as `None` where unset.
+/// What the slider style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SliderSource {
     /// The filled rail, the rest of the rail and the thumb at rest: each
     /// `None` where the theme leaves it unstated, iced's own slider's (spec
-    /// §10, rule 0); the 0.7.2 model states each.
+    /// §10, rule 0).
     pub fill_color: Option<Color>,
     /// The filled rail under the pointer and dragged, where the theme
-    /// states it; 0.7.2's connector drew it as at rest.
+    /// states it.
     pub hovered_fill_color: Option<Color>,
     pub dragged_fill_color: Option<Color>,
     pub track_color: Option<Color>,
@@ -2212,12 +2177,10 @@ pub(crate) struct SliderSource {
     pub thumb_color: Option<Color>,
     /// The thumb under the pointer, its hover layer over the thumb's fill;
     /// `None` where the theme states nothing for the hovered thumb, which
-    /// is then iced's own (spec §2, `from_state`). The 0.7.2 model's unset
-    /// hover layer is the platform saying the thumb does not change, and
-    /// its reads state that.
+    /// is then iced's own (spec §2, `from_state`).
     pub hovered_thumb: Option<Color>,
     /// The dragged thumb, its pressed layer over the thumb's fill; `None`,
-    /// iced's own, where the theme states none (0.7.2 states none).
+    /// iced's own, where the theme states none.
     pub pressed_thumb: Option<Color>,
     pub thumb_diameter: Option<f32>,
     /// The width of the thumb's outline in every status, where it is drawn.
@@ -2226,8 +2189,7 @@ pub(crate) struct SliderSource {
     pub thumb_border_color: Option<Line>,
     /// The thumb's stroke under the pointer and while dragged, where the
     /// theme states one for the state, else as [`in_state`] gives it: the
-    /// stroke at rest, iced's own handle not changing its border. 0.7.2's
-    /// dragged thumb keeps the hovered stroke, and its reads state that.
+    /// stroke at rest, iced's own handle not changing its border.
     pub thumb_hover_border_color: Option<Line>,
     pub thumb_pressed_border_color: Option<Line>,
 }
@@ -2335,14 +2297,13 @@ pub(crate) fn slider_from(
     }
 }
 
-/// What the scrollable's style reads from the theme, of either model: the
-/// rail's fill, the scroller's at rest, under the pointer and dragged, and
-/// whether the bar floats.
+/// What the scrollable's style reads from the theme: the rail's fill, the
+/// scroller's at rest, under the pointer and dragged, and whether the bar
+/// floats.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollbarSource {
     /// The rail's fill and the scroller's at rest: each `None` where the
-    /// theme leaves it unstated, iced's own scrollable's (spec §10, rule 0);
-    /// the 0.7.2 model states each.
+    /// theme leaves it unstated, iced's own scrollable's (spec §10, rule 0).
     pub track: Option<Color>,
     pub thumb: Option<Color>,
     /// The scroller under the pointer; `None` where the theme states nothing
@@ -2353,11 +2314,10 @@ pub(crate) struct ScrollbarSource {
     pub dragged_thumb: Option<Color>,
     pub overlay_mode: bool,
     /// The scroller's stroke at rest and its width, laid over its fill;
-    /// `None`, iced's own, where the theme states none (0.7.2 has no
-    /// field for it).
+    /// `None`, iced's own, where the theme states none.
     pub thumb_edge: Option<(f32, Line)>,
     /// The scroller's corners; `None`, iced's own, where the theme states
-    /// none (0.7.2 has no field for them).
+    /// none.
     pub thumb_radius: Option<Radius>,
     /// The scroller's stroke under the pointer and dragged, where the theme
     /// states one for the state; else as [`in_state`] gives it.
@@ -2656,15 +2616,15 @@ impl SegmentPosition {
     }
 }
 
-/// What the segmented control's styles read from the theme, of either
-/// model: each field's 0.7.2 name, soft options as `None` where unset.
+/// What the segmented control's styles read from the theme, `None` where
+/// unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SegmentedSource {
     /// The window under the control.
     pub window_background: Color,
     /// The group fill and an unselected segment's label: each `None` where
     /// the theme leaves it unstated, iced's own container's and segment's
-    /// (spec §10, rule 0); the 0.7.2 model states each.
+    /// (spec §10, rule 0).
     pub background: Option<Color>,
     pub label: Option<Color>,
     /// The control's outline, its stroke laid over the group fill; each
@@ -2681,14 +2641,13 @@ pub(crate) struct SegmentedSource {
     /// the group; `None` where the theme states none, no fill then.
     pub hover_background: Option<Color>,
     /// An unselected segment's fill while pressed, painted as given; `None`
-    /// where the theme states none, as [`in_state`] gives it then. 0.7.2's
-    /// pressed segment is the hovered one, and its reads state that.
+    /// where the theme states none, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
     /// The opacity a disabled control is faded by as one widget; `None`
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
     /// The control's shadow as iced draws one; `None`, iced's own, where
-    /// the theme states none (0.7.2 has no shadow geometry).
+    /// the theme states none.
     pub shadow: Option<Shadow>,
 }
 
@@ -2867,18 +2826,17 @@ pub(crate) fn segment_from(
     }
 }
 
-/// What the expander's styles read from the theme, of either model.
+/// What the expander's styles read from the theme.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExpanderSource {
     /// The header's fill under the pointer, painted as given; `None` where
     /// the theme states none, no fill then.
     pub hover_background: Option<Color>,
     /// The header's fill while pressed, painted as given; `None` where the
-    /// theme states none, as [`in_state`] gives it then. 0.7.2's pressed
-    /// header is the hovered one, and its reads state that.
+    /// theme states none, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
     /// The header's label: `None` where the theme leaves it unstated, iced's
-    /// own header's (spec §10, rule 0); the 0.7.2 model states it.
+    /// own header's (spec §10, rule 0).
     pub label: Option<Color>,
     /// The opacity a disabled header is faded by: the expander states none
     /// of its own, so the theme's.
@@ -2888,7 +2846,7 @@ pub(crate) struct ExpanderSource {
     pub border: PartOutline,
     pub frame_enabled: Option<bool>,
     /// The frame's shadow as iced draws one; `None`, iced's own, where the
-    /// theme states none (0.7.2 has no shadow geometry).
+    /// theme states none.
     pub shadow: Option<Shadow>,
 }
 

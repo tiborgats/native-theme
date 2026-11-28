@@ -451,7 +451,6 @@ use native_theme_test_fixtures as icon_fixture;
 mod focus_ring;
 pub mod icons;
 pub mod next;
-pub mod palette;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]

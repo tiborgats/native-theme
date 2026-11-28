@@ -2271,6 +2271,84 @@ fn an_aw_tab_sidebar_and_list_no_hover_rule_states_are_iced_aws_own() -> TestRes
     Ok(())
 }
 
+/// The card's border is not overdrawn by a section fill: `iced_aw` 0.14.1
+/// paints the head, the body and the foot after the card's fill and border,
+/// each across the card's whole width (`widget/card.rs`, `draw`,
+/// `draw_head`, `draw_body`, `draw_foot`), so under every bundled preset in
+/// both schemes the three section fills paint nothing, while the card's own
+/// fill is `card.container(NONE)`'s solid fill and its border that part's
+/// stroke: its width, and its colour laid over the fill by its alignment
+/// (a stated `Stroke::None` 0 wide); each unstated value `iced_aw`'s own.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn no_section_fill_overdraws_the_cards_border() -> TestResult {
+    use crate::styles::Line;
+    use iced_aw::style::Status;
+    use native_theme::next::StrokeAlign;
+    let mut checked = 0;
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let style = super::aw::card(&r)?(&theme, Status::Active);
+        let own = iced_aw::style::card::primary(&theme, Status::Active);
+        for (section, fill) in [
+            ("head", style.head_background),
+            ("body", style.body_background),
+            ("foot", style.foot_background),
+        ] {
+            let Background::Color(color) = fill else {
+                return Err(format!("{preset:?}: the {section} fill is not a colour").into());
+            };
+            assert!(
+                color.a == 0.0,
+                "{preset:?}: the {section} fill {color:?} overdraws the border"
+            );
+        }
+        let c = r.card.container(WidgetState::NONE);
+        let fill = if c.stated.contains(PartStated::FILL) {
+            let Paint::Solid(color) = c.fill else {
+                return Err(format!("{preset:?}: the card's fill is not one colour").into());
+            };
+            Background::Color(to_color(color))
+        } else {
+            own.background
+        };
+        assert_eq!(style.background, fill, "{preset:?}: the card's fill");
+        let Background::Color(under) = fill else {
+            return Err(format!("{preset:?}: the card's fill is not a colour").into());
+        };
+        let (width, color) = if c.stated.contains(PartStated::STROKE) {
+            match c.stroke.prevailing() {
+                Stroke::None => (0.0, Line::none().over(under)),
+                Stroke::Uniform {
+                    width,
+                    color,
+                    align,
+                } => {
+                    let align = match align {
+                        StrokeAlign::Inside => crate::next::LineAlign::Inside,
+                        StrokeAlign::Center => crate::next::LineAlign::Center,
+                        StrokeAlign::Outside => crate::next::LineAlign::Outside,
+                        other => return Err(format!("{preset:?}: alignment {other:?}").into()),
+                    };
+                    let line = Line {
+                        align,
+                        ..Line::outside(to_color(color))
+                    };
+                    (width, line.over(under))
+                }
+                other => return Err(format!("{preset:?}: the card's stroke {other:?}").into()),
+            }
+        } else {
+            (own.border_width, own.border_color)
+        };
+        assert_eq!(style.border_width, width, "{preset:?}: the border's width");
+        assert_eq!(style.border_color, color, "{preset:?}: the border's colour");
+        checked += 1;
+    }
+    assert!(checked > 0, "no preset was checked");
+    Ok(())
+}
+
 /// A checked toggle and toolbar button whose theme states no checked fill
 /// are the primary button's fill and label in the same status (spec §10,
 /// rule 0a), which differ from the unchecked button at rest, a stated
