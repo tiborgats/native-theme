@@ -2,135 +2,43 @@
 //! [`native_theme::next::ResolvedTheme`], the rows of the 0.8.0 path
 //! ([`crate::next`], its `styles::*` outputs, its palette and its colour
 //! accessors) a colour stated there moves, under which statuses, and the
-//! platform presets in which it does not, and the 0.7.2 colour leaves the
-//! table of homes places there. Exported as `contract-homes.toml` at the
-//! crate root and held to the walk by
+//! platform presets in which it does not. Exported as `contract-homes.toml`
+//! at the crate root and held to the walk by
 //! `every_colour_home_moves_a_row_or_is_named`.
 //!
-//! The rows are named as the 0.7.2 walk names them ([`Reached`]): a palette
-//! slot of [`ROWS`], `styles::<fn>.<field>` for a field of
-//! `crate::next::styles::<fn>`'s output, `crate::<fn>` for the colour
-//! accessor `crate::next::<fn>`. The export is written by the 0.7.2 walk's
-//! renderers ([`render_moves`], [`render_named`], [`render_rows`]), the
-//! reasons of its `except` lists by [`render_excepted`].
+//! The homes walked are the ones `contract-homes.toml` lists, each with the
+//! 0.7.2 colour leaves the file places there: fixed data, which every
+//! regeneration writes back as it reads it ([`colour_homes`]).
+//!
+//! The rows are named as the 0.7.2 walk named them ([`Reached`]): a palette
+//! slot by its path ([`palette_slots`]), `styles::<fn>.<field>` for a field
+//! of `crate::next::styles::<fn>`'s output, `crate::<fn>` for the colour
+//! accessor `crate::next::<fn>`. The export is written by [`render_moves`],
+//! [`render_named`] and [`render_rows`], the reasons of its `except` lists
+//! by [`render_excepted`].
 
 use super::*;
 
 use crate::next::Mapped;
 use crate::next::styles as next_styles;
 use crate::styles::SegmentPosition;
+use iced_aw::style::{card, menu_bar, selection_list, sidebar, tab_bar};
+use iced_core::Color;
+use iced_core::theme::Theme;
+use iced_widget::overlay::menu;
+use iced_widget::{container, pane_grid, progress_bar, rule};
 use native_theme::next::{Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
 use native_theme_showcase_support::next::patch::home_patch_toml;
 
-/// The table of homes, whose rows name the homes of the 0.7.2 colour leaves.
-const HOMES_TABLE: &str = include_str!("../../../../native-theme/tests/next_homes.toml");
-
 /// The exported home-to-row map as committed: the iced showcase reads it to
-/// name the rows a colour home moves in its Widget Info.
+/// name the rows a colour home moves in its Widget Info, and the walk takes
+/// its homes from it.
 const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
 const REGENERATE_HOMES: &str =
     "cargo test -p native-theme-iced --all-features --lib -- --ignored regenerate_contract_homes";
-
-/// The state queries the 0.8.0 style functions ask that the table of homes
-/// names for no colour leaf (the homes of `crate::next::styles`' `Unmapped`
-/// sources): a variant's outline, a disabled or pressed state 0.7.2 had no
-/// field for, a checked indicator's fill under the pointer and a disabled
-/// checked box's mark and label, each asked at its two flags; the colour
-/// homes of the same kind docs/showcase-elements.toml lists that none of
-/// them asks, which [`UNREAD_HOMES`] names: a flat button's own label at
-/// rest, hovered, pressed, focused and checked looks, a flat button's icon, a toolbar
-/// button's icon, the primary button's focused outline; and a home
-/// docs/showcase-elements.toml lists in a state none of them asks, whose
-/// rule reaches a state one asks: `toolbar.button(PRESSED|CHECKED)
-/// .stroke.color`, which `toolbar_button` asks as
-/// `toolbar.button(PRESSED|HOVER|CHECKED)`, iced's pressed status being
-/// under the pointer.
-const QUERIED_HOMES: &[&str] = &[
-    "button.body(CHECKED).stroke.color",
-    "button.body(CHECKED; variant=Flat).fill",
-    "button.body(CHECKED; variant=Flat).stroke.color",
-    "button.body(DISABLED).stroke.color",
-    "button.body(DISABLED; variant=Primary).stroke.color",
-    "button.body(DISABLED|CHECKED).stroke.color",
-    "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
-    "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color",
-    "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-    "button.body(HOVER; variant=Flat).fill",
-    "button.body(HOVER; variant=Flat).stroke.color",
-    "button.body(HOVER; variant=Primary).stroke.color",
-    "button.body(HOVER|CHECKED).fill",
-    "button.body(HOVER|CHECKED).stroke.color",
-    "button.body(HOVER|CHECKED; variant=Flat).fill",
-    "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-    "button.body(NONE; variant=Primary).stroke.color",
-    "button.body(PRESSED; variant=Flat).fill",
-    "button.body(PRESSED; variant=Flat).stroke.color",
-    "button.body(PRESSED; variant=Primary).stroke.color",
-    "button.body(PRESSED|CHECKED).fill",
-    "button.body(PRESSED|CHECKED).stroke.color",
-    "button.body(PRESSED|CHECKED; variant=Flat).fill",
-    "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
-    "button.icon(CHECKED; variant=Flat).color",
-    "button.icon(HOVER; variant=Flat).color",
-    "button.icon(HOVER|CHECKED; variant=Flat).color",
-    "button.icon(NONE; variant=Flat).color",
-    "button.icon(PRESSED; variant=Flat).color",
-    "button.icon(PRESSED|CHECKED; variant=Flat).color",
-    "button.label(CHECKED; variant=Flat).color",
-    "button.label(HOVER; variant=Flat).color",
-    "button.label(HOVER|CHECKED).color",
-    "button.label(HOVER|CHECKED; variant=Flat).color",
-    "button.label(NONE; variant=Flat).color",
-    "button.label(PRESSED; variant=Flat).color",
-    "button.label(PRESSED|CHECKED).color",
-    "button.label(PRESSED|CHECKED; variant=Flat).color",
-    "checkbox.checkmark(DISABLED|CHECKED).color",
-    "checkbox.indicator(DISABLED).stroke.color",
-    "checkbox.indicator(DISABLED|CHECKED).stroke.color",
-    "checkbox.indicator(HOVER|CHECKED).fill",
-    "checkbox.label(DISABLED|CHECKED).color",
-    "expander.header(PRESSED).fill",
-    "link.container(PRESSED).fill",
-    "menu.panel(NONE).stroke.color",
-    "radio.indicator(HOVER|CHECKED).fill",
-    "scrollbar.thumb(HOVER).stroke.color",
-    "scrollbar.thumb(NONE).stroke.color",
-    "scrollbar.thumb(PRESSED).stroke.color",
-    "segmented_control.segment(PRESSED).fill",
-    "segmented_control.separator(NONE).fill",
-    "slider.active_track(HOVER).fill",
-    "slider.active_track(PRESSED).fill",
-    "slider.thumb(PRESSED).fill",
-    "switch.thumb(HOVER).fill",
-    "switch.thumb(HOVER|CHECKED).fill",
-    "tab.tab(NONE).stroke.color",
-    "toolbar.button(DISABLED).fill",
-    "toolbar.button(DISABLED).stroke.color",
-    "toolbar.button(DISABLED|CHECKED).fill",
-    "toolbar.button(DISABLED|CHECKED).stroke.color",
-    "toolbar.button(HOVER|CHECKED).fill",
-    "toolbar.button(NONE).fill",
-    "toolbar.button(NONE).stroke.color",
-    "toolbar.button(PRESSED|CHECKED).fill",
-    "toolbar.button(PRESSED|CHECKED).stroke.color",
-    "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color",
-    "toolbar.button_icon(CHECKED).color",
-    "toolbar.button_icon(DISABLED).color",
-    "toolbar.button_icon(HOVER).color",
-    "toolbar.button_icon(HOVER|CHECKED).color",
-    "toolbar.button_icon(NONE).color",
-    "toolbar.button_icon(PRESSED).color",
-    "toolbar.button_icon(PRESSED|CHECKED).color",
-    "toolbar.button_label(CHECKED).color",
-    "toolbar.button_label(DISABLED).color",
-    "toolbar.button_label(HOVER).color",
-    "toolbar.button_label(HOVER|CHECKED).color",
-    "toolbar.button_label(PRESSED).color",
-    "toolbar.button_label(PRESSED|CHECKED).color",
-];
 
 /// A colour home that moves no row in any preset, and why: the kind of
 /// reason, as the 0.7.2 tables give it, and the reason.
@@ -164,8 +72,8 @@ const TOOL_ICON: &str = "iced's button draws its content in one `text_color` and
      button's icon (the crate's README, Limits); an application loads the icon in a colour \
      (`icons::to_svg_handle`)";
 
-/// The colour homes no row reads, or no patch states, that the 0.7.2 tables
-/// do not already name by a leaf the table of homes places there.
+/// The colour homes no row reads, or no patch states, that [`LEAF_HOMES`]
+/// does not name.
 const UNREAD_HOMES: &[UnreadHome] = &[
     UnreadHome {
         home: "button.body(CHECKED; variant=Flat).stroke.color",
@@ -377,6 +285,394 @@ const UNREAD_HOMES: &[UnreadHome] = &[
              does not parse) and `WindowChrome`'s parts are private, so the walk states no \
              colour there; `next::styles::application` reads it (src/next/styles.rs, \
              `application`)",
+    },
+];
+
+/// A colour home the 0.7.2 tables (`UNREAD_COLOURS`, `UNREACHABLE`) named by
+/// the colour leaf it holds, re-keyed by home: the table, the entry's name
+/// (the leaf, or the widget that is a prefix of it), the kind of reason and
+/// the reason, as the export records them.
+struct LeafHome {
+    home: &'static str,
+    table: &'static str,
+    entry: &'static str,
+    kind: &'static str,
+    why: &'static str,
+}
+
+const UNFOCUSED_SELECTION: &str = "iced draws a text field's selection only while the field is \
+     focused (`iced_widget-0.14.2/src/text_input.rs:500-503`, `text_editor.rs:1021`), so an \
+     unfocused selection has no look to give";
+
+const MENU_PRESSED: &str = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` \
+     alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's \
+     drop-down menu `Style` has a selected look only \
+     (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`); and an `iced_aw` menu's items are the \
+     consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`)";
+
+const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with the menus' `path`, \
+     one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
+     `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
+
+const NO_DISABLED_SLIDER: &str = "the same: no disabled slider \
+     (`iced_widget-0.14.2/src/slider.rs:578-585`)";
+
+const NO_STATUS_BAR: &str = "iced 0.14 and `iced_aw` 0.14.1 have no status bar";
+
+const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whether the OS draws \
+     a border and a title bar at all -- and nothing to colour them with \
+     (`iced_core-0.14.0/src/window/settings.rs:65-66`)";
+
+/// The colour homes no row reads that the 0.7.2 tables named by a leaf the
+/// home holds.
+const LEAF_HOMES: &[LeafHome] = &[
+    LeafHome {
+        home: "button.body(FOCUS_VISIBLE).stroke.color",
+        table: "UNREAD_COLOURS",
+        entry: "button.focus_border_color",
+        kind: "no receiver",
+        why: "an iced button takes no keyboard focus: it implements no `operate` for `Focusable`, \
+             and its status has no focused variant (`iced_widget-0.14.2/src/button.rs:257-273`, \
+             `:471-498`)",
+    },
+    LeafHome {
+        home: "colors.caret",
+        table: "UNREAD_COLOURS",
+        entry: "input.caret_color",
+        kind: "no receiver",
+        why: "iced draws the caret in the value colour: a 1 px quad filled with `style.value` \
+             (`iced_widget-0.14.2/src/text_input.rs:520-533`, `text_editor.rs:1040-1046`), and \
+             neither `Style` has a caret field",
+    },
+    LeafHome {
+        home: "colors.selection.foreground",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.selection_text_color",
+        kind: "inherited",
+        why: "the selected-item labels that rows read inherit it: `menu.hover_text_color`, \
+             `sidebar.selection_text_color` and `list.selection_text_color` \
+             (`docs/inheritance-rules.toml:198`, `:227`, `:243`)",
+    },
+    LeafHome {
+        home: "colors.selection.unfocused_background",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.selection_inactive_background",
+        kind: "no receiver",
+        why: UNFOCUSED_SELECTION,
+    },
+    LeafHome {
+        home: "colors.selection.unfocused_foreground",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.selection_inactive_text_color",
+        kind: "no receiver",
+        why: UNFOCUSED_SELECTION,
+    },
+    LeafHome {
+        home: "colors.shadow",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.shadow_color",
+        kind: "no receiver",
+        why: "an iced `Shadow` is a colour, an offset and a blur radius \
+             (`iced_core-0.14.0/src/shadow.rs:5-14`), and the model states the colour alone, so \
+             every `shadow` field stays iced's default (the `.shadow` entries of `DERIVED`)",
+    },
+    LeafHome {
+        home: "colors.text_selection.foreground",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.text_selection_color",
+        kind: "no receiver",
+        why: "`text_input::Style.selection` and `text_editor::Style.selection` are the fill of a \
+             quad drawn behind the text (`iced_widget-0.14.2/src/text_input.rs:561-571`, \
+             `text_editor.rs:1049-1059`), and the text over it is drawn whole in `value` \
+             (`text_input.rs:615-627`, `text_editor.rs:1010-1015`): no colour for the selected \
+             run",
+    },
+    LeafHome {
+        home: "colors.window.foreground_muted",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.muted_color",
+        kind: "ruled",
+        why: "iced's secondary text, `text::secondary`, paints `extended.secondary.base.color` \
+             (`iced_core-0.14.0/src/widget/text.rs:452-456`), and the connector fills that slot \
+             from `input.placeholder_color` (`src/extended.rs:99-100`) on purpose: the slot is \
+             also `button::secondary`'s fill, and the contract counts the labels `readable()` \
+             substitutes on it (`SECONDARY_LABEL_SUBSTITUTED`). The muted colour reaches iced \
+             through the leaves that inherit it, `input.placeholder_color` among them \
+             (`docs/inheritance-rules.toml:174`, `:205`, `:206`, `:210`, `:216`). Ruling T12a C3",
+    },
+    LeafHome {
+        home: "combo_box.field(DISABLED).fill",
+        table: "UNREAD_COLOURS",
+        entry: "combo_box.disabled_background",
+        kind: "no receiver",
+        why: "`pick_list::Status` is Active, Hovered and Opened, with no disabled state \
+             (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
+    },
+    LeafHome {
+        home: "combo_box.label(DISABLED).color",
+        table: "UNREAD_COLOURS",
+        entry: "combo_box.disabled_text_color",
+        kind: "no receiver",
+        why: "the same: no disabled pick list (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
+    },
+    LeafHome {
+        home: "link.label(VISITED).color",
+        table: "UNREAD_COLOURS",
+        entry: "link.visited_text_color",
+        kind: "no receiver",
+        why: "`button::Status` is Active, Hovered, Pressed and Disabled, with no visited state \
+             (`iced_widget-0.14.2/src/button.rs:471-480`)",
+    },
+    LeafHome {
+        home: "list.grid_color",
+        table: "UNREACHABLE",
+        entry: "list.grid_color",
+        kind: "no receiver",
+        why: "a `SelectionList` draws no line between its rows or columns \
+             (`selection_list/list.rs:215-275`), and its `Style` has no color for one \
+             (`style/selection_list.rs:10-19`)",
+    },
+    LeafHome {
+        home: "list.header(NONE).fill",
+        table: "UNREACHABLE",
+        entry: "list.header_background",
+        kind: "no receiver",
+        why: "a `SelectionList` draws rows and nothing above them \
+             (`selection_list/list.rs:215-275`): it has no column header, and its `Style` no \
+             field for one (`style/selection_list.rs:10-19`)",
+    },
+    LeafHome {
+        home: "list.header_label(NONE).color",
+        table: "UNREACHABLE",
+        entry: "list.header_font",
+        kind: "no receiver",
+        why: "the same: a `SelectionList` has no column header to set in it \
+             (`selection_list/list.rs:215-275`)",
+    },
+    LeafHome {
+        home: "list.header_separator(NONE).fill",
+        table: "UNREACHABLE",
+        entry: "list.header_separator_color",
+        kind: "no receiver",
+        why: "the same: a `SelectionList` has no column header, so no section line to draw \
+             (`selection_list/list.rs:215-275`), and its `Style` no color for one \
+             (`style/selection_list.rs:10-19`)",
+    },
+    LeafHome {
+        home: "list.highlight(HOVER).stroke.color",
+        table: "UNREACHABLE",
+        entry: "list.hover_border_color",
+        kind: "no receiver",
+        why: "a `SelectionList` fills a hovered row with a quad whose border is hardcoded 0 wide \
+             (`selection_list/list.rs:226-249`)",
+    },
+    LeafHome {
+        home: "list.row(NONE; alternate=true).fill",
+        table: "UNREACHABLE",
+        entry: "list.alternate_row_background",
+        kind: "no receiver",
+        why: "`selection_list::Style` is four fields -- text_color, background, border_width, \
+             border_color (`style/selection_list.rs:10-19`) -- and a row is filled only while \
+             selected or hovered (`selection_list/list.rs:226-248`); every other row shows the \
+             list's one background (`selection_list.rs:302-315`), so there is no striping",
+    },
+    LeafHome {
+        home: "menu.item(NONE).stroke.color",
+        table: "UNREAD_COLOURS",
+        entry: "menu.border.color",
+        kind: "ruled",
+        why: "both menu styles frame their panel in `popover.border`, the popup's frame \
+             (`src/styles.rs` and `src/styles/aw.rs`, `menu`), into iced's `menu::Style::border` \
+             (`iced_widget-0.14.2/src/overlay/menu.rs:602`) and `iced_aw`'s `menu_border` \
+             (`iced_aw-0.14.1/src/style/menu_bar.rs:18`): `MenuTheme`'s border has no kind of its \
+             own and states no line (`MenuTheme` in `native-theme/src/model/widgets/mod.rs`), and \
+             the facts give a menu's frame to the popover (docs/platform-facts.md §2.6); \
+             docs/issues/0004_kde-open-items-rationale.md D3",
+    },
+    LeafHome {
+        home: "menu.item(PRESSED).fill",
+        table: "UNREAD_COLOURS",
+        entry: "menu.active_background",
+        kind: "no receiver",
+        why: MENU_PRESSED,
+    },
+    LeafHome {
+        home: "menu.item_label(DISABLED).color",
+        table: "UNREAD_COLOURS",
+        entry: "menu.disabled_text_color",
+        kind: "no receiver",
+        why: "iced's menu `Style` has a text colour and a selected one and no disabled one \
+             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
+             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`), \
+             its `menu_bar::Style` backgrounds, borders and shadows only \
+             (`style/menu_bar.rs:7-26`)",
+    },
+    LeafHome {
+        home: "menu.item_label(PRESSED).color",
+        table: "UNREAD_COLOURS",
+        entry: "menu.active_text_color",
+        kind: "no receiver",
+        why: MENU_PRESSED,
+    },
+    LeafHome {
+        home: "menu.separator(NONE).fill",
+        table: "UNREAD_COLOURS",
+        entry: "menu.separator_color",
+        kind: "no receiver",
+        why: "neither menu style has a separator: iced's menu `Style` \
+             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`) nor `iced_aw`'s `menu_bar::Style` \
+             (`iced_aw-0.14.1/src/style/menu_bar.rs:7-26`); a separator in an `iced_aw` menu is \
+             an item the consumer builds",
+    },
+    LeafHome {
+        home: "menu_bar.item(HOVER).fill",
+        table: "UNREAD_COLOURS",
+        entry: "menu.bar_hover_background",
+        kind: "no receiver",
+        why: MENU_BAR_TITLE,
+    },
+    LeafHome {
+        home: "menu_bar.item(OPEN).fill",
+        table: "UNREAD_COLOURS",
+        entry: "menu.bar_open_background",
+        kind: "no receiver",
+        why: MENU_BAR_TITLE,
+    },
+    LeafHome {
+        home: "menu_bar.item_label(HOVER).color",
+        table: "UNREAD_COLOURS",
+        entry: "menu.bar_hover_text_color",
+        kind: "no receiver",
+        why: MENU_BAR_TITLE,
+    },
+    LeafHome {
+        home: "menu_bar.item_label(OPEN).color",
+        table: "UNREAD_COLOURS",
+        entry: "menu.bar_hover_text_color",
+        kind: "no receiver",
+        why: MENU_BAR_TITLE,
+    },
+    LeafHome {
+        home: "popover.panel.fill",
+        table: "UNREAD_COLOURS",
+        entry: "popover.background_color",
+        kind: "ruled",
+        why: "a drop-down, the one surface the popover's fill could reach, is filled from \
+             `menu.background_color` (`src/styles.rs`, `menu`), the background iced fills its \
+             list with (`iced_widget-0.14.2/src/overlay/menu.rs:316-324`): its rows' highlight \
+             and text are the menu's, stated against the menu's fill \
+             (docs/issues/0004_kde-open-items-rationale.md D3 (i))",
+    },
+    LeafHome {
+        home: "popover.text.color",
+        table: "UNREAD_COLOURS",
+        entry: "popover.font.color",
+        kind: "no receiver",
+        why: "iced 0.14 has no popover, nor has `iced_aw` 0.14.1 (its \
+             `context_menu::Style.background` is the backdrop of a modal, \
+             `style/context_menu.rs:8-14`); a drop-down, which takes only the popover's line, is \
+             a menu's list lettered in the menu's text \
+             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`)",
+    },
+    LeafHome {
+        home: "slider.active_track(DISABLED).fill",
+        table: "UNREAD_COLOURS",
+        entry: "slider.disabled_fill_color",
+        kind: "no receiver",
+        why: "`slider::Status` is Active, Hovered and Dragged, with no disabled state \
+             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
+    },
+    LeafHome {
+        home: "slider.thumb(DISABLED).fill",
+        table: "UNREAD_COLOURS",
+        entry: "slider.disabled_thumb_color",
+        kind: "no receiver",
+        why: NO_DISABLED_SLIDER,
+    },
+    LeafHome {
+        home: "slider.thumb(FOCUSED).stroke.color",
+        table: "UNREAD_COLOURS",
+        entry: "slider.thumb_focus_border_color",
+        kind: "no receiver",
+        why: "`slider::Status` is Active, Hovered and Dragged, with no focused state \
+             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
+    },
+    LeafHome {
+        home: "slider.track(DISABLED).fill",
+        table: "UNREAD_COLOURS",
+        entry: "slider.disabled_track_color",
+        kind: "no receiver",
+        why: NO_DISABLED_SLIDER,
+    },
+    LeafHome {
+        home: "splitter.handle(NONE).fill",
+        table: "UNREAD_COLOURS",
+        entry: "splitter.divider_color",
+        kind: "no receiver",
+        why: "iced draws a split line only while it is hovered or picked \
+             (`iced_widget-0.14.2/src/pane_grid.rs:949-956`), never at rest, so a resting divider \
+             has no colour to take; `styles::pane_grid` draws the hovered and the picked line in \
+             `splitter.hover_color`",
+    },
+    LeafHome {
+        home: "status_bar.bar.fill",
+        table: "UNREAD_COLOURS",
+        entry: "status_bar",
+        kind: "no widget",
+        why: NO_STATUS_BAR,
+    },
+    LeafHome {
+        home: "status_bar.bar.stroke.color",
+        table: "UNREAD_COLOURS",
+        entry: "status_bar",
+        kind: "no widget",
+        why: NO_STATUS_BAR,
+    },
+    LeafHome {
+        home: "status_bar.label.color",
+        table: "UNREAD_COLOURS",
+        entry: "status_bar",
+        kind: "no widget",
+        why: NO_STATUS_BAR,
+    },
+    LeafHome {
+        home: "typography.body.color",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.font.color",
+        kind: "no receiver",
+        why: "an iced `Font` is a family, a weight, a stretch and a style \
+             (`iced_core-0.14.0/src/font.rs:6-15`), with no colour: a text is drawn in its \
+             widget's style colour or the window's `palette.text`, which is \
+             `defaults.text_color`, and each widget's own `font.color` reaches its row",
+    },
+    LeafHome {
+        home: "typography.monospace.color",
+        table: "UNREAD_COLOURS",
+        entry: "defaults.mono_font.color",
+        kind: "no receiver",
+        why: "the same: an iced `Font` has no colour (`iced_core-0.14.0/src/font.rs:6-15`), and \
+             iced has no monospace text class to colour apart",
+    },
+    LeafHome {
+        home: "window.frame(normal).stroke.color",
+        table: "UNREAD_COLOURS",
+        entry: "window.border.color",
+        kind: "no receiver",
+        why: WINDOW_DECORATIONS,
+    },
+    LeafHome {
+        home: "window.title(normal).color",
+        table: "UNREAD_COLOURS",
+        entry: "window.inactive_title_bar_text_color",
+        kind: "no receiver",
+        why: WINDOW_DECORATIONS,
+    },
+    LeafHome {
+        home: "window.title_bar(normal).fill",
+        table: "UNREAD_COLOURS",
+        entry: "window.title_bar_background",
+        kind: "no receiver",
+        why: WINDOW_DECORATIONS,
     },
 ];
 
@@ -885,8 +1181,32 @@ fn by_flag<O, F: Fn(&Theme) -> O>(
     Ok(move |theme: &Theme, flag: bool| if flag { on(theme) } else { off(theme) })
 }
 
+/// The palette slots the walk reads, by the paths the export names them by
+/// (the 0.7.2 contract's palette rows), with their colours in `theme`.
+fn palette_slots(theme: &Theme) -> [(&'static str, Color); 15] {
+    let p = theme.palette();
+    let e = theme.extended_palette();
+    [
+        ("palette.background", p.background),
+        ("palette.text", p.text),
+        ("palette.primary", p.primary),
+        ("palette.success", p.success),
+        ("palette.warning", p.warning),
+        ("palette.danger", p.danger),
+        ("extended.secondary.base.color", e.secondary.base.color),
+        ("extended.secondary.strong.color", e.secondary.strong.color),
+        ("extended.background.base.text", e.background.base.text),
+        ("extended.background.weak.color", e.background.weak.color),
+        ("extended.background.weak.text", e.background.weak.text),
+        ("extended.primary.base.text", e.primary.base.text),
+        ("extended.success.base.text", e.success.base.text),
+        ("extended.danger.base.text", e.danger.base.text),
+        ("extended.warning.base.text", e.warning.base.text),
+    ]
+}
+
 /// Every row of the 0.8.0 path on one theme, as text keyed by the row's name
-/// and status: the palette slots [`ROWS`] names, each field of each
+/// and status: the palette slots of [`palette_slots`], each field of each
 /// `crate::next::styles` output under each status, and each colour accessor.
 /// A colour stated at a home moves a row in a status when that text changes.
 #[derive(Default)]
@@ -929,22 +1249,8 @@ impl NextReading {
                 return x;
             }
         };
-        let p = t.palette();
-        let mut slots: Vec<(String, Color)> = [
-            ("palette.background", p.background),
-            ("palette.text", p.text),
-            ("palette.primary", p.primary),
-            ("palette.success", p.success),
-            ("palette.warning", p.warning),
-            ("palette.danger", p.danger),
-        ]
-        .map(|(slot, color)| (slot.to_owned(), color))
-        .into();
-        slots.extend(extended_slots(t.extended_palette()));
-        for row in ROWS {
-            if let Some((_, color)) = slots.iter().find(|(slot, _)| slot == row.slot) {
-                x.accessor(row.slot, color);
-            }
+        for (slot, color) in palette_slots(&t) {
+            x.accessor(slot, color);
         }
 
         x.accessor("crate::border_color", crate::next::border_color(r));
@@ -1168,14 +1474,14 @@ impl NextReading {
             s,
             "styles::scrollable",
             next_styles::scrollable(r, WidgetState::NONE),
-            SCROLLABLE_STATUSES,
+            &scrollable_statuses(),
             scrollable_texts,
         );
         x.style(
             s,
             "styles::scrollable(UNFOCUSED_VIEW)",
             next_styles::scrollable(r, WidgetState::UNFOCUSED_VIEW),
-            SCROLLABLE_STATUSES,
+            &scrollable_statuses(),
             scrollable_texts,
         );
         x.style(
@@ -1329,8 +1635,8 @@ impl NextReading {
 struct HomeReach {
     /// The combinations' names, `<preset>/<scheme>`, in the walk's order.
     labels: Vec<String>,
-    /// Every colour home, with the 0.7.2 colour leaves the table of homes
-    /// places there (none for a [`QUERIED_HOMES`] entry).
+    /// Every colour home, with the 0.7.2 colour leaves the export places
+    /// there (none for a state query no 0.7.2 leaf has).
     homes: BTreeMap<String, Vec<String>>,
     /// Per home, each row and status a colour there moves, with the bases
     /// (indices into `labels`) it moves it in.
@@ -1339,57 +1645,36 @@ struct HomeReach {
     unpatched: BTreeMap<String, String>,
 }
 
-/// The colour homes: per 0.7.2 colour leaf (a colour leaf of a bundled
-/// combination's serialised `ResolvedTheme`, as the 0.7.2 walk splices
-/// them) the homes its row of the table of homes names, `homes_by_preset`'s
-/// too, and [`QUERIED_HOMES`].
+/// The colour homes, with the 0.7.2 colour leaves at each: the homes
+/// `contract-homes.toml` lists and their `leaves`, read as fixed data.
+///
+/// The list was made by the 0.7.2 walk (the homes the table of homes named
+/// for the colour leaves of a bundled preset's serialised 0.7.2 theme) and
+/// the state queries the 0.8.0 style functions ask that it named for none;
+/// with the 0.7.2 model gone, each regeneration writes it back unchanged.
 fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
-    let mut leaves: BTreeSet<String> = BTreeSet::new();
-    for c in combinations().map_err(|e| format!("{e}"))? {
-        let json = serde_json::to_value(&c.resolved)
-            .map_err(|e| format!("{} does not serialise: {e}", c.label()))?;
-        leaves.extend(colour_leaves(&json));
-    }
-    let table: toml::Table = HOMES_TABLE.parse().map_err(|e| format!("{e}"))?;
-    let rows = table
-        .get("row")
-        .and_then(toml::Value::as_array)
-        .ok_or("next_homes.toml has no rows")?;
-    let strings = |value: Option<&toml::Value>| -> Vec<String> {
-        value
-            .and_then(toml::Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(toml::Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let mut homes: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for row in rows {
-        let Some(key) = row.get("key").and_then(toml::Value::as_str) else {
-            return Err("a row of next_homes.toml has no key".to_owned());
-        };
-        if !leaves.contains(key) {
-            continue;
-        }
-        let mut named = strings(row.get("homes"));
-        if let Some(by_preset) = row.get("homes_by_preset").and_then(toml::Value::as_table) {
-            for value in by_preset.values() {
-                named.extend(strings(Some(value)));
+    let file: toml::Table = CONTRACT_HOMES
+        .parse()
+        .map_err(|e| format!("contract-homes.toml does not parse: {e}"))?;
+    let listed = file
+        .get("homes")
+        .and_then(toml::Value::as_table)
+        .ok_or("contract-homes.toml has no homes")?;
+    let mut homes = BTreeMap::new();
+    for (home, table) in listed {
+        let mut leaves = Vec::new();
+        if let Some(value) = table.get("leaves") {
+            let items = value
+                .as_array()
+                .ok_or_else(|| format!("{home}: leaves is not an array"))?;
+            for item in items {
+                let leaf = item
+                    .as_str()
+                    .ok_or_else(|| format!("{home}: a leaf is not a string"))?;
+                leaves.push(leaf.to_owned());
             }
         }
-        for home in named {
-            let keys = homes.entry(home).or_default();
-            if !keys.iter().any(|k| k == key) {
-                keys.push(key.to_owned());
-            }
-        }
-    }
-    for home in QUERIED_HOMES {
-        homes.entry((*home).to_owned()).or_default();
+        homes.insert(home.clone(), leaves);
     }
     Ok(homes)
 }
@@ -1486,24 +1771,16 @@ fn reach_homes() -> Result<HomeReach, String> {
     })
 }
 
-/// The entry that names a home no row reads: [`UNREAD_HOMES`]'s, else the
-/// 0.7.2 tables' entry for a leaf the table of homes places there, as the
-/// 0.7.2 export records it (the table, the entry, the kind, the reason).
-fn home_naming(
-    home: &str,
-    keys: &[String],
-) -> Option<(&'static str, String, String, &'static str)> {
+/// The entry that names a home no row reads: [`UNREAD_HOMES`]'s, else
+/// [`LEAF_HOMES`]'s (the table, the entry, the kind, the reason).
+fn home_naming(home: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
     if let Some(entry) = UNREAD_HOMES.iter().find(|e| e.home == home) {
-        return Some((
-            "UNREAD_HOMES",
-            entry.home.to_owned(),
-            entry.kind.to_owned(),
-            entry.why,
-        ));
+        return Some(("UNREAD_HOMES", entry.home, entry.kind, entry.why));
     }
-    keys.iter().find_map(|key| {
-        naming(key).map(|(table, entry, kind, why)| (table, entry.to_owned(), kind, why))
-    })
+    LEAF_HOMES
+        .iter()
+        .find(|e| e.home == home)
+        .map(|e| (e.table, e.entry, e.kind, e.why))
 }
 
 /// `contract-homes.toml` as the walk finds it.
@@ -1522,14 +1799,15 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 # run); a default `cargo test` does not compare the file.
 # The iced showcase reads it for the colour rows of its Widget Info.
 #
-# Every colour home of the 0.8.0 model -- the homes native-theme/tests/next_homes.toml names
-# for the 0.7.2 model's colour leaves (those of a bundled preset's serialised ResolvedTheme),
-# and the state queries the 0.8.0 style functions ask that it names for none -- stated in
+# Every colour home this file lists, which the walk reads back as fixed data -- the homes
+# native-theme/tests/next_homes.toml named for the 0.7.2 model's colour leaves (those of a
+# bundled preset's serialised ResolvedTheme), and the state queries the 0.8.0 style
+# functions ask that it named for none -- stated in
 # each of the {} platform preset/scheme combinations in two opaque colours and a translucent
 # one in turn (a patch as showcase-support's `home_patch_toml` writes it; the focus ring's
 # and a text style's colour written into the resolved theme), is a [homes.\"<home>\"] table:
-#   leaves: the 0.7.2 colour leaves next_homes.toml places at the home; absent for a state
-#           query it names for none;
+#   leaves: the 0.7.2 colour leaves next_homes.toml placed at the home, read back with the
+#           home; absent for a state query it named for none;
 #   moves: each row of the 0.8.0 path (`native_theme_iced::next`) the colours tell apart, as
 #          {{ row, statuses, except }}:
 #     row       a palette slot (`palette.*`, `extended.*`), a colour accessor or the
@@ -1545,8 +1823,8 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 #             absent where it explains none.
 #   A home that moves no row in any combination, or that no patch states a colour at, has
 #   instead the entry that names it:
-#     named     UNREAD_HOMES (src/contract/homes.rs), or UNREAD_COLOURS or UNREACHABLE
-#               (src/contract/derived.rs) for a 0.7.2 leaf the home holds;
+#     named     UNREAD_HOMES (src/contract/homes.rs), or UNREAD_COLOURS or UNREACHABLE,
+#               the 0.7.2 tables, for a 0.7.2 leaf the home holds (LEAF_HOMES, by home);
 #     entry     the entry's name;
 #     kind      why: no receiver, inherited, no widget, ruled, fallback of <option>, read at
 #               another query, not read, or no patch (the walk cannot state a colour there);
@@ -1577,8 +1855,8 @@ combinations = {}
                 render_excepted(&mut out, home);
             }
             None => {
-                if let Some((named, entry, kind, why)) = home_naming(home, keys) {
-                    render_named(&mut out, named, &entry, &kind, why);
+                if let Some((named, entry, kind, why)) = home_naming(home) {
+                    render_named(&mut out, named, entry, kind, why);
                 }
             }
         }
@@ -1643,13 +1921,13 @@ fn regenerate_contract_homes() -> Result<(), String> {
 /// A home is stated in two opaque colours and a translucent one in turn on
 /// each platform preset in both schemes ([`reach_homes`]); it moves a row in
 /// a status where the row's text tells two of them apart. Every home that
-/// moves no row must be named, by [`UNREAD_HOMES`] or by the 0.7.2 tables'
-/// entry for a leaf it holds, and so must every home no patch reaches, by
-/// the 0.7.2 tables or an [`UNREAD_HOMES`] entry of the kind "no patch". An
-/// [`UNREAD_HOMES`] entry that names a home a row reads, or "no patch" for a
-/// home a patch reaches, is stale, and so is one that names no colour home,
-/// and an [`EXCEPTED_HOMES`] entry whose preset no `except` list of its
-/// home's row names.
+/// moves no row must be named, by [`UNREAD_HOMES`] or [`LEAF_HOMES`], and
+/// so must every home no patch reaches, by [`LEAF_HOMES`] or an
+/// [`UNREAD_HOMES`] entry of the kind "no patch". An entry of either that
+/// names a home a row reads is stale, and so is "no patch" for a home a
+/// patch reaches, an entry that names no colour home, and an
+/// [`EXCEPTED_HOMES`] entry whose preset no `except` list of its home's row
+/// names.
 ///
 /// And `contract-homes.toml`, the walk's export, must be what the walk
 /// finds: a file that differs fails, naming the command that rewrites it.
@@ -1663,14 +1941,21 @@ fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
     let (mut moving, mut named) = (0, 0);
     for (home, keys) in &reach.homes {
         let entry = UNREAD_HOMES.iter().find(|e| e.home == home.as_str());
-        let listed = entry.is_some();
+        let listed = if entry.is_some() {
+            Some("UNREAD_HOMES")
+        } else {
+            LEAF_HOMES
+                .iter()
+                .any(|e| e.home == home.as_str())
+                .then_some("LEAF_HOMES")
+        };
         let unpatched = reach.unpatched.get(home);
         match (unpatched, entry.map(|e| e.kind)) {
             (Some(label), Some(kind)) if kind != "no patch" => failures.push(format!(
                 "{home}: no patch states a colour there (on {label}), yet UNREAD_HOMES \
                  names it {kind}"
             )),
-            (Some(label), None) if home_naming(home, keys).is_none() => failures.push(format!(
+            (Some(label), None) if home_naming(home).is_none() => failures.push(format!(
                 "{home}: no patch states a colour there (on {label}), and no table names it"
             )),
             (None, Some("no patch")) => failures.push(format!(
@@ -1682,12 +1967,12 @@ fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
             named += 1;
             continue;
         }
-        match (reach.moves.get(home), home_naming(home, keys)) {
+        match (reach.moves.get(home), home_naming(home)) {
             (Some(rows), _) => {
                 moving += 1;
-                if listed {
+                if let Some(table) = listed {
                     failures.push(format!(
-                        "{home}: moves {} yet UNREAD_HOMES names it",
+                        "{home}: moves {} yet {table} names it",
                         rows.keys()
                             .map(Reached::to_string)
                             .collect::<Vec<_>>()
@@ -1706,12 +1991,13 @@ fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
             )),
         }
     }
-    for entry in UNREAD_HOMES {
-        if !reach.homes.contains_key(entry.home) {
-            failures.push(format!(
-                "UNREAD_HOMES names {}, which is no colour home",
-                entry.home
-            ));
+    let entries = UNREAD_HOMES
+        .iter()
+        .map(|e| ("UNREAD_HOMES", e.home))
+        .chain(LEAF_HOMES.iter().map(|e| ("LEAF_HOMES", e.home)));
+    for (table, home) in entries {
+        if !reach.homes.contains_key(home) {
+            failures.push(format!("{table} names {home}, which is no colour home"));
         }
     }
     for entry in EXCEPTED_HOMES {

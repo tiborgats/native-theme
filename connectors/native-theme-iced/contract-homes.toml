@@ -6,14 +6,15 @@
 # run); a default `cargo test` does not compare the file.
 # The iced showcase reads it for the colour rows of its Widget Info.
 #
-# Every colour home of the 0.8.0 model -- the homes native-theme/tests/next_homes.toml names
-# for the 0.7.2 model's colour leaves (those of a bundled preset's serialised ResolvedTheme),
-# and the state queries the 0.8.0 style functions ask that it names for none -- stated in
+# Every colour home this file lists, which the walk reads back as fixed data -- the homes
+# native-theme/tests/next_homes.toml named for the 0.7.2 model's colour leaves (those of a
+# bundled preset's serialised ResolvedTheme), and the state queries the 0.8.0 style
+# functions ask that it named for none -- stated in
 # each of the 14 platform preset/scheme combinations in two opaque colours and a translucent
 # one in turn (a patch as showcase-support's `home_patch_toml` writes it; the focus ring's
 # and a text style's colour written into the resolved theme), is a [homes."<home>"] table:
-#   leaves: the 0.7.2 colour leaves next_homes.toml places at the home; absent for a state
-#           query it names for none;
+#   leaves: the 0.7.2 colour leaves next_homes.toml placed at the home, read back with the
+#           home; absent for a state query it named for none;
 #   moves: each row of the 0.8.0 path (`native_theme_iced::next`) the colours tell apart, as
 #          { row, statuses, except }:
 #     row       a palette slot (`palette.*`, `extended.*`), a colour accessor or the
@@ -29,8 +30,8 @@
 #             absent where it explains none.
 #   A home that moves no row in any combination, or that no patch states a colour at, has
 #   instead the entry that names it:
-#     named     UNREAD_HOMES (src/contract/homes.rs), or UNREAD_COLOURS or UNREACHABLE
-#               (src/contract/derived.rs) for a 0.7.2 leaf the home holds;
+#     named     UNREAD_HOMES (src/contract/homes.rs), or UNREAD_COLOURS or UNREACHABLE,
+#               the 0.7.2 tables, for a 0.7.2 leaf the home holds (LEAF_HOMES, by home);
 #     entry     the entry's name;
 #     kind      why: no receiver, inherited, no widget, ruled, fallback of <option>, read at
 #               another query, not read, or no patch (the walk cannot state a colour there);

@@ -441,7 +441,7 @@
 
 #[cfg(test)]
 mod compat;
-#[cfg(test)]
+#[cfg(all(test, feature = "iced_aw"))]
 mod contract;
 pub(crate) mod extended;
 // The freedesktop icon-theme fixture the tests run in a child process.
