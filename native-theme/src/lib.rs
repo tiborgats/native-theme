@@ -46,6 +46,8 @@
 //! ([`Theme::context`]); [`Theme::diagnostics`] lists the reader's non-fatal
 //! fallbacks.
 //!
+//! [`prelude`] holds the items most applications use, for a glob import.
+//!
 //! The crate's README covers the rest: the core concepts, the platform
 //! readers, recipes for palettes, user overrides, a theme file over the OS
 //! theme, a cheap dark-mode check and watching the OS theme, the icon sets,
@@ -196,7 +198,8 @@ pub(crate) mod gnome;
 ///   [`IconSetChoice`](icons::IconSetChoice).
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
-pub mod kde;
+pub(crate) mod kde;
+pub mod prelude;
 #[cfg(any(
     feature = "material-icons",
     feature = "lucide-icons",
