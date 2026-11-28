@@ -12958,6 +12958,10 @@ fn expander_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
              expander.container(NONE).shadows, iced's one Shadow (the README's limits); none \
              where unstated"
         }
+        "expander.container(NONE).fill" if framed => {
+            "styles::expander_frame: background, expander.container(NONE).fill, the stroke laid \
+             over it by its alignment; none, iced's own container's, where unstated"
+        }
         "expander.container(NONE).shadows" | "expander.container(NONE).fill" => {
             "not drawn: the expander is unframed (expander.frame_enabled false or unstated), so \
              no frame casts or fills"

@@ -2989,10 +2989,11 @@ fn a_wrapped_control_corrects_its_guess_once_shown() -> TestResult {
 
 /// A wrapped control rounds the corners its segments share with the outline, row by row, from
 /// its first pass on (one discarded pass to learn the rows), and records a divider only
-/// between two segments of one row.
+/// between two segments of one row. material-3, which states an outline, rounded corners, and
+/// neither the segments' own corners nor the track's padding.
 #[test]
 fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
-    let theme = NextTheme::preset(Preset::Adwaita);
+    let theme = NextTheme::preset(Preset::Material3);
     let r = light(&theme);
     // A column as wide as the first two segments and the outline: the last two wrap.
     let width = wrapping_width(&installed(&theme), true)?;
@@ -3068,6 +3069,138 @@ fn a_wrapped_control_rounds_its_corners_per_row() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// adwaita's segmented control is 34 tall, its 28 tall segments 3 in from the edge on every
+/// side, as `segmented_control.track(NONE).padding` states (`docs/platform-facts.md` §2.25),
+/// and every corner of every segment is 6, `segmented_control.segment(NONE).corners`
+/// (libadwaita rounds every toggle, `_toggle-group.scss:29` at libadwaita 1.10.0).
+#[test]
+fn adwaitas_segmented_control_is_padded_and_its_segments_rounded() -> TestResult {
+    let theme = NextTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let (out, control) = response(&ctx, at(0.0), |ui| {
+        ui.add(SegmentedControl::new(&mut 1, ["Day", "Week", "Month"]))
+    });
+    assert_eq!(control.rect.height(), 34.0, "{:?}", control.rect);
+    let parts = Parts::of(&control).ok_or("no parts")?;
+    let all = rects(&out);
+    let six = egui::CornerRadius::same(6);
+    for i in 0..3 {
+        let segment = parts
+            .get(&format!("segment_{i}"))
+            .ok_or(format!("no segment_{i}"))?;
+        assert_eq!(segment.top() - control.rect.top(), 3.0, "segment_{i}");
+        assert_eq!(control.rect.bottom() - segment.bottom(), 3.0, "segment_{i}");
+        let painted = all
+            .iter()
+            .find(|s| s.rect == segment)
+            .ok_or(format!("segment_{i} not painted"))?;
+        assert_eq!(painted.corner_radius, six, "segment_{i}");
+    }
+    let first = parts.get("segment_0").ok_or("no segment_0")?;
+    let last = parts.get("segment_2").ok_or("no segment_2")?;
+    assert_eq!(first.left() - control.rect.left(), 3.0);
+    assert_eq!(control.rect.right() - last.right(), 3.0);
+    assert_eq!(
+        r.segmented_control
+            .segment(native_theme_egui::native_theme::next::WidgetState::NONE)
+            .min_size[1],
+        Some(28.0)
+    );
+    Ok(())
+}
+
+/// D15: a disabled windows-11 segmented control faded as one by 0.55 over the window draws the
+/// values `docs/platform-facts.md` §2.25 (`disabled_opacity`) composes: the group #f0f0f0 /
+/// #1e1e1e and the edge, composed over the window as the track's outside stroke lays it,
+/// #ebebeb / #292929.
+#[test]
+fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestResult {
+    let theme = NextTheme::preset(Preset::Windows11);
+    for (scheme, group, edge) in [
+        (egui::Theme::Light, [0xf0, 0xf0, 0xf0], [0xeb, 0xeb, 0xeb]),
+        (egui::Theme::Dark, [0x1e, 0x1e, 0x1e], [0x29, 0x29, 0x29]),
+    ] {
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        let (out, control) = response(&ctx, at(0.0), |ui| {
+            ui.add_enabled(false, SegmentedControl::new(&mut 0, ["Day", "Week"]))
+        });
+        let all = rects(&out);
+        let frame = all
+            .iter()
+            .find(|s| s.rect == control.rect)
+            .ok_or_else(|| format!("{scheme:?}: no frame in {all:#?}"))?;
+        let rgb = |c: egui::Color32| [c.r(), c.g(), c.b()];
+        assert_eq!(rgb(frame.fill), group, "{scheme:?}: the group");
+        assert_eq!(rgb(frame.stroke.color), edge, "{scheme:?}: the edge");
+    }
+    Ok(())
+}
+
+/// adwaita's framed expander is filled with `expander.container(NONE).fill` and casts both
+/// layers of `expander.container(NONE).shadows` (`docs/platform-facts.md` §2.27) under its
+/// frame, each as egui's `Shadow` holds it, in both schemes.
+#[test]
+fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
+    let theme = NextTheme::preset(Preset::Adwaita);
+    for (scheme, ctx_of) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = theme.resolve(&ctx_of);
+        let look = crate::expander::Look::next_of(&r);
+        let fill = look.fill.ok_or("adwaita states no expander fill")?;
+        let want = crate::expander::next_shadows(&r);
+        assert_eq!(want.len(), 2, "{scheme:?}: {want:?}");
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        let mut header = None;
+        let out = pass(&ctx, at(0.0), |ui| {
+            header = Some(Expander::new("Details").show(ui, |_| ()).header_response);
+        });
+        let header = header.ok_or("no header")?;
+        let frame = Parts::of(&header)
+            .and_then(|p| p.get("frame"))
+            .ok_or("no frame")?;
+        let all = rects(&out);
+        assert!(
+            all.iter()
+                .any(|s| s.rect == frame && s.fill == fill && s.blur_width == 0.0),
+            "{scheme:?}: the frame is not filled {fill:?}: {all:#?}"
+        );
+        let cast: Vec<_> = want
+            .iter()
+            .map(|shadow| shadow.as_shape(frame, look_radius(&r)))
+            .collect();
+        for shadow in &cast {
+            assert!(
+                all.iter().any(|s| s == shadow),
+                "{scheme:?}: {shadow:?} is not cast in {all:#?}"
+            );
+        }
+        let at = |shape: &egui::epaint::RectShape| all.iter().position(|s| s == shape);
+        let filled = all.iter().position(|s| s.rect == frame && s.fill == fill);
+        assert!(
+            cast.iter().all(|s| at(s) < filled),
+            "{scheme:?}: a shadow is painted over the frame"
+        );
+    }
+    Ok(())
+}
+
+/// The corner radius adwaita's expander frame is drawn with, the scope's `noninteractive` one
+/// (`expander.container(NONE).corners`).
+fn look_radius(r: &crate::connector::native_theme::next::ResolvedTheme) -> egui::CornerRadius {
+    egui::CornerRadius::same(native_theme_egui::convert::u8_from_f32_saturating(
+        native_theme_egui::next::radius_of(
+            &r.expander
+                .container(native_theme_egui::native_theme::next::WidgetState::NONE),
+        )
+        .unwrap_or_default(),
+    ))
 }
 
 // ---- the drop-down -----------------------------------------------------------------------------
@@ -3921,6 +4054,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
         "Expander",
         &[
             "expander.arrow(NONE).color",
+            "expander.container(NONE).fill",
             "expander.container(NONE).stroke.color",
         ],
     ),

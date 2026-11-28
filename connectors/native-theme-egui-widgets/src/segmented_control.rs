@@ -6,6 +6,7 @@ use native_theme_egui::native_theme::next::{ResolvedTheme as NextResolvedTheme, 
 use native_theme_egui::next::padding_of;
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
+use crate::expander::Padding;
 use crate::next;
 use crate::parts::Parts;
 
@@ -37,8 +38,13 @@ use crate::parts::Parts;
 /// pressed, `active_background` while selected, so a translucent group fill, as windows-11
 /// states, shows once, over what lies under the control, as gpui's showcase draws it. The
 /// segments paint no stroke of their own (`Button::stroke`,
-/// `egui/src/widgets/button.rs:151`), and each rounds only the corners it shares with the
-/// outline, to the outline's inner radius, `border.corner_radius` less the border's width.
+/// `egui/src/widgets/button.rs:151`). The row lies `segmented_control.track(NONE).padding` in
+/// from the outline on each side the theme states (adwaita's 3,
+/// `docs/platform-facts.md` §2.25), none on a side it leaves unstated. Each segment is rounded
+/// on every corner by
+/// `segmented_control.segment(NONE).corners` where the theme states them (adwaita's 6, every
+/// toggle's); else it rounds only the corners it shares with the outline, concentric with it,
+/// `border.corner_radius` less the border's width and the track's padding there.
 ///
 /// `segment_height` is each segment's height (`docs/platform-facts.md`, "height of each
 /// segment button"), a button's minimum height there (`egui/src/widgets/button.rs:307-309`),
@@ -134,14 +140,22 @@ pub(crate) struct Look {
     /// The dividers' colour, `segmented_control.separator(NONE).fill` of a 0.8.0 theme; `None`,
     /// the outline's.
     pub(crate) separator: Option<egui::Color32>,
+    /// `segmented_control.track(NONE)`'s padding round the segments, inside the outline, top,
+    /// right, bottom, left, each side where stated; none on a side it leaves unstated, as egui's
+    /// own row of buttons has none.
+    pub(crate) track_padding: Padding,
+    /// `segmented_control.segment(NONE).corners` as one radius, every corner of every segment,
+    /// where stated; `None`, each segment rounding only the corners it shares with the outline.
+    pub(crate) segment_radius: Option<f32>,
 }
 
 impl Look {
     /// The look of a segmented control of a 0.8.0 theme: the window's background
     /// (`colors.window.background`), the hover layer `segmented_control.segment(HOVER)`'s
     /// fill where a rule for `HOVER` states it (spec §2, `from_state`), whether
-    /// `segmented_control.segment(NONE)` states its top or bottom padding, and the dividers'
-    /// colour, `segmented_control.separator(NONE)`'s fill where stated.
+    /// `segmented_control.segment(NONE)` states its top or bottom padding, the dividers'
+    /// colour, `segmented_control.separator(NONE)`'s fill where stated, the track's padding and
+    /// the segments' corners.
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
         Self::next_noted(r, &mut Vec::new())
     }
@@ -167,6 +181,16 @@ impl Look {
                 "segmented_control.separator(NONE).fill",
                 unmapped,
             ),
+            track_padding: {
+                let [top, right, bottom, left] = padding_of(&sc.track(WidgetState::NONE));
+                Padding {
+                    top,
+                    right,
+                    bottom,
+                    left,
+                }
+            },
+            segment_radius: next::radius_of(&sc.segment(WidgetState::NONE)),
         }
     }
 }
@@ -207,6 +231,10 @@ impl egui::Widget for SegmentedControl<'_> {
                 if let Some(separator) = separator {
                     outline.lines = separator;
                 }
+                outline.padding = margin_of(look.track_padding);
+                outline.segment = look
+                    .segment_radius
+                    .map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r)));
                 lay_over_group(ui.visuals_mut(), hover);
                 keep_resting_margin(ui.visuals_mut());
                 if let Some((ground, before)) = disabled {
@@ -231,7 +259,19 @@ impl egui::Widget for SegmentedControl<'_> {
                         row(ui, selected, segments, Some((&outline, shared.as_slice())))
                     });
                     let (changed, rects) = framed.inner;
-                    let inside = framed.response.rect.shrink(f32::from(outline.inset()));
+                    // The lines lie where no segment covers the row inside the track's padding.
+                    let edge = framed.response.rect.shrink(f32::from(outline.inset()));
+                    let p = outline.padding;
+                    let inside = egui::Rect::from_min_max(
+                        egui::pos2(
+                            edge.left() + f32::from(p.left),
+                            edge.top() + f32::from(p.top),
+                        ),
+                        egui::pos2(
+                            edge.right() - f32::from(p.right),
+                            edge.bottom() - f32::from(p.bottom),
+                        ),
+                    );
                     outline.paint_lines(ui.painter(), inside, &rects);
                     // egui's way with a guess that layout proves wrong, as its `Grid` does it:
                     // run the pass again where it is shown (`egui/src/grid.rs:466-468`,
@@ -312,12 +352,16 @@ fn dividers(segments: &[egui::Rect]) -> Vec<(usize, egui::Rect)> {
 /// The joined control, from the segmented control scope's own resting cell: its group fill,
 /// `segmented_control.background_color`, its outline's colour and width, the colour of its
 /// dividers and of whatever of the frame's inside no segment covers (the outline's, at rest,
-/// where the theme states the dividers no colour of their own), and its corner radius.
+/// where the theme states the dividers no colour of their own), and its corner radius; the
+/// track's padding round the segments and the segments' own corners, where the theme states
+/// them ([`Look::track_padding`], [`Look::segment_radius`]).
 struct Outline {
     group: egui::Color32,
     stroke: egui::Stroke,
     lines: egui::Color32,
     radius: egui::CornerRadius,
+    padding: egui::Margin,
+    segment: Option<egui::CornerRadius>,
 }
 
 impl Outline {
@@ -328,6 +372,8 @@ impl Outline {
             stroke: idle.bg_stroke,
             lines: idle.bg_stroke.color,
             radius: idle.corner_radius,
+            padding: egui::Margin::ZERO,
+            segment: None,
         }
     }
 
@@ -339,8 +385,8 @@ impl Outline {
 
     /// The frame round the row: the group fill, inside the outline, the border's colour as
     /// wide as the border in whole points, which the frame strokes inside its rect and lays the
-    /// row inside (`egui/src/containers/frame.rs`, `Frame::paint`, `Frame::widget_rect`), and the
-    /// border's radius on its corners.
+    /// row inside, the track's padding in from it (`egui/src/containers/frame.rs`,
+    /// `Frame::paint`, `Frame::widget_rect`), and the border's radius on its corners.
     fn frame(&self) -> egui::Frame {
         egui::Frame::NONE
             .fill(self.group)
@@ -348,6 +394,7 @@ impl Outline {
                 f32::from(self.inset()),
                 self.stroke.color,
             ))
+            .inner_margin(self.padding)
             .corner_radius(self.radius)
     }
 
@@ -369,17 +416,30 @@ impl Outline {
         }
     }
 
-    /// The corners of a segment: the outline's inner radius on those `shared` with the
-    /// outline, square where it meets a divider or the outline's straight edge.
+    /// The corners of a segment: every one the segments' own where the theme states them;
+    /// else, on those `shared` with the outline, concentric with it -- the outline's radius less
+    /// its width and the larger of the track's two paddings that meet there -- and square where
+    /// it meets a divider or the outline's straight edge.
     fn corners(&self, shared: Shared) -> egui::CornerRadius {
+        if let Some(segment) = self.segment {
+            return segment;
+        }
         let inset = u8_from_f32_saturating(self.stroke.width);
-        let inner = |on: bool, r: u8| if on { r.saturating_sub(inset) } else { 0 };
+        let side = |v: i8| v.max(0).unsigned_abs();
+        let p = self.padding;
+        let inner = |on: bool, r: u8, a: i8, b: i8| {
+            if on {
+                r.saturating_sub(inset).saturating_sub(side(a).max(side(b)))
+            } else {
+                0
+            }
+        };
         let r = self.radius;
         egui::CornerRadius {
-            nw: inner(shared.nw, r.nw),
-            ne: inner(shared.ne, r.ne),
-            sw: inner(shared.sw, r.sw),
-            se: inner(shared.se, r.se),
+            nw: inner(shared.nw, r.nw, p.top, p.left),
+            ne: inner(shared.ne, r.ne, p.top, p.right),
+            sw: inner(shared.sw, r.sw, p.bottom, p.left),
+            se: inner(shared.se, r.se, p.bottom, p.right),
         }
     }
 }
@@ -459,6 +519,32 @@ fn segment_rects(parts: &Parts, count: usize) -> Option<Vec<egui::Rect>> {
     (0..count)
         .map(|i| parts.get(&format!("segment_{i}")))
         .collect()
+}
+
+/// The track's padding, top, right, bottom, left, as egui's `Margin` holds it: each stated,
+/// finite side ([`crate::scope::length`]) in whole points; a side the theme leaves unstated,
+/// or states as no finite length, egui's own frame's, `Frame::NONE`'s `Margin::ZERO`.
+fn margin_of(
+    Padding {
+        top,
+        right,
+        bottom,
+        left,
+    }: Padding,
+) -> egui::Margin {
+    let own = egui::Frame::NONE.inner_margin;
+    // A length is at least 0 (`scope::length`); the cast saturates at `i8::MAX`, rounded to a
+    // whole point as the connector's margins are.
+    let side = |v: Option<f32>, own: i8| match v.and_then(crate::scope::length) {
+        Some(v) => v.round() as i8,
+        None => own,
+    };
+    egui::Margin {
+        left: side(left, own.left),
+        right: side(right, own.right),
+        top: side(top, own.top),
+        bottom: side(bottom, own.bottom),
+    }
 }
 
 /// The scope's segment colours as what a segment lays over the group fill: an unselected

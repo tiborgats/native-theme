@@ -149,8 +149,9 @@ pub use native_theme_egui as connector;
 /// own on ([`ThemeAtlas::notes`](connector::ThemeAtlas::notes)): a fill the theme states as
 /// layers that are all gradients, which have no single colour for egui to paint
 /// (docs/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
-/// [`slider::Slider`], [`segmented_control::SegmentedControl`] and the links ([`links::link`],
-/// [`links::hyperlink`]) draw egui's own there, as where the theme states no fill (rule 0); a
+/// [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
+/// frame and the links ([`links::link`], [`links::hyperlink`]) draw egui's own there, as where
+/// the theme states no fill (rule 0); a
 /// switch whose fill at `switch.track(NONE)`, `switch.track(CHECKED)` or
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. Empty where every
 /// fill they read is mapped. The switch's state glyphs are
@@ -164,6 +165,7 @@ pub fn next_fills_unmapped(
     slider::Look::next_noted(r, &mut unmapped);
     links::Look::next_noted(r, &mut unmapped);
     segmented_control::Look::next_noted(r, &mut unmapped);
+    expander::Look::next_noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::next_noted(r, checked, disabled, &mut unmapped);
     }

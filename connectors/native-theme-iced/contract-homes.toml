@@ -967,6 +967,12 @@ moves = [
   { row = "crate::expander_arrow_color" },
 ]
 
+[homes."expander.container(NONE).fill"]
+moves = [
+  { row = "styles::expander_frame.background", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::expander_frame.border", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
 [homes."expander.container(NONE).stroke.color"]
 leaves = ["expander.border.color"]
 moves = [
@@ -2607,8 +2613,11 @@ homes = ["expander.container(NONE).stroke.color"]
 [rows."styles::expander.text_color"]
 homes = ["expander.header_label(NONE).color"]
 
+[rows."styles::expander_frame.background"]
+homes = ["expander.container(NONE).fill"]
+
 [rows."styles::expander_frame.border"]
-homes = ["expander.container(NONE).stroke.color"]
+homes = ["expander.container(NONE).fill", "expander.container(NONE).stroke.color"]
 
 [rows."styles::menu.background"]
 homes = ["menu.panel(NONE).fill"]

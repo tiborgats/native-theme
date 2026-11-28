@@ -41,10 +41,10 @@ transparent and a stroke stated as none is no outline (rule 2).
 | `progress_bar::ProgressBar` | `progress_bar.track`: its least width, corners and outline | each its own: egui's floor, egui's radius (half the bar's height), no outline |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`; `colors.window.foreground` for a freedesktop indicator's `currentColor` | egui's own text colour for the indicator |
 | `slider::Slider` | `slider.track`, `active_track` and `thumb` fills at rest and disabled, the thumb's hover fill and its outline at rest, hovered and focused, the thumb's and the rail's sizes | each its own: egui's rail height and fill, trailing fill and knob size and fill (`egui-0.37.0/src/widgets/slider_core.rs`) |
-| `segmented_control::SegmentedControl` | the hover fill of `segmented_control.segment`, whether it states vertical padding, `colors.window.background` as the ground a disabled control fades over | no ground: egui's own fade of a disabled `Ui` |
+| `segmented_control::SegmentedControl` | the hover fill of `segmented_control.segment`, whether it states vertical padding, the segments' corners, `segmented_control.track`'s padding round the segments, `colors.window.background` as the ground a disabled control fades over | no ground: egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label`'s colour at rest, hovered, pressed, visited and disabled, and its underline; `link.container`'s fill and hover fill | egui's link colour, no background |
 | `combo_box::ComboBox` | `combo_box.field`'s left and right padding and its stroke's width (a stroke per side as `Stroke::prevailing` reduces it), `combo_box.arrow_area_width` | each its own: egui's padding and arrow place; for a stroke unstated or per side and not reduced, the scope's outline width |
-| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`; the header's padding, the arrow's size and colour; above a text scale of 1 the title's size (which holds the scale already) times `typography.line_height_multiplier` | none of the four layout fields: egui's `CollapsingHeader` in the expander's scope, its arrow `next::expander_icon`'s |
+| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`; the header's padding, the arrow's size and colour, `expander.container`'s fill and shadows on the frame `frame_enabled` draws; above a text scale of 1 the title's size (which holds the scale already) times `typography.line_height_multiplier` | none of the four layout fields: egui's `CollapsingHeader` in the expander's scope, its arrow `next::expander_icon`'s |
 
 Limits under the 0.8.0 model:
 
@@ -85,9 +85,15 @@ Limits under the 0.8.0 model:
   (the connector's
   [What the 0.8.0 model states that egui cannot draw](../native-theme-egui/README.md#what-the-080-model-states-that-egui-cannot-draw)).
   Over the radio's, the drop-down's and the segments' fill that colour looks
-  the same. The expander's frame has no fill under it, so it is drawn in
-  `expander.container(NONE)`'s stroke colour as stated, not in its cell's
-  composite.
+  the same. The expander's frame is drawn in `expander.container(NONE)`'s
+  stroke colour composited over the frame's own fill where the theme states
+  one (`expander.container(NONE).fill`), as stated where it does not, not in
+  its cell's composite. windows-11's segmented track outline lies outside
+  the track, so it is drawn as stated, over what lies behind the control, as
+  `docs/platform-facts.md` §2.25 composes its disabled edge.
+* An expander frame casts every outset layer of
+  `expander.container(NONE).shadows`, painted under it; an inset layer is not
+  drawn: egui's `Shadow` has no inset form (`epaint-0.37.0/src/shadow.rs`).
 
 ## Compatibility
 
