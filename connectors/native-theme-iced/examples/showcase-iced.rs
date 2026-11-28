@@ -12014,9 +12014,9 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
              the bar is"
         }
         "tab.active_outward_corner_radius" if aw => {
-            "native_theme_iced::tab_flares, over the bar (the selected tab under the pointer is \
-             iced_aw's Hovered, drawn with no outline and square corners, styles/aw.rs:241-244, \
-             while its flares, their arcs and the strip stay)"
+            "native_theme_iced::next::tab_flares, over the bar (the selected tab under the \
+             pointer is iced_aw's Hovered, drawn with no outline and square corners, \
+             styles/aw.rs tab_bar_from, while its flares, their arcs and the strip stay)"
         }
         "tab.label(NONE)" if aw => "the label's size and theme_font",
         "tab.tab(NONE).min_size[0]" | "tab.tab(NONE).min_size[1]" if aw => {
@@ -40277,9 +40277,9 @@ mod tests {
             (
                 "basic.tabs.one",
                 if aw {
-                    "native_theme_iced::tab_flares, over the bar (the selected tab under the \
-                     pointer is iced_aw's Hovered, drawn with no outline and square corners, \
-                     styles/aw.rs:241-244, while its flares, their arcs and the strip stay)"
+                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                     the pointer is iced_aw's Hovered, drawn with no outline and square corners, \
+                     styles/aw.rs tab_bar_from, while its flares, their arcs and the strip stay)"
                 } else {
                     "native_theme_iced::next::tab_flares, over the row"
                 },

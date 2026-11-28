@@ -529,13 +529,6 @@ pub(crate) struct ButtonSource {
     /// disabled fill: its answer for `DISABLED | CHECKED`.
     pub checked_disabled_background: Option<Color>,
     pub checked_background: Option<Color>,
-    /// Where the theme states no checked fill, whether a checked button is
-    /// drawn in the primary button's fill and label in the same status, by
-    /// which iced marks a chosen button (spec §10, rule 0a), else in the
-    /// pressed pair; and whether a stated checked fill the theme states no
-    /// checked label for is lettered in the label at rest (spec §10, rule
-    /// 0a), else in the pressed one.
-    pub checked_primary: bool,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
     pub active_label: Option<Color>,
@@ -711,36 +704,27 @@ pub(crate) fn button_toggle_from(
         if !checked {
             return style;
         }
-        // A checked fill the theme does not state is, on the 0.8.0 model,
-        // the primary button's in the same status, fill and label (disabled,
-        // its pair at rest, faded below as the checked pair is); on 0.7.2's,
-        // the pressed button's, each as [`in_state`] gives it where the
-        // theme states no pressed one either. A checked label the theme
-        // states is laid over either. A stated checked fill is lettered in
-        // the checked label, else, on the 0.8.0 model, the label at rest
-        // (spec §10, rule 0a: "a stated `CHECKED` fill is lettered in the
-        // stated `CHECKED` label, else in the label at rest"); on 0.7.2's,
-        // the pressed one the theme states, else the label at rest. Under
-        // the pointer and pressed, a checked fill and label the theme states
-        // are, on the 0.8.0 model, the state's ([`CheckedStates`]).
+        // A checked fill the theme does not state is the primary button's
+        // in the same status, fill and label, by which iced marks a chosen
+        // button (spec §10, rule 0a; disabled, its pair at rest, faded below
+        // as the checked pair is), a checked label the theme states laid
+        // over it. A stated checked fill is lettered in the
+        // checked label, else the label at rest (spec §10, rule 0a: "a
+        // stated `CHECKED` fill is lettered in the stated `CHECKED` label,
+        // else in the label at rest"). Under the pointer and pressed, a
+        // checked fill and label the theme states are the state's
+        // ([`CheckedStates`]).
         let (_, rest_label, outline) = source.at_rest(theme);
         let checked_states = source.checked_states;
         let checked_label = checked_states.label(status, source.checked_label);
         let (fill, label) = match checked_states.fill(status, source.checked_background) {
-            Some(fill) => {
-                let pressed = source.active_label.filter(|_| !source.checked_primary);
-                (fill, checked_label.or(pressed).unwrap_or(rest_label))
-            }
+            Some(fill) => (fill, checked_label.unwrap_or(rest_label)),
             None => {
-                let shown = if source.checked_primary {
-                    let at = match status {
-                        Status::Disabled => Status::Active,
-                        _ => status,
-                    };
-                    primary(theme, at)
-                } else {
-                    plain(theme, Status::Pressed)
+                let at = match status {
+                    Status::Disabled => Status::Active,
+                    _ => status,
                 };
+                let shown = primary(theme, at);
                 (
                     painted(shown.background),
                     checked_label.unwrap_or(shown.text_color),
@@ -814,12 +798,10 @@ pub(crate) struct ToolbarButtonSource {
     pub pressed_border_color: Option<Line>,
     pub checked_hover_border_color: Option<Line>,
     pub checked_pressed_border_color: Option<Line>,
-    /// The toolbar's own labels; `None` letters the toolbar button in the
-    /// push button's labels.
-    pub labels: Option<ToolbarLabels>,
-    /// The toolbar button's own outline; `None` outlines it as the push
-    /// button at rest (its width and corners) in no colour at rest.
-    pub outline: Option<ToolbarOutline>,
+    /// The toolbar's own labels.
+    pub labels: ToolbarLabels,
+    /// The toolbar button's own outline.
+    pub outline: ToolbarOutline,
 }
 
 /// A toolbar button's own outline on the 0.8.0 model (spec §5, the toolbar's
@@ -878,61 +860,39 @@ pub(crate) fn toolbar_button_from(
 
     let disabled_opacity = b.disabled_opacity;
 
-    let source = *b;
     let t = *t;
     let primary = button_primary_from(b);
-    let checked_primary = b.checked_primary;
 
     move |theme, status| {
         let iced = Style::default();
-        let (_, push_label, push_outline) = source.at_rest(theme);
-        // On the 0.8.0 model the toolbar button's own outline, what it leaves
-        // unstated iced's own neutral class's; on 0.7.2's the push button's
-        // width and corners in no colour at rest.
-        let outline = match t.outline {
-            Some(own) => own
-                .rest
-                .or(iced_widget::button::secondary(theme, Status::Active).border),
-            None => Outline {
-                line: Line::outside(Color::TRANSPARENT),
-                ..push_outline
-            },
-        };
-        let widths = t.outline.map(|o| {
-            (
-                o.hover_width,
-                o.pressed_width,
-                o.checked_width,
-                o.checked_hover_width,
-                o.checked_pressed_width,
-            )
-        });
-        let (hover_width, pressed_width, checked_width, checked_hover_width, checked_pressed_width) =
-            widths.unwrap_or_default();
-        let disabled_stroke = t.outline.and_then(|o| o.disabled);
-        let checked_disabled_stroke = t.outline.and_then(|o| o.checked_disabled);
-        // On the 0.8.0 model the toolbar's own labels, an unstated label at
-        // rest iced's own neutral class's, and a checked button's under the
-        // pointer and pressed the state's where a rule states the checked
-        // label; on 0.7.2's the push button's.
-        let (label, hover_label, active_label, checked_label, disabled_label) = match t.labels {
-            Some(l) => (
-                l.rest.unwrap_or_else(|| {
-                    iced_widget::button::secondary(theme, Status::Active).text_color
-                }),
-                l.hover,
-                l.pressed,
-                t.checked_states.label(status, l.checked),
-                l.disabled,
-            ),
-            None => (
-                push_label,
-                source.hover_label,
-                source.active_label,
-                source.checked_label,
-                source.disabled_label,
-            ),
-        };
+        // The toolbar button's own outline, what it leaves unstated iced's
+        // own neutral class's.
+        let own = t.outline;
+        let outline = own
+            .rest
+            .or(iced_widget::button::secondary(theme, Status::Active).border);
+        let (hover_width, pressed_width, checked_width, checked_hover_width, checked_pressed_width) = (
+            own.hover_width,
+            own.pressed_width,
+            own.checked_width,
+            own.checked_hover_width,
+            own.checked_pressed_width,
+        );
+        let disabled_stroke = own.disabled;
+        let checked_disabled_stroke = own.checked_disabled;
+        // The toolbar's own labels, an unstated label at rest iced's own
+        // neutral class's, and a checked button's under the pointer and
+        // pressed the state's where a rule states the checked label.
+        let l = t.labels;
+        let label = l
+            .rest
+            .unwrap_or_else(|| iced_widget::button::secondary(theme, Status::Active).text_color);
+        let (hover_label, active_label, checked_label, disabled_label) = (
+            l.hover,
+            l.pressed,
+            t.checked_states.label(status, l.checked),
+            l.disabled,
+        );
         // A disabled label the theme leaves to iced is the label at rest, faded
         // by the theme's disabled opacity as `button_from` fades it, or as
         // iced's own classes fade it where the theme states no opacity.
@@ -956,27 +916,24 @@ pub(crate) fn toolbar_button_from(
         };
         let (hovered, hovered_label) = state(hovered, hover_label, Status::Hovered);
         let (pressed, pressed_label) = state(pressed, active_label, Status::Pressed);
-        // A checked fill the theme does not state is, on the 0.8.0 model,
-        // the primary button's in the same status, fill and label, a
-        // checked label the theme states laid over it; on 0.7.2's, the
-        // pressed toolbar button's. A stated checked fill is, under the
-        // pointer and pressed, the state's on the 0.8.0 model (spec §10,
-        // rule 0: "what the theme states for the state is laid over"), and
-        // is lettered in the checked label, else, on the 0.8.0 model, the
-        // label at rest (spec §10, rule 0a: "a stated `CHECKED` fill is
-        // lettered in the stated `CHECKED` label, else in the label at
-        // rest"); on 0.7.2's, the pressed one.
+        // A checked fill the theme does not state is the primary button's
+        // in the same status, fill and label, a checked label the theme
+        // states laid over it (disabled, the disabled pair below). A stated
+        // checked fill is, under the pointer and pressed, the state's (spec
+        // §10, rule 0: "what the theme states for the state is laid over"),
+        // and is lettered in the checked label, else the label at rest (spec
+        // §10, rule 0a: "a stated `CHECKED` fill is lettered in the stated
+        // `CHECKED` label, else in the label at rest").
         let checked_fill = t.checked_states.fill(status, t.checked_background);
         let (fill, checked_label) = match (checked_fill, status) {
-            (None, Status::Active | Status::Hovered | Status::Pressed) if checked_primary => {
+            (None, Status::Active | Status::Hovered | Status::Pressed) => {
                 let shown = primary(theme, status);
                 (
                     painted(shown.background),
                     checked_label.unwrap_or(shown.text_color),
                 )
             }
-            (Some(fill), _) if checked_primary => (fill, checked_label.unwrap_or(label)),
-            (Some(fill), _) => (fill, checked_label.unwrap_or(pressed_label)),
+            (Some(fill), _) => (fill, checked_label.unwrap_or(label)),
             (None, _) => (pressed, pressed_label),
         };
         let (background, text_color, line, width) = match (checked, status) {
@@ -1296,9 +1253,6 @@ struct InputColors {
     border: Outline,
     hover_line: Option<Line>,
     focus_line: Option<Line>,
-    /// The focused field's border where an inset focus ring is drawn as
-    /// it.
-    focus_ring: Option<Border>,
     disabled: (Color, Border, Color),
     /// `None` where the theme leaves it unstated, iced's own in the status.
     placeholder: Option<Color>,
@@ -1319,29 +1273,6 @@ impl InputColors {
         let opacity = i.disabled_opacity;
 
         let border = i.border.or(own_border);
-        // An inset focus ring (offset -width: libadwaita's `outline-offset:
-        // -$width`, `docs/platform-facts.md` §2.1.5) lies inside the field's
-        // edge, where iced paints a border (`renderer::Quad { bounds, border,
-        // .. }`, iced_widget 0.14.2 `src/text_input.rs:473-478`), so it is
-        // drawn exactly as a border that wide. iced's quad puts the border in
-        // place of the fill under it rather than over it (`mix(color,
-        // border_color, ..)`, iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl:78-83`),
-        // while the platform lays the ring over the field's fill, so a
-        // translucent ring is composited over the fill here. A ring that lies
-        // outside the edge (offset 0 or more: Windows' +1), straddles it
-        // (macOS's -1 with width 3, KDE's -1 with width 2) or lies inside it
-        // with a gap (an offset below minus the width) is not a border iced
-        // can draw; there a focused field takes its focused stroke
-        // ([`Self::focused`]), and `crate::focus_ring` draws the ring round
-        // the field it wraps. On the 0.8.0 model no field draws the ring:
-        // `crate::next::focus_ring` paints every ring over the field, an
-        // inset one as the band over its outermost width (spec §2,
-        // `FocusIndicator`), so its source states none.
-        let focus_ring = i.focus_ring.map(|(ring_color, ring_width)| Border {
-            color: composite_over(i.focus_border_color.map_or(ring_color, |l| l.color), idle),
-            width: border.width.max(ring_width),
-            radius: border.radius,
-        });
         // A field the theme states no opacity for is faded as iced's own
         // disabled field is: not at all (iced_widget 0.14.2
         // `src/text_input.rs`, `default`, `Status::Disabled`).
@@ -1353,7 +1284,6 @@ impl InputColors {
             border,
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
-            focus_ring,
             disabled: (
                 fade(disabled),
                 Border {
@@ -1384,21 +1314,23 @@ impl InputColors {
         )
     }
 
-    /// The focused field: its fill and value at rest, and the inset focus
-    /// ring drawn as its border, else its stroke where the theme states one
-    /// for the state, else the border as [`Outline::in_state`] gives it
-    /// against `iced`, iced's own field's border at rest and focused.
+    /// The focused field: its fill and value at rest, and its stroke where
+    /// the theme states one for the state, else the border as
+    /// [`Outline::in_state`] gives it against `iced`, iced's own field's
+    /// border at rest and focused. The field draws no focus ring:
+    /// [`crate::next::focus_ring`] paints every ring over the field, an inset
+    /// one as the band over its outermost width (spec §2, `FocusIndicator`).
     fn focused(&self, iced: (Border, Border)) -> (Color, Border, Color) {
         let (idle, _, text) = self.active;
-        let border = self
-            .focus_ring
-            .unwrap_or_else(|| self.border.in_state(self.focus_line, idle, iced));
-        (idle, border, text)
+        (
+            idle,
+            self.border.in_state(self.focus_line, idle, iced),
+            text,
+        )
     }
 }
 
-/// What the field styles read: the field's colours, its border, and the
-/// focus ring's colour, width and offset.
+/// What the field styles read: the field's colours and its border.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct InputSource {
     /// The fill, the value, the placeholder and the border at rest: each
@@ -1416,9 +1348,6 @@ pub(crate) struct InputSource {
     pub border: PartOutline,
     pub hover_border_color: Option<Line>,
     pub focus_border_color: Option<Line>,
-    /// The inset focus ring a focused field draws as its border: the
-    /// ring's colour and width; `None` where the field draws none.
-    pub focus_ring: Option<(Color, f32)>,
     pub placeholder: Option<Color>,
     pub selection: Color,
 }

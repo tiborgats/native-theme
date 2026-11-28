@@ -95,7 +95,6 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             |p| fill(p, "button.body(DISABLED|CHECKED).fill"),
         )?,
         checked_background,
-        checked_primary: true,
         label: text_color_of(&b.label(WidgetState::NONE)),
         hover_label: state_text_color(&b.label(WidgetState::HOVER), "button.label(HOVER).color")?,
         active_label: state_text_color(
@@ -362,7 +361,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
         "toolbar.button_label(CHECKED).color",
     )?;
     Ok(ToolbarButtonSource {
-        outline: Some(toolbar_outline(r)?),
+        outline: toolbar_outline(r)?,
         rest_background: fill_of(&t.button(WidgetState::NONE), "toolbar.button(NONE).fill")?,
         disabled_background: fill_of(
             &t.button(WidgetState::DISABLED),
@@ -401,7 +400,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
             &t.button(WidgetState::PRESSED | WidgetState::HOVER | WidgetState::CHECKED),
             "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color",
         )?,
-        labels: Some(ToolbarLabels {
+        labels: ToolbarLabels {
             rest: text_color_of(&t.button_label(WidgetState::NONE)),
             hover: state_text_color(
                 &t.button_label(WidgetState::HOVER),
@@ -416,7 +415,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
                 &t.button_label(WidgetState::DISABLED),
                 "toolbar.button_label(DISABLED).color",
             )?,
-        }),
+        },
     })
 }
 
@@ -764,7 +763,6 @@ macro_rules! input_source {
                 &i.field(WidgetState::FOCUSED),
                 concat!($home, ".field(FOCUSED).stroke.color"),
             )?,
-            focus_ring: None,
             placeholder: text_color_of(&i.placeholder(WidgetState::NONE)),
             selection: to_color(r.colors.text_selection.background),
         })

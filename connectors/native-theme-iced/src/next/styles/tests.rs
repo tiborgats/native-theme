@@ -117,10 +117,7 @@ fn a_toolbar_button_fades_its_label_by_a_stated_opacity() -> TestResult {
         let mut b = super::button_source(&r)?;
         b.disabled_opacity = Some(OPACITY);
         let mut t = super::toolbar_button_source(&r)?;
-        let labels = t
-            .labels
-            .as_mut()
-            .ok_or("the 0.8.0 source names the toolbar's labels")?;
+        let labels = &mut t.labels;
         labels.disabled = None;
         let rest = labels.rest;
         let theme = to_theme(&r)?;
@@ -156,9 +153,7 @@ fn a_toolbar_button_reads_the_toolbar_labels() -> TestResult {
         b.checked_label = Some(push);
         b.disabled_label = Some(push);
         let t = super::toolbar_button_source(&r)?;
-        let labels = t
-            .labels
-            .ok_or("the 0.8.0 source names the toolbar's labels")?;
+        let labels = t.labels;
         let theme = to_theme(&r)?;
         let style = crate::styles::toolbar_button_from(&b, &t, false);
         let rest = style(&theme, Status::Active).text_color;
