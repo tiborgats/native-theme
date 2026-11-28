@@ -25,7 +25,7 @@ pub(crate) enum Verdict {
 }
 
 impl Verdict {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Verdict::Direct => "direct",
             Verdict::Scoped => "scoped",

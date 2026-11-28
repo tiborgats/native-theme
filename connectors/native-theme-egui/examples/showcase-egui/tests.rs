@@ -6460,9 +6460,8 @@ const CENTRE_SLACK: f32 = egui::emath::GUI_ROUNDING;
 /// wholly inside the panel's width (the page scrolls only vertically, `app.rs`,
 /// `ScrollArea::vertical`), where a column as wide as its longest text pushed the Theme Map's
 /// last ones past the panel's edge, out of view. So at a scale of 1 the Theme Map's view across
-/// (`pages/theme_map.rs`) holds the whole table with no scrolling; at 1.5 it can be wider than
-/// its view (ios-13's Sinks column ends about 50 px past it), and
-/// [`the_tables_keep_their_columns_at_the_largest_text_scale`] holds it reachable there. A cell's
+/// (`pages/theme_map.rs`) holds the whole table with no scrolling; at 1.5 and the largest,
+/// [`the_tables_keep_their_columns_at_the_largest_text_scale`] holds every cell reachable. A cell's
 /// whole rectangle is read (`Record::whole`), not the part the view's clip leaves, so a cell the
 /// edge cuts partway fails too.
 #[test]
@@ -6712,8 +6711,9 @@ fn the_tables_keep_their_columns_under(preset: native_theme::next::Preset) -> Re
 /// A Theme Map colour value too long for its Value column is cut short on its one line, beside
 /// its swatch, and shows its whole text on hover, as the column's other texts are: at the
 /// largest text scale under the test preset, scrolled to the longest leaf (the Leaf column as
-/// wide as it), the Value column is about its header's width, narrower than a colour's swatch
-/// and hex. Every colour value's galley in view is one row, and one cut short is hovered.
+/// wide as the room the other columns leave at their headers' widths, the longest homes cut
+/// short), the Value column is about its header's width, narrower than a colour's swatch and
+/// hex. Every colour value's galley in view is one row, and one cut short is hovered.
 #[test]
 fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
@@ -17075,7 +17075,8 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
 /// multiple of egui_extras' own half `item_spacing.x`: in the Data and Theme Map pages'
 /// `TableBuilder`s each first-column cell's content lies its part's left side in from the
 /// table's left, and each second-column cell's its part's left side past the first column,
-/// which is as wide as its widest cell's content with that cell's two sides, the cells laid out
+/// which is as wide as its widest cell's content with that cell's two sides (the Theme Map's
+/// among all the rows it shows, in view or not), the cells laid out
 /// `item_spacing.x` 0 apart (egui_extras-0.37.0 `src/layout.rs:98-104`); in the Basic page's
 /// painted table each first-column text lies its part's left side in from its cell and is cut
 /// short at the cell's width less both sides (`TextWrapping::truncate_at_width`).
@@ -17125,7 +17126,7 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
 
     // The Data table's first column is resizable, so egui_extras never narrows it below a
     // width it once had (egui_extras-0.37.0 `src/table.rs:835-838`); the Theme Map's is as wide
-    // as its widest content each frame (`:844-846`).
+    // as its widest content among the rows it shows, in view or not (`pages/theme_map.rs`).
     for (page, header_kind, cell_kind, columns, exact) in [
         (Page::Data, "table header", "table cell", 2_usize, false),
         (
@@ -17188,6 +17189,26 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
                 cell.left() - table_left
             );
             column = column.max(left + cell.width() + right);
+        }
+        if matches!(page, Page::ThemeMap) {
+            // every row's home, the filter showing all, as a body cell draws it: in the font a
+            // label takes in the List scope, its width rounded up to a whole point, with a body
+            // row's two sides (`pages/theme_map.rs`, `widest`)
+            let style = scope_style(&harness, native_theme_egui::Role::List)?;
+            let font = egui::FontSelection::Default.resolve(&style);
+            let manifest =
+                Manifest::parse(MANIFEST).map_err(|e| format!("the manifest parses: {e}"))?;
+            for row in &manifest.rows {
+                let width = harness
+                    .ctx
+                    .fonts_mut(|f| {
+                        f.layout_no_wrap(row.home.clone(), font.clone(), egui::Color32::BLACK)
+                    })
+                    .size()
+                    .x
+                    .ceil();
+                column = column.max(body_sides[0] + width + body_sides[1]);
+            }
         }
         let start = second(top)?.left() - table_left - top_sides[0];
         if exact {

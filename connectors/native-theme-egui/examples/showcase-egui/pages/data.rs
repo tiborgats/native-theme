@@ -283,7 +283,7 @@ impl TableRows {
 /// The cells of the table `ui` is about to lay out, each one line: text is not wrapped, so an
 /// auto-sized column takes its text's width (egui_extras `table.rs:836-846`, the width its
 /// cells used) and a clipped column (`Column::clip`: the Data table's last, the Theme Map's
-/// Value and Sinks) cuts a text too long for it short with egui's ellipsis
+/// Leaf, Value and Sinks) cuts a text too long for it short with egui's ellipsis
 /// (`layout.rs:218-224`) in a cell no taller than its row (`:160-168`), the whole text on
 /// hover as egui's truncated `Label` shows it (`egui/src/widgets/label.rs:285-294`); and the
 /// rows lie with no spacing between them, as the Basic table's, so each is its height apart
