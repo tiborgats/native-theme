@@ -1,5 +1,6 @@
-//! §13 T4 on the 0.8.0 build: a hostile theme builds `NaN`-free and survives egui's own
-//! disable assert. A value that is not finite reaches no builder by a public route — a patch
+//! §13 T4 on the 0.8.0 build: a hostile theme builds with every value finite and survives
+//! egui's own disable assert. A value that is not finite reaches no builder by a public route —
+//! a patch
 //! leaves it out (`ResolvedTheme::apply_patch`) and a resolve emits none (spec §1, §6 step 3) —
 //! so the hostile themes are every bundled preset in both schemes at the extreme text scales
 //! (`ThemeContext::with_text_scale` clamps to `0.5..=4.0`) and with every length a patch states
@@ -323,20 +324,37 @@ fn cases(preset: Preset) -> Result<([NextCombination; 2], Vec<Case>), Box<dyn st
     Ok((own, out))
 }
 
-/// Every produced `Style` and `Frame` equals itself: a `NaN` in a scalar field makes a value
-/// unequal to itself, and one in a `Vec2` panics inside `Style`'s derived `PartialEq`
-/// (`egui/src/style.rs:241`) through `Vec2::eq`'s debug assert (`emath/src/vec2.rs:349-359`) —
-/// either way the test fails, the panic naming the vectors rather than the location.
-fn nan_free(atlas: &ThemeAtlas, ctx: &str) -> Vec<String> {
+/// Whether `debug`, a value's `Debug` text, shows an `f32` that is not finite: `Debug` prints
+/// one as `inf`, `-inf` or `NaN`, each a word of its own.
+fn shows_non_finite(debug: &str) -> bool {
+    debug
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word == "inf" || word == "NaN")
+}
+
+/// Every value of every produced `Style` and `Frame` is finite. `Style` and `Frame` derive
+/// `Debug` down to every field (`egui/src/style.rs`, `epaint/src/frame.rs`), so their `Debug`
+/// text shows each `f32` ([`shows_non_finite`]); an overflow to `±∞` is caught as a `NaN` is.
+/// And each equals itself: a `NaN` in a scalar field makes a value unequal to itself, and one
+/// in a `Vec2` panics inside `Style`'s derived `PartialEq` (`egui/src/style.rs:241`) through
+/// `Vec2::eq`'s debug assert (`emath/src/vec2.rs:349-359`) — either way the test fails, the
+/// panic naming the vectors rather than the location.
+fn finite_everywhere(atlas: &ThemeAtlas, ctx: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (loc, s) in all_styles(atlas) {
         if !self_equal(&*s) {
             out.push(format!("{ctx}: {loc:?} is not equal to itself"));
         }
+        if shows_non_finite(&format!("{:?}", *s)) {
+            out.push(format!("{ctx}: {loc:?} holds a value that is not finite"));
+        }
     }
     for (loc, fr) in all_frames(atlas) {
         if !self_equal(&fr) {
             out.push(format!("{ctx}: {loc:?} is not equal to itself"));
+        }
+        if shows_non_finite(&format!("{fr:?}")) {
+            out.push(format!("{ctx}: {loc:?} holds a value that is not finite"));
         }
     }
     out
@@ -389,10 +407,10 @@ fn predicted(
     out
 }
 
-/// T4 (a): every hostile theme builds, `NaN`-free, and reports exactly the notes its values
-/// predict: the preset's own notes, and [`predicted`]'s.
+/// T4 (a): every hostile theme builds, every value finite ([`finite_everywhere`]), and reports
+/// exactly the notes its values predict: the preset's own notes, and [`predicted`]'s.
 #[test]
-fn t4a_hostile_themes_build_nan_free_and_report_exactly_the_predicted_notes()
+fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
 -> Result<(), Box<dyn std::error::Error>> {
     let m = Manifest::load();
     let mut problems = Vec::new();
@@ -401,7 +419,7 @@ fn t4a_hostile_themes_build_nan_free_and_report_exactly_the_predicted_notes()
         let (own, cases) = cases(*preset)?;
         let baseline = note_set(own[0].atlas.notes());
         for case in &cases {
-            problems.extend(nan_free(&case.pair[0].atlas, &case.what));
+            problems.extend(finite_everywhere(&case.pair[0].atlas, &case.what));
             let got = note_set(case.pair[0].atlas.notes());
             let mut want = baseline.clone();
             want.extend(predicted(&m, &own, &case.pair));
