@@ -662,37 +662,26 @@ mod tests {
             );
 
             // §8.5: the five slots, sizes only; families never written (§8.1)
-            let size = |slot: TextStyle| s.text_styles.get(&slot).unwrap().size;
-            let own_size = |slot: TextStyle| own.text_styles.get(&slot).unwrap().size;
-            assert_eq!(
-                size(TextStyle::Small),
-                size_or(
-                    &ty.over_body(ty.caption.as_ref()),
-                    own_size(TextStyle::Small)
-                )
-            );
-            assert_eq!(
-                size(TextStyle::Body),
-                size_or(&ty.body, own_size(TextStyle::Body))
-            );
-            assert_eq!(
-                size(TextStyle::Monospace),
-                size_or(&ty.monospace, own_size(TextStyle::Monospace))
-            );
-            assert_eq!(
-                size(TextStyle::Button),
-                size_or(
-                    &r.button.label(WidgetState::NONE),
-                    own_size(TextStyle::Button)
-                )
-            );
-            assert_eq!(
-                size(TextStyle::Heading),
-                size_or(
-                    &ty.over_body(ty.headline.as_ref()),
-                    own_size(TextStyle::Heading)
-                )
-            );
+            let size_in = |style: &egui::Style, slot: &TextStyle| {
+                style
+                    .text_styles
+                    .get(slot)
+                    .map(|font| font.size)
+                    .ok_or(format!("{preset:?}: no {slot:?} slot"))
+            };
+            for (slot, text) in [
+                (TextStyle::Small, ty.over_body(ty.caption.as_ref())),
+                (TextStyle::Body, ty.body.clone()),
+                (TextStyle::Monospace, ty.monospace.clone()),
+                (TextStyle::Button, r.button.label(WidgetState::NONE)),
+                (TextStyle::Heading, ty.over_body(ty.headline.as_ref())),
+            ] {
+                assert_eq!(
+                    size_in(&s, &slot)?,
+                    size_or(&text, size_in(&own, &slot)?),
+                    "{preset:?} {slot:?}"
+                );
+            }
             assert_eq!(s.text_styles.len(), 5);
             for (slot, font) in &s.text_styles {
                 let want = if *slot == TextStyle::Monospace {

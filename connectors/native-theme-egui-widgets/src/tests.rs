@@ -635,7 +635,8 @@ fn the_switch_draws_the_stated_outlines() {
 
 /// The radio button's circle is `radio.indicator(NONE)`'s minimum width across its outline
 /// where the theme states one (Material's 20 against its check box's 18,
-/// docs/platform-facts.md §2.3), here a width kde-breeze does not state.
+/// docs/platform-facts.md §2.3), here kde-breeze's own width patched 6 wider, so the circle
+/// drawn at that width is not the preset's.
 #[test]
 fn the_radio_circle_is_the_stated_radio_width() -> TestResult {
     use crate::radio_button::{Geometry, Over};
@@ -863,7 +864,10 @@ fn a_widget_in_the_body_keeps_the_callers_style() {
             Preset::Material3,
             installed(&patched_theme(Preset::Material3, outlined)),
         ),
-        (Preset::KdeBreeze, next_installed(Preset::KdeBreeze)),
+        (
+            Preset::KdeBreeze,
+            installed(&NextTheme::preset(Preset::KdeBreeze)),
+        ),
     ] {
         ctx.set_theme(egui::Theme::Dark);
         let mut base = egui::Stroke::NONE;
@@ -3373,26 +3377,6 @@ fn the_drop_down_and_its_items_take_the_drop_down_font() -> TestResult {
 
 // ---- M7-22: parts of widgets no longer drawn -----------------------------------------------------
 
-/// A context with the atlas `next::to_theme` builds of the 0.8.0 `preset` installed, drawn
-/// light.
-fn next_installed(preset: Preset) -> egui::Context {
-    let theme = NextTheme::preset(preset);
-    let [light, light_inactive, dark, dark_inactive] = [
-        ThemeContext::light(),
-        ThemeContext::light().with_window_active(false),
-        ThemeContext::dark(),
-        ThemeContext::dark().with_window_active(false),
-    ]
-    .map(|ctx| theme.resolve(&ctx));
-    let ctx = egui::Context::default();
-    native_theme_egui::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)
-        .unwrap()
-        .install(&ctx);
-    ctx.set_theme(egui::Theme::Light);
-    ctx.enable_accesskit();
-    ctx
-}
-
 const WIDGETS: usize = 8;
 
 /// Widget `i` of every widget of the crate: switch, slider, spinner, segmented control, link,
@@ -3441,7 +3425,7 @@ fn churning_pass(ctx: &egui::Context, pass_nr: usize) {
 /// those of the last two passes' widgets.
 #[test]
 fn parts_of_widgets_no_longer_drawn_are_not_kept() {
-    let ctx = next_installed(Preset::KdeBreeze);
+    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
     churning_pass(&ctx, 0);
     let per_pass = crate::parts::stored(&ctx);
     churning_pass(&ctx, 1);
@@ -3456,13 +3440,13 @@ fn parts_of_widgets_no_longer_drawn_are_not_kept() {
 /// M7-22: a widget's parts answer through the pass after the one that drew it, and not once
 /// two passes that drew other widgets of the crate have gone by without it.
 #[test]
-fn parts_answer_until_two_passes_go_by_without_the_widget() {
-    let ctx = next_installed(Preset::KdeBreeze);
+fn parts_answer_until_two_passes_go_by_without_the_widget() -> TestResult {
+    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
     let (_, drawn) = response(&ctx, idle(), |ui| {
         ui.push_id("gone", |ui| ui.add(Switch::new(&mut true)))
             .inner
     });
-    let parts = Parts::of(&drawn).expect("parts after the pass that drew it");
+    let parts = Parts::of(&drawn).ok_or("no parts after the pass that drew it")?;
     assert!(parts.get("thumb").is_some());
     let other = |ui: &mut egui::Ui| {
         ui.push_id("kept", |ui| ui.add(Switch::new(&mut true)))
@@ -3478,13 +3462,14 @@ fn parts_answer_until_two_passes_go_by_without_the_widget() {
     let (_, kept) = response(&ctx, idle(), other);
     assert_eq!(Parts::of(&drawn), None, "two passes without it");
     assert!(Parts::of(&kept).is_some());
+    Ok(())
 }
 
 /// M7-22: a widget drawn in a child viewport answers when read outside it, and the parts of a
 /// viewport egui has closed are let go with it.
 #[test]
 fn parts_of_a_closed_viewport_are_let_go() {
-    let ctx = next_installed(Preset::KdeBreeze);
+    let ctx = installed(&NextTheme::preset(Preset::KdeBreeze));
     ctx.set_embed_viewports(false);
     let child = egui::ViewportId::from_hash_of("child");
     let root = |ctx: &egui::Context, open: bool| {

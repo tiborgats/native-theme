@@ -2964,7 +2964,9 @@ mod t18_accessors {
     /// is set on each resolved theme; the button label's and the column header's come through
     /// a patch, which the core does not apply where the size is not finite (`ThemePatch`: "a
     /// value that is not finite is not applied"), so there the size stays the preset's own. The
-    /// window's title is the preset's: no patch reaches it.
+    /// window's title is the preset's: no patch reaches it, so `window_title_bar_font`'s and
+    /// `list_header_font`'s fallback is held on `text_size_or_stock` itself with all five
+    /// values.
     #[test]
     fn t4_c_a_degenerate_text_size_is_sanitised_everywhere() -> TestResult {
         use native_theme::next::{ButtonRule, ListRule, TextPatch};
@@ -3046,13 +3048,22 @@ mod t18_accessors {
                 );
             }
             assert!(
-                positive_normal(crate::next::window_title_bar_font(&u)?.size),
-                "{hostile}"
-            );
-            assert!(
                 positive_normal(crate::next::list_header_font(&u)?.size),
                 "{hostile}"
             );
+            // The window's title and a non-finite column header are not hostile in `u`, so
+            // the §8.5 fallback their two accessors share is held directly, at their slots.
+            for slot in [egui::TextStyle::Heading, egui::TextStyle::Body] {
+                let stock = egui::style::default_text_styles()
+                    .get(&slot)
+                    .map(|id| id.size)
+                    .ok_or("egui's stock styles hold every stock slot")?;
+                assert_eq!(
+                    crate::accessors::text_size_or_stock(hostile, &slot).to_bits(),
+                    stock.to_bits(),
+                    "{hostile} {slot:?}"
+                );
+            }
             assert!(positive_normal(crate::next::font_size(&u)), "{hostile}");
             assert!(
                 positive_normal(crate::next::mono_font_size(&u)),
@@ -3423,6 +3434,102 @@ mod t13_accessibility {
                         Some(want),
                         "{preset:?} {scheme:?} {slot:?}"
                     );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Where a role's cell writes its text size: `override_font_id`, or one `text_styles` slot.
+    #[derive(Clone, Debug)]
+    enum SizeSink {
+        Override,
+        Slot(TextStyle),
+    }
+
+    /// The text sizes each role's cell writes, with the text it reads them from at rest
+    /// (`next::build::cell_source`'s homes; `style::roles`' `override_font` and `slot_size`).
+    fn cell_sizes(t: &ResolvedTheme, role: Role) -> Vec<(SizeSink, native_theme::next::TextStyle)> {
+        use SizeSink::{Override, Slot};
+        let none = WidgetState::NONE;
+        match role {
+            Role::Button => vec![(Override, t.button.label(none))],
+            Role::Input => vec![(Slot(TextStyle::Body), t.input.text(none))],
+            Role::Checkbox => vec![(Override, t.checkbox.label(none))],
+            Role::Menu => vec![(Slot(TextStyle::Body), t.menu.item_label(none))],
+            Role::Tooltip => vec![(Slot(TextStyle::Body), t.tooltip.text.clone())],
+            Role::Popover => vec![(Slot(TextStyle::Body), t.popover.text.clone())],
+            Role::Dialog => vec![
+                (Slot(TextStyle::Body), t.dialog.body.clone()),
+                (Slot(TextStyle::Heading), t.dialog.title.clone()),
+            ],
+            Role::Tab => vec![(Slot(TextStyle::Body), t.tab.label(none))],
+            Role::Sidebar => vec![(Slot(TextStyle::Body), t.sidebar.item_label(none))],
+            Role::Toolbar => vec![(Slot(TextStyle::Body), t.toolbar.button_label(none))],
+            Role::StatusBar => vec![(Slot(TextStyle::Body), t.status_bar.label.clone())],
+            Role::List => vec![(Slot(TextStyle::Body), t.list.item_label(none))],
+            Role::ComboBox => vec![(Override, t.combo_box.label(none))],
+            Role::SegmentedControl => vec![(Override, t.segmented_control.label(none))],
+            Role::Expander => vec![(Slot(TextStyle::Button), t.expander.header_label(none))],
+            Role::Link => vec![(Override, t.link.label(none))],
+            _ => Vec::new(),
+        }
+    }
+
+    /// T13 (a), the cells: every text size a role's cell writes is the scaled theme's own at
+    /// the home the cell reads ([`cell_sizes`]), so the cells scale it once, as the base style
+    /// does; a size the theme leaves unstated keeps the base style's. Every slot and override
+    /// of every cell, in every variant, both schemes, every bundled preset.
+    #[test]
+    fn t13a_every_cell_text_size_is_the_scaled_themes() -> TestResult {
+        use native_theme::next::TextStated;
+        for &preset in Preset::ALL {
+            let twice = atlas(&Theme::preset(preset), scaled)?;
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                let t = twice
+                    .next_resolved_for(scheme)
+                    .ok_or("an atlas of the 0.8.0 model")?;
+                assert_eq!(t.context.text_scale, SCALE);
+                let styles = twice.scheme(scheme);
+                let base = &styles.base;
+                for &role in Role::all() {
+                    let mut override_size = base.override_font_id.as_ref().map(|f| f.size);
+                    let mut slots: Vec<(TextStyle, f32)> = base
+                        .text_styles
+                        .iter()
+                        .map(|(slot, f)| (slot.clone(), f.size))
+                        .collect();
+                    for (sink, text) in cell_sizes(t, role) {
+                        if !text.stated.contains(TextStated::SIZE_PX) {
+                            continue;
+                        }
+                        match sink {
+                            SizeSink::Override => override_size = Some(text.size_px),
+                            SizeSink::Slot(slot) => {
+                                for (s, size) in &mut slots {
+                                    if *s == slot {
+                                        *size = text.size_px;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for &variant in RoleVariant::all() {
+                        let cell = styles.cell(role, variant);
+                        let at = format!("{preset:?} {scheme:?} {role:?} {variant:?}");
+                        assert_eq!(
+                            cell.override_font_id.as_ref().map(|f| f.size),
+                            override_size,
+                            "{at}: override_font_id"
+                        );
+                        for (slot, want) in &slots {
+                            assert_eq!(
+                                cell.text_styles.get(slot).map(|f| f.size),
+                                Some(*want),
+                                "{at}: {slot:?}"
+                            );
+                        }
+                    }
                 }
             }
         }

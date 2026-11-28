@@ -71,11 +71,13 @@ impl std::fmt::Display for RebuildError {
     }
 }
 
+/// Transparent: the error shows as the one it holds, and its source is that error's own, so a
+/// chain printed error by error names each cause once.
 impl std::error::Error for RebuildError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Theme(error) => Some(error),
-            Self::Unmapped(unmapped) => Some(unmapped),
+            Self::Theme(error) => error.source(),
+            Self::Unmapped(unmapped) => unmapped.source(),
         }
     }
 }
@@ -329,26 +331,42 @@ mod tests {
         }
     }
 
-    /// Point 23: each failure of `system_rebuild` keeps its own variant, its text and its source.
+    /// Point 23: each failure of `system_rebuild` keeps its own variant and its text, and is
+    /// transparent: its source is the held error's own, so a chain printed error by error
+    /// names no cause twice.
     #[test]
     fn a_rebuild_error_shows_and_sources_what_failed() {
         use std::error::Error as _;
-        let theme = native_theme::next::Error::WatchUnavailable {
-            reason: "native-theme-egui test".to_owned(),
+        let chain = |e: &dyn std::error::Error| {
+            let mut texts = vec![e.to_string()];
+            let mut next = e.source();
+            while let Some(cause) = next {
+                texts.push(cause.to_string());
+                next = cause.source();
+            }
+            texts
         };
-        let shown = theme.to_string();
-        let error = RebuildError::from(theme);
-        assert!(matches!(error, RebuildError::Theme(_)));
-        assert_eq!(error.to_string(), shown);
-        assert_eq!(error.source().map(|s| s.to_string()), Some(shown));
+        let io = || std::io::Error::other("native-theme-egui test");
+        for theme in [
+            native_theme::next::Error::WatchUnavailable {
+                reason: "native-theme-egui test".to_owned(),
+            },
+            native_theme::next::Error::Io(io()),
+        ] {
+            let held = chain(&theme);
+            let error = RebuildError::from(theme);
+            assert!(matches!(error, RebuildError::Theme(_)));
+            assert_eq!(chain(&error), held);
+        }
+        let error = RebuildError::from(native_theme::next::Error::Io(io()));
+        assert_eq!(
+            error.source().map(|s| s.to_string()),
+            Some(io().to_string())
+        );
         let unmapped = crate::next::Unmapped("button.fill");
         let error = RebuildError::from(unmapped);
         assert!(matches!(error, RebuildError::Unmapped(u) if u == unmapped));
-        assert_eq!(error.to_string(), unmapped.to_string());
-        assert_eq!(
-            error.source().map(|s| s.to_string()),
-            Some(unmapped.to_string())
-        );
+        assert_eq!(chain(&error), vec![unmapped.to_string()]);
     }
 
     /// M7-05: an application struct that derives `Debug` can hold an `Option<ThemeWatcher>`,
