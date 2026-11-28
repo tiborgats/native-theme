@@ -3302,35 +3302,42 @@ mod tests {
     /// button's label and the window title, whose only receivers are
     /// [`menu_item`], [`toolbar`] and [`title_bar`]: each carries both, the
     /// family through the path the installed theme's own takes. The window
-    /// title takes no rule, so its family is the theme's own font family
-    /// patched (`ThemePatch::font_family`), and its style the one stated.
+    /// title takes no rule, so its family and style are the system's title
+    /// bar font (`SystemOverrides::title_bar_font`), which kde-breeze lays
+    /// over its body text.
     #[test]
     fn the_builders_carry_a_stated_family_and_style() -> Mapped<()> {
-        use native_theme::next::{FontStyle, MenuRule, ToolbarRule};
+        use native_theme::next::{FontStyle, MenuRule, OsFont, SystemOverrides, ToolbarRule};
         let family: std::sync::Arc<str> = std::sync::Arc::from("Noto Serif");
-        let mut r = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let mut system = SystemOverrides::default();
+        system.title_bar_font = Some(OsFont::new(
+            Some(family.clone()),
+            None,
+            None,
+            Some(FontStyle::Italic),
+            None,
+        ));
+        let mut r = NextTheme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
         let italic = TextPatch::new()
             .family(family.clone())
             .style(FontStyle::Italic);
         r.apply_patch(
             &ThemePatch::new()
-                .font_family(family.clone())
                 .menu(MenuRule::new().item_label(italic.clone()))
                 .toolbar(ToolbarRule::new().button_label(italic)),
         );
         let title = r.window.title(WindowState::default());
         assert_eq!(
-            title.family, family,
-            "the family patch did not reach the title"
+            (&title.family, title.style),
+            (&family, FontStyle::Italic),
+            "the system's title bar font did not reach the title"
         );
-        for (what, out, style) in [
-            (
-                "menu_item",
-                next::geometry::menu_item(&r)?,
-                FontStyle::Italic,
-            ),
-            ("toolbar", next::geometry::toolbar(&r)?, FontStyle::Italic),
-            ("title_bar", next::geometry::title_bar(&r)?, title.style),
+        for (what, out) in [
+            ("menu_item", next::geometry::menu_item(&r)?),
+            ("toolbar", next::geometry::toolbar(&r)?),
+            ("title_bar", next::geometry::title_bar(&r)?),
         ] {
             assert_eq!(
                 out.text.font_family,
@@ -3339,7 +3346,7 @@ mod tests {
             );
             assert_eq!(
                 out.text.font_style,
-                crate::next::font_style(style),
+                Some(gpui::FontStyle::Italic),
                 "{what}: style"
             );
         }
