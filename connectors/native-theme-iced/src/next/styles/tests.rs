@@ -4015,3 +4015,156 @@ fn an_aw_selection_list_keeps_iced_aws_own_per_property() -> TestResult {
     }
     Ok(())
 }
+
+/// A hovered thumb is the hover fill the theme states, the state's whole
+/// fill (spec §9, step 2), a translucent one too: black at `0x40` here,
+/// over every preset's thumb.
+#[test]
+fn a_hovered_slider_handle_is_the_stated_hover_fill() -> TestResult {
+    use iced_widget::slider::Status;
+    let hover = Color::from_srgb8(0, 0, 0, 0x40);
+    let patch = ThemePatch::new().slider(
+        SliderRule::new()
+            .states(WidgetState::HOVER)
+            .thumb(PartPatch::new().fill(Paint::Solid(hover))),
+    );
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        let handle = super::slider(&r)?(&theme, Status::Hovered).handle;
+        assert_eq!(
+            handle.background,
+            Background::Color(to_color(hover)),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A solid colour within one level of `want`, opaque.
+fn near(fill: Background, want: [u8; 3]) -> bool {
+    match fill {
+        Background::Color(c) => {
+            let rgb = c.into_rgba8();
+            rgb.iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(want) <= 1)
+                && rgb.get(3) == Some(&255)
+        }
+        Background::Gradient(_) => false,
+    }
+}
+
+/// docs/platform-facts.md §2.1.6: libadwaita fades a disabled switch as
+/// one widget (`_switch.scss:20-22`), so its white thumb stays white on
+/// the track and the pair fades over the window at 0.5: light #fcfcfd,
+/// dark #909092 -- where fading each colour on its own gave the thumb
+/// through the faded track. Over another backdrop it fades over that.
+#[test]
+fn a_disabled_switch_fades_as_one_over_its_backdrop() -> TestResult {
+    use iced_widget::toggler::Status;
+    let disabled = Status::Disabled { is_toggled: true };
+    for (ctx, want) in [
+        (ThemeContext::light(), [0xfc, 0xfc, 0xfd]),
+        (ThemeContext::dark(), [0x90, 0x90, 0x92]),
+    ] {
+        let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let style = super::toggler(&r)?(&theme, disabled);
+        assert!(near(style.foreground, want), "{:?}: {style:?}", ctx.scheme);
+    }
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let style = super::toggler_over(&r, IcedColor::BLACK)?(&theme, disabled);
+    assert!(
+        near(style.foreground, [0x80, 0x80, 0x80]),
+        "white at 0.5 over black: {style:?}"
+    );
+    Ok(())
+}
+
+/// docs/platform-facts.md §2.21: the track is outlined in the stroke the
+/// theme states for its state (`switch.track(CHECKED)` on, `track(NONE)`
+/// off, at rest and hovered; `track(DISABLED | CHECKED)` and
+/// `track(DISABLED)` disabled), composited over the track's fill, which
+/// iced's quad paints the border in place of, and the thumb in its own
+/// state's stroke (`switch.thumb(CHECKED)`, `thumb(NONE)`) over the thumb;
+/// a part whose stroke is unstated keeps iced's own, one stated as none is
+/// 0 wide in iced's own colour. Under kde-breeze
+/// (both tracks and the thumb outlined), windows-11 and material-3 (the off
+/// track only), on and off, at rest, hovered and disabled.
+#[test]
+fn the_switch_draws_the_stated_outlines() -> TestResult {
+    use iced_widget::toggler::Status;
+    let over = |part: &native_theme::next::PartStyle,
+                under: Background,
+                unset: (f32, IcedColor)|
+     -> Result<(f32, IcedColor), String> {
+        if !part.stated.contains(PartStated::STROKE) {
+            return Ok(unset);
+        }
+        if part.stroke.prevailing() == Stroke::None {
+            return Ok((0.0, unset.1));
+        }
+        let Background::Color(under) = under else {
+            return Err(format!("not one colour under the stroke: {under:?}"));
+        };
+        let width = super::super::stroke_width_of(part).ok_or("no stroke width")?;
+        let colour = super::super::stroke_color_of(part).ok_or("no stroke colour")?;
+        Ok((width, crate::styles::composite_over(colour, under)))
+    };
+    for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::Material3] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let s = &r.switch;
+            let theme = to_theme(&r)?;
+            let style = super::toggler(&r)?;
+            assert!(
+                s.disabled_opacity.is_none_or(|opacity| opacity == 1.0),
+                "{preset:?}: drawn unfaded, {:?}",
+                s.disabled_opacity
+            );
+            assert!(
+                s.track(WidgetState::NONE)
+                    .stated
+                    .contains(PartStated::STROKE),
+                "{preset:?} no longer states the off track's outline \
+                 (docs/platform-facts.md §2.21)"
+            );
+            for is_toggled in [false, true] {
+                let on = if is_toggled {
+                    WidgetState::CHECKED
+                } else {
+                    WidgetState::NONE
+                };
+                for (status, flags) in [
+                    (Status::Active { is_toggled }, WidgetState::NONE),
+                    (Status::Hovered { is_toggled }, WidgetState::NONE),
+                    (Status::Disabled { is_toggled }, WidgetState::DISABLED),
+                ] {
+                    let state = format!("{preset:?} {:?} {status:?}", ctx.scheme);
+                    let iced = iced_widget::toggler::default(&theme, status);
+                    let got = style(&theme, status);
+                    assert_eq!(
+                        (got.background_border_width, got.background_border_color),
+                        over(
+                            &s.track(flags | on),
+                            got.background,
+                            (iced.background_border_width, iced.background_border_color),
+                        )?,
+                        "{state}: the track"
+                    );
+                    assert_eq!(
+                        (got.foreground_border_width, got.foreground_border_color),
+                        over(
+                            &s.thumb(on),
+                            got.foreground,
+                            (iced.foreground_border_width, iced.foreground_border_color),
+                        )?,
+                        "{state}: the thumb"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

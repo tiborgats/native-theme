@@ -1011,6 +1011,62 @@ fn the_iced_themes_is_dark_is_the_resolved_scheme() -> TestResult {
     Ok(())
 }
 
+/// The palette's six colours are the theme's: the window's background and
+/// foreground, the accent's, success's, warning's and error's fills, on
+/// every preset.
+#[test]
+fn the_palette_maps_its_six_colours_from_the_theme() -> TestResult {
+    for (preset, r) in every_preset() {
+        let c = &r.colors;
+        let palette = super::to_theme(&r)?.palette();
+        let window = |colour: Option<Color>| colour.map(super::to_color);
+        assert_eq!(
+            (Some(palette.background), Some(palette.text)),
+            (window(c.window.background), window(c.window.foreground)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            [
+                palette.primary,
+                palette.success,
+                palette.warning,
+                palette.danger
+            ],
+            [c.accent.fill, c.success.fill, c.warning.fill, c.error.fill].map(super::to_color),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The extended palette carries the overrides, not iced's generated
+/// values: the secondary family's base, on every preset.
+#[test]
+fn the_extended_palettes_overrides_take_effect() -> TestResult {
+    for (preset, r) in every_preset() {
+        let theme = super::to_theme(&r)?;
+        let generated = iced_core::theme::palette::Extended::generate(theme.palette());
+        assert_ne!(
+            theme.extended_palette().secondary.base.color,
+            generated.secondary.base.color,
+            "{preset:?}: secondary.base.color is overridden, not generated"
+        );
+    }
+    Ok(())
+}
+
+/// iced's `Palette` has six colours. If upstream adds more, this test fails
+/// so that `to_palette` is updated.
+#[test]
+fn palette_field_count_tripwire() {
+    let field_count =
+        std::mem::size_of::<iced_core::theme::Palette>() / std::mem::size_of::<iced_core::Color>();
+    assert_eq!(
+        field_count, 6,
+        "iced Palette field count changed from 6 to {field_count} -- update to_palette()"
+    );
+}
+
 /// `part` stating its padding on two sides (top 0, left 7) and not on the
 /// other two, with a stroke 2 wide.
 #[cfg(feature = "widgets")]
@@ -1221,5 +1277,134 @@ fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
         )
     );
     assert_eq!((min_width, min_height), (Some(68.0), None));
+    Ok(())
+}
+
+/// docs/platform-facts.md §2.21: qqc2-desktop-style's handle is the 18 of
+/// the indicator on a 12-tall track, so `switch` overhangs the track by 3
+/// above and below with it and seats it flush with the track's ends
+/// (`SwitchIndicator.qml:41-48`, `:65-76`, `:68`); laid out headlessly
+/// (iced's null renderer, `()`).
+#[cfg(feature = "widgets")]
+#[test]
+fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
+    use iced_core::widget::Tree;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let s = super::switch_look(&r)?;
+    assert!(
+        s.thumb_diameter > s.track_height,
+        "kde-breeze's thumb no longer overhangs its track"
+    );
+    for checked in [false, true] {
+        let mut element: iced_core::Element<'_, (), iced_core::Theme, ()> =
+            super::switch(&r, checked, Some(()))?;
+        let mut tree = Tree::new(&element);
+        let limits = iced_core::layout::Limits::new(
+            iced_core::Size::ZERO,
+            iced_core::Size::new(1000.0, 1000.0),
+        );
+        let node = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        let bounds = iced_core::Layout::new(&node).bounds();
+        assert_eq!(
+            (bounds.width, bounds.height),
+            (s.track_width, s.thumb_diameter),
+            "checked {checked}: the switch is the track's width and the thumb's height"
+        );
+        let (track, thumb) = crate::switch_parts(bounds, s.track_height, s.thumb_diameter, checked);
+        assert_eq!(track.height, s.track_height);
+        assert_eq!(
+            thumb.y - track.y,
+            (s.track_height - s.thumb_diameter) / 2.0,
+            "checked {checked}: overhangs above and below alike"
+        );
+        if checked {
+            assert_eq!(
+                thumb.x + thumb.width,
+                track.x + track.width,
+                "on: flush right"
+            );
+        } else {
+            assert_eq!(thumb.x, track.x, "off: flush left");
+        }
+    }
+    Ok(())
+}
+
+/// The whole switch takes the pointer, the thumb's overhang included:
+/// under kde-breeze the 18 thumb stands 3 above and below the 12 track
+/// (docs/platform-facts.md §2.21), and a press there toggles it, as a
+/// press on qqc2-desktop-style's indicator does; driven headlessly
+/// (`iced_test`'s simulator).
+#[cfg(feature = "widgets")]
+#[test]
+fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let s = super::switch_look(&r)?;
+    let overhang = (s.thumb_diameter - s.track_height) / 2.0;
+    assert!(
+        overhang > 0.0,
+        "kde-breeze's thumb no longer overhangs its track"
+    );
+    for checked in [false, true] {
+        let element: iced_core::Element<'_, bool, iced_core::Theme, iced::Renderer> =
+            super::switch(&r, checked, Some(!checked))?;
+        let mut ui = iced_test::Simulator::with_size(
+            iced_core::Settings::default(),
+            iced_core::Size::new(200.0, 100.0),
+            element,
+        );
+        // Above the track, inside the thumb: its centre column, half the
+        // overhang down from its top.
+        let x = if checked {
+            s.track_width - s.thumb_diameter / 2.0
+        } else {
+            s.thumb_diameter / 2.0
+        };
+        ui.point_at(iced_core::Point::new(x, overhang / 2.0));
+        let _ = ui.simulate(iced_test::simulator::click());
+        let sent: Vec<bool> = ui.into_messages().collect();
+        assert_eq!(
+            sent,
+            [!checked],
+            "checked {checked}: a press on the overhang"
+        );
+    }
+    Ok(())
+}
+
+/// The active tab's line exists exactly where the theme states its fill,
+/// thickness and side (docs/platform-facts.md §2.11): Breeze, GNOME and
+/// Material draw one, Windows none; a thickness that is not a positive,
+/// finite length draws none.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_tab_indicator_line_exists_where_the_theme_states_one() -> TestResult {
+    use native_theme::next::{PartPatch, TabRule, WidgetState};
+
+    type Line = Option<iced_core::Element<'static, (), iced_core::Theme, iced::Renderer>>;
+    for (preset, drawn) in [
+        (Preset::KdeBreeze, true),
+        (Preset::Adwaita, true),
+        (Preset::Material3, true),
+        (Preset::Windows11, false),
+    ] {
+        let r = Theme::preset(preset).resolve(&ThemeContext::light());
+        let line: Line = super::tab_indicator_line(&r)?;
+        assert_eq!(line.is_some(), drawn, "{preset:?}");
+    }
+    for thickness in [0.0, -1.0] {
+        let patch = ThemePatch::new().tab(
+            TabRule::new()
+                .states(WidgetState::SELECTED)
+                .indicator(PartPatch::new().min_size([None, Some(thickness)])),
+        );
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let [_, stated] = r.tab.indicator(WidgetState::SELECTED).min_size;
+        assert_eq!(stated, Some(thickness), "the patch states {thickness}");
+        let line: Line = super::tab_indicator_line(&r)?;
+        assert!(line.is_none(), "a thickness of {thickness}");
+    }
     Ok(())
 }

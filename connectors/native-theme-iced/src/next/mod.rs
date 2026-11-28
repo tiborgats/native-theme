@@ -60,10 +60,9 @@ use std::time::Duration;
 use iced_core::Color as IcedColor;
 use native_theme::next::{
     Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, ResolvedTheme, Scheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    PartStyle, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
 };
 
-use crate::ColorMode;
 use crate::extended::OverrideColors;
 #[cfg(feature = "widgets")]
 pub use crate::focus_ring::RingLook;
@@ -366,15 +365,11 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
 /// [`Unmapped`] where the theme states no window background or foreground,
 /// no content background or no input placeholder colour.
 pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
-    let mode = match r.context.scheme {
-        Scheme::Light => ColorMode::Light,
-        Scheme::Dark => ColorMode::Dark,
-    };
     Ok(crate::theme_from(
         &r.name,
         to_palette(r)?,
         override_colors(r)?,
-        Some(mode),
+        r.context.scheme,
     ))
 }
 
