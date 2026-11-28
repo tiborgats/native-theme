@@ -979,6 +979,12 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// [`crate::NativeTheme::resolved`] and [`crate::ActiveNativeTheme::native`],
 /// which give a 0.7.2 theme, return `None` for it.
 ///
+/// Where the application installed a `icons::WidgetIcons` handle (feature
+/// `svg-rasterize`), it tells the handle the theme's icon set and the icon
+/// theme of its scheme, so gpui-component's widgets draw the theme's icons;
+/// told one scheme, the handle keeps the other scheme's icon theme while the
+/// set stays the same.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme leaves a value the connector installs
@@ -993,6 +999,8 @@ pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
         (Some(installed), None)
     };
     crate::apply_inner(theme, light, dark, &accessibility_of(r), cx);
+    #[cfg(feature = "svg-rasterize")]
+    crate::icons::tell_installed(r, cx);
     Ok(())
 }
 

@@ -1096,15 +1096,15 @@ struct InstalledWidgetIcons(WidgetIcons);
 
 impl Global for InstalledWidgetIcons {}
 
-/// Tells the installed handle, where one is installed, the icons of `sys`.
-pub(crate) fn tell_installed(sys: &SystemTheme, cx: &mut App) {
+/// Tells the installed handle, where one is installed, the theme's icons.
+pub(crate) fn tell_installed(icons: impl Into<ThemeIcons>, cx: &mut App) {
     let Some(handle) = cx
         .try_global::<InstalledWidgetIcons>()
         .map(|installed| installed.0.clone())
     else {
         return;
     };
-    handle.set_theme_icons(sys, cx);
+    handle.set_theme_icons(icons, cx);
 }
 
 /// An application's asset source that serves a [`WidgetIcons`] handle's icons
