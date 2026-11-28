@@ -14,8 +14,6 @@ use gpui::{
 };
 use gpui_base::slider::SliderState;
 use native_theme::next::{Preset, ThemeContext};
-use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
-use native_theme::{AccessibilityPreferences, ResolutionContext};
 
 use super::*;
 
@@ -25,19 +23,6 @@ use super::*;
 #[path = "scene_read.rs"]
 mod scene_read;
 use scene_read::scene_quads;
-
-fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
-    Theme::preset(preset)
-        .expect("preset loads")
-        .into_variant(mode)
-        .expect("variant")
-        .into_resolved(&ResolutionContext::for_tests())
-        .expect("preset resolves")
-}
-
-fn c(rgba: native_theme::color::Rgba) -> gpui::Hsla {
-    crate::colors::rgba_to_hsla(rgba)
-}
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -259,7 +244,7 @@ fn a_disabled_switch_fades_as_one_over_its_backdrop() -> crate::next::Mapped<()>
 fn a_faded_switch_fades_its_outline_over_its_track() -> crate::next::Mapped<()> {
     use native_theme::next::{Preset, ThemeContext};
     let r = next_resolved(Preset::Adwaita, &ThemeContext::light());
-    let edge = c(native_theme::color::Rgba::new(0, 0, 0, 0x37));
+    let edge = crate::next::hsla(native_theme::next::Color::from_srgb8(0, 0, 0, 0x37));
     let mut rest = SwitchLook::next_of(&r, false, true)?;
     rest.track_border = Some(edge);
     rest.track_border_width = px(1.);
@@ -1458,40 +1443,6 @@ fn window_with_resolved(
     let mut r = next_resolved(preset, &ctx);
     edit(&mut r);
     window_with_next_resolved(cx, &r, build)
-}
-
-/// A window drawing `build` under `preset`'s 0.7.2 theme for `mode`,
-/// installed through `crate::apply`, with `edit` applied to the resolved
-/// theme first: the install the 0.7.2 `geometry` and `variants` builders'
-/// tests below read, until those builders go.
-fn old_window_with_resolved<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-    mode: ColorMode,
-    edit: impl FnOnce(&mut ResolvedTheme),
-    build: Build,
-) -> &'a mut VisualTestContext {
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        let mut r = resolved(preset, mode);
-        edit(&mut r);
-        let prefs = AccessibilityPreferences::default();
-        let theme = crate::to_theme(&r, preset, mode == ColorMode::Dark, &prefs);
-        crate::apply(theme, &r, &prefs, cx);
-    });
-    let (_, cx) = cx.add_window_view(|_, _| Harness { build });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx
-}
-
-/// [`old_window_with_resolved`], the theme as it is.
-fn old_window_with<'a>(
-    cx: &'a mut TestAppContext,
-    preset: &str,
-    mode: ColorMode,
-    build: Build,
-) -> &'a mut VisualTestContext {
-    old_window_with_resolved(cx, preset, mode, |_| {}, build)
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
@@ -4409,19 +4360,21 @@ struct UpstreamControls {
 
 impl Render for UpstreamControls {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::ActiveNativeTheme as _;
+        use crate::next::geometry;
         use gpui_component::StyledExt as _;
-        let Some(n) = cx.native() else {
+        let built = installed_next(cx).and_then(|r| {
+            Some((
+                mapped(geometry::button(&r), "button")?,
+                mapped(geometry::button_label(&r), "button_label")?,
+            ))
+        });
+        let Some((frame, label)) = built else {
             return div().into_any_element();
         };
         let button = gpui_component::button::Button::new("band-button")
             .track_focus(&self.button)
-            .refine_style(&crate::geometry::button(n))
-            .child(
-                div()
-                    .refine_style(&crate::geometry::button_label(n))
-                    .child("Apply"),
-            );
+            .refine_style(&frame)
+            .child(div().refine_style(&label).child("Apply"));
         div()
             .size_full()
             .p(px(40.))
@@ -4472,15 +4425,23 @@ fn band_window(cx: &mut TestAppContext) -> Option<BandWindow> {
     })
 }
 
-/// `preset`'s light variant installed, as an application installs it.
-fn apply_light(cx: &mut TestAppContext, preset: &str) {
+/// `preset`'s light 0.8.0 theme installed through `next::apply`, as an
+/// application installs it.
+fn apply_light(cx: &mut TestAppContext, preset: Preset) {
     cx.update(|cx| {
         gpui_component::init(cx);
-        let r = resolved(preset, ColorMode::Light);
-        let prefs = AccessibilityPreferences::default();
-        let theme = crate::to_theme(&r, preset, false, &prefs);
-        crate::apply(theme, &r, &prefs, cx);
+        let r = next_resolved(preset, &ThemeContext::light());
+        assert_eq!(crate::next::apply(&r, cx), Ok(()), "{preset:?}");
     });
+}
+
+/// The 0.8.0 theme `next::apply` installed for the styled theme's mode, if
+/// any.
+fn installed_next(cx: &gpui::App) -> Option<native_theme::next::ResolvedTheme> {
+    use crate::ActiveNativeTheme as _;
+    cx.native_theme()
+        .and_then(|nt| nt.next_resolved(cx))
+        .cloned()
 }
 
 fn activate(cx: &mut VisualTestContext) {
@@ -4603,7 +4564,7 @@ fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
 /// as `apply` set it, or as the application wrote it after.
 #[gpui::test]
 fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAppContext) {
-    apply_light(cx, "kde-breeze");
+    apply_light(cx, Preset::KdeBreeze);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -4646,7 +4607,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     assert!(focused_is(cx, &w.button), "Shift+Tab focused the button");
     assert_band(cx, true, Some("band-button"), "Shift+Tab");
 
-    apply_light(cx, "adwaita");
+    apply_light(cx, Preset::Adwaita);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
     let Some(w) = opened else {
@@ -4665,7 +4626,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     cx.simulate_keystrokes("tab");
     assert_band(cx, true, Some("band-button"), "adwaita: Tab");
 
-    apply_light(cx, "adwaita");
+    apply_light(cx, Preset::Adwaita);
     cx.update(|_, cx| gpui_component::Theme::global_mut(cx).focus_ring = false);
     let opened = band_window(cx);
     assert!(opened.is_some(), "the field has a focus handle");
@@ -4689,7 +4650,7 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
 /// asserted only right after a window's own render, never between the two.
 #[gpui::test]
 fn each_windows_root_sets_the_band_for_its_window(cx: &mut TestAppContext) {
-    apply_light(cx, "kde-breeze");
+    apply_light(cx, Preset::KdeBreeze);
     let (one, two) = (band_window(cx), band_window(cx));
     assert!(
         one.is_some() && two.is_some(),
@@ -4898,14 +4859,23 @@ enum BuiltAs {
 /// and refined by `geometry::button`, as `built` asks, 40 px apart. Nothing
 /// is drawn where no native theme or no hover border is installed.
 fn default_and_bordered(built: BuiltAs, handles: (gpui::FocusHandle, gpui::FocusHandle)) -> Build {
-    use crate::ActiveNativeTheme as _;
+    use crate::next::geometry;
     use gpui_component::button::{Button, ButtonVariants as _};
     use gpui_component::{ActiveTheme as _, Disableable as _, Selectable as _, StyledExt as _};
     Box::new(move |_, cx| {
-        let Some(n) = cx.native() else {
-            return div().into_any_element();
-        };
-        let Some(variant) = crate::variants::bordered_button(n, cx) else {
+        let built_from = installed_next(cx).and_then(|r| {
+            Some((
+                mapped(
+                    crate::next::variants::bordered_button(&r, cx),
+                    "bordered_button",
+                )??,
+                mapped(geometry::button(&r), "button")?,
+                mapped(geometry::button_label(&r), "button_label")?,
+                mapped(geometry::button_checked(&r), "button_checked")?,
+                mapped(geometry::button_disabled(&r), "button_disabled")?,
+            ))
+        });
+        let Some((variant, frame, label_style, checked, disabled)) = built_from else {
             return div().into_any_element();
         };
         let label = || {
@@ -4913,36 +4883,30 @@ fn default_and_bordered(built: BuiltAs, handles: (gpui::FocusHandle, gpui::Focus
                 .min_w_0()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .refine_style(&crate::geometry::button_label(n))
+                .refine_style(&label_style)
                 .child("Apply")
         };
         let default = Button::new("default")
             .debug_selector(|| "default-button".into())
             .track_focus(&handles.0)
-            .refine_style(&crate::geometry::button(n));
+            .refine_style(&frame);
         let bordered = Button::new("bordered")
             .debug_selector(|| "bordered-button".into())
             .track_focus(&handles.1)
             .custom(variant)
-            .refine_style(&crate::geometry::button(n));
+            .refine_style(&frame);
         let (default, bordered) = match built {
             BuiltAs::Rest => (default, bordered.bg(cx.theme().button)),
             BuiltAs::Selected => (
-                default
-                    .selected(true)
-                    .refine_style(&crate::geometry::button_checked(n)),
-                bordered
-                    .selected(true)
-                    .refine_style(&crate::geometry::button_checked(n)),
+                default.selected(true).refine_style(&checked),
+                bordered.selected(true).refine_style(&checked),
             ),
             BuiltAs::Disabled => (
-                default
-                    .disabled(true)
-                    .refine_style(&crate::geometry::button_disabled(n)),
+                default.disabled(true).refine_style(&disabled),
                 bordered
                     .bg(cx.theme().button)
                     .disabled(true)
-                    .refine_style(&crate::geometry::button_disabled(n)),
+                    .refine_style(&disabled),
             ),
         };
         div()
@@ -4960,12 +4924,13 @@ fn default_and_bordered(built: BuiltAs, handles: (gpui::FocusHandle, gpui::Focus
 /// docs/archive/todo_v0.7.2_kde-focus-ring-and-button-outlines-spec.md, 3F.2 and
 /// 3F.3: in every state the `bordered_button` paints what the `Default`
 /// button paints, but the hovered and pressed border, which is the theme's
-/// `button.hover_border_color` where the `Default` one draws `input`.
+/// `button.body(HOVER).stroke.color` where the `Default` one draws `input`.
 #[gpui::test]
 fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut TestAppContext) {
     use gpui_component::ActiveTheme as _;
     use gpui_component::button::ButtonCustomVariant;
-    let red = native_theme::color::Rgba::rgb(255, 0, 0);
+    use native_theme::next::{ButtonRule, Color, PartPatch, Stroke, ThemePatch, WidgetState};
+    let red = Color::rgb(1.0, 0.0, 0.0);
     let away = point(px(500.), px(400.));
     let (default_sel, bordered_sel) = ("default-button", "bordered-button");
     let mut unexpected: Vec<String> = Vec::new();
@@ -4975,28 +4940,52 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
     // The third field: whether gpui-component's band is on for any focus
     // (`Theme::focus_ring`); kde-breeze and windows-11 say keyboard only, so
     // outside a `Root` the band stays off there.
-    for (preset, set, band_on) in [
-        ("kde-breeze", None, false),
-        ("windows-11", Some(red), false),
-        ("macos-tahoe", Some(red), true),
+    // The fourth field: a stroke stated at rest. macos-tahoe states none, so a
+    // hover border of its rest width would not show; it is given a 1 px one.
+    let blue = Color::rgb(0.0, 0.0, 1.0);
+    for (preset, set, band_on, rest) in [
+        (Preset::KdeBreeze, None, false, None),
+        (Preset::Windows11, Some(red), false, None),
+        (
+            Preset::MacosTahoe,
+            Some(red),
+            true,
+            Some(Stroke::uniform(1.0, blue)),
+        ),
     ] {
-        for mode in [ColorMode::Light, ColorMode::Dark] {
-            let combo = format!("{preset} {mode:?}");
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let combo = format!("{preset:?} {:?}", ctx.scheme);
             // Each state's (Default, bordered) quads.
             let mut states: Vec<(&str, ButtonQuads, ButtonQuads)> = Vec::new();
             let mut hover = None;
             let mut input = None;
             for built in [BuiltAs::Rest, BuiltAs::Selected, BuiltAs::Disabled] {
                 let handles = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
-                let edit = move |r: &mut ResolvedTheme| {
-                    if let Some(c) = set {
-                        r.button.hover_border_color = Some(c);
+                // The rest stroke `rest`, then the hovered body's stroke in
+                // `set`, at the width the body is stroked at rest.
+                let rest = rest.clone();
+                let edit = move |r: &mut native_theme::next::ResolvedTheme| {
+                    if let Some(stroke) = rest {
+                        r.apply_patch(
+                            &ThemePatch::new()
+                                .button(ButtonRule::new().body(PartPatch::new().stroke(stroke))),
+                        );
+                    }
+                    let width = crate::next::stroke_width_of(&r.button.body(WidgetState::NONE));
+                    if let (Some(c), Some(width)) = (set, width) {
+                        r.apply_patch(
+                            &ThemePatch::new().button(
+                                ButtonRule::new()
+                                    .states(WidgetState::HOVER)
+                                    .body(PartPatch::new().stroke(Stroke::uniform(width, c))),
+                            ),
+                        );
                     }
                 };
-                let vcx = old_window_with_resolved(
+                let vcx = window_with_resolved(
                     cx,
                     preset,
-                    mode,
+                    ctx.clone(),
                     edit,
                     default_and_bordered(built, handles.clone()),
                 );
@@ -5014,17 +5003,18 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                     continue;
                 }
                 let read = vcx.update(|_, cx| {
-                    use crate::ActiveNativeTheme as _;
-                    let n = cx.native()?;
+                    let r = installed_next(cx)?;
                     let theme = cx.theme();
-                    let h = crate::variants::hover_border(n)?;
+                    let h = crate::next::builders::hover_border(&r).ok()??;
                     let want = ButtonCustomVariant::new(cx)
                         .color(h)
                         .foreground(theme.button_foreground)
                         .hover(theme.button_hover)
                         .active(theme.button_active)
                         .shadow(false);
-                    let got = crate::variants::bordered_button(n, cx);
+                    let got = crate::next::variants::bordered_button(&r, cx)
+                        .ok()
+                        .flatten();
                     let other_fg = want.foreground(theme.muted_foreground);
                     let distinct =
                         theme.muted_foreground == theme.button_foreground || got != Some(other_fg);
@@ -5246,17 +5236,23 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
 /// disabled the same way. Nothing is drawn where no native theme is
 /// installed or it gives the default button no look of its own.
 fn default_button_window(disabled: bool) -> Build {
-    use crate::ActiveNativeTheme as _;
+    use crate::next::geometry;
     use gpui_component::button::{Button, ButtonVariants as _};
     use gpui_component::{Disableable as _, StyledExt as _};
     Box::new(move |_, cx| {
-        let Some(n) = cx.native() else {
-            return div().into_any_element();
-        };
-        let (Some(variant), Some(rest)) = (
-            crate::variants::default_button(n, cx),
-            crate::geometry::default_button_rest(n),
-        ) else {
+        let built_from = installed_next(cx).and_then(|r| {
+            Some((
+                mapped(
+                    crate::next::variants::default_button(&r, cx),
+                    "default_button",
+                )??,
+                mapped(geometry::default_button_rest(&r), "default_button_rest")??,
+                mapped(geometry::button(&r), "button")?,
+                mapped(geometry::button_label(&r), "button_label")?,
+                mapped(geometry::button_disabled(&r), "button_disabled")?,
+            ))
+        });
+        let Some((variant, rest, frame, label_style, disabled_style)) = built_from else {
             return div().into_any_element();
         };
         let label = || {
@@ -5264,23 +5260,21 @@ fn default_button_window(disabled: bool) -> Build {
                 .min_w_0()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .refine_style(&crate::geometry::button_label(n))
+                .refine_style(&label_style)
                 .child("OK")
         };
         let default = Button::new("dialog-default")
             .debug_selector(|| "dialog-default-button".into())
             .custom(variant)
-            .refine_style(&crate::geometry::button(n));
+            .refine_style(&frame);
         let root = div().pt(px(40.)).pl(px(20.)).flex().flex_col().gap(px(40.));
         if disabled {
             let plain = Button::new("plain")
                 .debug_selector(|| "plain-button".into())
-                .refine_style(&crate::geometry::button(n))
+                .refine_style(&frame)
                 .disabled(true)
-                .refine_style(&crate::geometry::button_disabled(n));
-            let default = default
-                .disabled(true)
-                .refine_style(&crate::geometry::button_disabled(n));
+                .refine_style(&disabled_style);
+            let default = default.disabled(true).refine_style(&disabled_style);
             root.child(plain.child(label()).accessibility_label("OK"))
                 .child(default.child(label()).accessibility_label("OK"))
                 .into_any_element()
@@ -5300,76 +5294,92 @@ fn default_button_window(disabled: bool) -> Build {
 /// button built from `variants::default_button` and
 /// `geometry::default_button_rest` draws Breeze's default button under
 /// kde-breeze light and dark. At rest the stated fill and frame; hovered the
-/// fill with `button.hover_border_color`; pressed the `button_active` token,
-/// `button.active_background`, with that frame; disabled what a Default
+/// fill with `button.body(HOVER).stroke.color`; pressed the `button_active`
+/// token, `button.body(PRESSED).fill`, with that frame; disabled what a Default
 /// Button with `geometry::button_disabled` draws; the label by value. Every
 /// compared item must be equal.
 #[gpui::test]
 fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
+    use crate::next::{state_fill_of, state_stroke_color_of, text_color_of};
     use gpui_component::ActiveTheme as _;
     use gpui_component::button::ButtonCustomVariant;
-    use native_theme::color::Rgba;
+    use native_theme::next::WidgetState;
     // kde-breeze's default button as the preset states it, (fill, frame,
-    // label), and its pressed fill, `button.active_background`.
+    // label), and its pressed fill, `button.body(PRESSED).fill`.
     let breeze = [
         (
-            ColorMode::Light,
+            ThemeContext::light(),
             [
-                Rgba::rgb(0xd6, 0xec, 0xf8),
-                Rgba::rgb(0x87, 0xc0, 0xdd),
-                Rgba::rgb(0x23, 0x26, 0x29),
+                [0xd6, 0xec, 0xf8, 0xff],
+                [0x87, 0xc0, 0xdd, 0xff],
+                [0x23, 0x26, 0x29, 0xff],
             ],
-            Rgba::rgb(0xc3, 0xe5, 0xf6),
+            [0xc3, 0xe5, 0xf6, 0xff],
         ),
         (
-            ColorMode::Dark,
+            ThemeContext::dark(),
             [
-                Rgba::rgb(0x2d, 0x46, 0x55),
-                Rgba::rgb(0x48, 0x82, 0xa1),
-                Rgba::rgb(0xfc, 0xfc, 0xfc),
+                [0x2d, 0x46, 0x55, 0xff],
+                [0x48, 0x82, 0xa1, 0xff],
+                [0xfc, 0xfc, 0xfc, 0xff],
             ],
-            Rgba::rgb(0x2f, 0x53, 0x68),
+            [0x2f, 0x53, 0x68, 0xff],
         ),
     ];
     let away = point(px(500.), px(400.));
     let (default_sel, plain_sel) = ("dialog-default-button", "plain-button");
     let mut unexpected: Vec<String> = Vec::new();
-    for (mode, look, pressed_fill) in breeze {
-        let combo = format!("kde-breeze {mode:?}");
-        let r = resolved("kde-breeze", mode);
+    for (ctx, look, pressed_fill) in breeze {
+        let combo = format!("kde-breeze {:?}", ctx.scheme);
+        let r = next_resolved(Preset::KdeBreeze, &ctx);
         let b = &r.button;
+        let default = b.body(WidgetState::DEFAULT);
         let stated = [
-            b.default_button_background,
-            b.default_button_border_color,
-            b.default_button_text_color,
+            state_fill_of(&default, "button.body(DEFAULT).fill")
+                .ok()
+                .flatten(),
+            state_stroke_color_of(&default),
+            text_color_of(&b.label(WidgetState::DEFAULT)),
         ];
-        if stated != look.map(Some) {
+        let [Some(fill), Some(frame), Some(label)] = stated else {
             unexpected.push(format!(
-                "{combo}: the preset's (default_button_background, default_button_border_color, default_button_text_color) are {stated:?}, not Breeze's {look:?}"
-            ));
-            continue;
-        }
-        if b.active_background != Some(pressed_fill) {
-            unexpected.push(format!(
-                "{combo}: button.active_background is {:?}, not Breeze's {pressed_fill:?}",
-                b.active_background
-            ));
-            continue;
-        }
-        let Some(hover_frame) = b.hover_border_color.map(c) else {
-            unexpected.push(format!(
-                "{combo}: button.hover_border_color is not stated on the resolved theme"
+                "{combo}: the preset leaves one of (button.body(DEFAULT).fill, .stroke.color, button.label(DEFAULT).color) unstated: {stated:?}"
             ));
             continue;
         };
-        let [fill, frame, label] = look.map(c);
+        if [fill, frame, label].map(rgba8) != look {
+            unexpected.push(format!(
+                "{combo}: the preset's (button.body(DEFAULT).fill, .stroke.color, button.label(DEFAULT).color) are {:?}, not Breeze's {look:?}",
+                [fill, frame, label].map(rgba8)
+            ));
+            continue;
+        }
+        let pressed = state_fill_of(&b.body(WidgetState::PRESSED), "button.body(PRESSED).fill")
+            .ok()
+            .flatten();
+        let Some(pressed) = pressed.filter(|p| rgba8(*p) == pressed_fill) else {
+            unexpected.push(format!(
+                "{combo}: button.body(PRESSED).fill is {:?}, not Breeze's {pressed_fill:?}",
+                pressed.map(rgba8)
+            ));
+            continue;
+        };
+        let Some(hover_frame) = state_stroke_color_of(&b.body(WidgetState::HOVER)) else {
+            unexpected.push(format!(
+                "{combo}: button.body(HOVER).stroke.color is not stated on the resolved theme"
+            ));
+            continue;
+        };
 
-        let vcx = old_window_with(cx, "kde-breeze", mode, default_button_window(false));
+        let vcx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx.clone())),
+            default_button_window(false),
+        );
         vcx.simulate_mouse_move(away, None, Modifiers::default());
         redraw(vcx);
         let read = vcx.update(|_, cx| {
-            use crate::ActiveNativeTheme as _;
-            let n = cx.native()?;
+            let r = installed_next(cx)?;
             let theme = cx.theme();
             let want = ButtonCustomVariant::new(cx)
                 .color(hover_frame)
@@ -5377,7 +5387,7 @@ fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
                 .hover(fill)
                 .active(theme.button_active)
                 .shadow(false);
-            let got = crate::variants::default_button(n, cx);
+            let got = crate::next::variants::default_button(&r, cx).ok().flatten();
             let other = want.foreground(theme.muted_foreground);
             Some((
                 theme.button_active,
@@ -5397,16 +5407,16 @@ fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
             hex(rgba8(hover_frame)),
             hex(rgba8(active))
         );
-        if active != c(pressed_fill) {
+        if active != pressed {
             unexpected.push(format!(
-                "{combo}: the button_active token is {}, not button.active_background {}",
+                "{combo}: the button_active token is {}, not button.body(PRESSED).fill {}",
                 hex(rgba8(active)),
-                hex(rgba8(c(pressed_fill)))
+                hex(rgba8(pressed))
             ));
         }
         if !variant_ok {
             unexpected.push(format!(
-                "{combo}: the variant is not color(hover_border_color).foreground(default_button_text_color).hover(default_button_background).active(button_active).shadow(false)"
+                "{combo}: the variant is not color(button.body(HOVER).stroke.color).foreground(button.label(DEFAULT).color).hover(button.body(DEFAULT).fill).active(button_active).shadow(false)"
             ));
         }
         if !label_distinct {
@@ -5462,7 +5472,11 @@ fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
             }
         }
 
-        let vcx = old_window_with(cx, "kde-breeze", mode, default_button_window(true));
+        let vcx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx.clone())),
+            default_button_window(true),
+        );
         vcx.simulate_mouse_move(away, None, Modifiers::default());
         redraw(vcx);
         let plain = button_quads(vcx, plain_sel);
@@ -5548,48 +5562,80 @@ impl gpui::RenderOnce for TextColourProbe {
     }
 }
 
+/// A selected toolbar Button, `edit`, holding `children`, as the showcase's
+/// Edit button is built: on `next::variants::toolbar_button`, refined with
+/// `next::geometry::toolbar_button_rest` and then `toolbar_button_checked`,
+/// each of the installed 0.8.0 theme; nothing is drawn without one.
+fn checked_toolbar_button(children: impl Fn() -> Vec<AnyElement> + 'static) -> Build {
+    use crate::next::geometry;
+    use gpui_component::button::{Button, ButtonVariants as _};
+    use gpui_component::{Selectable as _, StyledExt as _};
+    Box::new(move |_, cx| {
+        let built_from = installed_next(cx).and_then(|r| {
+            Some((
+                mapped(
+                    crate::next::variants::toolbar_button(&r, cx),
+                    "toolbar_button",
+                )?,
+                mapped(geometry::toolbar_button_rest(&r), "toolbar_button_rest")?,
+                mapped(
+                    geometry::toolbar_button_checked(&r),
+                    "toolbar_button_checked",
+                )?,
+            ))
+        });
+        let Some((variant, rest, checked)) = built_from else {
+            return div().into_any_element();
+        };
+        Button::new("edit")
+            .debug_selector(|| "checked-edit".into())
+            .custom(variant)
+            .selected(true)
+            .refine_style(&rest)
+            .refine_style(&checked)
+            .children(children())
+            .into_any_element()
+    })
+}
+
 /// A checked toolbar Button's icon takes the checked text (decision 14 of the
-/// steps 4–5 specification): a selected Button on `variants::toolbar_button`,
-/// refined with `geometry::toolbar_button_rest` and then
-/// `geometry::toolbar_button_checked` as the showcase's Edit button is,
-/// holds an `Icon` with no colour of its own and a probe that records the
-/// colour at render, the one the icon is painted in (a test cannot read an
-/// icon's painted colour: gpui's test API gives quads and underlines only).
-/// Under windows-11 light and dark, each recorded colour is
-/// `button.checked_text_color`.
+/// steps 4–5 specification): a [`checked_toolbar_button`] holds an `Icon`
+/// with no colour of its own and a probe that records the colour at render,
+/// the one the icon is painted in (a test cannot read an icon's painted
+/// colour: gpui's test API gives quads and underlines only). Under
+/// windows-11 light and dark, each recorded colour is the checked label's,
+/// `toolbar.button_label(CHECKED).color`, else `button.label(CHECKED).color`.
 #[gpui::test]
 fn a_checked_toolbar_buttons_icon_takes_the_checked_text(cx: &mut TestAppContext) {
-    use gpui_component::button::{Button, ButtonVariants as _};
-    use gpui_component::{Icon, IconName, Selectable as _, StyledExt as _};
+    use crate::next::{state_text_color_of, text_color_of};
+    use gpui_component::{Icon, IconName};
+    use native_theme::next::WidgetState;
 
     let mut lines = Vec::new();
     let mut wrong = Vec::new();
-    for mode in [ColorMode::Light, ColorMode::Dark] {
-        let r = resolved("windows-11", mode);
-        let checked_text = r.button.checked_text_color.map(c);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let mode = ctx.scheme;
+        let r = next_resolved(Preset::Windows11, &ctx);
+        let checked_text = state_text_color_of(&r.toolbar.button_label(WidgetState::CHECKED))
+            .or_else(|| state_text_color_of(&r.button.label(WidgetState::CHECKED)));
         assert_ne!(
             checked_text,
-            Some(c(r.button.font.color)),
+            text_color_of(&r.button.label(WidgetState::NONE)),
             "windows-11 {mode:?}: the checked text equals the variant's foreground \
-             (button.font.color), so this case proves nothing"
+             (button.label(NONE).color), so this case proves nothing"
         );
-        let rest = crate::geometry::toolbar_button_rest(crate::Native::unscaled(&r));
-        let checked = crate::geometry::toolbar_button_checked(crate::Native::unscaled(&r));
         let rendered = Rc::new(RefCell::new(Vec::new()));
         let into_render = rendered.clone();
-        let build: Build = Box::new(move |_, cx| {
-            Button::new("edit")
-                .custom(crate::variants::toolbar_button(cx))
-                .selected(true)
-                .refine_style(&rest)
-                .refine_style(&checked)
-                .child(Icon::new(IconName::Copy))
-                .child(TextColourProbe {
+        let build = checked_toolbar_button(move || {
+            vec![
+                Icon::new(IconName::Copy).into_any_element(),
+                TextColourProbe {
                     rendered: into_render.clone(),
-                })
-                .into_any_element()
+                }
+                .into_any_element(),
+            ]
         });
-        let _ = old_window_with(cx, "windows-11", mode, build);
+        let _ = window_with(cx, Some((Preset::Windows11, ctx)), build);
         let recorded = rendered.borrow().last().copied();
         let line = format!(
             "windows-11 {mode:?}: recorded {recorded:?}; checked text {checked_text:?}; renders {}",
@@ -5605,54 +5651,42 @@ fn a_checked_toolbar_buttons_icon_takes_the_checked_text(cx: &mut TestAppContext
     }
     assert!(
         wrong.is_empty(),
-        "the icon of a checked toolbar button is not lettered button.checked_text_color:\n{}",
+        "the icon of a checked toolbar button is not lettered in the checked label's colour:\n{}",
         wrong.join("\n")
     );
 }
 
-/// E9: a checked toolbar Button takes the checked pen, built as
-/// [`a_checked_toolbar_buttons_icon_takes_the_checked_text`] builds it: a
-/// selected Button on `variants::toolbar_button`, refined with
-/// `geometry::toolbar_button_rest` and then
-/// `geometry::toolbar_button_checked`, under kde-breeze light and dark: the
-/// box over the Button's bounds is edged in
-/// `toolbar.button_checked_border_color`, #d1d1d2 and #535659, 1 px wide
-/// (`button.border.line_width`, which `toolbar_button_rest` gives the
+/// E9: a checked toolbar Button takes the checked pen, a
+/// [`checked_toolbar_button`] holding an `Icon`, under kde-breeze light and
+/// dark: the box over the Button's bounds is edged in
+/// `toolbar.button(CHECKED).stroke.color`, #d1d1d2 and #535659, 1 px wide
+/// (`button.body(NONE).stroke.width`, which `toolbar_button_rest` gives the
 /// border).
 #[gpui::test]
 fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
-    use gpui_component::button::{Button, ButtonVariants as _};
-    use gpui_component::{Icon, IconName, Selectable as _, StyledExt as _};
+    use crate::next::{state_stroke_color_of, stroke_width_of};
+    use gpui_component::{Icon, IconName};
+    use native_theme::next::WidgetState;
 
-    for (mode, pen) in [
-        (ColorMode::Light, [0xd1, 0xd1, 0xd2, 0xff]),
-        (ColorMode::Dark, [0x53, 0x56, 0x59, 0xff]),
+    for (ctx, pen) in [
+        (ThemeContext::light(), [0xd1, 0xd1, 0xd2, 0xff]),
+        (ThemeContext::dark(), [0x53, 0x56, 0x59, 0xff]),
     ] {
-        let r = resolved("kde-breeze", mode);
+        let mode = ctx.scheme;
+        let r = next_resolved(Preset::KdeBreeze, &ctx);
+        let checked_pen = state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED));
         assert_eq!(
-            r.toolbar.button_checked_border_color.map(c),
-            Some(c(native_theme::color::Rgba::new(
-                pen[0], pen[1], pen[2], pen[3]
-            ))),
+            checked_pen.map(rgba8),
+            Some(pen),
             "kde-breeze {mode:?}: the checked pen"
         );
         assert_eq!(
-            r.button.border.line_width, 1.,
+            stroke_width_of(&r.button.body(WidgetState::NONE)),
+            Some(1.),
             "kde-breeze {mode:?}: the width"
         );
-        let rest = crate::geometry::toolbar_button_rest(crate::Native::unscaled(&r));
-        let checked = crate::geometry::toolbar_button_checked(crate::Native::unscaled(&r));
-        let build: Build = Box::new(move |_, cx| {
-            Button::new("edit")
-                .debug_selector(|| "checked-edit".into())
-                .custom(crate::variants::toolbar_button(cx))
-                .selected(true)
-                .refine_style(&rest)
-                .refine_style(&checked)
-                .child(Icon::new(IconName::Copy))
-                .into_any_element()
-        });
-        let cx = old_window_with(cx, "kde-breeze", mode, build);
+        let build = checked_toolbar_button(|| vec![Icon::new(IconName::Copy).into_any_element()]);
+        let cx = window_with(cx, Some((Preset::KdeBreeze, ctx)), build);
         let button = bounds(cx, "checked-edit");
         let edges: Vec<(gpui::Hsla, f32)> = cx.update(|window, _| {
             let scale = window.scale_factor();
@@ -5665,12 +5699,9 @@ fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
         });
         assert!(
             !edges.is_empty()
-                && edges.iter().all(|&(colour, width)| colour
-                    == r.toolbar
-                        .button_checked_border_color
-                        .map(c)
-                        .unwrap_or_default()
-                    && width == 1.),
+                && edges
+                    .iter()
+                    .all(|&(colour, width)| Some(colour) == checked_pen && width == 1.),
             "kde-breeze {mode:?}: the checked button's edges {edges:?} are not the checked pen, 1 px wide"
         );
     }
