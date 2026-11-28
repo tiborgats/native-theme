@@ -25,6 +25,23 @@ pub(crate) fn resolved(name: &str, mode: ColorMode) -> ResolvedTheme {
         .unwrap()
 }
 
+/// A bundled preset's atlas on the 0.8.0 model: `next::to_theme` of the preset resolved for
+/// each scheme, for an active and an inactive window.
+pub(crate) fn next_atlas(
+    preset: native_theme::next::Preset,
+) -> Result<ThemeAtlas, crate::next::Unmapped> {
+    use native_theme::next::ThemeContext;
+    let theme = native_theme::next::Theme::preset(preset);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)
+}
+
 /// One pass of `f` on `ctx`; the texture delta is dropped unapplied, as egui's own tests do
 /// (`egui/src/data/output.rs:74`), so a dropped `FullOutput` never trips epaint's debug assert.
 pub(crate) fn pass(

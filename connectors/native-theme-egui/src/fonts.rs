@@ -683,7 +683,9 @@ mod tests {
     /// at every weight. A host with no such face checks only the equalities and says so.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location() {
+    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location()
+    -> Result<(), crate::next::Unmapped> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
         use skrifa::raw::TableProvider as _;
         #[derive(Default)]
@@ -726,13 +728,16 @@ mod tests {
             pen.0.map(|(lo, hi)| hi - lo)
         }
         let (mut checked, mut discriminating) = (0, 0);
-        for key in ["adwaita", "kde-breeze", "windows-11", "macos-tahoe"] {
-            let Ok(t) = native_theme::theme::Theme::preset(key)
-                .and_then(|p| p.resolve(native_theme::theme::ColorMode::Light))
-            else {
-                continue;
-            };
-            let (defs, _) = font_definitions(&t.variant, &FontPlan::from_system(&t.variant));
+        for preset in [
+            Preset::Adwaita,
+            Preset::KdeBreeze,
+            Preset::Windows11,
+            Preset::MacosTahoe,
+        ] {
+            let key = preset.as_str();
+            let t = Theme::preset(preset).resolve(&ThemeContext::light());
+            let (defs, _) =
+                crate::next::font_definitions(&t, &crate::next::font_plan_from_system(&t)?)?;
             for (name, plan_data) in &defs.font_data {
                 let parsed = skrifa::FontRef::from_index(plan_data.bytes(), plan_data.index);
                 assert!(parsed.is_ok(), "{name}: the plan's face parses");
@@ -797,6 +802,7 @@ mod tests {
         println!(
             "widest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
         );
+        Ok(())
     }
 
     /// `weight_coords` is the `wght` axis at the CSS weight, built independently here.
@@ -824,34 +830,32 @@ mod tests {
     }
 
     #[cfg(feature = "system-fonts")]
-    fn runner_themes() -> Vec<(String, native_theme::theme::ResolvedTheme)> {
-        use native_theme::theme::{ColorMode, Theme};
+    fn runner_themes() -> Result<Vec<(String, native_theme::next::ResolvedTheme)>, String> {
+        use native_theme::next::{Preset, Scheme, Theme, ThemeContext};
         let mut themes = Vec::new();
-        // The reader's path: the live theme, both modes. On Linux it is never an error: a
-        // desktop with no reader falls back to the platform preset (native-theme
-        // `pipeline.rs`, `linux_fallback`). Off Linux a build without a reader feature has
-        // none, and the run says so.
-        match native_theme::SystemTheme::from_system() {
+        // The reader's path: the live theme, both schemes, in the desktop's own context. On
+        // Linux it is never an error: a desktop with no reader is the `adwaita` preset alone
+        // (`next::Theme::from_system`, 0.7.2's `linux_fallback`). Off Linux a build without a
+        // reader feature has none, and the run says so.
+        match Theme::from_system() {
             Ok(sys) => {
-                themes.push(("system light".to_owned(), sys.light));
-                themes.push(("system dark".to_owned(), sys.dark));
+                for scheme in [Scheme::Light, Scheme::Dark] {
+                    let ctx = sys.context().clone().with_scheme(scheme);
+                    themes.push((format!("system {scheme:?}"), sys.resolve(&ctx)));
+                }
             }
             Err(e) if !cfg!(target_os = "linux") => {
                 eprintln!("no OS theme ({e}): the reader's path is not checked");
             }
-            Err(e) => panic!("Linux falls back to the platform preset: {e}"),
+            Err(e) => return Err(format!("Linux falls back to the platform preset: {e}")),
         }
-        // The platform's bundled preset, the running version's generation's, both modes.
-        let preset = native_theme::pipeline::platform_preset_name().name;
-        for mode in [ColorMode::Light, ColorMode::Dark] {
-            let t = Theme::preset(preset)
-                .unwrap()
-                .resolve(mode)
-                .unwrap()
-                .variant;
-            themes.push((format!("{preset} {mode:?}"), t));
+        // The platform's bundled preset, the running version's generation's, both schemes.
+        let preset = Preset::detect();
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            let t = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+            themes.push((format!("{} {scheme:?}", preset.as_str()), t));
         }
-        themes
+        Ok(themes)
     }
 
     /// The names the readers and the presets give resolve — by name through fontdb, and on
@@ -862,11 +866,11 @@ mod tests {
     #[cfg(feature = "system-fonts")]
     #[test]
     #[ignore = "runs on the macOS and Windows screenshot runners (`.github/workflows/screenshots.yml`)"]
-    fn system_faces_resolve() {
+    fn system_faces_resolve() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::Arc;
-        for (label, t) in runner_themes() {
-            let plan = FontPlan::from_system(&t);
-            let (_, notes) = font_definitions(&t, &plan);
+        for (label, t) in runner_themes()? {
+            let plan = crate::next::font_plan_from_system(&t)?;
+            let (_, notes) = crate::next::font_definitions(&t, &plan)?;
             let unavailable: Vec<Arc<str>> = notes
                 .iter()
                 .filter_map(|n| match n {
@@ -874,8 +878,8 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            let sans = &t.defaults.font.family;
-            let mono = &t.defaults.mono_font.family;
+            let sans = &t.typography.body.family;
+            let mono = &t.typography.monospace.family;
             assert!(
                 !unavailable.iter().any(|f| f == sans),
                 "{label}: {sans:?} has no system face; notes: {notes:?}"
@@ -894,8 +898,17 @@ mod tests {
             #[cfg(target_os = "macos")]
             if let Some(face) = native_theme::fonts::system_face(
                 sans,
-                t.defaults.font.weight,
-                t.defaults.font.style,
+                t.typography.body.weight,
+                match t.typography.body.style {
+                    native_theme::next::FontStyle::Italic => FontStyle::Italic,
+                    native_theme::next::FontStyle::Oblique => FontStyle::Oblique,
+                    native_theme::next::FontStyle::Normal => FontStyle::Normal,
+                    other => {
+                        return Err(
+                            format!("{label}: a slant egui has no face for: {other:?}").into()
+                        );
+                    }
+                },
             ) {
                 // skrifa's re-export of read-fonts: `FileRef` tells a collection from a single
                 // face (read-fonts 0.41.0 `src/lib.rs` lines 224–233), `CollectionRef::len` and
@@ -935,6 +948,7 @@ mod tests {
                 }
             }
         }
+        Ok(())
     }
 
     /// §6.15's `want − row` with the platform's own Body face, printed, and the atlas's built
@@ -942,21 +956,21 @@ mod tests {
     #[cfg(feature = "system-fonts")]
     #[test]
     #[ignore = "runs on the macOS and Windows screenshot runners (`.github/workflows/screenshots.yml`)"]
-    fn system_line_spacing() {
+    fn system_line_spacing() -> Result<(), Box<dyn std::error::Error>> {
         use egui::{FontId, TextStyle};
-        for (label, t) in runner_themes() {
-            let plan = FontPlan::from_system(&t);
-            let (defs, _) = font_definitions(&t, &plan);
-            let atlas = crate::ThemeAtlas::builder(&label, &t, &t)
+        for (label, t) in runner_themes()? {
+            let plan = crate::next::font_plan_from_system(&t)?;
+            let (defs, _) = crate::next::font_definitions(&t, &plan)?;
+            let atlas = crate::ThemeAtlas::next_builder(&t, &t, &t, &t)
                 .fonts(plan)
-                .build();
+                .build()?;
             let ctx = egui::Context::default();
             ctx.set_fonts(defs);
             let _ = pass(&ctx, egui::RawInput::default(), |_| {});
             let base = &atlas.scheme(egui::Theme::Light).base;
             let size = base.text_styles.get(&TextStyle::Body).unwrap().size;
             let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
-            let want = t.defaults.line_height * size;
+            let want = t.typography.line_height_multiplier * size;
             println!(
                 "system_line_spacing: {label}: size {size}, row {row}, want - row = {}",
                 want - row
@@ -967,5 +981,6 @@ mod tests {
                 "{label}"
             );
         }
+        Ok(())
     }
 }

@@ -406,23 +406,7 @@ pub(crate) fn to_shadow(base: egui::Shadow, color: Rgba, enabled: bool) -> egui:
 )]
 mod tests {
     use super::*;
-    use native_theme::theme::{ColorMode, ResolvedPadding, ResolvedWidgetBorder, Theme};
     use std::collections::HashSet;
-
-    fn border(line_width: f32, sides: [Option<f32>; 4]) -> ResolvedWidgetBorder {
-        ResolvedWidgetBorder {
-            color: Rgba::rgb(1, 2, 3),
-            corner_radius: 4.0,
-            line_width,
-            shadow_enabled: false,
-            padding: ResolvedPadding {
-                top: sides[0],
-                right: sides[1],
-                bottom: sides[2],
-                left: sides[3],
-            },
-        }
-    }
 
     const NON_FINITE: [f32; 3] = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
 
@@ -497,7 +481,7 @@ mod tests {
             assert_eq!(m.right, 1, "{v}");
             assert_eq!(m.bottom, base_margin.bottom, "{v}");
             assert_eq!(
-                to_button_padding(base_padding, &border(1.0, [Some(v); 4])),
+                button_padding_outside(base_padding, padding_with_line([Some(v); 4], 1.0)),
                 base_padding,
                 "{v}"
             );
@@ -521,26 +505,24 @@ mod tests {
         );
     }
 
-    /// T17: `padding_with_border` adds the line width to each stated finite side, adds nothing
-    /// for a non-finite width, keeps `f32::MAX + width` finite, and `to_button_padding` of
-    /// line width `1.0` with sides 5 / 6 gives `.y = 6.5`.
+    /// T17: `padding_with_line` adds the line width to each stated finite side, adds nothing
+    /// for a non-finite width, keeps `f32::MAX + width` finite, and `button_padding_outside`
+    /// of line width `1.0` with sides 5 / 6 gives `.y = 6.5`.
     #[test]
-    fn padding_with_border_adds_the_width_to_stated_finite_sides_only() {
-        let [top, right, bottom, left] = padding_with_border(&border(
-            1.0,
-            [Some(5.0), None, Some(f32::MAX), Some(f32::NAN)],
-        ));
+    fn padding_with_line_adds_the_width_to_stated_finite_sides_only() {
+        let [top, right, bottom, left] =
+            padding_with_line([Some(5.0), None, Some(f32::MAX), Some(f32::NAN)], 1.0);
         assert_eq!(top, Some(6.0));
         assert_eq!(right, None);
         assert!(bottom.is_some_and(f32::is_finite));
         assert_eq!(left, None);
         for w in NON_FINITE {
-            let p = padding_with_border(&border(w, [Some(5.0); 4]));
+            let p = padding_with_line([Some(5.0); 4], w);
             assert_eq!(p, [Some(5.0); 4], "{w}");
         }
-        let p = to_button_padding(
+        let p = button_padding_outside(
             egui::vec2(4.0, 1.0),
-            &border(1.0, [Some(5.0), Some(6.0), Some(6.0), Some(5.0)]),
+            padding_with_line([Some(5.0), Some(6.0), Some(6.0), Some(5.0)], 1.0),
         );
         assert_eq!(p.y, 6.5);
         assert_eq!(p.x, 6.5);
@@ -569,8 +551,9 @@ mod tests {
     fn collect_colours(v: &serde_json::Value, out: &mut HashSet<Rgba>) {
         match v {
             serde_json::Value::String(s) => {
-                if let Ok(c) = s.parse::<Rgba>() {
-                    out.insert(c);
+                if let Ok(c) = s.parse::<native_theme::next::Color>() {
+                    let [r, g, b, a] = c.to_srgb8();
+                    out.insert(Rgba { r, g, b, a });
                 }
             }
             serde_json::Value::Object(m) => m.values().for_each(|v| collect_colours(v, out)),
@@ -580,20 +563,17 @@ mod tests {
     }
 
     /// T17: `composite_over` returns an opaque layer exactly and, for an `a == 0` layer, the
-    /// idle fill exactly, over every colour the seventeen presets state in both modes plus the
-    /// alpha edges (`0`, `1`, `254`, `255`) no preset states.
+    /// idle fill exactly, over every colour the bundled presets resolve to in both schemes (at
+    /// 8 bits) plus the alpha edges (`0`, `1`, `254`, `255`) no preset states.
     #[test]
-    fn composite_over_returns_an_opaque_layer_and_a_transparent_layers_idle_fill_exactly() {
+    fn composite_over_returns_an_opaque_layer_and_a_transparent_layers_idle_fill_exactly()
+    -> Result<(), serde_json::Error> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
         let mut colours = HashSet::new();
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let resolved = Theme::preset(info.key)
-                    .unwrap()
-                    .into_variant(mode)
-                    .unwrap()
-                    .resolve_system()
-                    .unwrap();
-                collect_colours(&serde_json::to_value(&resolved).unwrap(), &mut colours);
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let resolved = Theme::preset(preset).resolve(&ctx);
+                collect_colours(&serde_json::to_value(&resolved)?, &mut colours);
             }
         }
         for c in [
@@ -631,5 +611,6 @@ mod tests {
                 }
             }
         }
+        Ok(())
     }
 }

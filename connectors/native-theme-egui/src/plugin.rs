@@ -108,12 +108,6 @@ impl FocusRingSource {
     }
 }
 
-/// [`build_focus_ring_from`] of the 0.7.2 model.
-#[cfg(test)]
-pub(crate) fn build_focus_ring(theme: &ResolvedTheme, notes: &mut Vec<Note>) -> Option<FocusRing> {
-    build_focus_ring_from(&FocusRingSource::old(theme), notes)
-}
-
 /// Spec §6.18: the ring from its colour, width and offset. A non-finite width or offset is
 /// egui's own value — no ring — with a `Note::ValueSanitised` per leaf, and so is one the theme
 /// states none of; a stated zero width is no ring and no note, as a zero width is no band in
@@ -957,52 +951,70 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
 mod tests {
     use super::*;
 
-    fn theme_with(width: f32, offset: f32) -> crate::ResolvedTheme {
-        let mut theme = native_theme::theme::Theme::preset("kde-breeze")
-            .expect("a bundled preset")
-            .resolve_with(
-                crate::ColorMode::Light,
-                &native_theme::ResolutionContext::for_tests(),
-            )
-            .expect("the light variant resolves")
-            .variant;
-        theme.defaults.focus_ring_width = width;
-        theme.defaults.focus_ring_offset = offset;
-        theme
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// kde-breeze light on the 0.8.0 model, its global ring's stroke at `width` (its own
+    /// colour kept) and its offset at `offset`.
+    fn theme_with(
+        width: f32,
+        offset: f32,
+    ) -> Result<native_theme::next::ResolvedTheme, Box<dyn std::error::Error>> {
+        use native_theme::next::{Preset, Stroke, Theme, ThemeContext};
+        let mut theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let Stroke::Uniform { color, align, .. } = theme.focus_ring.stroke else {
+            return Err("kde-breeze's ring is one stroke".into());
+        };
+        theme.focus_ring.stroke = Stroke::Uniform {
+            width,
+            color,
+            align,
+        };
+        theme.focus_ring.offset = offset;
+        Ok(theme)
+    }
+
+    /// [`build_focus_ring_from`] of the theme's global ring, as the atlas builds it.
+    fn build_focus_ring(
+        theme: &native_theme::next::ResolvedTheme,
+        notes: &mut Vec<Note>,
+    ) -> Result<Option<FocusRing>, crate::next::Unmapped> {
+        let src = crate::next::build::focus_ring_source(theme)?;
+        Ok(build_focus_ring_from(&src, notes))
     }
 
     #[test]
-    fn a_zero_negative_or_non_finite_ring_is_none() {
+    fn a_zero_negative_or_non_finite_ring_is_none() -> TestResult {
         let mut notes = Vec::new();
-        assert!(build_focus_ring(&theme_with(0.0, 2.0), &mut notes).is_none());
-        assert!(build_focus_ring(&theme_with(-1.0, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(0.0, 2.0)?, &mut notes)?.is_none());
+        assert!(build_focus_ring(&theme_with(-1.0, 2.0)?, &mut notes)?.is_none());
         assert!(
             notes.is_empty(),
             "a stated zero or negative width is no sanitised value"
         );
-        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_width"
+                path: "focus_ring.stroke.width"
             }]
         );
         // The other scheme's build reports the same leaf into the same `Vec`: once per atlas (§7.2).
-        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_width"
+                path: "focus_ring.stroke.width"
             }]
         );
         notes.clear();
-        assert!(build_focus_ring(&theme_with(1.0, f32::INFINITY), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(1.0, f32::INFINITY)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_offset"
+                path: "focus_ring.offset"
             }]
         );
+        Ok(())
     }
 
     /// A widest glyph of `em` with no `FontTweak::scale`.
@@ -1080,16 +1092,20 @@ mod tests {
     }
 
     #[test]
-    fn a_stated_ring_keeps_its_signed_offset() {
+    fn a_stated_ring_keeps_its_signed_offset() -> TestResult {
         let mut notes = Vec::new();
-        let theme = theme_with(2.0, -2.0);
-        let ring = build_focus_ring(&theme, &mut notes).expect("a ring");
+        let theme = theme_with(2.0, -2.0)?;
+        let ring = build_focus_ring(&theme, &mut notes)?.ok_or("a ring")?;
+        let native_theme::next::Stroke::Uniform { color, .. } = theme.focus_ring.stroke else {
+            return Err("the ring is one stroke".into());
+        };
         assert_eq!(
             ring.stroke,
-            egui::Stroke::new(2.0, to_color32(theme.defaults.focus_ring_color))
+            egui::Stroke::new(2.0, crate::next::to_color32(color))
         );
         assert_eq!(ring.offset, -2.0);
         assert!(notes.is_empty());
+        Ok(())
     }
 
     fn key(key: egui::Key) -> egui::Event {

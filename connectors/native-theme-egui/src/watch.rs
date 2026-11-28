@@ -13,10 +13,10 @@ pub(crate) struct Handoff {
 impl Handoff {
     /// The step the watcher thread runs on each OS change: `rebuild`, store the atlas or the
     /// error, wake egui.
-    pub(crate) fn on_change(
+    pub(crate) fn on_change<E: std::fmt::Display>(
         &self,
         ctx: &egui::Context,
-        rebuild: &dyn Fn() -> native_theme::Result<ThemeAtlas>,
+        rebuild: &dyn Fn() -> Result<ThemeAtlas, E>,
     ) {
         match rebuild() {
             Ok(atlas) => {
@@ -92,9 +92,9 @@ impl ThemeWatcher {
     /// (`:435-492`) and `Error::ReaderFailed` when a backend could not start. A `rebuild` error
     /// is not returned here; it is kept for [`ThemeWatcher::last_error`], and egui is woken with
     /// `ctx.request_repaint()` either way, so the next pass reads the new atlas or the error.
-    pub fn start(
+    pub fn start<E: std::fmt::Display>(
         ctx: &egui::Context,
-        rebuild: impl Fn() -> native_theme::Result<ThemeAtlas> + Send + 'static,
+        rebuild: impl Fn() -> Result<ThemeAtlas, E> + Send + 'static,
     ) -> native_theme::Result<ThemeWatcher> {
         let handoff = Arc::new(Handoff::default());
         let worker = Arc::clone(&handoff);
@@ -107,22 +107,45 @@ impl ThemeWatcher {
         })
     }
 
-    /// The OS-theme rebuild: `native_theme::detect::invalidate_caches()`, then
-    /// [`from_system`](crate::from_system)'s atlas.
+    /// The OS-theme rebuild: `native_theme::detect::invalidate_caches()`, then the desktop's
+    /// theme read again (`native_theme::next::Theme::from_system`) and resolved in its own
+    /// context for each scheme, for an active and an inactive window, built by
+    /// [`ThemeAtlas::next_builder`] with the context's scheme as the OS colour mode and, where
+    /// `system-fonts` is on, the OS's faces for the light theme's text
+    /// ([`next::font_plan_from_system`](crate::next::font_plan_from_system)).
     ///
     /// `from_system` picks the running OS version's preset, so an application that pinned one
-    /// with `SystemTheme::from_system_with_preset(name)` passes [`start`](Self::start) a closure
-    /// that reads with it again: `invalidate_caches()`, then `from_system_with_preset(name)` and
-    /// [`SystemThemeExt::to_egui_atlas`](crate::SystemThemeExt::to_egui_atlas). An application
-    /// with fonts or a [`Builder::style_patch`](crate::Builder::style_patch) of its own, which
-    /// this rebuild drops, adds them to
-    /// [`SystemThemeExt::to_egui_builder`](crate::SystemThemeExt::to_egui_builder) in its closure.
+    /// with `Theme::from_system_with_preset(preset)` passes [`start`](Self::start) a closure
+    /// that reads with it again: `invalidate_caches()`, then `from_system_with_preset(preset)`
+    /// and [`ThemeAtlas::next_builder`]. An application with fonts or a
+    /// [`NextBuilder::style_patch`](crate::NextBuilder::style_patch) of its own, which this
+    /// rebuild drops, adds them to that builder in its closure.
     ///
     /// # Errors
-    /// Propagates [`from_system`](crate::from_system).
-    pub fn system_rebuild() -> native_theme::Result<ThemeAtlas> {
+    /// `native_theme::next::Theme::from_system`'s error, and [`NextBuilder::build`](crate::NextBuilder::build)'s
+    /// and [`next::font_plan_from_system`](crate::next::font_plan_from_system)'s
+    /// [`Unmapped`](crate::next::Unmapped).
+    pub fn system_rebuild() -> Result<ThemeAtlas, Box<dyn std::error::Error + Send + Sync>> {
+        use native_theme::next::Scheme;
         native_theme::detect::invalidate_caches();
-        crate::from_system().map(|loaded| loaded.atlas)
+        let theme = native_theme::next::Theme::from_system()?;
+        let os = theme.context();
+        let [light, light_inactive, dark, dark_inactive] = [
+            os.clone().with_scheme(Scheme::Light),
+            os.clone()
+                .with_scheme(Scheme::Light)
+                .with_window_active(false),
+            os.clone().with_scheme(Scheme::Dark),
+            os.clone()
+                .with_scheme(Scheme::Dark)
+                .with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx));
+        let builder = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+            .os_mode(os.scheme);
+        #[cfg(feature = "system-fonts")]
+        let builder = builder.fonts(crate::next::font_plan_from_system(&light)?);
+        Ok(builder.build()?)
     }
 
     /// Take the pending atlas, if the OS theme changed since the last call. Non-blocking, and
