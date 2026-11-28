@@ -2,17 +2,17 @@
 //!
 //! Maps [`ResolvedTheme`] data to gpui-component's theming system:
 //!
-//! - **build** a gpui-component theme: [`from_system()`] (the OS theme),
-//!   [`from_preset()`] (a bundled preset) or [`to_theme()`] (a
+//! - **build** a gpui-component theme: `from_system()` (the OS theme),
+//!   `from_preset()` (a bundled preset) or `to_theme()` (a
 //!   `ResolvedTheme` you already hold);
-//! - **install** it: [`apply`], or [`apply_system_theme`] for both variants
+//! - **install** it: `apply`, or `apply_system_theme` for both variants
 //!   of the OS theme at once, and [`apply_accessibility`] when a preference
 //!   changes at run time;
 //! - **per-widget geometry and colours** that `ThemeColor` cannot carry: the
 //!   [`geometry`] builders and the [`variants`], fed by
-//!   [`cx.native()`](ActiveNativeTheme::native);
+//!   `cx.native()`;
 //! - **scrollbars and resize handles**, which gpui-base draws: [`base_layer`],
-//!   which [`apply`] installs and keeps installed;
+//!   which `apply` installs and keeps installed;
 //! - **icons** in the theme's icon set, gpui-component's widgets' too:
 //!   [`icons`];
 //! - **theme-drawn controls** for the parts gpui-component draws from literals
@@ -45,11 +45,11 @@
 //! });
 //! ```
 //!
-//! [`SystemTheme::from_system()`] reads the OS theme with the `native` feature
-//! (see [Features](#features)). Nothing reaches the windows until [`apply`] or
-//! [`apply_system_theme`] runs; [`from_preset()`], [`from_system()`] and
-//! [`to_theme()`] only build a theme. Once one is installed,
-//! [`cx.native()`](ActiveNativeTheme::native) is the input of the [`geometry`]
+//! `SystemTheme::from_system()` reads the OS theme with the `native` feature
+//! (see [Features](#features)). Nothing reaches the windows until `apply` or
+//! `apply_system_theme` runs; `from_preset()`, `from_system()` and
+//! `to_theme()` only build a theme. Once one is installed,
+//! `cx.native()` is the input of the [`geometry`]
 //! builders. To have gpui-component's widgets draw their own icons in the
 //! theme's set, an application installs an `icons::WidgetIcons` handle
 //! (feature `svg-rasterize`; see the README's *The widgets' own icons*).
@@ -71,34 +71,34 @@
 //!
 //! # Single-Mode Behavior
 //!
-//! Each call to [`from_preset()`] or [`to_theme()`] produces a theme for exactly
+//! Each call to `from_preset()` or `to_theme()` produces a theme for exactly
 //! one mode (light or dark). The `is_dark` parameter selects which variant to
 //! load from the preset's TOML. Presets that only define one variant will return
 //! that variant for both `is_dark=true` and `is_dark=false` (the resolution
-//! pipeline falls back to the available variant), and [`from_preset()`] builds
+//! pipeline falls back to the available variant), and `from_preset()` builds
 //! the theme in that variant's mode
 //! ([`Resolved::mode`](crate::native_theme::theme::Resolved::mode)). To support
-//! runtime light/dark switching, call [`from_preset()`] once per mode and
-//! [`apply`] both: each `apply` stores its variant, and gpui-component's
+//! runtime light/dark switching, call `from_preset()` once per mode and
+//! `apply` both: each `apply` stores its variant, and gpui-component's
 //! `Theme::change` / `sync_system_appearance` then switch between the two
-//! native palettes, the observer [`apply`] installs restoring after each switch
+//! native palettes, the observer `apply` installs restoring after each switch
 //! what the installed `ThemeConfig` cannot carry or gpui-component caps: the 12
 //! base-palette colours and the native `selection`, `list_active` and
-//! `table_active` ([`apply`], step 8).
+//! `table_active` (`apply`, step 8).
 //!
 //! # What each flag does
 //!
 //! The four [`AccessibilityPreferences`] flags reach the connector through the
-//! preferences [`from_preset()`], [`to_theme()`], [`apply`] and
-//! [`apply_accessibility`] take; [`from_system()`] and [`apply_system_theme`]
+//! preferences `from_preset()`, `to_theme()`, `apply` and
+//! [`apply_accessibility`] take; `from_system()` and `apply_system_theme`
 //! use the OS reading.
 //!
 //! | Flag | The connector applies | The application forwards |
 //! |------|-----------------------|--------------------------|
 //! | `text_scaling_factor` | `font_size` and `mono_font_size` times [`AccessibilityPreferences::text_scale_factor`], through [`AccessibilityPreferences::scaled`] (a size the factor would make infinite, subnormal or zero stays as stated); `font_size` is the window rem, so every rem-relative size in gpui-component follows; the [`geometry`] builders scale the widget fonts they set | a size it sets itself, through [`scaled_text_size()`] |
-//! | `reduce_motion` | [`apply`] and [`apply_accessibility`] switch gpui's `App::reduce_motion` on, which the `widgets` spinner reads | its own animations read `cx.reduce_motion()` |
+//! | `reduce_motion` | `apply` and [`apply_accessibility`] switch gpui's `App::reduce_motion` on, which the `widgets` spinner reads | its own animations read `cx.reduce_motion()` |
 //! | `reduce_transparency` | no dialog or sheet scrim: `ThemeColor::overlay` is transparent | translucent surfaces of its own |
-//! | `high_contrast` | nothing, by design: high contrast belongs in the theme data, which a reader fills with what the platform draws under it (the Windows reader writes the high-contrast system colours, the GNOME reader libadwaita's high-contrast focus ring, and the macOS reader's system colours follow Increase Contrast, `docs/evidence/os-probe/2026-10-26-run-40320895749/os-probe-macos-14/increase-contrast-on/probe.toml`), so the theme carries it already; [`is_high_contrast`] reads the flag | its own colours, if they should change |
+//! | `high_contrast` | nothing, by design: high contrast belongs in the theme data, which a reader fills with what the platform draws under it (the Windows reader writes the high-contrast system colours, the GNOME reader libadwaita's high-contrast focus ring, and the macOS reader's system colours follow Increase Contrast, `docs/evidence/os-probe/2026-10-26-run-40320895749/os-probe-macos-14/increase-contrast-on/probe.toml`), so the theme carries it already; `is_high_contrast` reads the flag | its own colours, if they should change |
 //!
 //! # Theme Field Coverage
 //!
@@ -112,15 +112,15 @@
 //! |----------|--------|-------|
 //! | `defaults` colors | 14 of 25 | text_color, muted_color, accent_color, border.color, focus_ring_color, shadow_color (the dialog overlay's colour, at an alpha of its own), and the four status colours with their text colours; the window background comes from `window.background_color` |
 //! | `defaults` geometry | radius, radius_lg, shadow, focus ring | fonts scaled by the text-scaling factor |
-//! | `button` | all 28 `button*` plus `primary*` / `secondary*` | solid native surfaces, the semantic colours each variant read in gpui-component 0.5.1, not upstream's tinted house style; flat buttons via [`variants::ghost_button`]; the hover border via [`variants::bordered_button`]; a dialog's default button via [`variants::default_button`] and [`geometry::default_button_rest`] |
+//! | `button` | all 28 `button*` plus `primary*` / `secondary*` | solid native surfaces, the semantic colours each variant read in gpui-component 0.5.1, not upstream's tinted house style; flat buttons via [`variants::ghost_button`]; the hover border via `variants::bordered_button`; a dialog's default button via `variants::default_button` and [`geometry::default_button_rest`] |
 //! | `tab` | 5 of 10 colours | geometry is upstream work (`Tab`'s render writes its own height, radius and text size into the style bag the caller's setters fill, `tab/tab.rs:986-994` at gpui-component 0.10.0) |
 //! | `sidebar` | 5 of 6 | background, font.color, selection_background, selection_text_color, border.color |
 //! | `window` | 6 of 6 | background_color, title_bar_background, border colour and corner radius (`window_radius`, the corners of a client-decorated window); title_bar_font family, size, weight, style and colour via `geometry::title_bar`; the inactive title bar's fill and text via `geometry::title_bar_inactive` |
-//! | `input` | 6 of 16 + geometry | border, caret, selection_background; the caret's blink (`caret_blink_on`, `caret_blink_off`, `caret_blink_timeout`) as `cursor_blink`, installed by [`apply`]; height, line height, padding, radius, border, text and its colour via `geometry::input`; the fill, and a disabled field's fill and text colour, via `geometry::input_fill`; the code `Editor`'s fill, and where it is translucent its gutter's, the fill over `window.background_color`, through the highlight theme (its current line, line numbers and syntax colours stay upstream's scheme, and so do the status colours the scheme states: a hint's in both modes, a warning's in light mode, several backgrounds and borders in dark mode, and 0.9's `created`, `modified` and `deleted`; see [the backlog](https://github.com/tiborgats/native-theme/blob/main/docs/todo.md), *gpui: the editor's status colours are partly upstream's scheme*), and its line height via `geometry::editor` |
+//! | `input` | 6 of 16 + geometry | border, caret, selection_background; the caret's blink (`caret_blink_on`, `caret_blink_off`, `caret_blink_timeout`) as `cursor_blink`, installed by `apply`; height, line height, padding, radius, border, text and its colour via `geometry::input`; the fill, and a disabled field's fill and text colour, via `geometry::input_fill`; the code `Editor`'s fill, and where it is translucent its gutter's, the fill over `window.background_color`, through the highlight theme (its current line, line numbers and syntax colours stay upstream's scheme, and so do the status colours the scheme states: a hint's in both modes, a warning's in light mode, several backgrounds and borders in dark mode, and 0.9's `created`, `modified` and `deleted`; see [the backlog](https://github.com/tiborgats/native-theme/blob/main/docs/todo.md), *gpui: the editor's status colours are partly upstream's scheme*), and its line height via `geometry::editor` |
 //! | `scrollbar` | colours + geometry | track/thumb colours, widths, inset, min length via `base_layer` |
 //! | `status_bar` | 3 of 3 | background, border colour; the border's padding sides and the font's family, size, weight, style and colour via `geometry::status_bar` |
 //! | `table` | head, from `list.header_background` / `list.header_font` | the model states no footer colour, so `table_foot*` are derived |
-//! | `slider`, `switch` | 2 colours each | fill/thumb colours; a checked switch's track, `switch.checked_background`, via [`variants::switch_color`] for `Switch::color`; geometry upstream; the slider thumb's outline via the `widgets` module's `ThumbOutline` (feature `widgets`) |
+//! | `slider`, `switch` | 2 colours each | fill/thumb colours; a checked switch's track, `switch.checked_background`, via `variants::switch_color` for `Switch::color`; geometry upstream; the slider thumb's outline via the `widgets` module's `ThumbOutline` (feature `widgets`) |
 //! | `progress_bar` | fill + geometry | height, radius, min width via `geometry::progress` |
 //! | `list` | 7 of 16 + geometry | background, alternate row, selection, hover, grid, header background and header font colour; the background and the frame via `geometry::list`, the receiver of the fill (the `list` token has no reader in gpui-component 0.10.0); row height, padding, font via `geometry::list_item`; a selected row's text colour via `geometry::list_item_selected`; header height via `geometry::list_header_height` for `DataTable::header_row_height`; the part of a searchable list's row that matches the query, `list_highlight_foreground`, in the resting text colour, `defaults.text_color`, since the model states no colour for a match |
 //! | `menu` | 2 colours + geometry | hover_background, hover_text_color → `accent`, `accent_foreground` (upstream's item highlight); row height, the least row height, padding, icon gap, font via `geometry::menu_item` on an application-drawn row |
@@ -128,7 +128,7 @@
 //! | `popover` | 2 of 3 + geometry | background, font.color; padding, radius and edge (`border.color` at `border.line_width`) via `geometry::popover` |
 //! | `combo_box` | geometry | height, width, padding, radius, font via `geometry::select` and `geometry::combobox`; the fill, and a disabled trigger's fill and text colour, via `geometry::combo_box_fill` |
 //! | `card`, `expander` | geometry | the card's padding, radius, edge and fill via `geometry::group_box_content`; the expander's title height and colour via `geometry::accordion_title`, its edge colour via `geometry::accordion`, its hover fill via `geometry::accordion_hover` |
-//! | `tooltip` | show delay + geometry | `show_delay` installed by [`apply`] as gpui-base's `TooltipDefaults` show delay, and [`tooltip_show_delay`] for GPUI's own `.tooltip()` on an element; background, font, padding, border, radius via `geometry::tooltip`, max width as `max_w(tooltip.max_width)` on a `Tooltip::new` bubble, or via `geometry::tooltip_content` for a tooltip without a key binding |
+//! | `tooltip` | show delay + geometry | `show_delay` installed by `apply` as gpui-base's `TooltipDefaults` show delay, and `tooltip_show_delay` for GPUI's own `.tooltip()` on an element; background, font, padding, border, radius via `geometry::tooltip`, max width as `max_w(tooltip.max_width)` on a `Tooltip::new` bubble, or via `geometry::tooltip_content` for a tooltip without a key binding |
 //! | `dialog` | entrance + geometry | `entrance` via `geometry::dialog_entrance`, both styles as `DialogEntrance::Fade` (gpui-component draws neither a scaling nor a rising entrance); padding, min width, min height, radius, fill and edge colour via `geometry::dialog`, max width via `geometry::dialog_max_width`, button gap via `geometry::dialog_footer`, fonts via `geometry::dialog_title` and `geometry::dialog_description` |
 //! | `link` | 3 of 8 + geometry | font.color, hover_text_color, active_text_color; background_color via `geometry::link`, where the `Link` widget paints no background of its own (`link.rs:73-90`); `link.hover_background` has no receiver — the `Link` widget paints no background in any state, a `ButtonVariant::Link` button paints `Theme::transparent` in every state, and that field is not one of the 140 `ThemeColor` colours |
 //! | `separator` | 2 of 2 | line_color → `chart_grid`, the grid of gpui-component's charts; line_color and line_width via the `widgets` module's `Separator` (feature `widgets`), where gpui-component's own `Separator` draws a literal 1 px line |
@@ -148,7 +148,7 @@
 //! reach the widgets through the [`geometry`] module: pure builders returning a
 //! `StyleRefinement` that the application applies with
 //! `gpui_component::StyledExt::refine_style`, where gpui-component applies the
-//! caller's style after its own geometry. [`apply`] installs the theme, the
+//! caller's style after its own geometry. `apply` installs the theme, the
 //! base-layer overrides and the observer that keeps them installed.
 //!
 //! **Limits.** Geometry on inner elements the caller's style cannot reach
@@ -178,7 +178,7 @@
 //! | `svg-rasterize` | SVG icons rasterized by this crate (`native-theme/svg-rasterize`), and the widget icons (`icons::WidgetIcons`) |
 //! | `system-fonts` | a theme family the system lacks is drawn in the family the platform substitutes for it ([`font_family`]; `native-theme/system-fonts`) |
 //! | `gpui-fast` | the crate built on GPUI Kit's GPUI Fast core instead of gpui-pre (`gpui-kit/gpui-fast`, `gpui-component/gpui-fast`) |
-//! | `native` | the OS readers, `native-theme/native`; without one (or native-theme's `kde`, `portal`, `macos`, `windows`), [`from_system()`] is the platform preset on Linux and an error on macOS and Windows |
+//! | `native` | the OS readers, `native-theme/native`; without one (or native-theme's `kde`, `portal`, `macos`, `windows`), `from_system()` is the platform preset on Linux and an error on macOS and Windows |
 //! | `watch` | `on_theme_change`, a closure run on gpui's foreground, with a window, when the OS theme changes, through `native-theme/watch` and `futures` (see [Runtime theme change](#runtime-theme-change)) |
 //!
 //! The crate names GPUI through gpui-kit, so it is built on whichever core
@@ -205,9 +205,9 @@
 //! `f`, call `native_theme_gpui::native_theme::detect::invalidate_caches()`
 //! (the source crate, re-exported, so no second dependency names it), read
 //! the theme again with the entry point the application used
-//! ([`SystemTheme::from_system()`], or
-//! [`SystemTheme::from_system_with_preset`] for a pinned preset), and
-//! [`apply_system_theme`] it; gpui-component's `Theme::sync_system_appearance`
+//! (`SystemTheme::from_system()`, or
+//! `SystemTheme::from_system_with_preset` for a pinned preset), and
+//! `apply_system_theme` it; gpui-component's `Theme::sync_system_appearance`
 //! keeps switching between its light and dark palettes after that:
 //!
 //! ```rust,ignore
@@ -265,16 +265,16 @@ pub use native_theme;
 
 // Re-export native-theme types that appear in public signatures so downstream
 // crates don't need native-theme as a direct dependency.
-// Issue 8 + 48: re-export Result, Rgba, Error, DialogButtonOrder
+// Issue 8 + 48: re-export Result, Rgba, Error
 pub use native_theme::color::Rgba;
 pub use native_theme::error::Error;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
-pub use native_theme::theme::{ColorMode, DialogButtonOrder, ResolvedTheme, Theme, ThemeMode};
+pub use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
-pub use native_theme::{AccessibilityPreferences, Result, SystemTheme};
+pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -296,96 +296,13 @@ use gpui_base::input::CursorBlink;
 use gpui_component::highlighter::HighlightThemeStyle;
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeMode as GpuiThemeMode};
-use std::borrow::Cow;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// Convert a [`ResolvedTheme`] into a gpui-component [`GpuiTheme`].
-///
-/// From `resolved` it sets all 140 `ThemeColor` fields (and the `tokens`
-/// gpui-component derives from them), `mode`, `font_family`, `font_size`,
-/// `mono_font_family`, `mono_font_size`, `radius`, `radius_lg`,
-/// `window_radius` (`window.border.corner_radius`), `shadow`, `focus_ring`,
-/// `scrollbar_mode`, `highlight_theme` and, where the theme states a caret
-/// blink, `cursor_blink` (`caret_blink`), and stores a `ThemeConfig` of the
-/// same values in the slot of its mode (`light_theme` or `dark_theme`), for
-/// gpui-component's own mode switches; the other mode's slot stays
-/// `ThemeConfig::default()`. The fields are written directly, not through
-/// gpui-component's `apply_config`, which would cap `selection`,
-/// `list_active` and `table_active`. `transparent`, `notification`, `list`,
-/// `sheet` and `motion` stay at gpui-component's defaults, which native-theme
-/// does not model, and so does `cursor_blink` where the theme states no blink;
-/// [`apply`] keeps the installed theme's `notification`, `list`, `sheet` and
-/// `motion` in their place and installs the caret blink by its own rule (*The
-/// caret's blink*).
-///
-/// `scrollbar_mode` is `Scrolling` where `scrollbar.overlay_mode` is set and
-/// `Always` where it is not, on every platform. Upstream's
-/// `Theme::sync_scrollbar_appearance` maps the platform's auto-hide setting by
-/// a rule of its own: on Windows auto-hide gives `Hover` and its absence
-/// `Always`, elsewhere auto-hide gives `Scrolling` and its absence `Hover`
-/// (gpui-component 0.10.0 `src/theme/mod.rs:145-154`, `:386-392`).
-///
-/// A [`ResolvedTheme`] carries no colour mode, so `is_dark` is the theme's:
-/// [`Resolved::mode`](native_theme::theme::Resolved::mode) of the variant
-/// [`Theme::resolve`] resolved, as [`from_preset()`] passes it, or
-/// [`SystemTheme::mode`], as [`from_system()`] does. [`is_dark_resolved()`]
-/// guesses it from the background's lightness for a caller holding only a
-/// `ResolvedTheme`; on a borderline background (solarized, gruvbox) the
-/// guess can disagree with the theme's mode.
-///
-/// Note: `is_dark` is an explicit parameter here; the iced connector's
-/// `to_theme` takes no mode.
-///
-/// The families are [`font_family`]'s: on macOS the stated family of the
-/// system UI font, "SF Pro", is passed to gpui as its own alias
-/// `.SystemUIFont`, and that of the system monospaced font, "SF Mono", as the
-/// font's family name, `.AppleSystemUIFontMonospaced`, so Core Text supplies the
-/// system fonts itself; a family
-/// the system lacks is the one the platform substitutes for it (feature
-/// `system-fonts`); every other family is passed as stated. The platform is
-/// asked on the calling thread, once per family per process: on Linux and
-/// the other non-Apple, non-Android unix systems the first theme to bring a
-/// family runs one `fc-match` (about 12.5 ms measured on one Linux machine,
-/// with a 2 s timeout), so a theme with a new UI and a new mono family costs
-/// about 25 ms once, and every later theme with those families nothing.
-#[must_use = "this returns the theme; it does not apply it"]
-pub fn to_theme(
-    resolved: &ResolvedTheme,
-    name: &str,
-    is_dark: bool,
-    prefs: &AccessibilityPreferences,
-) -> GpuiTheme {
-    let theme_color = colors::to_theme_color(resolved, is_dark, prefs.reduce_transparency);
-    let mode = if is_dark {
-        GpuiThemeMode::Dark
-    } else {
-        GpuiThemeMode::Light
-    };
-    let mut theme = GpuiTheme::from(&theme_color);
-    // Issue 53: Theme.transparent is set by Theme::from() to
-    // Hsla::transparent_black() and is intentionally left unchanged.
-    // It's used internally by gpui-component for transparent overlays.
-    apply_scalars(
-        &mut theme,
-        &ThemeScalars::from_resolved(resolved, is_dark, prefs),
-    );
-
-    // Store config for gpui-component's theme switching
-    let config: Rc<_> = Rc::new(config::to_theme_config(resolved, name, mode, prefs));
-    if mode == GpuiThemeMode::Dark {
-        theme.dark_theme = config;
-    } else {
-        theme.light_theme = config;
-    }
-    theme
-}
-
-/// The values of the global theme beside its colours that [`to_theme`] and
-/// [`config::to_theme_config`] write, read from a 0.7.2 resolved theme by
-/// [`ThemeScalars::from_resolved`] and from the 0.8.0 model by the
-/// connector's `next` module: the families as [`font_family`] gives them,
-/// the sizes already scaled.
+/// The values of the global theme beside its colours that [`next::to_theme`]
+/// writes onto the theme and its `ThemeConfig`, read from the 0.8.0 model by
+/// the connector's `next` module: the families as [`font_family`] gives
+/// them, the sizes already scaled.
 pub(crate) struct ThemeScalars {
     pub(crate) is_dark: bool,
     pub(crate) font_family: SharedString,
@@ -408,32 +325,6 @@ pub(crate) struct ThemeScalars {
     /// The highlighter style of the theme's mode
     /// ([`config::highlight_style_of`]).
     pub(crate) highlight: HighlightThemeStyle,
-}
-
-impl ThemeScalars {
-    /// The values of a 0.7.2 resolved theme, its sizes scaled by `prefs`.
-    pub(crate) fn from_resolved(
-        resolved: &ResolvedTheme,
-        is_dark: bool,
-        prefs: &AccessibilityPreferences,
-    ) -> Self {
-        let d = &resolved.defaults;
-        Self {
-            is_dark,
-            font_family: font_family(&d.font.family),
-            font_size: prefs.scaled(d.font.size),
-            mono_font_family: font_family(&d.mono_font.family),
-            mono_font_size: prefs.scaled(d.mono_font.size),
-            radius: d.border.corner_radius,
-            radius_lg: d.border.corner_radius_lg,
-            shadow: d.border.shadow_enabled,
-            focus_band: crate::colors::focus_band_on(d),
-            overlay_scrollbars: resolved.scrollbar.overlay_mode,
-            window_radius: resolved.window.border.corner_radius,
-            cursor_blink: caret_blink(resolved),
-            highlight: config::highlight_style(resolved, mode_of(is_dark)),
-        }
-    }
 }
 
 /// gpui-component's mode of a dark (`is_dark`) or light theme.
@@ -499,328 +390,8 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     theme.highlight_theme = std::sync::Arc::new(highlight);
 }
 
-/// Load a bundled preset and convert it to a gpui-component [`GpuiTheme`] in one call.
-///
-/// The preset half of the common task; [`apply`] installs the result. It
-/// handles the full pipeline: load preset, pick variant, resolve, validate,
-/// and convert to gpui Theme.
-///
-/// Returns both the gpui Theme and the [`ResolvedTheme`] so callers can
-/// access per-widget metrics (button padding, scrollbar width, etc.) that the
-/// flat `ThemeColor` cannot represent.
-///
-/// The gpui theme is dark when the variant resolved is the dark one
-/// ([`Resolved::mode`](native_theme::theme::Resolved::mode)), so a light-only
-/// preset asked for dark gives a light theme.
-///
-/// The theme's display name is the preset's `name` field (`"Dracula"` for
-/// `"dracula"`), not the name passed in.
-///
-/// Pass `&AccessibilityPreferences::default()` for no scaling, or the OS
-/// preferences to honour them under a preset: accessibility is orthogonal to
-/// the theme choice, and a user with large text wants it under a preset too.
-/// On a preset switch,
-/// `native_theme_gpui::native_theme::detect::accessibility_preferences()` is
-/// the cached reading: the first call after a system read may still run the
-/// reduced-motion detection (about 3 ms measured on one KDE machine), and
-/// every later call returns the cached block in nanoseconds;
-/// [`AccessibilityPreferences::from_system()`] runs the platform reader each
-/// time.
-///
-/// The first preset to bring a font family not yet seen in the process asks
-/// the platform for its substitute on the calling thread ([`font_family`],
-/// feature `system-fonts`): on Linux and the other non-Apple, non-Android
-/// unix systems one `fc-match` per new family, about 12.5 ms measured on one
-/// Linux machine, so a first switch to a preset with a new UI and a new mono
-/// family costs about 25 ms more, once.
-///
-/// # Errors
-///
-/// Returns an error if the preset name is not recognized or if resolution fails.
-///
-/// # Examples
-///
-/// ```no_run
-/// use native_theme_gpui::AccessibilityPreferences;
-///
-/// let prefs = AccessibilityPreferences::from_system();
-/// let (dark_theme, resolved) = native_theme_gpui::from_preset("dracula", true, &prefs)?;
-/// let (light_theme, _) = native_theme_gpui::from_preset("catppuccin-latte", false, &prefs)?;
-/// # Ok::<(), native_theme_gpui::Error>(())
-/// ```
-#[must_use = "this returns the theme; it does not apply it"]
-pub fn from_preset(
-    name: &str,
-    is_dark: bool,
-    prefs: &AccessibilityPreferences,
-) -> Result<(GpuiTheme, ResolvedTheme)> {
-    from_spec(&Theme::preset(name)?, is_dark, prefs)
-}
-
-/// [`from_preset()`] of a theme already loaded.
-fn from_spec(
-    spec: &Theme,
-    is_dark: bool,
-    prefs: &AccessibilityPreferences,
-) -> Result<(GpuiTheme, ResolvedTheme)> {
-    let resolved = spec.resolve(if is_dark {
-        ColorMode::Dark
-    } else {
-        ColorMode::Light
-    })?;
-    let theme = to_theme(
-        &resolved.variant,
-        &spec.name,
-        resolved.mode.is_dark(),
-        prefs,
-    );
-    Ok((theme, resolved.variant))
-}
-
-/// The OS theme as [`from_system()`] and [`SystemThemeExt::to_gpui_theme`]
-/// return it: the gpui-component theme of the OS colour mode's variant, with
-/// what the OS reading detected beside it.
-///
-/// `#[non_exhaustive]`, so a field added later is not a breaking change;
-/// read it by field, or destructure it with `..`.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub struct Loaded {
-    /// The gpui-component theme, built by [`to_theme()`] from
-    /// [`resolved`](Self::resolved) with [`accessibility`](Self::accessibility).
-    pub theme: GpuiTheme,
-    /// The resolved variant of the OS colour mode, for the per-widget
-    /// metrics the flat `ThemeColor` cannot represent.
-    pub resolved: ResolvedTheme,
-    /// The OS colour mode, the OS preference rather than a guess from the
-    /// background colour; [`resolved`](Self::resolved) is its variant.
-    pub mode: ColorMode,
-    /// The OS accessibility preferences the theme was built with, which
-    /// [`apply`] takes.
-    pub accessibility: AccessibilityPreferences,
-    /// The icon set the theme names ([`SystemTheme::icon_set`]).
-    pub icon_set: IconSet,
-    /// The icon theme of the OS colour mode's variant
-    /// ([`SystemTheme::icon_theme_for`]), for a freedesktop icon or spinner;
-    /// `None` where that variant states none and detection failed.
-    pub icon_theme: Option<Cow<'static, str>>,
-}
-
-/// Detect the OS theme and convert it to a gpui-component [`GpuiTheme`] in one call.
-///
-/// Combines [`SystemTheme::from_system()`](native_theme::SystemTheme::from_system)
-/// with [`to_theme()`] using the system-detected name, dark-mode preference
-/// and accessibility preferences.
-///
-/// Returns the gpui Theme with the [`ResolvedTheme`], so callers can access
-/// per-widget metrics that the flat `ThemeColor` cannot represent, and the
-/// OS colour mode, the accessibility preferences, the icon set and the icon
-/// theme beside them, as a [`Loaded`].
-///
-/// **Ownership note:** this function takes ownership of the
-/// `SystemTheme`'s active variant. The non-active variant (light when dark
-/// is active, or vice versa) is dropped. To install both variants, so a
-/// light/dark switch keeps the native palette, use
-/// [`SystemTheme::from_system()`](native_theme::SystemTheme::from_system) and
-/// [`apply_system_theme`]; to build both, call [`to_theme()`] on each.
-///
-/// **Performance note:** `SystemTheme::from_system()` resolves both light
-/// and dark variants before this function picks one; native-theme has no
-/// system read that resolves only one variant.
-///
-/// # Errors
-///
-/// Returns an error if the platform theme cannot be read (e.g., unsupported platform,
-/// missing desktop environment). Without a reader feature (`native`, or
-/// native-theme's `kde`, `portal`, `macos` or `windows`) the theme is the
-/// platform preset on Linux and an error on macOS and Windows.
-///
-/// # Examples
-///
-/// ```no_run
-/// let loaded = native_theme_gpui::from_system()?;
-/// # Ok::<(), native_theme_gpui::Error>(())
-/// ```
-#[must_use = "this returns the theme; it does not apply it"]
-pub fn from_system() -> Result<Loaded> {
-    let sys = SystemTheme::from_system()?;
-    let mode = sys.mode;
-    let is_dark = mode.is_dark();
-    let icon_theme = sys.icon_theme_for(mode).map(|s| Cow::Owned(s.to_owned()));
-    let name = sys.name; // K-5: move instead of clone
-    let accessibility = sys.accessibility;
-    let resolved = if is_dark { sys.dark } else { sys.light };
-    let theme = to_theme(&resolved, &name, is_dark, &accessibility);
-    Ok(Loaded {
-        theme,
-        resolved,
-        mode,
-        accessibility,
-        icon_set: sys.icon_set,
-        icon_theme,
-    })
-}
-
-mod sealed {
-    pub trait Sealed {}
-    impl Sealed for native_theme::SystemTheme {}
-}
-
-/// Extension trait for converting a [`SystemTheme`] to a gpui-component [`GpuiTheme`].
-///
-/// Sealed, as the egui and iced connectors' `SystemThemeExt` are:
-/// [`SystemTheme`] is its one implementor, so a method added to it later is
-/// not a breaking change.
-///
-/// Useful when you already have a `SystemTheme` and want method syntax:
-///
-/// ```no_run
-/// use native_theme_gpui::SystemThemeExt;
-///
-/// let sys = native_theme_gpui::SystemTheme::from_system()?;
-/// let theme = sys.to_gpui_theme().theme;
-/// # Ok::<(), native_theme_gpui::Error>(())
-/// ```
-pub trait SystemThemeExt: sealed::Sealed {
-    /// Convert this system theme to a gpui-component [`GpuiTheme`], as a
-    /// [`Loaded`].
-    ///
-    /// Uses the OS-active variant (based on `mode`), the theme name, the
-    /// color mode and the accessibility preferences from the `SystemTheme`.
-    /// The variant is cloned out of `self`; [`from_system()`] moves it.
-    #[must_use = "this returns the theme; it does not apply it"]
-    fn to_gpui_theme(&self) -> Loaded;
-}
-
-/// A type outside the crate cannot implement [`SystemThemeExt`]:
-///
-/// ```compile_fail,E0277
-/// struct Mine;
-/// impl native_theme_gpui::SystemThemeExt for Mine {
-///     fn to_gpui_theme(&self) -> native_theme_gpui::Loaded {
-///         unimplemented!()
-///     }
-/// }
-/// ```
-#[cfg(doctest)]
-pub struct SystemThemeExtIsSealed;
-
-impl SystemThemeExt for SystemTheme {
-    fn to_gpui_theme(&self) -> Loaded {
-        Loaded {
-            theme: system_gpui_theme(self),
-            resolved: self.pick(self.mode).clone(),
-            mode: self.mode,
-            accessibility: self.accessibility.clone(),
-            icon_set: self.icon_set,
-            icon_theme: self
-                .icon_theme_for(self.mode)
-                .map(|s| Cow::Owned(s.to_owned())),
-        }
-    }
-}
-
-/// [`SystemThemeExt::to_gpui_theme`]'s theme, without cloning the variant.
-fn system_gpui_theme(sys: &SystemTheme) -> GpuiTheme {
-    to_theme(
-        sys.pick(sys.mode),
-        &sys.name,
-        sys.mode.is_dark(),
-        &sys.accessibility,
-    )
-}
-
-// ---------------------------------------------------------------------------
-// Helper functions (Issues 15, 17, 25, 32, 36, 37, 47, 48, 13)
-// ---------------------------------------------------------------------------
-
-/// Derive `is_dark` from a [`ResolvedTheme`]'s background lightness.
-///
-/// Returns `true` when the background lightness is below 0.5. This is a
-/// convenience for callers that do not have an explicit dark-mode flag.
-/// Some presets (e.g. solarized, gruvbox) have borderline values where the
-/// auto-detected result may differ from the user's intent.
-#[must_use]
-pub fn is_dark_resolved(resolved: &ResolvedTheme) -> bool {
-    colors::rgba_to_hsla(resolved.defaults.background_color).l < 0.5
-}
-
-// --- Issue 32: Accessibility helpers ---
-
-/// Whether the user/OS has requested reduced motion.
-#[must_use]
-pub fn is_reduced_motion(sys: &SystemTheme) -> bool {
-    sys.accessibility.reduce_motion
-}
-
-/// Whether the OS reports a high-contrast mode is active.
-#[must_use]
-pub fn is_high_contrast(sys: &SystemTheme) -> bool {
-    sys.accessibility.high_contrast
-}
-
-/// Whether the user/OS has requested reduced transparency.
-#[must_use]
-pub fn is_reduced_transparency(sys: &SystemTheme) -> bool {
-    sys.accessibility.reduce_transparency
-}
-
-// --- Issue 15: Defaults field accessors ---
-
-/// Border line width from the resolved theme defaults.
-#[must_use]
-pub fn border_line_width(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.border.line_width
-}
-
-/// Disabled control opacity from the resolved theme defaults: the whole
-/// widget fades by it on top of its disabled colours; 1.0 where the platform
-/// dims by colour alone.
-#[must_use]
-pub fn disabled_opacity(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.disabled_opacity
-}
-
-/// The platform's line opacity from the resolved theme defaults: the share
-/// of the text colour already folded into every stated border colour. Apply
-/// it to no colour; a border colour is the final line colour.
-#[must_use]
-pub fn border_opacity(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.border.opacity
-}
-
-/// Whether drop shadows are enabled.
-#[must_use]
-pub fn border_shadow_enabled(resolved: &ResolvedTheme) -> bool {
-    resolved.defaults.border.shadow_enabled
-}
-
-/// Text scaling factor (1.0 = no scaling).
-#[must_use]
-pub fn text_scaling_factor(sys: &SystemTheme) -> f32 {
-    sys.accessibility.text_scaling_factor
-}
-
-// --- Issue 17: Spacing / icon-size / text-scale accessors ---
-
-/// Access the per-context icon sizes from the resolved theme.
-///
-/// Returns icon sizes for toolbar, small, large, dialog, and panel contexts.
-#[must_use]
-pub fn icon_sizes(resolved: &ResolvedTheme) -> &native_theme::theme::ResolvedIconSizes {
-    &resolved.defaults.icon_sizes
-}
-
-/// Access the text scale entries from the resolved theme.
-///
-/// Returns the 4-entry text scale (caption, section_heading, dialog_title, display).
-#[must_use]
-pub fn text_scale(resolved: &ResolvedTheme) -> &native_theme::theme::ResolvedTextScale {
-    &resolved.text_scale
-}
-
 /// Scales a text size from the resolved theme by the user's text-scaling
-/// preference, as [`to_theme`] scales `font_size` and the `geometry` builders
+/// preference, as `to_theme` scales `font_size` and the `geometry` builders
 /// scale the widget fonts they apply.
 ///
 /// For a size the connector does not apply itself: a `text_scale` role's
@@ -959,157 +530,17 @@ fn substituted_family(_family: &str) -> Option<String> {
     None
 }
 
-// --- Issue 36: Line height ---
-
-/// Line height multiplier from the resolved theme defaults.
-#[must_use]
-pub fn line_height(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.line_height
-}
-
-// --- Issue 13: Font weight helper ---
-
-/// Default font weight from the resolved theme.
+/// The caret's blink as gpui-base's `CursorBlink`, of the durations `on`,
+/// `off` and `timeout`, in milliseconds, each `None` where unstated; `None`
+/// where `off` is unstated.
 ///
-/// Returns the CSS font weight value (100-900).
-#[must_use]
-pub fn font_weight(resolved: &ResolvedTheme) -> u16 {
-    resolved.defaults.font.weight
-}
-
-// --- Issue 47: Mono font weight helper ---
-
-/// Monospace font weight from the resolved theme.
-///
-/// Returns the CSS font weight value (100-900).
-#[must_use]
-pub fn mono_font_weight(resolved: &ResolvedTheme) -> u16 {
-    resolved.defaults.mono_font.weight
-}
-
-// --- Issue 48: Dialog button order helper ---
-
-/// The platform-appropriate dialog button order.
-///
-/// Returns whether a dialog's primary (affirmative) button sits at the
-/// leading (left) or the trailing (right) end of its button row: Windows and
-/// KDE put it at the left end ([`DialogButtonOrder::PrimaryLeft`]), GNOME,
-/// macOS, iOS and Material at the right ([`DialogButtonOrder::PrimaryRight`];
-/// `docs/platform-facts.md` §2.22 `button_order`, and the ios-13 preset).
-#[must_use]
-pub fn dialog_button_order(resolved: &ResolvedTheme) -> DialogButtonOrder {
-    resolved.dialog.button_order
-}
-
-// --- Issue 37: Padding/geometry helpers ---
-
-/// Dialog button gap in logical pixels.
-#[must_use]
-pub fn dialog_button_gap(resolved: &ResolvedTheme) -> f32 {
-    resolved.dialog.button_gap
-}
-
-/// Scrollbar groove width in logical pixels.
-#[must_use]
-pub fn scrollbar_groove_width(resolved: &ResolvedTheme) -> f32 {
-    resolved.scrollbar.groove_width
-}
-
-/// Selection text color (foreground for selected content).
-#[must_use]
-pub fn selection_text_color(resolved: &ResolvedTheme) -> Rgba {
-    resolved.defaults.selection_text_color
-}
-
-/// Selection background when window is unfocused.
-#[must_use]
-pub fn selection_inactive_background(resolved: &ResolvedTheme) -> Rgba {
-    resolved.defaults.selection_inactive_background
-}
-
-/// Text color over the selection of a view without the focus.
-#[must_use]
-pub fn selection_inactive_text_color(resolved: &ResolvedTheme) -> Rgba {
-    resolved.defaults.selection_inactive_text_color
-}
-
-/// Fill of a hovered column-header section, where the platform states one
-/// (`None`: it keeps `list.header_background`). gpui-component's table has no
-/// hover style for a header section (`table/state.rs`, `render_th`); for a
-/// header the application draws.
-#[must_use]
-pub fn list_header_hover_background(resolved: &ResolvedTheme) -> Option<Rgba> {
-    resolved.list.header_hover_background
-}
-
-/// Fill of a pressed column-header section, where the platform states one
-/// (`None`: the hovered fill, else `list.header_background`). As
-/// [`list_header_hover_background`].
-#[must_use]
-pub fn list_header_active_background(resolved: &ResolvedTheme) -> Option<Rgba> {
-    resolved.list.header_active_background
-}
-
-/// Foreground color for disabled elements.
-#[must_use]
-pub fn disabled_text_color(resolved: &ResolvedTheme) -> Rgba {
-    resolved.defaults.disabled_text_color
-}
-
-/// Focus ring stroke width in logical pixels.
-#[must_use]
-pub fn focus_ring_width(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.focus_ring_width
-}
-
-/// Gap between element edge and focus ring.
-#[must_use]
-pub fn focus_ring_offset(resolved: &ResolvedTheme) -> f32 {
-    resolved.defaults.focus_ring_offset
-}
-
-/// The delay between the pointer coming to rest on an element and its
-/// tooltip showing, `tooltip.show_delay_ms`; `None` where the theme states
-/// none.
-///
-/// [`apply`] installs it as gpui-base's application-wide `TooltipDefaults`
-/// show delay, which every tooltip shown through gpui-component's tooltip
-/// overlay waits (a `Button::tooltip`'s, among others). GPUI's own
-/// `.tooltip()` on an element does not read those defaults: it waits GPUI's
-/// 500 ms (gpui-pre `src/elements/div.rs:53`) unless the element is given
-/// this value through `StatefulInteractiveElement::tooltip_show_delay`
-/// (`:1755`).
-#[must_use]
-pub fn tooltip_show_delay(resolved: &ResolvedTheme) -> Option<Duration> {
-    resolved
-        .tooltip
-        .show_delay
-        .map(|ms| Duration::from_millis(u64::from(ms)))
-}
-
-/// The caret's blink as gpui-base's `CursorBlink`, or `None` where the theme
-/// states none (`input.caret_blink_off_ms` unstated).
-///
-/// A `caret_blink_off_ms` of 0 is a caret that does not blink,
-/// `CursorBlink::steady()`. Otherwise it is `CursorBlink::blinking` with each
-/// phase half of `caret_blink_on_ms` and `caret_blink_off_ms` together, and
-/// `caret_blink_timeout_ms`, where stated, as its idle time-out. gpui-base
-/// blinks in equal phases only (gpui-base 0.10.0
+/// An `off` of 0 is a caret that does not blink, `CursorBlink::steady()`.
+/// Otherwise it is `CursorBlink::blinking` with each phase half of `on` and
+/// `off` together, and `timeout`, where stated, as its idle time-out.
+/// gpui-base blinks in equal phases only (gpui-base 0.10.0
 /// `src/input/base/blink_cursor.rs`, `CursorBlink::blinking`), so the half-sum
 /// keeps the platform's rate and loses the share of the cycle the caret is
-/// shown (rationale B5 (b)). An off duration without an on duration, which
-/// validation rejects, gives `None`.
-fn caret_blink(resolved: &ResolvedTheme) -> Option<CursorBlink> {
-    let input = &resolved.input;
-    caret_blink_of(
-        input.caret_blink_on,
-        input.caret_blink_off,
-        input.caret_blink_timeout,
-    )
-}
-
-/// [`caret_blink`] of the durations `on`, `off` and `timeout`, in
-/// milliseconds, each `None` where unstated.
+/// shown (rationale B5 (b)). An `off` without an `on` gives `None`.
 pub(crate) fn caret_blink_of(
     on: Option<u32>,
     off: Option<u32>,
@@ -1137,7 +568,7 @@ pub(crate) fn caret_blink_of(
 // Installation: NativeTheme global, apply family, base-layer observer (§8.1, §3.3)
 // ---------------------------------------------------------------------------
 
-/// The native theme installed by [`apply`]; one per `App`, read with
+/// The native theme installed by [`next::apply`]; one per `App`, read with
 /// [`ActiveNativeTheme::native_theme`].
 ///
 /// Stores both resolved variants of one theme (when known) because upstream's
@@ -1170,36 +601,24 @@ struct StoredVariant {
     variant: Variant,
 }
 
-/// A stored variant: a 0.7.2 resolved theme, which [`apply`] stores, or a
-/// 0.8.0 one with what the connector installs from it, which
-/// [`next::apply`] stores.
+/// A stored variant: a 0.8.0 resolved theme with what the connector installs
+/// from it, which [`next::apply`] stores.
 #[derive(Debug)]
 pub(crate) enum Variant {
-    Old(Box<ResolvedTheme>),
     Next(Box<next::Installed>),
 }
 
 impl Variant {
-    /// The 0.7.2 resolved theme, where the variant is one.
-    fn old(&self) -> Option<&ResolvedTheme> {
-        match self {
-            Self::Old(resolved) => Some(resolved.as_ref()),
-            Self::Next(_) => None,
-        }
-    }
-
-    /// The tooltip show delay to install ([`tooltip_show_delay`]).
+    /// The tooltip show delay to install.
     fn tooltip_show_delay(&self) -> Option<Duration> {
         match self {
-            Self::Old(resolved) => tooltip_show_delay(resolved),
             Self::Next(installed) => installed.tooltip_delay,
         }
     }
 
-    /// The caret's blink to install ([`caret_blink`]).
+    /// The caret's blink to install.
     fn caret_blink(&self) -> Option<CursorBlink> {
         match self {
-            Self::Old(resolved) => caret_blink(resolved),
             Self::Next(installed) => installed.caret_blink,
         }
     }
@@ -1210,10 +629,8 @@ impl Variant {
         &self,
         name: &SharedString,
         mode: GpuiThemeMode,
-        prefs: &AccessibilityPreferences,
     ) -> Rc<gpui_component::theme::ThemeConfig> {
         match self {
-            Self::Old(resolved) => Rc::new(config::to_theme_config(resolved, name, mode, prefs)),
             Self::Next(installed) => {
                 let mut config = (*installed.config).clone();
                 config.name = name.clone();
@@ -1226,18 +643,13 @@ impl Variant {
     /// The scroll bar's and the resize handles' values for gpui-base.
     fn base_overrides(&self) -> (base_layer::ScrollbarGeometry, gpui_base::ResizableTheme) {
         match self {
-            Self::Old(resolved) => (
-                base_layer::scrollbar_geometry(resolved),
-                base_layer::resizable_theme(resolved),
-            ),
             Self::Next(installed) => (installed.scrollbar.clone(), installed.resizable),
         }
     }
 
     /// The colours whose 12 base-palette fields the observer restores.
-    fn base_palette(&self, is_dark: bool) -> gpui_component::theme::ThemeColor {
+    fn base_palette(&self) -> gpui_component::theme::ThemeColor {
         match self {
-            Self::Old(resolved) => colors::base_palette(resolved, is_dark),
             Self::Next(installed) => installed.palette,
         }
     }
@@ -1245,20 +657,14 @@ impl Variant {
     /// The native colours of the three fields gpui-component caps.
     fn capped_natives(&self) -> colors::CappedNatives {
         match self {
-            Self::Old(resolved) => colors::capped_natives(resolved),
             Self::Next(installed) => installed.capped,
         }
     }
 
     /// Whether the platform shows its focus ring for keyboard focus only,
-    /// and the ring has a width (`defaults.focus_ring_keyboard_only`,
-    /// `defaults.focus_ring_width`).
+    /// and the ring has a width (`focus_ring.trigger`, the ring's width).
     fn keyboard_focus_band(&self) -> bool {
         match self {
-            Self::Old(resolved) => {
-                let d = &resolved.defaults;
-                d.focus_ring_keyboard_only == Some(true) && d.focus_ring_width > 0.0
-            }
             Self::Next(installed) => installed.keyboard_focus_band,
         }
     }
@@ -1283,24 +689,12 @@ impl NativeTheme {
         self.stored(is_dark).map(|stored| &stored.variant)
     }
 
-    fn variant(&self, is_dark: bool) -> Option<&ResolvedTheme> {
-        self.source(is_dark).and_then(Variant::old)
-    }
-
-    /// The stored variant for the styled theme's current mode, if any and
-    /// [`apply`] stored it; `None` for a 0.8.0 theme [`next::apply`] stored.
-    #[must_use]
-    pub fn resolved(&self, cx: &App) -> Option<&ResolvedTheme> {
-        self.variant(self.is_dark(cx))
-    }
-
     /// The 0.8.0 theme [`next::apply`] stored for the styled theme's current
-    /// mode, if any; `None` for a 0.7.2 theme [`apply`] stored.
+    /// mode, if any.
     #[must_use]
     pub fn next_resolved(&self, cx: &App) -> Option<&native_theme::next::ResolvedTheme> {
         match self.source(self.is_dark(cx))? {
             Variant::Next(installed) => Some(&installed.resolved),
-            Variant::Old(_) => None,
         }
     }
 
@@ -1309,37 +703,17 @@ impl NativeTheme {
     pub fn accessibility(&self) -> &AccessibilityPreferences {
         &self.accessibility
     }
-
-    /// Borrowed view for the `geometry` builders, if a variant is stored for
-    /// the current mode.
-    #[must_use]
-    pub fn native(&self, cx: &App) -> Option<Native<'_>> {
-        self.resolved(cx).map(|resolved| Native {
-            resolved,
-            accessibility: &self.accessibility,
-        })
-    }
 }
 
-/// `cx.native_theme()` and `cx.native()`, mirroring gpui-component's
-/// `cx.theme()`.
+/// `cx.native_theme()`, mirroring gpui-component's `cx.theme()`.
 pub trait ActiveNativeTheme {
-    /// The installed [`NativeTheme`], or `None` before [`apply`] ran.
+    /// The installed [`NativeTheme`], or `None` before [`next::apply`] ran.
     fn native_theme(&self) -> Option<&NativeTheme>;
-
-    /// The [`Native`] view for the styled theme's current mode, or `None`
-    /// before [`apply`] ran or when no variant is stored for that mode
-    /// ([`NativeTheme::native`] of [`native_theme`](Self::native_theme)).
-    fn native(&self) -> Option<Native<'_>>;
 }
 
 impl ActiveNativeTheme for App {
     fn native_theme(&self) -> Option<&NativeTheme> {
         self.try_global::<NativeTheme>()
-    }
-
-    fn native(&self) -> Option<Native<'_>> {
-        self.native_theme()?.native(self)
     }
 }
 
@@ -1365,181 +739,18 @@ impl<'a> Native<'a> {
     }
 }
 
-/// Install `theme` as gpui-component's global theme with the native base-layer
-/// overrides, and keep them installed across upstream rebuilds.
-///
-/// 1. stores `resolved` under the theme's mode and `prefs` in [`NativeTheme`],
-///    dropping the other mode's stored variant when another theme (one of a
-///    different display name) stored it;
-/// 2. initialises gpui-component if its theme global is absent (upstream
-///    requires `gpui_component::init` before any component use; calling it
-///    here only when the global is missing means it runs at most once);
-/// 3. writes the styled theme, keeping the application's own `notification`,
-///    `list`, `sheet` and `motion` settings of the installed one, as
-///    upstream's `Theme::change` does, and with the variant's caret blink as
-///    `cursor_blink`, or the application's where the variant states none
-///    (*The caret's blink* below); then installs a `ThemeConfig` for the *other*
-///    stored variant (if any) under the same display name, so upstream's
-///    `Theme::change` / `sync_system_appearance` reproduces native colours in
-///    either mode, all but the ones step 8 restores;
-/// 4. projects into gpui-base (`sync_base`);
-/// 5. writes the native scrollbar geometry/colours and resize-handle colours
-///    onto gpui-base ([`base_layer::apply_overrides`]);
-/// 6. forwards a reduced-motion *request*: `prefs.reduce_motion == true`
-///    switches `App::reduce_motion` on if it is off; a later `false` undoes
-///    only that switch, never clears a flag the connector did not set, and
-///    asks gpui-base (which reads the OS preference itself) to re-read the
-///    system;
-/// 7. installs the variant's [`tooltip_show_delay`] as gpui-base's
-///    application-wide `TooltipDefaults` show delay, keeping the grace period
-///    installed; where the theme states no delay, the application's comes back:
-///    the one installed before the connector's first write, or set by the
-///    application since (gpui-base's 500 ms where it set none);
-/// 8. installs, once per `App`, the observer that, whenever upstream rebuilds
-///    the theme (a `Theme::change` or `sync_system_appearance` mode switch among
-///    them), restores the 12 base-palette colours a `ThemeConfig` cannot carry
-///    (`red` … `cyan_light`, private in `ThemeConfigColors`); restores
-///    `selection`, `list_active` and `table_active`, with their tokens, where each
-///    holds what gpui-component's alpha cap made of the stored variant's colour
-///    (0.3, 0.2 and 0.2, gpui-component 0.10.0 src/theme/schema.rs:1043-1074), through
-///    `Theme::update`, which also rebuilds gpui-base's copies of `selection`;
-///    restores step 5; and installs step 7's delay for the mode then current;
-///    together with one deferred repeat for the update that installs it (the
-///    subscription activates only at the end of that update's effect flush);
-/// 9. registers the plugin of gpui-base's `Root` that, in every window whose
-///    `Root` is made after it, turns gpui-component's focus band on for a focus
-///    that followed a key press and off after a click, where the theme says the
-///    platform shows its ring for keyboard focus only
-///    (`defaults.focus_ring_keyboard_only`); on any other theme it writes
-///    nothing. Registering it again replaces its factory, so a window mounts
-///    it once (gpui-base 0.10.0 `src/root.rs`, `Root::register_plugin`);
-/// 10. refreshes every window so the change paints at once.
-///
-/// Call `gpui_component::init` (or `gpui_kit::init`) *before* `apply`: an
-/// `init` afterwards switches the theme to light mode (the stored light
-/// variant, or upstream's light constants when none is stored) and sets
-/// gpui-component's scroll bar mode from the platform (`Hover` on Linux), in
-/// place of the one `apply` chose. A single-variant
-/// `apply` of a theme whose other variant is not stored (none was, or another
-/// theme's was, which step 1 drops) leaves the other mode's config at
-/// `ThemeConfig::default()`, a light config with no colours and an empty name.
-/// Upstream's `apply_config` takes the mode from the config and stores it in
-/// that mode's slot (gpui-component src/theme/schema.rs:1083-1087, :1129), so
-/// a `Theme::change` to the unstored mode shows upstream's built-in
-/// `ThemeColor::light()` constants, in light mode. Where the stored variant is
-/// the light one, a change to dark therefore leaves the window light and
-/// replaces the theme's light config with the empty one: a later change back
-/// to light shows upstream's constants too, while the base palette,
-/// scrollbars, resize handles, tooltip delay and [`ActiveNativeTheme::native`]
-/// still follow the stored light variant (`selection`, `list_active` and
-/// `table_active` keep upstream's constants: they hold no cap of the light
-/// variant's colours), until the next `apply` or
-/// [`apply_accessibility`] rebuilds the theme from it. Call `apply` once per
-/// variant, or [`apply_system_theme`], to store both and avoid this.
-///
-/// Reduced motion: a flag that is already on is left to whoever switched it on
-/// — gpui-base following the OS, or the application. While the connector's own
-/// request stands, gpui-base discards OS readings, including the Linux
-/// portal's first answer if `apply` ran before it arrived; once the request is
-/// withdrawn, macOS and Windows are re-read at once and Linux follows again
-/// from the portal's next change signal. gpui-base decides by value, not by
-/// provenance, so an application flag that happens to equal gpui-base's own
-/// last reading is replaced when the OS reading changes. To force the flag
-/// either way regardless of the OS, call `cx.set_reduce_motion` after `apply`.
-/// gpui-base's `ReduceMotionPreference` and `set_reduce_motion_preference`
-/// (gpui-base 0.10.0 `src/reduce_motion.rs:85-127`) protect an explicit choice
-/// from gpui-base's own readings, not from the connector: its request still
-/// switches the flag on over an explicit `Allow`, so an application that keeps
-/// motion sets the flag after `apply`.
-///
-/// The caret's blink: where the variant states one (`input.caret_blink_on_ms`,
-/// `caret_blink_off_ms`, `caret_blink_timeout_ms`), `cursor_blink` is
-/// `CursorBlink::steady()` for a `caret_blink_off_ms` of 0, else
-/// `CursorBlink::blinking` with each phase half of the two durations together
-/// (gpui-base blinks in equal phases, so the rate stays the platform's and the
-/// share of the cycle the caret is shown does not), with the time-out, where
-/// stated, as its idle time-out. Where the variant states none, the
-/// application's blink comes back: the one installed before the connector's
-/// first write, or set by the application since (gpui-component's 500 ms,
-/// without a time-out, where it set none). It is told apart by value, as the
-/// tooltip delay is: an application blink equal to the one the connector last
-/// wrote is taken for the connector's, and a later theme without a blink then
-/// brings back the application's earlier one. Nothing else writes it: a mode
-/// switch through `Theme::change` or `sync_system_appearance` keeps the blink
-/// of the variant `apply` installed, and [`apply_accessibility`] leaves it.
-///
-/// `theme` is moved into the global; `resolved` is cloned once.
-pub fn apply(
-    theme: GpuiTheme,
-    resolved: &ResolvedTheme,
-    prefs: &AccessibilityPreferences,
-    cx: &mut App,
-) {
-    let is_dark = theme.is_dark();
-    let variant = Variant::Old(Box::new(resolved.clone()));
-    let (light, dark) = if is_dark {
-        (None, Some(variant))
-    } else {
-        (Some(variant), None)
-    };
-    apply_inner(theme, light, dark, prefs, cx);
-}
-
-/// [`apply`] for the OS theme: installs the theme of the OS colour mode, as
-/// [`SystemThemeExt::to_gpui_theme`] builds it, and stores both variants
-/// with a `ThemeConfig` for each, so upstream's
-/// `Theme::sync_system_appearance` and `Theme::change` reproduce native
-/// colours in either mode, with what a config cannot carry or gpui-component
-/// caps restored by [`apply`]'s observer (step 8).
-///
-/// Where the application installed a `icons::WidgetIcons` handle (feature
-/// `svg-rasterize`), it tells the handle the theme's icon set and the icon
-/// theme of each mode, so gpui-component's widgets draw the theme's icons.
-///
-/// It installs the mode the OS reports ([`SystemTheme::mode`]), so it needs no
-/// `Theme::sync_system_appearance` after it. Calling that right after it can show
-/// a dark desktop's application light for its first frames: on Linux GPUI
-/// reports a light appearance until the desktop portal answers (gpui-pre-linux
-/// src/linux/platform.rs:144, src/linux/xdg_desktop_portal.rs:49-51). Call
-/// `sync_system_appearance` on an appearance change, or follow the OS theme with
-/// `on_theme_change` (feature `watch`).
-pub fn apply_system_theme(sys: &SystemTheme, cx: &mut App) {
-    let theme = system_gpui_theme(sys);
-    apply_inner(
-        theme,
-        Some(Variant::Old(Box::new(sys.light.clone()))),
-        Some(Variant::Old(Box::new(sys.dark.clone()))),
-        &sys.accessibility,
-        cx,
-    );
-    #[cfg(feature = "svg-rasterize")]
-    icons::tell_installed(sys, cx);
-}
-
 /// Apply a runtime change of the accessibility preferences (a portal signal,
-/// a settings toggle). When a variant is stored for the current mode, the
-/// styled theme is rebuilt from it with `prefs` and re-installed through the
-/// [`apply`] path, so text scaling and transparency take effect and both
-/// configs are refreshed; the stored variants are kept. Without a stored
-/// variant only the reduced-motion request is forwarded and the preferences
-/// are stored. It leaves `cursor_blink` as it is installed.
+/// a settings toggle): stores `prefs` in [`NativeTheme`], where one is
+/// installed, and forwards their reduced motion. The installed theme is not
+/// rebuilt: a 0.8.0 theme is resolved for its context (text scale, reduced
+/// transparency), so to follow a change of those, resolve the theme again
+/// for the new context and [`next::apply`] it. It leaves `cursor_blink` as it
+/// is installed.
 pub fn apply_accessibility(prefs: &AccessibilityPreferences, cx: &mut App) {
-    let rebuilt = cx.try_global::<NativeTheme>().and_then(|nt| {
-        let is_dark = nt.is_dark(cx);
-        let stored = nt.stored(is_dark)?;
-        let resolved = stored.variant.old()?;
-        Some(to_theme(resolved, &stored.name, is_dark, prefs))
-    });
-    match rebuilt {
-        // `None, None` keeps the stored variants; apply_inner stores `prefs`.
-        Some(theme) => apply_inner(theme, None, None, prefs, cx),
-        None => {
-            if cx.has_global::<NativeTheme>() {
-                cx.global_mut::<NativeTheme>().accessibility = prefs.clone();
-            }
-            forward_reduce_motion(prefs.reduce_motion, cx);
-        }
+    if cx.has_global::<NativeTheme>() {
+        cx.global_mut::<NativeTheme>().accessibility = prefs.clone();
     }
+    forward_reduce_motion(prefs.reduce_motion, cx);
 }
 
 /// Whether the connector switched `App::reduce_motion` on and has not yet
@@ -1659,9 +870,8 @@ pub(crate) fn apply_inner(
     // The display name of the config `to_theme` built for this mode; the other
     // variant's config takes the same name.
     let name: SharedString = theme.theme_name().clone();
-    // The blink of the variant handed for the styled theme's mode: `apply` and
-    // `apply_system_theme` hand it, `apply_accessibility` hands none and
-    // leaves the installed blink.
+    // The blink of the variant handed for the styled theme's mode, which
+    // `next::apply` hands.
     let variant_blink = if is_dark { &dark } else { &light }
         .as_ref()
         .map(Variant::caret_blink);
@@ -1716,7 +926,7 @@ pub(crate) fn apply_inner(
             } else {
                 GpuiThemeMode::Dark
             };
-            other.config(&name, mode, prefs)
+            other.config(&name, mode)
         })
     });
     if let Some(cfg) = other_config {
@@ -1838,7 +1048,7 @@ fn repair_base_palette(cx: &mut App) {
     let Some(variant) = nt.source(is_dark) else {
         return;
     };
-    let native = variant.base_palette(is_dark);
+    let native = variant.base_palette();
     // Probe a copy first so an unchanged palette causes no notification.
     let differs = cx.try_global::<GpuiTheme>().is_some_and(|styled| {
         let mut probe = styled.clone();
@@ -1858,7 +1068,7 @@ fn repair_base_palette(cx: &mut App) {
 /// `ThemeConfig` (gpui-component 0.10.0 `src/theme/schema.rs:1043-1074`, a
 /// colour the config states included, `src/theme/color.rs:777-791`), so after
 /// every `Theme::change`, `sync_system_appearance` or registry reload they
-/// differ from what [`apply`] installed. A field is restored only when it holds
+/// differ from what [`next::apply`] installed. A field is restored only when it holds
 /// exactly that cap of the native colour (`colors::restore_capped`); any other
 /// value is the application's and stays. A value the application sets to
 /// exactly the capped native colour cannot be told from the cap and is
@@ -1967,10 +1177,10 @@ fn install_observer_once(cx: &mut App) {
 }
 
 /// Makes gpui-component's own focus band follow the theme's rule for when the ring shows,
-/// in every window under gpui-base's `Root`: a plugin of `Root`, which [`apply`] registers.
+/// in every window under gpui-base's `Root`: a plugin of `Root`, which [`next::apply`] registers.
 ///
 /// Where the theme says the platform shows its ring for keyboard focus only
-/// (`defaults.focus_ring_keyboard_only`), `apply` leaves the band off, since gpui-component
+/// (`focus_ring.trigger`), `apply` leaves the band off, since gpui-component
 /// draws it on a click as well. Before a window's `Root` builds its content, this sets
 /// `Theme::focus_ring` for that window: on while its focus is one that followed a key press
 /// (`Window::last_input_was_keyboard` when the focus arrived, kept until it moves), off
@@ -2156,31 +1366,6 @@ mod tests {
         }
     }
 
-    /// The OS theme, for a test that reads it. On Linux it is never an
-    /// error: a desktop with no reader falls back to the platform preset
-    /// (native-theme `pipeline.rs`, `linux_fallback`), so an error there
-    /// fails the test rather than skip it. Off Linux a build without a
-    /// reader feature has no OS theme, and the test skips.
-    pub(super) fn system_theme() -> Result<SystemTheme> {
-        let sys = SystemTheme::from_system();
-        if cfg!(target_os = "linux") {
-            return Ok(sys.expect("Linux falls back to the platform preset"));
-        }
-        sys
-    }
-
-    /// The preset `name` in the mode `is_dark`; a preset that does not load
-    /// fails the test.
-    pub(super) fn loaded_preset(name: &str, is_dark: bool) -> Option<(GpuiTheme, ResolvedTheme)> {
-        let loaded = from_preset(name, is_dark, &AccessibilityPreferences::default());
-        assert!(
-            loaded.is_ok(),
-            "{name} should load: {:?}",
-            loaded.as_ref().err()
-        );
-        loaded.ok()
-    }
-
     /// The durations a theme states map to gpui-base's blink: an off phase of
     /// 0 is a steady caret, each phase otherwise half the on and off phases
     /// together, the time-out where stated, and an off phase without an on
@@ -2240,1486 +1425,15 @@ mod tests {
         next::to_theme(&resolved)?;
         Ok(())
     }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
-mod apply_tests {
-    use super::*;
-    use gpui::TestAppContext;
-    use gpui_component::scroll::ScrollbarMode;
-    use std::cell::Cell;
-
-    /// Spec v0.5.9 §5: `false` is the absence of a request. gpui-base 0.6.2+
-    /// (or the application) may have switched the flag on; a preset applied
-    /// with default preferences must not switch it off.
-    #[gpui::test]
-    fn apply_with_default_prefs_keeps_a_flag_it_did_not_set(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) =
-            from_preset("catppuccin-mocha", true, &prefs).expect("preset should load");
-        cx.update(|cx| {
-            cx.set_reduce_motion(true); // stands for gpui-base's OS reading
-            apply(theme, &resolved, &prefs, cx);
-            assert!(cx.reduce_motion());
-        });
-    }
-
-    #[gpui::test]
-    fn releasing_a_request_keeps_a_flag_that_was_already_on(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            cx.set_reduce_motion(true);
-            apply_accessibility(&prefs(true), cx);
-            apply_accessibility(&prefs(false), cx);
-            assert!(cx.reduce_motion(), "the connector never switched it on");
-        });
-    }
-
-    #[gpui::test]
-    fn a_repeated_request_is_released_once(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            apply_accessibility(&prefs(true), cx);
-            apply_accessibility(&prefs(true), cx);
-            assert!(cx.reduce_motion());
-            apply_accessibility(&prefs(false), cx);
-            assert!(!cx.reduce_motion());
-        });
-    }
-
-    fn prefs(reduce_motion: bool) -> AccessibilityPreferences {
-        let mut prefs = AccessibilityPreferences::default();
-        prefs.reduce_motion = reduce_motion;
-        prefs
-    }
-
-    /// The dark catppuccin preset, with the precondition every observer test
-    /// relies on: the native *active* handle colour (`splitter.hover_color`)
-    /// differs from `drag_border`, which upstream's projection writes there.
-    /// `handle` cannot serve as the observable: every preset inherits
-    /// `splitter.divider_color` from `defaults.border.color`
-    /// (`docs/inheritance-rules.toml:250`), which is also what upstream writes,
-    /// so that slot holds the same value whichever side wrote it.
-    fn preset_for_observer_tests(prefs: &AccessibilityPreferences) -> (GpuiTheme, ResolvedTheme) {
-        let (theme, resolved) =
-            from_preset("catppuccin-mocha", true, prefs).expect("preset should load");
-        assert_ne!(
-            colors::rgba_to_hsla(resolved.splitter.hover_color),
-            theme.drag_border,
-            "precondition: the native active-handle colour must differ from upstream's drag_border"
-        );
-        (theme, resolved)
-    }
-
-    /// A preset whose light and dark variants resolve to different backgrounds.
-    fn preset_with_two_variants(
-        prefs: &AccessibilityPreferences,
-    ) -> ((GpuiTheme, ResolvedTheme), (GpuiTheme, ResolvedTheme)) {
-        for info in Theme::list_presets() {
-            if let (Ok(dark), Ok(light)) = (
-                from_preset(info.key, true, prefs),
-                from_preset(info.key, false, prefs),
-            ) && dark.1.defaults.background_color != light.1.defaults.background_color
-            {
-                return (dark, light);
-            }
-        }
-        panic!("no preset with distinct light and dark variants");
-    }
-
-    /// §12: after `apply`, every receiver holds the native value; after upstream
-    /// rebuilds the base layer, the observer restores it; and the test returning
-    /// proves the observer terminates. Two changes catch a stale `reapplying`.
-    #[gpui::test]
-    fn apply_installs_and_survives_theme_change(cx: &mut TestAppContext) {
-        let prefs = prefs(true);
-        let (theme, resolved) = preset_for_observer_tests(&prefs);
-        let handle = colors::rgba_to_hsla(resolved.splitter.divider_color);
-        let active = colors::rgba_to_hsla(resolved.splitter.hover_color);
-        let expected_mode = if resolved.scrollbar.overlay_mode {
-            ScrollbarMode::Scrolling
-        } else {
-            ScrollbarMode::Always
-        };
-
-        let native_palette = colors::base_palette(&resolved, true);
-
-        // No gpui_component::init here: apply must initialise the styled layer
-        // itself when it is absent (D29) and must not panic.
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx));
-
-        cx.update(|cx| {
-            assert!(GpuiTheme::global(cx).is_dark());
-            let base = gpui_base::Theme::global(cx);
-            assert_eq!(base.scrollbar.mode(), expected_mode);
-            assert_eq!(base.resizable.handle, Some(handle));
-            assert_eq!(base.resizable.active_handle, Some(active));
-            assert!(cx.reduce_motion());
-            assert!(cx.native_theme().and_then(|t| t.resolved(cx)).is_some());
-            // Upstream's projection writes `drag_border` into active_handle; the
-            // helper's precondition makes the restore assertions below meaningful.
-            assert_ne!(GpuiTheme::global(cx).drag_border, active);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx); // rebuilds gpui_base::Theme
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::Theme::global(cx).resizable.active_handle,
-                Some(active),
-                "observer restored the native value after the first rebuild"
-            );
-            // D43: the rebuild reset the 12 private base-palette fields to
-            // upstream's constants; the observer copied the native ones back.
-            let styled = GpuiTheme::global(cx);
-            assert_eq!(
-                styled.red, native_palette.red,
-                "red restored after Theme::change"
-            );
-            assert_eq!(styled.magenta_light, native_palette.magenta_light);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::Theme::global(cx).resizable.active_handle,
-                Some(active),
-                "and after the second rebuild (no stale reapplying flag)"
-            );
-        });
-    }
-
-    /// §3.3, D38: the observer activates at the end of the effect flush that
-    /// installs it, so a rebuild in the *same* update as the first `apply` (an
-    /// application calling `Theme::sync_system_appearance` right after it) is
-    /// delivered while the observer is inactive. The deferred re-write in
-    /// `install_observer_once` closes that gap; without it this test fails.
-    #[gpui::test]
-    fn apply_then_change_in_the_same_update_keeps_overrides(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = preset_for_observer_tests(&prefs);
-        let active = colors::rgba_to_hsla(resolved.splitter.hover_color);
-        let native_palette = colors::base_palette(&resolved, true);
-        cx.update(|cx| {
-            apply(theme, &resolved, &prefs, cx);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx); // same update: observer not yet active
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::Theme::global(cx).resizable.active_handle,
-                Some(active),
-                "the deferred re-write restored the overrides after a same-update rebuild"
-            );
-            assert_eq!(
-                GpuiTheme::global(cx).red,
-                native_palette.red,
-                "and the base palette (D43)"
-            );
-        });
-    }
-
-    /// D43 precondition: upstream's rebuild really does reset the base palette
-    /// (otherwise the repair assertions above would be vacuous). Upstream's
-    /// own dark palette, read after a plain `init` + `change`, differs from the
-    /// preset's; `Theme::change` after `apply` would install it were there no
-    /// repair, and the repaired value is the preset's.
-    #[gpui::test]
-    fn theme_change_resets_private_base_palette_without_repair(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = preset_for_observer_tests(&prefs);
-        let native_palette = colors::base_palette(&resolved, true);
-        let upstream_red = cx.update(|cx| {
-            gpui_component::init(cx);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-            GpuiTheme::global(cx).red
-        });
-        assert_ne!(
-            upstream_red, native_palette.red,
-            "the preset's danger colour must differ from upstream's red for this test to mean anything"
-        );
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx));
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| {
-            let red = GpuiTheme::global(cx).red;
-            assert_ne!(red, upstream_red, "the repair replaced upstream's constant");
-            assert_eq!(red, native_palette.red);
-        });
-    }
-
-    /// D43 with the tokens: after `apply` and an upstream rebuild, each of the
-    /// 12 base-palette tokens is its plain field's solid colour, the native
-    /// one; without the repair the rebuild leaves upstream's constants in
-    /// both, which the precondition shows for `red`.
-    #[gpui::test]
-    fn the_base_palette_repair_keeps_the_tokens_with_the_colours(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = preset_for_observer_tests(&prefs);
-        let native = colors::base_palette(&resolved, true);
-        let upstream = cx.update(|cx| {
-            gpui_component::init(cx);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-            GpuiTheme::global(cx).tokens.red
-        });
-        assert_ne!(
-            upstream.color, native.red,
-            "upstream's red token must differ from the preset's for this test to mean anything"
-        );
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx));
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| {
-            let styled = GpuiTheme::global(cx);
-            macro_rules! check {
-                ($($f:ident),*) => {$(
-                    assert_eq!(
-                        styled.tokens.$f,
-                        gpui_component::theme::ThemeToken::from(native.$f),
-                        concat!("tokens.", stringify!($f), " is not the native solid colour")
-                    );
-                    assert_eq!(styled.colors.$f, native.$f);
-                )*};
-            }
-            check!(
-                red,
-                red_light,
-                green,
-                green_light,
-                blue,
-                blue_light,
-                yellow,
-                yellow_light,
-                magenta,
-                magenta_light,
-                cyan,
-                cyan_light
-            );
-        });
-        // A token that no longer matches a colour that does is repaired too:
-        // the probe compares the tokens, not the colours alone.
-        cx.update(|cx| {
-            GpuiTheme::global_mut(cx).tokens.red = upstream;
-            assert_eq!(GpuiTheme::global(cx).colors.red, native.red);
-            repair_base_palette(cx);
-            assert_eq!(
-                GpuiTheme::global(cx).tokens.red,
-                gpui_component::theme::ThemeToken::from(native.red),
-                "a token that differs while its colour matches is not repaired"
-            );
-        });
-    }
-
-    /// macos-tahoe's light and dark variants, with the preconditions the tests
-    /// of the capped colours rely on: both variants share one display name (so
-    /// both are stored), the cap changes `selection` and `list_active` in each,
-    /// and the four colours are distinct (so a restore from the wrong variant
-    /// or the wrong field fails). A preset that does not load fails the
-    /// assertion, so the result is never `None`.
-    fn tahoe(
-        prefs: &AccessibilityPreferences,
-    ) -> Option<((GpuiTheme, ResolvedTheme), (GpuiTheme, ResolvedTheme))> {
-        let light = from_preset("macos-tahoe", false, prefs);
-        let dark = from_preset("macos-tahoe", true, prefs);
-        assert!(
-            light.is_ok() && dark.is_ok(),
-            "macos-tahoe should load: {:?} {:?}",
-            light.as_ref().err(),
-            dark.as_ref().err()
-        );
-        let (light, dark) = (light.ok()?, dark.ok()?);
-        assert_eq!(
-            light.0.theme_name(),
-            dark.0.theme_name(),
-            "precondition: one display name, so both variants are stored"
-        );
-        let [light_selection, light_list, _] = natives(&light.1, false);
-        let [dark_selection, dark_list, _] = natives(&dark.1, true);
-        for (selection, list) in [(light_selection, light_list), (dark_selection, dark_list)] {
-            assert!(selection.a > 0.3, "precondition: the cap changes selection");
-            assert!(list.a > 0.2, "precondition: the cap changes list_active");
-            assert_ne!(
-                selection, list,
-                "precondition: selection is not list_active"
-            );
-        }
-        assert_ne!(
-            light_selection, dark_selection,
-            "precondition: two selections"
-        );
-        assert_ne!(light_list, dark_list, "precondition: two list_actives");
-        Some((light, dark))
-    }
-
-    /// The `selection`, `list_active` and `table_active` `apply` installs.
-    fn natives(resolved: &ResolvedTheme, is_dark: bool) -> [Hsla; 3] {
-        let tc = colors::to_theme_color(resolved, is_dark, false);
-        [tc.selection, tc.list_active, tc.table_active]
-    }
-
-    /// The three capped fields of `styled`, each with its token.
-    fn three(styled: &GpuiTheme) -> [(&'static str, Hsla, gpui_component::theme::ThemeToken); 3] {
-        [
-            (
-                "selection",
-                styled.colors.selection,
-                styled.tokens.selection,
-            ),
-            (
-                "list_active",
-                styled.colors.list_active,
-                styled.tokens.list_active,
-            ),
-            (
-                "table_active",
-                styled.colors.table_active,
-                styled.tokens.table_active,
-            ),
-        ]
-    }
-
-    /// Each of the three fields is `expected`, with its solid token, and
-    /// gpui-base's selection token and the text view's selection are
-    /// `expected[0]`.
-    fn assert_three(cx: &App, expected: [Hsla; 3], what: &str) {
-        for ((name, color, token), want) in three(GpuiTheme::global(cx)).into_iter().zip(expected) {
-            assert_eq!(color, want, "{name}, {what}");
-            assert_eq!(
-                token,
-                gpui_component::theme::ThemeToken::from(want),
-                "the token of {name}, {what}"
-            );
-        }
-        assert_eq!(
-            gpui_base::Theme::global(cx).tokens.colors.selection,
-            expected[0],
-            "gpui-base's selection token, {what}"
-        );
-        assert_eq!(
-            gpui_base::text::editor_host::RenderContext::from_app(cx)
-                .style()
-                .selection(),
-            expected[0],
-            "the text view's selection, {what}"
-        );
-    }
-
-    /// Count the deliveries of `gpui_base::Theme` notifications. The
-    /// subscription activates at the end of this update's flush, so register
-    /// it in an update of its own, before the one it measures.
-    fn count_deliveries(cx: &mut App) -> Rc<Cell<usize>> {
-        let count = Rc::new(Cell::new(0));
-        let counter = count.clone();
-        cx.observe_global::<gpui_base::Theme>(move |_| counter.set(counter.get() + 1))
-            .detach();
-        count
-    }
-
-    /// The precondition of the restore and the exactness end to end: with no
-    /// observer, upstream's `Theme::change` leaves each of the three exactly
-    /// at the native colour with the cap's alpha, and its solid token, and
-    /// `colors::restore_capped` recognises that and writes the native colour
-    /// back. Once for macos-tahoe's opaque dark selections, once for a
-    /// translucent native above both caps (`#3daee980`, written `#rrggbbaa`
-    /// into the config).
-    #[gpui::test]
-    fn theme_change_caps_the_three_without_the_restore(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some((_, (_, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let mut translucent = dark.clone();
-        let wash = Rgba::new(0x3d, 0xae, 0xe9, 0x80);
-        translucent.input.selection_background = wash;
-        translucent.list.selection_background = wash;
-        assert!(
-            natives(&translucent, true)
-                .iter()
-                .all(|n| n.a > 0.3 && n.a < 1.0),
-            "precondition: a translucent native above both caps"
-        );
-        cx.update(gpui_component::init);
-        for (what, variant) in [("macos-tahoe dark", &dark), ("#3daee980", &translucent)] {
-            let native = natives(variant, true);
-            cx.update(|cx| {
-                GpuiTheme::global_mut(cx).dark_theme = Rc::new(config::to_theme_config(
-                    variant,
-                    "Test",
-                    GpuiThemeMode::Dark,
-                    &prefs,
-                ));
-                GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-            });
-            cx.update(|cx| {
-                let fields = three(GpuiTheme::global(cx));
-                for ((name, color, token), (n, cap)) in fields
-                    .into_iter()
-                    .zip(native.into_iter().zip([0.3, 0.2, 0.2]))
-                {
-                    let capped = n.alpha(cap);
-                    assert_eq!(
-                        color, capped,
-                        "{what}: {name} is not the native colour at the cap"
-                    );
-                    assert_eq!(
-                        token,
-                        gpui_component::theme::ThemeToken::from(capped),
-                        "{what}: the token of {name} is not the capped solid colour"
-                    );
-                    assert_ne!(color, n, "{what}: precondition: the cap changed {name}");
-                }
-                let mut restored = GpuiTheme::global(cx).clone();
-                assert!(
-                    colors::restore_capped(&colors::capped_natives(variant), &mut restored),
-                    "{what}: the cap is recognised"
-                );
-                for ((name, color, token), n) in three(&restored).into_iter().zip(native) {
-                    assert_eq!(color, n, "{what}: {name} is not restored");
-                    assert_eq!(
-                        token,
-                        gpui_component::theme::ThemeToken::from(n),
-                        "{what}: the token of {name} is not restored"
-                    );
-                }
-            });
-        }
-    }
-
-    /// Sequence (a): a switch either way leaves the three native, with their
-    /// tokens and gpui-base's copies, in two deliveries.
-    #[gpui::test]
-    fn a_mode_switch_restores_the_three_capped_colours(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let (native_light, native_dark) = (natives(&light, false), natives(&dark, true));
-        cx.update(|cx| {
-            apply(light_theme, &light, &prefs, cx);
-            apply(dark_theme, &dark, &prefs, cx);
-        });
-        cx.update(|cx| assert_three(cx, native_dark, "after both applys"));
-        let count = cx.update(count_deliveries);
-        cx.update(|cx| {
-            count.set(0);
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-        });
-        cx.update(|cx| {
-            assert!(!GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_light, "after the switch to light");
-            assert_eq!(count.get(), 2, "deliveries of the switch to light");
-        });
-        cx.update(|cx| {
-            count.set(0);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            assert!(GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_dark, "after the switch back to dark");
-            assert_eq!(count.get(), 2, "deliveries of the switch to dark");
-        });
-    }
-
-    #[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
-    #[gpui::test]
-    fn apply_system_theme_tells_the_installed_handle(cx: &mut TestAppContext) {
-        let Ok(mut sys) = super::tests::system_theme() else {
-            return;
-        };
-        sys.icon_set = IconSet::Lucide;
-        cx.update(|cx| {
-            gpui_kit::init(cx);
-            let handle = icons::WidgetIcons::new();
-            let _assets = handle.assets(());
-            handle.install(cx);
-            apply_system_theme(&sys, cx);
-            let report = handle.report();
-            assert!(
-                matches!(
-                    &report,
-                    icons::WidgetIconsReport::Loaded(set) if set.set == IconSet::Lucide && !set.fixed
-                ),
-                "Lucide is loaded, the theme's: {report:?}"
-            );
-        });
-    }
-
-    #[gpui::test]
-    fn apply_system_theme_restores_the_three_after_a_switch(cx: &mut TestAppContext) {
-        let Ok(mut sys) = super::tests::system_theme() else {
-            return;
-        };
-        let Some(((_, light), (_, dark))) = tahoe(&AccessibilityPreferences::default()) else {
-            return;
-        };
-        let (native_light, native_dark) = (natives(&light, false), natives(&dark, true));
-        sys.light = light;
-        sys.dark = dark;
-        sys.mode = ColorMode::Dark;
-        cx.update(|cx| apply_system_theme(&sys, cx));
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Light, None, cx));
-        cx.update(|cx| assert_three(cx, native_light, "after the switch to light"));
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| assert_three(cx, native_dark, "after the switch back to dark"));
-    }
-
-    /// Sequence (e): a `sync_system_appearance` in the update of the first
-    /// `apply` is restored by the delivery the deferred re-write causes.
-    #[gpui::test]
-    fn sync_system_appearance_in_the_first_applys_update_is_restored(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let native_light = natives(&light, false);
-        cx.update(|cx| {
-            assert_eq!(
-                cx.window_appearance(),
-                gpui::WindowAppearance::Light,
-                "precondition: the test platform reports a light appearance"
-            );
-            apply(light_theme, &light, &prefs, cx);
-            apply(dark_theme, &dark, &prefs, cx);
-            GpuiTheme::sync_system_appearance(None, cx);
-        });
-        cx.update(|cx| {
-            assert!(!GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_light, "after the same-update sync");
-        });
-    }
-
-    /// A rebuild merged into the notification of the observer's own write is
-    /// restored: the restore runs before the `reapplying` branch.
-    #[gpui::test]
-    fn a_rebuild_merged_into_the_observers_own_notification_is_restored(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let native_light = natives(&light, false);
-        cx.update(|cx| {
-            apply(light_theme, &light, &prefs, cx);
-            apply(dark_theme, &dark, &prefs, cx);
-        });
-        cx.update(|cx| {
-            let _ = gpui_base::Theme::global_mut(cx);
-            cx.defer(|cx| GpuiTheme::change(GpuiThemeMode::Light, None, cx));
-        });
-        cx.update(|cx| assert_three(cx, native_light, "after the merged rebuild"));
-    }
-
-    /// Sequence (b): a value of the application's own stays through the
-    /// delivery its write causes, is replaced by the next rebuild, and stays
-    /// when written again in the update of the switch.
-    #[gpui::test]
-    fn an_applications_own_value_survives_the_delivery_after_its_write(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let (native_light, native_dark) = (natives(&light, false), natives(&dark, true));
-        cx.update(|cx| {
-            apply(light_theme, &light, &prefs, cx);
-            apply(dark_theme, &dark, &prefs, cx);
-        });
-        let count = cx.update(count_deliveries);
-        let own = native_dark[2].alpha(0.25);
-        let assert_own = |cx: &App, what: &str| {
-            let styled = GpuiTheme::global(cx);
-            assert_eq!(styled.colors.table_active, own, "table_active, {what}");
-            assert_eq!(
-                styled.tokens.table_active,
-                gpui_component::theme::ThemeToken::from(own),
-                "the token of table_active, {what}"
-            );
-            assert_eq!(styled.colors.selection, native_dark[0], "selection, {what}");
-            assert_eq!(
-                styled.colors.list_active, native_dark[1],
-                "list_active, {what}"
-            );
-        };
-        cx.update(|cx| {
-            count.set(0);
-            GpuiTheme::update(cx, |t| t.table_active = t.table_active.alpha(0.25));
-        });
-        cx.update(|cx| {
-            assert_own(cx, "after the application's write");
-            assert_eq!(count.get(), 2, "deliveries of the application's write");
-        });
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Light, None, cx));
-        cx.update(|cx| assert_three(cx, native_light, "after the switch to light"));
-        cx.update(|cx| {
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-            GpuiTheme::update(cx, |t| t.table_active = t.table_active.alpha(0.25));
-        });
-        cx.update(|cx| assert_own(cx, "written again in the update of the switch"));
-    }
-
-    /// Sequence (c): a value equal to the capped native colour cannot be told
-    /// from the cap and is replaced.
-    #[gpui::test]
-    fn a_value_equal_to_the_cap_is_replaced(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let native_dark = natives(&dark, true);
-        cx.update(|cx| {
-            apply(light_theme, &light, &prefs, cx);
-            apply(dark_theme, &dark, &prefs, cx);
-        });
-        let count = cx.update(count_deliveries);
-        cx.update(|cx| {
-            count.set(0);
-            GpuiTheme::update(cx, |t| t.selection = t.selection.alpha(0.3));
-        });
-        cx.update(|cx| {
-            assert_three(cx, native_dark, "after a write of the capped colour");
-            assert_eq!(count.get(), 2, "deliveries of the write");
-        });
-    }
-
-    /// Sequence (d), the dark variant stored: a switch to light shows what
-    /// upstream's switch makes, and the switch back is restored.
-    #[gpui::test]
-    fn a_mode_without_a_stored_variant_keeps_upstreams_colours_dark_stored(
-        cx: &mut TestAppContext,
-    ) {
-        let prefs = AccessibilityPreferences::default();
-        let Some((_, (dark_theme, dark))) = tahoe(&prefs) else {
-            return;
-        };
-        let native_dark = natives(&dark, true);
-        cx.update(|cx| apply(dark_theme, &dark, &prefs, cx));
-        let expected = cx.update(|cx| {
-            let mut probe = GpuiTheme::global(cx).clone();
-            let cfg = probe.light_theme.clone();
-            probe.apply_config(&cfg);
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-            three(&probe)
-        });
-        cx.update(|cx| {
-            for ((name, color, token), (_, want, want_token)) in
-                three(GpuiTheme::global(cx)).into_iter().zip(expected)
-            {
-                assert_eq!(color, want, "{name} is not upstream's");
-                assert_eq!(token, want_token, "the token of {name} is not upstream's");
-            }
-            assert_eq!(
-                gpui_base::Theme::global(cx).tokens.colors.selection,
-                expected[0].1,
-                "gpui-base's selection token"
-            );
-            assert_eq!(
-                gpui_base::text::editor_host::RenderContext::from_app(cx)
-                    .style()
-                    .selection(),
-                expected[0].1,
-                "the text view's selection"
-            );
-        });
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| assert_three(cx, native_dark, "after the switch back to dark"));
-    }
-
-    /// Sequence (d), the light variant stored: a switch to dark installs the
-    /// empty light config, and the three keep upstream's colours.
-    #[gpui::test]
-    fn a_mode_without_a_stored_variant_keeps_upstreams_colours_light_stored(
-        cx: &mut TestAppContext,
-    ) {
-        let prefs = AccessibilityPreferences::default();
-        let Some(((light_theme, light), _)) = tahoe(&prefs) else {
-            return;
-        };
-        let native_light = natives(&light, false);
-        cx.update(|cx| apply(light_theme, &light, &prefs, cx));
-        let expected = cx.update(|cx| {
-            let mut probe = GpuiTheme::global(cx).clone();
-            let cfg = probe.dark_theme.clone();
-            probe.apply_config(&cfg);
-            let expected = three(&probe);
-            for ((name, color, _), (n, cap)) in expected
-                .into_iter()
-                .zip(native_light.into_iter().zip([0.3, 0.2, 0.2]))
-            {
-                assert_ne!(
-                    color,
-                    n.alpha(cap),
-                    "precondition: upstream's {name} is not the light native at its cap"
-                );
-            }
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-            expected
-        });
-        cx.update(|cx| {
-            assert!(
-                !GpuiTheme::global(cx).is_dark(),
-                "the empty config is a light one"
-            );
-            for ((name, color, token), (_, want, want_token)) in
-                three(GpuiTheme::global(cx)).into_iter().zip(expected)
-            {
-                assert_eq!(color, want, "{name} is not upstream's");
-                assert_eq!(token, want_token, "the token of {name} is not upstream's");
-            }
-        });
-    }
-
-    /// The `reapplying` flag cannot tell the observer's own notification from a
-    /// rebuild another effect performs before that notification is delivered:
-    /// GPUI merges the two (spec §3.3, limit). The observer therefore repairs
-    /// the handle colours when they no longer hold the native values. The
-    /// deferred rebuild below is a bare `sync_base`, which applies no config
-    /// and so caps none of `selection`, `list_active`, `table_active`: the
-    /// delivery reaches the `reapplying` branch, and without that repair it
-    /// would leave upstream's `drag_border` in `active_handle`. (A merged
-    /// `Theme::change`, which caps them, is answered by the restore before
-    /// that branch: `a_rebuild_merged_into_the_observers_own_notification_is_restored`.)
-    #[gpui::test]
-    fn observer_repairs_a_rebuild_merged_into_its_own_notification(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = preset_for_observer_tests(&prefs);
-        let active = colors::rgba_to_hsla(resolved.splitter.hover_color);
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx)); // observer active after this flush
-        cx.update(|cx| {
-            // Queue: [N_base (this write), Defer(sync_base)]. The observer
-            // answers N_base with a marked write whose notification lands after
-            // the deferred rebuild; the rebuild's own notification is
-            // deduplicated.
-            let _ = gpui_base::Theme::global_mut(cx);
-            cx.defer(GpuiTheme::sync_base);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::Theme::global(cx).resizable.active_handle,
-                Some(active),
-                "the observer repaired the rebuild that its own notification had absorbed"
-            );
-        });
-    }
-
-    /// §3.3 step 2: with no stored variant for the new mode, colours come from
-    /// the styled theme (upstream's own projection) and nothing panics.
-    #[gpui::test]
-    fn apply_without_stored_variant_falls_back(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = preset_for_observer_tests(&prefs); // stores dark only
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx));
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Light, None, cx));
-        cx.update(|cx| {
-            let nt = cx.native_theme().expect("installed by apply");
-            assert!(nt.resolved(cx).is_none(), "no light variant was stored");
-            assert!(nt.native(cx).is_none());
-            let styled = GpuiTheme::global(cx);
-            let base = gpui_base::Theme::global(cx);
-            assert_eq!(base.resizable.handle, Some(styled.border));
-            assert_eq!(base.resizable.active_handle, Some(styled.drag_border));
-        });
-    }
-
-    #[gpui::test]
-    fn apply_system_theme_stores_both_variants(cx: &mut TestAppContext) {
-        let Ok(sys) = super::tests::system_theme() else {
-            return;
-        };
-        cx.update(|cx| apply_system_theme(&sys, cx));
-        cx.update(|cx| {
-            let nt = cx.native_theme().expect("installed");
-            assert!(nt.resolved(cx).is_some());
-            GpuiTheme::change(
-                if sys.mode.is_dark() {
-                    GpuiThemeMode::Light
-                } else {
-                    GpuiThemeMode::Dark
-                },
-                None,
-                cx,
-            );
-        });
-        cx.update(|cx| {
-            let nt = cx.native_theme().expect("installed");
-            assert!(nt.resolved(cx).is_some(), "the other variant is stored too");
-            // D34: the other mode's palette is the native one, not the registry default.
-            let other = if sys.mode.is_dark() {
-                &sys.light
-            } else {
-                &sys.dark
-            };
-            assert_eq!(
-                colors::hsla_to_hex(GpuiTheme::global(cx).background),
-                colors::hsla_to_hex(colors::rgba_to_hsla(other.defaults.background_color))
-            );
-        });
-    }
-
-    /// D34: once both variants are applied, upstream's `Theme::change` reproduces
-    /// the native palette of either mode through the installed `ThemeConfig`.
-    #[gpui::test]
-    fn apply_installs_configs_for_both_variants(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let ((dark_theme, dark), (light_theme, light)) = preset_with_two_variants(&prefs);
-        cx.update(|cx| {
-            apply(dark_theme, &dark, &prefs, cx);
-            apply(light_theme, &light, &prefs, cx); // light is current; the dark config must survive
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            let styled = GpuiTheme::global(cx);
-            assert!(styled.is_dark());
-            // Hex comparison: the config round trip is exact for 8-bit colours.
-            assert_eq!(
-                colors::hsla_to_hex(styled.background),
-                colors::hsla_to_hex(colors::rgba_to_hsla(dark.defaults.background_color))
-            );
-            assert_eq!(
-                colors::hsla_to_hex(styled.button_primary),
-                colors::hsla_to_hex(colors::rgba_to_hsla(dark.button.primary_background)),
-                "button_* fields survive the config round trip"
-            );
-            // D41: the config carries the mode's default highlighter style, so the
-            // switch to dark also switched code highlighting.
-            assert_eq!(styled.highlight_theme.appearance, GpuiThemeMode::Dark);
-            assert!(cx.native_theme().and_then(|t| t.resolved(cx)).is_some());
-        });
-    }
-
-    /// D35: a runtime preference change rebuilds the styled theme from the
-    /// stored variant, so scaling reaches `font_size` and its config copy.
-    #[gpui::test]
-    fn apply_accessibility_rescales_from_the_stored_variant(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) =
-            from_preset("catppuccin-mocha", true, &prefs).expect("preset should load");
-        cx.update(|cx| apply(theme, &resolved, &prefs, cx));
-        let mut scaled = AccessibilityPreferences::default();
-        scaled.text_scaling_factor = 1.5;
-        scaled.reduce_motion = true;
-        cx.update(|cx| apply_accessibility(&scaled, cx));
-        cx.update(|cx| {
-            let styled = GpuiTheme::global(cx);
-            assert_eq!(styled.font_size, px(resolved.defaults.font.size * 1.5));
-            assert_eq!(
-                styled.dark_theme.font_size,
-                Some(resolved.defaults.font.size * 1.5)
-            );
-            assert!(cx.reduce_motion());
-            let nt = cx.native_theme().expect("installed");
-            assert_eq!(nt.accessibility().text_scaling_factor, 1.5);
-            assert!(
-                nt.resolved(cx).is_some(),
-                "the stored variant survives the rebuild"
-            );
-        });
-    }
-
-    /// A preset that states `tooltip.show_delay_ms`, a second that states
-    /// another, and one that states none.
-    fn tooltip_delay_presets() -> [(GpuiTheme, ResolvedTheme); 3] {
-        let prefs = AccessibilityPreferences::default();
-        let load = |name| from_preset(name, false, &prefs).expect("preset should load");
-        let (breeze, adwaita, latte) = (
-            load("kde-breeze"),
-            load("adwaita"),
-            load("catppuccin-latte"),
-        );
-        assert_eq!(breeze.1.tooltip.show_delay, Some(700), "precondition");
-        assert_eq!(adwaita.1.tooltip.show_delay, Some(500), "precondition");
-        assert_eq!(latte.1.tooltip.show_delay, None, "precondition");
-        [breeze, adwaita, latte]
-    }
-
-    fn ms(ms: u64) -> std::time::Duration {
-        std::time::Duration::from_millis(ms)
-    }
-
-    fn apply_preset(preset: &(GpuiTheme, ResolvedTheme), cx: &mut App) {
-        apply(
-            preset.0.clone(),
-            &preset.1,
-            &AccessibilityPreferences::default(),
-            cx,
-        );
-    }
-
-    /// Spec §7.4: the theme's delay becomes the application-wide
-    /// `TooltipDefaults` show delay; the grace period stays gpui-base's.
-    #[gpui::test]
-    fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {
-        let [breeze, _, _] = tooltip_delay_presets();
-        cx.update(|cx| {
-            apply_preset(&breeze, cx);
-            let defaults = gpui_base::TooltipDefaults::global(cx);
-            assert_eq!(defaults.show_delay(), ms(700));
-            assert_eq!(
-                defaults.grace_period(),
-                gpui_base::TooltipDefaults::new().grace_period()
-            );
-        });
-    }
-
-    /// Review Focus 2: a theme without the field keeps the toolkit's delay.
-    #[gpui::test]
-    fn a_theme_without_a_delay_keeps_the_toolkits(cx: &mut TestAppContext) {
-        let [_, _, latte] = tooltip_delay_presets();
-        cx.update(|cx| {
-            apply_preset(&latte, cx);
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx),
-                gpui_base::TooltipDefaults::new()
-            );
-        });
-    }
-
-    /// Review Focus 3: from a theme that states a delay to one that does not,
-    /// the delay goes back to gpui-base's 500 ms where the application set
-    /// none.
-    #[gpui::test]
-    fn a_switch_to_a_theme_without_a_delay_restores_the_default(cx: &mut TestAppContext) {
-        let [breeze, adwaita, latte] = tooltip_delay_presets();
-        cx.update(|cx| {
-            apply_preset(&breeze, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(700));
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(500));
-            apply_preset(&breeze, cx);
-            apply_preset(&adwaita, cx);
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(500));
-        });
-    }
-
-    /// Review Focus 3 and 6: the delay and grace period the application
-    /// installed before the first apply. A theme's delay replaces the
-    /// application's delay and keeps its grace period; a theme without one
-    /// brings the application's delay back.
-    #[gpui::test]
-    fn the_applications_defaults_installed_first_are_kept(cx: &mut TestAppContext) {
-        let [breeze, _, latte] = tooltip_delay_presets();
-        let own = gpui_base::TooltipDefaults::new()
-            .with_show_delay(ms(250))
-            .with_grace_period(ms(80));
-        cx.update(|cx| {
-            own.install(cx);
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-            apply_preset(&breeze, cx);
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx),
-                own.with_show_delay(ms(700))
-            );
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-        });
-    }
-
-    /// Review Focus 3 and 6: a delay the application sets between two
-    /// applies is its own from then on, and outlives a later theme's delay.
-    #[gpui::test]
-    fn a_delay_the_application_sets_between_applies_is_kept(cx: &mut TestAppContext) {
-        let [breeze, adwaita, latte] = tooltip_delay_presets();
-        cx.update(|cx| {
-            apply_preset(&breeze, cx);
-            let own = gpui_base::TooltipDefaults::global(cx)
-                .with_show_delay(ms(900))
-                .with_grace_period(ms(40));
-            own.install(cx);
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-            apply_preset(&adwaita, cx);
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx),
-                own.with_show_delay(ms(500))
-            );
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-        });
-    }
-
-    /// An upstream mode switch (`Theme::change`, which ends in a rebuild of
-    /// gpui-base's theme) installs the new mode's variant's delay, so a theme
-    /// whose two variants state different delays does not keep the previous
-    /// mode's.
-    #[gpui::test]
-    fn an_upstream_mode_switch_installs_that_variants_delay(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (dark_theme, dark) =
-            from_preset("kde-breeze", true, &prefs).expect("preset should load");
-        let (light_theme, mut light) =
-            from_preset("kde-breeze", false, &prefs).expect("preset should load");
-        assert_eq!(dark.tooltip.show_delay, Some(700), "precondition");
-        light.tooltip.show_delay = Some(300);
-        cx.update(|cx| {
-            apply(dark_theme, &dark, &prefs, cx);
-            apply(light_theme, &light, &prefs, cx);
-            assert!(!GpuiTheme::global(cx).is_dark());
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(300));
-        });
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| {
-            assert!(GpuiTheme::global(cx).is_dark());
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx).show_delay(),
-                ms(700),
-                "the dark variant's delay after the switch"
-            );
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx).show_delay(),
-                ms(300),
-                "the light variant's delay after the switch back"
-            );
-        });
-    }
-
-    /// An upstream mode switch to a variant that states no delay brings the
-    /// application's own delay back: a variant of the same theme, and the
-    /// unstored mode of a theme applied in one variant after another theme
-    /// (M6-02).
-    #[gpui::test]
-    fn the_applications_delay_survives_a_mode_switch_to_a_variant_without_one(
-        cx: &mut TestAppContext,
-    ) {
-        let prefs = AccessibilityPreferences::default();
-        let (dark_theme, dark) =
-            from_preset("kde-breeze", true, &prefs).expect("preset should load");
-        let (light_theme, mut light) =
-            from_preset("kde-breeze", false, &prefs).expect("preset should load");
-        assert_eq!(dark.tooltip.show_delay, Some(700), "precondition");
-        light.tooltip.show_delay = None;
-        let [_, _, latte] = tooltip_delay_presets();
-        let own = gpui_base::TooltipDefaults::new().with_show_delay(ms(250));
-        cx.update(|cx| {
-            own.install(cx);
-            apply(dark_theme, &dark, &prefs, cx);
-            apply(light_theme, &light, &prefs, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-        });
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| {
-            assert_eq!(gpui_base::TooltipDefaults::global(cx).show_delay(), ms(700));
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx),
-                own,
-                "the light variant states no delay"
-            );
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            apply_preset(&latte, cx);
-            assert_eq!(gpui_base::TooltipDefaults::global(cx), own);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                gpui_base::TooltipDefaults::global(cx),
-                own,
-                "Catppuccin Latte stores no dark variant, and KDE Breeze's is gone"
-            );
-        });
-    }
-
-    #[gpui::test]
-    fn apply_accessibility_forwards_reduce_motion(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            apply_accessibility(&prefs(true), cx); // works without a NativeTheme
-            assert!(cx.reduce_motion());
-            apply_accessibility(&prefs(false), cx);
-            assert!(!cx.reduce_motion());
-        });
-    }
-
-    /// M6-01: `notification`, `list`, `sheet` and `motion` are the
-    /// application's settings, not theme data, so `apply` and
-    /// `apply_accessibility` keep the values the application set, as
-    /// upstream's own `Theme::change` does.
-    #[gpui::test]
-    fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = from_preset("nord", true, &prefs).expect("preset should load");
-        assert_ne!(theme.sheet.margin_top, px(40.), "precondition");
-        assert_ne!(theme.notification.max_items, 3, "precondition");
-        assert!(theme.list.active_highlight, "precondition");
-        assert_ne!(theme.motion.duration_normal, Duration::ZERO, "precondition");
-        let assert_kept = |cx: &App| {
-            let styled = GpuiTheme::global(cx);
-            assert_eq!(styled.sheet.margin_top, px(40.));
-            assert_eq!(styled.notification.max_items, 3);
-            assert!(!styled.list.active_highlight);
-            assert_eq!(styled.motion.duration_normal, Duration::ZERO);
-        };
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            let styled = GpuiTheme::global_mut(cx);
-            styled.sheet.margin_top = px(40.);
-            styled.notification.max_items = 3;
-            styled.list.active_highlight = false;
-            styled.motion.duration_normal = Duration::ZERO;
-            apply(theme, &resolved, &prefs, cx);
-            assert_kept(cx);
-            let mut scaled = AccessibilityPreferences::default();
-            scaled.text_scaling_factor = 1.5;
-            apply_accessibility(&scaled, cx);
-            assert_kept(cx);
-        });
-    }
-
-    use super::tests::loaded_preset;
-
-    /// A preset that states a caret blink with a time-out, and one that
-    /// states none.
-    fn caret_blink_presets() -> Option<[(GpuiTheme, ResolvedTheme); 2]> {
-        let adwaita = loaded_preset("adwaita", false)?;
-        let latte = loaded_preset("catppuccin-latte", false)?;
-        assert_eq!(adwaita.1.input.caret_blink_on, Some(600), "precondition");
-        assert_eq!(adwaita.1.input.caret_blink_off, Some(600), "precondition");
-        assert_eq!(
-            adwaita.1.input.caret_blink_timeout,
-            Some(10000),
-            "precondition"
-        );
-        assert_eq!(latte.1.input.caret_blink_off, None, "precondition");
-        Some([adwaita, latte])
-    }
-
-    fn adwaitas_blink() -> CursorBlink {
-        CursorBlink::blinking(ms(600)).with_idle_timeout(ms(10000))
-    }
-
-    /// The styled theme's `cursor_blink` and gpui-base's copy of it, which
-    /// `sync_base` fills.
-    fn assert_blink(cx: &App, expected: CursorBlink, context: &str) {
-        assert_eq!(
-            GpuiTheme::global(cx).cursor_blink,
-            expected,
-            "the styled theme's blink, {context}"
-        );
-        assert_eq!(
-            gpui_base::Theme::global(cx).cursor_blink,
-            expected,
-            "gpui-base's blink, {context}"
-        );
-    }
-
-    /// The application's own blink, set through `Theme::update`.
-    fn set_application_blink(blink: CursorBlink, cx: &mut App) {
-        if !cx.has_global::<GpuiTheme>() {
-            gpui_component::init(cx);
-        }
-        GpuiTheme::update(cx, |theme| theme.cursor_blink = blink);
-    }
-
-    /// Rationale B5: the theme's caret blink becomes `cursor_blink`.
-    #[gpui::test]
-    fn apply_installs_the_themes_caret_blink(cx: &mut TestAppContext) {
-        let Some([adwaita, _]) = caret_blink_presets() else {
-            return;
-        };
-        cx.update(|cx| {
-            apply_preset(&adwaita, cx);
-            assert_blink(cx, adwaitas_blink(), "after adwaita");
-        });
-    }
-
-    /// Rationale B5: a theme without a blink brings back the application's,
-    /// set before the first `apply`, or upstream's default where it set none.
-    #[gpui::test]
-    fn a_theme_without_a_blink_brings_back_the_applications(
-        cx: &mut TestAppContext,
-        fresh: &mut TestAppContext,
-    ) {
-        let Some([adwaita, latte]) = caret_blink_presets() else {
-            return;
-        };
-        cx.update(|cx| {
-            set_application_blink(CursorBlink::steady(), cx);
-            apply_preset(&adwaita, cx);
-            assert_blink(cx, adwaitas_blink(), "after adwaita");
-            apply_preset(&latte, cx);
-            assert_blink(cx, CursorBlink::steady(), "the application's, after latte");
-        });
-        fresh.update(|cx| {
-            apply_preset(&adwaita, cx);
-            apply_preset(&latte, cx);
-            assert_blink(cx, CursorBlink::default(), "upstream's, after latte");
-        });
-    }
-
-    /// Rationale B5: a blink the application sets between two applies is its
-    /// own from then on, and outlives a later theme's blink.
-    #[gpui::test]
-    fn a_blink_the_application_sets_between_applies_is_its_own(cx: &mut TestAppContext) {
-        let Some([adwaita, latte]) = caret_blink_presets() else {
-            return;
-        };
-        cx.update(|cx| {
-            apply_preset(&adwaita, cx);
-            set_application_blink(CursorBlink::steady(), cx);
-            apply_preset(&latte, cx);
-            assert_blink(cx, CursorBlink::steady(), "after latte");
-            apply_preset(&adwaita, cx);
-            assert_blink(cx, adwaitas_blink(), "after adwaita");
-            apply_preset(&latte, cx);
-            assert_blink(cx, CursorBlink::steady(), "after latte again");
-        });
-    }
-
-    /// The limit the docs state: the blink is told apart by value, so an
-    /// application blink equal to the one the connector last wrote is taken
-    /// for the connector's, and a later theme without a blink brings back the
-    /// application's earlier one.
-    #[gpui::test]
-    fn an_application_blink_equal_to_the_connectors_is_taken_for_the_connectors(
-        cx: &mut TestAppContext,
-    ) {
-        let Some([adwaita, latte]) = caret_blink_presets() else {
-            return;
-        };
-        cx.update(|cx| {
-            set_application_blink(CursorBlink::steady(), cx);
-            apply_preset(&adwaita, cx);
-            set_application_blink(adwaitas_blink(), cx);
-            apply_preset(&latte, cx);
-            assert_blink(cx, CursorBlink::steady(), "the application's earlier blink");
-        });
-    }
-
-    #[gpui::test]
-    fn apply_accessibility_leaves_the_caret_blink(cx: &mut TestAppContext) {
-        let Some([adwaita, _]) = caret_blink_presets() else {
-            return;
-        };
-        cx.update(|cx| {
-            apply_preset(&adwaita, cx);
-            set_application_blink(CursorBlink::steady(), cx);
-            let mut scaled = AccessibilityPreferences::default();
-            scaled.text_scaling_factor = 1.5;
-            apply_accessibility(&scaled, cx);
-            assert_blink(cx, CursorBlink::steady(), "after apply_accessibility");
-        });
-    }
-
-    /// An upstream mode switch keeps the blink of the variant `apply`
-    /// installed; the next `apply` installs its own variant's.
-    #[gpui::test]
-    fn a_mode_switch_keeps_the_applied_variants_blink(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let Some((dark_theme, mut dark)) = loaded_preset("kde-breeze", true) else {
-            return;
-        };
-        let Some((light_theme, mut light)) = loaded_preset("kde-breeze", false) else {
-            return;
-        };
-        assert_eq!(dark.input.caret_blink_on, Some(500), "precondition");
-        assert_eq!(dark.input.caret_blink_off, Some(500), "precondition");
-        // The dark variant's blink differs from `CursorBlink::default()`, so
-        // the last step fails where `apply` brings the application's back.
-        dark.input.caret_blink_timeout = Some(10000);
-        light.input.caret_blink_off = Some(0);
-        cx.update(|cx| {
-            apply(dark_theme.clone(), &dark, &prefs, cx);
-            apply(light_theme, &light, &prefs, cx);
-            assert!(!GpuiTheme::global(cx).is_dark());
-            assert_blink(cx, CursorBlink::steady(), "the light variant's");
-        });
-        cx.update(|cx| GpuiTheme::change(GpuiThemeMode::Dark, None, cx));
-        cx.update(|cx| {
-            assert!(GpuiTheme::global(cx).is_dark());
-            assert_blink(
-                cx,
-                CursorBlink::steady(),
-                "the applied light variant's, after the switch to dark",
-            );
-            apply(dark_theme, &dark, &prefs, cx);
-            assert_blink(
-                cx,
-                CursorBlink::blinking(ms(500)).with_idle_timeout(ms(10000)),
-                "the dark variant's",
-            );
-        });
-    }
-
-    /// `apply_system_theme` installs the blink of the OS mode's variant, and a
-    /// stated blink replaces the connector's own previous write. Both blinks
-    /// differ from `CursorBlink::default()`.
-    #[gpui::test]
-    fn apply_system_theme_installs_the_os_modes_blink(cx: &mut TestAppContext) {
-        let Ok(mut sys) = super::tests::system_theme() else {
-            return;
-        };
-        let Some((_, mut light)) = loaded_preset("kde-breeze", false) else {
-            return;
-        };
-        let Some((_, dark)) = loaded_preset("adwaita", true) else {
-            return;
-        };
-        light.input.caret_blink_off = Some(0);
-        assert_eq!(dark.input.caret_blink_on, Some(600), "precondition");
-        assert_eq!(dark.input.caret_blink_off, Some(600), "precondition");
-        assert_eq!(dark.input.caret_blink_timeout, Some(10000), "precondition");
-        sys.light = light;
-        sys.dark = dark;
-        sys.mode = ColorMode::Dark;
-        cx.update(|cx| {
-            apply_system_theme(&sys, cx);
-            assert_blink(cx, adwaitas_blink(), "the dark variant's");
-        });
-        sys.mode = ColorMode::Light;
-        cx.update(|cx| {
-            apply_system_theme(&sys, cx);
-            assert_blink(cx, CursorBlink::steady(), "the light variant's");
-        });
-    }
-
-    /// M6-02: a one-variant `apply` of another theme drops the variant an
-    /// earlier theme stored for the other mode, so a `Theme::change` to that
-    /// mode shows upstream's built-in palette, not the earlier theme's. The
-    /// unstored config is `ThemeConfig::default()`, a light one: a change to
-    /// an unstored dark mode keeps the window light (gpui-component
-    /// src/theme/schema.rs:1129), as the `apply` doc says.
-    #[gpui::test]
-    fn a_one_variant_apply_of_another_theme_drops_the_earlier_themes_other_mode(
-        cx: &mut TestAppContext,
-    ) {
-        let prefs = AccessibilityPreferences::default();
-        let (breeze_theme, breeze) =
-            from_preset("kde-breeze", false, &prefs).expect("preset should load");
-        let (mocha_theme, mocha) =
-            from_preset("catppuccin-mocha", true, &prefs).expect("preset should load");
-        assert!(
-            !breeze_theme.is_dark() && mocha_theme.is_dark(),
-            "precondition"
-        );
-        assert_ne!(
-            breeze_theme.theme_name(),
-            mocha_theme.theme_name(),
-            "precondition"
-        );
-        let upstream_light =
-            colors::hsla_to_hex(gpui_component::theme::ThemeColor::light().background);
-        for earlier in [&breeze, &mocha] {
-            assert_ne!(
-                colors::hsla_to_hex(colors::rgba_to_hsla(earlier.defaults.background_color)),
-                upstream_light,
-                "precondition"
-            );
-        }
-        cx.update(|cx| {
-            apply(breeze_theme.clone(), &breeze, &prefs, cx);
-            apply(mocha_theme, &mocha, &prefs, cx);
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-        });
-        cx.update(|cx| {
-            let styled = GpuiTheme::global(cx);
-            assert!(!styled.is_dark());
-            assert_eq!(
-                colors::hsla_to_hex(styled.background),
-                upstream_light,
-                "upstream's light palette, not KDE Breeze's"
-            );
-            assert!(
-                cx.native().is_none(),
-                "no light variant of Catppuccin Mocha"
-            );
-        });
-        cx.update(|cx| {
-            apply(breeze_theme, &breeze, &prefs, cx);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            let styled = GpuiTheme::global(cx);
-            assert!(!styled.is_dark(), "the unstored dark config is a light one");
-            assert_eq!(
-                colors::hsla_to_hex(styled.background),
-                upstream_light,
-                "upstream's light palette, not Catppuccin Mocha's"
-            );
-            assert_eq!(
-                styled.theme_name().as_ref(),
-                "",
-                "the empty config replaced KDE Breeze's light one"
-            );
-            assert!(
-                cx.native().is_some(),
-                "the stored light variant is the current mode's"
-            );
-            GpuiTheme::change(GpuiThemeMode::Light, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                colors::hsla_to_hex(GpuiTheme::global(cx).background),
-                upstream_light,
-                "a change back to light does not bring KDE Breeze back"
-            );
-        });
-    }
-
-    /// After a change to an unstored dark mode the styled theme's name is the
-    /// empty config's, while the stored light variant keeps its theme's name:
-    /// `apply_accessibility` rebuilds from that variant under its own name, so
-    /// the stored variants survive and the theme comes back.
-    #[gpui::test]
-    fn apply_accessibility_rebuilds_under_the_stored_name(cx: &mut TestAppContext) {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, breeze) = from_preset("kde-breeze", false, &prefs).expect("preset should load");
-        let name = theme.theme_name().clone();
-        assert!(!name.is_empty(), "precondition");
-        cx.update(|cx| {
-            apply(theme, &breeze, &prefs, cx);
-            GpuiTheme::change(GpuiThemeMode::Dark, None, cx);
-        });
-        cx.update(|cx| {
-            assert_eq!(
-                GpuiTheme::global(cx).theme_name().as_ref(),
-                "",
-                "precondition"
-            );
-            let mut scaled = AccessibilityPreferences::default();
-            scaled.text_scaling_factor = 1.5;
-            apply_accessibility(&scaled, cx);
-        });
-        cx.update(|cx| {
-            assert!(cx.native().is_some(), "the stored light variant survives");
-            let styled = GpuiTheme::global(cx);
-            assert_eq!(styled.theme_name(), &name);
-            assert_eq!(styled.font_size, px(breeze.defaults.font.size * 1.5));
-            assert_eq!(
-                colors::hsla_to_hex(styled.background),
-                colors::hsla_to_hex(colors::rgba_to_hsla(breeze.defaults.background_color))
-            );
-        });
-    }
 
     #[test]
-    fn native_unscaled_has_factor_one() {
-        let (_, resolved) = from_preset(
-            "catppuccin-mocha",
-            true,
-            &AccessibilityPreferences::default(),
-        )
-        .unwrap();
+    fn native_unscaled_has_factor_one() -> Result<()> {
+        let resolved = Theme::preset("catppuccin-mocha")?
+            .resolve(ColorMode::Dark)?
+            .variant;
         let n = Native::unscaled(&resolved);
         assert_eq!(n.accessibility.text_scale_factor(), 1.0);
         assert!(!n.accessibility.reduce_motion);
-    }
-
-    #[test]
-    fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_from_styled() {
-        let prefs = AccessibilityPreferences::default();
-        let (theme, resolved) = from_preset("catppuccin-mocha", true, &prefs).unwrap();
-        let nt = NativeTheme {
-            dark: Some(StoredVariant {
-                name: theme.theme_name().clone(),
-                variant: Variant::Old(Box::new(resolved.clone())),
-            }),
-            ..NativeTheme::default()
-        };
-        let (g, r) =
-            base_overrides_for(&nt, false, Some(&theme)).expect("falls back to the dark variant");
-        let dark = base_layer::scrollbar_geometry(&resolved);
-        assert_eq!(g.track_width, dark.track_width);
-        assert_eq!(g.thumb_inset, dark.thumb_inset);
-        assert_eq!(g.track, theme.scrollbar);
-        assert_eq!(g.thumb_active, theme.scrollbar_thumb_hover);
-        assert_eq!(r.handle, Some(theme.border));
-        assert!(base_overrides_for(&NativeTheme::default(), false, Some(&theme)).is_none());
+        Ok(())
     }
 }

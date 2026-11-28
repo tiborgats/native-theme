@@ -7,9 +7,9 @@
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
 //! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
-
 use gpui::Hsla;
 use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
+#[cfg(test)]
 use native_theme::theme::{ResolvedDefaults, ResolvedTheme};
 
 use crate::derive::{active_color, hover_color, light_variant};
@@ -144,10 +144,9 @@ struct ResolvedColors {
 
 /// The colours outside the first slice of the 0.8.0 work that the
 /// `ThemeColor` fields [`assign_slice`] leaves are made of, each as
-/// [`ResolvedColors`] holds it: read from a 0.7.2 [`ResolvedTheme`] by
-/// [`WidgetColors::from_resolved`], and from the 0.8.0 model by the
-/// connector's `next` module, so both models share everything after the
-/// read.
+/// [`ResolvedColors`] holds it: read from the 0.8.0 model by the connector's
+/// `next` module, and, for the tests, from a 0.7.2 [`ResolvedTheme`] by
+/// [`WidgetColors::from_resolved`].
 pub(crate) struct WidgetColors {
     pub(crate) bg: Hsla,
     pub(crate) menu_hover_bg: Hsla,
@@ -183,6 +182,7 @@ pub(crate) struct WidgetColors {
     pub(crate) status_bar_border: Hsla,
 }
 
+#[cfg(test)]
 impl WidgetColors {
     /// The colours outside the slice of a 0.7.2 resolved theme.
     pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
@@ -234,10 +234,9 @@ impl WidgetColors {
 
 /// The colours of the first slice of the 0.8.0 work (the globals and
 /// `button`, `checkbox`, `list`, `scrollbar` and `tooltip`) that the
-/// `ThemeColor` fields [`assign_slice`] writes are made of: read from a 0.7.2
-/// [`ResolvedTheme`] by [`SliceColors::from_resolved`], and from the 0.8.0
-/// model by the connector's `next` module, so both models share everything
-/// after the read.
+/// `ThemeColor` fields [`assign_slice`] writes are made of: read from the
+/// 0.8.0 model by the connector's `next` module, and, for the tests, from a
+/// 0.7.2 [`ResolvedTheme`] by [`SliceColors::from_resolved`].
 pub(crate) struct SliceColors {
     pub(crate) fg: Hsla,
     pub(crate) accent: Hsla,
@@ -284,6 +283,7 @@ pub(crate) struct SliceColors {
 
 impl SliceColors {
     /// The slice's colours of a 0.7.2 resolved theme.
+    #[cfg(test)]
     pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
         let d = &resolved.defaults;
         Self {
@@ -334,19 +334,19 @@ impl SliceColors {
     }
 }
 
-/// Build a complete [`ThemeColor`] from a [`ResolvedTheme`].
+/// Build a complete [`ThemeColor`] from a 0.7.2 [`ResolvedTheme`], for the
+/// tests.
 ///
 /// Maps all 140 fields: ~40 directly from ResolvedTheme per-widget structs,
 /// the rest derived via shade generation following gpui-component's own
 /// fallback logic.
 ///
-/// The `is_dark` parameter controls both `ThemeMode` (set in [`crate::to_theme`])
-/// and active-state darkening amounts -- a single source of truth that prevents
-/// the split-brain bug where `ThemeMode` and color derivation could disagree.
+/// The `is_dark` parameter controls the active-state darkening amounts.
 ///
 /// Callers can derive `is_dark` from `resolved.defaults.background_color` lightness
 /// when the caller does not have an explicit dark-mode flag:
 /// `let is_dark = rgba_to_hsla(resolved.defaults.background_color).l < 0.5;`
+#[cfg(test)]
 pub fn to_theme_color(
     resolved: &ResolvedTheme,
     is_dark: bool,
@@ -788,51 +788,15 @@ struct BaseHues {
     info: Hsla,
 }
 
-/// The six native colours the 12 base-palette fields derive from.
-pub(crate) struct BasePaletteInputs {
-    bg: Hsla,
-    hues: BaseHues,
-}
-
-impl BasePaletteInputs {
-    /// The same six values [`to_theme_color`] reads, straight from `defaults`.
-    pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
-        let d = &resolved.defaults;
-        Self {
-            // The window's own fill, as `to_theme_color` reads it.
-            bg: rgba_to_hsla(resolved.window.background_color),
-            hues: BaseHues {
-                accent: rgba_to_hsla(d.accent_color),
-                danger: rgba_to_hsla(d.danger_color),
-                success: rgba_to_hsla(d.success_color),
-                warning: rgba_to_hsla(d.warning_color),
-                info: rgba_to_hsla(d.info_color),
-            },
-        }
-    }
-}
-
-/// The 12 base-palette fields (`red` … `cyan_light`) as [`to_theme_color`]
-/// assigns them, on an otherwise default `ThemeColor`.
+/// Copy the 12 base-palette fields of `from` onto the styled theme `to`,
+/// each with its token, so `to.tokens.red` … `to.tokens.cyan_light` stay the
+/// plain fields' solid colours; `true` when any differed.
 ///
 /// `ThemeConfigColors` keeps these 12 private (gpui-component
 /// `src/theme/schema.rs:657-691`), so the config a stored variant installs
 /// cannot carry them and `Theme::apply_config` resets them to upstream's
-/// constants on every rebuild (`:705-713`, `:1093-1097`). `apply`'s observer
-/// copies this value back with [`copy_base_palette`] (D43).
-pub(crate) fn base_palette(resolved: &ResolvedTheme, is_dark: bool) -> ThemeColor {
-    let mut tc = ThemeColor::default();
-    assign_base_colors(
-        &mut tc,
-        &BasePaletteInputs::from_resolved(resolved),
-        is_dark,
-    );
-    tc
-}
-
-/// Copy the 12 base-palette fields of `from` onto the styled theme `to`,
-/// each with its token, so `to.tokens.red` … `to.tokens.cyan_light` stay the
-/// plain fields' solid colours; `true` when any differed.
+/// constants on every rebuild (`:705-713`, `:1093-1097`); `apply`'s observer
+/// copies the stored variant's back with this (D43).
 ///
 /// gpui-component 0.9.1 keeps a token beside each of the 12
 /// (`Theme::tokens`, `src/theme/mod.rs:158`; `ThemeTokens`' fields `red` …
@@ -866,11 +830,6 @@ pub(crate) fn copy_base_palette(from: &ThemeColor, to: &mut Theme) -> bool {
         cyan_light
     );
     changed
-}
-
-fn assign_base_colors(tc: &mut ThemeColor, c: &BasePaletteInputs, is_dark: bool) {
-    assign_base_hues(tc, &c.hues);
-    assign_base_lights(tc, c.bg, is_dark);
 }
 
 /// The six base hues: four status colours, and two fixed hues.
@@ -937,7 +896,8 @@ pub(crate) struct CappedNatives {
     table_active: Hsla,
 }
 
-/// [`CappedNatives`] of `resolved`.
+/// [`CappedNatives`] of a 0.7.2 `resolved`, for the tests.
+#[cfg(test)]
 pub(crate) fn capped_natives(resolved: &ResolvedTheme) -> CappedNatives {
     capped_natives_of(
         rgba_to_hsla(resolved.input.selection_background),
@@ -988,19 +948,20 @@ pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
     restored
 }
 
-/// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives
-/// `Theme::focus_ring`: where the theme states a ring with a width, and does not say the
-/// platform shows it for keyboard focus only. gpui-component draws its band on a click as
-/// well (into a text field, a select or a switch) and offers no way to turn that off, so
-/// where the platform shows its ring for keyboard focus only the band starts off, and
-/// the connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
-/// (docs/issues/0004_kde-open-items-rationale.md D4).
+/// [`focus_band`] of a 0.7.2 theme's `defaults`, for the tests.
+#[cfg(test)]
 pub(crate) fn focus_band_on(d: &ResolvedDefaults) -> bool {
     focus_band(d.focus_ring_width, d.focus_ring_keyboard_only == Some(true))
 }
 
-/// [`focus_band_on`] of a ring `width` wide that the platform shows for
-/// keyboard focus only where `keyboard_only`.
+/// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives
+/// `Theme::focus_ring`, for a ring `width` wide that the platform shows for keyboard focus
+/// only where `keyboard_only`: where the ring has a width, and the platform does not show
+/// it for keyboard focus only. gpui-component draws its band on a click as
+/// well (into a text field, a select or a switch) and offers no way to turn that off, so
+/// where the platform shows its ring for keyboard focus only the band starts off, and
+/// the connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
+/// (docs/issues/0004_kde-open-items-rationale.md D4).
 pub(crate) fn focus_band(width: f32, keyboard_only: bool) -> bool {
     width > 0.0 && !keyboard_only
 }

@@ -2,8 +2,7 @@
 //! 0.7.2 one until the 0.8.0 cut removes the latter: what the connector
 //! hands to gpui, computed from a [`native_theme::next::ResolvedTheme`].
 //!
-//! [`to_theme`] builds the whole gpui-component theme, as [`crate::to_theme`]
-//! does; [`geometry`], [`variants`] and [`base_layer`] hold one function for
+//! [`to_theme`] builds the whole gpui-component theme; [`geometry`], [`variants`] and [`base_layer`] hold one function for
 //! each public function of [`crate::geometry`], [`crate::variants`] and
 //! [`crate::base_layer`] that reads the native theme, of the same name. Each
 //! takes the 0.8.0 resolved theme, which carries its name, its scheme and
@@ -845,8 +844,7 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
     }
 }
 
-/// The gpui-component theme of `r`, as [`crate::to_theme`] builds it from a
-/// 0.7.2 resolved theme.
+/// The gpui-component theme of `r`.
 ///
 /// It sets all 140 `ThemeColor` fields (and the `tokens` gpui-component
 /// derives from them), `mode` (the theme's scheme), `font_family`,
@@ -859,8 +857,30 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
 /// are the model's, which the theme's text scale has already scaled, and the
 /// colours follow the context's reduced transparency. `transparent`,
 /// `notification`, `list`, `sheet` and `motion` stay gpui-component's
-/// defaults, as [`crate::to_theme`] leaves them, and so does `cursor_blink`
-/// where the theme states no blink.
+/// defaults, which native-theme does not model, and so does `cursor_blink`
+/// where the theme states no blink. The fields are written directly, not
+/// through gpui-component's `apply_config`, which would cap `selection`,
+/// `list_active` and `table_active`.
+///
+/// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay and
+/// `Always` where it is not, on every platform. Upstream's
+/// `Theme::sync_scrollbar_appearance` maps the platform's auto-hide setting by
+/// a rule of its own: on Windows auto-hide gives `Hover` and its absence
+/// `Always`, elsewhere auto-hide gives `Scrolling` and its absence `Hover`
+/// (gpui-component 0.10.0 `src/theme/mod.rs:145-154`, `:386-392`).
+///
+/// The families are [`font_family`]'s: on macOS the stated family of the
+/// system UI font, "SF Pro", is passed to gpui as its own alias
+/// `.SystemUIFont`, and that of the system monospaced font, "SF Mono", as the
+/// font's family name, `.AppleSystemUIFontMonospaced`, so Core Text supplies the
+/// system fonts itself; a family
+/// the system lacks is the one the platform substitutes for it (feature
+/// `system-fonts`); every other family is passed as stated. The platform is
+/// asked on the calling thread, once per family per process: on Linux and
+/// the other non-Apple, non-Android unix systems the first theme to bring a
+/// family runs one `fc-match` (about 12.5 ms measured on one Linux machine,
+/// with a 2 s timeout), so a theme with a new UI and a new mono family costs
+/// about 25 ms once, and every later theme with those families nothing.
 ///
 /// # Errors
 ///
@@ -890,8 +910,7 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<GpuiTheme> {
 
 /// What [`apply`] installs from a 0.8.0 resolved theme beside the styled
 /// theme, computed when it stores the theme in [`crate::NativeTheme`], for
-/// the connector's observer to restore after an upstream rebuild: what
-/// [`crate::apply`] computes from a stored 0.7.2 theme at each restore.
+/// the connector's observer to restore after an upstream rebuild.
 pub(crate) struct Installed {
     pub(crate) resolved: ResolvedTheme,
     /// The `ThemeConfig` [`to_theme`] stores in the slot of the theme's mode.
@@ -961,11 +980,109 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
     prefs
 }
 
-/// [`crate::apply`] for a 0.8.0 resolved theme: installs [`to_theme`] of `r`
-/// as gpui-component's global theme with the native base-layer overrides,
-/// and keeps them installed across upstream rebuilds, in the ten steps
-/// [`crate::apply`] lists, each from `r` where [`crate::apply`] reads its
-/// 0.7.2 theme.
+/// Installs [`to_theme`] of `r` as gpui-component's global theme with the
+/// native base-layer overrides, and keeps them installed across upstream
+/// rebuilds.
+///
+/// 1. stores `r` under its scheme and the preferences of its context in
+///    [`crate::NativeTheme`], dropping the other mode's stored variant when
+///    another theme (one of a different display name) stored it;
+/// 2. initialises gpui-component if its theme global is absent (upstream
+///    requires `gpui_component::init` before any component use; calling it
+///    here only when the global is missing means it runs at most once);
+/// 3. writes the styled theme, keeping the application's own `notification`,
+///    `list`, `sheet` and `motion` settings of the installed one, as
+///    upstream's `Theme::change` does, and with the theme's caret blink as
+///    `cursor_blink`, or the application's where the theme states none
+///    (*The caret's blink* below); then installs a `ThemeConfig` for the *other*
+///    stored variant (if any) under the same display name, so upstream's
+///    `Theme::change` / `sync_system_appearance` reproduces native colours in
+///    either mode, all but the ones step 8 restores;
+/// 4. projects into gpui-base (`sync_base`);
+/// 5. writes the native scrollbar geometry/colours and resize-handle colours
+///    onto gpui-base ([`crate::base_layer::apply_overrides`]);
+/// 6. forwards a reduced-motion *request*: a motion other than `Full`
+///    switches `App::reduce_motion` on if it is off; a later `Full` undoes
+///    only that switch, never clears a flag the connector did not set, and
+///    asks gpui-base (which reads the OS preference itself) to re-read the
+///    system;
+/// 7. installs the theme's [`tooltip_show_delay`] as gpui-base's
+///    application-wide `TooltipDefaults` show delay, keeping the grace period
+///    installed; where the theme states no delay, the application's comes back:
+///    the one installed before the connector's first write, or set by the
+///    application since (gpui-base's 500 ms where it set none);
+/// 8. installs, once per `App`, the observer that, whenever upstream rebuilds
+///    the theme (a `Theme::change` or `sync_system_appearance` mode switch among
+///    them), restores the 12 base-palette colours a `ThemeConfig` cannot carry
+///    (`red` … `cyan_light`, private in `ThemeConfigColors`); restores
+///    `selection`, `list_active` and `table_active`, with their tokens, where each
+///    holds what gpui-component's alpha cap made of the stored variant's colour
+///    (0.3, 0.2 and 0.2, gpui-component 0.10.0 src/theme/schema.rs:1043-1074), through
+///    `Theme::update`, which also rebuilds gpui-base's copies of `selection`;
+///    restores step 5; and installs step 7's delay for the mode then current;
+///    together with one deferred repeat for the update that installs it (the
+///    subscription activates only at the end of that update's effect flush);
+/// 9. registers the plugin of gpui-base's `Root` that, in every window whose
+///    `Root` is made after it, turns gpui-component's focus band on for a focus
+///    that followed a key press and off after a click, where the theme says the
+///    platform shows its ring for keyboard focus only
+///    (`focus_ring.trigger`); on any other theme it writes
+///    nothing. Registering it again replaces its factory, so a window mounts
+///    it once (gpui-base 0.10.0 `src/root.rs`, `Root::register_plugin`);
+/// 10. refreshes every window so the change paints at once.
+///
+/// Call `gpui_component::init` (or `gpui_kit::init`) *before* `apply`: an
+/// `init` afterwards switches the theme to light mode (the stored light
+/// variant, or upstream's light constants when none is stored) and sets
+/// gpui-component's scroll bar mode from the platform (`Hover` on Linux), in
+/// place of the one `apply` chose. An `apply` of a theme whose other scheme
+/// is not stored (none was, or another theme's was, which step 1 drops)
+/// leaves the other mode's config at `ThemeConfig::default()`, a light config
+/// with no colours and an empty name. Upstream's `apply_config` takes the mode
+/// from the config and stores it in that mode's slot (gpui-component
+/// src/theme/schema.rs:1083-1087, :1129), so a `Theme::change` to the
+/// unstored mode shows upstream's built-in `ThemeColor::light()` constants,
+/// in light mode. Where the stored variant is the light one, a change to dark
+/// therefore leaves the window light and replaces the theme's light config
+/// with the empty one: a later change back to light shows upstream's
+/// constants too, while the base palette, scrollbars, resize handles and
+/// tooltip delay still follow the stored light variant (`selection`,
+/// `list_active` and `table_active` keep upstream's constants: they hold no
+/// cap of the light variant's colours), until the next `apply`. Call `apply`
+/// once per scheme, the theme resolved for each, to store both and avoid
+/// this.
+///
+/// Reduced motion: a flag that is already on is left to whoever switched it on
+/// — gpui-base following the OS, or the application. While the connector's own
+/// request stands, gpui-base discards OS readings, including the Linux
+/// portal's first answer if `apply` ran before it arrived; once the request is
+/// withdrawn, macOS and Windows are re-read at once and Linux follows again
+/// from the portal's next change signal. gpui-base decides by value, not by
+/// provenance, so an application flag that happens to equal gpui-base's own
+/// last reading is replaced when the OS reading changes. To force the flag
+/// either way regardless of the OS, call `cx.set_reduce_motion` after `apply`.
+/// gpui-base's `ReduceMotionPreference` and `set_reduce_motion_preference`
+/// (gpui-base 0.10.0 `src/reduce_motion.rs:85-127`) protect an explicit choice
+/// from gpui-base's own readings, not from the connector: its request still
+/// switches the flag on over an explicit `Allow`, so an application that keeps
+/// motion sets the flag after `apply`.
+///
+/// The caret's blink: where the theme states one (`caret.blink_on_ms`,
+/// `blink_off_ms`, `blink_timeout_ms`), `cursor_blink` is
+/// `CursorBlink::steady()` for a `blink_off_ms` of 0, else
+/// `CursorBlink::blinking` with each phase half of the two durations together
+/// (gpui-base blinks in equal phases, so the rate stays the platform's and the
+/// share of the cycle the caret is shown does not), with the time-out, where
+/// stated, as its idle time-out. Where the theme states none, the
+/// application's blink comes back: the one installed before the connector's
+/// first write, or set by the application since (gpui-component's 500 ms,
+/// without a time-out, where it set none). It is told apart by value, as the
+/// tooltip delay is: an application blink equal to the one the connector last
+/// wrote is taken for the connector's, and a later theme without a blink then
+/// brings back the application's earlier one. Nothing else writes it: a mode
+/// switch through `Theme::change` or `sync_system_appearance` keeps the blink
+/// of the variant `apply` installed, and [`crate::apply_accessibility`]
+/// leaves it.
 ///
 /// The theme carries the context it was resolved for, so no accessibility
 /// preferences are passed: reduced motion is requested where its motion is
@@ -975,9 +1092,8 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// resolve the theme again and call `apply` with it.
 /// [`crate::apply_accessibility`] stores the preferences it is given and
 /// forwards their reduced motion, but rebuilds no 0.8.0 theme.
-/// [`crate::NativeTheme::next_resolved`] returns the stored theme, and
-/// [`crate::NativeTheme::resolved`] and [`crate::ActiveNativeTheme::native`],
-/// which give a 0.7.2 theme, return `None` for it.
+/// [`crate::NativeTheme::next_resolved`] returns the stored theme. `r` is
+/// cloned once.
 ///
 /// Where the application installed a `icons::WidgetIcons` handle (feature
 /// `svg-rasterize`), it tells the handle the theme's icon set and the icon
@@ -1008,7 +1124,7 @@ pub fn apply(r: &ResolvedTheme, cx: &mut App) -> Mapped<()> {
 // The crate root's accessors, each read at its home in the table of homes
 // ---------------------------------------------------------------------------
 
-/// [`crate::is_dark_resolved`]: whether the window's background lightness is
+/// Whether the window's background lightness is
 /// below 0.5 (`colors.window.background`). [`ResolvedTheme::is_dark`] gives
 /// the scheme the theme was resolved for.
 ///
@@ -1020,13 +1136,13 @@ pub fn is_dark_resolved(r: &ResolvedTheme) -> Mapped<bool> {
     Ok(hsla(background).l < 0.5)
 }
 
-/// [`crate::border_line_width`]: the border width (`layout.border_width`).
+/// The border width (`layout.border_width`).
 #[must_use]
 pub fn border_line_width(r: &ResolvedTheme) -> f32 {
     r.layout.border_width
 }
 
-/// [`crate::disabled_opacity`]: the whole widget's fade on top of its
+/// The whole widget's fade on top of its
 /// disabled colours (`colors.disabled_opacity`); 1.0 where the platform dims
 /// by colour alone.
 #[must_use]
@@ -1034,21 +1150,21 @@ pub fn disabled_opacity(r: &ResolvedTheme) -> f32 {
     r.colors.disabled_opacity
 }
 
-/// [`crate::border_opacity`]: the share of the text colour already folded
+/// The share of the text colour already folded
 /// into every stated border colour (`layout.border_opacity`).
 #[must_use]
 pub fn border_opacity(r: &ResolvedTheme) -> f32 {
     r.layout.border_opacity
 }
 
-/// [`crate::border_shadow_enabled`]: whether drop shadows are enabled
+/// Whether drop shadows are enabled
 /// (`layout.shadow_enabled`).
 #[must_use]
 pub fn border_shadow_enabled(r: &ResolvedTheme) -> bool {
     r.layout.shadow_enabled
 }
 
-/// [`crate::icon_sizes`]: the per-context icon sizes (`icons.sizes`), each
+/// The per-context icon sizes (`icons.sizes`), each
 /// `None` where the theme states none.
 #[must_use]
 pub fn icon_sizes(r: &ResolvedTheme) -> &IconSizes {
@@ -1071,7 +1187,7 @@ pub struct TextScale {
     pub display: TextStyle,
 }
 
-/// [`crate::text_scale`]: the four text roles 0.7.2 names, in the body's
+/// The four text roles 0.7.2 names, in the body's
 /// family, colour and slant where a role states none.
 #[must_use]
 pub fn text_scale(r: &ResolvedTheme) -> TextScale {
@@ -1084,7 +1200,7 @@ pub fn text_scale(r: &ResolvedTheme) -> TextScale {
     }
 }
 
-/// [`crate::line_height`]: the line height multiplier
+/// The line height multiplier
 /// (`typography.line_height_multiplier`).
 #[must_use]
 pub fn line_height(r: &ResolvedTheme) -> f32 {
@@ -1100,7 +1216,7 @@ fn text_weight(text: &TextStyle, home: &'static str) -> Mapped<u16> {
     }
 }
 
-/// [`crate::font_weight`]: the body text's CSS weight
+/// The body text's CSS weight
 /// (`typography.body.weight`).
 ///
 /// # Errors
@@ -1121,7 +1237,7 @@ pub fn body_text_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
     font_weight(r).err()
 }
 
-/// [`crate::mono_font_weight`]: the monospace text's CSS weight
+/// The monospace text's CSS weight
 /// (`typography.monospace.weight`).
 ///
 /// # Errors
@@ -1131,7 +1247,7 @@ pub fn mono_font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.monospace, "typography.monospace.weight")
 }
 
-/// [`crate::dialog_button_order`]: which end of a dialog's button row its
+/// Which end of a dialog's button row its
 /// primary button sits at (`dialog.button_order`).
 ///
 /// # Errors
@@ -1141,14 +1257,14 @@ pub fn dialog_button_order(r: &ResolvedTheme) -> Mapped<DialogButtonOrder> {
     stated(r.dialog.button_order, "dialog.button_order")
 }
 
-/// [`crate::dialog_button_gap`]: the gap between a dialog's buttons, in
+/// The gap between a dialog's buttons, in
 /// logical pixels (`dialog.button_gap`).
 #[must_use]
 pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
     r.dialog.button_gap
 }
 
-/// [`crate::scrollbar_groove_width`]: the vertical scroll bar's groove width,
+/// The vertical scroll bar's groove width,
 /// in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
 /// .min_size[0]`).
 ///
@@ -1163,14 +1279,14 @@ pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     )
 }
 
-/// [`crate::selection_text_color`]: the text colour of selected content
+/// The text colour of selected content
 /// (`colors.selection.foreground`).
 #[must_use]
 pub fn selection_text_color(r: &ResolvedTheme) -> Color {
     r.colors.selection.foreground
 }
 
-/// [`crate::selection_inactive_background`]: the selection's fill in a view
+/// The selection's fill in a view
 /// without the focus (`colors.selection.unfocused_background`).
 ///
 /// # Errors
@@ -1183,7 +1299,7 @@ pub fn selection_inactive_background(r: &ResolvedTheme) -> Mapped<Color> {
     )
 }
 
-/// [`crate::selection_inactive_text_color`]: the text colour over the
+/// The text colour over the
 /// selection of a view without the focus
 /// (`colors.selection.unfocused_foreground`).
 ///
@@ -1208,7 +1324,7 @@ fn state_fill_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Color
     fill_color_of(part).map(Some).ok_or(Unmapped(home))
 }
 
-/// [`crate::list_header_hover_background`]: the fill of a hovered
+/// The fill of a hovered
 /// column-header section, where a rule states one (`list.header(HOVER)
 /// .fill`); `None` where none does.
 ///
@@ -1223,7 +1339,7 @@ pub fn list_header_hover_background(r: &ResolvedTheme) -> Mapped<Option<Color>> 
     )
 }
 
-/// [`crate::list_header_active_background`]: the fill of a pressed
+/// The fill of a pressed
 /// column-header section, where a rule states one (`list.header(PRESSED)
 /// .fill`); `None` where none does.
 ///
@@ -1238,14 +1354,14 @@ pub fn list_header_active_background(r: &ResolvedTheme) -> Mapped<Option<Color>>
     )
 }
 
-/// [`crate::disabled_text_color`]: the text colour of disabled elements
+/// The text colour of disabled elements
 /// (`colors.disabled_text`).
 #[must_use]
 pub fn disabled_text_color(r: &ResolvedTheme) -> Color {
     r.colors.disabled_text
 }
 
-/// [`crate::focus_ring_width`]: the focus ring's stroke width, in logical
+/// The focus ring's stroke width, in logical
 /// pixels (`focus_ring.stroke.width`); 0 where the ring has no stroke.
 ///
 /// # Errors
@@ -1259,14 +1375,14 @@ pub fn focus_ring_width(r: &ResolvedTheme) -> Mapped<f32> {
     }
 }
 
-/// [`crate::focus_ring_offset`]: the gap between an element's edge and its
+/// The gap between an element's edge and its
 /// focus ring (`focus_ring.offset`).
 #[must_use]
 pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
     r.focus_ring.offset
 }
 
-/// [`crate::tooltip_show_delay`]: the delay between the pointer coming to
+/// The delay between the pointer coming to
 /// rest on an element and its tooltip showing (`timings.tooltip_show_ms`);
 /// `None` where the theme states none.
 #[must_use]

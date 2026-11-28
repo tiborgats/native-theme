@@ -112,7 +112,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
         ThemeToken::Muted => (
             claim("value", "muted", t.muted, "native-theme-gpui/colors.rs:465"),
             |i| {
-                i.config("model", "colors.window.foreground, window.frame(normal).fill").config("derived", "colors.window.foreground faded to 10% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, to_theme_color)")
+                i.config("model", "colors.window.foreground, window.frame(normal).fill").config("derived", "colors.window.foreground faded to 10% of its alpha and blended over window.frame(normal).fill (native-theme-gpui/colors.rs, theme_color_of)")
             },
         ),
         ThemeToken::MutedForeground => (
@@ -689,7 +689,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
             |i| active(i.config("model", "colors.error.fill")),
         ),
         ThemeToken::Red => (
-            claim("value", "red", t.red, "native-theme-gpui/colors.rs:878"),
+            claim("value", "red", t.red, "native-theme-gpui/colors.rs:837"),
             |i| i.config("model", "colors.error.fill"),
         ),
         ThemeToken::RedLight => (
@@ -697,7 +697,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "red_light",
                 t.red_light,
-                "native-theme-gpui/colors.rs:906",
+                "native-theme-gpui/colors.rs:865",
             ),
             |i| light(i.config("model", "colors.error.fill, window.frame(normal).fill")),
         ),
@@ -738,7 +738,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
             |i| active(i.config("model", "colors.success.fill")),
         ),
         ThemeToken::Green => (
-            claim("value", "green", t.green, "native-theme-gpui/colors.rs:879"),
+            claim("value", "green", t.green, "native-theme-gpui/colors.rs:838"),
             |i| i.config("model", "colors.success.fill"),
         ),
         ThemeToken::GreenLight => (
@@ -746,7 +746,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "green_light",
                 t.green_light,
-                "native-theme-gpui/colors.rs:907",
+                "native-theme-gpui/colors.rs:866",
             ),
             |i| light(i.config("model", "colors.success.fill, window.frame(normal).fill")),
         ),
@@ -791,7 +791,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "yellow",
                 t.yellow,
-                "native-theme-gpui/colors.rs:881",
+                "native-theme-gpui/colors.rs:840",
             ),
             |i| i.config("model", "colors.warning.fill"),
         ),
@@ -800,7 +800,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "yellow_light",
                 t.yellow_light,
-                "native-theme-gpui/colors.rs:909",
+                "native-theme-gpui/colors.rs:868",
             ),
             |i| light(i.config("model", "colors.warning.fill, window.frame(normal).fill")),
         ),
@@ -836,7 +836,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
             |i| active(i.config("model", "colors.info.fill")),
         ),
         ThemeToken::Blue => (
-            claim("value", "blue", t.blue, "native-theme-gpui/colors.rs:880"),
+            claim("value", "blue", t.blue, "native-theme-gpui/colors.rs:839"),
             |i| i.config("model", "colors.info.fill"),
         ),
         ThemeToken::BlueLight => (
@@ -844,7 +844,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "blue_light",
                 t.blue_light,
-                "native-theme-gpui/colors.rs:908",
+                "native-theme-gpui/colors.rs:867",
             ),
             |i| light(i.config("model", "colors.info.fill, window.frame(normal).fill")),
         ),
@@ -1447,10 +1447,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "magenta",
                 t.magenta,
-                "native-theme-gpui/colors.rs:884",
+                "native-theme-gpui/colors.rs:843",
             ),
             |i| {
-                i.config("model", "colors.accent.fill").config("derived", "hue 0.833, a literal, with colors.accent.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_colors)")
+                i.config("model", "colors.accent.fill").config("derived", "hue 0.833, a literal, with colors.accent.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_hues)")
             },
         ),
         ThemeToken::MagentaLight => (
@@ -1458,16 +1458,16 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "magenta_light",
                 t.magenta_light,
-                "native-theme-gpui/colors.rs:910",
+                "native-theme-gpui/colors.rs:869",
             ),
             |i| {
-                light(i.config("model", "colors.accent.fill, window.frame(normal).fill").config("derived", "magenta as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_colors)"))
+                light(i.config("model", "colors.accent.fill, window.frame(normal).fill").config("derived", "magenta as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
             },
         ),
         ThemeToken::Cyan => (
-            claim("value", "cyan", t.cyan, "native-theme-gpui/colors.rs:892"),
+            claim("value", "cyan", t.cyan, "native-theme-gpui/colors.rs:851"),
             |i| {
-                i.config("model", "colors.info.fill").config("derived", "hue 0.5, a literal, with colors.info.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_colors)")
+                i.config("model", "colors.info.fill").config("derived", "hue 0.5, a literal, with colors.info.fill's lightness and its saturation capped at 0.85, opaque (native-theme-gpui/colors.rs, assign_base_hues)")
             },
         ),
         ThemeToken::CyanLight => (
@@ -1475,10 +1475,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "value",
                 "cyan_light",
                 t.cyan_light,
-                "native-theme-gpui/colors.rs:911",
+                "native-theme-gpui/colors.rs:870",
             ),
             |i| {
-                light(i.config("model", "colors.info.fill, window.frame(normal).fill").config("derived", "cyan as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_colors)"))
+                light(i.config("model", "colors.info.fill, window.frame(normal).fill").config("derived", "cyan as its own swatch states it, through light_variant (native-theme-gpui/colors.rs, assign_base_lights)"))
             },
         ),
     };

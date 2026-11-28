@@ -343,7 +343,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:435",
+                "native-theme-gpui/widgets/spinner.rs:434",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -353,7 +353,7 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(next_stated),
-                "native-theme-gpui/widgets/spinner.rs:438",
+                "native-theme-gpui/widgets/spinner.rs:437",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui-pre/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
@@ -368,7 +368,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:564"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:563"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {

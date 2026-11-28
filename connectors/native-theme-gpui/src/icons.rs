@@ -838,8 +838,8 @@ pub fn into_image_source(
 /// handed to gpui at its own size.
 ///
 /// A freedesktop icon is looked up in `icon_theme`, the system's icon theme
-/// where it is `None`: pass [`Loaded::icon_theme`](crate::Loaded::icon_theme),
-/// so the icon comes from the icon theme the role icons and the `Spinner`
+/// where it is `None`: pass the resolved theme's
+/// [`icons.theme`](native_theme::next::IconThemeSpec::theme), so the icon comes from the icon theme the role icons and the `Spinner`
 /// beside it come from.
 ///
 /// Returns `None` if the provider has no icon for the given set or if
@@ -1014,7 +1014,8 @@ pub fn animated_frames_to_image_sources(
 /// The frames are converted, not loaded: a freedesktop indicator the
 /// application loads itself comes from the icon theme it passes to
 /// [`load_icon_indicator(set, theme)`](native_theme::icons::load_icon_indicator),
-/// [`Loaded::icon_theme`](crate::Loaded::icon_theme) for the one the role
+/// the resolved theme's [`icons.theme`](native_theme::next::IconThemeSpec::theme)
+/// for the one the role
 /// icons and the `Spinner` come from.
 ///
 /// # Examples

@@ -191,14 +191,13 @@ impl Global for Indicators {}
 /// the native theme is installed again: a spinner is drawn again every frame
 /// it turns, and asking each time would take the detection cache's lock and
 /// copy its answer each frame. Every install of the native theme ([`apply`],
-/// [`apply_system_theme`], [`apply_accessibility`], an upstream mode switch)
+/// [`apply_accessibility`], an upstream mode switch)
 /// writes the [`NativeTheme`] global, whose observer forgets the answer, so
 /// a changed system theme, read again after `invalidate_caches()` and
 /// installed as the runtime theme change recipe does, is asked anew and
 /// makes a key of its own. `None` where the theme cannot be detected.
 ///
-/// [`apply`]: crate::apply
-/// [`apply_system_theme`]: crate::apply_system_theme
+/// [`apply`]: crate::next::apply
 /// [`apply_accessibility`]: crate::apply_accessibility
 fn system_theme(cx: &mut App) -> Option<SharedString> {
     if let Some(known) = cx
@@ -328,7 +327,7 @@ enum IconChoice {
 /// gpui-component's own spinner sizes to its Medium (gpui-component 0.9.1
 /// `src/icon.rs:226-230`, `Icon::with_size`), so `.small()` and `.large()`
 /// draw the same indicator smaller and larger; `Size::Size(px)` is `px`.
-/// None is less than `spinner.min_diameter` ([`SpinnerLook::of_size`]). The
+/// None is less than `spinner.min_diameter` ([`SpinnerLook::next_of_size`]). The
 /// arc's stroke stays `spinner.stroke_width` at every size.
 ///
 /// **The icon set's indicator first.** Where the application's icon set has
@@ -353,7 +352,7 @@ enum IconChoice {
 /// `native_theme::detect::system_icon_theme()`. That theme is asked once
 /// and kept until the native theme is installed again, so a change of it is
 /// drawn once `native_theme::detect::invalidate_caches()` has cleared the
-/// detection and the theme is installed again ([`apply_system_theme`]), as
+/// detection and the theme is installed again ([`apply`]), as
 /// the runtime theme change recipe does.
 ///
 /// **An arc for a set without one** (`SfSymbols`, `SegoeFluent`, an icon
@@ -366,7 +365,7 @@ enum IconChoice {
 /// `native-theme-egui-widgets` and iced connectors' spinners. Without a
 /// native theme it renders gpui-component's `Spinner` at the same [`Size`].
 ///
-/// [`apply_system_theme`]: crate::apply_system_theme
+/// [`apply`]: crate::next::apply
 pub struct Spinner {
     id: ElementId,
     label: Option<SharedString>,

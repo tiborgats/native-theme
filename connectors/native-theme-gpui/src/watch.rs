@@ -15,11 +15,13 @@ use gpui::{App, Window};
 /// `&mut Window` and `&mut App` there, where the theme can be applied. On an
 /// event, call [`native_theme::detect::invalidate_caches()`], then read the
 /// theme again with the entry point the application used
-/// ([`SystemTheme::from_system()`](crate::SystemTheme::from_system), or
-/// [`SystemTheme::from_system_with_preset`](crate::SystemTheme::from_system_with_preset)
-/// for a pinned preset), then [`apply_system_theme`](crate::apply_system_theme):
-/// the reader's detection values (dark mode, the icon theme, the
-/// accessibility preferences) stay cached until the caches are cleared.
+/// ([`Theme::from_system()`](native_theme::next::Theme::from_system), or
+/// [`Theme::from_system_with_preset`](native_theme::next::Theme::from_system_with_preset)
+/// for a pinned preset), resolve it
+/// ([`Theme::resolve_current`](native_theme::next::Theme::resolve_current))
+/// and [`apply`](crate::next::apply) it: the reader's detection values (dark
+/// mode, the icon theme, the accessibility preferences) stay cached until the
+/// caches are cleared.
 ///
 /// The subscription lives as long as the guard and the window it was
 /// registered on. Register it on the application's longest-lived window,
@@ -39,8 +41,10 @@ use gpui::{App, Window};
 /// # fn f(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) -> native_theme_gpui::Result<()> {
 /// let watcher = native_theme_gpui::on_theme_change(window, cx, |_event, _window, cx| {
 ///     native_theme_gpui::native_theme::detect::invalidate_caches();
-///     if let Ok(sys) = native_theme_gpui::SystemTheme::from_system() {
-///         native_theme_gpui::apply_system_theme(&sys, cx);
+///     if let Ok(theme) = native_theme_gpui::native_theme::next::Theme::from_system() {
+///         if let Err(unmapped) = native_theme_gpui::next::apply(&theme.resolve_current(), cx) {
+///             eprintln!("the OS theme was not installed: {unmapped}");
+///         }
 ///     }
 /// })?;
 /// // Keep `watcher` alive (in the main window's view) while the application
