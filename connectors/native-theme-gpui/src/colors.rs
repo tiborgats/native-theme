@@ -14,15 +14,13 @@ use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
 
 use crate::derive::{active_color, hover_color, light_variant};
 
-/// 8-bit sRGB channels `[r, g, b, a]` (`Color::to_srgb8`'s) as `gpui::Hsla`, each byte / 255:
-/// the theme-drawn widgets' conversion (feature `widgets`).
+/// 8-bit sRGB channels `[r, g, b, a]` (`Color::to_srgb8`'s) as `gpui::Hsla`, each byte / 255.
 #[cfg(any(test, feature = "widgets"))]
 pub(crate) fn rgba_to_hsla(rgba: [u8; 4]) -> Hsla {
     channels_to_hsla(rgba.map(|v| f32::from(v) / 255.0))
 }
 
-/// `[r, g, b, a]`, each clamped to [0.0, 1.0], as `gpui::Hsla`: the
-/// conversion of [`rgba_to_hsla`], for both models.
+/// `[r, g, b, a]`, each clamped to [0.0, 1.0], as `gpui::Hsla`, for both models.
 pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
     let gpui_rgba = gpui::Rgba {
         r: r.clamp(0.0, 1.0),
