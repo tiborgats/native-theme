@@ -3075,14 +3075,13 @@ mod t18_accessors {
     }
 }
 
-/// §13 T18 (g), T18 (a)'s `from_preset` clause and an unknown preset.
+/// §13 T18 (g).
 mod t18_constructors {
-    use native_theme::theme::{ColorMode, Theme};
-    use native_theme::{AccessibilityPreferences, SystemTheme};
+    use native_theme::next::{Preset, Theme};
 
-    use super::resolved;
+    use super::{TestResult, next_schemes};
+    use crate::ThemeAtlas;
     use crate::style_diff::atlas_diff;
-    use crate::{Error, SystemThemeExt, ThemeAtlas, from_preset, from_system, to_theme};
 
     /// Every style of two atlases, compared field by field: both base styles, every cell in
     /// every variant, and every `Surface` frame. Not `==`: `Style`'s `PartialEq` compares
@@ -3094,266 +3093,27 @@ mod t18_constructors {
         true
     }
 
-    /// The OS theme, for a test that reads it. On Linux it is never an error: a desktop with
-    /// no reader falls back to the platform preset (native-theme `pipeline.rs`,
-    /// `linux_fallback`), so an error there fails the test rather than skip it. Off Linux a
-    /// build without a reader feature has no OS theme.
-    fn system_theme() -> native_theme::Result<SystemTheme> {
-        let sys = SystemTheme::from_system();
-        if cfg!(target_os = "linux") {
-            return Ok(sys.expect("Linux falls back to the platform preset"));
-        }
-        sys
-    }
-
-    /// T18 (a), `from_preset` clause: its `name()` is the preset's
-    /// `Theme::name` (`native-theme/src/model/mod.rs:267`), and the atlas carries both variants, each
-    /// variant's icon theme, the requested variant as the returned `ResolvedTheme`, and the OS's
-    /// colour mode as `native_theme::detect::system_is_dark()` reads it (M9-113).
+    /// T18 (g), last clause: `next::to_theme(light, light_inactive, dark, dark_inactive)` is
+    /// `ThemeAtlas::next_builder` over the same four themes, built — with feature
+    /// `system-fonts` given `next::font_plan_from_system(light)` — style for style, with
+    /// `light`'s name, each scheme's theme and no OS colour mode.
     #[test]
-    fn t18_a_from_preset_carries_the_presets_name_and_both_variants() {
-        let prefs = AccessibilityPreferences::default();
-        let os_mode = if native_theme::detect::system_is_dark() {
-            native_theme::next::Scheme::Dark
-        } else {
-            native_theme::next::Scheme::Light
-        };
-        for preset in Theme::list_presets() {
-            let spec = Theme::preset(preset.key).unwrap();
-            let light = spec.resolve(ColorMode::Light).unwrap();
-            let dark = spec.resolve(ColorMode::Dark).unwrap();
-            for is_dark in [false, true] {
-                let (atlas, chosen) = from_preset(preset.key, is_dark, &prefs).unwrap();
-                assert_eq!(atlas.name(), spec.name, "{}", preset.key);
-                assert_eq!(
-                    atlas.resolved_for(egui::Theme::Light),
-                    Some(&light.variant),
-                    "{}",
-                    preset.key
-                );
-                assert_eq!(
-                    atlas.resolved_for(egui::Theme::Dark),
-                    Some(&dark.variant),
-                    "{}",
-                    preset.key
-                );
-                assert_eq!(
-                    &chosen,
-                    if is_dark {
-                        &dark.variant
-                    } else {
-                        &light.variant
-                    },
-                    "{}",
-                    preset.key
-                );
-                assert_eq!(
-                    atlas.icon_theme(egui::Theme::Light),
-                    light.icon_theme.as_deref(),
-                    "{}",
-                    preset.key
-                );
-                assert_eq!(
-                    atlas.icon_theme(egui::Theme::Dark),
-                    dark.icon_theme.as_deref(),
-                    "{}",
-                    preset.key
-                );
-                assert_eq!(atlas.icon_set(), light.icon_set, "{}", preset.key);
-                assert_eq!(atlas.os_mode(), Some(os_mode), "{}", preset.key);
-                assert_eq!(atlas.accessibility(), &prefs, "{}", preset.key);
-                assert_eq!(atlas.layout(), &spec.layout, "{}", preset.key);
-            }
-        }
-    }
-
-    /// An unknown preset is an `Err`, never a panic.
-    #[test]
-    fn from_preset_of_an_unknown_name_is_an_error() {
-        let prefs = AccessibilityPreferences::default();
-        assert!(matches!(
-            from_preset("no-such-preset", false, &prefs),
-            Err(Error::UnknownPreset { .. })
-        ));
-    }
-
-    /// T18 (g), last clause: `to_theme(r, n)` is `ThemeAtlas::builder(n, r, r).build()`, style
-    /// for style.
-    #[test]
-    fn t18_g_to_theme_is_the_builder_over_one_variant() {
-        let r = resolved("gruvbox", ColorMode::Dark);
-        let atlas = to_theme(&r, "gruvbox twice");
-        let direct = ThemeAtlas::builder("gruvbox twice", &r, &r).build();
-        assert_eq!(atlas.name(), "gruvbox twice");
-        assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&r));
-        assert_eq!(atlas.resolved_for(egui::Theme::Dark), Some(&r));
-        assert_eq!(atlas.os_mode(), None);
-        assert!(same_styles(&atlas, &direct));
-    }
-
-    /// T18 (g): `to_egui_atlas` reports every input it was given, and `from_system` is exactly
-    /// that over `SystemTheme::from_system()`, or an error exactly when that is one.
-    #[test]
-    fn t18_g_to_egui_atlas_reports_what_it_was_given() {
-        // Off Linux, without a reader, there is nothing to compare.
-        let Ok(mut sys) = system_theme() else {
-            assert!(
-                from_system().is_err(),
-                "from_system must fail exactly when SystemTheme::from_system does"
-            );
-            return;
-        };
-        // Values the detection did not return, so a field read from the wrong place shows.
-        let detected = sys.clone();
-        let factor = if detected.accessibility.text_scaling_factor == 1.5 {
-            1.75
-        } else {
-            1.5
-        };
-        let gap = if detected.layout.widget_gap == Some(11.0) {
-            12.0
-        } else {
-            11.0
-        };
-        sys.mode = if sys.mode.is_dark() {
-            ColorMode::Light
-        } else {
-            ColorMode::Dark
-        };
-        sys.accessibility.text_scaling_factor = factor;
-        sys.accessibility.reduce_motion = !sys.accessibility.reduce_motion;
-        sys.layout.widget_gap = Some(gap);
-        sys.icon_set = match sys.icon_set {
-            native_theme::icons::IconSet::Lucide => native_theme::icons::IconSet::Material,
-            _ => native_theme::icons::IconSet::Lucide,
-        };
-        assert_ne!(sys.mode, detected.mode);
-        assert_ne!(
-            sys.accessibility.text_scaling_factor,
-            detected.accessibility.text_scaling_factor
-        );
-        assert_ne!(
-            sys.accessibility.reduce_motion,
-            detected.accessibility.reduce_motion
-        );
-        assert_ne!(sys.layout.widget_gap, detected.layout.widget_gap);
-        assert_ne!(sys.icon_set, detected.icon_set);
-
-        let atlas = sys.to_egui_atlas();
-        assert_eq!(atlas.name(), sys.name);
-        assert_eq!(
-            atlas
-                .os_mode()
-                .map(|m| m == native_theme::next::Scheme::Dark),
-            Some(sys.mode.is_dark())
-        );
-        assert_eq!(atlas.accessibility(), &sys.accessibility);
-        assert_eq!(atlas.layout(), &sys.layout);
-        assert_eq!(atlas.icon_set(), sys.icon_set);
-        assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&sys.light));
-        assert_eq!(atlas.resolved_for(egui::Theme::Dark), Some(&sys.dark));
-        assert_eq!(
-            atlas.icon_theme(egui::Theme::Light),
-            sys.icon_theme_for(ColorMode::Light)
-        );
-        assert_eq!(
-            atlas.icon_theme(egui::Theme::Dark),
-            sys.icon_theme_for(ColorMode::Dark)
-        );
-        // §6.16: `layout.widget_gap` is `spacing.item_spacing`, both axes, in the base style.
-        for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            assert_eq!(
-                atlas.scheme(theme).base.spacing.item_spacing,
-                egui::vec2(gap, gap)
-            );
-        }
+    fn t18_g_to_theme_is_the_builder_over_one_variant() -> TestResult {
+        let [light, light_inactive, dark, dark_inactive] =
+            next_schemes(&Theme::preset(Preset::KdeBreeze));
+        let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let builder = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive);
         #[cfg(feature = "system-fonts")]
-        {
-            let plan = crate::fonts::FontPlan::from_system(&sys.light);
-            let (_, notes) = crate::fonts::font_definitions(&sys.light, &plan);
-            for note in &notes {
-                assert!(
-                    atlas.notes().contains(note),
-                    "missing {note:?} in {:?}",
-                    atlas.notes()
-                );
-            }
-        }
-
-        let loaded = from_system().unwrap();
-        let fresh = SystemTheme::from_system().unwrap();
-        let again = &loaded.atlas;
-        assert_eq!(again.name(), fresh.name);
-        assert_eq!(
-            again
-                .os_mode()
-                .map(|m| m == native_theme::next::Scheme::Dark),
-            Some(fresh.mode.is_dark())
-        );
-        assert_eq!(loaded.mode, fresh.mode);
-        assert_eq!(again.resolved_for(egui::Theme::Light), Some(&fresh.light));
-        assert_eq!(again.resolved_for(egui::Theme::Dark), Some(&fresh.dark));
-        assert_eq!(&loaded.resolved, fresh.pick(fresh.mode));
-        assert_eq!(loaded.accessibility, fresh.accessibility);
-        assert_eq!(loaded.icon_set, fresh.icon_set);
-        assert_eq!(
-            loaded.icon_theme.as_deref(),
-            fresh.icon_theme_for(fresh.mode)
-        );
-        assert!(same_styles(again, &fresh.to_egui_atlas()));
-    }
-
-    /// M7-29: `to_egui_builder` is the builder `to_egui_atlas` builds, so its `build()` is
-    /// `to_egui_atlas`, style for style and input for input, and a style patch and a font plan
-    /// of the application's own go on top of it with every OS input kept.
-    #[test]
-    fn t18_g_to_egui_builder_is_to_egui_atlas_before_build() {
-        // As in `t18_g_to_egui_atlas_reports_what_it_was_given`: off Linux, without a reader,
-        // nothing to build.
-        let Ok(sys) = system_theme() else {
-            return;
-        };
-        let plain = sys.to_egui_atlas();
-        let built = sys.to_egui_builder().build();
-        assert!(same_styles(&built, &plain));
-        assert_eq!(built.fonts(), plain.fonts());
-
-        let base = plain
-            .scheme(egui::Theme::Light)
-            .base
-            .visuals
-            .hyperlink_color;
-        let marker = if base == egui::Color32::RED {
-            egui::Color32::BLUE
-        } else {
-            egui::Color32::RED
-        };
-        let family = egui::FontFamily::Name("application".into());
-        let mut defs = egui::FontDefinitions::default();
-        defs.families.insert(family.clone(), Vec::new());
-        let own = sys
-            .to_egui_builder()
-            .style_patch(move |s| s.visuals.hyperlink_color = marker)
-            .fonts(crate::fonts::FontPlan::new().with_base(defs))
-            .build();
-        for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            assert_eq!(own.scheme(theme).base.visuals.hyperlink_color, marker);
-        }
-        assert!(own.fonts().unwrap().families.contains_key(&family));
-        assert!(
-            plain
-                .fonts()
-                .is_none_or(|defs| !defs.families.contains_key(&family))
-        );
-        assert_eq!(own.name(), plain.name());
-        assert_eq!(own.os_mode(), plain.os_mode());
-        assert_eq!(own.accessibility(), plain.accessibility());
-        assert_eq!(own.layout(), plain.layout());
-        assert_eq!(own.icon_set(), plain.icon_set());
-        for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            assert_eq!(own.resolved_for(theme), plain.resolved_for(theme));
-            assert_eq!(own.icon_theme(theme), plain.icon_theme(theme));
-        }
+        let builder = builder.fonts(crate::next::font_plan_from_system(&light)?);
+        let direct = builder.build()?;
+        assert_eq!(atlas.name(), &*light.name);
+        assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
+        assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
+        assert_eq!(atlas.resolved_for(egui::Theme::Light), None);
+        assert_eq!(atlas.os_mode(), None);
+        assert_eq!(atlas.fonts(), direct.fonts());
+        assert!(same_styles(&atlas, &direct));
+        Ok(())
     }
 }
 
