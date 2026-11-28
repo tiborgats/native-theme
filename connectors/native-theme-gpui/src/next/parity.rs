@@ -326,10 +326,12 @@ const DIFFERENCES: &[Difference] = &[
         reason: "0.7.2 states button.min_height 32, the height of a button at the default \
              font rather than a minimum (issue #4 Z1, \
              docs/issues/0004_kde-leftovers-rationale.md, sizes that are not minimums); \
-             the 0.8.0 kde-breeze leaves button.body(NONE).min_size[1] unstated, so the \
-             0.8.0 refinement sets no height (`size.height`, which 0.7.2 sets to 32 px \
-             at a text scale of 1) and the button keeps gpui-component's own; every \
-             other field of the refinement is equal",
+             the 0.8.0 kde-breeze leaves button.body(NONE).min_size[1] unstated and \
+             states the vertical padding, so the 0.8.0 refinement's height is automatic \
+             (`size.height` Auto, which 0.7.2 sets to 32 px at a text scale of 1): the \
+             button grows around its label's line, the stated padding and its border, \
+             not gpui-component's own fixed Size::Medium height; every other field of \
+             the refinement is equal",
     },
     Difference {
         leaf: "geometry::dialog",
@@ -2940,9 +2942,10 @@ fn compare_builders(
             Some(listed) => {
                 report.count(button);
                 let mut corrected = o.clone();
-                corrected.size.height = None;
+                corrected.size.height = Some(Length::Auto);
                 let stated = Some(Length::from(px(KDE_BREEZE_BUTTON_HEIGHT_PX)));
-                if o.size.height != stated || n.size.height.is_some() || corrected != n {
+                if o.size.height != stated || n.size.height != Some(Length::Auto) || corrected != n
+                {
                     report.failures.push(format!(
                         "{}: {button}: the listed difference ({}) no longer describes \
                          it: 0.7.2 {o:?}, 0.8.0 {n:?}",

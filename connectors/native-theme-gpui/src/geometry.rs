@@ -301,13 +301,24 @@ pub(crate) struct ButtonFrame {
     pub(crate) weight: u16,
 }
 
-/// [`button`] of `b`.
+/// [`button`] of `b`. Where the theme states no height but states a vertical
+/// padding side, the height is automatic, so layout grows the button around
+/// its label's line, that padding and its border: upstream fixes a
+/// `Size::Medium` Button's height (`h_8`, button/button.rs, `RenderOnce for
+/// Button`) and pads it at the sides alone (`px_2p5`), so a stated top or
+/// bottom padding would lie inside upstream's height and not be drawn.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = height_rule(
         line_height_of(StyleRefinement::default(), b.line_height),
         b.min_height,
         b.text_scale,
     );
+    let [top, _, bottom, _] = b.padding;
+    let r = if b.min_height.is_none() && (top.is_some() || bottom.is_some()) {
+        r.h_auto()
+    } else {
+        r
+    };
     padding(r.min_w(px(b.min_width)), b.padding)
         .rounded(px(b.radius))
         .border(px(b.border_width))

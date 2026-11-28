@@ -350,7 +350,11 @@ automatic, so the control grows around its drawn text and padding. A
 `DataTable` row and header (`data_table_size`, `list_header_height`) follow it
 too: above 1 they are at least the scaled text's line box, upstream's own
 cell padding and the row's 1 px bottom border, since a `Size` is a fixed
-height. The rule
+height. Where the theme states no button height but a top or bottom
+padding, `button`'s height is automatic, so the button grows around its
+label's line, that padding and its border: upstream fixes a `Size::Medium`
+Button's height (`h_8`) and pads it at the sides alone, so the stated
+padding would lie inside that height and not be drawn. The rule
 is for single-line controls: refine a multi-line `Input` or a `Textarea` with
 `text_area`, which sets no height (the rows the field holds size it). To give
 one a fixed height, set it after the builder as `Styled::h(input, height)`,
