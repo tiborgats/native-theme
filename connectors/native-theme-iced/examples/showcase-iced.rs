@@ -12014,9 +12014,27 @@ fn tab_home_route(r: &native_theme::next::ResolvedTheme, id: &str, home: &str) -
              the bar is"
         }
         "tab.active_outward_corner_radius" if aw => {
-            "native_theme_iced::next::tab_flares, over the bar (the selected tab under the \
-             pointer is iced_aw's Hovered, drawn with no outline and square corners, \
-             styles/aw.rs tab_bar_from, while its flares, their arcs and the strip stay)"
+            match iced_next::stroke_width_of(&r.tab.tab(WidgetState::NONE)) {
+                Some(width) if width > 0.0 => {
+                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                     the pointer is iced_aw's Hovered, drawn as an unselected tab, in \
+                     tab.tab(NONE)'s outline and square corners, styles/aw.rs tab_bar_from, \
+                     while its flares, their arcs and the strip stay)"
+                }
+                Some(_) => {
+                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                     the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
+                     outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
+                     tab_bar_from, while its flares, their arcs and the strip stay)"
+                }
+                None => {
+                    "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
+                     the pointer is iced_aw's Hovered, drawn as an unselected tab, in iced_aw's \
+                     own 1px outline, tab.tab(NONE)'s stroke unstated, and square \
+                     corners, styles/aw.rs tab_bar_from, while its flares, their arcs and the \
+                     strip stay)"
+                }
+            }
         }
         "tab.label(NONE)" if aw => "the label's size and theme_font",
         "tab.tab(NONE).min_size[0]" | "tab.tab(NONE).min_size[1]" if aw => {
@@ -12821,11 +12839,13 @@ fn segmented_route(home: &str) -> Option<String> {
         }
         "segmented_control.track(NONE).corners" => {
             "styles::segmented_control and styles::segment: the outer corners, \
-             segmented_control.track(NONE).corners"
+             segmented_control.track(NONE).corners, an end segment's concentric with them, \
+             less the outline's width and the track's padding"
         }
         "segmented_control.track(NONE).stroke.width" => {
             "styles::segmented_control: the outline; the container's padding, \
-             segmented_control.track(NONE)'s stroke width (NextSegmented), none where unstated"
+             segmented_control.track(NONE)'s stroke width, none where unstated, round its \
+             padding (NextSegmented::frame)"
         }
         "segmented_control.segment(NONE).padding.top"
         | "segmented_control.segment(NONE).padding.right"
@@ -15100,17 +15120,35 @@ struct NextSegmented {
     /// track states no stroke iced can draw, and the container keeps its own
     /// padding, none.
     outline: Option<f32>,
+    /// The track's padding round the segments inside its outline: the sides
+    /// `segmented_control.track(NONE)` states, iced's own container's
+    /// padding, `Padding::ZERO`, on a side it leaves unstated.
+    track: Padding,
 }
 
 impl NextSegmented {
     fn of(r: &native_theme::next::ResolvedTheme) -> Self {
         let sc = &r.segmented_control;
         let segment = sc.segment(WidgetState::NONE);
+        let track = sc.track(WidgetState::NONE);
         Self {
             padding: stated_sides(&segment, button::DEFAULT_PADDING),
             min_height: segment.min_size[1],
             separator_width: sc.separator_width,
-            outline: iced_next::stroke_width_of(&sc.track(WidgetState::NONE)),
+            outline: iced_next::stroke_width_of(&track),
+            track: stated_sides(&track, Padding::ZERO),
+        }
+    }
+
+    /// The container's padding round the segments: the track's padding
+    /// inside the outline's width on every side.
+    fn frame(&self) -> Padding {
+        let line = self.outline.unwrap_or(Padding::ZERO.top);
+        Padding {
+            top: self.track.top + line,
+            right: self.track.right + line,
+            bottom: self.track.bottom + line,
+            left: self.track.left + line,
         }
     }
 }
@@ -15132,7 +15170,8 @@ fn outlined<'a>(
 /// installed 0.8.0 theme: each label as iced shapes it in
 /// `segmented_control.label(NONE)` ([`LabelWidths`],
 /// [`next_measured_font`]), inside the segment's padding, the separators
-/// between neighbours and the outline at both ends ([`NextSegmented`]).
+/// between neighbours and the track's padding and the outline at both ends
+/// ([`NextSegmented::frame`]).
 fn basic_segmented_width(state: &State) -> f32 {
     let r = state.next_shown();
     let sc = NextSegmented::of(r);
@@ -15143,10 +15182,7 @@ fn basic_segmented_width(state: &State) -> f32 {
         .map(|text| state.label_widths.width(text, font, label.size_px) + sc.padding.x())
         .sum();
     let lines = BASIC_SEGMENTS.len().saturating_sub(1) as f32 * sc.separator_width;
-    match sc.outline {
-        Some(outline) => segments + lines + outline + outline,
-        None => segments + lines,
-    }
+    segments + lines + sc.frame().x()
 }
 
 /// The widest fixed-width control the installed 0.8.0 theme `r` states on
@@ -16516,8 +16552,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
 
     // The segmented control on the installed 0.8.0 theme: its segments
     // `segmented_control.segment(NONE)`, their labels
-    // `segmented_control.label(NONE)`, its outline
-    // `segmented_control.track(NONE)` ([`NextSegmented`]).
+    // `segmented_control.label(NONE)`, its outline and the padding round
+    // them `segmented_control.track(NONE)` ([`NextSegmented`]).
     let sc = NextSegmented::of(next);
     let seg_label = next.segmented_control.label(WidgetState::NONE);
     let seg_pad = sc.padding;
@@ -16598,11 +16634,14 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 "basic.segmented.control",
                 // `Shrink` over the separators' `Fill`, which a row would
                 // otherwise take for its own height: the separators then
-                // span the segments' height.
-                outlined(container(row(segments).height(Length::Shrink)), sc.outline).next_style(
-                    iced_next::styles::segmented_control(next, false),
-                    |frame, style| frame.style(style),
-                ),
+                // span the segments' height. The track's padding and the
+                // outline round them ([`NextSegmented::frame`]).
+                container(row(segments).height(Length::Shrink))
+                    .padding(sc.frame())
+                    .next_style(
+                        iced_next::styles::segmented_control(next, false),
+                        |frame, style| frame.style(style),
+                    ),
             )
             .loose()
             .part("basic.segmented.day", segment_at(0))
@@ -34942,8 +34981,8 @@ mod tests {
     /// The Basic segmented control's height on the 0.8.0 theme `r`: each
     /// segment `segmented_control.segment(NONE).min_size[1]` tall (its outer
     /// height; a segment has no border), or its label's line box and
-    /// padding where taller, inside the control's outline
-    /// ([`NextSegmented`]).
+    /// padding where taller, inside the track's padding and the control's
+    /// outline ([`NextSegmented::frame`]).
     fn next_segmented_height(r: &native_theme::next::ResolvedTheme) -> f32 {
         let sc = NextSegmented::of(r);
         let label = r.segmented_control.label(WidgetState::NONE);
@@ -34952,10 +34991,68 @@ mod tests {
             Some(min) => min.max(content),
             None => content,
         };
-        match sc.outline {
-            Some(outline) => segment + 2.0 * outline,
-            None => segment,
+        segment + sc.frame().y()
+    }
+
+    /// adwaita's segmented control is drawn 34 px tall, its 28 px segments
+    /// in the track's 3 px padding with no outline (docs/platform-facts.md
+    /// §2.25), an end segment's outer corners 6, the track's 9 less that
+    /// padding; its framed expander is filled with
+    /// `expander.container(NONE).fill` and casts one shadow, the first of the
+    /// two layers adwaita states (§2.27), iced's `Shadow` being one (spec
+    /// §10, rule 2): in both schemes.
+    #[test]
+    fn adwaita_s_segmented_control_and_expander_are_drawn_as_stated() -> Result<(), String> {
+        for mode in [AppColorMode::Light, AppColorMode::Dark] {
+            let mut state = page_state("adwaita", Tab::Basic);
+            assert!(state.install_in_mode(ThemeChoice::Preset("adwaita".to_owned()), mode));
+            let next = state.next_shown();
+            let theme = &state.current_theme;
+            let mut ui = interface(&state);
+            let segmented = probe_bounds(&mut ui, probes::BASIC_SEGMENTED);
+            if (segmented.height - 34.0).abs() >= 0.01 {
+                return Err(format!(
+                    "{mode:?}: the segmented control is {segmented:?}, not 34 tall"
+                ));
+            }
+            let first = iced_next::styles::segment(next, true, styles::SegmentPosition::First)
+                .map_err(|e| format!("{mode:?}: the segment: {e}"))?(
+                theme, button::Status::Active
+            );
+            let corners = first.border.radius;
+            if (corners.top_left, corners.bottom_left, corners.top_right) != (6.0, 6.0, 0.0) {
+                return Err(format!("{mode:?}: the first segment's corners {corners:?}"));
+            }
+            let container = next.expander.container(WidgetState::NONE);
+            let layers = container.shadows.as_deref().unwrap_or_default();
+            let (Some(fill), Some(layer), 2) =
+                (drawn_fill(&container), layers.first(), layers.len())
+            else {
+                return Err(format!(
+                    "{mode:?}: adwaita states no expander fill or not its two shadow layers"
+                ));
+            };
+            if next.expander.frame_enabled != Some(true) {
+                return Err(format!("{mode:?}: adwaita's expander is not framed"));
+            }
+            let frame = iced_next::styles::expander_frame(next)
+                .map_err(|e| format!("{mode:?}: the frame: {e}"))?(theme);
+            if frame.background != Some(iced::Background::Color(fill)) {
+                return Err(format!(
+                    "{mode:?}: the frame is filled {:?}, not {fill:?}",
+                    frame.background
+                ));
+            }
+            let shadow = frame.shadow;
+            if (shadow.offset.y, shadow.blur_radius) != (layer.offset_y, layer.blur)
+                || shadow.color.a <= 0.0
+            {
+                return Err(format!(
+                    "{mode:?}: the frame's shadow {shadow:?}, not the first layer {layer:?}"
+                ));
+            }
         }
+        Ok(())
     }
 
     /// The Basic page's segmented control, expander and separator follow
@@ -40278,8 +40375,9 @@ mod tests {
                 "basic.tabs.one",
                 if aw {
                     "native_theme_iced::next::tab_flares, over the bar (the selected tab under \
-                     the pointer is iced_aw's Hovered, drawn with no outline and square corners, \
-                     styles/aw.rs tab_bar_from, while its flares, their arcs and the strip stay)"
+                     the pointer is iced_aw's Hovered, drawn as an unselected tab, with no \
+                     outline, tab.tab(NONE)'s stated none, and square corners, styles/aw.rs \
+                     tab_bar_from, while its flares, their arcs and the strip stay)"
                 } else {
                     "native_theme_iced::next::tab_flares, over the row"
                 },
@@ -40322,6 +40420,23 @@ mod tests {
             drawing_rows("basic.tabs.one").is_some_and(|rows| rows.contains(&"crate::tab_flares")),
             "the iced_aw tabs' colours reach tab_flares' rows"
         );
+        // A stated outline of the unselected tab is the hovered open tab's
+        // under iced_aw (styles/aw.rs tab_bar_from), and the route says so.
+        if aw {
+            let patch = native_theme::next::ThemePatch::from_toml(
+                "[[widgets.tab.rules]]\ntab.stroke = { width = 1.0, color = \"#13579b\" }\n",
+            );
+            assert!(patch.is_ok(), "the patch: {patch:?}");
+            let mut outlined = curving_out(Some(4.0));
+            if let Ok(patch) = patch {
+                splice_next(&mut outlined, |r| r.apply_patch(&patch));
+            }
+            let line = route(&outlined, "basic.tabs.one", key);
+            assert!(
+                line.contains("drawn as an unselected tab, in tab.tab(NONE)'s outline"),
+                "a stated unselected outline: {line}"
+            );
+        }
         state.basic_tab = 1;
         assert!(
             route(&state, "basic.tabs.one", key).starts_with("not drawn: only the open tab"),

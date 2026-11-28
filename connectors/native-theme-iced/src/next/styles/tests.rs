@@ -1994,6 +1994,39 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
     Ok(())
 }
 
+/// D15: a disabled windows-11 segmented control's group and edge, faded as
+/// one by 0.55 over the window, are the values `docs/platform-facts.md`
+/// §2.25 (`disabled_opacity`) composes: the group #f0f0f0 / #1e1e1e and the
+/// edge, composed over the window as the track's outside stroke lays it,
+/// #ebebeb / #292929.
+#[test]
+fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestResult {
+    for (ctx, group, edge) in [
+        (
+            ThemeContext::light(),
+            [0xf0, 0xf0, 0xf0],
+            [0xeb, 0xeb, 0xeb],
+        ),
+        (ThemeContext::dark(), [0x1e, 0x1e, 0x1e], [0x29, 0x29, 0x29]),
+    ] {
+        let r = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let style = super::segmented_control(&r, true)?(&theme);
+        let rgb = |c: IcedColor| {
+            let [r, g, b, _] = c.into_rgba8();
+            [r, g, b]
+        };
+        assert_eq!(
+            background_color(style.background).map(rgb),
+            Some(group),
+            "{:?}: the group",
+            ctx.scheme
+        );
+        assert_eq!(rgb(style.border.color), edge, "{:?}: the edge", ctx.scheme);
+    }
+    Ok(())
+}
+
 /// The expected value of a property the theme states nothing for in a
 /// status (spec §10, rule 0): iced's own in the status (`own`) where it
 /// differs from iced's own at rest (`own_rest`), counted in `iceds`; else

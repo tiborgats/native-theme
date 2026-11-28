@@ -278,8 +278,10 @@ pub(super) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 /// [`crate::next::tab_flares()`], which draws the flares and covers the
 /// selected tab's bottom edge after the bar, with the room for them in a
 /// container's padding outside it. The selected tab under the pointer is
-/// `Hovered` here, so it loses its outline and its top corners while the
-/// flares stay.
+/// `Hovered` here, so it is outlined as an unselected tab is -- by
+/// `tab.tab(NONE)`'s stroke where the theme states one, by none where it
+/// states none, by `iced_aw`'s own 1px where it leaves it unstated -- with
+/// square corners, while the flares stay.
 ///
 /// A tab's `min_size` has no receiver in the `Style`, and no faithful one
 /// anywhere: it is a **minimum**, and every `iced_aw` receiver that could

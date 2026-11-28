@@ -2578,6 +2578,10 @@ pub(crate) struct SegmentedSource {
     /// The control's shadow as iced draws one; `None`, iced's own, where
     /// the theme states none.
     pub shadow: Option<Shadow>,
+    /// The track's padding round its segments, top, right, bottom, left:
+    /// each side the theme states, iced's own container's none
+    /// (`Padding::ZERO`) on a side it leaves unstated.
+    pub padding: [f32; 4],
 }
 
 /// [`crate::next::styles::segmented_control`] of what it reads.
@@ -2714,13 +2718,33 @@ pub(crate) fn segment_from(
         None => fade.over_group(label),
     });
 
+    // A corner the segment shares with the outline is concentric with it:
+    // the outline's radius less its width and the larger of the track's two
+    // paddings that meet there, never below zero.
     let outline = s.border.or(iced_widget::container::Style::default().border);
-    let inner_radius = (outline.radius.top_left - outline.width).max(0.0);
+    let [top, right, bottom, left] = s.padding;
+    let inner = |a: f32, b: f32| (outline.radius.top_left - outline.width - a.max(b)).max(0.0);
+    let square = Radius::new(0.0);
+    let (top_left, bottom_left) = (inner(top, left), inner(bottom, left));
+    let (top_right, bottom_right) = (inner(top, right), inner(bottom, right));
     let radius = match position {
-        SegmentPosition::First => Radius::new(0.0).left(inner_radius),
-        SegmentPosition::Middle => Radius::new(0.0),
-        SegmentPosition::Last => Radius::new(0.0).right(inner_radius),
-        SegmentPosition::Only => Radius::new(inner_radius),
+        SegmentPosition::First => Radius {
+            top_left,
+            bottom_left,
+            ..square
+        },
+        SegmentPosition::Middle => square,
+        SegmentPosition::Last => Radius {
+            top_right,
+            bottom_right,
+            ..square
+        },
+        SegmentPosition::Only => Radius {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        },
     };
 
     move |_theme, status| {
@@ -2773,6 +2797,9 @@ pub(crate) struct ExpanderSource {
     /// The frame's stroke, width and corners; each property the theme
     /// leaves unstated iced's own container's.
     pub border: PartOutline,
+    /// The frame's fill: `None` where the theme leaves it unstated, iced's
+    /// own container's, none (spec §10, rule 0).
+    pub background: Option<Color>,
     pub frame_enabled: Option<bool>,
     /// The frame's shadow as iced draws one; `None`, iced's own, where the
     /// theme states none.
@@ -2840,14 +2867,15 @@ pub(crate) fn expander_frame_from(
 ) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
     use iced_widget::container::Style;
 
-    // The frame paints no fill: its stroke lies over nothing. Its shadow,
-    // where the theme states one, is drawn with the frame alone.
+    // The frame's fill, its stroke laid over it by its alignment, and its
+    // shadow, where the theme states each, are drawn with the frame alone.
     let framed = matches!(x.frame_enabled, Some(true));
+    let fill = x.background.filter(|_| framed);
     // Each property the theme leaves unstated is iced's own container's.
     let outline = x.border.or(Style::default().border);
     let border = Border {
         width: if framed { outline.width } else { 0.0 },
-        ..outline.over(Color::TRANSPARENT)
+        ..outline.over(fill.unwrap_or(Color::TRANSPARENT))
     };
     let shadow = x.shadow.filter(|_| framed);
 
@@ -2855,7 +2883,7 @@ pub(crate) fn expander_frame_from(
         let iced = Style::default();
         Style {
             text_color: iced.text_color,
-            background: iced.background,
+            background: fill.map(Background::Color).or(iced.background),
             border,
             shadow: shadow.unwrap_or(iced.shadow),
             snap: iced.snap,

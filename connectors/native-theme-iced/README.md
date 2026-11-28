@@ -228,7 +228,9 @@ let controls: Column<'_, Message> = column![
 
 iced has no segmented control and no expander; both are built from its own
 buttons and containers. A segmented control is a container, the group fill
-inside the outline, of segment buttons, each laying only its selected or
+inside the outline, padded by the outline's width and the track's padding
+(`segmented_control.track(NONE).padding`, adwaita's 3), of segment buttons,
+each laying only its selected or
 hovered fill over the group, with a `segment_separator` line between each two
 where the theme states a `separator_width`:
 
@@ -265,7 +267,8 @@ disclosure arrow, drawn in `expander_arrow_color(&resolved)` at
 `expander.arrow_icon_size`, and the title. The header draws no outline:
 where the theme states `expander.frame_enabled = true` one frame holds the
 header and the body, a container in `styles::expander_frame` padded by
-`expander.border.line_width`; under `false`, and where the theme states
+`expander.border.line_width` and filled with `expander.container(NONE).fill`
+where the theme states it (adwaita's card); under `false`, and where the theme states
 nothing (the macOS presets, material-3, ios-13 and the community presets;
 the macOS facts give none), there is none.
 
@@ -802,7 +805,9 @@ rule 0).
   a blur (`iced_core` 0.14.0 `src/shadow.rs`). The menu, the segmented
   control's track and the expander's frame cast the first outset layer the
   theme states; its spread, an inset layer and every further layer are
-  dropped. The expander casts its shadow only where its frame is drawn
+  dropped (adwaita's expander states two, `0 1px 3px 1px` and `0 2px 6px
+  2px`, `docs/platform-facts.md` §2.27: iced draws the first without its
+  spread). The expander casts its shadow only where its frame is drawn
   (`next::styles::expander_frame`). `iced_aw`'s `card::Style` has no shadow
   (`iced_aw` 0.14.1 `src/style/card.rs`), so `card.container`'s shadow
   reaches nothing.

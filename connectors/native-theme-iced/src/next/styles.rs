@@ -7,7 +7,7 @@
 
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
-use iced_core::{Shadow, Vector};
+use iced_core::{Padding, Shadow, Vector};
 use native_theme::next::{
     ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke,
     StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
@@ -17,8 +17,8 @@ use super::borders::{
     flagged, line, line_or_none, outline_or_iced, part_outline, radius, state_line, stroke_width,
 };
 use super::{
-    Mapped, Unmapped, fill, fill_of, state_fill_of, state_text_color, stated, text_color_of,
-    to_color,
+    Mapped, Unmapped, fill, fill_of, padding_of, state_fill_of, state_text_color, stated,
+    text_color_of, to_color,
 };
 use crate::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
@@ -1658,6 +1658,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         .map(Layer::as_given),
         disabled_opacity: s.disabled_opacity,
         shadow: shadow(&track),
+        padding: padding_of(&track).map(|side| side.unwrap_or(Padding::ZERO.top)),
     })
 }
 
@@ -1684,7 +1685,11 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// unfaded group under faded segments, and one styled disabled round enabled
 /// segments the reverse. The control's height is not a `Style` field: it is
 /// the control's outer height, which a consumer gives the segments less the
-/// outline above and below them.
+/// outline and the track's padding above and below them. Padding is not one
+/// either: the consumer pads the container by the outline's width and
+/// `segmented_control.track(NONE).padding` on each side the theme states it
+/// (adwaita's 3, round segments 28 tall: 34, `docs/platform-facts.md`
+/// §2.25).
 ///
 /// The group fill and the outline,
 /// its stroke laid over the group by its alignment, and the track's shadow
@@ -1734,10 +1739,13 @@ pub fn segment_separator(
 /// a button `Status::Disabled` when it has no `on_press`, so a disabled
 /// control's segments are built without one, and its container and
 /// separators are styled with `disabled` true to agree. Each segment rounds
-/// the corners it shares with the control's outline, to the outline's inner
-/// radius -- the outline's corner radius less its width, and never below
-/// zero -- so its fill stays inside the rounded outline; its other corners
-/// are square. The segment has no border of its own -- the control's
+/// the corners it shares with the control's outline concentric with it --
+/// the outline's corner radius less its width and the larger of the track's
+/// two paddings that meet at the corner, and never below zero -- so its fill
+/// stays inside the rounded outline; its other corners are square. On
+/// adwaita that is 9 less 0 and 3, 6, libadwaita's own toggle radius,
+/// `calc($button_radius - var(---group-padding))` (`_toggle-group.scss:29`
+/// at libadwaita a5030fc), which libadwaita gives every corner of a toggle. The segment has no border of its own -- the control's
 /// outline is the container's, its separators [`segment_separator`]'s -- so
 /// the border's colour and width are iced's own for a button,
 /// `button::Style::default()`'s none, and so are `shadow` and `snap`.
@@ -1781,6 +1789,7 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
         label: text_color_of(&x.header_label(WidgetState::NONE)),
         disabled_opacity: r.colors.disabled_opacity,
         border: part_outline!(frame, "expander.container(NONE)")?,
+        background: fill_of(&frame, "expander.container(NONE).fill")?,
         frame_enabled: x.frame_enabled,
         shadow: shadow(&frame),
     })
@@ -1823,11 +1832,12 @@ pub fn expander(
 /// libadwaita and WinUI frame an expander's header and body together, and
 /// KDE frames neither (`docs/platform-facts.md` §2.27), so the frame is the
 /// container round both, and the header [`expander`] styles draws no outline
-/// of its own. `background` and `text_color` are `None`, iced's own for a
-/// container -- no fill, and the label of whatever the expander sits in --
-/// and `snap` comes from `container::Style::default()`;
-/// the container's shadow is as
-/// `shadow` gives it where the frame is drawn.
+/// of its own. `background` is `expander.container(NONE).fill` where the
+/// frame is drawn and the theme states it, the stroke laid over it by its
+/// alignment, else `None`, iced's own for a container, no fill;
+/// `text_color` is `None`, iced's own, the label of whatever the expander
+/// sits in, and `snap` comes from `container::Style::default()`; the
+/// container's shadow is as `shadow` gives it where the frame is drawn.
 ///
 /// # Errors
 ///

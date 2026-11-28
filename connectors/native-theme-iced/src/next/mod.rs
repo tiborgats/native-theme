@@ -1508,8 +1508,10 @@ pub(crate) fn tab_flares_look(r: &ResolvedTheme) -> Mapped<Option<crate::tab_fla
 /// outside the selected tab's. An application drawing its own tab bar wraps
 /// it in this, as it lays the indicator line. Under `iced_aw` the selected
 /// tab under the pointer arrives as `Hovered`, which `styles::aw::tab_bar`
-/// draws with no outline and square corners, as iced_aw does not say it is
-/// the selected one; its flares, their outline and the strip stay.
+/// draws as an unselected tab, in `tab.tab(NONE)`'s stroke (none where the
+/// theme states none, `iced_aw`'s own where it leaves it unstated) with
+/// square corners, as iced_aw does not say it is the selected one; its
+/// flares, their outline and the strip stay.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
