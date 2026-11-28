@@ -898,8 +898,8 @@ pub fn load_icon_indicator(set: IconSet, theme: Option<&str>) -> Option<Animated
 /// the theme as KDE's own icon loader does, and a full-colour icon keeps its
 /// palette. `None` leaves each icon in the colour it loads in. A freedesktop
 /// icon comes from the system's icon theme; [`load_custom_icon_in`] takes
-/// another, and [`SystemTheme::icon`](crate::SystemTheme::icon) the theme's
-/// own. A provider's own SVG is coloured as a monochrome icon, so give a
+/// another, such as the resolved theme's own
+/// ([`IconThemeSpec::theme`](crate::IconThemeSpec::theme)). A provider's own SVG is coloured as a monochrome icon, so give a
 /// colour only for monochrome icons; with `None` a full-colour SVG is
 /// returned unchanged.
 ///
@@ -931,8 +931,8 @@ pub fn load_custom_icon(
 /// as there.
 ///
 /// For the icon theme the application's theme names
-/// ([`SystemTheme::icon_theme_for`](crate::SystemTheme::icon_theme_for),
-/// [`Resolved::icon_theme`](crate::Resolved::icon_theme)), so a provider's
+/// (the resolved theme's
+/// [`IconThemeSpec::theme`](crate::IconThemeSpec::theme)), so a provider's
 /// icon comes from the same icon theme as the role icons beside it. An
 /// icon the theme and the themes it inherits from lack is the provider's
 /// own SVG, or `None`; no other theme is searched. The other sets have no

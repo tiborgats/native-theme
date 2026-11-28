@@ -225,8 +225,7 @@ pub fn system_is_dark() -> bool {
 /// [`system_icon_theme()`] re-queries the OS; a cached failure to detect the
 /// icon theme is cleared too, and so, on Linux, is the detected desktop
 /// environment, with the desktop refined from it. The font DPI is not cached:
-/// since 0.7.1 it is a constant per platform, which
-/// [`ResolutionContext::from_system()`](crate::ResolutionContext::from_system) uses.
+/// since 0.7.1 it is a constant per platform.
 ///
 /// Call this when you detect that the user has changed system settings (e.g.,
 /// dark mode toggle, icon theme switch, accessibility preferences).

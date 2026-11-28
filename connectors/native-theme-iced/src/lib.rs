@@ -2,437 +2,54 @@
 //!
 //! Gives an iced application the colours, fonts and widget geometry of the
 //! platform it runs on (KDE Plasma, GNOME, macOS, Windows), read from the OS
-//! at run time, or of one of native-theme's bundled presets. [`from_system()`]
-//! and [`from_preset()`] return an iced `Theme` and the [`ResolvedTheme`] it
-//! was built from: the `Theme` colours iced's built-in widget styles, and the
-//! `styles` functions and the metric helpers read everything else off the
-//! `ResolvedTheme`.
+//! at run time, or of one of native-theme's bundled presets, optionally
+//! coloured by one of its palettes. Two layers, and an application can stop
+//! after the first:
 //!
-//! # Quick Start
+//! 1. **A palette.** [`to_theme`] turns a native-theme
+//!    [`ResolvedTheme`](native_theme::ResolvedTheme) into a configured
+//!    `iced::Theme` (`Palette` and `Extended` palette), so iced's built-in
+//!    widget styles pick up the platform's colours with no further code.
+//! 2. **Per-widget style functions.** iced's palette has six colours, so a
+//!    widget state it has no slot for (a button's pressed fill, an input's
+//!    focus border, a switch's track) is a value iced invents. The `styles`
+//!    module (feature `widgets`, on by default) hands each widget the
+//!    resolved theme's own value instead.
 //!
-//! A whole application: load a theme, give iced its `iced::Theme` and the
-//! window's background (`styles::application`, feature `widgets`), and
-//! style each widget from the `ResolvedTheme` kept
-//! beside it:
+//! Beside them, widget-metric helpers (`button_padding`, `border_corner_radius`,
+//! [`font_size`], …) read the sizing iced takes per widget rather than through
+//! its theme, and widgets of the crate draw what iced draws otherwise or not at
+//! all (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`,
+//! `Spinner`).
+//!
+//! A value the theme may leave unstated, or state in a form iced cannot take,
+//! comes back as [`Mapped`]: the value, or the [`Unmapped`] home it lacks.
+//!
+//! # Quick start
+//!
+//! Resolve the OS theme, or the platform's preset where it cannot be read, in
+//! the scheme, text scale and other accessibility preferences the OS is in:
 //!
 //! ```rust,no_run
-//! # #[cfg(feature = "widgets")]
-//! # mod app {
-//! use iced::Element;
-//! use iced::widget::{button, column, text};
-//! use native_theme_iced::{AccessibilityPreferences, ResolvedTheme, font_size, from_preset, styles};
+//! use native_theme_iced::font_size;
+//! use native_theme_iced::native_theme::Theme;
 //!
-//! struct App {
-//!     theme: iced::Theme,
-//!     resolved: ResolvedTheme,
-//! }
-//!
-//! #[derive(Debug, Clone)]
-//! enum Message {
-//!     Save,
-//! }
-//!
-//! fn update(_app: &mut App, _message: Message) {}
-//!
-//! fn view(app: &App) -> Element<'_, Message> {
-//!     let r = &app.resolved;
-//!     // iced draws a text given no size at its own default, whatever the theme.
-//!     let size = font_size(r, &AccessibilityPreferences::default());
-//!     column![
-//!         text("Hello").size(size),
-//!         button(text("Save").size(size))
-//!             .on_press(Message::Save)
-//!             .style(styles::button_primary(r)),
-//!     ]
-//!     .into()
-//! }
-//!
-//! fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let (theme, resolved) = from_preset("adwaita", false)?; // false: the light variant
-//!     iced::application(
-//!         move || App { theme: theme.clone(), resolved: resolved.clone() },
-//!         update,
-//!         view,
-//!     )
-//!     .theme(|app: &App| app.theme.clone())
-//!     .style(|app: &App, theme| styles::application(&app.resolved)(theme))
-//!     .run()?;
-//!     Ok(())
-//! }
+//! # fn f() -> Result<(), Box<dyn std::error::Error>> {
+//! let resolved = Theme::from_system_or_default().resolve_current();
+//! let theme = native_theme_iced::to_theme(&resolved)?;
+//! // The body size, already scaled by the OS text-scaling factor:
+//! let body = font_size(&resolved);
+//! # Ok(())
 //! # }
 //! ```
 //!
-//! To follow the OS instead, load with [`from_system()`] (OS readers: the
-//! `native` feature), which returns both halves in the OS's light or dark
-//! mode, as a [`Loaded`], with the user's accessibility preferences beside
-//! them:
+//! iced draws a text given no size at its own default, whatever the theme, so
+//! each text takes its size from the resolved theme.
 //!
-//! ```rust,no_run
-//! use native_theme_iced::from_system;
-//!
-//! let loaded = from_system()?;
-//! let (theme, resolved) = (loaded.theme, loaded.resolved);
-//! # Ok::<(), native_theme_iced::Error>(())
-//! ```
-//!
-//! # Manual Path
-//!
-//! For full control over the resolve/validate/convert pipeline:
-//!
-//! ```rust
-//! use native_theme_iced::{ColorMode, Theme, to_theme_in};
-//!
-//! let nt = Theme::preset("catppuccin-mocha")?;
-//! // `resolved.mode` is the mode of the variant resolved: the other one where
-//! // the preset has only that.
-//! let resolved = nt.resolve(ColorMode::Light)?;
-//! let theme = to_theme_in(&resolved.variant, "My App", resolved.mode);
-//! # Ok::<(), native_theme_iced::Error>(())
-//! ```
-//!
-//! # Kerning
-//!
-//! Qt, GTK (Pango), WinUI and AppKit shape every text with the font's
-//! kerning. iced 0.14 does not by default: its default, `Shaping::Auto`,
-//! shapes text that is all ASCII with `Shaping::Basic` (`iced_graphics`
-//! 0.14.0 `src/text.rs:325-337`), which sets each glyph at its own advance,
-//! with no kerning and no font fallback (cosmic-text 0.15.0 `shape_skip`,
-//! `src/shape.rs:475-515`), so pairs like "AV", "To" and "Wa" stand further
-//! apart than the platform sets them.
-//!
-//! The `advanced-shaping` feature, on by default, turns on `iced_core`'s
-//! feature of that name, which makes `Shaping::Advanced` the default
-//! (`iced_core` 0.14.0 `src/text.rs:167-177`). Cargo builds one `iced_core`
-//! for the application and this crate, so depending on this crate is enough:
-//! every text that sets no shaping of its own is kerned -- `text`, and the
-//! labels of checkboxes, radios, togglers, pick lists and combo boxes. (Text
-//! inputs and text editors shape with `Shaping::Advanced` already.) Two
-//! things keep a text unkerned: `.shaping(Shaping::Basic)` or
-//! `.shaping(Shaping::Auto)` set on it, and `default-features = false`
-//! without `advanced-shaping`. iced's own docs call advanced shaping the
-//! costlier of the two; it is what the platforms do for every text.
-//!
-//! # Two layers of colour
-//!
-//! [`to_theme()`] builds an iced `Theme` whose `Palette` and `Extended`
-//! palette carry the platform's colours, so iced's built-in widget styles pick
-//! them up with no further code. That palette has six colours, though, and a
-//! widget state it has no slot for -- a button's pressed fill, an input's
-//! focus border, a switch's track -- is a value iced derives by lightening or
-//! darkening. The palette cannot correct that: the slot does not exist.
-//!
-//! The `styles` module does (feature `widgets`, on by default). It has one
-//! function per widget, each returning
-//! a closure for that widget's style setter, and every colour, border and
-//! radius it emits is a field of the resolved theme. A `Style` field the
-//! native model does not carry is read from iced's own default at run time,
-//! never written as a literal, except where the platform draws nothing: a
-//! transparent fill, a zero width or radius, `Border::default()` or
-//! `Shadow::default()`.
-//!
-//! ```rust
-//! # #[cfg(feature = "widgets")] {
-//! use iced::widget::{Button, button};
-//! use native_theme_iced::{from_preset, styles};
-//!
-//! let (_theme, resolved) = from_preset("kde-breeze", false)?;
-//! let save: Button<'_, ()> = button("Save").style(styles::button_primary(&resolved));
-//! # }
-//! # Ok::<(), native_theme_iced::Error>(())
-//! ```
-//!
-//! Both layers are held to a mapping contract by this crate's tests: every
-//! palette slot and every `Style` field the connector writes is asserted equal
-//! to the native field it claims, over all bundled presets in both modes, and
-//! every foreground the style functions place on a fill is asserted to be no
-//! less readable than the platform's own pair.
-//!
-//! # Features
-//!
-//! | Feature | Default | Enables |
-//! |---------|---------|---------|
-//! | `widgets` | yes | `styles`, `button_padding`, `input_padding`, `text_area_padding`, `combo_box_padding`, `button_content_min_size`, `at_least`, `switch`, `switch_over`, `radio`, `pick_list_handle`, `tab_indicator`, `tab_indicator_line`, `tab_flares` and `focus_ring`, through `iced_widget` |
-//! | `spinner` | yes | [`Spinner`], the icon set's animated loading indicator (or an arc at `spinner.*`), through `iced_widget`'s `svg`, `image` and `canvas`; implies `widgets` |
-//! | `iced_aw` | no | `styles::aw`, for the `iced_aw` widgets iced itself lacks (card, menu bar, tab bar, sidebar, selection list, spinner); implies `widgets` |
-//! | `material-icons`, `lucide-icons`, `system-icons`, `svg-rasterize` | yes | the matching `native-theme` icon features |
-//! | `system-fonts` | yes | `system_font_family`, the family iced's font database holds for a theme font, and `font`, the whole iced `Font` of one, through `native-theme/system-fonts` |
-//! | `advanced-shaping` | yes | kerned text in the whole application: `iced_core`'s `advanced-shaping`, which makes `Shaping::Advanced` every text's default (see [Kerning](#kerning)) |
-//! | `native` | no | the OS readers, `native-theme/native`; without one (or native-theme's `kde`, `portal`, `macos`, `windows`), [`from_system()`] is the platform preset on Linux and an error on macOS and Windows |
-//! | `watch` | no | `theme_changes`, the OS theme's changes as an iced `Subscription`, through `native-theme/watch` and `iced_futures` (see [Runtime theme change](#runtime-theme-change)) |
-//!
-//! Every feature adds coverage. `default-features = false` leaves the palette
-//! and the metric helpers that need `iced_core` only; `button_padding`,
-//! `input_padding`, `text_area_padding`, `combo_box_padding` and
-//! `button_content_min_size` read
-//! iced's own default padding from `iced_widget`, and `at_least` lays out
-//! `iced_widget`'s column, row and space, so `widgets` gates them as well.
-//!
-//! # Accessibility
-//!
-//! [`from_system()`] returns the user's [`AccessibilityPreferences`] in
-//! [`Loaded::accessibility`]. The OS text-scaling factor applies to every text size:
-//! [`scaled_text_size()`] scales any size the resolved theme states (a
-//! widget's font, a `text_scale` role), and [`font_size()`] and
-//! [`mono_font_size()`] are that for the default fonts; a factor that is not
-//! finite and positive is ignored. With a preset there is no OS reading:
-//! `AccessibilityPreferences::default()` scales by one, and
-//! `native_theme_iced::native_theme::detect::accessibility_preferences()` (the
-//! source crate, re-exported) gives the OS's under the preset, cached;
-//! `AccessibilityPreferences::from_system()` runs the platform reader each
-//! time. [`is_reduced_motion()`], [`is_high_contrast()`],
-//! [`is_reduced_transparency()`] and [`text_scaling_factor()`] read the four
-//! preferences of a [`SystemTheme`], as in the gpui and egui connectors.
-//!
-//! # What each flag does
-//!
-//! | Flag | The connector applies | The application forwards |
-//! |------|-----------------------|--------------------------|
-//! | `text_scaling_factor` | nothing on its own: a `Theme` is a palette, with no text size | each text size, through [`font_size()`], [`mono_font_size()`] or [`scaled_text_size()`] ([`AccessibilityPreferences::scaled`]) |
-//! | `reduce_motion` | `Spinner::view` (feature `spinner`) holds the spinner still when passed `true` | the flag to `Spinner::view` and to its own animations |
-//! | `reduce_transparency` | nothing: a palette has nothing for it to act on (`docs/archive/todo_closed.md`, the item "`to_theme` takes no `AccessibilityPreferences`") | the flag where it draws translucent surfaces |
-//! | `high_contrast` | nothing, by design: high contrast belongs in the theme data, which a reader fills with what the platform draws under it (the Windows reader writes the high-contrast system colours, the GNOME reader libadwaita's high-contrast focus ring, and the macOS reader's system colours follow Increase Contrast, `docs/evidence/os-probe/2026-10-26-run-40320895749/os-probe-macos-14/increase-contrast-on/probe.toml`), so the theme carries it already; [`is_high_contrast`] reads the flag | its own colours, if they should change |
-//!
-//! # Runtime theme change
-//!
-//! With the `watch` feature and a reader feature (`native`), `theme_changes()`
-//! is an iced `Subscription` of the OS theme's changes. Return it from the
-//! application's `subscription()`; on each change call
-//! `native_theme_iced::native_theme::detect::invalidate_caches()` (the source
-//! crate, re-exported, so no second dependency names it), read the theme
-//! again with the entry point the application used ([`from_system()`], or
-//! `SystemTheme::from_system_with_preset(name)` and
-//! [`SystemThemeExt::to_iced_theme`] for a pinned preset), and rebuild what
-//! was built from the old theme, such as the `Spinner`:
-//!
-//! ```rust,no_run
-//! # #[cfg(all(feature = "watch", feature = "spinner"))]
-//! # mod example {
-//! use native_theme_iced::native_theme::detect::invalidate_caches;
-//! use native_theme_iced::{Loaded, Spinner, from_system, theme_changes};
-//!
-//! struct State {
-//!     loaded: Loaded,
-//!     spinner: Spinner,
-//! }
-//!
-//! #[derive(Debug, Clone)]
-//! enum Message {
-//!     ThemeChanged,
-//! }
-//!
-//! fn subscription(_state: &State) -> iced::Subscription<Message> {
-//!     // A watcher that cannot start (a desktop with none) yields its error
-//!     // once; this drops it.
-//!     theme_changes().filter_map(|changed| changed.ok().map(|_| Message::ThemeChanged))
-//! }
-//!
-//! fn update(state: &mut State, message: Message) {
-//!     match message {
-//!         Message::ThemeChanged => {
-//!             invalidate_caches();
-//!             if let Ok(loaded) = from_system() {
-//!                 state.spinner =
-//!                     Spinner::new(&loaded.resolved, loaded.icon_set, loaded.icon_theme.as_deref());
-//!                 state.loaded = loaded;
-//!             }
-//!         }
-//!     }
-//! }
-//! # }
-//! ```
-//!
-//! The watcher runs while `subscription()` returns `theme_changes()`. KDE
-//! Plasma, GNOME and Budgie, macOS and Windows are watched; on another Linux
-//! desktop, or without a reader feature, the subscription yields
-//! [`Error::WatchUnavailable`] once and ends (`theme_changes`' own doc lists
-//! the other errors).
-//!
-//! # Font Configuration
-//!
-//! A font in the resolved theme is a family, a size, a CSS weight and a
-//! style. With `system-fonts`, `font` makes the iced `Font` of one: the
-//! family iced's font database holds for it (`system_font_family`), its
-//! weight ([`to_iced_weight`]) and its style. iced's `Family::Name` takes a
-//! `&'static str` (`iced_core` 0.14 `font.rs:46`) while a family name is an
-//! `Arc<str>`, so `font` leaks each distinct family once and reuses it.
-//! Without the feature, do the same with the stated family;
-//! `intern_font_family` gives one `Arc<str>` per name to key that by:
-//!
-//! ```rust,no_run
-//! let (_, resolved) = native_theme_iced::from_preset("catppuccin-mocha", true)?;
-//! let spec = &resolved.defaults.font;
-//! #[cfg(feature = "system-fonts")]
-//! let font = native_theme_iced::font(spec);
-//! #[cfg(not(feature = "system-fonts"))]
-//! let font = {
-//!     use native_theme_iced::native_theme::theme::intern_font_family;
-//!     use std::collections::HashMap;
-//!     use std::sync::Arc;
-//!
-//!     let mut families: HashMap<Arc<str>, &'static str> = HashMap::new();
-//!     let family: &'static str = *families
-//!         .entry(intern_font_family(&spec.family))
-//!         .or_insert_with_key(|name| Box::leak(name.to_string().into_boxed_str()));
-//!     iced::Font {
-//!         family: iced::font::Family::Name(family),
-//!         weight: native_theme_iced::to_iced_weight(spec.weight),
-//!         ..iced::Font::DEFAULT
-//!     }
-//! };
-//! # let _ = font;
-//! # Ok::<(), native_theme_iced::Error>(())
-//! ```
-//!
-//! iced 0.14 draws text with cosmic-text 0.15, which takes a face only where
-//! the family has one at exactly the weight asked for
-//! (`font/fallback/mod.rs:279-287`, `:446-456`), and fontdb 0.23 files each
-//! face at the one weight its OS/2 table states, a variable font too
-//! (`lib.rs:1034-1037`). A weight the family has no face of, like a family
-//! the font database does not hold, falls through to the platform's
-//! fallback families, whatever they are: cosmic-text's macOS list has
-//! `.SF NS` first and the monospace Menlo second
-//! (`font/fallback/macos.rs:30-38`), so bold text asked of the system font
-//! can be drawn in Menlo Bold.
-//!
-//! To draw a stated weight of a variable family, file a face for it: where
-//! the family has no face at the weight but a face's `wght` axis covers it,
-//! push a copy of that face's `fontdb::FaceInfo` at the weight into the
-//! database iced draws from (`iced::advanced::graphics::text::font_system()`,
-//! `raw().db_mut()`, behind iced's `advanced` feature). cosmic-text sets the
-//! `wght` axis of the face it matched to the weight asked for, both when it
-//! shapes the text (`font/mod.rs:139-142`) and when it rasterises the
-//! glyphs (`swash.rs:20-40`), so the platform's own font is drawn at the
-//! true weight. Where no face covers the weight, ask for the family's nearest
-//! weight instead. The showcase does both (`drawable_font` and
-//! `register_weight` in `examples/showcase-iced.rs`). cosmic-text 0.19
-//! matches a variable face at any weight its axis covers
-//! (`variable_weight_match`, `font/system.rs:38-44`), which makes filing
-//! faces unnecessary once iced draws with it.
-//!
-//! # Theme Field Coverage
-//!
-//! The connector maps a subset of [`ResolvedTheme`] to iced's theming system:
-//!
-//! | Target | Fields | Source |
-//! |--------|--------|--------|
-//! | `Palette` (6 fields) | background, text, primary, success, warning, danger | `defaults.*` |
-//! | `Extended` overrides (9) | background.base.text, secondary.base + strong, background.weak.color/text, primary/success/danger/warning.base.text | `input.placeholder_color`, `defaults.surface_color`, `defaults.text_color`, `defaults.{accent,success,danger,warning}_text_color` |
-//! | `styles` (35 functions) | every `Style` field of button (six classes), toggle button, toolbar button, a dialog's default button, text input, text editor, checkbox, radio, toggler, pick list, menu, slider, scrollable, progress bar, rule, pane grid split lines, tooltip, card container, segmented control, its segments and the separators between them, expander header and frame, the dialog's container (`dialog.background_color`, `.border`, `.body_font.color`), the toolbar's container and its bottom rule (`toolbar.background_color`, `.font.color`, `.border.color`), and the application's base style (`window.background_color`); scrollbar widths and embedding | the widget's own resolved theme (`menu`, a drop-down's: its fill the menu's, its line the popover's border's, as the platforms frame a popup); fields the model lacks come from iced's default |
-//! | Widget metrics | button, input, text-area and combo-box padding (the stated sides inside the border, iced's own default for the others; `widgets` feature), any widget's padding over a default the caller names (`padding_or`, `padding_inside_border`) or where every side is stated (`stated_padding`), minimum control heights as a line height (`control_line_height`), a button's minimum size (`button_content_min_size`, `at_least`; `widgets` feature), border radius, scrollbar width, a tooltip's show delay (`tooltip_show_delay`, for `Tooltip::delay`), a table header's height (`list_header_height`), a dialog's padding inside its border and its bounds (`dialog_padding`, `dialog_max_width`, `dialog_max_height`, `dialog_min_width`, `dialog_min_height`), its button gap and order (`dialog_button_gap`, `dialog_button_order`), a toolbar's padding, item gap, outer height and rule width (`toolbar_padding`, `toolbar_item_gap`, `toolbar_bar_height`, `toolbar_border_line_width`) | Per-widget resolved fields |
-//! | Typography | font family/size/weight, mono family/size/weight, line height, the text scale (`text_scale`) | `defaults.font.*`, `defaults.mono_font.*`, `text_scale.*` |
-//! | Color helpers | `border_color`, `link_color`, `selection_background`, `list_header_hover_background`, `list_header_active_background`, `info_color`, `info_text_color`, `warning_text_color`, `focus_ring_color`; `expander_arrow_color`, `dialog_title_font_color` | `defaults.*`; the widget's own |
-//! | Geometry helpers | disabled_opacity | `defaults.*` |
-//! | Widgets (`widgets` feature; `Spinner`, `spinner`) | a switch at the stated track and thumb sizes (`switch`, `switch_over`), a radio at the stated indicator and dot sizes (`radio`), the focus ring round a field (`focus_ring`), the active tab's line (`tab_indicator`, `tab_indicator_line`) and outward corners (`tab_flares`), the drop-down chevron (`pick_list_handle`), the loading indicator (`Spinner`) | `switch.*`; `checkbox.*`; `defaults.focus_ring_*`; `tab.*`; `combo_box.arrow_icon_size`; `spinner.*` |
-//!
-//! A helper that returns one `ResolvedTheme` leaf, converted to iced's type or
-//! scaled by the text-scaling factor, is named after the leaf's path, without
-//! the leading `defaults.` and a unit suffix: `defaults.border.corner_radius`
-//! is `border_corner_radius`, `scrollbar.groove_width` is
-//! `scrollbar_groove_width`, the same name in the iced, gpui and egui
-//! connectors (`scripts/check_connector_parity.py` checks it).
-//!
-//! Per-widget geometry that is not a `Style` field (e.g. an indicator's size,
-//! a track's height, a label gap) is not mapped, because iced takes it through
-//! inline widget configuration rather than through the theme. Read it from the
-//! `ResolvedTheme` you pass to [`to_theme()`] and hand it to the widget's
-//! builder -- `Checkbox::size`, `Toggler::size`, `ProgressBar::girth`, the
-//! thickness argument of `rule::horizontal`, `TextEditor::min_height` for
-//! `input.min_height`. Where a widget has such a receiver, its `styles`
-//! function's doc comment names it. A widget's size setter takes the extent
-//! itself, with no minimum form, so a platform minimum passed there would
-//! make the widget exactly that size; the minimum heights of the single-line
-//! controls reach iced as a line height instead ([`control_line_height()`],
-//! for `input.min_height` and `combo_box.min_height`), and a button's
-//! minimum size as a floor under its label ([`at_least()`] of
-//! [`button_content_min_size()`]).
-//!
-//! # What iced cannot take
-//!
-//! iced takes a theme through three receivers: its palette, each widget's
-//! `Style`, and each widget's builder. Some of what a theme states has a
-//! place in none of them:
-//!
-//! - **Widgets iced lacks.** The theme values of the widgets neither iced
-//!   0.14 nor `iced_aw` 0.14.1 has, the popover's and the status bar's,
-//!   reach nothing, but for four `popover.border` leaves, which iced's menus
-//!   take, as the platforms frame a popup: a drop-down (`styles::menu`) is
-//!   lined in `popover.border`'s colour and width, and an `iced_aw` menu
-//!   (`styles::aw::menu`) is framed in its colour, width and corner radius,
-//!   with `iced_aw`'s shadow only where `popover.border.shadow_enabled`
-//!   states one; so a theme's `menu.border` colour and width reach neither.
-//!   The drop-down's panel and an `iced_aw` menu's panels fill from
-//!   `menu.background_color`; an `iced_aw` `MenuBar` itself lies on
-//!   `toolbar.background_color`, the tools area's fill, unframed. A dialog,
-//!   which neither iced nor `iced_aw` has either, is the consumer's
-//!   `container`, which `styles::dialog` and the `dialog_*` helpers style;
-//!   `dialog.entrance` and `.icon_size` reach nothing: no iced widget
-//!   animates a dialog's entrance, and iced has no dialog widget to draw a
-//!   type icon. An `iced_aw` `Card` is not the dialog's receiver: its head,
-//!   body and foot take styles of their own, and only its maxima match a
-//!   dialog's. A toolbar, which neither has either, is the consumer's
-//!   `container` with a rule under it, which `styles::toolbar`,
-//!   `styles::toolbar_rule` and the `toolbar_*` helpers style; its items'
-//!   text takes `toolbar.font`, through [`font`] (`system-fonts`) at
-//!   [`scaled_text_size`] of `toolbar.font.size`.
-//! - **Menu items.** `iced_aw` paints a menu's highlight, `path`, and its
-//!   outline, `path_border` (`menu.hover_border_color`), only under
-//!   `DrawPath::Backdrop`; under its default, `FakeHovering`, the highlight
-//!   is the item's own widget, and under `Backdrop` it also outlines an open
-//!   bar title, which Breeze does not. A menu's items and a menu bar's
-//!   titles are the application's own widgets: the hovered item's outline,
-//!   a pressed item (`menu.active_background`, `.active_text_color`;
-//!   `iced_aw`'s path has no pressed status), the titles' fills
-//!   (`menu.bar_hover_background`, `.bar_open_background`,
-//!   `.bar_hover_text_color`) and their padding (`menu.bar_padding_*`), and
-//!   the rows' geometry (`menu.min_row_height`, and the panel's padding,
-//!   `menu.panel_padding_*`, given to `Menu::padding`) are drawn where the
-//!   application builds them. No iced menu draws an icon, so
-//!   `menu.icon_text_gap` reaches nothing, and the padding is per physical
-//!   side: iced 0.14 has no layout direction. iced's drop-down outlines no
-//!   highlighted row: its menu `Style` has no border for one (`iced_widget`
-//!   0.14.2 `src/overlay/menu.rs:598-611`).
-//! - **Lists and tables.** A `SelectionList` fills a hovered row with a quad
-//!   whose border is hardcoded 0 wide, so `list.hover_border_color` has no
-//!   receiver there; a list built of the application's own rows outlines a
-//!   hovered row itself. A `SelectionList` has no column header either, so
-//!   `list.header_separator_color` has none.
-//! - **A button's and a slider's focus.** An iced button takes no keyboard
-//!   focus, so `button.focus_border_color` has no receiver (`styles::button`),
-//!   and iced's slider has no focused status, so
-//!   `slider.thumb_focus_border_color` is not drawn (`styles::slider`).
-//! - **The window frame.** iced takes no colour for it (`decorations:
-//!   bool`, `iced_core` 0.14 `window/settings.rs:65-66`); it passes the
-//!   theme's light or dark flag to the window, which [`to_theme_in()`] sets
-//!   from the colour mode.
-//! - **The default text size.** iced fixes it when the renderer is created,
-//!   so a text given no size stays at iced's default under every theme (see
-//!   [`font_size()`]).
-//! - **Minimum widths.** A combo box's or a progress bar's minimum width has
-//!   no receiver (see the paragraph above for the minimum heights).
-//! - **A combo box's focus ring.** iced's `ComboBox` passes the focus
-//!   operation to no field, so `focus_ring` (feature `widgets`) cannot ring
-//!   it.
-//! - **`iced_aw`'s card close button.** `Card::on_close` styles its button
-//!   with the default card class, not the card's own, so `close_color`
-//!   never reaches it (`styles::aw::card`, feature `iced_aw`).
-//! - **High contrast and reduced transparency.** iced's theme has no
-//!   receiver for either; high contrast reaches the application through the
-//!   theme data instead (see *What each flag does*).
-//! - **`spinner.min_diameter`.** The `Spinner` offers no size of its own for
-//!   it to bound.
-//! - **The caret's blink.** iced draws the caret 500 ms shown and 500 ms
-//!   hidden, a private constant of its text input and text editor, and never
-//!   stops (`iced_widget` 0.14.2 `src/text_input.rs:1693`,
-//!   `src/text_editor.rs:544`): `input.caret_blink_on`, `.caret_blink_off` and
-//!   `.caret_blink_timeout` reach nothing.
-//!
-//! Where iced's own widget has no field for what the platform draws, the
-//! crate draws it with a widget of its own (feature `widgets`): `switch`
-//! for a track that is not twice as wide as it is tall, `radio` for the
-//! dot's size, `focus_ring` for a ring outside the field's edge,
-//! `tab_indicator` and `tab_flares` for the active tab's line and WinUI 3's
-//! folder-tab corners, and `pick_list_handle` for the platforms' open
-//! chevron.
+//! The crate's README covers the rest: a whole application, the style
+//! functions and `iced_aw`'s, the widget metrics and minimum sizes, fonts and
+//! kerning, the features, accessibility and text scaling, what iced cannot
+//! take, the runtime theme change, and custom, role and animated icons.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -1066,19 +683,19 @@ fn leaked_family(family: &str) -> &'static str {
 /// (e.g., 350 -> Normal, 550 -> Semibold).
 ///
 /// The weight goes into an `iced_core::Font` with the theme's family, which
-/// the crate's *Font Configuration* section builds. iced 0.14 draws it only
-/// where the family has a face at exactly that weight; elsewhere the text
-/// falls through to another family, a monospace one on macOS, unless a face
-/// is filed for the weight as that section describes.
+/// the README's *Fonts* section builds. iced 0.14 draws it only where the
+/// family has a face at exactly that weight; elsewhere the text falls through
+/// to another family, a monospace one on macOS, unless a face is filed for the
+/// weight as that section describes.
 ///
 /// # Example
 ///
 /// ```rust
-/// let (_, resolved) = native_theme_iced::from_preset("catppuccin-mocha", true)?;
-/// let weight = native_theme_iced::to_iced_weight(
-///     native_theme_iced::font_weight(&resolved),
-/// );
-/// # Ok::<(), native_theme_iced::Error>(())
+/// use native_theme_iced::native_theme::{Preset, Theme, ThemeContext};
+///
+/// let resolved = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::dark());
+/// let weight = native_theme_iced::to_iced_weight(native_theme_iced::font_weight(&resolved)?);
+/// # Ok::<(), native_theme_iced::Unmapped>(())
 /// ```
 #[must_use]
 pub fn to_iced_weight(css_weight: u16) -> iced_core::font::Weight {

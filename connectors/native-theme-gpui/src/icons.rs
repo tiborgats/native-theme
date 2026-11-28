@@ -24,8 +24,9 @@
 //! # Role icons
 //!
 //! An icon by its role, in the theme's icon set and text colour:
-//! [`SystemTheme::icon`](native_theme::SystemTheme::icon) loads it from the
-//! set the theme names (a freedesktop icon from that colour mode's icon
+//! an `IconRole` is an `IconProvider`, so
+//! [`load_custom_icon_in`] loads it
+//! from the set the theme names (a freedesktop icon from that scheme's icon
 //! theme) and colours it, a freedesktop icon only where its foreground is
 //! left to the caller (a symbolic icon, a `currentColor` the icon sets no
 //! colour for), so a full-colour one keeps its own palette; [`to_image_source`]
@@ -37,26 +38,33 @@
 //! ```no_run
 //! use gpui_kit::{Styled, img, px};
 //! use native_theme_gpui::icons::to_image_source;
-//! use native_theme_gpui::{IconRole, SystemTheme, icon_sizes};
+//! use native_theme_gpui::native_theme::ResolvedTheme;
+//! use native_theme_gpui::native_theme::icons::{IconRole, load_custom_icon_in};
 //!
-//! # fn role_icon(window: &gpui_kit::Window) -> native_theme_gpui::Result<()> {
-//! let sys = SystemTheme::from_system()?;
-//! let resolved = sys.pick(sys.mode);
-//! let fg = resolved.defaults.text_color;
-//! if let Some(data) = sys.icon(IconRole::ActionCopy, sys.mode, Some(fg)) {
-//!     let logical = icon_sizes(resolved).toolbar;
-//!     let physical = (logical * window.scale_factor()).round() as u32;
-//!     // `None`: `sys.icon` has coloured the icon already.
-//!     if let Some(source) = to_image_source(&data, None, Some(physical)) {
-//!         let icon = img(source).size(px(logical));
-//!     }
+//! # fn f(window: &gpui_kit::Window, resolved: &ResolvedTheme) {
+//! let Some(fg) = resolved.colors.window.foreground else {
+//!     return;
+//! };
+//! let Some(logical) = resolved.icons.sizes.toolbar else {
+//!     return;
+//! };
+//! let physical = (logical * window.scale_factor()).round() as u32;
+//! let icon = load_custom_icon_in(
+//!     &IconRole::ActionCopy,
+//!     resolved.icons.set,
+//!     resolved.icons.theme.as_deref(),
+//!     Some(fg),
+//!     Some(physical),
+//! );
+//! // `None`: the load has coloured the icon already.
+//! if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(physical))) {
+//!     let icon = img(source).size(px(logical));
 //! }
-//! # Ok(())
 //! # }
 //! ```
 //!
 //! An SVG icon is rasterized at the size given; a raster one comes at the
-//! size its loader looked it up at, which `SystemTheme::icon` states.
+//! size its loader looked it up at.
 //!
 //! Every [`ImageSource`] this module builds is an `ImageSource::Render`: an
 //! image gpui draws from as it stands, in the frame that asks for it. The
@@ -1025,11 +1033,10 @@ pub fn animated_frames_to_image_sources(
 /// use native_theme_gpui::native_theme::icons::load_icon_indicator;
 ///
 /// # let text_color = gpui_kit::black();
-/// let loaded = native_theme_gpui::from_system()?;
-/// let set = loaded.icon_set;
-/// let frames = load_icon_indicator(set, loaded.icon_theme.as_deref())
+/// let resolved = native_theme_gpui::native_theme::Theme::from_system_or_default().resolve_current();
+/// let set = resolved.icons.set;
+/// let frames = load_icon_indicator(set, resolved.icons.theme.as_deref())
 ///     .and_then(|anim| animated_frames_to_image_sources_for(set, &anim, Some(text_color), None));
-/// # Ok::<(), native_theme_gpui::Error>(())
 /// ```
 #[must_use]
 pub fn animated_frames_to_image_sources_for(

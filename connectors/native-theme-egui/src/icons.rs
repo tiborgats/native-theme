@@ -566,8 +566,8 @@ pub fn custom_icon_to_image_source(
 ///
 /// ```no_run
 /// use native_theme_egui::egui;
-/// use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image, icon_size};
-/// use native_theme_egui::{IconRole, ThemeAtlas};
+/// use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
+/// use native_theme_egui::{IconRole, ThemeAtlas, icon_size};
 ///
 /// fn warning_icon(ui: &mut egui::Ui) {
 ///     let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
@@ -578,7 +578,10 @@ pub fn custom_icon_to_image_source(
 ///         return;
 ///     };
 ///     let role = IconRole::DialogWarning;
-///     let side = icon_size(theme, IconContext::Toolbar);
+///     // The theme may leave the toolbar's icon size unstated.
+///     let Ok(side) = icon_size(theme, IconContext::Toolbar) else {
+///         return;
+///     };
 ///     let mut key = IconKey::role(role, atlas.icon_set())
 ///         .size(side)
 ///         .tint(ui.visuals().warn_fg_color);

@@ -1,9 +1,65 @@
-//! Style functions that give iced's widgets the platform's own colors: each
-//! function reads its values at their homes in the table of homes into a
-//! source struct and hands it to its core in [`crate::toolkit::styles`], which
-//! builds the style function.
+//! Style functions that give iced's widgets the platform's own colors.
 //!
 //! Requires the `widgets` feature (on by default).
+//!
+//! iced derives every widget style from the six-color `Palette`, so a widget
+//! state it has no palette slot for -- a button's pressed fill, an input's
+//! focus border -- is a value iced invents by lightening or darkening. The
+//! palette this connector builds cannot correct that: the slot does not
+//! exist. These functions do, by handing each widget the resolved theme's own
+//! values.
+//!
+//! Pass a function's style to the widget's style setter, from the
+//! `ResolvedTheme` the iced `Theme` was built from. A function returns
+//! [`Unmapped`] where the theme states a value in a form iced cannot draw;
+//! the widget then keeps iced's own style:
+//!
+//! ```rust
+//! use iced::widget::{Button, TextInput, button, text_input};
+//! use native_theme_iced::native_theme::{Preset, Theme, ThemeContext};
+//! use native_theme_iced::styles;
+//!
+//! let resolved = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+//! let save: Button<'_, ()> = button("Save").style(styles::button_primary(&resolved)?);
+//! let name: TextInput<'_, ()> = text_input("Name", "").style(styles::text_input(&resolved)?);
+//! # Ok::<(), native_theme_iced::Unmapped>(())
+//! ```
+//!
+//! Which function styles which widget:
+//!
+//! | iced widget | Function |
+//! |---|---|
+//! | `button` | [`button`], [`button_primary`], [`button_danger`], [`button_success`], [`button_warning`], [`button_link`], [`button_toggle`], [`toolbar_button`], [`button_default`]; [`segment`] and [`expander`] for the buttons of a segmented control and of an expander's header |
+//! | `text_input`, and `ComboBox::input_style` | [`text_input`] |
+//! | `text_editor` | [`text_editor`] |
+//! | `checkbox` | [`checkbox`], [`checkbox_over`] |
+//! | `radio` | [`radio`] |
+//! | `toggler` | [`toggler`], [`toggler_over`] |
+//! | `pick_list` | [`pick_list`]; [`menu`] for its `menu_style`, and a `ComboBox`'s |
+//! | `slider`, `vertical_slider` | [`slider`], [`vertical_slider`] |
+//! | `scrollable` | [`scrollable`]; [`scrollbar`] for its `direction` |
+//! | `progress_bar` | [`progress_bar`] |
+//! | `rule` | [`rule`]; [`toolbar_rule`] under a toolbar |
+//! | `pane_grid` | [`pane_grid`] |
+//! | `tooltip` | [`tooltip`] |
+//! | `container` | [`container_card`], [`dialog`], [`toolbar`], [`segmented_control`], [`segment_separator`], [`expander_frame`]: the surfaces iced has no widget for |
+//! | `iced::application(..).style(..)` | [`application`], the window's background |
+//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner` |
+//!
+//! Each style captures the values it needs by value and is a `'static`
+//! closure a widget can store. Every closure is `Clone`: it captures only
+//! colors and floats, so cloning is free, and each signature says `+ Clone`,
+//! since an `impl Trait` return type leaks only auto traits.
+//! `iced_aw::SelectionList::new_with` requires it (see `aw::selection_list`).
+//!
+//! A `Style` field the theme does not state is read from iced's own default
+//! for that widget, inside the closure, while the widget is drawn, from the
+//! `&Theme` in effect; a style that reads one assumes that theme is the one
+//! [`crate::to_theme`] built from the same `ResolvedTheme`.
+//!
+//! Each function reads its values at their homes in the table of homes into a
+//! source struct and hands it to its core in the crate's private
+//! `toolkit::styles`, which builds the style.
 
 use iced_core::border::Radius;
 use iced_core::theme::Theme;

@@ -7,11 +7,13 @@
 [![core MSRV: 1.88.0](https://img.shields.io/badge/core%20MSRV-1.88.0-blue.svg)](https://blog.rust-lang.org/2025/06/26/Rust-1.88.0/)
 
 Cross-platform native theme loading for Rust GUI applications. Reads OS themes
-on Linux (KDE, GNOME), macOS, and Windows, or loads any of 17 bundled presets
-(the platforms' own, such as `kde-breeze`, `adwaita`, `windows-11`,
-`macos-tahoe` and `material-3`, and colour schemes such as Catppuccin, Nord,
-Dracula and Tokyo Night), and hands your UI code a fully populated
-`ResolvedTheme`.
+on Linux (KDE, GNOME), macOS, and Windows, or builds any of the seven bundled
+platform presets (`kde-breeze`, `adwaita`, `windows-11`, `macos-monterey`,
+`macos-tahoe`, `material-3` and `ios-13`), optionally coloured by one of 15
+bundled palettes (Catppuccin, Nord, Dracula, Tokyo Night and others), and hands
+your UI code a `ResolvedTheme` for the context it is drawn in: what each
+widget looks like in each state, every value the theme states, and nothing it
+does not state.
 
 **gpui**
 
@@ -53,32 +55,53 @@ feature; the bundled presets need none:
 
 ```toml
 [dependencies]
-native-theme-iced = { version = "0.7", features = ["native"] }
+native-theme-iced = { version = "0.8", features = ["native"] }
 ```
 
 Then follow that crate's Quick start, which installs the theme in a running
 application: [gpui](connectors/native-theme-gpui/README.md#quick-start),
 [iced](connectors/native-theme-iced/README.md#quick-start),
 [egui](connectors/native-theme-egui/README.md#quick-start). Without `native`,
-`from_system()` gives the platform preset on Linux and an error on macOS and
-Windows.
+`Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME, macOS
+and Windows, and the `adwaita` preset on another Linux desktop;
+`Theme::from_system_or_default()` gives the platform's preset where it fails.
 
-## How the 7 crates fit together
+## How the 6 crates fit together
 
 ![native-theme crate relations](docs/assets/crate-relations.svg)
 
 ## Core concepts
 
-- **`Theme`** — the sparse, TOML-shaped definition a preset or file loads. Fields are `Option<T>` because presets may omit almost anything.
-- **`ResolvedTheme`** — the resolved variant (`.variant` of what `Theme::resolve(mode)` returns). Your UI code reads from this. Every font has a value, and so does every colour and size the model requires. The rest are `Option`s, which a theme, a bundled preset included, may leave `None`:
-  - 61 colours, most of them state shades such as `checkbox.hover_background`;
-  - the sizes the model treats as optional (padding sides, menu and list row heights, the menu's least row height, its panel padding and its bar titles' padding, the list header height, toolbar height and item gap, tab item gap and active-indicator width, combobox arrow width, expander arrow gap and content indent, the checkbox's radio indicator width, radio dot diameter and check-mark stroke width, the switch's unchecked thumb diameter), the tooltip show delay, the dialog entrance, the caret's blink, the expander's arrow side and frame, and the tab's active-indicator side: where one is `None`, the toolkit's own value applies;
-  - `tab.active_outward_corner_radius`: where it is `None`, the selected tab's feet are square;
-  - `defaults.focus_ring_keyboard_only`: where it is `None`, a connector draws the focus ring on any focus;
-  - `defaults.font_whole_pixels`: where it is `None`, the font sizes keep their fraction;
-  - the switch's track and thumb outlines, their colours (five of the 61) and widths: where they are `None`, no outline is drawn, and a disabled track outline's colour left `None` takes the enabled one;
-  - the slider handle's outline, its colours (three of the 61) and width: where the width is `None`, a connector draws its own outline, where it is 0, none.
-- **Preset** — a named, bundled theme (e.g. `catppuccin-mocha`, `kde-breeze`, `macos-monterey`). Load with `Theme::preset("name")`.
+- **`Theme`** — a recipe: a `Preset` with layers over it, lowest first: the
+  system's settings (`Theme::from_system()` reads them), a palette or a light
+  and a dark one, an explicit accent, patches and transforms. Nothing is
+  resolved until you ask.
+- **`ResolvedTheme`** — what `theme.resolve(&ctx)` returns for one
+  `ThemeContext` (scheme, contrast level, motion, reduced transparency, text
+  scale, reading direction, an inactive window and the other accessibility
+  flags); `theme.resolve_current()` resolves for the context the system is in.
+  Your UI code reads from this: the colour roles, typography, icons, layout
+  metrics, timings, the focus ring, the caret, the window's chrome and 27
+  widgets. A widget whose look changes with its state is asked per state,
+  variant, size, surface, position or orientation:
+  `resolved.button.body(WidgetState::HOVER)`,
+  `resolved.checkbox.indicator(WidgetState::CHECKED | WidgetState::HOVER)`.
+  Each part says which properties the theme states (`stated`) and which a rule
+  for the asked state wrote (`from_state`). A property the theme does not
+  state is unstated, never a value made up for it, and a connector keeps its
+  toolkit's own there.
+- **`Preset`** — one of the seven compiled platform presets:
+  `Theme::preset(Preset::KdeBreeze)`, `Preset::ALL`, `Preset::detect()` for
+  the running platform's, `Preset::from_name("kde-breeze")`.
+- **`Palette`** — 20 colour slots that recolour a preset while it keeps its own
+  geometry, fonts and materials:
+  `Theme::preset(Preset::MacosTahoe).with_palette(Palette::catppuccin_mocha())`,
+  or a light and a dark one that follow the scheme,
+  `.with_palettes(Palette::catppuccin_latte(), Palette::catppuccin_mocha())`.
+  The 15 bundled palettes are behind the `palettes` feature, on by default.
+- **`ThemePatch`** — a sparse change laid over the resolved theme: a corner or
+  spacing scale, font families, colour roles, rules for a widget's parts
+  (`with_patch`). A theme file is read by `Theme::from_toml` (feature `toml`).
 - **Connector** — a small crate that maps `ResolvedTheme` onto a GUI framework's native theming system. You depend on one of these.
 
 ## See it in action
@@ -128,6 +151,12 @@ Licensed under any of
 - [0BSD License](https://opensource.org/license/0bsd)
 
 at your option.
+
+The `native-theme` crate also holds two files ported from Apache-2.0 sources,
+Material's dynamic colour (`m3_role`) and Android's font-scale converter, each
+with its notice in [`native-theme/NOTICE`](native-theme/NOTICE), so its own
+licence expression adds `AND Apache-2.0`.
+<!-- open: native-theme/Cargo.toml's licence expression and NOTICE are set at the cut (plan M5 step 1.6); spec §9 names `(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND MIT`, whose MIT part is for a `platform/win_ui.rs` not in the tree on 4d1bca745. Check this paragraph and the badge against the expression the cut writes. -->
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall

@@ -61,19 +61,24 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
 ///
-/// **Build it once** per theme and icon set -- [`crate::spinner`] reads the
+/// **Build it once** per theme and icon set -- [`crate::spinner()`] reads the
 /// icon theme from the file system and recolours every frame -- and call
 /// [`Spinner::view`] with the time since the animation started, redrawing on
 /// a timer (`iced::time::every`) while it shows.
 ///
 /// ```rust,no_run
-/// use native_theme_iced::{AccessibilityPreferences, IconSet, ResolvedTheme, Spinner};
+/// use native_theme_iced::native_theme::{MotionPreference, ResolvedTheme};
 ///
-/// # fn f(resolved: &ResolvedTheme, prefs: &AccessibilityPreferences, start: std::time::Instant) -> iced::Element<'static, ()> {
+/// # fn f(resolved: &ResolvedTheme, start: std::time::Instant) -> native_theme_iced::Mapped<iced::Element<'static, ()>> {
 /// // On a theme or icon-set change:
-/// let spinner = Spinner::new(resolved, IconSet::Freedesktop, Some("breeze"));
-/// // In view():
-/// spinner.view(start.elapsed(), prefs.reduce_motion)
+/// let spinner = native_theme_iced::spinner(
+///     resolved,
+///     resolved.icons.set,
+///     resolved.icons.theme.as_deref(),
+/// )?;
+/// // In view(), `start` an `Instant` the application keeps:
+/// let reduce_motion = resolved.context.motion != MotionPreference::Full;
+/// Ok(spinner.view(start.elapsed(), reduce_motion))
 /// # }
 /// ```
 ///

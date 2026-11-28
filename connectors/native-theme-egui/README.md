@@ -3,13 +3,13 @@
 `native-theme-egui` themes an [egui](https://github.com/emilk/egui)
 application from a [`native-theme`](https://crates.io/crates/native-theme)
 theme: the OS's own, read at run time, or one of native-theme's bundled
-presets. One call gives every widget the theme's colours, strokes, radii,
-spacing and text sizes with no further code. The values that belong to one
-kind of widget — an input's border, a checkbox's checked fill, a menu's
-items — reach the widgets the application puts in that widget's role scope:
-egui's `Style` holds one set of widget visuals per interaction state
-(inactive, hovered, active, …), shared by every kind of widget, so one global
-`Style` cannot hold them all.
+presets, optionally coloured by one of its palettes. One call gives every
+widget the theme's colours, strokes, radii, spacing and text sizes with no
+further code. The values that belong to one kind of widget — an input's
+border, a checkbox's checked fill, a menu's items — reach the widgets the
+application puts in that widget's role scope: egui's `Style` holds one set of
+widget visuals per interaction state (inactive, hovered, active, …), shared
+by every kind of widget, so one global `Style` cannot hold them all.
 
 The companion crate
 [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md) draws
@@ -19,8 +19,9 @@ requires are in [Compatibility](#compatibility); to start, see
 
 ## What it does
 
-A `ThemeAtlas` compiles a `native_theme` theme, once per theme change, into
-egui's own types, and hands them to egui through egui's own seams:
+A `ThemeAtlas` compiles a native-theme `ResolvedTheme` for each colour
+scheme, once per theme change, into egui's own types, and hands them to egui
+through egui's own seams:
 
 1. **The base style.** `ThemeAtlas::install` writes a base `egui::Style` into
    both `egui::Theme`s with `Context::set_style_of`. Every widget reads it with
@@ -32,20 +33,22 @@ egui's own types, and hands them to egui through egui's own seams:
    `ThemeAtlas::role_modifier`, or `role_modifier(ui, role, variant)` from a
    `Ui`, for a popup or a menu; `ThemeAtlas::menu_bar_modifier`, or
    `menu_bar_modifier(ui)`, for a `MenuBar`'s titles: the `Role::Menu` style
-   with the theme's menu-bar title fills, text colour and padding. A
+   with the theme's menu-bar title fills, text colour and padding
+   (`menu_bar.item`, `menu_bar.item_label`). A
    `TextEdit` in a `Role::Input` scope takes the input's borders, corner
-   radius, text colours and padding; a plain single-line field takes one
-   padding per axis, the mean of the two sides where a theme states different
-   ones (windows-11), and the accessors are the exact route, each side its
-   own; a multi-line field's route is `text_area_margin` and
-   `text_area_frame`. A checked box in `Role::Checkbox` with
-   `RoleVariant::Selected` takes the checked fill, and a button in
-   `Role::Button` or a drop-down in `Role::ComboBox` its own font size. Inside a `Role::List` scope egui's
-   non-interactive stroke, which draws a separator and a group's frame, is
-   `list.grid_color` at `list.border.line_width`; no `Surface` is a list's, so
-   a list's own outline is a `Frame` the application builds from
-   `list.border`'s colour, width and corner radius (`next::to_color32`,
-   `convert::to_corner_radius`).
+   radius, text colours and padding (`input.field`, `input.text`); a plain
+   single-line field takes one padding per axis, the mean of the two sides
+   where a theme states different ones (windows-11), and the accessors are the
+   exact route, each side its own; a multi-line field's route is
+   `text_area_margin` and `text_area_frame`. A checked box in `Role::Checkbox`
+   with `RoleVariant::Selected` takes the checked fill, and a button in
+   `Role::Button` or a drop-down in `Role::ComboBox` its own font size. Inside
+   a `Role::List` scope egui's non-interactive stroke, which draws a separator
+   and a group's frame, is `list.grid_color` at
+   `list.container(NONE).stroke.width`; no `Surface` is a list's, so a list's
+   own outline is a `Frame` the application builds from
+   `list.container(NONE)`'s stroke and corners (`stroke_color_of`,
+   `stroke_width_of`, `radius_of`).
 3. **Surface frames.** One `egui::Frame` per `Surface` — window, title bar,
    dialog, popover, tooltip, card, side and central panels — from
    `ui.native_frame(surface)` or `ThemeAtlas::surface_frame`.
@@ -54,42 +57,41 @@ What the base style carries, among others:
 
 | From the theme | Into egui's `Style` |
 |---|---|
-| the window background, `defaults.background_color` | `visuals.panel_fill` |
-| the menu background | `visuals.window_fill` |
-| the text and muted text colours | `visuals.widgets.*.fg_stroke`, `visuals.weak_text_color` |
-| the button's fills, border, corner radius, padding and minimum height | `visuals.widgets.{inactive,hovered,active,open}`, `spacing.button_padding`, `spacing.interact_size.y` — shared by every interactive widget |
-| the selection, link, warning and error colours | `visuals.selection`, `hyperlink_color`, `warn_fg_color`, `error_fg_color` |
-| the window border, the window and menu corners, the shadows | `visuals.window_stroke`, `window_corner_radius`, `menu_corner_radius`, `window_shadow`, `popup_shadow` |
-| a text field's fill, its caret and the caret's blink | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
-| the scroll bar | `spacing.scroll`, the thumb fills in `visuals.widgets` |
-| the widget gap, the slider rail, the check box, the combo box width | `spacing.item_spacing`, `slider_rail_height`, `icon_width`, `icon_spacing`, `combo_width` |
-| the tooltip's delay and width | `interaction.tooltip_delay`, `spacing.tooltip_width` |
-| the body, monospace, caption and section-heading sizes | `text_styles` `Body`, `Monospace`, `Small`, `Heading` |
-| reduced motion | `animation_time`, `scroll_animation` |
+| the window background, `colors.window.background` | `visuals.panel_fill` |
+| the menu background, `menu.panel(NONE).fill` | `visuals.window_fill` |
+| the text and muted text colours, `colors.window.foreground` and `.foreground_muted` | `visuals.widgets.*.fg_stroke`, `visuals.weak_text_color` |
+| the button's fills, stroke, corners, padding and least height, `button.body` at rest, hovered and pressed | `visuals.widgets.{inactive,hovered,active,open}`, `spacing.button_padding`, `spacing.interact_size.y` — shared by every interactive widget |
+| the selection, link, warning and error colours (`colors.selection`, `colors.link`, `colors.warning`, `colors.error`) | `visuals.selection`, `hyperlink_color`, `warn_fg_color`, `error_fg_color` |
+| the window frame's stroke, corners and shadow (`window.frame(normal)`), the menu's corners and shadow | `visuals.window_stroke`, `window_corner_radius`, `menu_corner_radius`, `window_shadow`, `popup_shadow` |
+| a text field's fill (`input.field(NONE).fill`), the caret's colour (`colors.caret`) and its blink (`caret.blink_on_ms`, `caret.blink_off_ms`) | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| the scroll bar (`scrollbar.track`, `scrollbar.thumb`) | `spacing.scroll`, the thumb fills in `visuals.widgets` |
+| the widget gap (`layout.widget_gap`), the slider rail, the check box, the combo box width | `spacing.item_spacing`, `slider_rail_height`, `icon_width`, `icon_spacing`, `combo_width` |
+| the tooltip's delay (`timings.tooltip_show_ms`) and width (`tooltip.panel.max_size[0]`) | `interaction.tooltip_delay`, `spacing.tooltip_width` |
+| the body, monospace, caption and headline sizes (`typography`) | `text_styles` `Body`, `Monospace`, `Small`, `Heading` |
+| reduced motion (the context's `motion`) | `animation_time`, `scroll_animation` |
 
 egui's own frames for every `Window`, `Modal`, menu, popup, tooltip and
 `ComboBox` list fill from `visuals.window_fill` (`Frame::window`,
 `Frame::menu`, `Frame::popup`), so each of them takes the menu background.
-To give a window the window colour, `window.background_color`, hand it
+To give a window the window colour, `window.frame(normal).fill`, hand it
 `Window::frame(ui.native_frame(Surface::Window))`, or
 `ThemeAtlas::surface_frame(theme, Surface::Window)` where no `Ui` is at hand.
 
-The complete list, one row per native leaf with the egui field it reaches or
-why it reaches none, is the mapping document in the API reference, rendered
+The complete list, one row per home of the model with the egui field it
+reaches or why it reaches none, is the mapping document in the API reference, rendered
 from [`mapping.toml`](mapping.toml).
+
 
 The install also registers a plugin that paints the platform's focus ring
 around the widget with keyboard focus (where the theme says the platform shows
-it for keyboard focus only, `defaults.focus_ring_keyboard_only`, only after a
-key press) and, where the platform integration
-reports no colour scheme (Linux), tells egui the OS one when the atlas carries
-it (`from_system`, `to_egui_atlas`, `from_preset`, `Builder::os_mode`). A
-widget whose ring is not a rounded rectangle round its own rect, such as a
-switch's track beside its label, tells the plugin its outline with
-`register_focus_shape`. The
+it for keyboard focus only, `focus_ring.trigger`, only after a key press) and,
+where the platform integration reports no colour scheme (Linux), tells egui
+the OS one when the atlas carries it (`Builder::os_mode`). A widget whose ring
+is not a rounded rectangle round its own rect, such as a switch's track beside
+its label, tells the plugin its outline with `register_focus_shape`. The
 values no `Style` field carries — the info colours, the warning text colour,
-the text-scale roles, a `TextEdit`'s margin and frame, the dialog button
-order, icon sizes — are free functions of the crate root and of `icons`.
+the text roles, a `TextEdit`'s margin and frame, the dialog button order, icon
+sizes — are free functions of the crate root.
 
 ## How it fits
 
@@ -148,7 +150,7 @@ Add the crate to your `Cargo.toml`, with the OS readers (`native`):
 ```toml
 [dependencies]
 eframe = "0.37.0"
-native-theme-egui = { version = "0.7", features = ["native"] }
+native-theme-egui = { version = "0.8", features = ["native"] }
 ```
 
 The examples name egui through the connector's re-export,
@@ -156,12 +158,15 @@ The examples name egui through the connector's re-export,
 [How it fits](#how-it-fits) says. With these two dependencies cargo resolves
 one egui, so `eframe::egui` is the same crate.
 
-Install the OS theme once, where eframe hands you the `Context`, and let egui
-follow the OS light/dark preference:
+Install the OS theme once, where eframe hands you the `Context`. The atlas
+holds a theme for each of egui's two schemes, and each scheme is resolved for
+an active and an inactive window, whose title-bar frame it fills from; where
+the OS theme cannot be read (no reader feature, a reader that fails),
+`Theme::from_system_or_default` gives the platform's preset:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::from_system;
+use native_theme_egui::native_theme::{Scheme, Theme};
 
 struct MyApp;
 
@@ -171,31 +176,56 @@ impl eframe::App for MyApp {
     }
 }
 
+fn install(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+    let theme = Theme::from_system_or_default();
+    let os = theme.context().clone();
+    let [light, light_inactive, dark, dark_inactive] = [
+        os.clone().with_scheme(Scheme::Light),
+        os.clone().with_scheme(Scheme::Light).with_window_active(false),
+        os.clone().with_scheme(Scheme::Dark),
+        os.clone().with_scheme(Scheme::Dark).with_window_active(false),
+    ]
+    .map(|context| theme.resolve(&context));
+    native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?.install(ctx);
+    ctx.set_theme(if os.scheme == Scheme::Dark {
+        egui::ThemePreference::Dark
+    } else {
+        egui::ThemePreference::Light
+    });
+    Ok(())
+}
+
 fn main() -> eframe::Result {
     eframe::run_native(
         "my-app",
         eframe::NativeOptions::default(),
         Box::new(|cc| {
-            if let Ok(loaded) = from_system() {
-                loaded.atlas.install(&cc.egui_ctx);
+            if let Err(error) = install(&cc.egui_ctx) {
+                eprintln!("the theme was not installed: {error}");
             }
-            cc.egui_ctx.set_theme(egui::ThemePreference::System);
             Ok(Box::new(MyApp))
         }),
     )
 }
 ```
 
-Or a bundled preset with a bundled palette laid over it, in the 0.8.0 model
-(`native_theme::next`): the preset's geometry and fonts in the palette's
-colours. A palette locks both schemes to its own (`catppuccin-mocha` is dark),
-so both scheme slots resolve dark; each slot is resolved for an active and an
-inactive window, and `next::to_theme` builds one atlas of the four. That atlas
-carries no OS colour mode, so this recipe pins the scheme:
+The atlas `to_theme` builds carries no OS colour mode, so the recipe pins the
+scheme the OS was in when it was read. To have egui follow the OS's
+light/dark preference with `egui::ThemePreference::System`, build the atlas
+with `ThemeAtlas::builder` and give it the OS's mode with `Builder::os_mode`:
+the install plugin feeds it to egui where the integration reports no scheme
+(Linux).
+
+
+Or a bundled preset with a bundled palette laid over it: the preset's
+geometry and fonts in the palette's colours. A palette locks both schemes to
+its own (`catppuccin-mocha` is dark), so both scheme slots resolve dark; each
+slot is resolved for an active and an inactive window, and `to_theme` builds
+one atlas of the four. This recipe pins the scheme:
 
 ```rust,no_run
 use native_theme_egui::egui::{self, ThemePreference};
-use native_theme_egui::native_theme::next::{Palette, Preset, Theme, ThemeContext};
+use native_theme_egui::native_theme::{Palette, Preset, Theme, ThemeContext};
 
 fn install_preset(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
     let palette = Palette::from_name("catppuccin-mocha").ok_or("not a bundled palette")?;
@@ -207,16 +237,19 @@ fn install_preset(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>>
         ThemeContext::dark().with_window_active(false),
     ]
     .map(|context| theme.resolve(&context));
-    native_theme_egui::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
+    native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
         .install(ctx);
     ctx.set_theme(ThemePreference::Dark);
     Ok(())
 }
 ```
 
-`ThemeAtlas::builder` takes every input one by one — the two variants, the
-layout, the accessibility preferences, a font plan, the OS colour mode, the icon
-set and theme, and a `style_patch` applied after the mapping.
+`ThemeAtlas::builder` takes the same four themes and, one by one, what a
+theme does not carry: a font plan, the OS colour mode and a `style_patch`
+applied after the mapping. The name, the layout gaps, the accessibility
+preferences (the theme's context), the icon set and each scheme's icon theme
+come from the themes themselves; what the atlas holds once is the light
+theme's.
 
 ## Window background
 
@@ -226,7 +259,7 @@ colour is a translucent near-black, `rgba(12, 12, 12, 180)` (`:248-252`). A
 panel fill the theme states translucent or transparent — `windows-11`'s
 sidebar, WinUI's docked `NavigationView` pane over the window backdrop — lies
 over that colour, so return the base style's `panel_fill`, the theme's
-`defaults.background_color`, as the showcase does:
+`colors.window.background`, as the showcase does:
 
 ```rust,no_run
 use native_theme_egui::egui;
@@ -260,6 +293,13 @@ impl eframe::App for MyApp {
   give a `Window` or a `Modal` its frame from
   `native_frame`, and make `ui.native_set_style(role, variant)` the first
   statement *inside* its closure for the body.
+- **`Mapped` and `Unmapped`.** A value the theme may leave unstated, or state
+  in a form egui cannot take (a fill of layers that are all gradients, a
+  stroke per side that does not reduce to one), is returned as `Mapped<T>`:
+  the value, or the `Unmapped` home it needs (`Unmapped::home`, such as
+  `input.field(NONE).stroke.width`). Where the theme states nothing for a
+  value egui has one of its own for, egui's stays; the atlas reports each
+  value it draws otherwise than stated as a `Note` in `ThemeAtlas::notes`.
 - **Without an atlas** every call degrades to egui's own behaviour; none
   panics. `role_modifier(ui, ..)` returns `None` then: pass the popup or the
   menu no style, and it keeps egui's own.
@@ -268,14 +308,21 @@ impl eframe::App for MyApp {
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::{NativeThemeUiExt, ResolvedTheme, Role, RoleVariant, Surface};
+use native_theme_egui::native_theme::ResolvedTheme;
+use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant, Surface};
 
 fn form(ui: &mut egui::Ui, t: &ResolvedTheme, name: &mut String) {
     ui.native_frame(Surface::Card).show(ui, |ui| {
         let id = egui::Id::unique("name");
         ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-            let frame = native_theme_egui::input_frame(ui, id, t);
-            ui.add(egui::TextEdit::singleline(name).id(id).frame(frame));
+            let field = egui::TextEdit::singleline(name).id(id);
+            // The theme's frame, or egui's own where the theme states a
+            // value it needs in a form egui cannot draw.
+            let field = match native_theme_egui::input_frame(ui, id, t) {
+                Ok(frame) => field.frame(frame),
+                Err(_) => field,
+            };
+            ui.add(field);
         });
         ui.native_scope(Role::Button, RoleVariant::Normal, |ui| {
             let _ = ui.button("Save");
@@ -286,75 +333,90 @@ fn form(ui: &mut egui::Ui, t: &ResolvedTheme, name: &mut String) {
 
 The free accessors cover what no `Style` field holds: `input_margin` and
 `input_frame` for a `TextEdit`, `text_area_margin` and `text_area_frame` for
-a multi-line one, `expander_icon` for a `CollapsingHeader`'s
-arrow, `text_role_font` and `text_role_line_height` for the caption, heading,
-dialog-title and display roles, `window_title_bar_font` and
-`window_title_bar_text_color`, `dialog_button_order`, `list_header_height`
-for `TableBuilder::header`, `toolbar_button_checked_background` and
+a multi-line one (the frame with the notes on values it draws otherwise than
+stated), `expander_icon` for a `CollapsingHeader`'s arrow
+(`expander.arrow(NONE).color`), `text_role_font`, `text_role_line_height` and
+`text_role_weight` for the caption, heading, dialog-title and display roles,
+`window_title_bar_font` and `window_title_bar_text_color`,
+`dialog_button_order`, `list_header_height` for `TableBuilder::header`,
+`list_header_font`, `toolbar_button_checked_background` and
 `toolbar_button_checked_border_color` for a checked toolbar button's fill and
-line, `default_button` for a dialog's default button
-(`Some` where the theme states `button.default_button_background`, `None`
-where the default button is the primary one: draw it then as a selected
-button in the `Role::Button` scope, which takes `button.primary_background`
-and `primary_text_color`; since egui's `Button::fill` and `Button::stroke`
-override every on-hover effect, the application picks the look from the
-button's previous response: at rest `fill`, `text` and `stroke`, hovered
-`hover_stroke`, focused and not pressed `focus_stroke`, pressed `hover_stroke`
-and no fill or label colour, so that egui draws the plain button's pressed
-fill and label), `icons::icon_size`, and the colours egui has no
-slot for (`info_color`, `warning_text_color`, …). `tooltip_show_delay` is the
-delay the atlas writes into `Style::interaction.tooltip_delay`, as a
-`Duration`, for a tooltip the application times itself.
-`selection_inactive_text_color` is the text over
-`selection_inactive_background`, the selection of a view without the focus
-(egui has one selection pair), and `list_header_hover_background` and
+line, `default_button` for a dialog's default button (`Some` where a rule
+states `button.body(DEFAULT).fill`, with its label colour
+`button.label(DEFAULT).color` and its frame, and under the pointer and
+focused the frames a rule states for `button.body(HOVER)` and
+`button.body(FOCUS_VISIBLE)`; `None` where the default button is the primary
+one: draw it then as a selected button in the `Role::Button` scope, which
+takes `button.body(NONE; variant=Primary).fill` and
+`button.label(NONE; variant=Primary).color`; since egui's `Button::fill` and
+`Button::stroke` override every on-hover effect, the application picks the
+look from the button's previous response: at rest `fill`, `text` and
+`stroke`, hovered `hover_stroke`, focused and not pressed `focus_stroke`,
+pressed `hover_stroke` and no fill or label colour, so that egui draws the
+plain button's pressed fill and label), `icon_size`, and the colours egui has
+no slot for (`info_color`, `info_text_color`, `warning_text_color`,
+`disabled_text_color`, …). `tooltip_show_delay` is the delay the atlas writes
+into `Style::interaction.tooltip_delay`, as a `Duration`, for a tooltip the
+application times itself. `selection_inactive_text_color` is the text over
+`selection_inactive_background` (`colors.selection.unfocused_foreground` and
+`.unfocused_background`), the selection of a view without the focus (egui has
+one selection pair), and `list_header_hover_background` and
 `list_header_active_background` are the fills of a hovered and a pressed
-column-header section where the theme states them (`None` otherwise), for a
-header the application paints, since egui_extras' header row has no hover. A
-leaf that needs no conversion is read from the `ResolvedTheme` itself
-(`ThemeAtlas::resolved_for`). A button in the toolbar
-role is a flat tool button: the role colours its hover and press, and at rest fills and
-rounds it as `toolbar.button(NONE)` states (macos-tahoe's capsule), leaving the rest to the
-button where the theme states none; its `RoleVariant::Disabled` cell fills a disabled one as
-a rule states `toolbar.button(DISABLED)`'s fill. Make it flat with
-`Button::frame_when_inactive(false)`, or in a scope whose resting fill and border colour are
-transparent; both keep its size, and both hide a stated rest fill.
+column-header section where the theme states them (`list.header(HOVER).fill`,
+`list.header(PRESSED).fill`; `None` otherwise), for a header the application
+paints, since egui_extras' header row has no hover. `flat_button` and
+`mixed_checkbox` lay the flat button's and the mixed check box's states over a
+scope's visuals per call, for the widgets the atlas has no cell for. The part
+reads (`fill_of`, `state_fill_of`, `stroke_color_of`, `stroke_width_of`,
+`radius_of`, `padding_of`, `text_color_of`, …) give any part's stated values
+as egui takes them, `None` where the theme states none. A leaf that needs no
+conversion is read from the `ResolvedTheme` itself
+(`ThemeAtlas::resolved_for`). A button in the toolbar role is a flat tool
+button: the role colours its hover and press, and at rest fills and rounds it
+as `toolbar.button(NONE)` states (macos-tahoe's capsule), leaving the rest to
+the button where the theme states none; its `RoleVariant::Disabled` cell
+fills a disabled one as a rule states `toolbar.button(DISABLED)`'s fill. Make
+it flat with `Button::frame_when_inactive(false)`, or in a scope whose resting
+fill and border colour are transparent; both keep its size, and both hide a
+stated rest fill.
+
+The resolved theme's text sizes are already scaled by the text scale it was
+resolved for (the context's `text_scale`), so a size read from it, or from an
+accessor, is the size the atlas installed.
 
 ## Fonts
 
-With the `system-fonts` feature (on by default) `from_preset`, `from_system`
-and `to_egui_atlas` attach `fonts::FontPlan::from_system`, which asks
+With the `system-fonts` feature (on by default) `to_theme` attaches
+`font_plan_from_system`'s plan of the light theme's text, which asks
 native-theme for the faces of the theme's font families and installs them as
-the head of egui's `Proportional` and `Monospace` families. Without a base of
-the application's own, the plan's base is `FontDefinitions::default()` under
-the application's egui features: egui 0.37 adds its two emoji faces,
-`NotoEmoji-Regular` and `emoji-icon-font`, only under its
-`monochrome_emoji_fonts` feature, and `default_fonts`, which an eframe
-application with eframe's default features has, still gives Ubuntu-Light,
-Hack and `egui-icons`, the face of `egui::special_emojis`
-(`epaint-0.37.0/src/text/font_definitions.rs`). An
-application with fonts of its own passes them as the plan's base. On the OS
-theme, `SystemThemeExt::to_egui_builder` is the builder `to_egui_atlas` builds,
-before its `build()`, so every OS input stays and the second `fonts` call
-replaces the first:
+the head of egui's `Proportional` and `Monospace` families; without the
+feature it leaves the `Context`'s fonts alone, egui's default faces until the
+application sets others. Without a base of the application's own, the plan's
+base is `FontDefinitions::default()` under the application's egui features:
+egui 0.37 adds its two emoji faces, `NotoEmoji-Regular` and
+`emoji-icon-font`, only under its `monochrome_emoji_fonts` feature, and
+`default_fonts`, which an eframe application with eframe's default features
+has, still gives Ubuntu-Light, Hack and `egui-icons`, the face of
+`egui::special_emojis` (`epaint-0.37.0/src/text/font_definitions.rs`). An
+application with fonts of its own passes them as the plan's base, on the
+builder `to_theme` is the shortcut of:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::fonts::FontPlan;
-use native_theme_egui::native_theme::SystemTheme;
-use native_theme_egui::{SystemThemeExt, ThemeAtlas};
+use native_theme_egui::native_theme::ResolvedTheme;
+use native_theme_egui::{ThemeAtlas, Unmapped, font_plan_from_system};
 
-fn atlas(defs: egui::FontDefinitions) -> native_theme_egui::Result<ThemeAtlas> {
-    let sys = SystemTheme::from_system()?;
-    Ok(sys
-        .to_egui_builder()
-        .fonts(FontPlan::from_system(&sys.light).with_base(defs))
-        .build())
+fn atlas(
+    [light, light_inactive, dark, dark_inactive]: [&ResolvedTheme; 4],
+    defs: egui::FontDefinitions,
+) -> Result<ThemeAtlas, Unmapped> {
+    ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+        .fonts(font_plan_from_system(light).with_base(defs))
+        .build()
 }
 ```
 
-A `Builder::style_patch` of the application's own goes on the same builder,
-and `ThemeAtlas::builder` takes the same plan for any other theme.
+A `Builder::style_patch` of the application's own goes on the same builder.
 Installing the installed atlas again (the one `ThemeAtlas::from_ctx` returns)
 keeps the fonts and icons the application added since, restoring only the base
 styles, its own `TextStyle::Name` keys kept; `ThemeAtlas::clear` then `install`
@@ -393,9 +455,9 @@ else: it sets no fonts, forgets no icon and requests no repaint.
 | `material-icons` | on | the bundled Material icon set |
 | `lucide-icons` | on | the bundled Lucide icon set |
 | `system-icons` | on | the system icon lookup: freedesktop icon themes, SF Symbols and Windows' Segoe Fluent glyphs (native-theme's feature also turns `material-icons` on) |
-| `system-fonts` | on | `FontPlan::from_system`, and the system typeface in `from_preset`, `from_system` and `to_egui_atlas` |
+| `system-fonts` | on | `font_plan_from_system`, and the system typeface in `to_theme` |
 | `svg-rasterize` | off | native-theme's in-process SVG rasteriser, whose output `icons::to_color_image` converts |
-| `native` | off | the OS readers, so `from_system`, `native_theme_egui::native_theme::SystemTheme::from_system` and `ThemeWatcher::system_rebuild` read the OS theme |
+| `native` | off | the OS readers, so `native_theme_egui::native_theme::Theme::from_system` reads the OS theme |
 | `watch` | off | `ThemeWatcher`, which follows the OS theme's changes |
 
 Each forwards to the `native-theme` feature of the same name. With
@@ -403,46 +465,53 @@ Each forwards to the `native-theme` feature of the same name. With
 smaller. The OS readers are the `native` feature, off by default as in
 native-theme (a `native-theme` dependency of your own can name its finer
 `kde`, `portal`, `macos` and `windows` instead, one platform each); without
-one, `from_system()` is the platform preset on Linux and an error on macOS
-and Windows. `watch` needs a reader feature too.
+one, `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
+macOS and Windows, and the `adwaita` preset on another Linux desktop, and
+`Theme::from_system_or_default()` gives the platform's preset where it
+fails. `watch` needs a reader feature too.
+
+<!-- open: spec §9 and the plan's step 6 have the three connectors enable native-theme's `toml` or `serde` feature where they call `Theme::from_toml` or serialise a theme; whether this crate then forwards a `toml` feature of its own is set by step 6. -->
 
 ## Accessibility
 
-`Builder::accessibility` — and `from_preset`'s `prefs`, `from_system` and
-`to_egui_atlas` with the OS's own preferences — carries the text-scaling factor
-and reduced motion into the atlas. Every text size the atlas installs is
-multiplied by the factor; geometry is not: paddings, radii, widths and icon
-sizes keep the theme's values. Reduced motion sets egui's animation time to
-zero and turns scroll animation off. The accessors that return a text size
-take the same preferences, and `scaled_text_size` scales a size read from the
-`ResolvedTheme` directly.
-`Context::set_zoom_factor` is the user's zoom, and this crate never touches it.
+The atlas compiles each scheme with the context its theme was resolved for:
+every text size it installs is the theme's, which the resolve has already
+multiplied by the context's text scale (`ThemeContext::text_scale`, the OS's
+text-scaling factor in a theme `Theme::from_system` read); geometry is not
+scaled: paddings, radii, widths and icon sizes keep the theme's values. A
+motion other than `Full` (reduced motion) sets egui's animation time to zero
+and turns scroll animation off. `ThemeAtlas::accessibility` returns the light
+theme's context as preferences; a size read with an accessor is the installed
+size as it is, and scaling it again by these preferences scales it twice. To
+follow a change of the preferences, resolve the theme again in the new context
+and install the new atlas. `Context::set_zoom_factor` is the user's zoom, and
+this crate never touches it.
 
 ## Common recipes
 
 ### Apply user overrides to the OS theme
 
-An overlay states only what it changes, in both variants: the atlas holds
-both, and egui draws the one of its colour scheme, so an overlay of
-`[light.defaults]` alone changes nothing on screen under a dark scheme.
+A change of the application's own is laid over the theme before it is
+resolved, so it reaches both schemes: an accent with `Theme::with_accent`, a
+palette with `with_palette` or `with_palettes`, and anything else with a
+`ThemePatch` (`with_patch`; a patch file is read by `ThemePatch::from_toml`,
+feature `toml`):
 
 ```rust,no_run
-use native_theme_egui::SystemThemeExt;
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{SystemTheme, Theme};
+use native_theme_egui::native_theme::{Color, Scheme, Theme};
 
-fn install_customised(ctx: &egui::Context) -> native_theme_egui::Result<()> {
-    let sys = SystemTheme::from_system()?;
-    let overlay = Theme::from_toml(r##"
-[light.defaults]
-accent_color = "#ff6600"
-
-[dark.defaults]
-accent_color = "#ff6600"
-"##)?;
-    let customised = sys.with_overlay(&overlay)?;
-    customised.to_egui_atlas().install(ctx);
-    ctx.set_theme(egui::ThemePreference::System);
+fn install_customised(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+    let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
+    let os = theme.context().clone();
+    let [light, light_inactive, dark, dark_inactive] = [
+        os.clone().with_scheme(Scheme::Light),
+        os.clone().with_scheme(Scheme::Light).with_window_active(false),
+        os.clone().with_scheme(Scheme::Dark),
+        os.with_scheme(Scheme::Dark).with_window_active(false),
+    ]
+    .map(|context| theme.resolve(&context));
+    native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?.install(ctx);
     Ok(())
 }
 ```
@@ -450,20 +519,42 @@ accent_color = "#ff6600"
 ### Runtime theme change
 
 With the `watch` feature and a reader feature (`native`),
-`ThemeWatcher::start(ctx, rebuild)` rebuilds the atlas on the watcher thread on
-every OS theme change and wakes egui; the UI thread installs it:
+`ThemeWatcher::start(ctx, rebuild)` runs `rebuild` on the watcher thread on
+every OS theme change and wakes egui; the UI thread installs the atlas it
+returns. The rebuild reads the OS theme again and builds exactly what the
+application built at start-up, every builder input included:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::ThemeWatcher;
+use native_theme_egui::native_theme::{Scheme, Theme};
+use native_theme_egui::{ThemeAtlas, ThemeWatcher};
 
 struct MyApp {
     watcher: Option<ThemeWatcher>,
 }
 
+/// The OS theme's atlas, read again on each change.
+fn rebuild() -> native_theme_egui::native_theme::Result<ThemeAtlas> {
+    let theme = Theme::from_system()?;
+    let os = theme.context().clone();
+    let [light, light_inactive, dark, dark_inactive] = [
+        os.clone().with_scheme(Scheme::Light),
+        os.clone().with_scheme(Scheme::Light).with_window_active(false),
+        os.clone().with_scheme(Scheme::Dark),
+        os.with_scheme(Scheme::Dark).with_window_active(false),
+    ]
+    .map(|context| theme.resolve(&context));
+    native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive).map_err(|unmapped| {
+        native_theme_egui::native_theme::Error::InvalidTheme {
+            path: unmapped.home().to_owned(),
+            reason: unmapped.to_string(),
+        }
+    })
+}
+
 impl MyApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let watcher = ThemeWatcher::start(&cc.egui_ctx, ThemeWatcher::system_rebuild).ok();
+        let watcher = ThemeWatcher::start(&cc.egui_ctx, rebuild).ok();
         Self { watcher }
     }
 }
@@ -481,20 +572,18 @@ impl eframe::App for MyApp {
 }
 ```
 
-`system_rebuild` is the rebuild for an application on the OS theme; one that
-built its atlas with inputs of its own passes a closure that builds the same
-again: with fonts or a `style_patch` of its own, which `system_rebuild` would
-drop, it adds them to `SystemThemeExt::to_egui_builder`, as in [Fonts](#fonts).
-`system_rebuild` reads with `from_system()`, which picks the running OS
-version's preset, so an application that pinned a preset with
-`native_theme_egui::native_theme::SystemTheme::from_system_with_preset(name)`
-passes a closure that reads with it again:
-`native_theme_egui::native_theme::detect::invalidate_caches()`, then
-`from_system_with_preset(name)` and `SystemThemeExt::to_egui_atlas` (or
-`to_egui_builder`). A failed rebuild keeps the installed theme, reports its
-message through `last_error` and requests a repaint, as a successful one does.
-Dropping the watcher stops it. KDE Plasma, GNOME and Budgie, macOS and Windows
-are watched; another Linux desktop returns an error from `start`.
+`ThemeWatcher::system_rebuild` is that rebuild ready-made: it reads the
+system theme and builds the atlas, its error a `RebuildError`, the reading's
+(`RebuildError::Theme`) or the theme's (`RebuildError::Unmapped`).
+
+The native-theme watcher clears native-theme's detection caches before it
+runs the rebuild, so `Theme::from_system()` there reads the OS afresh. An
+application that pinned a preset with `Theme::from_system_with_preset(preset)`
+reads with it again in its closure. A failed rebuild keeps the installed
+theme, reports its message through `last_error` and requests a repaint, as a
+successful one does. Dropping the watcher stops it. KDE Plasma, GNOME and
+Budgie, macOS and Windows are watched; another Linux desktop returns an error
+from `start`.
 
 ### Custom icons
 
@@ -507,8 +596,8 @@ has one, which is also its alt text:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image, icon_size};
-use native_theme_egui::{IconProvider, ThemeAtlas};
+use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
+use native_theme_egui::{IconProvider, ThemeAtlas, icon_size};
 # use std::borrow::Cow;
 # use native_theme_egui::IconSet;
 # #[derive(Debug)]
@@ -526,8 +615,10 @@ fn play_pause_icon(ui: &mut egui::Ui) {
     let Some(theme) = atlas.resolved_for(scheme) else {
         return;
     };
+    let Ok(side) = icon_size(theme, IconContext::Toolbar) else {
+        return;
+    };
     let set = atlas.icon_set();
-    let side = icon_size(theme, IconContext::Toolbar);
     let icon = AppIcon::PlayPause;
     let mut key = IconKey::name(icon.icon_name(set).unwrap_or("play-pause"), set)
         .size(side)
@@ -541,14 +632,17 @@ fn play_pause_icon(ui: &mut egui::Ui) {
 }
 ```
 
+`icon_size` is `Unmapped` where the theme states no size for the context
+(`icons.sizes.toolbar`); the recipe then draws no icon.
+
 ### Role icons
 
 An icon by its role, in the installed theme's icon set and a tint:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image, icon_size};
-use native_theme_egui::{IconRole, ThemeAtlas};
+use native_theme_egui::icons::{IconContext, IconKey, custom_icon_to_image};
+use native_theme_egui::{IconRole, ThemeAtlas, icon_size};
 
 fn warning_icon(ui: &mut egui::Ui) {
     let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
@@ -558,8 +652,10 @@ fn warning_icon(ui: &mut egui::Ui) {
     let Some(theme) = atlas.resolved_for(scheme) else {
         return;
     };
+    let Ok(side) = icon_size(theme, IconContext::Toolbar) else {
+        return;
+    };
     let role = IconRole::DialogWarning;
-    let side = icon_size(theme, IconContext::Toolbar);
     let mut key = IconKey::role(role, atlas.icon_set())
         .size(side)
         .tint(ui.visuals().warn_fg_color);
@@ -572,10 +668,10 @@ fn warning_icon(ui: &mut egui::Ui) {
 }
 ```
 
-The icon comes from the installed theme's icon set (`ThemeAtlas::icon_set`) and,
-for a freedesktop set, its icon theme for the scheme egui draws
-(`ThemeAtlas::icon_theme`), at the theme's size. An `IconRole` is an
-`IconProvider`, so `icons::custom_icon_to_image` (and
+The icon comes from the installed theme's icon set (`ThemeAtlas::icon_set`,
+`icons.set`) and, for a freedesktop set, its icon theme for the scheme egui
+draws (`ThemeAtlas::icon_theme`, `icons.theme`), at the theme's size. An
+`IconRole` is an `IconProvider`, so `icons::custom_icon_to_image` (and
 `custom_icon_to_image_source`, its `ImageSource`) load a role as they load an
 application's own icon; `icons::to_image` takes icon data the application
 loaded itself.
@@ -648,7 +744,7 @@ lists them all.
 egui's `MenuButton` draws a menu-bar title from the pointer alone
 (`egui-0.37.0/src/containers/menu.rs`): only a `SubMenuButton` draws its
 `open` look while its menu shows. So `menu_bar_modifier`'s open fill
-(`menu.bar_open_background`, Breeze's focus colour) reaches a bar title only
+(`menu_bar.item(OPEN).fill`, Breeze's focus colour) reaches a bar title only
 where the application swaps the style's `widgets.open` in while that title's
 menu is open, as the showcase's menu bar does.
 
@@ -656,32 +752,30 @@ egui draws a pressed menu item in `widgets.active`, which is also the look of
 the item the keyboard focuses (`egui-0.37.0/src/widget_style/mod.rs`), and
 the arrow keys move that focus along a menu's items
 (`egui-0.37.0/src/containers/menu.rs`): Breeze's pressed look
-(`menu.active_background`, `active_text_color`) would stay on every
-keyboard-selected item, where Breeze draws the hover look. So a pressed menu
-item keeps the hover look, its outline included.
+(`menu.item(PRESSED).fill`, `menu.item_label(PRESSED).color`) would stay on
+every keyboard-selected item, where Breeze draws the hover look. So a pressed
+menu item keeps the hover look, its outline included.
 
 egui pads a menu item's text by one `button_padding.x` on both sides, so the
-item takes `menu.border.padding.left` on both where the theme states it: the
-shortcut text, which egui lays out flush right in the padding
+item takes `menu.item(NONE).padding.left` on both where the theme states it:
+the shortcut text, which egui lays out flush right in the padding
 (`Button::shortcut_text`), and a submenu's arrow end that far from the right
 edge, 14 px under kde-breeze where Breeze's shortcut and arrow end 27 px
 from it.
 
-A hovered row's outline (`list.hover_border_color`) is drawn by the
+A hovered row's outline (`list.highlight(HOVER).stroke.color`) is drawn by the
 application where it paints its rows, as the showcase's list and command
 palette do. egui_extras' `TableBuilder` fills a hovered row cell by cell with
 `widgets.hovered.bg_fill` and draws no line round it
 (`egui_extras-0.37.0/src/layout.rs`); its column line runs through header and
 body alike in `noninteractive.bg_stroke` (`egui_extras-0.37.0/src/table.rs`),
-so the header's section line (`list.header_separator_color`) is drawn where the
-application paints its header, as the showcase's Basic table does.
+so the header's section line (`list.header_separator(NONE).fill`) is drawn
+where the application paints its header, as the showcase's Basic table does.
 
 egui's own `Slider` strokes its handle in `fg_stroke`, the colour that also
 letters its value (`egui-0.37.0/src/widgets/slider_core.rs`,
-`egui-0.37.0/src/style.rs`), so the knob's outline
-(`slider.thumb_border_color`, `thumb_border_line_width`,
-`thumb_hover_border_color`, `thumb_focus_border_color`) is drawn by
-native-theme-egui-widgets' `Slider`.
+`egui-0.37.0/src/style.rs`), so the knob's outline (`slider.thumb`'s stroke at
+rest, hovered and focused) is drawn by native-theme-egui-widgets' `Slider`.
 
 A submenu opens egui's 2.0 points from its menu's frame
 (`MenuConfig::submenu_gap`, `egui-0.37.0/src/containers/menu.rs`): a field of
@@ -690,29 +784,30 @@ native-theme's model states no such gap.
 
 One egui colour, `visuals.extreme_bg_color`, fills the scroll-bar groove, a
 `ProgressBar`'s track and `Frame::canvas`. The base style puts the theme's
-scroll-bar track there; a `ProgressBar` inside `Role::ProgressBar` takes
-`progress_bar.track_color`. Where the scroll bar is an overlay one with a fully
-transparent track (macOS), the groove's opacities are 0 and the slot takes the
-input background instead. A solid scroll bar's groove is painted at full
-opacity, so its track stays in the slot even when the theme states it
-transparent, as `windows-11` and `kde-breeze` do: there a canvas frame and a
-progress bar outside its role have no fill.
+scroll-bar track there (`scrollbar.track(NONE).fill`); a `ProgressBar` inside
+`Role::ProgressBar` takes `progress_bar.track(NONE).fill`. Where the scroll
+bar is an overlay one with a fully transparent track (macOS), the groove's
+opacities are 0 and the slot takes the input background instead. A solid
+scroll bar's groove is painted at full opacity, so its track stays in the slot
+even when the theme states it transparent, as `windows-11` and `kde-breeze`
+do: there a canvas frame and a progress bar outside its role have no fill.
 
 egui paints a scroll bar's handle at rest with `visuals.widgets.inactive.bg_fill`,
-so the base style puts `scrollbar.thumb_color` there; egui has no slot of its own
-for it. The same slot fills an unscoped slider's rail and handle, a check box and a
-radio button. Where the handle is pale, as Breeze's grey is (`kde-breeze`, #cbcdcd /
-#46494b), an unscoped slider's rail all but disappears on the window (1.4:1 /
-1.7:1). A slider inside `Role::Slider` takes `slider.track_color`.
+so the base style puts the fill of the handle of a view without the focus
+(`scrollbar.thumb(UNFOCUSED_VIEW).fill`) there;
+egui has no slot of its own for it. The same slot fills an unscoped slider's
+rail and handle, a check box and a radio button. Where the handle is pale, as
+Breeze's grey is (`kde-breeze`, #cbcdcd / #46494b), an unscoped slider's rail
+all but disappears on the window (1.4:1 / 1.7:1). A slider inside
+`Role::Slider` takes `slider.track(NONE).fill`.
+
 
 ### What the 0.8.0 model states that egui cannot draw
 
-The `next` module maps the 0.8.0 model (`native_theme::next`), which states
-more than 0.7.2 did: `next::to_theme` builds the same `ThemeAtlas` from it,
-and each crate-root accessor has a twin there. Where egui has a receiver,
-`next` wires the value through; where it has none, the value is dropped as
+The 0.8.0 model states more than 0.7.2 did. Where egui has a receiver, the
+connector wires the value through; where it has none, the value is dropped as
 listed here, and a value the theme leaves unstated is egui's own
-(docs/v0.8.0-spec.md §10, rule 0).
+(docs/archive/v0.8.0-spec.md §10, rule 0).
 
 - **The focus ring's kind.** The install plugin strokes one ring round
   the focused widget's rect grown by the ring's offset, outward from that
@@ -724,7 +819,7 @@ listed here, and a value the theme leaves unstated is egui's own
   the model places a ring (spec §2, `FocusIndicator`). The line's corners
   are the widget's grown by the offset, or `focus_ring.corners` where the
   theme states them; each ring's far edge is concentric. A `kind` of
-  `Fill` or `Underline` is no ring: `next::to_theme` returns
+  `Fill` or `Underline` is no ring: `to_theme` returns
   `Unmapped("focus_ring.kind")` for it; a second ring stated per side is
   `Unmapped`, and so are concentric corners, which need the container's
   radius. A ring stated per side is no ring, with no error and no note.
@@ -769,19 +864,19 @@ listed here, and a value the theme leaves unstated is egui's own
   `RectShape::stroke`). A part's stroke stated per side (`Stroke::Complex`)
   whose four sides have one width and solid colours, at least three of them
   the same colour, is drawn as a uniform stroke of that width and colour in
-  the stroke's alignment (`Stroke::prevailing`, docs/v0.8.0-spec.md §10,
+  the stroke's alignment (`Stroke::prevailing`, docs/archive/v0.8.0-spec.md §10,
   rule 2): the fourth side's other colour, such as WinUI's elevation edge,
   is not drawn. Every other per-side stroke (different widths, a side
   painted as layers or not painted, two colours on two sides each) keeps
   egui's own stroke, as if the theme stated none, and the part reads
-  (`next::stroke_color_of`, `next::stroke_width_of`) return `None`; the
+  (`stroke_color_of`, `stroke_width_of`) return `None`; the
   atlas reports each such stroke it meets as a `Note::Unmapped` at its home
   in `ThemeAtlas::notes`.
 - **Corners.** egui rounds a rect with four circular radii, each a whole
   point up to 255 (`epaint-0.37.0/src/corner_radius.rs`, `CornerRadius`),
-  and the atlas rounds each part by one radius (`next::radius_of`). A
+  and the atlas rounds each part by one radius (`radius_of`). A
   continuous corner (`CornerCurve::Continuous`, Apple's) is drawn as the
-  circular corner of the stated radius (docs/v0.8.0-spec.md §10, rule 2),
+  circular corner of the stated radius (docs/archive/v0.8.0-spec.md §10, rule 2),
   and Widget Info marks its value `(drawn circular)`; per-corner radii
   that are one are drawn as that radius, and a pill as 255, which epaint
   clamps to half the rect's shorter side (`epaint-0.37.0`
@@ -789,7 +884,7 @@ listed here, and a value the theme leaves unstated is egui's own
   passes 510 points is rounded by 255 only. Where the theme states a
   part's radii per corner and they differ, or states them concentric with
   a container, the part keeps egui's own radius, and the atlas (and
-  `next::text_area_frame`, for the multi-line field) reports it as a
+  `text_area_frame`, for the multi-line field) reports it as a
   `Note::Unmapped` at the corners' home. Per-corner radii that differ are
   a limit of this connector, not of egui, whose `CornerRadius` holds one
   radius per corner: the atlas carries one radius per part (one `f32`). A
@@ -801,7 +896,7 @@ listed here, and a value the theme leaves unstated is egui's own
   per frame (`Frame::shadow`, `egui-0.37.0/src/containers/frame.rs`) and
   one each for windows and popups (`Visuals::window_shadow`,
   `popup_shadow`). The atlas draws the first outset layer a surface states
-  (docs/v0.8.0-spec.md §10, rule 2): the window frame's into
+  (docs/archive/v0.8.0-spec.md §10, rule 2): the window frame's into
   `window_shadow`, the menu panel's (else the popover panel's) into
   `popup_shadow`, and each dialog's, popover's, tooltip's, card's and
   panel's into its frame, its lengths rounded to whole points. An inset layer and every layer after the
@@ -812,14 +907,15 @@ listed here, and a value the theme leaves unstated is egui's own
   (`epaint-0.37.0/src/shapes/rect_shape.rs`, `RectShape::fill`). A fill the
   theme states as layers (`Paint::Complex`, a gradient among them) is drawn
   in the one colour the model gives in its place, its fallback colour
-  (docs/v0.8.0-spec.md §10, rule 2), and as egui's own fill where it gives
-  none, layers that are all gradients. The fill readers `next::fill_of` and
-  `next::state_fill_of` take the fill's home and return those layers as
+  (docs/archive/v0.8.0-spec.md §10, rule 2), and as egui's own fill where it gives
+  none, layers that are all gradients. The fill readers `fill_of` and
+  `state_fill_of` take the fill's home and return those layers as
   `Unmapped` at it (rule 4), not as the `None` of a fill the theme leaves
   unstated; the atlas reports each such fill its styles take as a
   `Note::Unmapped` at its home in its notes, and the companion crate
   `native-theme-egui-widgets` each one its widgets read
-  (`next_fills_unmapped`), egui's own drawn there.
+  (`fills_unmapped`), egui's own drawn there.
+
 - **Where a translucent stroke lies.** egui ends a rect's fill at the
   stroke's inner edge (`epaint-0.37.0/src/tessellator.rs`,
   `stroke_and_fill_path`), so a stroke the theme lays `Outside` the part is
@@ -830,13 +926,13 @@ listed here, and a value the theme leaves unstated is egui's own
   the fill under its inner half only (src/style/line.rs). An opaque stroke
   is drawn exactly in every alignment. An application that hands a stroke
   per call (`Button::stroke`) composites it the same way with
-  `next::stroke_color_over`.
+  `stroke_color_over`.
 - **A checked toolbar button hovered or pressed.** egui fills and letters
   a selected `Button` from `visuals.selection` in every state
   (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`),
   so no cell gives a checked tool button the hovered and pressed fills and
   labels a theme states (`toolbar.button(HOVER|CHECKED)`,
-  `(PRESSED|CHECKED)`, macOS). `next::toolbar_button_checked` returns them
+  `(PRESSED|CHECKED)`, macOS). `toolbar_button_checked` returns them
   with the resting ones, each where the theme states it for `CHECKED`: a
   rule for `CHECKED` states `toolbar.button(CHECKED)`'s fill (its label
   `toolbar.button_label(CHECKED)`'s), or the state's own query asking
@@ -875,7 +971,7 @@ listed here, and a value the theme leaves unstated is egui's own
   width is drawn as a transparent one of the resting width, which keeps the
   box; one stated between none and the resting width is drawn at its
   stated width, and the button grows by the difference in that state
-  (src/style/variants.rs, `flat_cell`; docs/v0.8.0-spec.md §10, rule 4).
+  (src/style/variants.rs, `flat_cell`; docs/archive/v0.8.0-spec.md §10, rule 4).
   No bundled preset states such a width.
 - **A disabled primary button's own outline.** egui outlines every button
   of a state from that state's `bg_stroke`, and a selected one only fills
@@ -891,7 +987,7 @@ listed here, and a value the theme leaves unstated is egui's own
   (`AccentButtonBorderBrushDisabled`, transparent) and egui draws the push
   button's resting one on it; under high contrast with a palette kept, the
   palette's border in place of the grey text the primary button states
-  (docs/v0.8.0-spec.md §10, rule 4).
+  (docs/archive/v0.8.0-spec.md §10, rule 4).
 
 ## Semver
 
@@ -907,8 +1003,8 @@ listed here, and a value the theme leaves unstated is egui's own
    `#[non_exhaustive]`, so enriching one stays additive too.
 5. Adding a free accessor is additive.
 6. `ThemeAtlas`, `Builder`, `FontPlan`, `IconKey` and — behind feature `watch` —
-   `ThemeWatcher` are opaque, and `NativeThemeUiExt` and `SystemThemeExt` are
-   sealed, so adding a method to any of them is additive.
+   `ThemeWatcher` are opaque, and `NativeThemeUiExt` is sealed, so adding a
+   method to any of them is additive.
 
 `Surface::Panel` and both `FontBytes` tuple variants are deliberately
 exhaustive: on a tuple variant the attribute would make the variant impossible
@@ -946,10 +1042,9 @@ platform it runs on (`kde-breeze` on KDE Plasma, `adwaita` on Linux,
 macOS, and `material-3` everywhere); Palette lays one of the bundled
 palettes (`Palette::BUNDLED_NAMES`) over it, or `none`, the preset's own
 colours, and locks both schemes to the palette's. The installed egui styles
-and frames are built from the 0.8.0 theme of that choice
-(`ThemeAtlas::next_builder`), and the showcase's own refinements on the
-pages and the chrome read the same theme, as the Palette row's hover text
-says.
+and frames are built from the theme of that choice (`ThemeAtlas::builder`),
+and the showcase's own refinements on the pages and the chrome read the same
+theme, as the Palette row's hover text says.
 Its flags `--theme`, `--palette`, `--variant`, `--icon-set`, `--tab` and
 `--screenshot` start it on a given preset, palette, variant, icon set and
 tab, or capture the window with its title bar to a PNG (macOS and Windows;
@@ -968,6 +1063,7 @@ so the capture and the dump hold its popup and rows (any title of the
 menu bar, without case, opens its menu, and an unknown one is reported and
 ignored; on macOS, where the menus are the system menu bar's, every one is).
 
+
 The release screenshots (`.github/workflows/screenshots.yml`) and
 `scripts/generate_screenshots_egui.sh` build the showcase with
 `--all-features`, so every feature-gated section is in the captures: over the
@@ -977,6 +1073,8 @@ the OS theme, so it shows the theme the run started with, as the gpui and iced
 showcases' captures do.
 
 ## Gallery
+
+<!-- open: the gallery's entries follow the capture scripts' theme lists, which the cut's step 6 sets ("the theme lists of the capture scripts"); `catppuccin-mocha` is a palette in 0.8.0, dark only, so its light capture's name and caption are the asset run's to settle. -->
 
 **Theme switching**
 

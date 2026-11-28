@@ -16,10 +16,10 @@
 //! is missing.
 //!
 //! Each function reads the model where the table of homes
-//! (`native-theme/tests/next_homes.toml`) places the 0.7.2 field the old
-//! mapping reads, by the query its row names, and hands the values to the
-//! function the old mapping hands its own reads to, so the two share
-//! everything after the read.
+//! (`native-theme/tests/next_homes.toml`, removed at the 0.8.0 cut) placed
+//! the 0.7.2 field 0.7.2's mapping read, by the query its row names, and
+//! hands the values to the toolkit-side function 0.7.2's mapping handed its
+//! own reads to (`toolkit`), so the two shared everything after the read.
 //!
 //! A 0.7.2 field that is a soft option of a state (`button.active_background`,
 //! `scrollbar.thumb_active_color`, `button.checked_background`, ...) is unset
@@ -342,7 +342,7 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
 /// theme's scheme.
 ///
 /// Builds a custom theme using `Theme::custom_with_fn()`, which:
-/// 1. Maps the 6 Palette fields from the theme's colours ([`to_palette`])
+/// 1. Maps the 6 Palette fields from the theme's colours
 /// 2. Generates an Extended palette, then overrides `background.base.text`,
 ///    secondary, background.weak and the status-family `.base.text` entries
 ///    via `extended::apply_overrides()`
@@ -503,7 +503,7 @@ fn text_weight(text: &TextStyle, home: &'static str) -> Mapped<u16> {
 ///
 /// iced 0.14 draws a weight only where the family has a face at exactly
 /// that weight, and otherwise falls through to another family; see the
-/// crate's *Font Configuration* section.
+/// README's *Fonts* section.
 ///
 /// # Errors
 ///
@@ -735,8 +735,8 @@ pub fn mono_font_family(r: &ResolvedTheme) -> &str {
 /// `size_px`. The receivers are `Text::size` and `font`; `text_size` and
 /// `font` on `checkbox`, `radio`, `toggler` and `pick_list`; `size` and
 /// `font` on `text_input`, `combo_box` and `text_editor`.
-/// [`crate::to_iced_weight`] turns the weight into iced's; the crate's
-/// *Font Configuration* section shows the whole `Font`, with the family,
+/// [`crate::to_iced_weight`] turns the weight into iced's; the README's
+/// *Fonts* section shows the whole `Font`, with the family,
 /// and what iced 0.14 draws for a weight the family has no face of.
 #[must_use]
 pub fn font_size(r: &ResolvedTheme) -> f32 {

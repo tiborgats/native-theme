@@ -1,228 +1,50 @@
 //! gpui toolkit connector for native-theme.
 //!
-//! Maps [`ResolvedTheme`] data to gpui-component's theming system:
+//! Turns a native-theme [`ResolvedTheme`](native_theme::ResolvedTheme) into a
+//! configured gpui-component theme and installs it:
 //!
-//! - **build** a gpui-component theme: `from_system()` (the OS theme),
-//!   `from_preset()` (a bundled preset) or `to_theme()` (a
-//!   `ResolvedTheme` you already hold);
-//! - **install** it: `apply`, or `apply_system_theme` for both variants
-//!   of the OS theme at once, and [`apply_accessibility`] when a preference
-//!   changes at run time;
+//! - **build** one with [`to_theme`], or **install** one with [`apply`], which
+//!   also installs the base layer (gpui-base's scroll bars and resize
+//!   handles) and an observer that keeps what the theme's `ThemeConfig`
+//!   cannot carry installed across gpui-component's own light/dark switch;
 //! - **per-widget geometry and colours** that `ThemeColor` cannot carry: the
-//!   [`geometry`] builders and the [`variants`], fed by
-//!   `cx.native()`;
-//! - **scrollbars and resize handles**, which gpui-base draws: [`base_layer`],
-//!   which `apply` installs and keeps installed;
+//!   [`toolkit::geometry`] builders and the [`toolkit::variants`];
 //! - **icons** in the theme's icon set, gpui-component's widgets' too:
 //!   [`icons`];
 //! - **theme-drawn controls** for the parts gpui-component draws from literals
 //!   of its own: the `widgets` module (feature `widgets`, on by default).
 //!
-//! # Quick Start
+//! A value the theme leaves unstated where the connector installs one, or
+//! states in a form gpui cannot take, comes back as [`Unmapped`], which names
+//! the theme's home of it; `apply` then installs nothing.
 //!
-//! Initialise gpui-component, then install the OS theme, or a bundled preset
-//! where the OS theme cannot be read:
+//! # Quick start
 //!
-//! ```no_run
-//! use native_theme_gpui::{
-//!     AccessibilityPreferences, SystemTheme, apply, apply_system_theme, from_preset,
-//! };
+//! A preset resolved in each scheme with the OS's context, both installed, so
+//! that gpui-component's own `Theme::change` and `sync_system_appearance`
+//! switch between the two native palettes:
 //!
-//! gpui_kit::application().run(|cx| {
-//!     // Before `apply`: an `init` afterwards switches to light and resets the scroll bar mode.
-//!     gpui_kit::init(cx);
-//!     match SystemTheme::from_system() {
-//!         // Both variants, so `Theme::sync_system_appearance` switches between them.
-//!         Ok(sys) => apply_system_theme(&sys, cx),
-//!         Err(_) => {
-//!             let prefs = AccessibilityPreferences::from_system();
-//!             if let Ok((theme, resolved)) = from_preset("adwaita", false, &prefs) {
-//!                 apply(theme, &resolved, &prefs, cx);
-//!             }
-//!         }
-//!     }
-//!     // Then open the windows with `gpui_kit::open_window`.
-//! });
+//! ```rust,no_run
+//! use native_theme_gpui::apply;
+//! use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+//!
+//! # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
+//! let os = Theme::from_system_or_default().context().clone();
+//! let theme = Theme::preset(Preset::Adwaita);
+//! apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
+//! apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?; // dark is now current; both are stored
+//! # Ok(())
+//! # }
 //! ```
 //!
-//! `SystemTheme::from_system()` reads the OS theme with the `native` feature
-//! (see [Features](#features)). Nothing reaches the windows until `apply` or
-//! `apply_system_theme` runs; `from_preset()`, `from_system()` and
-//! `to_theme()` only build a theme. Once one is installed,
-//! `cx.native()` is the input of the [`geometry`]
-//! builders. To have gpui-component's widgets draw their own icons in the
-//! theme's set, an application installs an `icons::WidgetIcons` handle
-//! (feature `svg-rasterize`; see the README's *The widgets' own icons*).
+//! Call `gpui_kit::init` (or `gpui_component::init`) before `apply`: an `init`
+//! afterwards switches the theme to light mode and resets the scroll bar mode.
 //!
-//! # Manual Path
-//!
-//! For full control over the resolve/validate/convert pipeline:
-//!
-//! ```no_run
-//! use native_theme_gpui::{AccessibilityPreferences, ColorMode, Theme, to_theme};
-//!
-//! let nt = Theme::preset("catppuccin-mocha")?;
-//! let resolved = nt.resolve(ColorMode::Dark)?;
-//! let prefs = AccessibilityPreferences::from_system();
-//! let theme = to_theme(&resolved.variant, &nt.name, resolved.mode.is_dark(), &prefs);
-//! // Then `apply(theme, &resolved.variant, &prefs, cx)`.
-//! # Ok::<(), native_theme_gpui::Error>(())
-//! ```
-//!
-//! # Single-Mode Behavior
-//!
-//! Each call to `from_preset()` or `to_theme()` produces a theme for exactly
-//! one mode (light or dark). The `is_dark` parameter selects which variant to
-//! load from the preset's TOML. Presets that only define one variant will return
-//! that variant for both `is_dark=true` and `is_dark=false` (the resolution
-//! pipeline falls back to the available variant), and `from_preset()` builds
-//! the theme in that variant's mode
-//! ([`Resolved::mode`](crate::native_theme::theme::Resolved::mode)). To support
-//! runtime light/dark switching, call `from_preset()` once per mode and
-//! `apply` both: each `apply` stores its variant, and gpui-component's
-//! `Theme::change` / `sync_system_appearance` then switch between the two
-//! native palettes, the observer `apply` installs restoring after each switch
-//! what the installed `ThemeConfig` cannot carry or gpui-component caps: the 12
-//! base-palette colours and the native `selection`, `list_active` and
-//! `table_active` (`apply`, step 8).
-//!
-//! # What each flag does
-//!
-//! The four [`AccessibilityPreferences`] flags reach the connector through the
-//! preferences `from_preset()`, `to_theme()`, `apply` and
-//! [`apply_accessibility`] take; `from_system()` and `apply_system_theme`
-//! use the OS reading.
-//!
-//! | Flag | The connector applies | The application forwards |
-//! |------|-----------------------|--------------------------|
-//! | `text_scaling_factor` | `font_size` and `mono_font_size` times [`AccessibilityPreferences::text_scale_factor`], through [`AccessibilityPreferences::scaled`] (a size the factor would make infinite, subnormal or zero stays as stated); `font_size` is the window rem, so every rem-relative size in gpui-component follows; the [`geometry`] builders scale the widget fonts they set | a size it sets itself, through [`scaled_text_size()`] |
-//! | `reduce_motion` | `apply` and [`apply_accessibility`] switch gpui's `App::reduce_motion` on, which the `widgets` spinner reads | its own animations read `cx.reduce_motion()` |
-//! | `reduce_transparency` | no dialog or sheet scrim: `ThemeColor::overlay` is transparent | translucent surfaces of its own |
-//! | `high_contrast` | nothing, by design: high contrast belongs in the theme data, which a reader fills with what the platform draws under it (the Windows reader writes the high-contrast system colours, the GNOME reader libadwaita's high-contrast focus ring, and the macOS reader's system colours follow Increase Contrast, `docs/evidence/os-probe/2026-10-26-run-40320895749/os-probe-macos-14/increase-contrast-on/probe.toml`), so the theme carries it already; `is_high_contrast` reads the flag | its own colours, if they should change |
-//!
-//! # Theme Field Coverage
-//!
-//! The connector maps [`ResolvedTheme`] onto gpui-component's `ThemeColor`
-//! (all 140 colour fields), `ThemeConfig` (fonts, radii, the window's corner
-//! radius, shadow, highlighter), the styled `Theme`'s `focus_ring`,
-//! `scrollbar_mode`, `highlight_theme` and `cursor_blink`,
-//! and gpui-base's scrollbar and resize-handle styles.
-//!
-//! | Category | Mapped | Notes |
-//! |----------|--------|-------|
-//! | `defaults` colors | 14 of 25 | text_color, muted_color, accent_color, border.color, focus_ring_color, shadow_color (the dialog overlay's colour, at an alpha of its own), and the four status colours with their text colours; the window background comes from `window.background_color` |
-//! | `defaults` geometry | radius, radius_lg, shadow, focus ring | fonts scaled by the text-scaling factor |
-//! | `button` | all 28 `button*` plus `primary*` / `secondary*` | solid native surfaces, the semantic colours each variant read in gpui-component 0.5.1, not upstream's tinted house style; flat buttons via [`toolkit::variants::ghost_button`]; the hover border via `variants::bordered_button`; a dialog's default button via `variants::default_button` and [`geometry::default_button_rest`] |
-//! | `tab` | 5 of 10 colours | geometry is upstream work (`Tab`'s render writes its own height, radius and text size into the style bag the caller's setters fill, `tab/tab.rs:986-994` at gpui-component 0.10.0) |
-//! | `sidebar` | 5 of 6 | background, font.color, selection_background, selection_text_color, border.color |
-//! | `window` | 6 of 6 | background_color, title_bar_background, border colour and corner radius (`window_radius`, the corners of a client-decorated window); title_bar_font family, size, weight, style and colour via `geometry::title_bar`; the inactive title bar's fill and text via `geometry::title_bar_inactive` |
-//! | `input` | 6 of 16 + geometry | border, caret, selection_background; the caret's blink (`caret_blink_on`, `caret_blink_off`, `caret_blink_timeout`) as `cursor_blink`, installed by `apply`; height, line height, padding, radius, border, text and its colour via `geometry::input`; the fill, and a disabled field's fill and text colour, via `geometry::input_fill`; the code `Editor`'s fill, and where it is translucent its gutter's, the fill over `window.background_color`, through the highlight theme (its current line, line numbers and syntax colours stay upstream's scheme, and so do the status colours the scheme states: a hint's in both modes, a warning's in light mode, several backgrounds and borders in dark mode, and 0.9's `created`, `modified` and `deleted`; see [the backlog](https://github.com/tiborgats/native-theme/blob/main/docs/todo.md), *gpui: the editor's status colours are partly upstream's scheme*), and its line height via `geometry::editor` |
-//! | `scrollbar` | colours + geometry | track/thumb colours, widths, inset, min length via `base_layer` |
-//! | `status_bar` | 3 of 3 | background, border colour; the border's padding sides and the font's family, size, weight, style and colour via `geometry::status_bar` |
-//! | `table` | head, from `list.header_background` / `list.header_font` | the model states no footer colour, so `table_foot*` are derived |
-//! | `slider`, `switch` | 2 colours each | fill/thumb colours; a checked switch's track, `switch.checked_background`, via `variants::switch_color` for `Switch::color`; geometry upstream; the slider thumb's outline via the `widgets` module's `ThumbOutline` (feature `widgets`) |
-//! | `progress_bar` | fill + geometry | height, radius, min width via `geometry::progress` |
-//! | `list` | 7 of 16 + geometry | background, alternate row, selection, hover, grid, header background and header font colour; the background and the frame via `geometry::list`, the receiver of the fill (the `list` token has no reader in gpui-component 0.10.0); row height, padding, font via `geometry::list_item`; a selected row's text colour via `geometry::list_item_selected`; header height via `geometry::list_header_height` for `DataTable::header_row_height`; the part of a searchable list's row that matches the query, `list_highlight_foreground`, in the resting text colour, `defaults.text_color`, since the model states no colour for a match |
-//! | `menu` | 2 colours + geometry | hover_background, hover_text_color → `accent`, `accent_foreground` (upstream's item highlight); row height, the least row height, padding, icon gap, font via `geometry::menu_item` on an application-drawn row |
-//! | `segmented_control` | 1 of 9 | background → `tab_bar_segmented`, the track of a segmented `TabBar` |
-//! | `popover` | 2 of 3 + geometry | background, font.color; padding, radius and edge (`border.color` at `border.line_width`) via `geometry::popover` |
-//! | `combo_box` | geometry | height, width, padding, radius, font via `geometry::select` and `geometry::combobox`; the fill, and a disabled trigger's fill and text colour, via `geometry::combo_box_fill` |
-//! | `card`, `expander` | geometry | the card's padding, radius, edge and fill via `geometry::group_box_content`; the expander's title height and colour via `geometry::accordion_title`, its edge colour via `geometry::accordion`, its hover fill via `geometry::accordion_hover` |
-//! | `tooltip` | show delay + geometry | `show_delay` installed by `apply` as gpui-base's `TooltipDefaults` show delay, and `tooltip_show_delay` for GPUI's own `.tooltip()` on an element; background, font, padding, border, radius via `geometry::tooltip`, max width as `max_w(tooltip.max_width)` on a `Tooltip::new` bubble, or via `geometry::tooltip_content` for a tooltip without a key binding |
-//! | `dialog` | entrance + geometry | `entrance` via `geometry::dialog_entrance`, both styles as `DialogEntrance::Fade` (gpui-component draws neither a scaling nor a rising entrance); padding, min width, min height, radius, fill and edge colour via `geometry::dialog`, max width via `geometry::dialog_max_width`, button gap via `geometry::dialog_footer`, fonts via `geometry::dialog_title` and `geometry::dialog_description` |
-//! | `link` | 3 of 8 + geometry | font.color, hover_text_color, active_text_color; background_color via `geometry::link`, where the `Link` widget paints no background of its own (`link.rs:73-90`); `link.hover_background` has no receiver — the `Link` widget paints no background in any state, a `ButtonVariant::Link` button paints `Theme::transparent` in every state, and that field is not one of the 140 `ThemeColor` colours |
-//! | `separator` | 2 of 2 | line_color → `chart_grid`, the grid of gpui-component's charts; line_color and line_width via the `widgets` module's `Separator` (feature `widgets`), where gpui-component's own `Separator` draws a literal 1 px line |
-//! | `splitter` | colours | divider/hover colours via `base_layer::resizable_theme`, drawn by gpui-base's resizables at their 1 px width (not gpui-component's, `Settings` or dock edges) |
-//!
-//! **Accessors.** The free functions of the crate root read what an application
-//! needs beside the theme; one that returns one `ResolvedTheme` leaf is named
-//! after the leaf's path, without the leading `defaults.` and a unit suffix:
-//! `defaults.border.corner_radius` is `border_corner_radius`,
-//! `scrollbar.groove_width` is `scrollbar_groove_width`, the same name in the
-//! iced, gpui and egui connectors (`scripts/check_connector_parity.py` checks
-//! it). Two helpers draw as the connector does: [`to_hsla`] converts a theme
-//! colour to the `Hsla` gpui paints, and [`layer_over`] composites a state
-//! layer over the fill it covers.
-//!
-//! **Per-widget geometry.** Heights, paddings, radii, borders and text sizes
-//! reach the widgets through the [`geometry`] module: pure builders returning a
-//! `StyleRefinement` that the application applies with
-//! `gpui_component::StyledExt::refine_style`, where gpui-component applies the
-//! caller's style after its own geometry. `apply` installs the theme, the
-//! base-layer overrides and the observer that keeps them installed.
-//!
-//! **Limits.** Geometry on inner elements the caller's style cannot reach
-//! (checkbox and radio indicators, switch, slider, separator thickness,
-//! splitter width, button icon gap, popup-menu rows), and tab
-//! height, radius and text size, which `Tab`'s render writes into the same
-//! style bag the caller's setters fill (`tab/tab.rs:986-994` at gpui-component 0.10.0), stay upstream
-//! work; the roadmap's *Upstream receivers for the gpui connector*
-//! (<https://github.com/tiborgats/native-theme/blob/main/ROADMAP.md#upstream-receivers-for-the-gpui-connector>)
-//! lists the requests to upstream, read at gpui-component 0.10.0. For
-//! the checkbox, radio, switch, slider, progress bar, spinner, tab bar and
-//! separator, the `widgets` module (feature `widgets`) draws controls of its own on
-//! gpui-base's headless primitives, every part from the theme.
-//!
-//! # Features
-//!
-//! The first six are on by default; `gpui-fast` is off, because it changes the
-//! GPUI core rather than adding to it, and `native` and `watch` are off, as in
-//! native-theme.
-//!
-//! | Feature | Enables |
-//! |---------|---------|
-//! | `widgets` | the `widgets` module: a checkbox, radio, switch, slider, progress bar, spinner, tab bar and separator drawn from the theme, for the parts gpui-component draws from literals of its own |
-//! | `material-icons` | the bundled Material Symbols set (`native-theme/material-icons`) |
-//! | `lucide-icons` | the bundled Lucide set (`native-theme/lucide-icons`) |
-//! | `system-icons` | the platform's own icons (`native-theme/system-icons`) |
-//! | `svg-rasterize` | SVG icons rasterized by this crate (`native-theme/svg-rasterize`), and the widget icons (`icons::WidgetIcons`) |
-//! | `system-fonts` | a theme family the system lacks is drawn in the family the platform substitutes for it ([`font_family`]; `native-theme/system-fonts`) |
-//! | `gpui-fast` | the crate built on GPUI Kit's GPUI Fast core instead of gpui-pre (`gpui-kit/gpui-fast`, `gpui-component/gpui-fast`) |
-//! | `native` | the OS readers, `native-theme/native`; without one (or native-theme's `kde`, `portal`, `macos`, `windows`), `from_system()` is the platform preset on Linux and an error on macOS and Windows |
-//! | `watch` | `on_theme_change`, a closure run on gpui's foreground, with a window, when the OS theme changes, through `native-theme/watch` and `futures` (see [Runtime theme change](#runtime-theme-change)) |
-//!
-//! The crate names GPUI through gpui-kit, so it is built on whichever core
-//! gpui-kit is: an application that enables `gpui-kit/gpui-fast` with
-//! gpui-kit's `component` feature (on by default) gets this crate on GPUI Fast
-//! without `gpui-fast` here. Enable `gpui-fast` here only for an application
-//! on GPUI Fast otherwise (one that depends on gpui-component directly, or
-//! uses gpui-kit without `component`): it switches gpui-kit and
-//! gpui-component together, since the two cores' types are distinct. The
-//! README's *Backends* section has the details.
-//!
-//! Without `svg-rasterize` an SVG icon is still converted: [`icons`] hands
-//! gpui the (colorized) SVG bytes as an undecoded `ImageSource::Image`, which
-//! paints nothing the first time it comes up and is rasterized at a size gpui
-//! chooses. [`icons::to_image_source`] documents it.
-//!
-//! # Runtime theme change
-//!
-//! With the `watch` feature and a reader feature (`native`),
-//! `on_theme_change(window, cx, f)` runs `f` on gpui's foreground, with the
-//! window and the `App`, each time the OS theme changes, for as long as the
-//! `ThemeSubscription` it returns is held and the window is open; register
-//! it on the main window, since events stop once that window closes. In
-//! `f`, call `native_theme_gpui::native_theme::detect::invalidate_caches()`
-//! (the source crate, re-exported, so no second dependency names it), read
-//! the theme again with the entry point the application used
-//! (`SystemTheme::from_system()`, or
-//! `SystemTheme::from_system_with_preset` for a pinned preset), and
-//! `apply_system_theme` it; gpui-component's `Theme::sync_system_appearance`
-//! keeps switching between its light and dark palettes after that:
-//!
-//! ```rust,ignore
-//! use native_theme_gpui::native_theme::detect::invalidate_caches;
-//! use native_theme_gpui::{SystemTheme, apply_system_theme, on_theme_change};
-//!
-//! // Held while the application follows the OS theme; dropping it stops
-//! // the watcher.
-//! let watcher = on_theme_change(window, cx, |_event, _window, cx| {
-//!     invalidate_caches();
-//!     if let Ok(sys) = SystemTheme::from_system() {
-//!         apply_system_theme(&sys, cx);
-//!     }
-//! })?;
-//! ```
+//! The crate's README covers the rest: the OS theme in both schemes with the
+//! widgets' own icons, the per-widget geometry, the theme-drawn widgets, how
+//! re-application works, the limits, the features, accessibility, the
+//! runtime theme change, custom and animated icons, the GPUI backends, and
+//! what gets mapped.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -406,7 +228,7 @@ pub fn layer_over(base: Hsla, layer: Hsla) -> Hsla {
 }
 
 /// A colour of the theme as the `Hsla` gpui paints: the conversion the
-/// connector maps every colour of a [`ResolvedTheme`] with, so a colour an
+/// connector maps every colour of a [`ResolvedTheme`](native_theme::ResolvedTheme) with, so a colour an
 /// application converts for a widget of its own is the one the connector would
 /// give. Each channel, alpha included, is the colour's, clamped to
 /// `0.0..=1.0`, through `gpui::Rgba`; nothing is premultiplied or rounded.

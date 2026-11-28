@@ -31,8 +31,7 @@
 //!   alone.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
-//! documentation shows ([`from_system`](native_theme_egui::from_system) or
-//! [`from_preset`](native_theme_egui::from_preset), then
+//! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
 //! [`ThemeAtlas::install`](native_theme_egui::ThemeAtlas::install)); the
 //! connector is re-exported as [`connector`], so its `egui` is
 //! `native_theme_egui_widgets::connector::egui`.

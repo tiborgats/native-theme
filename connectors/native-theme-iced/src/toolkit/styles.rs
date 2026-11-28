@@ -1,84 +1,10 @@
-//! Style functions that give iced's widgets the platform's own colors.
-//!
-//! Requires the `widgets` feature (on by default).
-//!
-//! iced derives every widget style from the six-color `Palette`, so a widget
-//! it has no palette slot for -- a button's pressed fill, an input's focus
-//! border -- is a value iced invents by lightening or darkening. The palette
-//! this connector builds cannot correct that: the slot does not exist. These
-//! functions do, by handing each widget the resolved theme's own field.
-//!
-//! Pass a function's result to the widget's style setter, from the
-//! `ResolvedTheme` the iced `Theme` was built from:
-//!
-//! ```rust
-//! use iced::widget::{Button, TextInput, button, text_input};
-//! use native_theme_iced::{from_preset, styles};
-//!
-//! let (_theme, resolved) = from_preset("kde-breeze", false)?;
-//! let save: Button<'_, ()> = button("Save").style(styles::button_primary(&resolved));
-//! let name: TextInput<'_, ()> = text_input("Name", "").style(styles::text_input(&resolved));
-//! # Ok::<(), native_theme_iced::Error>(())
-//! ```
-//!
-//! Which function styles which widget:
-//!
-//! | iced widget | Function |
-//! |---|---|
-//! | `button` | [`button`], [`button_primary`], [`button_danger`], [`button_success`], [`button_warning`], [`button_link`], [`button_toggle`], [`toolbar_button`], [`button_default`]; [`segment`] and [`expander`] for the buttons of a segmented control and of an expander's header |
-//! | `text_input`, and `ComboBox::input_style` | [`text_input`] |
-//! | `text_editor` | [`text_editor`] |
-//! | `checkbox` | [`checkbox`], [`checkbox_over`] |
-//! | `radio` | [`radio`] |
-//! | `toggler` | [`toggler`], [`toggler_over`] |
-//! | `pick_list` | [`pick_list`]; [`menu`] for its `menu_style`, and a `ComboBox`'s |
-//! | `slider`, `vertical_slider` | [`slider`] |
-//! | `scrollable` | [`scrollable`]; [`scrollbar`] for its `direction` |
-//! | `progress_bar` | [`progress_bar`] |
-//! | `rule` | [`rule`]; [`toolbar_rule`] under a toolbar |
-//! | `pane_grid` | [`pane_grid`] |
-//! | `tooltip` | [`tooltip`] |
-//! | `container` | [`container_card`], [`dialog`], [`toolbar`], [`segmented_control`], [`segment_separator`], [`expander_frame`]: the surfaces iced has no widget for |
-//! | `iced::application(..).style(..)` | [`application`], the window's background |
-//! | the `iced_aw` widgets (feature `iced_aw`) | `aw::card`, `aw::menu`, `aw::tab_bar`, `aw::sidebar`, `aw::selection_list`, `aw::spinner` |
-//!
-//! Each function takes a `&ResolvedTheme`, captures the handful of values it
-//! needs by value, and returns a `'static` closure a widget can store. Its doc
-//! comment names the iced default it replaces and the setter it is passed to.
-//!
-//! Every closure is `Clone`. It captures only colors and floats, so cloning
-//! is free -- and an `impl Trait` return type leaks only auto traits, of
-//! which `Clone` is not one, so each signature has to say `+ Clone` for a
-//! caller to see it. At least one real setter requires it:
-//! `iced_aw::SelectionList::new_with` (see `aw::selection_list`, which the
-//! `iced_aw` feature adds). A test in the crate's own suite holds the line: it
-//! passes every one of these closures to a `Clone`-bounded function, so a
-//! signature that lost `+ Clone` would stop compiling.
-//!
-//! A `Style` field the native model does not carry is read from iced's own
-//! default for that widget, inside the closure, never written as a literal,
-//! except where the platform draws nothing (a transparent fill, a zero width
-//! or radius).
-//! That read happens while the widget is being drawn, from the `&Theme` in
-//! effect, so fifteen of these functions -- `button_danger`,
-//! `button_success`, `button_warning`, `button_link`, `text_input`,
-//! `toggler`, `toggler_over`, `pick_list`, `menu`, `slider`, `scrollable`,
-//! `rule`, `toolbar_rule`, `pane_grid` and `application` --
-//! assume that theme is the one `to_theme(resolved)` built from the same
-//! `ResolvedTheme`. Under any other theme the borrowed fields are derived from
-//! a different palette: the hover of `button_danger`, for one, is then
-//! strengthened from a danger color that is not its own idle fill.
-//! `button_primary` is not among them: it derives its hover from its own fill,
-//! and takes only the shadow and snap from iced's class, which that class
-//! leaves at `Style::default()` (`button.rs:735-741`).
-//!
-//! Two of iced's own classes are left alone on purpose: `container::bordered_box`
-//! (`container.rs:595-607`) and `button::subtle` (`button.rs:713-715`) paint
-//! `background.weakest`, a pair iced invents with `deviate(background, 0.03)`
-//! (`iced_core` theme/palette.rs:472, :482) and that no platform states, so the
-//! connector neither writes that slot nor offers a replacement for either class.
-//! A surface that should be the platform's is [`container_card`], which paints
-//! `card.background_color`.
+//! The cores of the public [`crate::styles`] functions: each takes a source
+//! struct the public function filled from the theme's homes and builds the
+//! widget's style closure. iced's own classes `container::bordered_box`
+//! (`container.rs:595-607`) and `button::subtle` (`button.rs:713-715`) are
+//! left alone: they paint `background.weakest`, a pair iced invents with
+//! `deviate(background, 0.03)` (`iced_core` theme/palette.rs:472, :482) that
+//! no platform states.
 //!
 //! Upstream citations in this module are read at iced_widget 0.14.2 and
 //! iced_core 0.14.0.

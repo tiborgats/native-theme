@@ -1,176 +1,55 @@
 //! # native-theme
 //!
-//! Cross-platform native theme detection and loading for Rust GUI applications.
+//! Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
+//! typography, icons, layout metrics, timings, the focus ring, the caret, the
+//! window's chrome and the widgets, each part of a widget asked per state,
+//! variant, size, surface, position or orientation. It builds any of seven
+//! bundled platform presets ([`Preset`]), optionally coloured by one of the
+//! bundled palettes ([`Palette`], feature `palettes`), reads the OS theme from
+//! KDE Plasma, GNOME (via `xdg-desktop-portal`), macOS and Windows, and
+//! resolves a [`ResolvedTheme`] for the context it is drawn in
+//! ([`ThemeContext`]): every value the theme states, and nothing it does not
+//! state.
 //!
-//! Any Rust GUI app can look native on any platform by loading a single theme
-//! file or reading live OS settings, without coupling to any specific toolkit.
-//!
-//! A [`Theme`] is sparse and TOML-shaped: every field is an `Option`, and it
-//! holds a light and a dark variant. Resolving one variant fills every field
-//! the model requires and checks its ranges, giving a [`ResolvedTheme`] that
-//! UI code reads without unwrapping. Most applications use a toolkit
-//! connector, which does this and converts the result:
-//! `native-theme-iced`, `native-theme-gpui` or `native-theme-egui`.
+//! Most applications use a toolkit connector, which does this and converts the
+//! result: `native-theme-iced`, `native-theme-gpui` or `native-theme-egui`.
 //!
 //! # Quick start
 //!
-//! Read the OS theme and pick its active variant (the OS readers need the
-//! `native` feature, or `kde`, `portal`, `macos`, `windows`):
+//! Read the live OS theme, or the platform's preset where it cannot be read
+//! (the OS readers need the `native` feature, or `kde`, `portal`, `macos`,
+//! `windows`), and ask it what to draw:
 //!
-//! ```no_run
-//! use native_theme::SystemTheme;
+//! ```rust,no_run
+//! use native_theme::{Theme, WidgetState};
 //!
-//! let sys = SystemTheme::from_system()?;
-//! let active = sys.pick(sys.mode); // &ResolvedTheme
-//! let _accent = active.defaults.accent_color;
-//! # Ok::<(), native_theme::Error>(())
+//! let theme = Theme::from_system_or_default();
+//! let resolved = theme.resolve_current(); // ResolvedTheme, for the OS's context
+//! let accent = resolved.colors.accent.fill; // Color
+//! let window = resolved.colors.window.background; // Option<Color>: None where unstated
+//! let hovered = resolved.button.body(WidgetState::HOVER); // PartStyle
+//! let is_dark = resolved.is_dark();
 //! ```
 //!
-//! Load a bundled preset and resolve one mode (no features needed):
+//! A bundled preset needs no feature:
 //!
-//! ```
-//! use native_theme::{ColorMode, Theme};
+//! ```rust
+//! use native_theme::{Preset, Theme, ThemeContext};
 //!
-//! let resolved = Theme::preset("nord")?.resolve(ColorMode::Dark)?;
-//! assert_eq!(resolved.mode, ColorMode::Dark);
-//! let _background = resolved.variant.defaults.background_color;
-//! # Ok::<(), native_theme::Error>(())
+//! let resolved = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+//! let accent = resolved.colors.accent.fill; // Color
 //! ```
 //!
-//! Apply an overlay to the OS theme; the overlay states only what it changes:
+//! [`Theme::from_system`] lays what the running platform's reader reads over
+//! that platform's preset, and the reader's context (the scheme, the contrast,
+//! the motion, the text scale and the other preferences) becomes the theme's
+//! ([`Theme::context`]); [`Theme::diagnostics`] lists the reader's non-fatal
+//! fallbacks.
 //!
-//! ```no_run
-//! use native_theme::{SystemTheme, Theme};
-//!
-//! let sys = SystemTheme::from_system()?;
-//! let overlay = Theme::from_toml(r##"
-//!     [light.defaults]
-//!     accent_color = "#ff6600"
-//!
-//!     [dark.defaults]
-//!     accent_color = "#ff6600"
-//! "##)?;
-//! let customised = sys.with_overlay(&overlay)?;
-//! # Ok::<(), native_theme::Error>(())
-//! ```
-//!
-//! Hand the result to a connector: `native-theme-iced`, `native-theme-gpui`
-//! and `native-theme-egui` each have `from_system` and `from_preset`, which do
-//! the steps above, and `to_theme`, which converts a [`ResolvedTheme`] you
-//! resolved yourself into the toolkit's theme.
-//!
-//! Watch for OS theme changes (the `watch` feature). The callback runs on a
-//! background thread and carries no theme: read the OS theme again. Before
-//! each call the watcher clears the detection caches, which hold the dark
-//! mode, reduced motion, accessibility preferences, icon theme and, on
-//! Linux, desktop detected before (the OS read takes its icon theme and
-//! desktop from them). Keep the subscription alive; dropping it stops
-//! watching:
-//!
-//! ```no_run
-//! # #[cfg(feature = "watch")]
-//! # {
-//! let _subscription = native_theme::watch::on_theme_change(|_event| {
-//!     // Tell the UI thread to call `SystemTheme::from_system()` again.
-//! })?;
-//! # }
-//! # Ok::<(), native_theme::Error>(())
-//! ```
-//!
-//! # Presets
-//!
-//! 17 presets are bundled, each a TOML file with a light and a dark variant,
-//! loaded by key with [`Theme::preset`] and listed by
-//! [`Theme::list_presets`] (or [`Theme::list_presets_for_platform`], the ones
-//! offered on the running platform):
-//!
-//! - Platform: `kde-breeze`, `adwaita`, `windows-11`, `macos-monterey`
-//!   (macOS 12 Monterey to 15 Sequoia), `macos-tahoe` (macOS 26 Tahoe),
-//!   `material-3` and `ios-13` (the flat look of iOS 13 to 18).
-//! - Community: `catppuccin-latte`, `catppuccin-frappe`,
-//!   `catppuccin-macchiato`, `catppuccin-mocha`, `nord`, `dracula`,
-//!   `gruvbox`, `solarized`, `tokyo-night` and `one-dark`.
-//!
-//! `material-3` and `ios-13` have no OS reader; an application chooses them
-//! as a look. `ios-13`'s SF Symbols icons load only on macOS (with
-//! `system-icons`); elsewhere its icons are `None`, never another set's.
-//!
-//! # Platform readers
-//!
-//! [`SystemTheme::from_system`] reads the OS theme with the running
-//! platform's reader and merges what it reads over that platform's preset; a
-//! field the reader does not supply keeps the preset's value. Both variants
-//! are resolved, so [`SystemTheme::pick`] serves either mode.
-//!
-//! | Platform | Feature | Reads | Preset |
-//! |---|---|---|---|
-//! | KDE Plasma | `kde` | `kdeglobals`; with `portal`, the portal's accent colour | `kde-breeze` |
-//! | GNOME, Budgie | `portal` | the XDG Desktop Portal settings and gsettings | `adwaita` |
-//! | macOS 11 and later | `macos` | `NSColor` under both appearances, `NSFont`, the scroller style and the accessibility options | `macos-monterey` before 26 (it covers 12 to 15), `macos-tahoe` from 26 |
-//! | Windows | `windows` | `UISettings`, the system metrics, the fonts and the caret's blink time | `windows-11` |
-//!
-//! The KDE, GNOME and Windows readers read the active variant only, and the
-//! other variant is the preset's; the macOS reader reads both. On another
-//! Linux desktop, or without the desktop's reader feature, `from_system`
-//! returns the desktop's preset (`kde-breeze` on KDE, `adwaita` elsewhere)
-//! with no live reading, in the mode [`detect::detect_is_dark`] reads. On macOS and Windows without the reader feature it returns
-//! [`Error::FeatureDisabled`], and on other platforms
-//! [`Error::PlatformUnsupported`].
-//!
-//! On macOS and Windows the preset is the one of the running OS version's
-//! visual generation. [`SystemTheme::version_match`] tells how the running
-//! version relates to it ([`VersionMatch`]): macOS 27, which has no preset of
-//! its own yet, gets `macos-tahoe` as [`VersionMatch::PresetOlder`], and
-//! Windows 10 gets `windows-11` as [`VersionMatch::PresetNewer`].
-//! [`SystemTheme::from_system_with_preset`] merges over another generation of
-//! the running platform instead.
-//! [`pipeline::diagnose_platform_support`] reports what detection can see.
-//!
-//! # Feature flags
-//!
-//! No feature is needed to load, merge and resolve presets and TOML files.
-//! Each OS-specific dependency is compiled only on its own target, so
-//! `native` on macOS pulls in only the macOS dependencies.
-//!
-//! | Feature | Enables |
-//! |---|---|
-//! | `kde`, `portal`, `macos`, `windows` | The platform readers above |
-//! | `linux-kde`, `linux-portal` | Aliases of `kde` and `portal` |
-//! | `linux` | `linux-kde` and `linux-portal` |
-//! | `native` | `linux`, `macos` and `windows`: every reader |
-//! | `watch` | `watch::on_theme_change`, for the platforms whose reader feature is on |
-//! | `material-icons`, `lucide-icons` | The bundled Material Symbols and Lucide icon sets |
-//! | `system-icons` | The platform icon sets: freedesktop icon themes (Linux), SF Symbols (macOS), Segoe Fluent Icons and stock icons (Windows); also enables `material-icons` |
-//! | `svg-rasterize` | `rasterize::rasterize_svg`, SVG icons to RGBA through resvg |
-//! | `system-fonts` | `fonts::system_face`, the platform's own typeface for a family; on macOS the system UI font's file through Core Text |
-//!
-//! The minimum supported Rust version is 1.88.0.
-//!
-//! # Modules
-//!
-//! - The crate root: [`Theme`], [`ColorMode`], [`SystemTheme`],
-//!   [`ResolvedTheme`], [`Resolved`], [`ResolutionContext`],
-//!   [`AccessibilityPreferences`], [`Rgba`], [`Error`] and [`Result`], and
-//!   from [`pipeline`] [`VersionMatch`], [`PlatformPreset`] and
-//!   [`DiagnosticEntry`].
-//! - [`prelude`]: the ten most-used items, for a glob import.
-//! - [`theme`]: the data model, the sparse types and their resolved
-//!   counterparts, widget by widget.
-//! - [`presets`]: [`PresetInfo`](presets::PresetInfo), the description of a
-//!   bundled preset that [`Theme::list_presets`] returns; [`Theme::preset`]
-//!   loads one.
-//! - [`resolve`]: the resolution-time inputs.
-//! - [`detect`]: OS detection: dark mode, reduced motion, accessibility
-//!   preferences, icon theme and set, desktop environment.
-//! - [`icons`]: the per-set icon loaders, the icon data types and the
-//!   icon-set choice.
-//! - [`fonts`]: font face matching; the platform's own typeface with the
-//!   `system-fonts` feature.
-//! - [`pipeline`]: the running platform's preset and a diagnosis of its
-//!   theme support.
-//! - [`error`] and [`color`]: the error and colour types.
-//! - `watch` (the `watch` feature): OS theme-change notifications.
-//! - `rasterize` (the `svg-rasterize` feature): SVG icons to RGBA.
+//! The crate's README covers the rest: the core concepts, the platform
+//! readers, recipes for palettes, user overrides, a theme file over the OS
+//! theme, a cheap dark-mode check and watching the OS theme, the icon sets,
+//! and the feature flags.
 
 #![warn(missing_docs)]
 #![deny(unsafe_code)]

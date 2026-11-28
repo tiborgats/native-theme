@@ -357,7 +357,8 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 /// ```rust,no_run
 /// use gpui_kit::{AppContext as _, WindowOptions};
 /// use native_theme_gpui::icons::WidgetIcons;
-/// use native_theme_gpui::{AccessibilityPreferences, ColorMode, Theme, apply, apply_system_theme, to_theme};
+/// use native_theme_gpui::apply;
+/// use native_theme_gpui::native_theme::{Scheme, Theme};
 /// # use gpui_kit::{Context, IntoElement, Render, Window, div};
 /// # struct MyView;
 /// # impl Render for MyView {
@@ -372,17 +373,12 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 ///     .run(move |cx| {
 ///         gpui_kit::init(cx);
 ///         icons.install(cx);
-///         match native_theme_gpui::SystemTheme::from_system() {
-///             Ok(sys) => apply_system_theme(&sys, cx),
-///             Err(_) => {
-///                 let prefs = AccessibilityPreferences::from_system();
-///                 if let Ok(nt) = Theme::preset("adwaita")
-///                     && let Ok(resolved) = nt.resolve(ColorMode::Light)
-///                 {
-///                     let theme = to_theme(&resolved.variant, &nt.name, resolved.mode.is_dark(), &prefs);
-///                     apply(theme, &resolved.variant, &prefs, cx);
-///                     icons.set_theme_icons(&resolved, cx);
-///                 }
+///         // `apply` tells the installed handle each scheme's icons.
+///         let theme = Theme::from_system_or_default();
+///         let os = theme.context().clone();
+///         for scheme in [Scheme::Light, Scheme::Dark] {
+///             if let Err(error) = apply(&theme.resolve(&os.clone().with_scheme(scheme)), cx) {
+///                 eprintln!("the theme was not installed: {error}");
 ///             }
 ///         }
 ///         let opened = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| MyView));

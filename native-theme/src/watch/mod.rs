@@ -33,7 +33,7 @@
 //! # Signal-only events
 //!
 //! [`ThemeChangeEvent`] carries no theme data. When you receive an event,
-//! re-run [`SystemTheme::from_system()`](crate::SystemTheme::from_system)
+//! re-run [`Theme::from_system()`](crate::Theme::from_system)
 //! to get the updated theme. Before each event the watcher calls
 //! [`detect::invalidate_caches()`](crate::detect::invalidate_caches): the
 //! detection values (dark mode, reduced motion, the accessibility
@@ -53,10 +53,10 @@
 //!
 //! // On your UI thread:
 //! // if let Ok(event) = rx.try_recv() {
-//! //     let theme = native_theme::SystemTheme::from_system()?;
+//! //     let theme = native_theme::Theme::from_system()?;
 //! //     // re-apply theme ...
 //! // }
-//! # Ok::<(), native_theme::error::Error>(())
+//! # Ok::<(), native_theme::Error>(())
 //! ```
 
 #[cfg(all(feature = "watch", feature = "kde", target_os = "linux"))]
@@ -78,7 +78,7 @@ use std::thread::JoinHandle;
 ///
 /// This enum carries no theme data -- it is a notification only.
 /// When you receive an event, call
-/// [`SystemTheme::from_system()`](crate::SystemTheme::from_system)
+/// [`Theme::from_system()`](crate::Theme::from_system)
 /// to read the updated theme. The watcher has cleared the detection caches
 /// ([`detect::invalidate_caches()`](crate::detect::invalidate_caches)) before
 /// the event, so the detection values (dark mode, reduced motion, the
@@ -371,12 +371,12 @@ impl Debounce {
 /// // On UI thread:
 /// // match rx.try_recv() {
 /// //     Ok(ThemeChangeEvent::Changed) => {
-/// //         let theme = native_theme::SystemTheme::from_system()?;
+/// //         let theme = native_theme::Theme::from_system()?;
 /// //         // re-apply theme ...
 /// //     }
 /// //     _ => {}
 /// // }
-/// # Ok::<(), native_theme::error::Error>(())
+/// # Ok::<(), native_theme::Error>(())
 /// ```
 ///
 /// Before each call of `callback` the watcher calls
@@ -417,7 +417,7 @@ impl Debounce {
 /// KDE's for KDE (with the `kde` feature), GNOME's for GNOME and Budgie (with
 /// `portal`). An unrecognised `XDG_CURRENT_DESKTOP` counts as the desktop of
 /// its portal backend once a system read such as
-/// [`SystemTheme::from_system`](crate::SystemTheme::from_system) has asked
+/// [`Theme::from_system`](crate::Theme::from_system) has asked
 /// it, else as KDE where the user's `kdeglobals` exists.
 ///
 /// # Errors

@@ -586,7 +586,7 @@ impl ThemeAtlas {
     /// `:248-252`), and a panel fill the theme states translucent or transparent
     /// (`windows-11`'s sidebar) lies over it: return
     /// `visuals.panel_fill.to_normalized_gamma_f32()`, the theme's
-    /// `defaults.background_color`, from `clear_color`, as the crate docs' *Window background*
+    /// `colors.window.background`, from `clear_color`, as the README's *Window background*
     /// shows.
     pub fn install(&self, ctx: &egui::Context) {
         // The atlas already published: step 2 alone, so a style the application reset is the

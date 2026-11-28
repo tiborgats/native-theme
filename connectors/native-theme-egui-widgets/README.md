@@ -24,14 +24,12 @@ in the colour scheme egui is drawing, and contains no colour, radius or
 metric of its own. With no atlas installed, each renders as egui's own
 counterpart.
 
-## Under an atlas of the 0.8.0 model
+## What each widget reads
 
-Under an atlas the connector builds from the 0.8.0 model
-(`native_theme_egui::next::to_theme`), every widget reads its
-`native_theme::next::ResolvedTheme`, in the colour scheme egui is drawing,
-where the table of homes (`native-theme/tests/next_homes.toml`) places the
-0.7.2 fields it reads: each value where the theme states it, egui's own where
-it does not (docs/v0.8.0-spec.md §10, rule 0). A fill stated as none is
+Under the atlas the connector builds (`native_theme_egui::to_theme`),
+every widget reads its `native_theme::ResolvedTheme`, in the colour scheme
+egui is drawing: each value where the theme states it, egui's own where it
+does not (docs/archive/v0.8.0-spec.md §10, rule 0). A fill stated as none is
 transparent and a stroke stated as none is no outline (rule 2).
 
 | widget | what it reads | where the theme states none |
@@ -44,25 +42,25 @@ transparent and a stroke stated as none is no outline (rule 2).
 | `segmented_control::SegmentedControl` | the hover fill of `segmented_control.segment`, whether it states vertical padding, the segments' corners, `segmented_control.track`'s padding round the segments, `colors.window.background` as the ground a disabled control fades over | no ground: egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label`'s colour at rest, hovered, pressed, visited and disabled, and its underline; `link.container`'s fill and hover fill | egui's link colour, no background |
 | `combo_box::ComboBox` | `combo_box.field`'s left and right padding and its stroke's width (a stroke per side as `Stroke::prevailing` reduces it), `combo_box.arrow_area_width` | each its own: egui's padding and arrow place; for a stroke unstated or per side and not reduced, the scope's outline width |
-| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`; the header's padding, the arrow's size and colour, `expander.container`'s fill and shadows on the frame `frame_enabled` draws; above a text scale of 1 the title's size (which holds the scale already) times `typography.line_height_multiplier` | none of the four layout fields: egui's `CollapsingHeader` in the expander's scope, its arrow `next::expander_icon`'s |
+| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`; the header's padding, the arrow's size and colour, `expander.container`'s fill and shadows on the frame `frame_enabled` draws; above a text scale of 1 the title's size (which holds the scale already) times `typography.line_height_multiplier` | none of the four layout fields: egui's `CollapsingHeader` in the expander's scope, its arrow `expander_icon`'s |
 
-Limits under the 0.8.0 model:
+Limits of these reads:
 
 * The switch's track draws no on and off glyphs where `switch.show_state_glyphs`
   asks for them: the model states no glyph, nor its size, colour or place on
   the track, and egui's own `Checkbox` draws none
-  (`Switch::next_glyphs_unmapped` reports it as a `Note::Unmapped` at its
+  (`Switch::glyphs_unmapped` reports it as a `Note::Unmapped` at its
   home).
 * A fill a widget reads that the theme states as layers that are all
-  gradients has no single colour for egui to paint (docs/v0.8.0-spec.md §10,
+  gradients has no single colour for egui to paint (docs/archive/v0.8.0-spec.md §10,
   rule 4): the widget draws egui's own there, as where the theme states no
-  fill, and `next_fills_unmapped` reports each as a `Note::Unmapped` at its
+  fill, and `fills_unmapped` reports each as a `Note::Unmapped` at its
   home; a switch whose fill at `switch.track(NONE)`, `switch.track(CHECKED)`
   or `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. No bundled
   preset states one.
 * The switch's label is lettered at `switch.label(NONE)`'s size in egui's
   `Proportional` family, as the connector's role fonts are
-  (`native_theme_egui::next::text_role_font`): that family holds the face the
+  (`native_theme_egui::text_role_font`): that family holds the face the
   atlas's font plan installed for the body text, and a family, weight or slant
   the label states otherwise is not drawn. egui reaches another family only by
   a `FontFamily::Name`, which epaint draws as boxes where no face is
@@ -74,15 +72,15 @@ Limits under the 0.8.0 model:
   own weight, and a slant only as `RichText::italics`'s synthetic skew
   (`egui-0.37.0/src/widget_text.rs`); the connector draws none of these in a
   role's scope.
-* Three outline colours are drawn otherwise than under the 0.7.2 model, each
-  the stroke of the widget's connector cell, or laid over it as the cell lays
-  its own (the radio's `radio.indicator`): the radio button's circle, the
-  drop-down's border and the segmented control's frame and dividers
-  (windows-11, macos-monterey, macos-tahoe). The 0.8.0 theme lays these
-  translucent borders inside the part, and egui ends a rect's fill at its stroke's inner edge (`epaint-0.37.0/src/tessellator.rs`,
-  `stroke_and_fill_path`), so the connector hands egui each one composited
-  over the part's fill: an opaque colour where 0.7.2 gave the translucent one
-  (the connector's
+* Three outline colours are drawn composited, each the stroke of the
+  widget's connector cell, or laid over it as the cell lays its own (the
+  radio's `radio.indicator`): the radio button's circle, the drop-down's
+  border and the segmented control's frame and dividers (windows-11,
+  macos-monterey, macos-tahoe). The theme lays these translucent borders
+  inside the part, and egui ends a rect's fill at its stroke's inner edge
+  (`epaint-0.37.0/src/tessellator.rs`, `stroke_and_fill_path`), so the
+  connector hands egui each one composited over the part's fill, an opaque
+  colour (the connector's
   [What the 0.8.0 model states that egui cannot draw](../native-theme-egui/README.md#what-the-080-model-states-that-egui-cannot-draw)).
   Over the radio's, the drop-down's and the segments' fill that colour looks
   the same. The expander's frame is drawn in `expander.container(NONE)`'s
@@ -109,8 +107,8 @@ Add the connector, with the OS readers (`native`), and this crate:
 ```toml
 [dependencies]
 eframe = "0.37.0"
-native-theme-egui = { version = "0.7", features = ["native"] }
-native-theme-egui-widgets = "0.7"
+native-theme-egui = { version = "0.8", features = ["native"] }
+native-theme-egui-widgets = "0.8"
 ```
 
 Install the connector's atlas once, as the connector's
@@ -149,10 +147,9 @@ off by default as there. This crate adds none of its own.
 * A bare `link` has no visited colour (egui's `Link` carries no URL), and
   egui underlines every link on hover or focus.
 * On macOS the spinner is an arc, not fins: the theme states no fin geometry.
-* A segmented control's dividers are drawn in the colour a 0.8.0 theme states
+* A segmented control's dividers are drawn in the colour the theme states
   for them (`segmented_control.separator(NONE).fill`); where it states none,
-  and under the 0.7.2 model, which states their width and no colour of their
-  own, in its border's colour.
+  in its border's colour.
 * No slider tick marks.
 
 ## Links

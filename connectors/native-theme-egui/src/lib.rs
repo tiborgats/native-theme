@@ -26,139 +26,43 @@
 //!
 //! # Quick start
 //!
-//! With feature `native`, the OS readers ([`from_system`] says what it returns without them):
-//!
-//! ```rust,no_run
-//! use native_theme_egui::egui;
-//! use native_theme_egui::from_system;
-//!
-//! # fn install(ctx: &egui::Context) -> native_theme_egui::Result<()> {
-//! let loaded = from_system()?;
-//! loaded.atlas.install(ctx);
-//! ctx.set_theme(egui::ThemePreference::System);
-//! # Ok(())
-//! # }
-//! ```
-//!
-//! Or from a bundled preset. The atlas holds both of the preset's variants; this recipe pins
-//! the scheme `is_dark` named. With `ThemePreference::System` instead, the preset follows the
-//! OS light/dark preference, as [`from_system`]'s atlas does ([`from_preset`] says how):
+//! A bundled preset with a bundled palette laid over it: the preset's geometry and fonts in
+//! the palette's colours. A palette locks both schemes to its own (`catppuccin-mocha` is
+//! dark), so both scheme slots resolve dark; each slot is resolved for an active and an
+//! inactive window, whose title-bar frame it fills from, and [`to_theme`] builds one atlas
+//! of the four:
 //!
 //! ```rust,no_run
 //! use native_theme_egui::egui::{self, ThemePreference};
-//! use native_theme_egui::{from_preset, AccessibilityPreferences};
+//! use native_theme_egui::native_theme::{Palette, Preset, Theme, ThemeContext};
 //!
-//! # fn install(ctx: &egui::Context) -> native_theme_egui::Result<()> {
-//! let is_dark = true;
-//! let (atlas, _resolved) = from_preset("catppuccin-mocha", is_dark, &AccessibilityPreferences::default())?;
-//! atlas.install(ctx);
-//! ctx.set_theme(if is_dark { ThemePreference::Dark } else { ThemePreference::Light });
-//! # Ok(())
-//! # }
-//! ```
-//!
-//! # Window background
-//!
-//! eframe paints `App::clear_color` behind every panel: its root `Ui` has no margin or
-//! background colour (eframe `src/epi.rs:173`), and the default clear colour is a translucent
-//! near-black, `rgba(12, 12, 12, 180)` (`:248-252`). A panel fill the theme states translucent
-//! or transparent — `windows-11`'s sidebar, WinUI's docked `NavigationView` pane over the
-//! window backdrop — lies over that colour, so an eframe application returns the base style's
-//! `panel_fill`, the theme's `defaults.background_color`, from `App::clear_color`:
-//!
-//! ```rust,no_run
-//! use native_theme_egui::egui;
-//!
-//! // The body of `eframe::App::clear_color(&self, visuals)`.
-//! fn clear_color(visuals: &egui::Visuals) -> [f32; 4] {
-//!     visuals.panel_fill.to_normalized_gamma_f32()
+//! fn install_preset(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+//!     let palette = Palette::from_name("catppuccin-mocha").ok_or("not a bundled palette")?;
+//!     let theme = Theme::preset(Preset::Material3).with_palette(palette);
+//!     let [light, light_inactive, dark, dark_inactive] = [
+//!         ThemeContext::light(),
+//!         ThemeContext::light().with_window_active(false),
+//!         ThemeContext::dark(),
+//!         ThemeContext::dark().with_window_active(false),
+//!     ]
+//!     .map(|context| theme.resolve(&context));
+//!     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
+//!         .install(ctx);
+//!     ctx.set_theme(ThemePreference::Dark);
+//!     Ok(())
 //! }
 //! ```
 //!
-//! # Where the theme reaches
+//! The OS theme is installed the same way from `Theme::from_system_or_default()`, resolved
+//! in each scheme with the context it carries (`Theme::context`).
 //!
-//! [`ThemeAtlas::install`] publishes the base style into both `egui::Theme`s; a role's
-//! style reaches a widget through [`NativeThemeUiExt::native_scope`],
-//! [`NativeThemeUiExt::native_set_style`] or [`ThemeAtlas::role_modifier`] (from a `Ui`,
-//! [`role_modifier`]), a menu bar's titles through [`ThemeAtlas::menu_bar_modifier`] (from a
-//! `Ui`, [`menu_bar_modifier`]), and a container's frame through
-//! [`NativeThemeUiExt::native_frame`] or [`ThemeAtlas::surface_frame`]. The install also
-//! registers a plugin that paints the theme's focus ring round the focused widget (where
-//! `defaults.focus_ring_keyboard_only` is `true`, only for a focus that followed a key press);
-//! a widget whose ring is not a rounded rectangle round its own rect tells it its outline
-//! with [`register_focus_shape`]. The values no `Style`
-//! field carries, and some the `Style` also holds, are the free accessors of this crate root,
-//! for the application's own use; fonts are [`fonts`]' and icons [`icons`]'.
-//!
-//! The base style alone carries, among others: the panel background (`visuals.panel_fill`)
-//! and the menu background (`visuals.window_fill`, which egui's own frames for every
-//! `Window`, `Modal`, menu, popup, tooltip and `ComboBox` list fill from: a window takes the
-//! window colour from [`Surface::Window`]'s frame); the text colours; the button's fills,
-//! borders, corner radius, padding and minimum height, which every interactive widget
-//! shares, since egui's `widgets` states belong to no one kind of widget; the selection,
-//! link, warning and error colours; the window stroke, the window and menu corners and the
-//! window and popup shadows; a text field's fill, its caret's colour and the caret's blink;
-//! the scroll bar; the widget gap (`spacing.item_spacing`); the slider rail's height; the
-//! check box's size; the combo box's width; the tooltip's delay and width; and the body,
-//! monospace, small and heading text sizes. The mapping document below lists every native
-//! leaf with the egui field it reaches, or why it reaches none.
-//!
-//! An accessor that returns one `ResolvedTheme` leaf, converted to egui's type
-//! or scaled by the text-scaling factor, is named after the leaf's path,
-//! without the leading `defaults.` and a unit suffix:
-//! `defaults.border.corner_radius` is `border_corner_radius`,
-//! `scrollbar.groove_width` is `scrollbar_groove_width`, the same name in the
-//! iced, gpui and egui connectors (`scripts/check_connector_parity.py` checks
-//! it).
-//!
-//! # What each flag does
-//!
-//! The four [`AccessibilityPreferences`] flags reach the atlas through
-//! [`Builder::accessibility`] and [`from_preset`]; [`from_system`] uses the OS reading.
-//!
-//! | Flag | The connector applies | The application forwards |
-//! |------|-----------------------|--------------------------|
-//! | `text_scaling_factor` | every text size in the styles, and the font accessors' sizes, times [`AccessibilityPreferences::text_scale_factor`]; no other length | a size it reads from the `ResolvedTheme` itself, through [`scaled_text_size`] |
-//! | `reduce_motion` | `Style::animation_time = 0.0` and `ScrollAnimation::none()` in every style | animations of its own |
-//! | `reduce_transparency` | nothing: egui's `Modal` backdrop is a per-call `Modal::backdrop_color`, not a `Style` field; [`is_reduced_transparency`] reads it | the backdrop colour and its own translucent surfaces |
-//! | `high_contrast` | nothing, by design: high contrast belongs in the theme data, which a reader fills with what the platform draws under it (the Windows reader writes the high-contrast system colours, the GNOME reader libadwaita's high-contrast focus ring, and the macOS reader's system colours follow Increase Contrast, `docs/evidence/os-probe/2026-10-26-run-40320895749/os-probe-macos-14/increase-contrast-on/probe.toml`), so the theme carries it already; [`is_high_contrast`] reads the flag | its own colours, if they should change |
-//!
-//! # Feature flags
-//!
-//! Each forwards to the `native-theme` feature of the same name.
-//!
-//! | Feature | Default | Effect |
-//! |---------|---------|--------|
-//! | `material-icons` | on | the bundled Material icon set |
-//! | `lucide-icons` | on | the bundled Lucide icon set |
-//! | `system-icons` | on | the system icon lookup: freedesktop icon themes, SF Symbols and Windows' Segoe Fluent glyphs (native-theme's feature also turns `material-icons` on) |
-//! | `system-fonts` | on | `fonts::FontPlan::from_system`, and the OS typefaces in [`from_preset`], [`from_system`] and [`SystemThemeExt::to_egui_atlas`] |
-//! | `svg-rasterize` | off | native-theme's in-process SVG rasteriser (`native_theme::rasterize::rasterize_svg`), whose `IconData::Rgba` output [`icons::to_color_image`] converts |
-//! | `native` | off | the OS readers; without one, [`from_system`] is the platform preset on Linux and an error on macOS and Windows |
-//! | `watch` | off | `ThemeWatcher`, which follows OS theme changes; it needs a reader feature (`native`) too |
-//!
-//! The minimum supported Rust version is 1.95, egui 0.37.0's own.
-//!
-//! # Semver
-//!
-//! 1. The crate version equals the workspace version.
-//! 2. One egui minor per release line of this crate; an egui minor bump is a
-//!    **breaking change** for this crate.
-//! 3. **The numeric contents of a produced `egui::Style` are not covered.** A
-//!    mapping fix — electing a different base owner, correcting a sink, closing a
-//!    `Note` — is never a breaking change.
-//! 4. Every public enum is `#[non_exhaustive]` except `PanelSide`, so a new `Role`,
-//!    `Surface`, `RoleVariant`, `Note`, `TextRole`, `IconContext` or `FontBytes`
-//!    variant is additive; each of `Note`'s struct variants carries its own
-//!    `#[non_exhaustive]`, so enriching one stays additive too.
-//! 5. Adding a free accessor is additive.
-//! 6. `ThemeAtlas`, `Builder`, `FontPlan`, `IconKey` and — behind feature `watch` —
-//!    `ThemeWatcher` are opaque, and `NativeThemeUiExt` and `SystemThemeExt` are
-//!    sealed, so adding a method to any of them is additive.
+//! The crate's README covers the rest: the OS theme in both schemes, the window background
+//! under eframe, the per-widget geometry, fonts and icons, the features, accessibility, the
+//! runtime theme change, custom, role and animated icons, the limits and the semver rules.
 //!
 //! # Limits
 //!
-//! Every native leaf this crate cannot reach is a `mapping.toml` row marked `unmappable`;
+//! Every native home this crate cannot reach is a `mapping.toml` row marked `unmappable`;
 //! the mapping document below lists them all.
 
 #![warn(missing_docs)]

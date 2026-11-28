@@ -13,10 +13,10 @@ use std::sync::{Mutex, PoisonError};
 /// Each item is `Ok` with a [`ThemeChangeEvent`] when the OS theme changed.
 /// On one, call [`native_theme::detect::invalidate_caches()`], then read the
 /// theme again with the entry point the application used
-/// ([`from_system()`](crate::from_system), or
-/// [`SystemTheme::from_system_with_preset`](native_theme::SystemTheme::from_system_with_preset)
-/// and [`to_iced_theme()`](crate::SystemThemeExt::to_iced_theme) for a pinned
-/// preset), then rebuild what was built from the old theme, such as a
+/// ([`Theme::from_system`](native_theme::Theme::from_system), or
+/// [`Theme::from_system_with_preset`](native_theme::Theme::from_system_with_preset)
+/// for a pinned preset), resolve it and build the iced theme
+/// ([`crate::to_theme`]) again, then rebuild what was built from the old theme, such as a
 /// `Spinner`: the detection values (dark mode, reduced motion, the
 /// accessibility preferences, the icon theme and, on Linux, the desktop)
 /// stay cached until the caches are cleared, and the OS read takes its icon

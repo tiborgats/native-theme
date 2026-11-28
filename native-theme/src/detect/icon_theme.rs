@@ -43,7 +43,7 @@ pub fn system_icon_set() -> IconSet {
 /// On Linux, the detection method depends on the desktop environment, the
 /// one the reader is chosen by: an unrecognised `XDG_CURRENT_DESKTOP` counts
 /// as the desktop of its portal backend (once a system read such as
-/// [`SystemTheme::from_system`](crate::SystemTheme::from_system) has asked
+/// [`Theme::from_system`](crate::Theme::from_system) has asked
 /// it, with the `portal` feature), else as KDE where the user's `kdeglobals`
 /// exists (with the `kde` feature):
 /// - KDE: `[Icons] Theme` of kdeglobals as KConfig cascades it, the KDE

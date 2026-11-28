@@ -5,28 +5,34 @@
 //! images (`iced::widget::Svg`), this module provides separate conversion
 //! functions for each variant.
 //!
-//! An icon by its role comes from [`SystemTheme::icon`](native_theme::SystemTheme::icon),
-//! in the theme's icon set and the colour given; pass `None` to
-//! [`to_svg_handle`] for it, since `icon` has coloured it already:
+//! An icon by its role, in the theme's icon set and text colour: an
+//! `IconRole` is an `IconProvider`, so [`custom_icon_to_svg_handle`] and
+//! [`custom_icon_to_image_handle`] load it from the set the theme names and
+//! colour it:
 //!
 //! ```no_run
+//! use iced::Element;
 //! use iced::widget::{image, svg};
-//! use native_theme_iced::icons::{to_image_handle, to_svg_handle};
-//! use native_theme_iced::{IconRole, SystemTheme, SystemThemeExt, icon_sizes};
+//! use native_theme_iced::icon_sizes;
+//! use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
+//! use native_theme_iced::native_theme::ResolvedTheme;
+//! use native_theme_iced::native_theme::icons::IconRole;
 //!
-//! let sys = SystemTheme::from_system()?;
-//! let loaded = sys.to_iced_theme();
-//! let fg = loaded.resolved.defaults.text_color;
-//! if let Some(data) = sys.icon(IconRole::ActionCopy, sys.mode, Some(fg)) {
-//!     let size = icon_sizes(&loaded.resolved).toolbar;
-//!     let _icon: Option<iced::Element<'_, ()>> =
-//!         match (to_svg_handle(&data, None), to_image_handle(&data)) {
-//!             (Some(h), _) => Some(svg(h).width(size).height(size).into()),
-//!             (_, Some(h)) => Some(image(h).width(size).height(size).into()),
-//!             _ => None,
-//!         };
-//! }
-//! # Ok::<(), native_theme_iced::Error>(())
+//! # fn f(resolved: &ResolvedTheme) {
+//! let (set, icon_theme) = (resolved.icons.set, resolved.icons.theme.as_deref());
+//! let (Some(fg), Some(size)) = (resolved.colors.window.foreground, icon_sizes(resolved).toolbar)
+//! else {
+//!     return;
+//! };
+//! let colour = Some(iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a));
+//! let role = IconRole::ActionCopy;
+//! let icon: Option<Element<'_, ()>> =
+//!     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
+//!         Some(h) => Some(svg(h).width(size).height(size).into()),
+//!         None => custom_icon_to_image_handle(&role, set, icon_theme, colour, None)
+//!             .map(|h| image(h).width(size).height(size).into()),
+//!     };
+//! # }
 //! ```
 
 use std::borrow::Cow;
@@ -91,7 +97,7 @@ pub fn to_svg_handle(
 /// arrives as RGBA in that colour instead of its fixed black or white.
 ///
 /// A freedesktop icon is looked up in `icon_theme`, the system's icon theme
-/// where it is `None`: pass [`Loaded::icon_theme`](crate::Loaded::icon_theme),
+/// where it is `None`: pass the resolved theme's `icons.theme`,
 /// so the icon comes from the icon theme the role icons and the `Spinner`
 /// beside it come from. `size` is the size the
 /// system set's loader draws or looks the icon up at, clamped to
@@ -173,12 +179,15 @@ pub fn custom_icon_to_svg_handle(
 /// ```no_run
 /// use native_theme_iced::icons::animated_frames_to_svg_handles;
 /// use native_theme_iced::native_theme::icons::MaterialLoader;
-/// use native_theme_iced::palette::to_color;
+/// use native_theme_iced::native_theme::{Preset, Theme, ThemeContext};
 ///
-/// let (_, resolved) = native_theme_iced::from_preset("material-3", true)?;
+/// let resolved = Theme::preset(Preset::Material3).resolve(&ThemeContext::dark());
 /// // Material's frames are monochrome: tinted the theme's text colour, not
 /// // drawn black on a dark theme.
-/// let text_color = to_color(resolved.defaults.text_color);
+/// let Some(fg) = resolved.colors.window.foreground else {
+///     return;
+/// };
+/// let text_color = iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a);
 /// if let Some(anim) = MaterialLoader::load_indicator() {
 ///     if let Some(anim_handles) = animated_frames_to_svg_handles(&anim, Some(text_color)) {
 ///         // Cache `anim_handles`, then in subscription():
@@ -188,7 +197,6 @@ pub fn custom_icon_to_svg_handle(
 ///         // In view(): Svg::new(anim_handles.handles[frame_index].clone())
 ///     }
 /// }
-/// # Ok::<(), native_theme_iced::Error>(())
 /// ```
 #[must_use]
 pub fn animated_frames_to_svg_handles(
@@ -213,9 +221,8 @@ pub fn animated_frames_to_svg_handles(
 ///
 /// The frames are converted, not loaded: a freedesktop indicator an
 /// application loads itself comes from
-/// `load_icon_indicator(set, loaded.icon_theme.as_deref())`
-/// ([`Loaded::icon_theme`](crate::Loaded::icon_theme)), the icon theme the
-/// role icons and the `Spinner` come from.
+/// `load_icon_indicator(set, resolved.icons.theme.as_deref())`, the icon
+/// theme the role icons and the `Spinner` come from.
 ///
 /// Otherwise as [`animated_frames_to_svg_handles()`]: RGBA frames are left
 /// out, `None` for a `Transform` animation or where no frame is SVG, and the
@@ -226,14 +233,16 @@ pub fn animated_frames_to_svg_handles(
 /// ```no_run
 /// use native_theme_iced::icons::animated_frames_to_svg_handles_for;
 /// use native_theme_iced::native_theme::icons::load_icon_indicator;
-/// use native_theme_iced::palette::to_color;
+/// use native_theme_iced::native_theme::Theme;
 ///
-/// let loaded = native_theme_iced::from_system()?;
-/// let text_color = to_color(loaded.resolved.defaults.text_color);
-/// let set = loaded.icon_set;
-/// let frames = load_icon_indicator(set, loaded.icon_theme.as_deref())
+/// let resolved = Theme::from_system_or_default().resolve_current();
+/// let Some(fg) = resolved.colors.window.foreground else {
+///     return;
+/// };
+/// let text_color = iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a);
+/// let set = resolved.icons.set;
+/// let frames = load_icon_indicator(set, resolved.icons.theme.as_deref())
 ///     .and_then(|anim| animated_frames_to_svg_handles_for(set, &anim, Some(text_color)));
-/// # Ok::<(), native_theme_iced::Error>(())
 /// ```
 #[must_use]
 pub fn animated_frames_to_svg_handles_for(

@@ -1629,8 +1629,7 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> TestResult {
 #[test]
 fn a_thumb_outline_as_wide_as_its_radius_fills_the_thumb() -> TestResult {
     use crate::switch::Geometry;
-    let stock =
-        Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze))).ok_or("no geometry")?;
+    let stock = Geometry::of(&light(&NtTheme::preset(Preset::KdeBreeze))).ok_or("no geometry")?;
     let width = 0.5 * stock.thumb;
     let theme = patched_theme(
         Preset::KdeBreeze,
@@ -1667,10 +1666,7 @@ fn a_disabled_checked_radio_is_its_checked_self_faded() -> TestResult {
     ];
     let theme = NtTheme::preset(Preset::Adwaita);
     let r = light(&theme);
-    let (on, off) = (
-        Over::of(&r, true, false),
-        Over::of(&r, true, true),
-    );
+    let (on, off) = (Over::of(&r, true, false), Over::of(&r, true, true));
     assert_eq!(off.disabled_opacity, Some(0.5));
     let ground = Look::of(&r).background.ok_or("no window background")?;
     let fill = ground.blend(on.rest.fill.ok_or("no checked fill")?);
@@ -2059,10 +2055,7 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
         "[[widgets.slider.rules]]\nstates = [\"hover\"]\nthumb.fill = \"#f0a01480\"\n",
     );
     let r = light(&theme);
-    let (sl, g) = (
-        Look::of(&r),
-        Geometry::of(&r, 1.0).ok_or("no geometry")?,
-    );
+    let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     assert_eq!(sl.thumb_hover_color, Some(layer));
     let (diameter, rail_height) = (g.thumb.ok_or("no knob size")?, g.rail.ok_or("no rail")?);
     let (track, thumb) = (
@@ -2120,10 +2113,7 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
          thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n",
     );
     let r = light(&theme);
-    let (sl, g) = (
-        Look::of(&r),
-        Geometry::of(&r, 1.0).ok_or("no geometry")?,
-    );
+    let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     let width = g.outline.ok_or("kde-breeze states no knob outline width")?;
     assert!(width > 0.0);
     let diameter = g.thumb.ok_or("no knob size")?;
@@ -2188,8 +2178,7 @@ fn the_slider_outlines_its_knob_in_the_themes_colours() -> TestResult {
         .iter()
         .copied()
         .find(|&p| {
-            Geometry::of(&light(&NtTheme::preset(p)), 1.0)
-                .is_some_and(|g| g.outline.is_none())
+            Geometry::of(&light(&NtTheme::preset(p)), 1.0).is_some_and(|g| g.outline.is_none())
         })
         .ok_or("every preset states the knob's outline width")?;
     let ctx = installed(&NtTheme::preset(unstated));
@@ -2261,10 +2250,7 @@ fn a_disabled_knob_takes_the_rest_outline_faded() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze)
         .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
     let r = light(&theme);
-    let (sl, g) = (
-        Look::of(&r),
-        Geometry::of(&r, 1.0).ok_or("no geometry")?,
-    );
+    let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
     let rest = sl.thumb_border_color.ok_or("no rest outline")?;
     assert_ne!(sl.thumb_hover_border_color, Some(rest));
     assert_ne!(sl.thumb_focus_border_color, Some(rest));
@@ -3473,10 +3459,9 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
         label, body,
         "the case material-3 covers: a drop-down font that is not Body's"
     );
-    let border =
-        crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
-            .and_then(|s| s.border)
-            .ok_or("macos-monterey states no field border")?;
+    let border = crate::combo_box::Sides::of(&light(&NtTheme::preset(Preset::MacosMonterey)))
+        .and_then(|s| s.border)
+        .ok_or("macos-monterey states no field border")?;
     assert!(
         border.fract() != 0.0,
         "the case macos-monterey covers: a border off the whole point"
@@ -3972,10 +3957,7 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
             "SegmentedControl",
             format!("{:?}", crate::segmented_control::Look::of(r)),
         ),
-        (
-            "Expander",
-            format!("{:?}", crate::expander::Look::of(r)),
-        ),
+        ("Expander", format!("{:?}", crate::expander::Look::of(r))),
     ]
 }
 
@@ -4507,15 +4489,11 @@ fn each_widget_draws_in_the_colour_homes_it_lists() -> TestResult {
                 colour_role_spliced(preset, ctx, home, &format!("#{r:02x}{g:02x}{b:02x}"))
             });
         } else {
-            walk(home, &|preset, ctx, rgb| {
-                spliced(preset, ctx, home, rgb)
-            });
+            walk(home, &|preset, ctx, rgb| spliced(preset, ctx, home, rgb));
         }
     }
     for home in &others {
-        walk(home, &|preset, ctx, rgb| {
-            spliced(preset, ctx, home, rgb)
-        });
+        walk(home, &|preset, ctx, rgb| spliced(preset, ctx, home, rgb));
     }
     assert!(
         failures.is_empty(),

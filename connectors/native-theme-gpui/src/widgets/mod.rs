@@ -11,7 +11,7 @@
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
 //! activation, focus, keyboard, dragging and the AccessKit role -- and paint
-//! every part from the [`ResolvedTheme`](crate::ResolvedTheme) leaf that
+//! every part from the [`ResolvedTheme`](crate::native_theme::ResolvedTheme) home that
 //! states it. The spinner
 //! draws the application's icon set's own loading indicator, and an arc only
 //! for a set without one.

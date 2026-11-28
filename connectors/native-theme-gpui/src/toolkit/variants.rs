@@ -23,7 +23,7 @@
 //! A checked `Switch` is the same case at another seam: upstream fills its
 //! track with `tokens.primary` unless `Switch::color` hands it a colour, and
 //! `ThemeColor` has no checked-switch field the connector could fill, so
-//! [`crate::variants::switch_color`](crate::variants::switch_color)
+//! [`crate::variants::switch_color`]
 //! reads the platform's from the model.
 //!
 //! Upstream citations are gpui-component 0.9.1's, but where one names its version.
@@ -48,7 +48,7 @@ use gpui_component::button::ButtonCustomVariant;
 ///
 /// Read from the installed theme at call time: `secondary_foreground`,
 /// `secondary_hover` and `secondary_active`, which
-/// [`crate::apply`](crate::apply) fills from `button.label(NONE).color`
+/// [`crate::apply`] fills from `button.label(NONE).color`
 /// and, each where a rule states it for its state,
 /// `button.body(HOVER; variant=Flat).fill` and
 /// `button.body(PRESSED; variant=Flat).fill` (else gpui-component's own
