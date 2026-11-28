@@ -7,8 +7,6 @@ use egui::TextStyle;
 
 use native_theme::theme::ResolvedPadding;
 
-#[cfg(test)]
-use super::BuildInput;
 use super::line::LineAlign;
 use super::states::{
     BorderEntries, BorderSource, Edge, FillField, FillSource, Layer, OpenFrom, StateLine,
@@ -400,13 +398,6 @@ fn set_length(sink: &mut f32, read: Read<f32>, own: f32, notes: &mut Vec<Note>) 
     if let Some((v, path)) = read {
         *sink = length(path, v, own, notes);
     }
-}
-
-/// The base style of `input.scheme` (§3.4) from the 0.7.2 model.
-#[cfg(test)]
-pub(crate) fn base_style(input: &BuildInput<'_>, notes: &mut Vec<Note>) -> egui::Style {
-    let src = BaseSource::old(input.theme, input.prefs, input.layout);
-    base_style_from(input.scheme, input.row_height, &src, false, notes)
 }
 
 /// The base style of `scheme` (§3.4): egui's own style for the scheme, with what `src` states
