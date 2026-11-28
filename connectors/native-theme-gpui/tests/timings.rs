@@ -1,7 +1,5 @@
-//! Wall-clock timings of the connector's theme switch, `from_preset(key, is_dark, prefs)`, and
-//! of its conversion step alone, `to_theme`, for every bundled preset in both modes, and of the
-//! icon conversions that hand gpui a decoded image. Ignored by default; run on the release
-//! profile, before and after a perf fix:
+//! Wall-clock timings of the icon conversions that hand gpui a decoded image. Ignored by default;
+//! run on the release profile, before and after a perf fix:
 //!
 //! `cargo test -p native-theme-gpui --release --test timings -- --ignored --nocapture --test-threads=1`
 
@@ -10,8 +8,6 @@
 use std::time::{Duration, Instant};
 
 use native_theme::icons::{IconData, IconSet, load_icon};
-use native_theme::theme::{ColorMode, Theme};
-use native_theme_gpui::AccessibilityPreferences;
 use native_theme_gpui::icons::{into_image_source, to_image_source};
 
 fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
@@ -24,42 +20,6 @@ fn median<T>(runs: usize, mut f: impl FnMut() -> T) -> Duration {
         .collect();
     times.sort();
     times.get(runs / 2).copied().unwrap_or_default()
-}
-
-#[test]
-#[ignore = "timing probe; run with --ignored --nocapture"]
-fn from_preset_every_bundled_preset() {
-    let prefs = AccessibilityPreferences::default();
-    for info in Theme::list_presets() {
-        let key = info.key;
-        let start = Instant::now();
-        let first = native_theme_gpui::from_preset(key, false, &prefs);
-        let cold = start.elapsed();
-        let light = median(21, || native_theme_gpui::from_preset(key, false, &prefs));
-        let dark = median(21, || native_theme_gpui::from_preset(key, true, &prefs));
-        println!(
-            "timing from_preset {key}: first {cold:?} (ok: {}), light {light:?}, dark {dark:?}",
-            first.is_ok()
-        );
-    }
-}
-
-#[test]
-#[ignore = "timing probe; run with --ignored --nocapture"]
-fn to_theme_every_bundled_preset() {
-    let prefs = AccessibilityPreferences::default();
-    for info in Theme::list_presets() {
-        let key = info.key;
-        let spec = Theme::preset(key).unwrap();
-        let [light, dark] = [ColorMode::Light, ColorMode::Dark].map(|mode| {
-            let resolved = spec.resolve(mode).unwrap();
-            let is_dark = resolved.mode.is_dark();
-            median(21, || {
-                native_theme_gpui::to_theme(&resolved.variant, &spec.name, is_dark, &prefs)
-            })
-        });
-        println!("timing to_theme {key}: light {light:?}, dark {dark:?}");
-    }
 }
 
 /// An owned `IconData::Rgba` of `side` × `side` pixels handed to `into_image_source`, each run

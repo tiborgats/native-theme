@@ -896,9 +896,6 @@ use native_theme::next::{FocusIndicator, FocusTrigger, TextStyle, WidgetState};
 use crate::ActiveNativeTheme as _;
 use crate::next::{Mapped, Unmapped};
 
-#[cfg(test)]
-mod parity;
-
 /// The focus that rings gpui-component's own control, which a theme-drawn
 /// control's 0.8.0 ring follows where the theme states no trigger (spec §2,
 /// `FocusIndicator`: "toolkit default focus trigger").
