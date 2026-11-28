@@ -68,7 +68,7 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
 pub(crate) fn snapshot_from_kdeglobals(
     ini: &Ini,
     icon_sizes: Option<IconSizes>,
-    portal_accent: Option<crate::Rgba>,
+    portal_accent: Option<Color>,
 ) -> SystemSnapshot {
     SystemSnapshot::new(
         Preset::KdeBreeze,
@@ -125,7 +125,7 @@ pub(crate) fn context_from_kdeglobals(ini: &Ini) -> ThemeContext {
 pub(crate) fn overrides_from_kdeglobals(
     ini: &Ini,
     icon_sizes: Option<IconSizes>,
-    portal_accent: Option<crate::Rgba>,
+    portal_accent: Option<Color>,
 ) -> SystemOverrides {
     let scheme = scheme(ini);
     let colors = os_colors(ini);
@@ -143,7 +143,7 @@ pub(crate) fn overrides_from_kdeglobals(
                 .as_deref()
                 .unwrap_or(UNNAMED_SCHEME),
         )),
-        accent: portal_accent.map(color_of),
+        accent: portal_accent,
         ui_font: font(ini, "General", "font"),
         monospace_font: font(ini, "General", "fixed"),
         caption_font: font(ini, "General", "smallestReadableFont"),
@@ -247,12 +247,7 @@ fn stated<T: Default + PartialEq>(value: T) -> Option<T> {
 
 /// The colour `ini` states at `section`/`key`.
 fn color(ini: &Ini, section: &str, key: &str) -> Option<Color> {
-    get_color(ini, section, key).map(color_of)
-}
-
-/// A 0.7.2 colour as a 0.8.0 one.
-fn color_of(c: crate::Rgba) -> Color {
-    Color::from_srgb8(c.r, c.g, c.b, c.a)
+    get_color(ini, section, key)
 }
 
 /// The surface of these colours, or `None` where none is stated.

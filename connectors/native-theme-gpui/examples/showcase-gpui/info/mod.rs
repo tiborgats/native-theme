@@ -64,9 +64,9 @@ pub trait Swatch {
     fn hsla(self) -> Hsla;
 }
 
-impl Swatch for native_theme::color::Rgba {
+impl Swatch for native_theme::next::Color {
     fn hsla(self) -> Hsla {
-        stated(self)
+        next_stated(self)
     }
 }
 
@@ -731,14 +731,6 @@ pub fn own_icons(icons: &str) -> String {
     )
 }
 
-/// A colour of the native theme as gpui paints it: the value of a claim on a
-/// colour the showcase hands a widget itself, from the resolved theme, where
-/// no `ThemeColor` token carries it.
-pub fn stated(color: native_theme::color::Rgba) -> Hsla {
-    let [r, g, b, a] = color.to_f32_array();
-    Hsla::from(gpui::Rgba { r, g, b, a })
-}
-
 /// `info` with the note, where the 0.8.0 theme states a focus ring of its
 /// own for `part`, a part gpui-component draws, at `home` (spec §2,
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
@@ -838,11 +830,14 @@ pub fn percent_text(opacity: f32) -> String {
     format!("{}%", px_text(opacity * 100.))
 }
 
-/// `c` as native-theme's `Rgba`, whose `Display` is the colour text the
-/// showcase prints, as a theme colour prints: `#rrggbb`, or `#rrggbbaa` where
-/// the alpha's byte is not 255 -- a colour painted at 80% printed without
-/// its alpha would claim a fill the widget never paints.
-pub fn as_rgba(c: Hsla) -> native_theme::color::Rgba {
+/// `c` as native-theme's `Color` of its 8-bit channels
+/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)), whose
+/// `Display` is the colour text the showcase prints, as a theme colour
+/// prints: `#rrggbb`, or `#rrggbbaa` where the alpha's byte is not 255 -- a
+/// colour painted at 80% printed without its alpha would claim a fill the
+/// widget never paints.
+pub fn as_rgba(c: Hsla) -> native_theme::next::Color {
     let c = gpui::Rgba::from(c);
-    native_theme::color::Rgba::from_f32(c.r, c.g, c.b, c.a)
+    let [r, g, b, a] = native_theme::next::Color::new(c.r, c.g, c.b, c.a).to_srgb8();
+    native_theme::next::Color::from_srgb8(r, g, b, a)
 }

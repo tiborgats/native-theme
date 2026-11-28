@@ -1,4 +1,5 @@
 use super::*;
+use crate::next::Color;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 

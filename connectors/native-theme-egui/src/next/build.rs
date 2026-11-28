@@ -29,11 +29,10 @@ use crate::style::variants::{
 };
 use crate::style::{Sources, push_note};
 
-/// A colour of the 0.8.0 model as the 0.7.2 model's: its 8-bit sRGB channels with straight
-/// alpha, which the builders convert as they convert a 0.7.2 colour.
+/// A colour of the model at egui's precision ([`Rgba::from`]): its 8-bit sRGB channels with
+/// straight alpha.
 pub(crate) fn rgba(c: Color) -> Rgba {
-    let [r, g, b, a] = c.to_srgb8();
-    Rgba { r, g, b, a }
+    Rgba::from(c)
 }
 
 /// A part's fill, where stated ([`reads::fill`]); `None` and a [`Note::Unmapped`] at `home`

@@ -82,8 +82,8 @@ jobs:
       # No rust-cache: cargo reuses a registry-sourced build of the same name
       # and version without looking at its source (72ce91e7), so a cached
       # target/ could verify a tarball against an earlier build of this
-      # version's native-theme. The seven crates are built from clean.
-      - run: cargo package -p native-theme-derive -p native-theme -p native-theme-build -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets
+      # version's native-theme. The six crates are built from clean.
+      - run: cargo package -p native-theme -p native-theme-build -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets
 
   # docs.rs documents a crate only after it is published, so its build is
   # emulated here first: nightly rustdoc with each crate's
@@ -131,8 +131,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
 
       # Publish order is dictated by the workspace dependency graph:
-      #   native-theme-derive  (proc-macro, no workspace deps)
-      #   native-theme         (depends on derive)
+      #   native-theme         (no workspace deps)
       #   native-theme-build   (no workspace deps; dev-depends on native-theme,
       #                         which must be on crates.io first)
       #   native-theme-iced    (depends on native-theme)
@@ -142,22 +141,6 @@ jobs:
       #
       # Waits between publishes let the crates.io sparse index settle so the
       # next `cargo publish` can resolve the prior crate from the registry.
-
-      - name: Publish native-theme-derive
-        run: |
-          OUTPUT=$(cargo publish -p native-theme-derive 2>&1) || {
-            if echo "$OUTPUT" | grep -qiE "already exists on crates.io index|already.*uploaded|already.*published"; then
-              echo "::notice::native-theme-derive already published, skipping"
-            else
-              echo "$OUTPUT"
-              exit 1
-            fi
-          }
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-
-      - name: Wait for index (derive)
-        run: sleep 45
 
       - name: Publish native-theme
         run: |

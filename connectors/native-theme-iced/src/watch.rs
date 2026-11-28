@@ -61,18 +61,20 @@ use std::sync::{Mutex, PoisonError};
 /// }
 /// ```
 #[must_use = "the subscription watches nothing until `subscription()` returns it"]
-pub fn theme_changes() -> Subscription<native_theme::Result<ThemeChangeEvent>> {
+pub fn theme_changes() -> Subscription<native_theme::next::Result<ThemeChangeEvent>> {
     Subscription::run(|| change_stream(on_theme_change))
 }
 
 /// The stream [`theme_changes()`] runs: `start` is handed the callback and
 /// starts the watcher, whose guard the stream holds until it is dropped.
 fn change_stream<G: Send + 'static>(
-    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::Result<G> + Send + 'static,
-) -> impl Stream<Item = native_theme::Result<ThemeChangeEvent>> {
+    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::next::Result<G>
+    + Send
+    + 'static,
+) -> impl Stream<Item = native_theme::next::Result<ThemeChangeEvent>> {
     iced_futures::stream::channel(
         1,
-        async move |mut sender: mpsc::Sender<native_theme::Result<ThemeChangeEvent>>| {
+        async move |mut sender: mpsc::Sender<native_theme::next::Result<ThemeChangeEvent>>| {
             // Two senders: the callback's clone is the only one that sends
             // events, so it alone sets the bound (the channel's one slot
             // plus its own: two unread); the original sends nothing but the
@@ -156,17 +158,16 @@ mod tests {
     #[test]
     fn a_watcher_that_cannot_start_yields_its_error_once_and_ends() {
         let stream = change_stream(|_callback| {
-            Err::<(), _>(native_theme::Error::WatchUnavailable {
-                reason: "the test's watcher",
+            Err::<(), _>(native_theme::next::Error::WatchUnavailable {
+                reason: "the test's watcher".to_owned(),
             })
         });
         let items: Vec<_> = block_on(stream.collect());
         assert_eq!(items.len(), 1);
         assert!(matches!(
             items.first(),
-            Some(Err(native_theme::Error::WatchUnavailable {
-                reason: "the test's watcher"
-            }))
+            Some(Err(native_theme::next::Error::WatchUnavailable { reason }))
+                if reason == "the test's watcher"
         ));
     }
 }

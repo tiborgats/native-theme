@@ -137,7 +137,7 @@ impl ThemeWatcher {
     pub fn start<E: std::fmt::Display>(
         ctx: &egui::Context,
         rebuild: impl Fn() -> Result<ThemeAtlas, E> + Send + 'static,
-    ) -> native_theme::Result<ThemeWatcher> {
+    ) -> native_theme::next::Result<ThemeWatcher> {
         let handoff = Arc::new(Handoff::default());
         let worker = Arc::clone(&handoff);
         let ctx = ctx.clone();
@@ -202,7 +202,7 @@ impl ThemeWatcher {
     }
 
     /// The most recent `rebuild`'s error, as text — a `String`, not an [`Error`](crate::Error), because
-    /// `native_theme::error::Error` is not `Clone` (`native-theme/src/error.rs:60-62`); `None`
+    /// `native_theme::next::Error` is not `Clone` (it derives only `Debug`); `None`
     /// again once a later `rebuild` succeeds. A failed `rebuild` requests a repaint, as a
     /// successful one does, so an idle application reads it on the next pass.
     #[must_use]
@@ -223,8 +223,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use native_theme::error::Error;
-    use native_theme::next::{Preset, Theme, ThemeContext};
+    use native_theme::next::{Error, Preset, Theme, ThemeContext};
 
     use super::*;
 
@@ -235,7 +234,7 @@ mod tests {
     fn adwaita() -> Result<
         (
             ThemeAtlas,
-            impl Fn() -> native_theme::Result<ThemeAtlas> + Send + 'static,
+            impl Fn() -> native_theme::next::Result<ThemeAtlas> + Send + 'static,
         ),
         crate::next::Unmapped,
     > {
@@ -299,7 +298,7 @@ mod tests {
         let handoff = Handoff::default();
         let failing = || {
             Err(Error::WatchUnavailable {
-                reason: "native-theme-egui test",
+                reason: "native-theme-egui test".to_owned(),
             })
         };
         handoff.on_change(&ctx, &failing);

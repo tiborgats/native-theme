@@ -223,7 +223,7 @@ pub use native_theme;
 // ---- convenience re-exports ------------------------------------------------
 // RULE: the crate root re-exports no name that also exists at `egui`'s root.
 // Four native-theme names are therefore deliberately NOT here:
-//   * `native_theme::color::Rgba`     -> `convert::Rgba`   (egui/src/lib.rs:442, opposite colour space)
+//   * the 8-bit colour `convert::Rgba` stays in `convert` (egui/src/lib.rs:442, opposite colour space)
 //   * `native_theme::icons::IconData` -> `icons::IconData` (egui/src/viewport.rs:183)
 //   * `native_theme::theme::Theme`    -> reachable as `native_theme::theme::Theme`
 //                                        (egui/src/lib.rs:483 already exports `Theme`)
@@ -232,10 +232,9 @@ pub use native_theme;
 //                                         root by `viewport::*` at egui/src/lib.rs:493;
 //                                         it resolves as `crate::SystemTheme` inside egui at
 //                                         context.rs:252 and :2479)
-pub use native_theme::error::Error;
+pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, IconSet, TransformAnimation};
-pub use native_theme::next::FontStyle;
-pub use native_theme::{AccessibilityPreferences, Result};
+pub use native_theme::next::{Error, FontStyle, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;

@@ -158,9 +158,9 @@ those.
 `--commit` and `--quick` are faster than the steps they list: where
 `cargo-nextest` is installed their test steps run through it (the doctests
 through `cargo test --doc`; the showcases' tests in CI's runner environment
-stay on `cargo test`), and a compile-only or documentation step, or
-native-theme-derive's tests, whose declared inputs, tools, environment and
-command are unchanged since it last passed is skipped, the summary naming it
+stay on `cargo test`), and a compile-only or documentation step whose
+declared inputs, tools, environment and command are unchanged since it last
+passed is skipped, the summary naming it
 `unchanged since <commit>` (`scripts/step_cache.sh`; `--no-cache` runs every
 step: it reads no record and records no pass; a failure still removes the
 step's `--quick` record). The full run uses neither: every step runs, as
@@ -213,7 +213,6 @@ CI sets `RUSTFLAGS=-Dwarnings`, so any clippy warning is treated as an error.
 |-------|------|-------------|
 | `native-theme` | `native-theme/` | Core theme model, presets, platform readers, icons, animations |
 | `native-theme-build` | `native-theme-build/` | Build-time code generation for custom icon roles |
-| `native-theme-derive` | `native-theme-derive/` | Proc-macro crate (internal; used by `native-theme`, not re-exported) |
 | `native-theme-gpui` | `connectors/native-theme-gpui/` | gpui toolkit connector |
 | `native-theme-iced` | `connectors/native-theme-iced/` | iced toolkit connector |
 | `native-theme-egui` | `connectors/native-theme-egui/` | egui toolkit connector |

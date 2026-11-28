@@ -335,6 +335,32 @@ impl Color {
     }
 }
 
+/// An opaque colour's 8-bit sRGB channels, as a platform states them (a
+/// KDE `R,G,B` value) or as [`Color::to_srgb8`] gives them: what the
+/// readers' dark-mode tests weigh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Srgb8 {
+    /// Red.
+    pub(crate) r: u8,
+    /// Green.
+    pub(crate) g: u8,
+    /// Blue.
+    pub(crate) b: u8,
+}
+
+impl From<Color> for Srgb8 {
+    fn from(color: Color) -> Self {
+        let [r, g, b, _] = color.to_srgb8();
+        Self { r, g, b }
+    }
+}
+
+impl From<Srgb8> for Color {
+    fn from(Srgb8 { r, g, b }: Srgb8) -> Self {
+        Self::from_srgb8(r, g, b, u8::MAX)
+    }
+}
+
 impl fmt::Display for Color {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_exact_srgb8() {

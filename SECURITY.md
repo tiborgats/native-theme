@@ -42,7 +42,6 @@ This policy covers the following crates published from this repository:
 
 - [`native-theme`](https://crates.io/crates/native-theme)
 - [`native-theme-build`](https://crates.io/crates/native-theme-build)
-- [`native-theme-derive`](https://crates.io/crates/native-theme-derive)
 - [`native-theme-gpui`](https://crates.io/crates/native-theme-gpui)
 - [`native-theme-iced`](https://crates.io/crates/native-theme-iced)
 - [`native-theme-egui`](https://crates.io/crates/native-theme-egui)

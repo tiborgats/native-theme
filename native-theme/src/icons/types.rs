@@ -577,7 +577,7 @@ impl IconProvider for IconRole {
     }
 
     fn icon_svg(&self, set: IconSet) -> Option<Cow<'static, [u8]>> {
-        crate::model::bundled::bundled_icon_svg(*self, set).map(Cow::Borrowed)
+        super::bundled::bundled_icon_svg(*self, set).map(Cow::Borrowed)
     }
 }
 

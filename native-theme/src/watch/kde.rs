@@ -22,11 +22,11 @@ const KDEDEFAULTS: &str = "kdedefaults";
 /// of [`WATCHED_FILES`].
 pub(crate) fn watch_kde(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::Result<super::ThemeSubscription> {
+) -> crate::next::Result<super::ThemeSubscription> {
     let config_dir =
-        crate::detect::xdg_config_home().ok_or_else(|| crate::Error::ReaderFailed {
-            reader: crate::error::reader_names::KDE_WATCHER,
-            source: crate::detect::CONFIG_HOME_UNRESOLVED.into(),
+        crate::detect::xdg_config_home().ok_or_else(|| crate::next::Error::ReaderFailed {
+            reader: crate::next::reader_names::KDE_WATCHER,
+            message: crate::detect::CONFIG_HOME_UNRESOLVED.to_owned(),
         })?;
     watch_kde_dir(config_dir, callback)
 }
@@ -43,10 +43,10 @@ pub(crate) fn watch_kde(
 fn watch_kde_dir(
     config_dir: std::path::PathBuf,
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
-) -> crate::Result<super::ThemeSubscription> {
-    let setup_failed = |step: &str, err: notify::Error| crate::Error::ReaderFailed {
-        reader: crate::error::reader_names::KDE_WATCHER,
-        source: format!("{step} failed for {}: {err}", config_dir.display()).into(),
+) -> crate::next::Result<super::ThemeSubscription> {
+    let setup_failed = |step: &str, err: notify::Error| crate::next::Error::ReaderFailed {
+        reader: crate::next::reader_names::KDE_WATCHER,
+        message: format!("{step} failed for {}: {err}", config_dir.display()),
     };
 
     let (tx, rx) = mpsc::channel();
@@ -162,8 +162,8 @@ mod tests {
         assert!(
             matches!(
                 &result,
-                Err(crate::Error::ReaderFailed {
-                    reader: crate::error::reader_names::KDE_WATCHER,
+                Err(crate::next::Error::ReaderFailed {
+                    reader: crate::next::reader_names::KDE_WATCHER,
                     ..
                 })
             ),

@@ -12,8 +12,8 @@
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 
-use crate::model::animated::{AnimatedIcon, TransformAnimation};
-use crate::model::icons::IconData;
+use crate::animated::{AnimatedIcon, TransformAnimation};
+use crate::icons::IconData;
 
 /// Number of rotation frames per spin cycle.
 const SPIN_FRAME_COUNT: u32 = 24;

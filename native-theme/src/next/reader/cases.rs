@@ -3,6 +3,13 @@
 //! (`portal::snapshot_from_gnome_data`, `windows::snapshot_from_settings`,
 //! `macos::snapshot_from_settings`) and compare with the case's snapshot.
 
+use crate::next::{Color, FontSize, OsFont};
+
+/// The opaque colour of these 8-bit channels, as the readers read them.
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_srgb8(r, g, b, 255)
+}
+
 /// The portal's data of 0.7.2's GNOME reader tests (`gnome/mod.rs`, `default_gnome_data`): light, no
 /// accent, the fonts `Cantarell 11`, `Source Code Pro 10` and `Cantarell Bold 11`, a text-scaling factor
 /// of 1.0, overlay scroll bars, the icon theme `Adwaita`.
@@ -178,14 +185,14 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
 fn default_windows_settings() -> crate::windows::WindowsSettings {
     use crate::windows::{AllFonts, CARET_BLINK_FAILED, WidgetSizing, WindowsSettings};
     WindowsSettings {
-        accent: crate::Rgba::rgb(0, 120, 215),
-        foreground: crate::Rgba::rgb(0, 0, 0),
+        accent: rgb(0, 120, 215),
+        foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
         fonts: AllFonts {
-            msg: crate::model::FontSpec::default(),
-            caption: crate::model::FontSpec::default(),
-            menu: crate::model::FontSpec::default(),
-            status: crate::model::FontSpec::default(),
+            msg: OsFont::default(),
+            caption: OsFont::default(),
+            menu: OsFont::default(),
+            status: OsFont::default(),
         },
         sizing: WidgetSizing {
             scrollbar_width: 17.0,
@@ -208,14 +215,17 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
     use crate::windows::{
         AccessibilityData, AllFonts, CARET_BLINK_NONE, SysColors, WidgetSizing, WindowsSettings,
     };
-    const WHITE: crate::Rgba = crate::Rgba::rgb(255, 255, 255);
-    let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(crate::Rgba::rgb(0, 0, b)));
+    let white = rgb(255, 255, 255);
+    let shades = || [1, 2, 3, 4, 5, 6].map(|b| Some(rgb(0, 0, b)));
     let named_fonts = || {
-        let spec = |size, weight| crate::model::FontSpec {
-            family: Some("Segoe UI".into()),
-            size: Some(crate::model::font::FontSize::Pt(size)),
-            weight: Some(weight),
-            ..Default::default()
+        let spec = |size, weight| {
+            OsFont::new(
+                Some("Segoe UI".into()),
+                Some(FontSize::Pt(size)),
+                Some(weight),
+                None,
+                None,
+            )
         };
         AllFonts {
             msg: spec(9.0, 400),
@@ -226,7 +236,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
     };
     let high_contrast = |foreground| WindowsSettings {
         foreground,
-        accent_shades: [Some(crate::Rgba::rgb(0, 90, 170)); 6],
+        accent_shades: [Some(rgb(0, 90, 170)); 6],
         accessibility: Some(AccessibilityData {
             text_scaling_factor: None,
             high_contrast: Some(true),
@@ -234,14 +244,14 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             advanced_effects_enabled: None,
         }),
         sys_colors: Some(SysColors {
-            window_bg: crate::Rgba::rgb(1, 1, 1),
-            window_text: crate::Rgba::rgb(2, 2, 2),
-            btn_face: crate::Rgba::rgb(3, 3, 3),
-            btn_text: crate::Rgba::rgb(4, 4, 4),
-            highlight: crate::Rgba::rgb(5, 5, 5),
-            highlight_text: crate::Rgba::rgb(6, 6, 6),
-            hotlight: crate::Rgba::rgb(8, 8, 8),
-            gray_text: crate::Rgba::rgb(7, 7, 7),
+            window_bg: rgb(1, 1, 1),
+            window_text: rgb(2, 2, 2),
+            btn_face: rgb(3, 3, 3),
+            btn_text: rgb(4, 4, 4),
+            highlight: rgb(5, 5, 5),
+            highlight_text: rgb(6, 6, 6),
+            hotlight: rgb(8, 8, 8),
+            gray_text: rgb(7, 7, 7),
         }),
         ..default_windows_settings()
     };
@@ -251,7 +261,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         (
             "dark, no shade",
             WindowsSettings {
-                foreground: WHITE,
+                foreground: white,
                 ..base()
             },
         ),
@@ -265,7 +275,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         (
             "dark, the shades",
             WindowsSettings {
-                foreground: WHITE,
+                foreground: white,
                 accent_shades: shades(),
                 ..base()
             },
@@ -284,7 +294,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         (
             "dark, AccentLight2 and AccentLight3 unread",
             WindowsSettings {
-                foreground: WHITE,
+                foreground: white,
                 accent_shades: {
                     let mut s = shades();
                     s[4] = None;
@@ -304,7 +314,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
         (
             "the named fonts, dark",
             WindowsSettings {
-                foreground: WHITE,
+                foreground: white,
                 fonts: named_fonts(),
                 ..base()
             },
@@ -328,11 +338,8 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
                 ..base()
             },
         ),
-        (
-            "high contrast, light",
-            high_contrast(crate::Rgba::rgb(0, 0, 0)),
-        ),
-        ("high contrast, dark", high_contrast(WHITE)),
+        ("high contrast, light", high_contrast(rgb(0, 0, 0))),
+        ("high contrast, dark", high_contrast(white)),
         (
             "a caret blink time",
             WindowsSettings {
@@ -371,13 +378,14 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
 
 /// A font of 0.7.2's macOS reader tests' shape (`macos.rs`, `sample_widget_fonts`): a family, a size in
 /// points and a weight where given.
-fn macos_font(family: &str, size: f32, weight: Option<u16>) -> crate::model::FontSpec {
-    crate::model::FontSpec {
-        family: Some(family.into()),
-        size: Some(crate::model::font::FontSize::Pt(size)),
+fn macos_font(family: &str, size: f32, weight: Option<u16>) -> OsFont {
+    OsFont::new(
+        Some(family.into()),
+        Some(FontSize::Pt(size)),
         weight,
-        ..Default::default()
-    }
+        None,
+        None,
+    )
 }
 
 /// The settings of 0.7.2's macOS reader tests (`macos.rs`: `sample_light_defaults`,
@@ -391,19 +399,19 @@ fn default_macos_settings() -> crate::macos::MacosSettings {
     use crate::macos::{AppearanceColors, MacosSettings, WidgetFontData};
     MacosSettings {
         light: Some(AppearanceColors {
-            control_accent: Some(crate::Rgba::rgb(0, 122, 255)),
-            window_background: Some(crate::Rgba::rgb(246, 246, 246)),
-            label: Some(crate::Rgba::rgb(0, 0, 0)),
-            control_background: Some(crate::Rgba::rgb(255, 255, 255)),
-            separator: Some(crate::Rgba::rgb(200, 200, 200)),
+            control_accent: Some(rgb(0, 122, 255)),
+            window_background: Some(rgb(246, 246, 246)),
+            label: Some(rgb(0, 0, 0)),
+            control_background: Some(rgb(255, 255, 255)),
+            separator: Some(rgb(200, 200, 200)),
             ..AppearanceColors::default()
         }),
         dark: Some(AppearanceColors {
-            control_accent: Some(crate::Rgba::rgb(10, 132, 255)),
-            window_background: Some(crate::Rgba::rgb(30, 30, 30)),
-            label: Some(crate::Rgba::rgb(255, 255, 255)),
-            control_background: Some(crate::Rgba::rgb(44, 44, 46)),
-            separator: Some(crate::Rgba::rgb(56, 56, 58)),
+            control_accent: Some(rgb(10, 132, 255)),
+            window_background: Some(rgb(30, 30, 30)),
+            label: Some(rgb(255, 255, 255)),
+            control_background: Some(rgb(44, 44, 46)),
+            separator: Some(rgb(56, 56, 58)),
             ..AppearanceColors::default()
         }),
         font: macos_font("SF Pro", 13.0, None),
@@ -427,13 +435,7 @@ fn default_macos_settings() -> crate::macos::MacosSettings {
 /// Windows reader tests make a distinct value per system colour; no 0.7.2 test reads these colours, so
 /// they are test inputs.
 fn every_macos_colour(offset: u8) -> crate::macos::AppearanceColors {
-    let c = |n: u8| {
-        Some(crate::Rgba::rgb(
-            n,
-            n.saturating_add(offset),
-            n.saturating_mul(2),
-        ))
-    };
+    let c = |n: u8| Some(rgb(n, n.saturating_add(offset), n.saturating_mul(2)));
     crate::macos::AppearanceColors {
         label: c(1),
         control_accent: c(2),
@@ -482,13 +484,12 @@ pub(crate) fn macos_cases() -> Vec<(
         ..base()
     };
     let scroller = |overlay: bool, width: f32| {
-        Some(crate::ScrollbarTheme {
-            groove_width: Some(width),
-            overlay_mode: Some(overlay),
-            ..Default::default()
+        Some(crate::macos::Scrollbar {
+            groove_width: width,
+            overlay_mode: overlay,
         })
     };
-    let red = Some(crate::Rgba::rgb(224, 56, 62));
+    let red = Some(rgb(224, 56, 62));
     let tahoe = OsVersion::new(26, 6, 2);
     vec![
         ("0.7.2's sample data, light", base(), None),
@@ -579,15 +580,12 @@ pub(crate) fn macos_cases() -> Vec<(
         (
             "fonts without a family or a weight",
             MacosSettings {
-                font: crate::model::FontSpec {
-                    size: Some(crate::model::font::FontSize::Pt(12.0)),
-                    ..Default::default()
-                },
-                mono_font: crate::model::FontSpec::default(),
+                font: OsFont::new(None, Some(FontSize::Pt(12.0)), None, None, None),
+                mono_font: OsFont::default(),
                 widget_fonts: WidgetFontData {
-                    menu_font: crate::model::FontSpec::default(),
-                    tooltip_font: crate::model::FontSpec::default(),
-                    title_bar_font: crate::model::FontSpec::default(),
+                    menu_font: OsFont::default(),
+                    tooltip_font: OsFont::default(),
+                    title_bar_font: OsFont::default(),
                 },
                 ..base()
             },

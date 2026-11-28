@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 
-use native_theme::Rgba;
 use native_theme::icons::{AnimatedIcon, FreedesktopLoader, IconProvider, IconRole, IconSet};
+use native_theme::next::Color;
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, Surface, icons, menu_bar_modifier,
     role_modifier,
@@ -1054,7 +1054,8 @@ pub(crate) fn role_image_in(
     let source = match icons::custom_icon_to_image_source(ui.ctx(), &role, &key)? {
         egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
             let [r, g, b, a] = colour.to_srgba_unmultiplied();
-            let svg = native_theme::icons::colorize_monochrome_svg(&bytes, Rgba::new(r, g, b, a));
+            let svg =
+                native_theme::icons::colorize_monochrome_svg(&bytes, Color::from_srgb8(r, g, b, a));
             icons::to_image_source(
                 ui.ctx(),
                 &key,
@@ -1182,7 +1183,7 @@ pub(crate) fn named_image(
             // The saturating float-to-int cast `IconKey::size` makes (§4.10, §7.1).
             let loader = FreedesktopLoader::any(icon.names(set))
                 .size(size.round() as u32)
-                .color(Rgba::rgb(r, g, b));
+                .color(Color::from_srgb8(r, g, b, u8::MAX));
             let data = match icon_theme {
                 Some(theme) => loader.theme(theme),
                 None => loader,

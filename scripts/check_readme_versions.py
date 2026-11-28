@@ -98,8 +98,7 @@ WORKSPACE = "Cargo.toml"
 ROOT_README = "README.md"
 
 # The crates an application names in its own manifest, by directory: each
-# README states the dependency on its crate. native-theme-derive's README
-# says it is internal to native-theme and states none.
+# README states the dependency on its crate.
 OWN_DEPENDENCY = (
     ("native-theme", "native-theme"),
     ("native-theme-build", "native-theme-build"),

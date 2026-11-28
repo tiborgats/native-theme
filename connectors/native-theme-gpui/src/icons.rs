@@ -1206,14 +1206,15 @@ fn rgba_to_render_source(width: u32, height: u32, mut pixels: Vec<u8>) -> Option
     ]))))
 }
 
-/// An `Hsla` colour as an opaque [`native_theme::Rgba`], each channel
-/// clamped to `0.0..=1.0`.
-fn to_rgba(color: Hsla) -> native_theme::Rgba {
+/// An `Hsla` colour as an opaque [`native_theme::next::Color`] of 8-bit
+/// channels, each clamped to `0.0..=1.0`.
+fn to_rgba(color: Hsla) -> native_theme::next::Color {
     let rgba: gpui::Rgba = color.into();
-    native_theme::Rgba::rgb(
+    native_theme::next::Color::from_srgb8(
         (rgba.r.clamp(0.0, 1.0) * 255.0).round() as u8,
         (rgba.g.clamp(0.0, 1.0) * 255.0).round() as u8,
         (rgba.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+        u8::MAX,
     )
 }
 
@@ -1278,7 +1279,7 @@ pub fn load_gpui_icon(
     set: IconSet,
     icon_theme: Option<&str>,
     size: Option<u32>,
-    color: Option<native_theme::Rgba>,
+    color: Option<native_theme::next::Color>,
     usage: IconUse,
 ) -> Option<GpuiIcon> {
     #[cfg(not(target_os = "linux"))]
@@ -2200,11 +2201,11 @@ mod tests {
     fn to_rgba_is_the_opaque_rgb_of_the_hsla() {
         assert_eq!(
             to_rgba(gpui::hsla(0.0, 1.0, 0.5, 1.0)),
-            native_theme::Rgba::new(255, 0, 0, 255)
+            native_theme::next::Color::from_srgb8(255, 0, 0, 255)
         );
         assert_eq!(
             to_rgba(gpui::hsla(0.5, 1.0, 0.25, 0.4)),
-            native_theme::Rgba::new(0, 128, 128, 255)
+            native_theme::next::Color::from_srgb8(0, 128, 128, 255)
         );
     }
 
@@ -2894,16 +2895,16 @@ mod tests {
         feature = "svg-rasterize",
         all(target_os = "linux", feature = "system-icons")
     ))]
-    fn icon_colour(c: native_theme::next::Color) -> native_theme::Rgba {
+    fn icon_colour(c: native_theme::next::Color) -> native_theme::next::Color {
         let [r, g, b, a] = c.to_srgb8();
-        native_theme::Rgba::new(r, g, b, a)
+        native_theme::next::Color::from_srgb8(r, g, b, a)
     }
 
     /// The text colour, `colors.window.foreground`, of every bundled preset
     /// and of kde-breeze under every bundled palette, each resolved light and
     /// dark.
     #[cfg(feature = "svg-rasterize")]
-    fn text_colours() -> crate::next::Mapped<Vec<(String, native_theme::Rgba)>> {
+    fn text_colours() -> crate::next::Mapped<Vec<(String, native_theme::next::Color)>> {
         use native_theme::next::{Palette, Preset, Theme, ThemeContext};
         let ctx = |dark: bool| {
             if dark {
@@ -2953,8 +2954,9 @@ mod tests {
         feature = "svg-rasterize",
         all(target_os = "linux", feature = "system-icons")
     ))]
-    pub(super) fn paint(color: native_theme::Rgba) -> String {
-        format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+    pub(super) fn paint(color: native_theme::next::Color) -> String {
+        let [r, g, b, _] = color.to_srgb8();
+        format!("#{r:02x}{g:02x}{b:02x}")
     }
 
     /// [`one_colour_deviation`] of `svg` rasterised at
@@ -2977,7 +2979,10 @@ mod tests {
         ),
         all(target_os = "linux", feature = "system-icons")
     ))]
-    pub(super) fn two_colours(left: native_theme::Rgba, right: native_theme::Rgba) -> String {
+    pub(super) fn two_colours(
+        left: native_theme::next::Color,
+        right: native_theme::next::Color,
+    ) -> String {
         format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="0" y="0" width="8" height="16" fill="{}"/><rect x="8" y="0" width="8" height="16" fill="{}"/></svg>"#,
             paint(left),
@@ -2992,7 +2997,7 @@ mod tests {
         all(target_os = "linux", feature = "system-icons")
     ))]
     pub(super) fn breeze_light_text_and_accent()
-    -> crate::next::Mapped<(native_theme::Rgba, native_theme::Rgba)> {
+    -> crate::next::Mapped<(native_theme::next::Color, native_theme::next::Color)> {
         use native_theme::next::{Preset, Theme, ThemeContext};
         let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let text = crate::next::stated(r.colors.window.foreground, "colors.window.foreground")?;
@@ -3012,7 +3017,7 @@ mod tests {
     fn the_one_colour_tolerance_separates_the_bundled_sets_from_two_colours()
     -> crate::next::Mapped<()> {
         use native_theme::icons::{LucideLoader, MaterialLoader, colorize_monochrome_svg};
-        let colours: Vec<native_theme::Rgba> =
+        let colours: Vec<native_theme::next::Color> =
             text_colours()?.into_iter().map(|(_, text)| text).collect();
         let mut largest = 0;
         let mut not_one_colour = Vec::new();

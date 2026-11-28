@@ -1,7 +1,13 @@
 use super::*;
+use crate::next::{Color, FontSize};
 use crate::windows::{
     AccessibilityData, AllFonts, CARET_BLINK_FAILED, CARET_BLINK_NONE, WidgetSizing,
 };
+
+/// The opaque colour of these 8-bit channels, as the reader reads them.
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_srgb8(r, g, b, 255)
+}
 
 /// A light read as 0.7.2's Windows reader tests make one (`windows.rs`,
 /// `light_reader`): the accent `#0078D7`, a black foreground, no shade, no
@@ -10,14 +16,14 @@ use crate::windows::{
 /// (`read_widget_sizing`) and no caret blink time.
 fn light_read() -> WindowsSettings {
     WindowsSettings {
-        accent: crate::Rgba::rgb(0, 120, 215),
-        foreground: crate::Rgba::rgb(0, 0, 0),
+        accent: rgb(0, 120, 215),
+        foreground: rgb(0, 0, 0),
         accent_shades: [None; 6],
         fonts: AllFonts {
-            msg: crate::model::FontSpec::default(),
-            caption: crate::model::FontSpec::default(),
-            menu: crate::model::FontSpec::default(),
-            status: crate::model::FontSpec::default(),
+            msg: OsFont::default(),
+            caption: OsFont::default(),
+            menu: OsFont::default(),
+            status: OsFont::default(),
         },
         sizing: WidgetSizing {
             scrollbar_width: 17.0,
@@ -45,14 +51,14 @@ fn accessibility(high_contrast: Option<bool>) -> AccessibilityData {
 /// (`windows.rs`, `distinct_sys_colors`).
 fn distinct_sys_colors() -> SysColors {
     SysColors {
-        window_bg: crate::Rgba::rgb(1, 1, 1),
-        window_text: crate::Rgba::rgb(2, 2, 2),
-        btn_face: crate::Rgba::rgb(3, 3, 3),
-        btn_text: crate::Rgba::rgb(4, 4, 4),
-        highlight: crate::Rgba::rgb(5, 5, 5),
-        highlight_text: crate::Rgba::rgb(6, 6, 6),
-        hotlight: crate::Rgba::rgb(8, 8, 8),
-        gray_text: crate::Rgba::rgb(7, 7, 7),
+        window_bg: rgb(1, 1, 1),
+        window_text: rgb(2, 2, 2),
+        btn_face: rgb(3, 3, 3),
+        btn_text: rgb(4, 4, 4),
+        highlight: rgb(5, 5, 5),
+        highlight_text: rgb(6, 6, 6),
+        hotlight: rgb(8, 8, 8),
+        gray_text: rgb(7, 7, 7),
     }
 }
 
@@ -85,7 +91,7 @@ fn a_light_read_states_what_it_read() {
 #[test]
 fn a_light_foreground_is_the_dark_scheme() {
     let snapshot = snapshot_from_settings(&WindowsSettings {
-        foreground: crate::Rgba::rgb(255, 255, 255),
+        foreground: rgb(255, 255, 255),
         ..light_read()
     });
     assert_eq!(snapshot.context.scheme, Scheme::Dark);
@@ -96,7 +102,7 @@ fn a_light_foreground_is_the_dark_scheme() {
 /// AccentLight1..3]` as read, `AccentLight1` carried too.
 #[test]
 fn the_shades_reach_the_ramp() {
-    let shade = |b| Some(crate::Rgba::rgb(0, 0, b));
+    let shade = |b| Some(rgb(0, 0, b));
     let snapshot = snapshot_from_settings(&WindowsSettings {
         accent_shades: [shade(1), shade(2), None, shade(4), shade(5), shade(6)],
         ..light_read()
@@ -115,11 +121,14 @@ fn the_shades_reach_the_ramp() {
 /// weight, no style; the icon sizes reach `small` and `large`.
 #[test]
 fn the_fonts_and_icon_sizes_reach_their_slots() {
-    let spec = |size, weight| crate::model::FontSpec {
-        family: Some("Segoe UI".into()),
-        size: Some(crate::model::font::FontSize::Pt(size)),
-        weight,
-        ..Default::default()
+    let spec = |size, weight| {
+        OsFont::new(
+            Some("Segoe UI".into()),
+            Some(FontSize::Pt(size)),
+            weight,
+            None,
+            None,
+        )
     };
     let snapshot = snapshot_from_settings(&WindowsSettings {
         fonts: AllFonts {
@@ -177,7 +186,7 @@ fn the_caret_times_are_the_readers_mapping() {
 #[test]
 fn high_contrast_holds_the_system_colours() -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = snapshot_from_settings(&WindowsSettings {
-        foreground: crate::Rgba::rgb(255, 255, 255),
+        foreground: rgb(255, 255, 255),
         accessibility: Some(accessibility(Some(true))),
         sys_colors: Some(distinct_sys_colors()),
         ..light_read()

@@ -183,73 +183,9 @@
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-/// Generates `merge()` and `is_empty()` methods for theme structs.
-///
-/// Three field categories:
-/// - `option { field1, field2, ... }` -- `Option<T>` leaf fields
-/// - `nested { field1, field2, ... }` -- nested struct fields with their own `merge()`
-/// - `optional_nested { field1, field2, ... }` -- `Option<T>` where T has its own `merge()`
-///
-/// For `option` fields, `Some` values in the overlay replace the
-/// corresponding fields in self; `None` fields are left unchanged.
-/// For `nested` fields, merge is called recursively.
-/// For `optional_nested` fields: if both base and overlay are `Some`, the inner values
-/// are merged recursively. If base is `None` and overlay is `Some`, overlay is cloned.
-/// If overlay is `None`, the base field is preserved unchanged.
-///
-/// # Examples
-///
-/// ```ignore
-/// impl_merge!(MyColors {
-///     option { accent, background }
-/// });
-/// ```
-macro_rules! impl_merge {
-    (
-        $struct_name:ident {
-            $(option { $($opt_field:ident),* $(,)? })?
-            $(nested { $($nest_field:ident),* $(,)? })?
-            $(optional_nested { $($on_field:ident),* $(,)? })*
-        }
-    ) => {
-        impl $struct_name {
-            /// Merge an overlay into this value. `Some` fields in the overlay
-            /// replace the corresponding fields in self; `None` fields are
-            /// left unchanged. Nested structs are merged recursively.
-            pub fn merge(&mut self, overlay: &Self) {
-                $($(
-                    if overlay.$opt_field.is_some() {
-                        self.$opt_field = overlay.$opt_field.clone();
-                    }
-                )*)?
-                $($(
-                    self.$nest_field.merge(&overlay.$nest_field);
-                )*)?
-                $($(
-                    match (&mut self.$on_field, &overlay.$on_field) {
-                        (Some(base), Some(over)) => base.merge(over),
-                        (None, Some(over)) => self.$on_field = Some(over.clone()),
-                        _ => {}
-                    }
-                )*)*
-            }
-
-            /// Returns true if all fields are at their default (None/empty) state.
-            pub fn is_empty(&self) -> bool {
-                true
-                $($(&& self.$opt_field.is_none())*)?
-                $($(&& self.$nest_field.is_empty())*)?
-                $($(&& self.$on_field.as_ref().map_or(true, |v| v.is_empty()))*)*
-            }
-        }
-    };
-}
-
-/// Color types and sRGB utilities.
-pub mod color;
+/// The animated icon types, public through [`icons`].
+mod animated;
 pub mod detect;
-/// Error types for theme operations.
-pub mod error;
 pub mod fonts;
 /// GNOME portal theme reader.
 ///
@@ -272,22 +208,11 @@ pub(crate) mod gnome;
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub mod kde;
-/// Theme data model types, public through [`theme`].
-mod model;
-/// The 0.8.0 theme model, under construction beside this one.
+/// The 0.8.0 theme model.
 ///
 /// Not a stable API: it changes with every step of the 0.8.0 work, and none
 /// of it is re-exported from the crate root.
 pub mod next;
-pub mod presets;
-/// Theme resolution engine (inheritance + validation).
-///
-/// Public surface: [`resolve::ResolutionContext`] — the resolution-time
-/// inputs struct consumed by
-/// [`ThemeMode::into_resolved`](crate::theme::ThemeMode::into_resolved).
-/// Inheritance rules, validation machinery, and the range-check helpers
-/// are all crate-internal (no stability guarantee).
-pub mod resolve;
 #[cfg(any(
     feature = "material-icons",
     feature = "lucide-icons",
@@ -296,23 +221,6 @@ pub mod resolve;
 mod spinners;
 #[cfg(feature = "watch")]
 pub mod watch;
-
-/// Theme data model: types, defaults, fonts, borders, widgets.
-///
-/// Core types: [`Theme`], [`ThemeMode`],
-/// [`ResolvedTheme`], [`ResolvedDefaults`].
-pub mod theme {
-    pub use crate::model::widgets::*;
-    pub use crate::model::{
-        ArrowSide, ColorMode, DefaultsBorderSpec, DialogButtonOrder, DialogEntranceStyle, FontSize,
-        FontSpec, FontStyle, IconSet, IconSizes, Resolved, ResolvedDefaults,
-        ResolvedDefaultsBorder, ResolvedFontSpec, ResolvedIconSizes, ResolvedPadding,
-        ResolvedTextScale, ResolvedTextScaleEntry, ResolvedTheme, ResolvedWidgetBorder,
-        TabIndicatorSide, TextScale, TextScaleEntry, Theme, ThemeDefaults, ThemeMode,
-        WidgetBorderSpec, intern_font_family,
-    };
-    pub use crate::presets::PresetInfo;
-}
 
 /// Freedesktop icon theme lookup (Linux).
 ///
@@ -347,15 +255,9 @@ pub(crate) mod winicons;
 #[allow(dead_code, unused_imports)]
 pub(crate) mod winicons;
 
-/// Convenience Result type alias for this crate.
-pub type Result<T> = std::result::Result<T, error::Error>;
-
 // Internal re-exports: keep crate::Type paths working for internal modules
 // without exposing them in the public API. External users access types via
-// native_theme::theme::*, native_theme::icons::*, native_theme::detect::*, etc.
-#[allow(unused_imports)]
-pub(crate) use color::ParseColorError;
-pub use color::Rgba;
+// native_theme::icons::*, native_theme::detect::*, etc.
 #[cfg(target_os = "linux")]
 #[allow(unused_imports)]
 pub(crate) use detect::LinuxDesktop;
@@ -369,31 +271,13 @@ pub(crate) use detect::{
     detect_is_dark, detect_reduced_motion, invalidate_caches, prefers_reduced_motion,
     system_is_dark,
 };
-pub use error::Error;
-#[allow(unused_imports)]
-pub(crate) use error::{ErrorKind, RangeViolation};
 #[allow(unused_imports)]
 pub(crate) use icons::{
-    FreedesktopLoader, IconId, LucideLoader, MaterialLoader, SegoeFluentLoader, SfSymbolsLoader,
-    is_freedesktop_theme_available, load_icon, load_icon_indicator,
+    AnimatedIcon, FreedesktopLoader, IconData, IconId, IconProvider, IconRole, IconSet,
+    LucideLoader, MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation,
+    bundled_icon_by_name, bundled_icon_svg, icon_name, is_freedesktop_theme_available, load_icon,
+    load_icon_indicator,
 };
-#[allow(unused_imports)]
-pub(crate) use model::icons::icon_name;
-#[allow(unused_imports)]
-pub(crate) use model::{
-    AnimatedIcon, ButtonTheme, CardTheme, CheckboxTheme, ComboBoxTheme, DefaultsBorderSpec,
-    DialogButtonOrder, DialogTheme, ExpanderTheme, FontSize, FontSpec, FontStyle, IconData,
-    IconProvider, IconRole, IconSet, IconSizes, InputTheme, LayoutTheme, LinkTheme, ListTheme,
-    MenuTheme, PopoverTheme, ProgressBarTheme, ResolvedDefaults, ResolvedDefaultsBorder,
-    ResolvedFontSpec, ResolvedIconSizes, ResolvedPadding, ResolvedTextScale,
-    ResolvedTextScaleEntry, ResolvedWidgetBorder, ScrollbarTheme, SegmentedControlTheme,
-    SeparatorTheme, SidebarTheme, SliderTheme, SpinnerTheme, SplitterTheme, StatusBarTheme,
-    SwitchTheme, TabTheme, TextScale, TextScaleEntry, ThemeDefaults, ThemeMode, ToolbarTheme,
-    TooltipTheme, TransformAnimation, WidgetBorderSpec, WindowTheme, bundled_icon_by_name,
-    bundled_icon_svg,
-};
-pub use resolve::ResolutionContext;
-pub use theme::{ColorMode, Resolved, ResolvedTheme, Theme};
 
 /// OS-detected accessibility preferences.
 ///

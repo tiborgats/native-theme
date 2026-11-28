@@ -12,9 +12,10 @@ headings they had, each with the commit that closed it. Cite an entry by its fil
 `###` heading and its opening words, quoted, as many as make it unique under that heading
 (`docs/todo.md`, *Font DPI*, "An X11 client through Xwayland"): a `docs/todo.md:N` citation
 is valid at the commit that wrote it (`git show <commit>:docs/todo.md`), since entries
-move as they close. A preset value is cited by its TOML key path, which no preset edit
-shifts (`adwaita.toml` `[light.button] active_background`), and a preset line only with
-the commit it holds at (`kde-breeze.toml:8` at 2ca74471), as
+move as they close. A 0.7.2 preset value is cited by its TOML key path in 0.7.2's preset
+file, read at the tag v0.7.2 (0.8.0 builds its presets in Rust, under
+`native-theme/src/next/presets/`) (`adwaita.toml` `[light.button] active_background`),
+and a preset line only with the commit it holds at (`kde-breeze.toml:8` at 2ca74471), as
 `scripts/check_todo_citations.py` checks. A bare `:N` continuing a preset's line citation
 is never written: the script cannot tell which file a bare number continues, so it does
 not look for one.

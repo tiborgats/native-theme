@@ -40,13 +40,15 @@ use objc2_foundation::{NSDictionary, NSNumber, NSProcessInfo, NSString};
 /// handling P3-to-sRGB conversion automatically. Returns `None` if the
 /// color cannot be converted (e.g., pattern colors).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn nscolor_to_rgba(color: &NSColor, srgb: &NSColorSpace) -> Option<crate::Rgba> {
+fn nscolor_to_rgba(color: &NSColor, srgb: &NSColorSpace) -> Option<crate::next::Color> {
     let srgb_color = color.colorUsingColorSpace(srgb)?;
     let r = srgb_color.redComponent() as f32;
     let g = srgb_color.greenComponent() as f32;
     let b = srgb_color.blueComponent() as f32;
     let a = srgb_color.alphaComponent() as f32;
-    Some(crate::Rgba::from_f32(r, g, b, a))
+    // Each channel rounded to 8 bits, as 0.7.2's `Rgba::from_f32` read it.
+    let [r, g, b, a] = crate::next::Color::new(r, g, b, a).to_srgb8();
+    Some(crate::next::Color::from_srgb8(r, g, b, a))
 }
 
 /// The first macOS major version with `NSColor.textInsertionPointColor`
@@ -70,55 +72,55 @@ fn has_text_insertion_point_color(version: crate::detect::OsVersion) -> bool {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct AppearanceColors {
     /// `labelColor`.
-    pub(crate) label: Option<crate::Rgba>,
+    pub(crate) label: Option<crate::next::Color>,
     /// `controlAccentColor`.
-    pub(crate) control_accent: Option<crate::Rgba>,
+    pub(crate) control_accent: Option<crate::next::Color>,
     /// `windowBackgroundColor`.
-    pub(crate) window_background: Option<crate::Rgba>,
+    pub(crate) window_background: Option<crate::next::Color>,
     /// `controlBackgroundColor`.
-    pub(crate) control_background: Option<crate::Rgba>,
+    pub(crate) control_background: Option<crate::next::Color>,
     /// `separatorColor`.
-    pub(crate) separator: Option<crate::Rgba>,
+    pub(crate) separator: Option<crate::next::Color>,
     /// `secondaryLabelColor`.
-    pub(crate) secondary_label: Option<crate::Rgba>,
+    pub(crate) secondary_label: Option<crate::next::Color>,
     /// `alternateSelectedControlTextColor`.
-    pub(crate) alternate_selected_control_text: Option<crate::Rgba>,
+    pub(crate) alternate_selected_control_text: Option<crate::next::Color>,
     /// `systemRedColor`.
-    pub(crate) system_red: Option<crate::Rgba>,
+    pub(crate) system_red: Option<crate::next::Color>,
     /// `systemOrangeColor`.
-    pub(crate) system_orange: Option<crate::Rgba>,
+    pub(crate) system_orange: Option<crate::next::Color>,
     /// `systemGreenColor`.
-    pub(crate) system_green: Option<crate::Rgba>,
+    pub(crate) system_green: Option<crate::next::Color>,
     /// `systemBlueColor`.
-    pub(crate) system_blue: Option<crate::Rgba>,
+    pub(crate) system_blue: Option<crate::next::Color>,
     /// `selectedContentBackgroundColor`.
-    pub(crate) selected_content_background: Option<crate::Rgba>,
+    pub(crate) selected_content_background: Option<crate::next::Color>,
     /// `unemphasizedSelectedContentBackgroundColor`.
-    pub(crate) unemphasized_selected_content_background: Option<crate::Rgba>,
+    pub(crate) unemphasized_selected_content_background: Option<crate::next::Color>,
     /// `selectedTextBackgroundColor`.
-    pub(crate) selected_text_background: Option<crate::Rgba>,
+    pub(crate) selected_text_background: Option<crate::next::Color>,
     /// `selectedTextColor`.
-    pub(crate) selected_text: Option<crate::Rgba>,
+    pub(crate) selected_text: Option<crate::next::Color>,
     /// `linkColor`.
-    pub(crate) link: Option<crate::Rgba>,
+    pub(crate) link: Option<crate::next::Color>,
     /// `keyboardFocusIndicatorColor`.
-    pub(crate) keyboard_focus_indicator: Option<crate::Rgba>,
+    pub(crate) keyboard_focus_indicator: Option<crate::next::Color>,
     /// `disabledControlTextColor`.
-    pub(crate) disabled_control_text: Option<crate::Rgba>,
+    pub(crate) disabled_control_text: Option<crate::next::Color>,
     /// `placeholderTextColor`.
-    pub(crate) placeholder_text: Option<crate::Rgba>,
+    pub(crate) placeholder_text: Option<crate::next::Color>,
     /// `textInsertionPointColor`, read on macOS 14 and later only
     /// ([`has_text_insertion_point_color`]).
-    pub(crate) text_insertion_point: Option<crate::Rgba>,
+    pub(crate) text_insertion_point: Option<crate::next::Color>,
     /// `alternatingContentBackgroundColors[1]` (index 0 is the normal
     /// background), where the array has two colours.
-    pub(crate) alternate_row: Option<crate::Rgba>,
+    pub(crate) alternate_row: Option<crate::next::Color>,
     /// `headerTextColor`.
-    pub(crate) header_text: Option<crate::Rgba>,
+    pub(crate) header_text: Option<crate::next::Color>,
     /// `gridColor`.
-    pub(crate) grid: Option<crate::Rgba>,
+    pub(crate) grid: Option<crate::next::Color>,
     /// `windowFrameTextColor`.
-    pub(crate) window_frame_text: Option<crate::Rgba>,
+    pub(crate) window_frame_text: Option<crate::next::Color>,
 }
 
 /// Read all semantic NSColor values for the current appearance context.
@@ -215,19 +217,28 @@ fn read_variant(appearance: &NSAppearance) -> AppearanceColors {
 /// The width differs per style and macOS version: legacy 15 and overlay 16
 /// on macOS 14.8.9, 17 for both on macOS 26 (docs/platform-facts.md:1307).
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn scrollbar_for_style(overlay: bool, width_for: impl Fn(bool) -> f64) -> crate::ScrollbarTheme {
-    crate::ScrollbarTheme {
-        groove_width: Some(width_for(overlay) as f32),
-        overlay_mode: Some(overlay),
-        ..Default::default()
+fn scrollbar_for_style(overlay: bool, width_for: impl Fn(bool) -> f64) -> Scrollbar {
+    Scrollbar {
+        groove_width: width_for(overlay) as f32,
+        overlay_mode: overlay,
     }
+}
+
+/// The scroll bar the reader reads ([`scrollbar_for_style`]).
+#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Scrollbar {
+    /// The groove width AppKit gives the user's scroller style, in points.
+    pub(crate) groove_width: f32,
+    /// Whether the user's scroller style is overlay (else legacy).
+    pub(crate) overlay_mode: bool,
 }
 
 /// Read the scroll bar from `NSScroller.preferredScrollerStyle` and
 /// `scrollerWidth(for: .regular, scrollerStyle:)` for that style.
 /// Requires main thread (MainThreadMarker).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_scrollbar(mtm: objc2::MainThreadMarker) -> crate::ScrollbarTheme {
+fn read_scrollbar(mtm: objc2::MainThreadMarker) -> Scrollbar {
     let overlay = NSScroller::preferredScrollerStyle(mtm) == NSScrollerStyle::Overlay;
     scrollbar_for_style(overlay, |overlay| {
         let style = if overlay {
@@ -321,17 +332,19 @@ fn nsfont_weight_to_css(font: &NSFont) -> Option<u16> {
     Some(css)
 }
 
-/// Build a [`FontSpec`] from an NSFont, extracting family, size, and weight.
+/// The system font of an NSFont: its family, its size in points, its weight
+/// by the reader's buckets of AppKit's weight ([`nsfont_weight_to_css`]),
+/// and no style or width.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn fontspec_from_nsfont(font: &NSFont) -> crate::FontSpec {
-    crate::FontSpec {
-        family: font
-            .familyName()
+fn fontspec_from_nsfont(font: &NSFont) -> crate::next::OsFont {
+    crate::next::OsFont::new(
+        font.familyName()
             .map(|n| std::sync::Arc::from(n.to_string())),
-        size: Some(crate::model::font::FontSize::Pt(font.pointSize() as f32)),
-        weight: nsfont_weight_to_css(font),
-        ..Default::default()
-    }
+        Some(crate::next::FontSize::Pt(font.pointSize() as f32)),
+        nsfont_weight_to_css(font),
+        None,
+        None,
+    )
 }
 
 /// Read system and monospace font information via NSFont.
@@ -339,7 +352,7 @@ fn fontspec_from_nsfont(font: &NSFont) -> crate::FontSpec {
 /// Fonts are appearance-independent, so this only needs to be called once
 /// (not per-appearance). Includes CSS weight extraction from the font descriptor.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_fonts() -> (crate::FontSpec, crate::FontSpec) {
+fn read_fonts() -> (crate::next::OsFont, crate::next::OsFont) {
     let system_size = NSFont::systemFontSize();
     let system_font = NSFont::systemFontOfSize(system_size);
     // SAFETY: `NSFontWeightRegular` is an AppKit `extern` constant (a CGFloat,
@@ -419,7 +432,11 @@ pub(crate) fn system_ui_font(italic: bool) -> Option<SystemUiFont> {
 ///
 /// Appearance-independent -- called once. Returns (menu, tooltip, title_bar).
 #[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_per_widget_fonts() -> (crate::FontSpec, crate::FontSpec, crate::FontSpec) {
+fn read_per_widget_fonts() -> (
+    crate::next::OsFont,
+    crate::next::OsFont,
+    crate::next::OsFont,
+) {
     let menu_font = NSFont::menuFontOfSize(0.0);
     let tooltip_font = NSFont::toolTipsFontOfSize(0.0);
     let title_bar_font = NSFont::titleBarFontOfSize(0.0);
@@ -442,11 +459,11 @@ pub(crate) const FONT_DPI: f32 = 72.0;
 #[derive(Clone, Debug)]
 pub(crate) struct WidgetFontData {
     /// `NSFont.menuFontOfSize(0)`.
-    pub(crate) menu_font: crate::FontSpec,
+    pub(crate) menu_font: crate::next::OsFont,
     /// `NSFont.toolTipsFontOfSize(0)`.
-    pub(crate) tooltip_font: crate::FontSpec,
+    pub(crate) tooltip_font: crate::next::OsFont,
     /// `NSFont.titleBarFontOfSize(0)`.
-    pub(crate) title_bar_font: crate::FontSpec,
+    pub(crate) title_bar_font: crate::next::OsFont,
 }
 
 /// Everything the reader reads, each as read: what the 0.8.0 reader builds
@@ -460,14 +477,14 @@ pub(crate) struct MacosSettings {
     /// appearance.
     pub(crate) dark: Option<AppearanceColors>,
     /// The system font (`read_fonts`).
-    pub(crate) font: crate::FontSpec,
+    pub(crate) font: crate::next::OsFont,
     /// The monospaced system font (`read_fonts`).
-    pub(crate) mono_font: crate::FontSpec,
+    pub(crate) mono_font: crate::next::OsFont,
     /// The menu, tool-tip and title-bar fonts (`read_per_widget_fonts`).
     pub(crate) widget_fonts: WidgetFontData,
     /// The scroll bar of the user's scroller style
     /// ([`scrollbar_for_style`]), `None` where not read on the main thread.
-    pub(crate) scrollbar: Option<crate::ScrollbarTheme>,
+    pub(crate) scrollbar: Option<Scrollbar>,
     /// `accessibilityDisplayShouldReduceMotion`.
     pub(crate) reduce_motion: Option<bool>,
     /// `accessibilityDisplayShouldIncreaseContrast`.
@@ -486,7 +503,7 @@ pub(crate) struct MacosSettings {
 /// Returns `Error::ReaderFailed` if neither light nor dark appearance can be
 /// created.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
+pub(crate) fn read_macos_settings() -> crate::next::Result<MacosSettings> {
     let light_name = NSString::from_str("NSAppearanceNameAqua");
     let dark_name = NSString::from_str("NSAppearanceNameDarkAqua");
 
@@ -494,9 +511,9 @@ pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
     let dark_appearance = NSAppearance::appearanceNamed(&dark_name);
 
     if light_appearance.is_none() && dark_appearance.is_none() {
-        return Err(crate::Error::ReaderFailed {
-            reader: crate::error::reader_names::MACOS,
-            source: "neither light nor dark NSAppearance could be created".into(),
+        return Err(crate::next::Error::ReaderFailed {
+            reader: crate::next::reader_names::MACOS,
+            message: "neither light nor dark NSAppearance could be created".to_owned(),
         });
     }
 
@@ -559,15 +576,11 @@ mod tests {
     fn scrollbar_for_style_takes_the_styles_width() {
         let width_for = |overlay: bool| if overlay { 16.0 } else { 15.0 };
         let overlay = scrollbar_for_style(true, width_for);
-        assert_eq!(overlay.overlay_mode, Some(true));
-        assert_eq!(
-            overlay.groove_width,
-            Some(16.0),
-            "the overlay style's width"
-        );
+        assert!(overlay.overlay_mode);
+        assert_eq!(overlay.groove_width, 16.0, "the overlay style's width");
         let legacy = scrollbar_for_style(false, width_for);
-        assert_eq!(legacy.overlay_mode, Some(false));
-        assert_eq!(legacy.groove_width, Some(15.0), "the legacy style's width");
+        assert!(!legacy.overlay_mode);
+        assert_eq!(legacy.groove_width, 15.0, "the legacy style's width");
     }
 
     // === The NSColors read (platform-facts.md:1055, :1060, :1062-1063, :1210) ===

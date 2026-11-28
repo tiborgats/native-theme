@@ -28,8 +28,7 @@
 /// KDE color group parsing.
 pub(crate) mod colors;
 
-use crate::Rgba;
-use crate::next::IconSizes;
+use crate::next::{IconSizes, Srgb8};
 
 /// Parse icon sizes from an icon theme's index.theme already loaded into a
 /// parser: the `[Icon Theme]` group's `<Group>Default` keys, which KIconTheme
@@ -339,11 +338,11 @@ pub(crate) fn create_kde_parser() -> configparser::ini::Ini {
     configparser::ini::Ini::new_from_defaults(defaults)
 }
 
-/// Parse a KDE "R,G,B" color string into an Rgba (opaque).
+/// Parse a KDE "R,G,B" color string into its 8-bit channels (opaque).
 ///
 /// Returns None for malformed values (never panics).
 /// Exactly 3 comma-separated u8 components required.
-pub(crate) fn parse_rgb(value: &str) -> Option<Rgba> {
+pub(crate) fn parse_rgb(value: &str) -> Option<Srgb8> {
     let parts: Vec<&str> = value.split(',').collect();
     let [r_s, g_s, b_s] = parts.as_slice() else {
         return None;
@@ -351,7 +350,7 @@ pub(crate) fn parse_rgb(value: &str) -> Option<Rgba> {
     let r = r_s.trim().parse::<u8>().ok()?;
     let g = g_s.trim().parse::<u8>().ok()?;
     let b = b_s.trim().parse::<u8>().ok()?;
-    Some(Rgba::rgb(r, g, b))
+    Some(Srgb8 { r, g, b })
 }
 
 /// The user's kdeglobals file, in the user's config directory
@@ -372,23 +371,27 @@ fn window_background_is_dark(ini: &configparser::ini::Ini) -> Option<bool> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::Rgba;
+
+    /// The 8-bit channels `(r, g, b)`.
+    fn rgb(r: u8, g: u8, b: u8) -> Srgb8 {
+        Srgb8 { r, g, b }
+    }
 
     // === parse_rgb tests ===
 
     #[test]
     fn parse_rgb_valid_breeze_accent() {
-        assert_eq!(parse_rgb("61,174,233"), Some(Rgba::rgb(61, 174, 233)));
+        assert_eq!(parse_rgb("61,174,233"), Some(rgb(61, 174, 233)));
     }
 
     #[test]
     fn parse_rgb_handles_whitespace() {
-        assert_eq!(parse_rgb("0, 0, 0"), Some(Rgba::rgb(0, 0, 0)));
+        assert_eq!(parse_rgb("0, 0, 0"), Some(rgb(0, 0, 0)));
     }
 
     #[test]
     fn parse_rgb_white() {
-        assert_eq!(parse_rgb("255,255,255"), Some(Rgba::rgb(255, 255, 255)));
+        assert_eq!(parse_rgb("255,255,255"), Some(rgb(255, 255, 255)));
     }
 
     #[test]
@@ -723,7 +726,7 @@ mod tests {
         );
         assert_eq!(
             colors::get_color(&ini, "Colors:Window", "BackgroundNormal"),
-            Some(Rgba::rgb(49, 54, 59))
+            Some(crate::next::Color::from_srgb8(49, 54, 59, 255))
         );
         Ok(())
     }

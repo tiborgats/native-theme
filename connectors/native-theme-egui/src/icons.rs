@@ -11,7 +11,7 @@ use std::hash::{DefaultHasher, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
-use native_theme::color::Rgba;
+use crate::convert::Rgba;
 use native_theme::icons::IconSet;
 use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, TransformAnimation};
 
@@ -209,11 +209,13 @@ fn load_color(ctx: &egui::Context, key: &IconKey) -> Option<Rgba> {
 fn final_svg_bytes(ctx: &egui::Context, key: &IconKey, bytes: &[u8]) -> Vec<u8> {
     match key.set {
         IconSet::Freedesktop => match load_color(ctx, key) {
-            Some(color) => native_theme::icons::fill_current_color(bytes, color).into_owned(),
+            Some(color) => {
+                native_theme::icons::fill_current_color(bytes, color.into()).into_owned()
+            }
             None => bytes.to_vec(),
         },
         _ => match key.tint_rgba() {
-            Some(tint) => native_theme::icons::colorize_monochrome_svg(bytes, tint),
+            Some(tint) => native_theme::icons::colorize_monochrome_svg(bytes, tint.into()),
             None => bytes.to_vec(),
         },
     }
@@ -508,7 +510,13 @@ pub fn custom_icon_to_image_source(
     };
     let icon_theme = key.icon_theme.as_deref().or(resolved_theme.as_deref());
     let load = |provider: &dyn IconProvider| {
-        native_theme::icons::load_custom_icon_in(provider, key.set, icon_theme, color, key.size)
+        native_theme::icons::load_custom_icon_in(
+            provider,
+            key.set,
+            icon_theme,
+            color.map(Into::into),
+            key.size,
+        )
     };
     let named = provider.icon_name(key.set).and_then(|name| {
         let kept = ctx.data_mut(|d| {
@@ -1053,14 +1061,16 @@ mod tests {
             let key = IconKey::name("brand-mark", set);
             assert_eq!(
                 Some(loaded(&key)),
-                text.map(|text| native_theme::icons::colorize_monochrome_svg(MONOCHROME, text)),
+                text.map(|text| {
+                    native_theme::icons::colorize_monochrome_svg(MONOCHROME, text.into())
+                }),
                 "{set:?}"
             );
             assert_eq!(
                 loaded(&key.tint(tint)),
                 native_theme::icons::colorize_monochrome_svg(
                     MONOCHROME,
-                    Rgba::new(0x12, 0x34, 0x56, 0xff)
+                    Rgba::new(0x12, 0x34, 0x56, 0xff).into()
                 ),
                 "{set:?}"
             );
@@ -1072,7 +1082,7 @@ mod tests {
                 loaded(&key.tint(tint)),
                 native_theme::icons::colorize_monochrome_svg(
                     MONOCHROME,
-                    Rgba::new(0x12, 0x34, 0x56, 0xff)
+                    Rgba::new(0x12, 0x34, 0x56, 0xff).into()
                 ),
                 "{set:?}"
             );

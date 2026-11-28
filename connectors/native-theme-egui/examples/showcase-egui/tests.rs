@@ -3489,9 +3489,9 @@ fn preset_name(name: &str) -> Result<String, String> {
 }
 
 #[cfg(feature = "watch")]
-fn watch_failure() -> native_theme::error::Error {
-    native_theme::error::Error::WatchUnavailable {
-        reason: "the showcase's test",
+fn watch_failure() -> native_theme::next::Error {
+    native_theme::next::Error::WatchUnavailable {
+        reason: "the showcase's test".to_owned(),
     }
 }
 
@@ -8723,18 +8723,18 @@ fn a_setting_wider_than_the_side_panel_keeps_the_panel_its_width() {
 /// both cases run on every host.
 #[test]
 fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() {
-    fn failing() -> native_theme::Result<String> {
-        Err(native_theme::error::Error::PlatformUnsupported {
+    fn failing() -> native_theme::next::Result<String> {
+        Err(native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
-    fn detected() -> native_theme::Result<String> {
+    fn detected() -> native_theme::next::Result<String> {
         Ok("breeze".to_string())
     }
     const REASON: &str =
         "System icon theme: unavailable (platform not supported: the test's failing detection)";
     for (detect, failed) in [
-        (failing as fn() -> native_theme::Result<String>, true),
+        (failing as fn() -> native_theme::next::Result<String>, true),
         (detected, false),
     ] {
         let mut harness = open(
@@ -8793,13 +8793,13 @@ fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() 
 /// environment (`scripts/run_in_runner_env.sh`) and on a desktop the detection does not know.
 #[test]
 fn the_icons_page_says_why_the_system_icon_theme_is_unavailable() {
-    fn failing() -> native_theme::Result<String> {
-        Err(native_theme::error::Error::PlatformUnsupported {
+    fn failing() -> native_theme::next::Result<String> {
+        Err(native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
     for detect in [
-        failing as fn() -> native_theme::Result<String>,
+        failing as fn() -> native_theme::next::Result<String>,
         native_theme::detect::system_icon_theme,
     ] {
         let mut harness = open(
@@ -15400,7 +15400,7 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
     let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
     let coloured = native_theme::icons::colorize_monochrome_svg(
         bytes,
-        native_theme::Rgba::new(red, green, blue, alpha),
+        native_theme::next::Color::from_srgb8(red, green, blue, alpha),
     );
     let hex = format!("#{red:02x}{green:02x}{blue:02x}");
     let coloured_text = String::from_utf8_lossy(&coloured);

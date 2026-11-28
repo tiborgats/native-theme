@@ -131,6 +131,9 @@ mod widgets;
 mod window;
 
 pub use color::Color;
+#[allow(unused_imports)]
+pub(crate) use color::Srgb8;
+pub(crate) use error::reader_names;
 pub use error::{Error, ErrorKind, Result};
 pub use geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,

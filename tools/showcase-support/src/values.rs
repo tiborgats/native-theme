@@ -4,7 +4,7 @@
 //! value, in the text the three showcases agreed (the list's header, "The
 //! Widget Info format"), is [`crate::next::values::home_value`]'s.
 
-use native_theme::color::Rgba;
+use native_theme::next::Color;
 
 /// What Widget Info shows for a value the theme leaves unstated.
 pub const NOT_STATED: &str = "not stated";
@@ -14,7 +14,7 @@ pub const NOT_STATED: &str = "not stated";
 /// model's colour type: `native_theme::next::Color` in
 /// [`crate::next::values`].
 #[derive(Clone, Debug, PartialEq)]
-pub struct LeafValue<C = Rgba> {
+pub struct LeafValue<C = Color> {
     /// The value's text.
     pub text: String,
     /// The colour, where the value is one.

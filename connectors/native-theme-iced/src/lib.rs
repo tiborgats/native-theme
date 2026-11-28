@@ -473,14 +473,13 @@ pub use watch::theme_changes;
 pub use native_theme;
 
 // Re-export native-theme types that appear in public signatures.
-pub use native_theme::color::Rgba;
-pub use native_theme::error::Error;
+pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
+pub use native_theme::next::{Error, Result};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::ThemeChangeEvent;
-pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;

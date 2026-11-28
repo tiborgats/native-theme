@@ -38,7 +38,7 @@ pub(crate) fn show(
     atlas: &OldAtlas,
     ui: &mut egui::Ui,
     chosen: &(IconSet, Option<String>),
-    detect_icon_theme: fn() -> native_theme::Result<String>,
+    detect_icon_theme: fn() -> native_theme::next::Result<String>,
 ) {
     let r = atlas.next_shown(ui.ctx());
     let (set, icon_theme) = chosen;
@@ -251,7 +251,7 @@ fn cell(
 pub(crate) fn set_label(
     set: IconSet,
     icon_theme: Option<&str>,
-    detect_icon_theme: fn() -> native_theme::Result<String>,
+    detect_icon_theme: fn() -> native_theme::next::Result<String>,
 ) -> String {
     if set != IconSet::Freedesktop {
         return set.name().to_string();

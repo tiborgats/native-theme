@@ -102,7 +102,10 @@ use gpui::{
     InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId, Pixels,
     SharedString, Styled as _, Window, accesskit, canvas, div, px, relative,
 };
-use native_theme::color::Rgba;
+/// A colour's 8-bit sRGB channels, `[r, g, b, a]`
+/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)): what the
+/// spinner keys its loaded indicators by, a colour that hashes.
+type Rgba = [u8; 4];
 
 use crate::colors::over;
 
@@ -805,11 +808,10 @@ fn finite<T>(look: Option<T>, home: &'static str) -> Mapped<T> {
     look.ok_or(Unmapped(home))
 }
 
-/// A colour of the 0.8.0 model as the 0.7.2 model's, its channels rounded to
-/// eight bits ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)).
+/// A colour of the model, its channels rounded to eight bits
+/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)).
 fn rgba(c: native_theme::next::Color) -> Rgba {
-    let [r, g, b, a] = c.to_srgb8();
-    Rgba::new(r, g, b, a)
+    c.to_srgb8()
 }
 
 /// The font a widget letters its label in: its family, size, weight and

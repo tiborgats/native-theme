@@ -66,7 +66,7 @@ pub fn on_theme_change(
     window: &mut Window,
     cx: &mut App,
     f: impl FnMut(ThemeChangeEvent, &mut Window, &mut App) + 'static,
-) -> native_theme::Result<ThemeSubscription> {
+) -> native_theme::next::Result<ThemeSubscription> {
     forward(window, cx, native_theme::watch::on_theme_change, f)
 }
 
@@ -75,9 +75,9 @@ pub fn on_theme_change(
 fn forward<G>(
     window: &mut Window,
     cx: &mut App,
-    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::Result<G>,
+    start: impl FnOnce(Box<dyn Fn(ThemeChangeEvent) + Send>) -> native_theme::next::Result<G>,
     mut f: impl FnMut(ThemeChangeEvent, &mut Window, &mut App) + 'static,
-) -> native_theme::Result<G> {
+) -> native_theme::next::Result<G> {
     let (sender, mut events) = mpsc::unbounded();
     let watcher = start(Box::new(move |event| {
         // Fails only once the task has ended, when nobody is listening.
@@ -131,7 +131,7 @@ mod tests {
 
     fn start_fake(
         slot: &Arc<Mutex<Option<Callback>>>,
-    ) -> impl FnOnce(Callback) -> native_theme::Result<FakeWatcher> {
+    ) -> impl FnOnce(Callback) -> native_theme::next::Result<FakeWatcher> {
         let slot = slot.clone();
         move |callback| {
             *slot.lock().unwrap() = Some(callback);
@@ -277,8 +277,10 @@ mod tests {
                     forward(
                         window,
                         cx,
-                        |_callback| -> native_theme::Result<()> {
-                            Err(crate::Error::WatchUnavailable { reason: "test" })
+                        |_callback| -> native_theme::next::Result<()> {
+                            Err(crate::Error::WatchUnavailable {
+                                reason: "test".to_owned(),
+                            })
                         },
                         move |_, _, _| *calls.borrow_mut() += 1,
                     )
@@ -287,7 +289,7 @@ mod tests {
         };
         assert!(matches!(
             result,
-            Err(crate::Error::WatchUnavailable { reason: "test" })
+            Err(crate::Error::WatchUnavailable { reason }) if reason == "test"
         ));
         cx.run_until_parked();
         assert_eq!(Rc::strong_count(&calls), 1, "a task holds `f`");

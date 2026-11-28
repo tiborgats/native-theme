@@ -13,11 +13,11 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::IconData;
+use crate::animated::{AnimatedIcon, TransformAnimation};
 use crate::icons::{
     MAX_ICON_DECODE_BYTES, has_theme_index, icon_base_dirs, ini_value, installed_themes,
     theme_index,
 };
-use crate::model::animated::{AnimatedIcon, TransformAnimation};
 use std::path::{Component, Path, PathBuf};
 
 /// Frame duration for freedesktop sprite sheet animations (80ms per frame).
@@ -721,7 +721,7 @@ pub(crate) fn load_freedesktop_spinner(theme: Option<&str>) -> Option<AnimatedIc
 /// theme where `theme` is `None`.
 fn load_freedesktop_spinner_with(
     theme: Option<&str>,
-    detect: impl FnOnce() -> crate::Result<String>,
+    detect: impl FnOnce() -> crate::next::Result<String>,
 ) -> Option<AnimatedIcon> {
     let detected;
     let theme: &str = match theme {
@@ -972,7 +972,7 @@ mod tests {
     #[test]
     fn spinner_without_a_detected_theme_is_none() {
         let spinner = load_freedesktop_spinner_with(None, || {
-            Err(crate::Error::PlatformUnsupported {
+            Err(crate::next::Error::PlatformUnsupported {
                 platform: "the test's failing detection",
             })
         });

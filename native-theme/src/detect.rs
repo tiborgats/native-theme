@@ -481,38 +481,6 @@ pub(crate) fn gsettings_get(
 #[cfg(target_os = "linux")]
 pub(crate) const LINUX_FONT_DPI: f32 = 96.0;
 
-/// The font DPI of the platform, at which a point size becomes logical pixels.
-///
-/// Used, through [`system_font_dpi`], by
-/// [`ResolutionContext::from_system()`](crate::ResolutionContext::from_system)
-/// where no OS reader has provided `font_dpi`. A constant per platform since
-/// 0.7.1: nothing is read.
-///
-/// - **Linux**, every desktop: 96.0 (`LINUX_FONT_DPI`)
-/// - **macOS**: 72.0 (Apple coordinate system: 1pt = 1px)
-/// - **Windows**: 96.0, the Windows reader's `font_dpi`: a point is 96/72
-///   logical (effective) pixels at any display scale
-/// - **Other**: 96.0
-#[allow(unreachable_code)]
-fn detect_system_font_dpi() -> f32 {
-    #[cfg(target_os = "macos")]
-    {
-        return 72.0;
-    }
-
-    #[cfg(all(target_os = "windows", feature = "windows"))]
-    {
-        return crate::windows::LOGICAL_DPI as f32;
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        return LINUX_FONT_DPI;
-    }
-
-    96.0
-}
-
 /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …).
 #[cfg(all(target_os = "linux", feature = "portal"))]
 pub(crate) fn session_type() -> Option<String> {
@@ -649,7 +617,7 @@ fn detect_is_dark_inner() -> bool {
             else {
                 return false;
             };
-            crate::windows::is_dark_mode(&crate::windows::win_color_to_rgba(fg))
+            crate::windows::is_dark_mode(&crate::windows::win_color_to_rgba(fg).into())
         }
         #[cfg(not(feature = "windows"))]
         {
@@ -1104,7 +1072,7 @@ impl DetectionContext {
     ///
     /// As [`system_icon_theme()`]: no theme stands in for one that could
     /// not be detected.
-    pub fn icon_theme(&self) -> crate::Result<String> {
+    pub fn icon_theme(&self) -> crate::next::Result<String> {
         self.icon_theme_with(detect_icon_theme_inner)
     }
 
@@ -1113,7 +1081,7 @@ impl DetectionContext {
     fn icon_theme_with(
         &self,
         detect: impl FnOnce() -> Result<String, IconThemeFailure>,
-    ) -> crate::Result<String> {
+    ) -> crate::next::Result<String> {
         self.icon_theme
             .get_or_fill(detect)
             .map_err(|failure| failure.to_error())
@@ -1207,13 +1175,6 @@ impl DetectionContext {
         refine_linux_desktop(self.linux_desktop(), None, kdeglobals_exists)
     }
 
-    /// The font DPI: 72.0 on macOS, 96.0 everywhere else, every Linux desktop
-    /// included (`detect_system_font_dpi`). A constant per platform since 0.7.1:
-    /// nothing is read and nothing is cached.
-    pub(crate) fn font_dpi(&self) -> f32 {
-        detect_system_font_dpi()
-    }
-
     /// Clear the cached dark-mode value.
     pub fn invalidate_is_dark(&self) {
         self.is_dark.invalidate();
@@ -1233,11 +1194,6 @@ impl DetectionContext {
     pub fn invalidate_icon_theme(&self) {
         self.icon_theme.invalidate();
     }
-
-    /// Does nothing. Since 0.7.1 the font DPI is a constant per platform (72 on
-    /// macOS, 96 elsewhere), which nothing caches; the method stays so that code
-    /// calling it still builds.
-    pub fn invalidate_font_dpi(&self) {}
 
     /// Clear the cached Linux desktop environment, and the desktop refined
     /// from it.
@@ -1273,13 +1229,6 @@ pub fn system() -> &'static DetectionContext {
 /// returns the compile-time constant; elsewhere, the platform's failure.
 fn detect_icon_theme_inner() -> Result<String, IconThemeFailure> {
     icon_theme::detect_icon_theme_outcome()
-}
-
-// === Crate-internal accessors ===
-
-/// The platform's font DPI ([`DetectionContext::font_dpi`]).
-pub(crate) fn system_font_dpi() -> f32 {
-    system().font_dpi()
 }
 
 #[cfg(test)]
@@ -1600,29 +1549,6 @@ mod detection_context_tests {
         ctx.invalidate_is_dark();
         assert_eq!(ctx.is_dark.get(), None);
         assert_eq!(ctx.reduced_motion.get(), Some(true));
-    }
-
-    /// `invalidate_font_dpi` does nothing: the font DPI is a constant per
-    /// platform, which nothing caches.
-    #[test]
-    fn invalidate_font_dpi_clears_nothing() {
-        let ctx = filled();
-        ctx.invalidate_font_dpi();
-        assert!(ctx.is_dark.get().is_some(), "is_dark");
-        assert!(ctx.reduced_motion.get().is_some(), "reduced_motion");
-        assert!(
-            ctx.reader_accessibility.get().is_some(),
-            "reader_accessibility"
-        );
-        assert!(ctx.icon_theme.get().is_some(), "icon_theme");
-        #[cfg(target_os = "linux")]
-        assert!(ctx.linux_desktop.get().is_some(), "linux_desktop");
-        #[cfg(target_os = "linux")]
-        assert!(
-            ctx.refined_linux_desktop.get().is_some(),
-            "refined_linux_desktop"
-        );
-        assert_eq!(ctx.font_dpi(), detect_system_font_dpi());
     }
 
     fn undetected() -> Result<String, IconThemeFailure> {
@@ -2190,8 +2116,5 @@ mod linux_font_dpi_tests {
     #[test]
     fn the_font_dpi_is_96_on_every_linux_desktop() {
         assert_eq!(LINUX_FONT_DPI, 96.0);
-        assert_eq!(detect_system_font_dpi(), 96.0);
-        assert_eq!(DetectionContext::new().font_dpi(), 96.0);
-        assert_eq!(system_font_dpi(), 96.0);
     }
 }

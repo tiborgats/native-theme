@@ -18,8 +18,11 @@ some, 2 on an input it cannot read.
 
 Rule
 ----
-Presets: each native-theme/src/presets/*.toml, named by its file name
-(`adwaita.toml`, with or without a directory before it).
+Presets: each native-theme/src/presets/*.toml of 0.7.2, read at the tag
+v0.7.2 (0.8.0 builds its presets in Rust, and a todo entry citing a 0.7.2
+value cites the file that stated it), named by its file name
+(`adwaita.toml`, with or without a directory before it). A shallow clone
+fetches the tag first: `git fetch --depth=1 origin tag v0.7.2`.
 
 Entries. A line starting with `#` or with a list item (`- `, indented or not)
 starts an entry; a citation looks for its preset inside its entry only.
@@ -44,12 +47,16 @@ file it continues is not on its line.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 TODO = Path("docs/todo.md")
-PRESETS = Path("native-theme/src/presets")
+# The preset files the citations name: 0.7.2's, which 0.8.0 replaced by
+# builders in Rust, read at the release tag, which no later commit moves.
+PRESETS_TAG = "v0.7.2"
+PRESETS = "native-theme/src/presets"
 
 ENTRY = re.compile(r"^(#|\s*- )")
 PRESET_NAME = re.compile(r"(?<![\w-])([a-z0-9][a-z0-9-]*)\.toml\b(?::(\d+(?:-\d+)?))?")
@@ -117,15 +124,36 @@ def findings(todo: str, presets: dict[str, dict]) -> list[tuple[int, str, str]]:
     return out
 
 
-def load_presets(root: Path) -> dict[str, dict]:
+def git(*args: str) -> str:
+    """`git <args>`'s output; an InputError where git fails, the tag
+    missing from a shallow clone among the causes."""
+    try:
+        done = subprocess.run(
+            ["git", *args], capture_output=True, text=True, encoding="utf-8", check=False
+        )
+    except OSError as err:
+        raise InputError(f"git: {err}") from err
+    if done.returncode != 0:
+        raise InputError(
+            f"git {' '.join(args)}: {done.stderr.strip()} "
+            f"(a shallow clone fetches the tag with "
+            f"`git fetch --depth=1 origin tag {PRESETS_TAG}`)"
+        )
+    return done.stdout
+
+
+def load_presets(tag: str, root: str) -> dict[str, dict]:
     out = {}
-    for path in sorted(root.glob("*.toml")):
+    for path in sorted(git("ls-tree", "--name-only", f"{tag}:{root}").splitlines()):
+        if not path.endswith(".toml"):
+            continue
+        source = f"{tag}:{root}/{path}"
         try:
-            out[path.stem] = tomllib.loads(path.read_text(encoding="utf-8"))
+            out[path.removesuffix(".toml")] = tomllib.loads(git("show", source))
         except tomllib.TOMLDecodeError as err:
-            raise InputError(f"{path}: {err}") from err
+            raise InputError(f"{source}: {err}") from err
     if not out:
-        raise InputError(f"{root}: no presets")
+        raise InputError(f"{tag}:{root}: no presets")
     return out
 
 
@@ -185,7 +213,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        out = findings(TODO.read_text(encoding="utf-8"), load_presets(PRESETS))
+        out = findings(TODO.read_text(encoding="utf-8"), load_presets(PRESETS_TAG, PRESETS))
     except (OSError, InputError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

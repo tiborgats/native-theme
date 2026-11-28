@@ -178,29 +178,21 @@ still renders, with a fallback face.
 
 ## generate_qt_color_vectors.py
 
-Writes `native-theme/src/kde/qt_color_vectors.rs`, the Qt test vectors the
-KDE reader's colour helpers are checked against (`kde::colors`' tests):
-`Qt.tint`, run by Qt's own QML engine, and `KColorUtils::mix` and Kirigami's
-`ColorUtils::linearInterpolation`, transcribed over Qt's `QColor`. Each table
-holds the Breeze inputs, edge cases and seeded random inputs, among them
-inputs on which a naive float port gives another colour. The output is
-deterministic; run it again only to change the tables.
+Writes a Qt test-vector table of the 0.8.0 KDE kernels from Qt's own results,
+run through PySide6, with no Qt or KDE code transcribed; each mode writes one
+table and gives the same output on every run, and without a mode the script
+prints its usage. Requires: Python 3 and PySide6 6.12.0 (Qt 6.12.0), which
+each mode refuses to run without.
 
-Requires: Python 3 and PySide6 6.11.2 (Qt 6.11.2), the version the tables were
-generated with; it refuses another, and a Qt build whose `QColor::toRgb` does
-not fuse `1.0f - (s * f)` into one multiply-add, as the reference build does.
-
-```sh
-python3 -I scripts/generate_qt_color_vectors.py
-```
-
-With `--qt-tint` it writes instead `native-theme/tests/vectors/qt_tint.tsv`,
-the table of the clean-room `qt_tint`: `Qt.tint(base, Qt.alpha(tint, factor))`
-run by Qt's QML engine, no Qt code transcribed. That mode has its own pin,
-PySide6 6.12.0 (Qt 6.12.0), and the same output on every run.
+With `--qt-tint` it writes `native-theme/tests/vectors/qt_tint.tsv`, the table
+of the clean-room `qt_tint`: `Qt.tint(base, Qt.alpha(tint, factor))` run by
+Qt's QML engine. With `--qt-lighter` it writes
+`native-theme/tests/vectors/qt_lighter.tsv`, the table of the clean-room
+`qt_lighter`: `QColor(r, g, b, a).lighter(factor)`.
 
 ```sh
 python3 -I scripts/generate_qt_color_vectors.py --qt-tint
+python3 -I scripts/generate_qt_color_vectors.py --qt-lighter
 ```
 
 ## generate_assets_release.sh
@@ -374,9 +366,8 @@ failure still removes the step's `--quick` record. Where `cargo-nextest` is inst
 the test steps run `cargo nextest run` (`cargo_tests` in the script), and
 `cargo test --doc` where `cargo test` would have run doctests too; the
 showcases' tests in CI's runner environment stay on `cargo test`. The step
-cache (`step_cache.sh`, below) skips a compile-only or documentation step, or
-native-theme-derive's tests, whose declared inputs are unchanged since it last
-passed; the summary lists each as `unchanged since <commit>`, and `--no-cache`
+cache (`step_cache.sh`, below) skips a compile-only or documentation step
+whose declared inputs are unchanged since it last passed; the summary lists each as `unchanged since <commit>`, and `--no-cache`
 runs every step: it reads no record and records no pass; a failure still
 removes the step's `--quick` record (without `--commit` or `--quick` it exits
 2).
@@ -386,42 +377,6 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh --commit
 ./scripts/check_release.sh --commit --no-cache
 ./scripts/check_release.sh
-```
-
-## check_next.sh
-
-The narrow per-task gate of the 0.8.0 work (`docs/v0.8.0-plan.md`, section 1,
-rule 7), for a task whose diff lies wholly in `native-theme/src/next/`,
-`native-theme/tests/next_*` and `native-theme/tests/{vectors,snapshots}/`: the
-core crate's own steps of `check_release.sh`, with its commands, flags and
-feature lists. It runs `cargo fmt --all` (formatting in place), clippy on
-native-theme's targets without features and with the Linux features
-(`-D warnings`), the strict panic lints on its library with both, the two MSRV
-checks of native-theme from `check_release.sh`'s MSRV section
-(`msrv_checks.sh`, sourced: `cargo check` on the workspace's `rust-version`
-with `RUSTFLAGS=-Dwarnings` and `--locked`, with its default features and
-with all its features, in the build folder of its own that the section uses
-and deletes when the run ends), its tests with both feature sets (`cargo
-nextest run` where installed, then `cargo test --doc`, as `check_release.sh`'s
-`cargo_tests`; a test run that passes no test fails, as there), from the
-plan's M0, step 4 on, clippy on the gpui connector's targets (`-D warnings`,
-the command `check_release.sh` lints it with) and its parity test
-(`next::parity`), both with the features `check_release.sh` tests the
-connector with (`native,watch`), the core crate's two rustdoc runs
-(`-D warnings`), the panic-pattern scan of `native-theme/src` and the README
-versions check. `--target windows` or `--target macos` adds
-`check_release.sh`'s cross-target clippy and strict-panic steps of
-native-theme for that target. It leaves to `check_release.sh --commit` the
-other MSRV checks, the feature combinations and every other crate's steps.
-Each step prints its name, result and wall time; the first failure prints the
-step's output and stops with a non-zero status. An unknown argument exits 2;
-`--help` prints the usage. Scaffolding of the 0.8.0 work: deleted at the 0.8.0
-cut.
-
-```sh
-./scripts/check_next.sh
-./scripts/check_next.sh --target windows
-./scripts/check_next.sh --target macos
 ```
 
 ## step_cache.sh
@@ -445,8 +400,8 @@ The records are in `target/check-release-cache/`, one file per step; a record
 that cannot be written is a warning.
 
 The declared steps are every host-target cargo step that compiles and runs
-nothing (`cargo check`, clippy, the strict panic lints, rustdoc) and
-`native-theme-derive`'s tests. A cargo step's inputs (`@rust:<crates>`) are
+nothing (`cargo check`, clippy, the strict panic lints, rustdoc); no test
+step is declared. A cargo step's inputs (`@rust:<crates>`) are
 the workspace manifest, lock and tool configuration, nextest's configuration,
 every Cargo configuration file Cargo would read, clippy's configuration in
 each reached package's directory and its ancestors, the directory of each
@@ -699,7 +654,7 @@ Its results are kept apart from the ordinary clippy's (`-- -D warnings`):
 cargo tracks the lints, which clippy gets in `CLIPPY_ARGS`, in a unit's
 fingerprint but not in the hash that names its files, so the two lint sets
 shared one result per workspace crate and each run replaced the other's,
-compiling `native-theme-derive` and native-theme's build script again and
+compiling the workspace's proc-macro crate (0.7.2's `native-theme-derive`) and native-theme's build script again and
 checking every workspace crate again, changed or not. The script sets
 `debug = false` on each workspace crate (`--config
 profile.dev.package.<crate>.debug=false`, the crates read from `cargo
@@ -910,11 +865,13 @@ python3 scripts/check_showcase_parity.py --merge OUT.toml --write --proposal A.t
 
 ## check_todo_citations.py
 
-Checks the preset citations in `docs/todo.md`, which cites a preset value by
-its TOML key path (`adwaita.toml` `[light.button] active_background`): each
-backticked `[light…]`, `[dark…]` or `[layout…]` path, with its keys, must
-name a table and keys of the presets the entry names before it, at the tree
-it runs on; a preset line citation (`adwaita.toml:122`) is a finding unless
+Checks the preset citations in `docs/todo.md`, which cites a 0.7.2 preset
+value by its TOML key path (`adwaita.toml` `[light.button] active_background`):
+each backticked `[light…]`, `[dark…]` or `[layout…]` path, with its keys, must
+name a table and keys of the presets the entry names before it, in 0.7.2's
+preset files read at the tag `v0.7.2` (0.8.0 builds its presets in Rust; a
+shallow clone fetches the tag with `git fetch --depth=1 origin tag v0.7.2`,
+as `ci.yml` does); a preset line citation (`adwaita.toml:122`) is a finding unless
 its line dates it to a commit (`at <sha>`), since a line number moves with
 every edit above it. The script's docstring states the whole rule. Prints
 one line per finding (file:line, citation, what is wrong) and exits 0 when

@@ -44,7 +44,7 @@ jobs:
       # caches from the repository's quota. The job builds from clean.
       #
       # Into target/docsrs/<target>/doc, one tree per target. A proc-macro
-      # (native-theme-derive) is built for the host, and cargo writes its
+      # crate (the workspace has none since 0.8.0) is built for the host, and cargo writes its
       # pages to target/docsrs/doc whatever the host and the `--target`;
       # that directory is a link to the x86_64-unknown-linux-gnu tree, the
       # site's root, which puts them in its crate list and search index.

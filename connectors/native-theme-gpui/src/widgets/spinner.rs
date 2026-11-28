@@ -16,13 +16,12 @@ use gpui::{
 use gpui_base::Progress as BaseProgress;
 use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::{Sizable, Size};
-use native_theme::color::Rgba;
 use native_theme::detect::{system_icon_set, system_icon_theme};
 use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, MAX_ICON_SIZE, TransformAnimation, load_icon_indicator,
 };
 
-use super::{ThemeSource, color, finite, length, rgba};
+use super::{Rgba, ThemeSource, color, finite, length, rgba};
 use crate::NativeTheme;
 use crate::icons::{animated_frames_to_image_sources_for, with_spin_animation};
 
@@ -164,7 +163,7 @@ impl IndicatorKey {
         Self {
             set,
             icon_theme,
-            colour: [colour.r, colour.g, colour.b, colour.a],
+            colour,
             size: size.clamp(1, MAX_ICON_SIZE),
         }
     }
@@ -596,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_set_without_an_indicator_has_none() {
-        let black = Rgba::rgb(0, 0, 0);
+        let black = [0, 0, 0, 255];
         let key = |set| IndicatorKey::new(set, None, || None, black, 16);
         assert!(load(&key(IconSet::SfSymbols), black).is_none());
         assert!(load(&key(IconSet::SegoeFluent), black).is_none());
@@ -630,7 +629,7 @@ mod tests {
     /// (`native_theme::icons::MAX_ICON_SIZE`) is one key, as it is one image.
     #[test]
     fn a_key_s_size_is_at_most_the_largest_raster() {
-        let black = Rgba::rgb(0, 0, 0);
+        let black = [0, 0, 0, 255];
         let key = |size| IndicatorKey::new(IconSet::Material, None, || None, black, size);
         assert_eq!(key(4096).size, 512);
         assert!(key(4096) == key(513));
@@ -652,7 +651,7 @@ mod tests {
         const TWO: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 44"><path fill="currentColor" d="M2 2h18v18H2zM6 28h10v10H6z"/></svg>"#;
         const THREE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 66"><path fill="currentColor" d="M2 2h18v18H2zM6 28h10v10H6zM8 52h6v6H8z"/></svg>"#;
         if crate::icon_fixture::in_child() {
-            let black = Rgba::rgb(0, 0, 0);
+            let black = [0, 0, 0, 255];
             let frames = |key: &IndicatorKey| match load(key, black) {
                 Some(Indicator::Frames { frames, .. }) => frames.len(),
                 _ => 0,

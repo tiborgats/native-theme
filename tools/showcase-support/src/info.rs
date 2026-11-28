@@ -6,12 +6,12 @@
 //! its own toolkit, in the panel's typography; [`crate::next::info`] makes it
 //! from the 0.8.0 resolved theme.
 
-use native_theme::color::Rgba;
+use native_theme::next::Color;
 
 /// One row of the "Theme" section. `C` is the model's colour type:
 /// `native_theme::next::Color` in [`crate::next::info`].
 #[derive(Clone, Debug, PartialEq)]
-pub struct InfoRow<C = Rgba> {
+pub struct InfoRow<C = Color> {
     /// The home as the list writes it.
     pub leaf: String,
     /// Its value ([`crate::next::values::home_value`]).
@@ -37,7 +37,7 @@ impl<C> InfoRow<C> {
 /// A listed element's Widget Info, its colours of type `C` as
 /// [`InfoRow`]'s.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListedInfo<C = Rgba> {
+pub struct ListedInfo<C = Color> {
     /// The element's name and the state shown
     /// ([`crate::elements::ShowcaseElement::title`]).
     pub title: String,

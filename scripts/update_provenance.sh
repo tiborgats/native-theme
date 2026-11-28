@@ -43,8 +43,6 @@ SOURCE_PATHS=(
     native-theme/build.rs
     native-theme/src
     native-theme/icons
-    native-theme-derive/Cargo.toml
-    native-theme-derive/src
     native-theme-build/Cargo.toml
     native-theme-build/src
     connectors/native-theme-gpui/Cargo.toml

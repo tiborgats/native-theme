@@ -16,7 +16,6 @@ use super::{DiagnosticEntry, OsFont, SystemOverrides, SystemSnapshot};
 use crate::gnome::{
     GnomePortalData, caret_blink, effective_high_contrast, toolkit_scale_carries_text_scale,
 };
-use crate::next::color::Color;
 use crate::next::error::Error;
 use crate::next::preset::Preset;
 use crate::next::query::{Contrast, MotionPreference, Scheme, ThemeContext};
@@ -103,7 +102,7 @@ pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrid
     SystemOverrides {
         scheme: Some(scheme(data)),
         theme_name: Some(Arc::from(THEME_NAME)),
-        accent: data.accent().map(|c| Color::from_srgb8(c.r, c.g, c.b, c.a)),
+        accent: data.accent(),
         ui_font: font(data.font_name.as_deref()),
         monospace_font: font(data.monospace_font_name.as_deref()),
         title_bar_font: font(data.titlebar_font.as_deref()),

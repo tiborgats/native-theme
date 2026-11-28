@@ -14,11 +14,11 @@ use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
 
 use crate::derive::{active_color, hover_color, light_variant};
 
-/// Convert a `native_theme::color::Rgba` to `gpui::Hsla`.
-///
-/// The input is clamped to [0.0, 1.0] per channel before conversion.
-pub(crate) fn rgba_to_hsla(rgba: native_theme::color::Rgba) -> Hsla {
-    channels_to_hsla(rgba.to_f32_array())
+/// Convert 8-bit sRGB channels `[r, g, b, a]` (what
+/// [`native_theme::next::Color::to_srgb8`] gives) to `gpui::Hsla`, each byte
+/// over 255.
+pub(crate) fn rgba_to_hsla(rgba: [u8; 4]) -> Hsla {
+    channels_to_hsla(rgba.map(|v| f32::from(v) / 255.0))
 }
 
 /// `[r, g, b, a]`, each clamped to [0.0, 1.0], as `gpui::Hsla`: the
@@ -34,11 +34,12 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 }
 
 /// `layer` composited over `base`, source-over with straight alpha in sRGB
-/// ([`native_theme::color::composite_over`], through `gpui::Rgba`): the result
-/// covers `a = layer.a + base.a * (1 - layer.a)`. An opaque layer composites
-/// to itself, a transparent one to `base`, and a layer over a transparent
-/// base to the layer; where the composite is one of the two, that `Hsla` is
-/// returned as it is, with no round trip through `Rgba`.
+/// ([`native_theme::next::Color::composite_over`], through `gpui::Rgba`): the
+/// result covers `a = layer.a + base.a * (1 - layer.a)`. An opaque layer
+/// composites to itself, a transparent one to `base`, and a layer over a
+/// transparent base to the layer, each returned as it is; where the composite
+/// is one of the two, that `Hsla` is returned as it is, with no round trip
+/// through `Rgba`.
 ///
 /// Where `base` or `layer` is opaque this is `Hsla::blend` bit for bit (the
 /// same products, added in the same order, and `a` is exactly 1); `blend`
@@ -46,15 +47,24 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 /// through `:580-593`), which a translucent layer over a translucent base
 /// shows.
 pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
-    let channels = |c: Hsla| {
+    let color = |c: Hsla| {
         let gpui::Rgba { r, g, b, a } = c.into();
-        [r, g, b, a]
+        native_theme::next::Color::new(r, g, b, a)
     };
-    let (below, above) = (channels(base), channels(layer));
-    match native_theme::color::composite_over(above, below) {
+    let (below, above) = (color(base), color(layer));
+    if above.a >= 1.0 {
+        return layer;
+    }
+    if above.a <= 0.0 {
+        return base;
+    }
+    if below.a <= 0.0 {
+        return layer;
+    }
+    match above.composite_over(below) {
         mixed if mixed == above => layer,
         mixed if mixed == below => base,
-        [r, g, b, a] => gpui::Rgba { r, g, b, a }.into(),
+        native_theme::next::Color { r, g, b, a } => gpui::Rgba { r, g, b, a }.into(),
     }
 }
 
@@ -932,10 +942,7 @@ mod tests {
             "windows-11 light no longer discriminates: its band is on or its ring opaque"
         );
         let tc = colours(&r)?;
-        assert_eq!(
-            tc.ring,
-            rgba_to_hsla(native_theme::color::Rgba::new(0, 0, 0, 255))
-        );
+        assert_eq!(tc.ring, rgba_to_hsla([0, 0, 0, 255]));
         Ok(())
     }
 
@@ -962,7 +969,7 @@ mod tests {
 
     #[test]
     fn rgba_to_hsla_converts_red() {
-        let red = native_theme::color::Rgba::rgb(255, 0, 0);
+        let red = [255, 0, 0, 255];
         let result = rgba_to_hsla(red);
         // Red should have hue ~0 (or near 0/1), high saturation
         assert!(
@@ -975,7 +982,7 @@ mod tests {
 
     #[test]
     fn rgba_to_hsla_converts_green() {
-        let green = native_theme::color::Rgba::rgb(0, 255, 0);
+        let green = [0, 255, 0, 255];
         let result = rgba_to_hsla(green);
         // Green hue ~0.333
         assert!(
@@ -987,7 +994,7 @@ mod tests {
 
     #[test]
     fn rgba_to_hsla_converts_blue() {
-        let blue = native_theme::color::Rgba::rgb(0, 0, 255);
+        let blue = [0, 0, 255, 255];
         let result = rgba_to_hsla(blue);
         // Blue hue ~0.667
         assert!(
@@ -1000,9 +1007,9 @@ mod tests {
     // Issue 29: RGBA-to-HSLA clamping
     #[test]
     fn rgba_to_hsla_clamps_out_of_range() {
-        // Verify no panic on values that would be out of [0,1] range
-        let c = native_theme::color::Rgba::from_f32(1.5, -0.1, 0.5, 2.0);
-        let result = rgba_to_hsla(c);
+        // Verify no panic on values that would be out of [0,1] range; the
+        // clamp is `channels_to_hsla`'s, which every conversion runs.
+        let result = channels_to_hsla([1.5, -0.1, 0.5, 2.0]);
         assert!(result.a <= 1.0, "alpha should be clamped to 1.0");
     }
 
@@ -2147,7 +2154,7 @@ mod tests {
     #[test]
     fn every_8_bit_colour_survives_hsla_to_hex() {
         let round_trip = |r: u8, g: u8, b: u8, a: u8| {
-            let back: gpui::Rgba = rgba_to_hsla(native_theme::color::Rgba::new(r, g, b, a)).into();
+            let back: gpui::Rgba = rgba_to_hsla([r, g, b, a]).into();
             [
                 channel_byte(back.r),
                 channel_byte(back.g),

@@ -118,9 +118,9 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
 
 With --commit or --quick, cargo nextest runs the test steps where it is
 installed (cargo test --doc the doctests; the showcases' runner-environment
-tests stay on cargo test), and a compile-only or documentation step, or
-native-theme-derive's tests, whose declared inputs, tools, environment and
-command are unchanged since it last passed is skipped, named in the summary
+tests stay on cargo test), and a compile-only or documentation step whose
+declared inputs, tools, environment and command are unchanged since it last
+passed is skipped, named in the summary
 "unchanged since <commit>". The full run runs every step through cargo test;
 it reads no record and records no pass; a failure still removes the step's
 --quick record.
@@ -749,12 +749,12 @@ fi
 #     the host's, and a target's own dependencies may build C code. Neither
 #     are the feature combinations (one step over every crate, whose reach
 #     holds the connectors' host probes) and the examples, which link;
-#   * a test step also reads what its tests read: native-theme-derive's
-#     tests read no file. native-theme's (the desktop they run on),
-#     native-theme-build's (a `cargo check` of a fresh project against
-#     crates.io), showcase-support's (scripts/ at run time) and the
-#     connectors' (the desktop, `cargo metadata`) are not cached (the
-#     --quick key decides for them in --quick, step_cached);
+#   * no test step is cached: a test step also reads what its tests read,
+#     native-theme's the desktop they run on, native-theme-build's a
+#     `cargo check` of a fresh project against crates.io, showcase-support's
+#     scripts/ at run time and the connectors' the desktop and
+#     `cargo metadata` (the --quick key decides for them in --quick,
+#     step_cached);
 #   * no Python check is cached: they read Cargo's registry, the connectors'
 #     sources or every README, which were not traced for this.
 # The reach of the gpui, iced and egui connectors holds the host probes cc
@@ -762,7 +762,7 @@ fi
 # CACHE_HOST_PROBES are the registry build helpers that read the host's
 # libraries or compilers; CACHE_TRUSTED_BUILD_CODE the workspace packages
 # whose build script or procedural macro reads only its own directory
-# (native-theme's build.rs its icons/, native-theme-derive no file);
+# (native-theme's build.rs its icons/);
 # CACHE_REVIEWED_REGISTRY_CODE the registry packages with a build script or
 # a procedural macro that the cached steps' reaches hold, each by name and
 # version, each searched for the programs it runs, the files it reads and
@@ -781,7 +781,7 @@ fi
 # registry, a [patch]) refuses the reach whatever the list says, the package
 # named.
 CACHE_HOST_PROBES="pkg-config cc cmake bindgen system-deps vcpkg metadeps"
-CACHE_TRUSTED_BUILD_CODE="native-theme native-theme-derive"
+CACHE_TRUSTED_BUILD_CODE="native-theme"
 CACHE_REVIEWED_REGISTRY_CODE=(
     # Build scripts.
     "ahash v0.8.12" "async-io v2.6.0" "crc32fast v1.5.1" "crossbeam-utils v0.8.23"
@@ -822,7 +822,6 @@ declare -A CACHE_INPUTS=(
     ["docs (native-theme-iced, all features)"]="@rust:native-theme-iced"
     ["docs (native-theme-egui, all features)"]="@rust:native-theme-egui"
     ["docs (native-theme-egui-widgets, all features)"]="@rust:native-theme-egui-widgets"
-    ["test (native-theme-derive)"]="@rust:native-theme-derive"
 )
 for crate in $WORKSPACE_CRATES; do
     CACHE_INPUTS["check ($crate)"]="@rust:$crate"
@@ -1219,8 +1218,6 @@ for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
     run_check "strict-panic (showcase-egui, all features, $target)" \
         bash scripts/check_strict_panic.sh --target "$target" -p native-theme-egui --example showcase-egui --all-features
 done
-run_check "strict-panic (native-theme-derive)" \
-    bash scripts/check_strict_panic.sh -p native-theme-derive --lib
 run_check "strict-panic (native-theme-build)" \
     bash scripts/check_strict_panic.sh -p native-theme-build --lib
 # With the optional features on top of the defaults, so `styles::aw` and
@@ -1561,7 +1558,8 @@ run_check "showcase parity: comparator self-test" \
 # The two checks of the data documents, under the Python floor above (both
 # import `tomllib`), each with its self-test:
 # scripts/check_todo_citations.py fails on a preset key path in docs/todo.md
-# that names no key of its preset, or a preset line citation no commit dates;
+# that names no key of its 0.7.2 preset (read at the tag v0.7.2), or a preset
+# line citation no commit dates;
 # scripts/check_preset_citations.py reads the 0.8.0 builders' platform-facts
 # citations and fails on a builder it cannot read. CI runs the same four.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1676,8 +1674,8 @@ fi
 # Section: packaging
 #
 # `cargo package` builds each tarball and compiles it as if it had been
-# downloaded from crates.io. The workspace-internal dependencies
-# (native-theme-derive, native-theme) are passed in the same invocation so that
+# downloaded from crates.io. The workspace-internal dependency
+# (native-theme) is passed in the same invocation so that
 # compile resolves them from the freshly built tarballs rather than the
 # registry; the version under test is therefore verifiable before it is
 # published. `--allow-dirty` because this script runs on the working tree, not
@@ -1704,18 +1702,18 @@ else
     # dependencies stay built between runs. The workspace's own target/ is untouched.
     PKG_TARGET="target/package-verify"
     cargo clean --target-dir "$PKG_TARGET" \
-        -p native-theme-derive -p native-theme -p native-theme-build \
+        -p native-theme -p native-theme-build \
         -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets >/dev/null 2>&1 || true
-    run_check "package (core: derive · native-theme · build)" \
-        cargo package -p native-theme-derive -p native-theme -p native-theme-build --allow-dirty --target-dir "$PKG_TARGET"
+    run_check "package (core: native-theme · build)" \
+        cargo package -p native-theme -p native-theme-build --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-iced)" \
-        cargo package -p native-theme-derive -p native-theme -p native-theme-iced --allow-dirty --target-dir "$PKG_TARGET"
+        cargo package -p native-theme -p native-theme-iced --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-gpui)" \
-        cargo package -p native-theme-derive -p native-theme -p native-theme-gpui --allow-dirty --target-dir "$PKG_TARGET"
+        cargo package -p native-theme -p native-theme-gpui --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-egui)" \
-        cargo package -p native-theme-derive -p native-theme -p native-theme-egui --allow-dirty --target-dir "$PKG_TARGET"
+        cargo package -p native-theme -p native-theme-egui --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-egui-widgets)" \
-        cargo package -p native-theme-derive -p native-theme -p native-theme-egui -p native-theme-egui-widgets --allow-dirty --target-dir "$PKG_TARGET"
+        cargo package -p native-theme -p native-theme-egui -p native-theme-egui-widgets --allow-dirty --target-dir "$PKG_TARGET"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1740,7 +1738,7 @@ if [[ $COMMIT_MODE ]]; then
 elif [[ ! $HAVE_SEMVER_CHECKS ]]; then
     printf "${DIM}   not run: cargo-semver-checks is not installed (failed above)${NC}\n"
 else
-    # A proc-macro crate (native-theme-derive) has no library API to compare.
+    # Only a crate with a library target has an API to compare.
     SEMVER_CRATES=$(jq -r '.packages[] | select(.publish != []) | select(any(.targets[]; any(.kind[]; . == "lib"))) | .name' \
         <<<"$WORKSPACE_METADATA")
     for crate in $SEMVER_CRATES; do
@@ -2051,7 +2049,6 @@ elif [ "$FAIL_COUNT" -eq 0 ]; then
     printf "      the tag name and both stamps, then CI runs on the tag's commit, every crate is\n"
     printf "      packaged and documented as docs.rs will, and only then are they published in\n"
     printf "      dependency order with index waits between crates. Manual fallback, same order:\n"
-    printf "      ${DIM}cargo publish -p native-theme-derive${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-build${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-iced${NC}\n"

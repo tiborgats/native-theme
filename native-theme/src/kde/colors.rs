@@ -1,11 +1,11 @@
 // KDE color group parsing: the colour and boolean reads of a kdeglobals INI.
 
-use crate::Rgba;
+use crate::next::Color;
 
 /// Look up a color key from a KDE INI section and parse it as RGB.
-pub(crate) fn get_color(ini: &configparser::ini::Ini, section: &str, key: &str) -> Option<Rgba> {
+pub(crate) fn get_color(ini: &configparser::ini::Ini, section: &str, key: &str) -> Option<Color> {
     let value = ini.get(section, key)?;
-    super::parse_rgb(&value)
+    super::parse_rgb(&value).map(Color::from)
 }
 
 /// A `kdeglobals` boolean: `true` or `false`, trimmed and in any ASCII case;

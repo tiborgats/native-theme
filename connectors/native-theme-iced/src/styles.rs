@@ -96,8 +96,8 @@ use iced_core::{Background, Border, Color, Shadow};
 
 /// `layer` composited over `base` as the connector composites a theme's state
 /// layers: straight-alpha source-over in sRGB, so the result covers
-/// `layer.a + base.a × (1 − layer.a)` ([`native_theme::color::composite_over`],
-/// which this converts for).
+/// `layer.a + base.a × (1 − layer.a)`
+/// ([`native_theme::next::Color::composite_over`], which this converts for).
 ///
 /// The platform states a widget's hover and pressed colors as layers it paints
 /// over that widget's own fill, while iced replaces the fill outright, so the
@@ -110,10 +110,19 @@ use iced_core::{Background, Border, Color, Shadow};
 /// and a transparent layer gives `base`.
 #[must_use]
 pub fn composite_over(layer: Color, base: Color) -> Color {
-    let [r, g, b, a] = native_theme::color::composite_over(
-        [layer.r, layer.g, layer.b, layer.a],
-        [base.r, base.g, base.b, base.a],
-    );
+    if layer.a >= 1.0 {
+        return layer;
+    }
+    if layer.a <= 0.0 {
+        return base;
+    }
+    if base.a <= 0.0 {
+        return layer;
+    }
+    let native_theme::next::Color { r, g, b, a } =
+        native_theme::next::Color::new(layer.r, layer.g, layer.b, layer.a).composite_over(
+            native_theme::next::Color::new(base.r, base.g, base.b, base.a),
+        );
     Color { r, g, b, a }
 }
 

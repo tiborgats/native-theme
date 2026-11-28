@@ -13,7 +13,7 @@ use std::ops::Deref;
 
 use serde::{Deserialize, Serialize};
 
-use super::icons::IconData;
+use crate::icons::IconData;
 
 /// Error returned when attempting to create a [`FrameList`] from an empty vec.
 #[derive(Debug, Clone, PartialEq, Eq)]

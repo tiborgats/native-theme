@@ -152,7 +152,7 @@ use native_theme::SystemTheme;
 use native_theme_gpui::{ColorMode, apply_system_theme};
 
 /// Install the desktop's colors, fonts and geometry into gpui-component.
-fn install(cx: &mut App) -> native_theme::Result<()> {
+fn install(cx: &mut App) -> native_theme::next::Result<()> {
     let system = SystemTheme::from_system()?;
     let mode = match system.mode.is_dark() {
         true => ColorMode::Dark,
@@ -183,7 +183,7 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 +++ b/src/install.rs
 @@ -5,12 +5,12 @@
  /// Install the desktop's colors, fonts and geometry into gpui-component.
- fn install(cx: &mut App) -> native_theme::Result<()> {
+ fn install(cx: &mut App) -> native_theme::next::Result<()> {
      let system = SystemTheme::from_system()?;
 -    let mode = match system.mode.is_dark() {
 -        true => ColorMode::Dark,
@@ -742,7 +742,7 @@ thread_local! {
 pub(crate) fn load_all_icons(
     icon_set: IconSet,
     theme: Option<&str>,
-    fg_color: Option<native_theme::Rgba>,
+    fg_color: Option<native_theme::next::Color>,
 ) -> Vec<(IconRole, Option<IconData>, IconSource)> {
     #[cfg(test)]
     ICON_LOADS.with(|loads| loads.set(loads.get().saturating_add(1)));
@@ -939,7 +939,7 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 pub(crate) fn load_gpui_icons(
     icon_set: Option<IconSet>,
     theme: Option<&str>,
-    fg_color: Option<native_theme::Rgba>,
+    fg_color: Option<native_theme::next::Color>,
 ) -> GpuiIconsLoad {
     let Some(icon_set) = icon_set else {
         // "gpui-builtin" — no native-theme data loaded

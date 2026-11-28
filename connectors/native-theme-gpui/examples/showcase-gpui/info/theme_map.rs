@@ -1554,7 +1554,7 @@ pub fn branch_note(token: ThemeToken, pressed: bool, hover: bool) -> Option<&'st
 /// text prints it (`as_rgba`: an alpha byte below 255): its alpha, and that
 /// the page's background shows through.
 pub fn translucent_note(value: gpui::Hsla) -> Option<String> {
-    (as_rgba(value).a < u8::MAX).then(|| {
+    (as_rgba(value).to_srgb8()[3] < u8::MAX).then(|| {
         format!(
             "{} alpha: the swatch paints it over the page's background, which shows through",
             percent_text(value.a)

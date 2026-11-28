@@ -91,7 +91,6 @@ jobs:
         env:
           RUSTFLAGS: -Dwarnings
         run: |
-          cargo clippy -p native-theme-derive --all-targets
           cargo clippy -p native-theme-build --all-targets
           cargo clippy -p native-theme --all-targets
           cargo clippy -p native-theme-iced --all-targets
@@ -109,7 +108,6 @@ jobs:
       - name: Test
         if: ${{ !cancelled() }}
         run: |
-          cargo test -p native-theme-derive
           cargo test -p native-theme-build
           cargo test -p native-theme --features material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
           cargo test -p native-theme-iced
@@ -168,7 +166,6 @@ jobs:
         env:
           RUSTDOCFLAGS: -Dwarnings
         run: |
-          cargo doc -p native-theme-derive --no-deps
           cargo doc -p native-theme-build --no-deps
           cargo doc -p native-theme --no-deps
           cargo doc -p native-theme-iced --no-deps

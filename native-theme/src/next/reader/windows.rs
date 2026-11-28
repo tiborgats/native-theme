@@ -16,14 +16,12 @@ use super::{
     DiagnosticEntry, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
     SystemSnapshot, WindowsAccentRamp,
 };
-use crate::next::color::Color;
 #[cfg(all(target_os = "windows", feature = "windows"))]
 use crate::next::error::Error;
 use crate::next::icons::IconSizes;
 use crate::next::preset::Preset;
 use crate::next::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::next::roles::SurfaceColors;
-use crate::next::style::FontSize;
 use crate::windows::{SysColors, WindowsSettings};
 
 /// The theme's name, as the 0.7.2 reader names it (`windows::build_theme`).
@@ -129,8 +127,7 @@ pub(crate) fn context_from_settings(
 /// holds them ([`high_contrast_colors`]).
 pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverrides {
     let scheme = scheme(settings);
-    let [dark1, dark2, dark3, light1, light2, light3] =
-        settings.accent_shades.map(|c| c.map(color));
+    let [dark1, dark2, dark3, light1, light2, light3] = settings.accent_shades;
     let high_contrast = settings
         .accessibility
         .is_some_and(|a| a.high_contrast == Some(true));
@@ -142,7 +139,7 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
         color_schemes,
         scheme: Some(scheme),
         theme_name: Some(Arc::from(THEME_NAME)),
-        accent: Some(color(settings.accent)),
+        accent: Some(settings.accent),
         windows_accent_ramp: Some(WindowsAccentRamp {
             light: [light1, light2, light3],
             dark: [dark1, dark2, dark3],
@@ -171,8 +168,8 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
 fn high_contrast_colors(colors: &SysColors) -> OsColors {
     let pair = |background, foreground| {
         Some(SurfaceColors::new(
-            Some(color(background)),
-            Some(color(foreground)),
+            Some(background),
+            Some(foreground),
             None,
             None,
             None,
@@ -185,13 +182,13 @@ fn high_contrast_colors(colors: &SysColors) -> OsColors {
             ..OsSurfaceOverrides::default()
         }),
         selection: Some(OsSelectionColors::new(
-            Some(color(colors.highlight)),
-            Some(color(colors.highlight_text)),
+            Some(colors.highlight),
+            Some(colors.highlight_text),
             None,
             None,
         )),
-        link: Some(color(colors.hotlight)),
-        disabled_text: Some(color(colors.gray_text)),
+        link: Some(colors.hotlight),
+        disabled_text: Some(colors.gray_text),
         ..OsColors::default()
     }
 }
@@ -199,37 +196,22 @@ fn high_contrast_colors(colors: &SysColors) -> OsColors {
 /// The scheme of `settings`: dark where the foreground is light, by the
 /// 0.7.2 reader's luma test (`windows::is_dark_mode`), else light.
 fn scheme(settings: &WindowsSettings) -> Scheme {
-    if crate::windows::is_dark_mode(&settings.foreground) {
+    if crate::windows::is_dark_mode(&settings.foreground.into()) {
         Scheme::Dark
     } else {
         Scheme::Light
     }
 }
 
-/// The colour of a read `Rgba`, each 8-bit channel as read.
-fn color(c: crate::Rgba) -> Color {
-    Color::from_srgb8(c.r, c.g, c.b, c.a)
-}
-
-/// The system font of a `NONCLIENTMETRICSW` font as 0.7.2 parses it
-/// (`windows::logfont_to_fontspec_raw`): its family, its size in points
+/// The system font of a `NONCLIENTMETRICSW` font as parsed
+/// (`windows::logfont_to_fontspec_raw`: its family, its size in points
 /// (`|lfHeight| × 72 / 96`), its weight (`None` for `FW_DONTCARE`), and no
-/// style; `None` where the parse states none of them (the call failed).
-fn font(spec: &crate::model::FontSpec) -> Option<OsFont> {
-    let size = spec.size.map(|size| match size {
-        crate::model::font::FontSize::Pt(pt) => FontSize::Pt(pt),
-        crate::model::font::FontSize::Px(px) => FontSize::Px(px),
-    });
-    if spec.family.is_none() && size.is_none() && spec.weight.is_none() {
+/// style); `None` where the parse states none of them (the call failed).
+fn font(read: &OsFont) -> Option<OsFont> {
+    if read.family.is_none() && read.size.is_none() && read.weight.is_none() {
         return None;
     }
-    Some(OsFont::new(
-        spec.family.clone(),
-        size,
-        spec.weight,
-        None,
-        None,
-    ))
+    Some(read.clone())
 }
 
 #[cfg(test)]

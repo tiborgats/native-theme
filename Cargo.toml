@@ -2,7 +2,6 @@
 members = [
     "native-theme",
     "native-theme-build",
-    "native-theme-derive",
     "connectors/native-theme-gpui",
     "connectors/native-theme-iced",
     "connectors/native-theme-egui",
@@ -25,7 +24,6 @@ categories = ["gui", "config", "os"]
 [workspace.dependencies]
 native-theme = { path = "native-theme", version = "0.7.2" }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
-serde_with = "3.22.0"
 toml = "1.1.5"
 
 # Optimize dependencies in dev builds for usable UI performance

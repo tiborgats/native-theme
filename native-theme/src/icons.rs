@@ -4,15 +4,18 @@ use std::fmt;
 
 use std::borrow::Cow;
 
-use crate::color::Rgba;
-#[allow(unused_imports)]
-use crate::detect::{system_icon_set, system_icon_theme};
-pub use crate::model::{
-    AnimatedIcon, EmptyFrameListError, FrameList, FramesData, IconData, IconProvider, IconRole,
-    IconSet, RgbaData, TransformAnimation, TransformData, icon_name,
+pub use crate::animated::{
+    AnimatedIcon, EmptyFrameListError, FrameList, FramesData, TransformAnimation, TransformData,
 };
 #[allow(unused_imports)]
-use crate::model::{bundled_icon_by_name, bundled_icon_svg};
+use crate::detect::{system_icon_set, system_icon_theme};
+use crate::next::Color;
+#[allow(unused_imports)]
+pub(crate) use bundled::{bundled_icon_by_name, bundled_icon_svg};
+pub use types::{IconData, IconProvider, IconRole, IconSet, RgbaData, icon_name};
+
+mod bundled;
+mod types;
 
 /// The largest buffer, in bytes, built while decoding an icon from outside
 /// data: a PNG's output buffer, a sprite sheet's frames (`frame_count ×
@@ -83,10 +86,62 @@ pub(crate) fn raster_bytes_in_bound(width: u32, height: u32) -> Option<usize> {
         .and_then(|bytes| usize::try_from(bytes).ok())
 }
 
-/// The red, green and blue of a loader's foreground colour; the alpha is
-/// dropped, as the loaders draw the glyph's own coverage.
-fn rgb(color: Rgba) -> [u8; 3] {
-    [color.r, color.g, color.b]
+/// The red, green and blue of a loader's foreground colour in 8-bit sRGB
+/// ([`Color::to_srgb8`]); the alpha is dropped, as the loaders draw the
+/// glyph's own coverage.
+fn rgb(color: Color) -> [u8; 3] {
+    let [r, g, b, _] = color.to_srgb8();
+    [r, g, b]
+}
+
+/// Converts premultiplied-alpha RGBA pixels to straight alpha in place.
+///
+/// For each pixel where `a > 0 && a < 255`:
+///   `channel = min(255, channel * 255 / a)`
+///
+/// Fully opaque pixels (a == 255) and fully transparent pixels (a == 0)
+/// are left unchanged.
+///
+/// Used by `rasterize`, `sficons`, and `winicons` modules (feature/platform gated).
+#[allow(dead_code)]
+pub(crate) fn unpremultiply_alpha(buffer: &mut [u8]) {
+    // `as_chunks_mut::<4>()` splits the buffer into `[u8; 4]` pixels plus a
+    // remainder shorter than one pixel; the remainder is dropped, as
+    // `chunks_exact_mut(4)` did. Array destructuring binds each byte without
+    // panic-prone indexing.
+    for pixel in buffer.as_chunks_mut::<4>().0 {
+        let [r, g, b, a] = pixel;
+        let a_val = u16::from(*a);
+        // `a_val in 1..=254` guarantees the divisor is non-zero; `saturating_mul`
+        // cannot overflow u16 (max 255 * 255 = 65025 < 65535). The `.min(255)` cap
+        // makes the final `as u8` a lossless conversion (no truncation of high bits).
+        if (1..255).contains(&a_val) {
+            #[allow(clippy::integer_division, clippy::arithmetic_side_effects)]
+            {
+                *r = (u16::from(*r).saturating_mul(255) / a_val).min(255) as u8;
+                *g = (u16::from(*g).saturating_mul(255) / a_val).min(255) as u8;
+                *b = (u16::from(*b).saturating_mul(255) / a_val).min(255) as u8;
+            }
+        }
+    }
+}
+
+/// Draw a monochrome straight-alpha RGBA raster in `rgb`.
+///
+/// Every pixel takes `rgb` and keeps its alpha, so the glyph's coverage is
+/// unchanged. `None` leaves the buffer as it is.
+///
+/// Used by `sficons` and `winicons` (platform gated) for their monochrome
+/// glyphs; full-colour icons are never passed here.
+#[allow(dead_code)]
+pub(crate) fn tint_monochrome(buffer: &mut [u8], rgb: Option<[u8; 3]>) {
+    let Some([r, g, b]) = rgb else {
+        return;
+    };
+    for pixel in buffer.as_chunks_mut::<4>().0 {
+        let [_, _, _, a] = *pixel;
+        *pixel = [r, g, b, a];
+    }
 }
 
 /// Identifies what icon to load: a semantic role, a platform-specific name,
@@ -191,7 +246,7 @@ impl<'a, T: IconProvider> From<&'a T> for IconId<'a> {
 /// let _icon = FreedesktopLoader::new("edit-copy")
 ///     .theme("Adwaita")
 ///     .size(48)
-///     .color(native_theme::Rgba::rgb(0, 0, 0))
+///     .color(native_theme::next::Color::from_srgb8(0, 0, 0, 255))
 ///     .load();
 /// # }
 /// ```
@@ -279,14 +334,14 @@ impl<'a> FreedesktopLoader<'a> {
 
     /// Set the foreground color for GTK symbolic icon colorization; its
     /// alpha is ignored: the icon keeps its own coverage.
-    pub fn color(mut self, color: Rgba) -> Self {
+    pub fn color(mut self, color: Color) -> Self {
         self.fg_color = Some(rgb(color));
         self
     }
 
     /// Set the foreground color if `Some`, leave default if `None`; its
     /// alpha is ignored, as in [`Self::color`].
-    pub fn color_opt(mut self, color: Option<Rgba>) -> Self {
+    pub fn color_opt(mut self, color: Option<Color>) -> Self {
         self.fg_color = color.map(rgb);
         self
     }
@@ -321,7 +376,7 @@ impl<'a> FreedesktopLoader<'a> {
     /// [`Self::load`], with `detect` giving the system's icon theme where no
     /// theme is set.
     #[allow(unused_variables)]
-    fn load_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
+    fn load_with(self, detect: impl FnOnce() -> crate::next::Result<String>) -> Option<IconData> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
             let detected;
@@ -524,14 +579,14 @@ impl<'a> SfSymbolsLoader<'a> {
 
     /// Set the foreground color the monochrome symbol is drawn in; its
     /// alpha is ignored: the symbol keeps its own coverage.
-    pub fn color(mut self, color: Rgba) -> Self {
+    pub fn color(mut self, color: Color) -> Self {
         self.fg_color = Some(rgb(color));
         self
     }
 
     /// Set the foreground color if `Some`, leave default if `None`; its
     /// alpha is ignored, as in [`Self::color`].
-    pub fn color_opt(mut self, color: Option<Rgba>) -> Self {
+    pub fn color_opt(mut self, color: Option<Color>) -> Self {
         self.fg_color = color.map(rgb);
         self
     }
@@ -610,14 +665,14 @@ impl<'a> SegoeFluentLoader<'a> {
     /// Set the foreground color a monochrome glyph is drawn in; its alpha
     /// is ignored: the glyph keeps its own coverage. A full-colour stock
     /// icon is unchanged.
-    pub fn color(mut self, color: Rgba) -> Self {
+    pub fn color(mut self, color: Color) -> Self {
         self.fg_color = Some(rgb(color));
         self
     }
 
     /// Set the foreground color if `Some`, leave default if `None`; its
     /// alpha is ignored, as in [`Self::color`].
-    pub fn color_opt(mut self, color: Option<Rgba>) -> Self {
+    pub fn color_opt(mut self, color: Option<Color>) -> Self {
         self.fg_color = color.map(rgb);
         self
     }
@@ -862,7 +917,7 @@ pub fn load_icon_indicator(set: IconSet, theme: Option<&str>) -> Option<Animated
 pub fn load_custom_icon(
     provider: &(impl IconProvider + ?Sized),
     set: IconSet,
-    color: Option<Rgba>,
+    color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
     load_custom_icon_in(provider, set, None, color, size)
@@ -885,7 +940,7 @@ pub fn load_custom_icon_in(
     provider: &(impl IconProvider + ?Sized),
     set: IconSet,
     icon_theme: Option<&str>,
-    color: Option<Rgba>,
+    color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
     load_provider_icon(provider, set, icon_theme, color, size)
@@ -897,7 +952,7 @@ fn load_provider_icon(
     provider: &(impl IconProvider + ?Sized),
     set: IconSet,
     theme: Option<&str>,
-    color: Option<Rgba>,
+    color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
     if let Some(name) = provider.icon_name(set)
@@ -917,7 +972,7 @@ fn load_set_icon<'a>(
     id: IconId<'a>,
     set: IconSet,
     theme: Option<&'a str>,
-    color: Option<Rgba>,
+    color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
     match set {
@@ -961,7 +1016,7 @@ fn load_set_icon<'a>(
 
 /// An SVG coloured through [`colorize_monochrome_svg`] where `color` is
 /// given; anything else unchanged.
-fn colorize_svg_data(data: IconData, color: Option<Rgba>) -> IconData {
+fn colorize_svg_data(data: IconData, color: Option<Color>) -> IconData {
     match (data, color) {
         (IconData::Svg(svg), Some(color)) => {
             IconData::Svg(Cow::Owned(colorize_monochrome_svg(&svg, color)))
@@ -975,7 +1030,7 @@ fn colorize_svg_data(data: IconData, color: Option<Rgba>) -> IconData {
 /// a rasteriser would otherwise draw it black; an SVG that sets its own (a
 /// Breeze `current-color-scheme` stylesheet), one without `currentColor`, a
 /// raster, or no `color`, unchanged.
-fn fill_freedesktop_svg_data(data: IconData, color: Option<Rgba>) -> IconData {
+fn fill_freedesktop_svg_data(data: IconData, color: Option<Color>) -> IconData {
     match (data, color) {
         (IconData::Svg(svg), Some(color)) => {
             let filled = match fill_current_color(&svg, color) {
@@ -1010,8 +1065,8 @@ fn fill_freedesktop_svg_data(data: IconData, color: Option<Rgba>) -> IconData {
 /// element when the root tag has another fill. For monochrome icon sets; a
 /// full-colour SVG should not be passed through it.
 #[must_use]
-pub fn colorize_monochrome_svg(svg: &[u8], color: Rgba) -> Vec<u8> {
-    let hex = format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
+    let hex = opaque_hex(color);
 
     let Ok(svg_str) = std::str::from_utf8(svg) else {
         return svg.to_vec();
@@ -1099,10 +1154,10 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Rgba) -> Vec<u8> {
 /// # Examples
 ///
 /// ```
-/// use native_theme::Rgba;
 /// use native_theme::icons::fill_current_color;
+/// use native_theme::next::Color;
 ///
-/// let text = Rgba::rgb(0x22, 0x22, 0x26);
+/// let text = Color::from_srgb8(0x22, 0x22, 0x26, 0xff);
 /// let symbolic = br#"<svg><path fill="currentColor"/></svg>"#;
 /// assert_eq!(
 ///     &*fill_current_color(symbolic, text),
@@ -1113,17 +1168,21 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Rgba) -> Vec<u8> {
 /// assert_eq!(&*fill_current_color(styled, text), &styled[..]);
 /// ```
 #[must_use]
-pub fn fill_current_color(svg: &[u8], color: Rgba) -> Cow<'_, [u8]> {
+pub fn fill_current_color(svg: &[u8], color: Color) -> Cow<'_, [u8]> {
     match std::str::from_utf8(svg) {
         Ok(text) if text.contains("currentColor") && !sets_color(text) => Cow::Owned(
-            text.replace(
-                "currentColor",
-                &format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b),
-            )
-            .into_bytes(),
+            text.replace("currentColor", &opaque_hex(color))
+                .into_bytes(),
         ),
         _ => Cow::Borrowed(svg),
     }
+}
+
+/// `#rrggbb` of a colour's 8-bit sRGB channels ([`Color::to_srgb8`]), its
+/// alpha discarded: what an SVG `fill` or `stroke` attribute takes.
+fn opaque_hex(color: Color) -> String {
+    let [r, g, b, _] = color.to_srgb8();
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// Whether an SVG sets a `color` property of its own: the name `color` not
@@ -1433,7 +1492,7 @@ impl fmt::Display for IconSetChoice {
 /// [`IconSetChoice::System`]'s label for the `detected` system icon theme:
 /// its name, or `unavailable` where there is none, without the reason, which
 /// can run to a reader's whole error.
-fn system_choice_label(detected: &crate::Result<String>) -> String {
+fn system_choice_label(detected: &crate::next::Result<String>) -> String {
     match detected {
         Ok(name) => format!("system ({name})"),
         Err(_) => "system (unavailable)".to_string(),
@@ -1568,8 +1627,8 @@ mod load_icon_tests {
     use super::*;
 
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
-    fn undetected() -> crate::Result<String> {
-        Err(crate::Error::PlatformUnsupported {
+    fn undetected() -> crate::next::Result<String> {
+        Err(crate::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
@@ -1782,7 +1841,7 @@ mod load_icon_tests {
     fn freedesktop_loader_stores_the_size_and_colour() {
         let loader = FreedesktopLoader::new("edit-copy");
         assert_eq!((loader.size, loader.fg_color), (24, None));
-        let loader = loader.size(48).color(Rgba::new(10, 20, 30, 40));
+        let loader = loader.size(48).color(srgb8(10, 20, 30, 40));
         assert_eq!(loader.size, 48);
         assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
         assert_eq!(loader.color_opt(None).fg_color, None);
@@ -1841,11 +1900,11 @@ mod load_icon_tests {
 
     #[test]
     fn sf_symbols_loader_stores_the_colour() {
-        let loader = SfSymbolsLoader::new(IconRole::ActionCopy).color(Rgba::new(10, 20, 30, 40));
+        let loader = SfSymbolsLoader::new(IconRole::ActionCopy).color(srgb8(10, 20, 30, 40));
         assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
         let loader = loader.color_opt(None);
         assert_eq!(loader.fg_color, None);
-        let loader = loader.color_opt(Some(Rgba::rgb(40, 50, 60)));
+        let loader = loader.color_opt(Some(srgb8(40, 50, 60, 255)));
         assert_eq!(loader.fg_color, Some([40, 50, 60]));
         assert_eq!(SfSymbolsLoader::new(IconRole::ActionCopy).fg_color, None);
     }
@@ -1861,11 +1920,11 @@ mod load_icon_tests {
 
     #[test]
     fn segoe_fluent_loader_stores_the_colour() {
-        let loader = SegoeFluentLoader::new(IconRole::ActionCopy).color(Rgba::new(10, 20, 30, 40));
+        let loader = SegoeFluentLoader::new(IconRole::ActionCopy).color(srgb8(10, 20, 30, 40));
         assert_eq!(loader.fg_color, Some([10, 20, 30]), "the alpha is ignored");
         let loader = loader.color_opt(None);
         assert_eq!(loader.fg_color, None);
-        let loader = loader.color_opt(Some(Rgba::rgb(40, 50, 60)));
+        let loader = loader.color_opt(Some(srgb8(40, 50, 60, 255)));
         assert_eq!(loader.fg_color, Some([40, 50, 60]));
         assert_eq!(SegoeFluentLoader::new(IconRole::ActionCopy).fg_color, None);
     }
@@ -2064,7 +2123,7 @@ mod runtime_set_icon_tests {
     use super::*;
 
     // Test fixture colour, not a theme value.
-    const COLOR: Rgba = Rgba::rgb(0x12, 0x34, 0x56);
+    const COLOR: Color = srgb8(0x12, 0x34, 0x56, 0xff);
 
     fn svg_text(data: IconData) -> String {
         match data {
@@ -2411,6 +2470,33 @@ mod loading_indicator_tests {
     }
 }
 
+#[cfg(test)]
+mod tint_monochrome_tests {
+    use super::tint_monochrome;
+
+    #[test]
+    fn tint_monochrome_colours_a_white_glyph_and_keeps_alpha() {
+        let mut buf = [255u8, 255, 255, 255, 255, 255, 255, 127];
+        tint_monochrome(&mut buf, Some([10, 20, 30]));
+        assert_eq!(buf, [10, 20, 30, 255, 10, 20, 30, 127]);
+    }
+
+    #[test]
+    fn tint_monochrome_keeps_a_transparent_pixel_transparent() {
+        let mut buf = [0u8, 0, 0, 0];
+        tint_monochrome(&mut buf, Some([10, 20, 30]));
+        assert_eq!(buf[3], 0);
+    }
+
+    #[test]
+    fn tint_monochrome_without_a_colour_leaves_the_bytes() {
+        let original = [255u8, 255, 255, 127, 0, 0, 0, 255, 1, 2, 3, 0];
+        let mut buf = original;
+        tint_monochrome(&mut buf, None);
+        assert_eq!(buf, original);
+    }
+}
+
 // === New builder API tests ===
 
 #[cfg(test)]
@@ -2448,7 +2534,7 @@ mod icon_loader_tests {
         // system theme having 'document-save' at size 48.
         let _ = FreedesktopLoader::new(IconRole::ActionSave)
             .size(48)
-            .color(Rgba::rgb(0, 0, 0))
+            .color(srgb8(0, 0, 0, 255))
             .theme("Adwaita")
             .load();
     }
@@ -2705,7 +2791,7 @@ mod icon_set_choice_tests {
 
     #[test]
     fn system_choice_shows_a_failed_detection_as_unavailable() {
-        let label = system_choice_label(&Err(crate::Error::PlatformUnsupported {
+        let label = system_choice_label(&Err(crate::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         }));
         assert_eq!(label, "system (unavailable)");
@@ -2717,11 +2803,11 @@ mod icon_set_choice_tests {
     #[test]
     fn a_failed_detections_label_leaves_the_reason_out() {
         let failures = [
-            crate::Error::PlatformUnsupported {
+            crate::next::Error::PlatformUnsupported {
                 platform: "the test's failing detection",
             },
-            crate::Error::WatchUnavailable {
-                reason: "a reason long enough to fill a drop-down twice over",
+            crate::next::Error::WatchUnavailable {
+                reason: "a reason long enough to fill a drop-down twice over".to_owned(),
             },
         ];
         for failure in failures {
@@ -3005,6 +3091,18 @@ mod installed_theme_tests {
     }
 }
 
+/// The colour of 8-bit sRGB channels in a `const`, as
+/// [`Color::from_srgb8`] makes it (each `v / 255`), for the tests.
+#[cfg(test)]
+const fn srgb8(r: u8, g: u8, b: u8, a: u8) -> Color {
+    Color::new(
+        r as f32 / 255.0,
+        g as f32 / 255.0,
+        b as f32 / 255.0,
+        a as f32 / 255.0,
+    )
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -3014,13 +3112,13 @@ mod installed_theme_tests {
     reason = "a test fails by panicking"
 )]
 mod colorize_tests {
-    use super::{colorize_monochrome_svg, fill_current_color, sets_color};
-    use crate::color::Rgba;
+    use super::{colorize_monochrome_svg, fill_current_color, sets_color, srgb8};
+    use crate::next::Color;
     use std::borrow::Cow;
 
-    const BLUE: Rgba = Rgba::new(51, 102, 204, 255);
-    const RED: Rgba = Rgba::new(255, 0, 0, 255);
-    const GREEN: Rgba = Rgba::new(20, 184, 82, 255);
+    const BLUE: Color = srgb8(51, 102, 204, 255);
+    const RED: Color = srgb8(255, 0, 0, 255);
+    const GREEN: Color = srgb8(20, 184, 82, 255);
 
     #[test]
     fn colorize_svg_replaces_fill_black() {
@@ -3176,7 +3274,7 @@ mod colorize_tests {
     #[test]
     fn colorize_svg_discards_alpha() {
         let svg = b"<svg><path fill=\"black\"/></svg>";
-        let translucent = Rgba::new(255, 0, 0, 40);
+        let translucent = srgb8(255, 0, 0, 40);
         assert_eq!(
             colorize_monochrome_svg(svg, translucent),
             colorize_monochrome_svg(svg, RED)
@@ -3235,7 +3333,7 @@ mod colorize_tests {
     #[test]
     fn fill_current_color_fills_an_unset_current_color() {
         let svg = br#"<svg><path fill="currentColor" stroke="currentColor"/></svg>"#;
-        let filled = fill_current_color(svg, Rgba::new(51, 102, 204, 7));
+        let filled = fill_current_color(svg, srgb8(51, 102, 204, 7));
         assert_eq!(
             &*filled,
             br##"<svg><path fill="#3366cc" stroke="#3366cc"/></svg>"##

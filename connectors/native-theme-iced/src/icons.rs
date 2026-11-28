@@ -370,11 +370,16 @@ pub(crate) fn set_svg_handle(
     }))
 }
 
-/// An iced colour as an opaque [`native_theme::Rgba`], each channel clamped to
-/// `0.0..=1.0`.
-fn to_rgba(color: iced_core::Color) -> native_theme::Rgba {
+/// An iced colour as an opaque [`native_theme::next::Color`] of 8-bit
+/// channels, each clamped to `0.0..=1.0`.
+fn to_rgba(color: iced_core::Color) -> native_theme::next::Color {
     let channel = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
-    native_theme::Rgba::rgb(channel(color.r), channel(color.g), channel(color.b))
+    native_theme::next::Color::from_srgb8(
+        channel(color.r),
+        channel(color.g),
+        channel(color.b),
+        u8::MAX,
+    )
 }
 
 #[cfg(test)]

@@ -17,9 +17,9 @@ use resvg::usvg;
 ///
 /// # Errors
 ///
-/// Returns [`crate::Error::ReaderFailed`] with reader `"svg-rasterizer"`,
-/// whose [`kind`](crate::Error::kind) is
-/// [`ErrorKind::Platform`](crate::error::ErrorKind::Platform), if the SVG
+/// Returns [`crate::next::Error::ReaderFailed`] with reader `"svg-rasterizer"`,
+/// whose [`kind`](crate::next::Error::kind) is
+/// [`ErrorKind::Platform`](crate::next::ErrorKind::Platform), if the SVG
 /// cannot be parsed or its `size × size` RGBA buffer cannot be allocated.
 ///
 /// An `<image>` is drawn only from an inline `data:` URL; an `href` naming a
@@ -43,11 +43,12 @@ use resvg::usvg;
 /// }
 /// # }
 /// ```
-pub fn rasterize_svg(svg_bytes: &[u8], size: u32) -> crate::Result<IconData> {
-    let failed = |source: Box<dyn std::error::Error + Send + Sync>| crate::Error::ReaderFailed {
-        reader: crate::error::reader_names::SVG_RASTERIZER,
-        source,
-    };
+pub fn rasterize_svg(svg_bytes: &[u8], size: u32) -> crate::next::Result<IconData> {
+    let failed =
+        |source: Box<dyn std::error::Error + Send + Sync>| crate::next::Error::ReaderFailed {
+            reader: crate::next::reader_names::SVG_RASTERIZER,
+            message: source.to_string(),
+        };
     let size = size.clamp(1, crate::icons::MAX_ICON_SIZE);
     // A backstop: the clamp keeps the buffer at 1 MiB at most, far inside
     // the decode bound, so this cannot fail; it also gives the buffer's length.
@@ -97,7 +98,7 @@ pub fn rasterize_svg(svg_bytes: &[u8], size: u32) -> crate::Result<IconData> {
 
     // resvg outputs premultiplied RGBA; convert to straight alpha
     let mut data = pixmap.take();
-    crate::color::unpremultiply_alpha(&mut data);
+    crate::icons::unpremultiply_alpha(&mut data);
 
     IconData::rgba(size, size, data)
         .ok_or_else(|| failed(format!("rasterized pixels do not fill {size}x{size}").into()))

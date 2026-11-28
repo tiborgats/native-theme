@@ -63,7 +63,7 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW, USER_DEFAULT_SCREEN_DPI,
 };
 
-use crate::model::FontSpec;
+use crate::next::{Color, FontSize, OsFont, Srgb8};
 
 /// The running Windows version, from the `windows-version` crate's safe
 /// `OsVersion::current()` (`RtlGetVersion`), for the generation table:
@@ -84,10 +84,10 @@ pub(crate) fn os_version() -> crate::detect::OsVersion {
 /// - `lfStatusFont` -- status bar and tooltip font
 #[derive(Clone, Debug)]
 pub(crate) struct AllFonts {
-    pub(crate) msg: FontSpec,
-    pub(crate) caption: FontSpec,
-    pub(crate) menu: FontSpec,
-    pub(crate) status: FontSpec,
+    pub(crate) msg: OsFont,
+    pub(crate) caption: OsFont,
+    pub(crate) menu: OsFont,
+    pub(crate) status: OsFont,
 }
 
 /// The GetSysColor colours WinUI 3's HighContrast dictionaries draw with,
@@ -97,14 +97,14 @@ pub(crate) struct AllFonts {
 /// COLORREF format: 0x00BBGGRR (blue in high byte, red in low byte).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SysColors {
-    pub(crate) window_bg: crate::Rgba,
-    pub(crate) window_text: crate::Rgba,
-    pub(crate) btn_face: crate::Rgba,
-    pub(crate) btn_text: crate::Rgba,
-    pub(crate) highlight: crate::Rgba,
-    pub(crate) highlight_text: crate::Rgba,
-    pub(crate) hotlight: crate::Rgba,
-    pub(crate) gray_text: crate::Rgba,
+    pub(crate) window_bg: Color,
+    pub(crate) window_text: Color,
+    pub(crate) btn_face: Color,
+    pub(crate) btn_text: Color,
+    pub(crate) highlight: Color,
+    pub(crate) highlight_text: Color,
+    pub(crate) hotlight: Color,
+    pub(crate) gray_text: Color,
 }
 
 /// Accessibility data from UISettings and SystemParametersInfoW.
@@ -132,12 +132,12 @@ pub(crate) struct WidgetSizing {
 #[derive(Clone, Debug)]
 pub(crate) struct WindowsSettings {
     /// `UIColorType::Accent`.
-    pub(crate) accent: crate::Rgba,
+    pub(crate) accent: Color,
     /// `UIColorType::Foreground`, which tells light from dark ([`is_dark_mode`]).
-    pub(crate) foreground: crate::Rgba,
+    pub(crate) foreground: Color,
     /// `[AccentDark1, AccentDark2, AccentDark3, AccentLight1, AccentLight2,
     /// AccentLight3]`, each `None` where its read failed.
-    pub(crate) accent_shades: [Option<crate::Rgba>; 6],
+    pub(crate) accent_shades: [Option<Color>; 6],
     /// The four `NONCLIENTMETRICSW` fonts.
     pub(crate) fonts: AllFonts,
     /// The scrollbar and border metrics.
@@ -152,17 +152,17 @@ pub(crate) struct WindowsSettings {
     pub(crate) caret_blink_time: u32,
 }
 
-/// Convert a `windows::UI::Color` to our `Rgba` type.
+/// Convert a `windows::UI::Color` to a [`Color`], each 8-bit channel as read.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-pub(crate) fn win_color_to_rgba(c: ::windows::UI::Color) -> crate::Rgba {
-    crate::Rgba::new(c.R, c.G, c.B, c.A)
+pub(crate) fn win_color_to_rgba(c: ::windows::UI::Color) -> Color {
+    Color::from_srgb8(c.R, c.G, c.B, c.A)
 }
 
 /// Detect dark mode from the system foreground color luminance.
 ///
 /// Uses BT.601 luminance coefficients. A light foreground (luminance > 128)
 /// indicates a dark background, i.e., dark mode.
-pub(crate) fn is_dark_mode(fg: &crate::Rgba) -> bool {
+pub(crate) fn is_dark_mode(fg: &Srgb8) -> bool {
     let luma = 0.299 * (fg.r as f32) + 0.587 * (fg.g as f32) + 0.114 * (fg.b as f32);
     luma > 128.0
 }
@@ -173,7 +173,7 @@ pub(crate) fn is_dark_mode(fg: &crate::Rgba) -> bool {
 /// Each shade is individually wrapped in `.ok()` so a failure on one shade does not
 /// prevent reading the others (PLAT-05 graceful fallback).
 #[cfg(all(target_os = "windows", feature = "windows"))]
-fn read_accent_shades(settings: &UISettings) -> [Option<crate::Rgba>; 6] {
+fn read_accent_shades(settings: &UISettings) -> [Option<Color>; 6] {
     let variants = [
         UIColorType::AccentDark1,
         UIColorType::AccentDark2,
@@ -193,18 +193,18 @@ fn read_accent_shades(settings: &UISettings) -> [Option<crate::Rgba>; 6] {
 /// unscaled ones.
 pub(crate) const LOGICAL_DPI: u32 = 96;
 
-/// Convert a LOGFONTW read at [`LOGICAL_DPI`] to a FontSpec.
+/// Convert a LOGFONTW read at [`LOGICAL_DPI`] to an [`OsFont`].
 ///
 /// Extracts font family from `lfFaceName` (null-terminated UTF-16),
 /// size in points from `abs(lfHeight) * 72 / 96`, and weight from `lfWeight`
 /// (already CSS 100-900 scale, clamped), with `FW_DONTCARE` (0) no weight.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-fn logfont_to_fontspec(lf: &::windows::Win32::Graphics::Gdi::LOGFONTW) -> FontSpec {
+fn logfont_to_fontspec(lf: &::windows::Win32::Graphics::Gdi::LOGFONTW) -> OsFont {
     logfont_to_fontspec_raw(&lf.lfFaceName, lf.lfHeight, lf.lfWeight)
 }
 
 /// Testable core of logfont_to_fontspec: takes raw field values.
-fn logfont_to_fontspec_raw(face_name: &[u16; 32], lf_height: i32, lf_weight: i32) -> FontSpec {
+fn logfont_to_fontspec_raw(face_name: &[u16; 32], lf_height: i32, lf_weight: i32) -> OsFont {
     // Truncate at the NUL terminator without panic-prone slicing: `slice::split`
     // on the sentinel yields the pre-NUL prefix as its first item, fallback to
     // the full name if there is no NUL (per LOGFONTW's 32-char fixed buffer).
@@ -214,18 +214,19 @@ fn logfont_to_fontspec_raw(face_name: &[u16; 32], lf_height: i32, lf_weight: i32
     // FW_DONTCARE is 0 (windows 0.62.2 Win32/Graphics/Gdi/mod.rs:4998): the
     // default weight, which the preset states.
     let weight = (lf_weight > 0).then(|| lf_weight.clamp(100, 900) as u16);
-    FontSpec {
-        family: Some(family.into()),
-        size: Some(crate::model::font::FontSize::Pt(points)),
+    OsFont::new(
+        Some(family.into()),
+        Some(FontSize::Pt(points)),
         weight,
-        ..Default::default()
-    }
+        None,
+        None,
+    )
 }
 
 /// Read all system fonts from NONCLIENTMETRICSW (WIN-01), at [`LOGICAL_DPI`].
 ///
 /// Extracts lfMessageFont, lfCaptionFont, lfMenuFont, and lfStatusFont
-/// as FontSpec values. `SystemParametersInfoForDpi` at 96 DPI gives the
+/// as [`OsFont`] values. `SystemParametersInfoForDpi` at 96 DPI gives the
 /// unscaled fonts; `SystemParametersInfoW` in a DPI-aware process would give
 /// them at the system DPI. Returns default fonts if the system call fails.
 #[cfg(all(target_os = "windows", feature = "windows"))]
@@ -259,10 +260,10 @@ fn read_all_system_fonts() -> AllFonts {
         }
     } else {
         AllFonts {
-            msg: FontSpec::default(),
-            caption: FontSpec::default(),
-            menu: FontSpec::default(),
-            status: FontSpec::default(),
+            msg: OsFont::default(),
+            caption: OsFont::default(),
+            menu: OsFont::default(),
+            status: OsFont::default(),
         }
     }
 }
@@ -309,15 +310,15 @@ fn read_widget_sizing() -> WidgetSizing {
     }
 }
 
-/// Convert a Win32 COLORREF (0x00BBGGRR) to Rgba.
+/// Convert a Win32 COLORREF (0x00BBGGRR) to an opaque [`Color`].
 ///
 /// COLORREF stores colors as blue in the high byte, red in the low byte.
 /// This is the inverse of typical RGB ordering.
-pub(crate) fn colorref_to_rgba(c: u32) -> crate::Rgba {
+pub(crate) fn colorref_to_rgba(c: u32) -> Color {
     let r = (c & 0xFF) as u8;
     let g = ((c >> 8) & 0xFF) as u8;
     let b = ((c >> 16) & 0xFF) as u8;
-    crate::Rgba::rgb(r, g, b)
+    Color::from_srgb8(r, g, b, 255)
 }
 
 /// Read the GetSysColor colours WinUI 3's HighContrast dictionaries use.
@@ -326,7 +327,7 @@ pub(crate) fn colorref_to_rgba(c: u32) -> crate::Rgba {
 fn read_sys_colors() -> SysColors {
     use ::windows::Win32::Graphics::Gdi::*;
 
-    fn sys_color(index: SYS_COLOR_INDEX) -> crate::Rgba {
+    fn sys_color(index: SYS_COLOR_INDEX) -> Color {
         // SAFETY: GetSysColor takes a colour index by value and touches no
         // memory of the caller's.
         let c = unsafe { GetSysColor(index) };
@@ -454,25 +455,25 @@ pub(crate) fn caret_blink(time: u32) -> crate::next::SystemOverrides {
 /// Returns `Error::ReaderFailed` if UISettings cannot be created, or the
 /// accent or the foreground cannot be read.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
-    let settings = UISettings::new().map_err(|e| crate::Error::ReaderFailed {
-        reader: crate::error::reader_names::WINDOWS,
-        source: format!("UISettings unavailable: {e}").into(),
+pub(crate) fn read_windows_settings() -> crate::next::Result<WindowsSettings> {
+    let settings = UISettings::new().map_err(|e| crate::next::Error::ReaderFailed {
+        reader: crate::next::reader_names::WINDOWS,
+        message: format!("UISettings unavailable: {e}"),
     })?;
 
     let accent = settings
         .GetColorValue(UIColorType::Accent)
         .map(win_color_to_rgba)
-        .map_err(|e| crate::Error::ReaderFailed {
-            reader: crate::error::reader_names::WINDOWS,
-            source: format!("GetColorValue(Accent) failed: {e}").into(),
+        .map_err(|e| crate::next::Error::ReaderFailed {
+            reader: crate::next::reader_names::WINDOWS,
+            message: format!("GetColorValue(Accent) failed: {e}"),
         })?;
     let fg = settings
         .GetColorValue(UIColorType::Foreground)
         .map(win_color_to_rgba)
-        .map_err(|e| crate::Error::ReaderFailed {
-            reader: crate::error::reader_names::WINDOWS,
-            source: format!("GetColorValue(Foreground) failed: {e}").into(),
+        .map_err(|e| crate::next::Error::ReaderFailed {
+            reader: crate::next::reader_names::WINDOWS,
+            message: format!("GetColorValue(Foreground) failed: {e}"),
         })?;
 
     let accent_shades = read_accent_shades(&settings);
@@ -511,7 +512,6 @@ pub(crate) fn read_caret_blink_time() -> u32 {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::model::font::FontSize;
 
     // === caret blink tests ===
 
@@ -544,19 +544,19 @@ mod tests {
 
     #[test]
     fn is_dark_mode_white_foreground_returns_true() {
-        let fg = crate::Rgba::rgb(255, 255, 255);
+        let fg = Color::from_srgb8(255, 255, 255, 255).into();
         assert!(is_dark_mode(&fg));
     }
 
     #[test]
     fn is_dark_mode_black_foreground_returns_false() {
-        let fg = crate::Rgba::rgb(0, 0, 0);
+        let fg = Color::from_srgb8(0, 0, 0, 255).into();
         assert!(!is_dark_mode(&fg));
     }
 
     #[test]
     fn is_dark_mode_mid_gray_boundary_returns_false() {
-        let fg = crate::Rgba::rgb(128, 128, 128);
+        let fg = Color::from_srgb8(128, 128, 128, 255).into();
         assert!(!is_dark_mode(&fg));
     }
 
@@ -609,22 +609,20 @@ mod tests {
     fn colorref_to_rgba_correct_rgb_extraction() {
         // COLORREF 0x00BBGGRR: blue=0xAA, green=0xBB, red=0xCC
         let rgba = colorref_to_rgba(0x00AABBCC);
-        assert_eq!(rgba.r, 0xCC);
-        assert_eq!(rgba.g, 0xBB);
-        assert_eq!(rgba.b, 0xAA);
-        assert_eq!(rgba.a, 255); // Rgba::rgb sets alpha to 255
+        // Red, green, blue as the low, middle and high byte; opaque.
+        assert_eq!(rgba.to_srgb8(), [0xCC, 0xBB, 0xAA, 255]);
     }
 
     #[test]
     fn colorref_to_rgba_black() {
         let rgba = colorref_to_rgba(0x00000000);
-        assert_eq!(rgba, crate::Rgba::rgb(0, 0, 0));
+        assert_eq!(rgba, Color::from_srgb8(0, 0, 0, 255));
     }
 
     #[test]
     fn colorref_to_rgba_white() {
         let rgba = colorref_to_rgba(0x00FFFFFF);
-        assert_eq!(rgba, crate::Rgba::rgb(255, 255, 255));
+        assert_eq!(rgba, Color::from_srgb8(255, 255, 255, 255));
     }
 
     // === Logical system metrics ===

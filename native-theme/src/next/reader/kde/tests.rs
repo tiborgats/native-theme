@@ -345,7 +345,7 @@ fn the_portal_accent_is_the_scheme_independent_accent() {
     let got = overrides_from_kdeglobals(
         &parsed(BREEZE_LIGHT),
         None,
-        Some(crate::Rgba::rgb(246, 116, 0)),
+        Some(Color::from_srgb8(246, 116, 0, 255)),
     );
     assert_eq!(got.accent, rgb(246, 116, 0));
     let os = got.colors_for(Scheme::Light, Contrast::Normal);

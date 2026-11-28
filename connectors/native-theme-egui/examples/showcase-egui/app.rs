@@ -361,12 +361,12 @@ impl std::error::Error for BuildError {}
 
 #[cfg(feature = "watch")]
 impl BuildError {
-    /// The error the watcher's `rebuild` returns, which takes the 0.7.2 model's type: the
-    /// 0.8.0 model's text as the error of the showcase's rebuild.
-    fn into_native(self) -> native_theme::Error {
-        native_theme::Error::ReaderFailed {
+    /// The error the watcher's `rebuild` returns: the build's text as the error of the
+    /// showcase's rebuild.
+    fn into_native(self) -> native_theme::next::Error {
+        native_theme::next::Error::ReaderFailed {
             reader: "showcase-egui rebuild",
-            source: self.0.into(),
+            message: self.0,
         }
     }
 }
@@ -736,7 +736,7 @@ pub(crate) struct App {
     /// The system icon theme's detection, `native_theme::detect::system_icon_theme`, which the
     /// Icon theme drop-down's hover text and the Icons page's label read; a test replaces it
     /// with one that fails or names a theme, as it cannot change the desktop's.
-    pub(crate) detect_icon_theme: fn() -> native_theme::Result<String>,
+    pub(crate) detect_icon_theme: fn() -> native_theme::next::Result<String>,
 }
 
 impl App {
@@ -1142,7 +1142,7 @@ impl App {
     #[cfg(feature = "watch")]
     pub(crate) fn watcher_started(
         &mut self,
-        started: native_theme::Result<native_theme_egui::ThemeWatcher>,
+        started: native_theme::next::Result<native_theme_egui::ThemeWatcher>,
     ) {
         match started {
             Ok(watcher) => self.watcher = Some(watcher),
@@ -1158,7 +1158,7 @@ impl App {
     pub(crate) fn rebuild_selected(
         selection: &RwLock<Selection>,
         rebuilt: &Mutex<Rebuilt>,
-    ) -> native_theme::Result<ThemeAtlas> {
+    ) -> native_theme::next::Result<ThemeAtlas> {
         let (generation, settings) = {
             let guard = selection.read().unwrap_or_else(PoisonError::into_inner);
             (guard.generation, guard.settings.clone())
@@ -1175,7 +1175,7 @@ impl App {
         rebuilt: &Mutex<Rebuilt>,
         generation: u64,
         result: Result<OldAtlas, BuildError>,
-    ) -> native_theme::Result<ThemeAtlas> {
+    ) -> native_theme::next::Result<ThemeAtlas> {
         let mut record = rebuilt.lock().unwrap_or_else(PoisonError::into_inner);
         record.rebuilds = record.rebuilds.saturating_add(1);
         match result {

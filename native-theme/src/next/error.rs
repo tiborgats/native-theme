@@ -163,9 +163,67 @@ impl From<toml::de::Error> for Error {
     }
 }
 
+/// Declares the reader-name consts and, for the test, the list of them all.
+macro_rules! reader_names {
+    ($($(#[$meta:meta])* $name:ident = $value:literal;)*) => {
+        $($(#[$meta])* pub(crate) const $name: &str = $value;)*
+
+        /// Every name declared above, for the test that keeps them one style.
+        #[cfg(test)]
+        pub(crate) const ALL: &[&str] = &[$($value),*];
+    };
+}
+
+/// The `reader` name of every [`Error::ReaderFailed`] outside the theme
+/// readers, lowercase kebab-case.
+pub(crate) mod reader_names {
+    reader_names! {
+        #[cfg_attr(not(all(target_os = "windows", feature = "windows")), allow(dead_code))]
+        WINDOWS = "windows";
+        #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+        MACOS = "macos";
+        ICON_THEME = "icon-theme";
+        #[cfg_attr(not(feature = "svg-rasterize"), allow(dead_code))]
+        SVG_RASTERIZER = "svg-rasterizer";
+        #[cfg_attr(
+            not(all(feature = "watch", feature = "kde", target_os = "linux")),
+            allow(dead_code)
+        )]
+        KDE_WATCHER = "kde-watcher";
+        #[cfg_attr(
+            not(all(feature = "watch", feature = "portal", target_os = "linux")),
+            allow(dead_code)
+        )]
+        GNOME_WATCHER = "gnome-watcher";
+        #[cfg_attr(
+            not(all(feature = "watch", feature = "windows", target_os = "windows")),
+            allow(dead_code)
+        )]
+        WINDOWS_WATCHER = "windows-watcher";
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reader_names_are_lowercase_kebab_case_and_unique() {
+        for name in reader_names::ALL {
+            assert!(
+                !name.is_empty()
+                    && !name.starts_with('-')
+                    && !name.ends_with('-')
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+                "{name:?} is not lowercase kebab-case"
+            );
+        }
+        let mut sorted = reader_names::ALL.to_vec();
+        sorted.sort_unstable();
+        assert!(sorted.windows(2).all(|w| w[0] != w[1]), "duplicate name");
+    }
 
     #[test]
     fn kinds_and_messages() {

@@ -16221,7 +16221,7 @@ fn a_failed_icon_theme_detection_is_shown_as_a_failure(cx: &mut TestAppContext) 
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             this.icon_theme_detection_for_test = Some(|| {
-                Err(native_theme::error::Error::PlatformUnsupported {
+                Err(native_theme::next::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             });
@@ -16258,8 +16258,8 @@ const ICONS_THEME_UNAVAILABLE: &str = "icons-theme-unavailable";
 #[gpui::test]
 fn the_icons_page_says_why_the_system_icon_theme_is_unavailable(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let failing: fn() -> native_theme::Result<String> = || {
-        Err(native_theme::error::Error::PlatformUnsupported {
+    let failing: fn() -> native_theme::next::Result<String> = || {
+        Err(native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     };
@@ -16306,7 +16306,7 @@ fn the_icon_theme_select_says_on_hover_why_the_system_theme_is_unavailable(
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
-    let mut hovered = |detect: fn() -> native_theme::Result<String>| {
+    let mut hovered = |detect: fn() -> native_theme::next::Result<String>| {
         cx.update(|_window, cx| {
             showcase.update(cx, |this, cx| {
                 this.icon_theme_detection_for_test = Some(detect);
@@ -16318,7 +16318,7 @@ fn the_icon_theme_select_says_on_hover_why_the_system_theme_is_unavailable(
     };
     let detected = hovered(|| Ok("breeze".to_string()));
     let failed = hovered(|| {
-        Err(native_theme::error::Error::PlatformUnsupported {
+        Err(native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     });
@@ -16737,7 +16737,7 @@ fn icons_take_no_tint_without_a_native_theme() {
     let mut stated = TextStyle::default();
     stated.color = Color::from_srgb8(0x23, 0x26, 0x29, 0xff);
     stated.stated |= TextStated::COLOR;
-    let colour = native_theme::Rgba::rgb(0x23, 0x26, 0x29);
+    let colour = Color::from_srgb8(0x23, 0x26, 0x29, 0xff);
     assert_eq!(crate::app::icon_tint(false, &unstated), None);
     assert_eq!(crate::app::icon_tint(true, &unstated), None);
     assert_eq!(crate::app::icon_tint(false, &stated), None);
@@ -27924,7 +27924,7 @@ fn a_fixed_row_keeps_the_widget_icons_where_the_detection_fails(cx: &mut TestApp
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             this.icon_theme_detection_for_test = Some(|| {
-                Err(native_theme::error::Error::PlatformUnsupported {
+                Err(native_theme::next::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             });

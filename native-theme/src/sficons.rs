@@ -129,8 +129,8 @@ pub(crate) fn load_sf_icon_by_name(
     let w = u32::try_from(CGImage::width(Some(&cg_image))).ok()?;
     let h = u32::try_from(CGImage::height(Some(&cg_image))).ok()?;
     let mut data = rasterize(&cg_image, w, h)?;
-    crate::color::unpremultiply_alpha(&mut data);
-    crate::color::tint_monochrome(&mut data, fg_color);
+    crate::icons::unpremultiply_alpha(&mut data);
+    crate::icons::tint_monochrome(&mut data, fg_color);
     IconData::rgba(w, h, data)
 }
 
@@ -150,17 +150,17 @@ mod tests {
     fn unpremultiply_correctness() {
         // Premultiplied [128, 0, 0, 128] -> straight [255, 0, 0, 128]
         let mut buf = [128u8, 0, 0, 128];
-        crate::color::unpremultiply_alpha(&mut buf);
+        crate::icons::unpremultiply_alpha(&mut buf);
         assert_eq!(buf, [255, 0, 0, 128]);
 
         // Fully opaque pixels are unchanged
         let mut buf = [100u8, 200, 50, 255];
-        crate::color::unpremultiply_alpha(&mut buf);
+        crate::icons::unpremultiply_alpha(&mut buf);
         assert_eq!(buf, [100, 200, 50, 255]);
 
         // Fully transparent pixels are unchanged
         let mut buf = [0u8, 0, 0, 0];
-        crate::color::unpremultiply_alpha(&mut buf);
+        crate::icons::unpremultiply_alpha(&mut buf);
         assert_eq!(buf, [0, 0, 0, 0]);
     }
 

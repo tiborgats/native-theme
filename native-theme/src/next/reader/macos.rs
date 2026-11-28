@@ -17,13 +17,11 @@ use super::{
 };
 use crate::detect::OsVersion;
 use crate::macos::{AppearanceColors, MacosSettings};
-use crate::next::color::Color;
 #[cfg(all(target_os = "macos", feature = "macos"))]
 use crate::next::error::Error;
 use crate::next::preset::Preset;
 use crate::next::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::next::roles::SurfaceColors;
-use crate::next::style::FontSize;
 
 /// The theme's name, as the 0.7.2 reader names it (`macos::build_theme`).
 const THEME_NAME: &str = "macOS";
@@ -115,7 +113,7 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         colors.map(|colors| ((scheme, Contrast::Normal), appearance_colors(colors)))
     })
     .collect();
-    let scrollbar = settings.scrollbar.as_ref();
+    let scrollbar = settings.scrollbar;
     SystemOverrides {
         color_schemes,
         scheme: Some(scheme(settings)),
@@ -126,8 +124,8 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         tooltip_font: font(&settings.widget_fonts.tooltip_font),
         title_bar_font: font(&settings.widget_fonts.title_bar_font),
         font_dpi: Some(crate::macos::FONT_DPI),
-        overlay_scrollbars: scrollbar.and_then(|s| s.overlay_mode),
-        scrollbar_width_px: scrollbar.and_then(|s| s.groove_width),
+        overlay_scrollbars: scrollbar.map(|s| s.overlay_mode),
+        scrollbar_width_px: scrollbar.map(|s| s.groove_width),
         ..SystemOverrides::default()
     }
 }
@@ -146,18 +144,17 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
 /// text, the placeholder, the caret, the alternate row, the table header's
 /// text and the grid each in its slot.
 fn appearance_colors(colors: &AppearanceColors) -> OsColors {
-    let c = |rgba: Option<crate::Rgba>| rgba.map(color);
     OsColors {
         surfaces: Some(OsSurfaceOverrides {
             window: Some(SurfaceColors::new(
-                c(colors.window_background),
-                c(colors.label),
-                c(colors.secondary_label),
-                c(colors.separator),
+                colors.window_background,
+                colors.label,
+                colors.secondary_label,
+                colors.separator,
                 None,
             )),
             view: Some(SurfaceColors::new(
-                c(colors.control_background),
+                colors.control_background,
                 None,
                 None,
                 None,
@@ -165,7 +162,7 @@ fn appearance_colors(colors: &AppearanceColors) -> OsColors {
             )),
             title_bar: Some(SurfaceColors::new(
                 None,
-                c(colors.window_frame_text),
+                colors.window_frame_text,
                 None,
                 None,
                 None,
@@ -173,32 +170,32 @@ fn appearance_colors(colors: &AppearanceColors) -> OsColors {
             ..OsSurfaceOverrides::default()
         }),
         selection: Some(OsSelectionColors::new(
-            c(colors.selected_content_background),
-            c(colors.alternate_selected_control_text),
-            c(colors.unemphasized_selected_content_background),
+            colors.selected_content_background,
+            colors.alternate_selected_control_text,
+            colors.unemphasized_selected_content_background,
             None,
         )),
         text_selection: Some(OsSelectionColors::new(
-            c(colors.selected_text_background),
-            c(colors.selected_text),
+            colors.selected_text_background,
+            colors.selected_text,
             None,
             None,
         )),
-        accent: c(colors.control_accent),
-        focus_ring: c(colors.keyboard_focus_indicator),
-        link: c(colors.link),
+        accent: colors.control_accent,
+        focus_ring: colors.keyboard_focus_indicator,
+        link: colors.link,
         status: Some([
-            c(colors.system_red),
-            c(colors.system_orange),
-            c(colors.system_green),
-            c(colors.system_blue),
+            colors.system_red,
+            colors.system_orange,
+            colors.system_green,
+            colors.system_blue,
         ]),
-        disabled_text: c(colors.disabled_control_text),
-        placeholder: c(colors.placeholder_text),
-        caret: c(colors.text_insertion_point),
-        list_header_foreground: c(colors.header_text),
-        grid: c(colors.grid),
-        alternate_row_background: c(colors.alternate_row),
+        disabled_text: colors.disabled_control_text,
+        placeholder: colors.placeholder_text,
+        caret: colors.text_insertion_point,
+        list_header_foreground: colors.header_text,
+        grid: colors.grid,
+        alternate_row_background: colors.alternate_row,
         ..OsColors::default()
     }
 }
@@ -213,31 +210,14 @@ fn scheme(settings: &MacosSettings) -> Scheme {
     }
 }
 
-/// The colour of a read `Rgba`, each 8-bit channel as `nscolor_to_rgba`
-/// rounds it.
-fn color(c: crate::Rgba) -> Color {
-    Color::from_srgb8(c.r, c.g, c.b, c.a)
-}
-
-/// The system font of an `NSFont` as 0.7.2 reads it
-/// (`macos::fontspec_from_nsfont`): its family, its size in points, its
-/// weight by the reader's buckets of AppKit's weight, and no style; `None`
-/// where the read states none of them.
-fn font(spec: &crate::model::FontSpec) -> Option<OsFont> {
-    let size = spec.size.map(|size| match size {
-        crate::model::font::FontSize::Pt(pt) => FontSize::Pt(pt),
-        crate::model::font::FontSize::Px(px) => FontSize::Px(px),
-    });
-    if spec.family.is_none() && size.is_none() && spec.weight.is_none() {
+/// A system font as read (`macos::fontspec_from_nsfont`: its family, its
+/// size in points, its weight by the reader's buckets of AppKit's weight,
+/// and no style); `None` where the read states none of them.
+fn font(read: &OsFont) -> Option<OsFont> {
+    if read.family.is_none() && read.size.is_none() && read.weight.is_none() {
         return None;
     }
-    Some(OsFont::new(
-        spec.family.clone(),
-        size,
-        spec.weight,
-        None,
-        None,
-    ))
+    Some(read.clone())
 }
 
 #[cfg(test)]

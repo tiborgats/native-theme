@@ -265,15 +265,14 @@ pub use native_theme;
 
 // Re-export native-theme types that appear in public signatures so downstream
 // crates don't need native-theme as a direct dependency.
-// Issue 8 + 48: re-export Result, Rgba, Error
-pub use native_theme::color::Rgba;
-pub use native_theme::error::Error;
+// Issue 8 + 48: re-export Result, the colour type, Error
+pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{
     AnimatedIcon, IconData, IconProvider, IconRole, IconSet, TransformAnimation,
 };
+pub use native_theme::next::{Color, Error, Result};
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
-pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;
@@ -409,8 +408,7 @@ pub fn scaled_text_size(size: f32, prefs: &AccessibilityPreferences) -> f32 {
 /// `layer` composited over `base` as the connector composites a theme's
 /// state layers: source-over with straight alpha in sRGB, so the result
 /// covers `layer.a + base.a × (1 − layer.a)`
-/// ([`native_theme::color::composite_over`], which takes the layer first,
-/// through `gpui::Rgba`). The filled buttons' hover and pressed fills of a
+/// ([`Color::composite_over`], called on the layer, through `gpui::Rgba`). The filled buttons' hover and pressed fills of a
 /// 0.7.2 theme, whose model states them as layers
 /// (`ThemeColor::button_hover`, `button_active`, …), and the widgets' hover
 /// states are this composite of the theme's layer over the fill it covers,
@@ -428,21 +426,21 @@ pub fn layer_over(base: Hsla, layer: Hsla) -> Hsla {
 /// A colour of the theme as the `Hsla` gpui paints: the conversion the
 /// connector maps every colour of a [`ResolvedTheme`] with, so a colour an
 /// application converts for a widget of its own is the one the connector would
-/// give. Each channel, alpha included, is the byte over 255, through
-/// `gpui::Rgba`; nothing is premultiplied or rounded.
+/// give. Each channel, alpha included, is the colour's, clamped to
+/// `0.0..=1.0`, through `gpui::Rgba`; nothing is premultiplied or rounded.
 ///
 /// # Examples
 ///
 /// ```
-/// use native_theme_gpui::{Rgba, to_hsla};
+/// use native_theme_gpui::{Color, to_hsla};
 ///
 /// // An opaque colour stays opaque, a translucent one keeps its alpha.
-/// assert_eq!(to_hsla(Rgba::rgb(0x3d, 0xae, 0xe9)).a, 1.0);
-/// assert_eq!(to_hsla(Rgba::new(0, 0, 0, 0x80)).a, 128.0 / 255.0);
+/// assert_eq!(to_hsla(Color::from_srgb8(0x3d, 0xae, 0xe9, 0xff)).a, 1.0);
+/// assert_eq!(to_hsla(Color::from_srgb8(0, 0, 0, 0x80)).a, 128.0 / 255.0);
 /// ```
 #[must_use]
-pub fn to_hsla(rgba: Rgba) -> Hsla {
-    colors::rgba_to_hsla(rgba)
+pub fn to_hsla(color: Color) -> Hsla {
+    next::hsla(color)
 }
 
 /// The family gpui is asked to draw `family` in. On macOS (`macos`), the

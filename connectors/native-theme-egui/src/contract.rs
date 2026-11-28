@@ -2358,12 +2358,22 @@ fn straight(c: Color32) -> Straight {
 }
 
 /// `top` over `bottom`, straight-alpha source-over — the siblings' composite
-/// (`native_theme::color::composite_over`).
+/// (`native_theme::next::Color::composite_over`; an opaque `top`, or any `top` over a
+/// transparent `bottom`, is `top`, and a transparent `top` is `bottom`, as given).
 fn over(top: Straight, bottom: Straight) -> Straight {
-    let [r, g, b, a] = native_theme::color::composite_over(
-        [top.r, top.g, top.b, top.a],
-        [bottom.r, bottom.g, bottom.b, bottom.a],
-    );
+    if top.a >= 1.0 {
+        return top;
+    }
+    if top.a <= 0.0 {
+        return bottom;
+    }
+    if bottom.a <= 0.0 {
+        return top;
+    }
+    let native_theme::next::Color { r, g, b, a } =
+        native_theme::next::Color::new(top.r, top.g, top.b, top.a).composite_over(
+            native_theme::next::Color::new(bottom.r, bottom.g, bottom.b, bottom.a),
+        );
     Straight { r, g, b, a }
 }
 

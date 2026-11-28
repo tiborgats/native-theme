@@ -1,22 +1,24 @@
 use super::*;
-use crate::macos::WidgetFontData;
+use crate::macos::{Scrollbar, WidgetFontData};
+use crate::next::{Color, FontSize};
 
 /// A font as 0.7.2's macOS reader tests make one (`macos.rs`,
 /// `sample_widget_fonts`, `sample_light_defaults`): a family, a size in
 /// points and a weight where given.
-fn spec(family: &str, size: f32, weight: Option<u16>) -> crate::model::FontSpec {
-    crate::model::FontSpec {
-        family: Some(family.into()),
-        size: Some(crate::model::font::FontSize::Pt(size)),
+fn spec(family: &str, size: f32, weight: Option<u16>) -> OsFont {
+    OsFont::new(
+        Some(family.into()),
+        Some(FontSize::Pt(size)),
         weight,
-        ..Default::default()
-    }
+        None,
+        None,
+    )
 }
 
 /// A distinct colour per read, `(n, n, n)` for the `n`th of the 24 reads in
 /// the order of `AppearanceColors`, plus `offset`.
 fn distinct_colors(offset: u8) -> AppearanceColors {
-    let c = |n: u8| Some(crate::Rgba::rgb(n + offset, n + offset, n + offset));
+    let c = |n: u8| Some(Color::from_srgb8(n + offset, n + offset, n + offset, 255));
     AppearanceColors {
         label: c(1),
         control_accent: c(2),
@@ -61,10 +63,9 @@ fn read() -> MacosSettings {
             tooltip_font: spec("SF Pro", 11.0, Some(400)),
             title_bar_font: spec("SF Pro", 13.0, Some(700)),
         },
-        scrollbar: Some(crate::ScrollbarTheme {
-            groove_width: Some(16.0),
-            overlay_mode: Some(true),
-            ..Default::default()
+        scrollbar: Some(Scrollbar {
+            groove_width: 16.0,
+            overlay_mode: true,
         }),
         reduce_motion: Some(false),
         increase_contrast: Some(false),

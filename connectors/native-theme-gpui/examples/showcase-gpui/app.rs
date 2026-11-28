@@ -88,10 +88,10 @@ fn preferences_of(ctx: &ThemeContext) -> AccessibilityPreferences {
     prefs
 }
 
-/// The colour `color` as the icon loaders take it, its 8-bit sRGB channels.
-fn loader_colour(color: native_theme::next::Color) -> native_theme::Rgba {
+/// The colour `color` as the icon loaders draw it, its 8-bit sRGB channels.
+fn loader_colour(color: native_theme::next::Color) -> native_theme::next::Color {
     let [r, g, b, a] = color.to_srgb8();
-    native_theme::Rgba::new(r, g, b, a)
+    native_theme::next::Color::from_srgb8(r, g, b, a)
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +407,7 @@ pub(crate) struct Showcase {
     /// which the Icons page's label then shows in place of the host's
     /// (`Showcase::detected_icon_theme`): a test cannot change the desktop's.
     #[cfg(test)]
-    pub(crate) icon_theme_detection_for_test: Option<fn() -> native_theme::Result<String>>,
+    pub(crate) icon_theme_detection_for_test: Option<fn() -> native_theme::next::Result<String>>,
     /// The command palette's query and highlighted row (spec §2.8).
     pub(crate) palette_state: Entity<CommandState>,
     /// The view's focus, so an action dispatched with nothing else focused
@@ -712,7 +712,7 @@ const BASIC_LIST_SELECTED: usize = 1;
 pub(crate) fn icon_tint(
     native_installed: bool,
     font: &native_theme::next::TextStyle,
-) -> Option<native_theme::Rgba> {
+) -> Option<native_theme::next::Color> {
     (native_installed && font.stated.contains(native_theme::next::TextStated::COLOR))
         .then(|| loader_colour(font.color))
 }
@@ -739,7 +739,7 @@ pub(crate) struct IconLoad {
     /// The colour a system set's loaders recoloured a symbolic icon in
     /// (`icon_tint`); `None` for a bundled set, whose icons are coloured
     /// where they are drawn.
-    tint: Option<native_theme::Rgba>,
+    tint: Option<native_theme::next::Color>,
 }
 
 /// The icon-theme Select's rows for a theme of `icon_set` naming
@@ -1008,7 +1008,7 @@ impl Showcase {
 
     /// The system icon theme, or why none was detected; in the self-tests,
     /// what `icon_theme_detection_for_test` gives, where it is set.
-    fn detected_icon_theme(&self) -> native_theme::Result<String> {
+    fn detected_icon_theme(&self) -> native_theme::next::Result<String> {
         #[cfg(test)]
         if let Some(detect) = self.icon_theme_detection_for_test {
             return detect();

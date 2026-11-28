@@ -4,8 +4,8 @@
 // embedded subset of "Fuzzy Bubbles" for the "Your app" label).
 //
 // Palette: blue = the application, emerald = connectors (pick one), teal =
-// the egui connector's optional companion widgets (inside the egui choice), slate = the runtime core and its internal
-// proc-macro, amber = the optional build-time code generator. Crate names
+// the egui connector's optional companion widgets (inside the egui choice), slate = the runtime core,
+// amber = the optional build-time code generator. Crate names
 // are monospace bold; the line under each says what it is for. No toolkit
 // versions appear here: they live in each connector's README, where a test
 // keeps them true.
@@ -69,19 +69,13 @@ digraph crate_relations {
           margin="0.34,0.16", penwidth=2.4,
           fillcolor="#f1f5f9", color="#64748b", fontcolor="#1e293b"];
 
-    // Internal proc-macro of the core.
-    derive [label=<<FONT FACE="monospace"><B>native-theme-derive</B></FONT><BR/><FONT POINT-SIZE="11" COLOR="#64748b"><I>proc-macro (internal)</I></FONT>>,
-            style="rounded,filled,dashed",
-            fillcolor="#f8fafc", color="#94a3b8", fontcolor="#475569"];
-
     // Optional build-time code generator for custom icon roles.
     build [label=<<FONT FACE="monospace"><B>native-theme-build</B></FONT><BR/><FONT POINT-SIZE="11" COLOR="#64748b"><I>optional · build.rs<BR/>custom icon codegen</I></FONT>>,
            style="rounded,filled,dashed",
            fillcolor="#fffbeb", color="#d97706", fontcolor="#78350f"];
 
-    // Columns: app, build | connectors | core, derive.
+    // Columns: app, build | connectors | core.
     { rank=same; gpui -> iced -> egui -> eguiw [style=invis]; }
-    { rank=same; core; derive; }
 
     app -> iced [lhead=cluster_connectors];
     app -> eguiw [style=dashed];
@@ -92,6 +86,4 @@ digraph crate_relations {
     gpui -> core;
     iced -> core;
     egui -> core;
-
-    core -> derive [style=dashed];
 }

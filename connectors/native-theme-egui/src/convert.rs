@@ -21,11 +21,63 @@
 //! number in one after the resolve — `theme.button.icon_text_gap`, or a gap of `theme.layout` —
 //! and hand the theme to this crate.
 
-/// Re-exported **here and not at the crate root**, because `egui::Rgba`
+/// A colour as egui paints it before premultiplying: four 8-bit sRGB channels with straight
+/// alpha, what [`Color::to_srgb8`](native_theme::next::Color::to_srgb8) gives for a theme
+/// colour and what [`to_color32`] takes.
+///
+/// Defined **here and not at the crate root**, because `egui::Rgba`
 /// (`egui/src/lib.rs:442` -> `ecolor/src/rgba.rs:3-10`) is *linear f32, premultiplied* while
-/// this one is *sRGB u8, straight* (`native-theme/src/color.rs:8-11`, `:43-52`), and this crate
-/// re-exports `egui`.
-pub use native_theme::color::Rgba;
+/// this one is *sRGB u8, straight*, and this crate re-exports `egui`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Rgba {
+    /// Red, `0..=255`.
+    pub r: u8,
+    /// Green, `0..=255`.
+    pub g: u8,
+    /// Blue, `0..=255`.
+    pub b: u8,
+    /// Alpha, `0..=255`, 255 fully opaque.
+    pub a: u8,
+}
+
+impl Rgba {
+    /// Transparent black, `(0, 0, 0, 0)`.
+    pub const TRANSPARENT: Self = Self::new(0, 0, 0, 0);
+    /// Opaque black, `(0, 0, 0, 255)`.
+    pub const BLACK: Self = Self::rgb(0, 0, 0);
+    /// Opaque white, `(255, 255, 255, 255)`.
+    pub const WHITE: Self = Self::rgb(255, 255, 255);
+
+    /// The opaque colour of these channels.
+    #[must_use]
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self::new(r, g, b, u8::MAX)
+    }
+
+    /// The colour of these channels.
+    #[must_use]
+    pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
+/// A theme colour at egui's precision: its channels rounded to eight bits
+/// ([`Color::to_srgb8`](native_theme::next::Color::to_srgb8)).
+impl From<native_theme::next::Color> for Rgba {
+    fn from(color: native_theme::next::Color) -> Self {
+        let [r, g, b, a] = color.to_srgb8();
+        Self { r, g, b, a }
+    }
+}
+
+/// The theme colour of these channels
+/// ([`Color::from_srgb8`](native_theme::next::Color::from_srgb8)), as native-theme's icon
+/// loaders take it.
+impl From<Rgba> for native_theme::next::Color {
+    fn from(Rgba { r, g, b, a }: Rgba) -> Self {
+        Self::from_srgb8(r, g, b, a)
+    }
+}
 
 /// Map `NaN` to `0.0`; leave every other value, including `±∞`, untouched.
 ///

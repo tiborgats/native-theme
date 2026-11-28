@@ -1614,7 +1614,7 @@ fn load_all_icons(
 
     // Foreground color for GTK symbolic icons (Adwaita, Yaru, etc.), SF Symbols, Segoe glyphs
     let tc = r.colors.window.foreground;
-    let fg = tc.map(|c| native_theme::color::Rgba::from_f32(c.r, c.g, c.b, c.a));
+    let fg = tc.map(|c| native_theme::next::Color::new(c.r, c.g, c.b, c.a));
     // A bundled monochrome set's SVG is coloured in the same colour as it
     // becomes a handle; a system set's loader has coloured its icon.
     let color = tc.filter(|_| !is_system_set).map(next_colour);
@@ -2058,7 +2058,7 @@ struct State {
     /// Detects the system icon theme the Icons page names:
     /// `system_icon_theme`, which a test replaces with a detection that
     /// fails.
-    detect_icon_theme: fn() -> native_theme::Result<String>,
+    detect_icon_theme: fn() -> native_theme::next::Result<String>,
 
     /// Whether `subscription` watches the OS theme
     /// (`native_theme_iced::theme_changes`), in every colour mode.
@@ -4945,7 +4945,7 @@ fn load_chrome_icons(
         .colors
         .window
         .foreground
-        .map(|c| native_theme::color::Rgba::from_f32(c.r, c.g, c.b, c.a));
+        .map(|c| native_theme::next::Color::new(c.r, c.g, c.b, c.a));
     let freedesktop = |loader: FreedesktopLoader<'_>| {
         let loader = loader.color_opt(fg);
         match theme {
@@ -26546,7 +26546,7 @@ mod tests {
     fn a_failed_icon_theme_detection_is_shown_as_a_failure() {
         let state = State {
             detect_icon_theme: || {
-                Err(native_theme::error::Error::PlatformUnsupported {
+                Err(native_theme::next::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             },
@@ -26567,16 +26567,16 @@ mod tests {
     #[test]
     fn the_icon_theme_drop_down_says_on_hover_why_the_system_theme_is_unavailable() {
         recording(|| {
-            fn failing() -> native_theme::Result<String> {
-                Err(native_theme::error::Error::PlatformUnsupported {
+            fn failing() -> native_theme::next::Result<String> {
+                Err(native_theme::next::Error::PlatformUnsupported {
                     platform: "the test's failing detection",
                 })
             }
-            fn detected() -> native_theme::Result<String> {
+            fn detected() -> native_theme::next::Result<String> {
                 Ok("breeze".to_string())
             }
             for (detect, tipped) in [
-                (failing as fn() -> native_theme::Result<String>, true),
+                (failing as fn() -> native_theme::next::Result<String>, true),
                 (detected, false),
             ] {
                 let mut state = loaded("kde-breeze", false);
@@ -26632,7 +26632,10 @@ mod tests {
     /// A state for the Icon theme tooltip's tests: kde-breeze light on both
     /// models, the tip shown at once, the system icon theme's detection
     /// `detect`, the side panel `width` wide in a window of [`WINDOW_SIZE`].
-    fn icon_theme_tip_state(detect: fn() -> native_theme::Result<String>, width: f32) -> State {
+    fn icon_theme_tip_state(
+        detect: fn() -> native_theme::next::Result<String>,
+        width: f32,
+    ) -> State {
         let mut state = loaded("kde-breeze", false);
         splice_next(&mut state, |r| r.timings.tooltip_show_ms = None);
         State {
@@ -26652,8 +26655,8 @@ mod tests {
     }
 
     /// A detection of the system icon theme that fails.
-    fn failing_icon_theme() -> native_theme::Result<String> {
-        Err(native_theme::error::Error::PlatformUnsupported {
+    fn failing_icon_theme() -> native_theme::next::Result<String> {
+        Err(native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         })
     }
@@ -26793,12 +26796,12 @@ mod tests {
             // The detection is the cached one until Reload System Theme
             // invalidates it (`reload_system_theme`), so the test hands
             // `icon_theme_redetected` the outcome before.
-            fn detected() -> native_theme::Result<String> {
+            fn detected() -> native_theme::next::Result<String> {
                 Ok("breeze".to_string())
             }
             for (detect, now) in [
                 (
-                    failing_icon_theme as fn() -> native_theme::Result<String>,
+                    failing_icon_theme as fn() -> native_theme::next::Result<String>,
                     "fails",
                 ),
                 (detected, "names a theme"),

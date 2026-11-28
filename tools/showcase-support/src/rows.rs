@@ -86,7 +86,7 @@ pub fn icon_rows(
 /// picker's hover text and a line on the Icons page in each showcase, and
 /// the gpui showcase's Widget Info for the picker.
 #[must_use]
-pub fn icon_theme_unavailable(error: &native_theme::Error) -> String {
+pub fn icon_theme_unavailable(error: &native_theme::next::Error) -> String {
     format!("System icon theme: unavailable ({error})")
 }
 
@@ -130,7 +130,7 @@ mod tests {
     /// A failed detection's reason, in whole.
     #[test]
     fn a_failed_detection_gives_its_reason_in_whole() {
-        let failed = native_theme::Error::PlatformUnsupported {
+        let failed = native_theme::next::Error::PlatformUnsupported {
             platform: "the test's failing detection",
         };
         assert_eq!(
