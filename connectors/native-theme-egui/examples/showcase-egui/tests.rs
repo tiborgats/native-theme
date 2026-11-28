@@ -16680,6 +16680,60 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String
     Ok(())
 }
 
+/// A palette that locks the scheme, catppuccin-mocha's dark, over [`TEST_PRESET`] (offered on
+/// every host; B8 saw it over kde-breeze) with light asked for (`--variant light`): the window follows the scheme the theme was resolved in
+/// (`context.scheme`), as the gpui showcase's does. The status bar names it dark, not the light
+/// asked for, and egui draws the light slot in its own dark style (`Visuals::dark_mode`, and
+/// the dark text transfer function, egui-0.37.0 `src/style.rs`, `Visuals::dark`), so its text
+/// is rasterised as in the dark run rather than thinner; with no palette the light slot keeps
+/// egui's light style and the status bar says light.
+#[test]
+fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String> {
+    let mocha = native_theme::next::Palette::from_name("catppuccin-mocha")
+        .ok_or("catppuccin-mocha is bundled")?;
+    assert_eq!(
+        mocha.scheme,
+        native_theme::next::Scheme::Dark,
+        "catppuccin-mocha is not dark, so locking the light slot to it proves nothing"
+    );
+    let dark_own = egui::Theme::Dark.default_style().visuals;
+    let light_own = egui::Theme::Light.default_style().visuals;
+    for (palette, dark) in [(Some("catppuccin-mocha"), true), (None, false)] {
+        let mut pairs = vec![("--theme", TEST_PRESET)];
+        if let Some(palette) = palette {
+            pairs.push(("--palette", palette));
+        }
+        let mut harness = open(egui::Theme::Light, cli(&pairs));
+        harness.run_steps(SETTLE);
+        let app = harness.state();
+        assert_eq!(app.theme_error, None, "{palette:?}");
+        assert_eq!(harness.ctx.theme(), egui::Theme::Light, "{palette:?}");
+        let next = app
+            .atlas
+            .next_shown(&harness.ctx)
+            .ok_or("no 0.8.0 theme installed")?;
+        assert_eq!(next.is_dark(), dark, "{palette:?}: the resolved scheme");
+        let status = crate::chrome::environment(app, &harness.ctx).join(" · ");
+        let mode = if dark { "dark" } else { "light" };
+        let named = match palette {
+            Some(palette) => format!("{TEST_PRESET} + {palette} {mode}"),
+            None => format!("{TEST_PRESET} {mode}"),
+        };
+        assert!(
+            status.contains(&named),
+            "{palette:?}: the status bar does not say {named:?}: {status}"
+        );
+        let visuals = harness.ctx.style_of(egui::Theme::Light).visuals.clone();
+        let own = if dark { &dark_own } else { &light_own };
+        assert_eq!(visuals.dark_mode, dark, "{palette:?}: Visuals::dark_mode");
+        assert_eq!(
+            visuals.text_options.color_transfer_function, own.text_options.color_transfer_function,
+            "{palette:?}: the text transfer function"
+        );
+    }
+    Ok(())
+}
+
 /// High contrast shows what the user asked for: turned on under [`TEST_PRESET`], which defines
 /// no High level, the preferences the install asked for hold it, the installed 0.8.0 theme is
 /// resolved at Normal, and why is kept for the Preferences dialog's row

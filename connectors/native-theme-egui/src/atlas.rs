@@ -1126,16 +1126,25 @@ impl<'a> NextBuilder<'a> {
         let defs = fonts.clone().unwrap_or_default(); // egui's default faces for an atlas with no plan
         let widest_glyph = crate::fonts::widest_glyph(&defs);
         let patch = self.style_patch.as_deref();
-        let mut compiled = |scheme, theme, inactive| {
+        // Each slot's style starts from egui's own style of the scheme its theme was resolved
+        // in (`context.scheme`), not of the slot: a palette that locks the scheme
+        // (`Theme::with_palette`) puts a dark theme in the light slot, which egui then draws as
+        // dark (`Visuals::dark_mode`, the dark text transfer function).
+        let mut compiled = |theme, inactive| {
             let prefs = crate::next::accessibility_of(theme);
             let sources = crate::next::build::sources(theme, inactive, &mut notes)?;
             Ok(compile_scheme(
-                scheme, &sources, &prefs, &defs, &mut notes, patch,
+                crate::next::egui_scheme(theme),
+                &sources,
+                &prefs,
+                &defs,
+                &mut notes,
+                patch,
             ))
         };
         let schemes = [
-            compiled(egui::Theme::Light, light, self.light_inactive)?,
-            compiled(egui::Theme::Dark, dark, self.dark_inactive)?,
+            compiled(light, self.light_inactive)?,
+            compiled(dark, self.dark_inactive)?,
         ];
         let gaps = &light.layout;
         let icon_theme =
