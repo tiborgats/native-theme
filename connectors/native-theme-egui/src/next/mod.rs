@@ -1,21 +1,13 @@
-//! The connector on the 0.8.0 model ([`native_theme::next`]), beside the
-//! 0.7.2 one until the 0.8.0 cut removes the latter: what the connector
-//! hands to egui, computed from a [`native_theme::next::ResolvedTheme`].
+//! The connector on the 0.8.0 model ([`native_theme::next`]): what the
+//! connector hands to egui, computed from a
+//! [`native_theme::next::ResolvedTheme`].
 //!
-//! Each function here is the twin of the crate root's function of the same
-//! name. It takes the 0.8.0 resolved theme, which is already scaled by the
-//! text scale the theme was resolved for, so no preferences are passed; and
-//! a value whose home the theme may leave unstated is returned as
-//! [`Mapped`]: the value, or the [`Unmapped`] source it needs, where the
-//! 0.7.2 function, whose fields are always set, returns the value alone.
-//! Where the theme states nothing for a value egui has one of its own for,
-//! egui's stays (spec §10, rule 0).
-//!
-//! Each function reads the model where the table of homes
-//! (`native-theme/tests/next_homes.toml`) places the 0.7.2 field the old
-//! function reads, by the query its row names. `root_parity` proves the
-//! outputs equal to the old functions' (docs/v0.8.0-plan.md, section 1,
-//! rule 2), and lists where they differ with the reason.
+//! Each function takes the 0.8.0 resolved theme, which is already scaled by
+//! the text scale the theme was resolved for, so no preferences are passed;
+//! and a value whose home the theme may leave unstated is returned as
+//! [`Mapped`]: the value, or the [`Unmapped`] source it needs. Where the
+//! theme states nothing for a value egui has one of its own for, egui's
+//! stays (spec §10, rule 0). Each function's doc names the homes it reads.
 //!
 //! The part reads ([`fill_of`], [`stroke_color_of`], ...) give a part's
 //! stated values as egui takes them, `None` where the theme states none,
@@ -24,10 +16,6 @@
 //! gradients as [`Unmapped`] at the home the reader names.
 
 pub(crate) mod build;
-#[cfg(test)]
-mod parity;
-#[cfg(test)]
-mod root_parity;
 #[cfg(test)]
 mod tests;
 

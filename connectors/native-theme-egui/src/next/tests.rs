@@ -5,7 +5,16 @@ use native_theme::next::{
     ThemePatch, WidgetState,
 };
 
-use super::root_parity::PRESETS;
+/// The presets the tests run on, each by its key.
+const PRESETS: &[(&str, Preset)] = &[
+    ("kde-breeze", Preset::KdeBreeze),
+    ("adwaita", Preset::Adwaita),
+    ("windows-11", Preset::Windows11),
+    ("macos-monterey", Preset::MacosMonterey),
+    ("macos-tahoe", Preset::MacosTahoe),
+    ("material-3", Preset::Material3),
+    ("ios-13", Preset::Ios13),
+];
 
 const STROKE: Color = Color::new(0.1, 0.2, 0.9, 0.5);
 
@@ -508,7 +517,6 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
         ] {
             let at = format!("{key} {scheme:?}");
             assert_eq!(atlas.next_resolved_for(scheme), Some(r), "{at}");
-            assert!(atlas.resolved_for(scheme).is_none(), "{at}");
             let ring = crate::plugin::build_focus_ring_from(
                 &super::build::focus_ring_source(r)?,
                 &mut Vec::new(),

@@ -10,18 +10,16 @@
 //! keeps the preset's, and a stated one is rounded to a whole point, saturating
 //! (`convert::to_margin`, §7.2).
 //!
-//! The frames read a [`FrameSource`]: [`FrameSource::old`] fills it from the 0.7.2 model,
-//! `next::build::frame_source` from the 0.8.0 model's homes, each value `None` where the theme
+//! The frames read a [`FrameSource`], which `next::build::frame_source` fills from the 0.8.0
+//! model's homes, each value `None` where the theme
 //! states none, and the frame then keeps the preset's there (spec §10, rule 0). A stroke that
 //! lies over the frame's fill (`Inside`, `Center`) is drawn over that fill (`style::line`).
-
-use native_theme::theme::ResolvedWidgetBorder;
 
 use super::base::{DropShadow, Read, Sides, length, margin_of, radius};
 use super::line::{Line, LineAlign};
 use crate::convert::{Rgba, i8_from_f32_saturating, to_color32, to_shadow};
 use crate::style::{push_note, saturates_i8};
-use crate::{LayoutTheme, Note, PanelSide, ResolvedTheme, Surface};
+use crate::{Note, PanelSide, Surface};
 
 /// One surface's reads: its fill, its outline's colour, width and where it lies, its corner
 /// radius, its padding, whether it casts a shadow, and the shadow where the theme states one.
@@ -53,81 +51,6 @@ pub(crate) struct FrameSource {
     /// The central panel's inner margin on all four sides.
     pub window_margin: Option<f32>,
 }
-
-impl FrameSource {
-    /// The 0.7.2 model's reads, every value stated but the padding sides and the window
-    /// margin, which the 0.7.2 model leaves optional; every outline lies `Outside`.
-    pub(crate) fn old(t: &ResolvedTheme, layout: &LayoutTheme) -> Self {
-        Self {
-            window: old_surface(t.window.background_color, &t.window.border, &WINDOW),
-            title_bar: Some(t.window.inactive_title_bar_background),
-            dialog: old_surface(t.dialog.background_color, &t.dialog.border, &DIALOG),
-            popover: old_surface(t.popover.background_color, &t.popover.border, &POPOVER),
-            tooltip: old_surface(t.tooltip.background_color, &t.tooltip.border, &TOOLTIP),
-            card: old_surface(t.card.background_color, &t.card.border, &CARD),
-            sidebar: old_surface(t.sidebar.background_color, &t.sidebar.border, &SIDEBAR),
-            toolbar: old_surface(t.toolbar.background_color, &t.toolbar.border, &TOOLBAR),
-            status_bar: old_surface(
-                t.status_bar.background_color,
-                &t.status_bar.border,
-                &STATUS_BAR,
-            ),
-            shadow_color: t.defaults.shadow_color,
-            window_margin: layout.window_margin,
-        }
-    }
-}
-
-/// A 0.7.2 surface: its fill and its `<widget>.border.*` leaves.
-fn old_surface(fill: Rgba, border: &ResolvedWidgetBorder, paths: &BorderPaths) -> SurfaceSource {
-    let p = &border.padding;
-    SurfaceSource {
-        fill: Some(fill),
-        stroke: Some(border.color),
-        width: Some((border.line_width, paths.line_width)),
-        align: LineAlign::Outside,
-        radius: Some((border.corner_radius, paths.corner_radius)),
-        padding: Sides {
-            values: [p.top, p.right, p.bottom, p.left],
-            paths: paths.padding,
-        },
-        shadow: border.shadow_enabled,
-        drop: None,
-    }
-}
-
-/// The leaf paths of one widget's border, for `base`'s reporting helpers (§7.2's emission rule).
-struct BorderPaths {
-    line_width: &'static str,
-    corner_radius: &'static str,
-    /// top, right, bottom, left — `to_margin`'s order
-    padding: [&'static str; 4],
-}
-
-/// The paths of `<widget>.border.*`, spelled once.
-macro_rules! border_paths {
-    ($w:literal) => {
-        BorderPaths {
-            line_width: concat!($w, ".border.line_width"),
-            corner_radius: concat!($w, ".border.corner_radius"),
-            padding: [
-                concat!($w, ".border.padding.top"),
-                concat!($w, ".border.padding.right"),
-                concat!($w, ".border.padding.bottom"),
-                concat!($w, ".border.padding.left"),
-            ],
-        }
-    };
-}
-
-const WINDOW: BorderPaths = border_paths!("window");
-const DIALOG: BorderPaths = border_paths!("dialog");
-const POPOVER: BorderPaths = border_paths!("popover");
-const TOOLTIP: BorderPaths = border_paths!("tooltip");
-const CARD: BorderPaths = border_paths!("card");
-const SIDEBAR: BorderPaths = border_paths!("sidebar");
-const TOOLBAR: BorderPaths = border_paths!("toolbar");
-const STATUS_BAR: BorderPaths = border_paths!("status_bar");
 
 /// The surface's fill over the preset frame's, where stated.
 fn fill(f: &mut egui::Frame, s: &SurfaceSource) {

@@ -15,7 +15,7 @@ pub(crate) use roles::menu_bar_titles;
 use std::sync::Arc;
 
 use crate::atlas::{Note, SchemeStyles};
-use crate::{AccessibilityPreferences, LayoutTheme, ResolvedTheme, Role, Surface};
+use crate::{AccessibilityPreferences, Role, Surface};
 
 /// What one scheme's styles are compiled with beside the [`Sources`] read from its theme.
 pub(crate) struct SchemeInput<'a> {
@@ -45,25 +45,6 @@ pub(crate) struct Sources {
     /// Whether a hover or press the sources leave `None` takes egui's own treatment (spec §10,
     /// rule 0, the 0.8.0 model's) or the 0.7.2 model's copy (§6.1).
     pub rule_0: bool,
-}
-
-impl Sources {
-    /// The 0.7.2 model's reads, the text sizes scaled by `prefs`.
-    pub(crate) fn old(
-        theme: &ResolvedTheme,
-        prefs: &AccessibilityPreferences,
-        layout: &LayoutTheme,
-    ) -> Self {
-        Self {
-            base: base::BaseSource::old(theme, prefs, layout),
-            cells: cells::CellSource::old(theme, prefs),
-            variants: variants::VariantSource::old(theme),
-            frames: frames::FrameSource::old(theme, layout),
-            focus_ring: crate::plugin::FocusRingSource::old(theme),
-            part_rings: None,
-            rule_0: false,
-        }
-    }
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the

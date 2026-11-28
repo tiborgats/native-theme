@@ -6,8 +6,8 @@
 //! `None`, and `compile` then shares the `Normal` `Arc`, for `SelectedDisabled` the `Disabled`
 //! one.
 //!
-//! The cells read a [`VariantSource`]: [`VariantSource::old`] fills it from the 0.7.2 model,
-//! `next::build::variant_source` from the 0.8.0 model's homes, each value `None` where the
+//! The cells read a [`VariantSource`], which `next::build::variant_source` fills from the
+//! 0.8.0 model's homes, each value `None` where the
 //! theme states none for the state, and the cell then keeps its `Normal` cell's value there
 //! (spec §10, rule 0): egui's own checked box is its unchecked one with the mark
 //! (`egui/src/widget_style.rs:182-188`), and egui dims a disabled widget by `disabled_alpha`
@@ -25,7 +25,7 @@ use super::states::{
 };
 use crate::convert::{Rgba, to_color32};
 use crate::style::note_transparent_fill;
-use crate::{Note, ResolvedTheme, Role};
+use crate::{Note, Role};
 
 /// A role's disabled look: its label's or text's colour, its fill with the place a note names
 /// it by, and the role's resting outline that fill is drawn under, with where it lies.
@@ -95,102 +95,6 @@ pub(crate) struct VariantSource {
     pub toolbar: Capsule,
     /// The disabled tool button's label, where a rule states it for the state.
     pub toolbar_label: Option<Rgba>,
-}
-
-impl VariantSource {
-    /// The 0.7.2 model's reads: a disabled fill the model leaves `None` is the role's own
-    /// (§6.3), and every outline lies `Outside`, drawn as given.
-    pub(crate) fn old(t: &ResolvedTheme) -> Self {
-        let disabled = |text, fill| Disabled {
-            text: Some(text),
-            fill: Some(fill),
-            outline: None,
-            align: LineAlign::Outside,
-            border: None,
-        };
-        let k = &t.checkbox;
-        Self {
-            button: disabled(
-                t.button.disabled_text_color,
-                (
-                    t.button
-                        .disabled_background
-                        .unwrap_or(t.button.background_color),
-                    "button.disabled_background",
-                ),
-            ),
-            primary: PrimaryDisabled {
-                fill: t.button.disabled_background,
-                text: Some(t.button.disabled_text_color),
-            },
-            combo_box: disabled(
-                t.combo_box.disabled_text_color,
-                (
-                    t.combo_box
-                        .disabled_background
-                        .unwrap_or(t.combo_box.background_color),
-                    "combo_box.disabled_background",
-                ),
-            ),
-            checkbox: disabled(
-                k.disabled_text_color,
-                match (k.disabled_background, k.unchecked_background) {
-                    (Some(c), _) => (c, "checkbox.disabled_background"),
-                    (None, Some(c)) => (c, "checkbox.unchecked_background"),
-                    (None, None) => (k.background_color, "checkbox.background_color"),
-                },
-            ),
-            checked: CheckedBox {
-                look: MarkedBox {
-                    fill: Some((k.checked_background, "checkbox.checked_background")),
-                    width: None,
-                    outline: Some(k.border.color),
-                    align: LineAlign::Outside,
-                    state_fill: [None; 2],
-                    state_border: [StateLine::colour(k.hover_border_color); 2],
-                    mark_width: [None; 3],
-                },
-                disabled_fill: k
-                    .disabled_background
-                    .map(|c| (c, "checkbox.disabled_background")),
-                disabled_mark: None,
-                disabled_border: None,
-                disabled_label: Some(k.disabled_text_color),
-            },
-            input: disabled(
-                t.input.disabled_text_color,
-                (
-                    t.input
-                        .disabled_background
-                        .unwrap_or(t.input.background_color),
-                    "input.disabled_background",
-                ),
-            ),
-            slider_track: Some(match t.slider.disabled_track_color {
-                Some(c) => (c, "slider.disabled_track_color"),
-                None => (t.slider.track_color, "slider.track_color"),
-            }),
-            slider_fill: Some(t.slider.disabled_fill_color.unwrap_or(t.slider.fill_color)),
-            switch: [
-                Some(
-                    t.switch
-                        .disabled_unchecked_background
-                        .unwrap_or(t.switch.unchecked_background),
-                ),
-                Some(
-                    t.switch
-                        .disabled_checked_background
-                        .unwrap_or(t.switch.checked_background),
-                ),
-            ],
-            menu: Some(t.menu.disabled_text_color),
-            list: Some(t.list.disabled_text_color),
-            link: Some(t.link.disabled_text_color),
-            // the 0.7.2 model states no disabled tool button
-            toolbar: Capsule::default(),
-            toolbar_label: None,
-        }
-    }
 }
 
 /// `entry`'s outline, `outline` where it lies over the fill the entry paints (`painted`), drawn

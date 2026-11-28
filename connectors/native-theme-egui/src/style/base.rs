@@ -5,21 +5,18 @@
 
 use egui::TextStyle;
 
-use native_theme::theme::ResolvedPadding;
-
 use super::line::LineAlign;
 use super::states::{
     BorderEntries, BorderSource, Edge, FillField, FillSource, Layer, OpenFrom, StateLine,
     StateSource, TextSource, Unstated, state_borders, write_states_with,
 };
 use super::{push_note, saturates_i8};
-use crate::accessors::scaled_text_size;
+use crate::Note;
 use crate::convert::{
     Rgba, button_padding_outside, clamp_length, finite_or, i8_from_f32_saturating,
     padding_with_line, to_color32, to_corner_radius, to_margin, u8_from_f32_saturating,
     unit_interval,
 };
-use crate::{AccessibilityPreferences, LayoutTheme, Note, ResolvedTheme};
 
 /// A length sink: the non-finite rule with egui's own value, reported, then `clamp_length`
 /// (§7.2). A finite value merely clamped reports nothing.
@@ -148,36 +145,6 @@ pub(crate) struct ButtonStates {
     pub state_border: [Option<StateLine>; 2],
 }
 
-impl ButtonStates {
-    /// The 0.7.2 model's button, every value stated.
-    pub(crate) fn old(t: &ResolvedTheme) -> Self {
-        let b = &t.button;
-        Self {
-            fill: [
-                Some((b.background_color, "button.background_color")),
-                Some((b.hover_background, "button.hover_background")),
-                Some((
-                    b.active_background.unwrap_or(b.hover_background),
-                    "button.active_background",
-                )), // §6.4
-            ],
-            label: [Some(b.font.color), Some(b.hover_text_color)],
-            border: Edge::old(&b.border),
-            border_paths: ["button.border.corner_radius", "button.border.line_width"],
-            align: LineAlign::Outside,
-            // a theme that states both and they differ: a pressed button takes the focus border
-            state_border: [
-                StateLine::colour(Some(b.hover_border_color.unwrap_or(b.border.color))),
-                StateLine::colour(Some(
-                    b.focus_border_color
-                        .or(b.hover_border_color)
-                        .unwrap_or(b.border.color),
-                )),
-            ],
-        }
-    }
-}
-
 /// What the base style and [`crate::style::derived::apply_base`] read, from either model, each
 /// value `None` where the theme states none, so that egui's own stays (spec §10, rule 0).
 pub(crate) struct BaseSource {
@@ -282,113 +249,6 @@ impl DropShadow {
             blur,
             spread,
             color: to_color32(self.color),
-        }
-    }
-}
-
-impl BaseSource {
-    /// The 0.7.2 model's reads, every value stated, the text sizes scaled by `prefs`.
-    pub(crate) fn old(
-        t: &ResolvedTheme,
-        prefs: &AccessibilityPreferences,
-        layout: &LayoutTheme,
-    ) -> Self {
-        let d = &t.defaults;
-        let b = &t.button;
-        let sb = &t.scrollbar;
-        let scaled = |size: f32, path| Some((scaled_text_size(size, prefs), path));
-        let sides = |p: &ResolvedPadding, paths| Sides {
-            values: [p.top, p.right, p.bottom, p.left],
-            paths,
-        };
-        Self {
-            sizes: [
-                scaled(t.text_scale.caption.size, "text_scale.caption.size"),
-                scaled(d.font.size, "defaults.font.size"),
-                scaled(d.mono_font.size, "defaults.mono_font.size"),
-                scaled(b.font.size, "button.font.size"),
-                scaled(
-                    t.text_scale.section_heading.size,
-                    "text_scale.section_heading.size",
-                ),
-            ],
-            window_fill: Some((d.background_color, "defaults.background_color")),
-            text: Some(d.text_color),
-            muted: Some(d.muted_color),
-            shadow: Some(d.shadow_color),
-            link: Some(d.link_color),
-            selection: Some(d.selection_background),
-            selection_text: Some(d.selection_text_color),
-            danger: Some(d.danger_color),
-            warning: Some(d.warning_color),
-            border: Edge {
-                color: Some(d.border.color),
-                width: Some(d.border.line_width),
-                radius: Some(d.border.corner_radius),
-            },
-            border_paths: [
-                "defaults.border.corner_radius",
-                "defaults.border.line_width",
-            ],
-            radius_lg: Some((
-                d.border.corner_radius_lg,
-                "defaults.border.corner_radius_lg",
-            )),
-            disabled_opacity: Some((d.disabled_opacity, "defaults.disabled_opacity")),
-            menu_fill: Some(t.menu.background_color),
-            overlay_scrollbar: sb.overlay_mode,
-            track: Some(sb.track_color),
-            input_fill: Some(t.input.background_color),
-            alternate_row: Some(t.list.alternate_row_background),
-            caret: Some(t.input.caret_color),
-            blink_on_ms: t.input.caret_blink_on,
-            blink_off_ms: t.input.caret_blink_off,
-            window_radius: Some((t.window.border.corner_radius, "window.border.corner_radius")),
-            window_padding: sides(
-                &t.window.border.padding,
-                [
-                    "window.border.padding.top",
-                    "window.border.padding.right",
-                    "window.border.padding.bottom",
-                    "window.border.padding.left",
-                ],
-            ),
-            min_height: Some((b.min_height, "button.min_height")),
-            button_padding: sides(
-                &b.border.padding,
-                [
-                    "button.border.padding.top",
-                    "button.border.padding.right",
-                    "button.border.padding.bottom",
-                    "button.border.padding.left",
-                ],
-            ),
-            indicator_width: Some((t.checkbox.indicator_width, "checkbox.indicator_width")),
-            label_gap: Some((t.checkbox.label_gap, "checkbox.label_gap")),
-            rail_height: Some((t.slider.track_height, "slider.track_height")),
-            combo_width: Some((t.combo_box.min_width, "combo_box.min_width")),
-            tooltip_width: Some((t.tooltip.max_width, "tooltip.max_width")),
-            min_thumb: Some((sb.min_thumb_length, "scrollbar.min_thumb_length")),
-            widget_gap: layout.widget_gap,
-            // the theme's milliseconds as egui's seconds (`egui/src/style.rs:928`)
-            tooltip_delay: t.tooltip.show_delay.map(|ms| f32::from(ms) / 1000.0),
-            button: ButtonStates::old(t),
-            thumb: [
-                Some((sb.thumb_color, "scrollbar.thumb_color")),
-                Some((sb.thumb_hover_color, "scrollbar.thumb_hover_color")),
-                Some(match sb.thumb_active_color {
-                    Some(c) => (c, "scrollbar.thumb_active_color"),
-                    None => (sb.thumb_hover_color, "scrollbar.thumb_hover_color"),
-                }),
-            ],
-            title_bar_fill: Some(t.window.title_bar_background),
-            line_height: Some((d.line_height, "defaults.line_height")),
-            groove_width: Some((sb.groove_width, "scrollbar.groove_width")),
-            thumb_width: Some((sb.thumb_width, "scrollbar.thumb_width")),
-            window_shadow: t.window.border.shadow_enabled,
-            popup_shadow: d.border.shadow_enabled,
-            window_drop: None,
-            popup_drop: None,
         }
     }
 }

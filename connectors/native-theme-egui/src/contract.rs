@@ -841,15 +841,10 @@ fn is_text_size(path: &str) -> bool {
 /// §7.2's conversion of a home's value into `sink`, by the sink's own type (T10's rule for
 /// `direct` and `scoped` rows). `Ok(None)` for a `Null` value: the location keeps what it
 /// inherits (§13.1, *Inheritance*).
-fn converted(
-    c: &NextCombination,
-    native: Native,
-    sink: &Sink,
-    inherited: Val,
-) -> Result<Option<Val>, String> {
+fn converted(native: Native, sink: &Sink, inherited: Val) -> Result<Option<Val>, String> {
     let size = |x: f32| {
         if is_text_size(&sink.path) {
-            crate::scaled_text_size(x, c.atlas.accessibility()) // §8.5, §8.6
+            x // the resolve has scaled it by the context's text scale (§8.6)
         } else {
             convert::clamp_length(x)
         }
@@ -1042,7 +1037,7 @@ fn expected(
     {
         return Ok(outline_at(c, home, fill)?.map(Val::Color));
     }
-    converted(c, native, sink, inherited)
+    converted(native, sink, inherited)
 }
 
 /// The formula that fills `sink`'s location, where one does (§6 on the 0.8.0 build):

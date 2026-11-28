@@ -1,18 +1,15 @@
 //! The atlas handle, its builder and its diagnostics (spec §4.2, §4.3): `Note`, `ThemeAtlas`,
-//! `AtlasInner`, `SchemeStyles`, `Builder`.
+//! `AtlasInner`, `SchemeStyles`, `NextBuilder`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use native_theme::next::Scheme;
+use native_theme::next::{LayoutMetrics, ResolvedTheme, Scheme};
 
 use crate::fonts::FontPlan;
 use crate::style::base::sanitised_size;
 use crate::style::{SchemeInput, Sources, compile_from, egui_preset};
-use crate::{
-    AccessibilityPreferences, ColorMode, IconSet, LayoutTheme, ResolvedTheme, Role, RoleVariant,
-    Surface,
-};
+use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface};
 
 /// A non-fatal observation made while compiling a [`ThemeAtlas`]. Seven variants.
 ///
@@ -186,11 +183,11 @@ impl SchemeStyles {
 /// `Send + Sync`).
 pub(crate) struct AtlasInner {
     pub(crate) name: String,
-    pub(crate) light: SchemeTheme,
-    pub(crate) dark: SchemeTheme,
+    pub(crate) light: Box<ResolvedTheme>,
+    pub(crate) dark: Box<ResolvedTheme>,
     pub(crate) schemes: [SchemeStyles; 2],
     pub(crate) accessibility: AccessibilityPreferences,
-    pub(crate) layout: LayoutTheme,
+    pub(crate) layout: LayoutMetrics,
     pub(crate) os_mode: Option<Scheme>,
     pub(crate) icon_set: IconSet,
     pub(crate) icon_theme: [Option<String>; 2],
@@ -216,19 +213,12 @@ impl AtlasInner {
     }
 
     /// The theme one scheme was built from.
-    pub(crate) fn source(&self, theme: egui::Theme) -> &SchemeTheme {
+    pub(crate) fn source(&self, theme: egui::Theme) -> &ResolvedTheme {
         match theme {
             egui::Theme::Light => &self.light,
             egui::Theme::Dark => &self.dark,
         }
     }
-}
-
-/// The theme one scheme of an atlas was built from: a 0.7.2 [`ResolvedTheme`]
-/// ([`ThemeAtlas::builder`]) or a 0.8.0 one ([`crate::next::to_theme`]).
-pub(crate) enum SchemeTheme {
-    Old(Box<ResolvedTheme>),
-    Next(Box<native_theme::next::ResolvedTheme>),
 }
 
 /// Every `TextStyle::Name` key of `from` that `into` lacks, with its font (spec §7.5).
@@ -272,22 +262,21 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// [`egui::Context::data_mut`] (`egui/src/context.rs:1033`). This is the one load-bearing
 /// auto-trait claim in the crate, so its ground is named: the atlas holds nothing but
 /// `Arc<egui::Style>`, `egui::Frame`, [`Note`], [`AccessibilityPreferences`], two
-/// [`ResolvedTheme`]s, its [`LayoutTheme`] (four `Option<f32>`), its name (`String`), the
-/// OS [`ColorMode`] (`Option`), the
+/// [`ResolvedTheme`]s, its [`LayoutMetrics`], its name (`String`), the
+/// OS [`Scheme`] (`Option`), the
 /// [`IconSet`] and the icon-theme name per `egui::Theme` (`Option<String>` each) it carries, the
 /// focus ring per `egui::Theme` (spec §6.18: an `Option` of an `egui::Stroke`, an `f32` offset
 /// and a `bool`, whether it shows for keyboard focus only),
-/// and the `egui::FontDefinitions` [`Builder::build`] made from its [`fonts::FontPlan`](crate::fonts::FontPlan) for
+/// and the `egui::FontDefinitions` [`NextBuilder::build`] made from its [`fonts::FontPlan`](crate::fonts::FontPlan) for
 /// [`ThemeAtlas::install`] (none when no plan was given), which are `BTreeMap`s of `String`,
 /// `FontFamily` (an `Arc<str>` in `Name`) and `Arc<FontData>`
 /// (`epaint-0.37.0/src/text/font_definitions.rs:47-60`), a `FontData` being a `Blob`,
 /// `Arc<dyn AsRef<[u8]> + Send + Sync>`, a `u32` and a `FontTweak` of plain values
 /// (`epaint-0.37.0/src/text/font_data.rs:10-28`, `font_tweak.rs:6-62`) —
-/// [`Builder::style_patch`]'s closure is applied at build and not kept; the widest glyph of
+/// [`NextBuilder::style_patch`]'s closure is applied at build and not kept; the widest glyph of
 /// those faces (`Option<f32>`) and the [`ThemeAtlas::text_size_cap`] the install plugin
-/// derives from it (an `AtomicU32`, shared by every clone); and a `ResolvedTheme` is plain
-/// owned data with no interior mutability and no `Rc`
-/// (`native-theme/src/model/resolved.rs:161-222`).
+/// derives from it (an `AtomicU32`, shared by every clone); and a [`ResolvedTheme`] is
+/// `Send + Sync` (the atlas's own test `the_atlas_is_send_and_sync` holds it at compile time).
 ///
 /// It carries, per `egui::Theme` (Light and Dark):
 /// * one base [`egui::Style`],
@@ -315,97 +304,42 @@ impl std::fmt::Debug for ThemeAtlas {
 }
 
 impl ThemeAtlas {
-    /// Start building from a light and a dark [`ResolvedTheme`].
-    ///
-    /// Both are required: egui keeps a separate `Style` per `egui::Theme`
-    /// (`egui/src/memory/mod.rs:196`, `:200`). Pass the same value twice if only one exists.
-    ///
-    /// The `#[must_use]` carries a message because [`Builder`] is itself `#[must_use]`; a bare
-    /// one is `clippy::double_must_use`, which spec §13's **Lints, MSRV, package** test runs as an
-    /// error.
-    #[must_use = "this starts the builder; call `build()` to produce the atlas"]
-    pub fn builder<'a>(
-        name: &'a str,
-        light: &'a ResolvedTheme,
-        dark: &'a ResolvedTheme,
-    ) -> Builder<'a> {
-        Builder {
-            name,
-            light,
-            dark,
-            layout: None,
-            accessibility: None,
-            fonts: None,
-            os_mode: None,
-            icon_set: None,
-            icon_theme: [None, None],
-            style_patch: None,
-        }
-    }
-
     /// Display name.
     #[must_use]
     pub fn name(&self) -> &str {
         &self.0.name
     }
 
-    /// The source [`ResolvedTheme`] for an `egui::Theme` — pass `ctx.theme()` for the scheme
-    /// egui is drawing — or `None` for an atlas built from the 0.8.0 model
-    /// ([`next::to_theme`](crate::next::to_theme)), whose theme [`Self::next_resolved_for`]
-    /// returns.
+    /// The source [`ResolvedTheme`] for an `egui::Theme`: pass `ctx.theme()` for the scheme
+    /// egui is drawing. Always `Some`: every atlas is built from the 0.8.0 model
+    /// ([`NextBuilder`]); the `Option` stands until the cut's renames settle this function's
+    /// name and type.
     #[must_use]
-    pub fn resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
-        match self.0.source(theme) {
-            SchemeTheme::Old(t) => Some(t),
-            SchemeTheme::Next(_) => None,
-        }
+    pub fn next_resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
+        Some(self.0.source(theme))
     }
 
-    /// The source [`native_theme::next::ResolvedTheme`] for an `egui::Theme`, or `None` for an
-    /// atlas built from the 0.7.2 model ([`Self::builder`]), whose theme [`Self::resolved_for`]
-    /// returns.
-    #[must_use]
-    pub fn next_resolved_for(
-        &self,
-        theme: egui::Theme,
-    ) -> Option<&native_theme::next::ResolvedTheme> {
-        match self.0.source(theme) {
-            SchemeTheme::Old(_) => None,
-            SchemeTheme::Next(t) => Some(t),
-        }
-    }
-
-    /// The accessibility preferences the atlas was built with, applied as
-    /// [`Builder::accessibility`] describes, or `AccessibilityPreferences::default()`
-    /// (`native-theme/src/lib.rs:448-453`). Hand it to the text-size accessors of spec §4.7, so a
-    /// size read at a call site matches the size the atlas installed.
-    ///
-    /// On an atlas of the 0.8.0 model ([`next::to_theme`](crate::next::to_theme)) these are the
-    /// preferences of its light theme's context (`text_scaling_factor` its `text_scale`), whose
-    /// text sizes the theme's resolve has already scaled: a size read with a `next` accessor
-    /// (`next::font_size`, `next::text_role_font`) is the installed size as it is, and scaling
-    /// it again by these preferences scales it twice.
+    /// The accessibility preferences of the light theme's context the atlas was built from
+    /// (`text_scaling_factor` its `text_scale`), whose text sizes the theme's resolve has
+    /// already scaled: a size read with a `next` accessor (`next::font_size`,
+    /// `next::text_role_font`) is the installed size as it is, and scaling it again by these
+    /// preferences scales it twice.
     #[must_use]
     pub fn accessibility(&self) -> &AccessibilityPreferences {
         &self.0.accessibility
     }
 
-    /// The layout spacing the atlas was built with, as [`Builder::layout`] took it, or
-    /// `LayoutTheme::default()` (`native-theme/src/model/widgets/mod.rs:1091-1113`, all four
-    /// fields `None`). Read `container_margin` and `section_gap` here, the two per-call values
-    /// no `Style` field carries (spec §5.1), so an atlas from [`from_system`](crate::from_system) needs no second
-    /// detection of the OS.
+    /// The layout metrics of the light theme the atlas was built from (its `layout`). Read
+    /// `container_margin` and `section_gap` here, the two per-call values no `Style` field
+    /// carries (spec §5.1), so an atlas of the OS's theme needs no second detection of the OS.
     #[must_use]
-    pub fn layout(&self) -> &LayoutTheme {
+    pub fn layout(&self) -> &LayoutMetrics {
         &self.0.layout
     }
 
-    /// The OS colour mode the atlas carries: `SystemTheme::mode` on the [`from_system`](crate::from_system) /
-    /// [`SystemThemeExt::to_egui_atlas`](crate::SystemThemeExt::to_egui_atlas) path,
-    /// `native_theme::detect::system_is_dark()`'s reading on the [`from_preset`](crate::from_preset) path, the value
-    /// given to [`Builder::os_mode`], or `None` — [`to_theme`](crate::to_theme) and a builder atlas without
-    /// [`Builder::os_mode`] carry none. The install plugin feeds it to
-    /// egui where the integration reports no OS scheme (spec §3.2, §10.3).
+    /// The OS colour mode the atlas carries: the value given to [`NextBuilder::os_mode`], or
+    /// `None` without that call. The install plugin feeds it to egui where the integration
+    /// reports no OS scheme (spec §3.2, §10.3).
     #[must_use]
     pub fn os_mode(&self) -> Option<Scheme> {
         self.0.os_mode
@@ -416,13 +350,7 @@ impl ThemeAtlas {
     /// which hands a freedesktop set's icon theme to `FreedesktopLoader::load_indicator` and asks
     /// for the system's where it is `None`, `native-theme/src/icons.rs:734`), an
     /// [`icons::IconKey`](crate::icons::IconKey) — follows the theme
-    /// with no second input. On the [`from_preset`](crate::from_preset) path it is `Resolved::icon_set`
-    /// (`native-theme/src/model/resolved.rs:277`), which native-theme already falls back to
-    /// `system_icon_set()` when the preset states none; on the [`from_system`](crate::from_system) /
-    /// [`SystemThemeExt::to_egui_atlas`](crate::SystemThemeExt::to_egui_atlas) path it is `SystemTheme::icon_set`
-    /// (`native-theme/src/lib.rs:688`); a [`Builder`] atlas takes [`Builder::icon_set`], else
-    /// `native_theme::detect::system_icon_set()` (`native-theme/src/detect/icon_theme.rs:23`) — the
-    /// same fallback native-theme applies.
+    /// with no second input. It is the light theme's `icons.set`.
     #[must_use]
     pub fn icon_set(&self) -> IconSet {
         self.0.icon_set
@@ -430,15 +358,10 @@ impl ThemeAtlas {
 
     /// The freedesktop icon-theme name the theme names for one colour scheme, for
     /// [`icons::IconKey::icon_theme`](crate::icons::IconKey::icon_theme); pass `ctx.theme()` for the scheme egui is drawing.
-    /// Per scheme because the variants differ — `kde-breeze` names `breeze` for light and
-    /// `breeze-dark` for dark (`native-theme/src/presets/kde-breeze.toml:16`, `:601`) — and
-    /// egui draws either style whenever the scheme changes, so one name would be wrong for the
-    /// other. On the [`from_preset`](crate::from_preset) path it is each variant's `Resolved::icon_theme`
-    /// (`native-theme/src/model/resolved.rs:283`, from `Theme::resolve` of that mode); on the
-    /// [`from_system`](crate::from_system) / [`SystemThemeExt::to_egui_atlas`](crate::SystemThemeExt::to_egui_atlas) path it is
-    /// `SystemTheme::icon_theme_for` of that mode (spec §9.2); a [`Builder`] atlas takes
-    /// [`Builder::icon_theme`] per scheme. `None` where the theme states none for that scheme
-    /// and detection failed; nothing is invented.
+    /// Per scheme because the schemes may differ (`kde-breeze` names `breeze` for light and
+    /// `breeze-dark` for dark), and egui draws either style whenever the scheme changes, so one
+    /// name would be wrong for the other. It is that scheme's theme's `icons.theme`; `None`
+    /// where the theme states none for that scheme; nothing is invented.
     #[must_use]
     pub fn icon_theme(&self, theme: egui::Theme) -> Option<&str> {
         match theme {
@@ -757,13 +680,15 @@ impl ThemeAtlas {
         self.0.scheme(theme).focus_ring.as_ref()
     }
 
-    /// The text colour of one scheme's theme: 0.7.2's `defaults.text_color`, or the 0.8.0
-    /// model's `colors.window.foreground`, `None` where that theme states none.
+    /// The text colour of one scheme's theme, `colors.window.foreground`, `None` where that
+    /// theme states none.
     pub(crate) fn text_color(&self, theme: egui::Theme) -> Option<crate::convert::Rgba> {
-        match self.0.source(theme) {
-            SchemeTheme::Old(t) => Some(t.defaults.text_color),
-            SchemeTheme::Next(t) => t.colors.window.foreground.map(crate::next::build::rgba),
-        }
+        self.0
+            .source(theme)
+            .colors
+            .window
+            .foreground
+            .map(crate::next::build::rgba)
     }
 
     /// The widest glyph of the faces the atlas installs (M7-04).
@@ -775,227 +700,6 @@ impl ThemeAtlas {
     pub(crate) fn set_text_size_cap(&self, cap: Option<f32>) {
         let bits = cap.unwrap_or(f32::INFINITY).to_bits();
         self.0.text_size_cap.store(bits, Ordering::Relaxed);
-    }
-}
-
-/// Additive builder for [`ThemeAtlas`]. Every optional input is a method here, so a future
-/// optional input never changes an existing signature.
-#[must_use = "call `build()` to produce the atlas"]
-pub struct Builder<'a> {
-    name: &'a str,
-    light: &'a ResolvedTheme,
-    dark: &'a ResolvedTheme,
-    layout: Option<&'a LayoutTheme>,
-    accessibility: Option<&'a AccessibilityPreferences>,
-    fonts: Option<FontPlan>,
-    os_mode: Option<Scheme>,
-    icon_set: Option<IconSet>,
-    icon_theme: [Option<&'a str>; 2],
-    style_patch: Option<StylePatch<'a>>,
-}
-
-impl<'a> Builder<'a> {
-    /// Layout spacing. The atlas writes `widget_gap` into `spacing.item_spacing` (spec §6.16) and
-    /// `window_margin` into [`Surface::CentralPanel`]'s inner margin; a `None` leaves that egui
-    /// value at its stock default. `container_margin` and `section_gap` have no `Style` field;
-    /// the application reads them per call from [`ThemeAtlas::layout`], which keeps the
-    /// layout given here — a nested container's `Frame::inner_margin` and `Ui::add_space`
-    /// (spec §5.1).
-    ///
-    /// A separate input because [`LayoutTheme`] lives on `native_theme::theme::Theme`
-    /// (`native-theme/src/model/mod.rs:282`) and on `SystemTheme`
-    /// (`native-theme/src/lib.rs:714`), and **not** on [`ResolvedTheme`]
-    /// (`native-theme/src/model/resolved.rs:161-222`). All four fields are `Option<f32>`
-    /// (`native-theme/src/model/widgets/mod.rs:1091-1113`).
-    pub fn layout(mut self, layout: &'a LayoutTheme) -> Self {
-        self.layout = Some(layout);
-        self
-    }
-
-    /// Accessibility preferences, from `SystemTheme::accessibility`
-    /// (`native-theme/src/lib.rs:716`) or, on the preset path,
-    /// `AccessibilityPreferences::from_system()` (`native-theme/src/lib.rs:468`).
-    /// Applied wherever egui has a sink, as the sibling connectors apply them: gpui scales its
-    /// theme's font sizes in `to_theme` (`connectors/native-theme-gpui/src/lib.rs:349`, `:351`)
-    /// and forwards reduced motion to gpui (`forward_reduce_motion`, `:1235-1247`); iced scales through `font_size` and
-    /// `mono_font_size` (`connectors/native-theme-iced/src/lib.rs:1799-1804`, `:1915-1920`).
-    ///
-    /// * **Text scaling.** Every text size the atlas writes — each `Style::text_styles` entry
-    ///   and each `Style::override_font_id` size, in the base styles and in every role style —
-    ///   is [`scaled_text_size`](crate::scaled_text_size) of the theme's size. No other length is scaled.
-    ///   A size above [`ThemeAtlas::text_size_cap`] — a large factor (`1000.0` takes a 13 pt
-    ///   size to 13000), or a theme file stating one — is lowered to it by the install plugin
-    ///   before each pass: epaint panics on a glyph wider than its font atlas
-    ///   (`epaint/src/texture_atlas.rs:226-231`), and how wide that is depends on the GPU's
-    ///   `max_texture_side` and the pass's `pixels_per_point`, so no build-time bound is right.
-    /// * **Reduced motion.** With `reduce_motion` set, every style gets
-    ///   `Style::animation_time = 0.0` (`egui/src/style.rs:318`; egui's default `0.2` at
-    ///   `:1440`) and `Style::scroll_animation = ScrollAnimation::none()` (`:338`, `:858`).
-    ///   `animation_time` is read through `Context::global_style()` — by
-    ///   `Context::animate_bool` and `animate_bool_with_easing` (`egui/src/context.rs:3192`,
-    ///   `:3208`) and by the `Area` fade-in (`egui/src/containers/area.rs:638`). On egui 0.36.2
-    ///   a zero time makes a value animation return its target at once
-    ///   (`egui/src/animation_manager.rs:88-93`), and a bool animation's `elapsed / 0.0` is
-    ///   non-finite and snaps to its end value (`:56-60`). `scroll_animation` is read from the
-    ///   `Ui`'s own style (`egui/src/ui.rs:1401`, `:1443`, `:1492`), which is why the role
-    ///   styles carry it too.
-    ///
-    /// `high_contrast` and `reduce_transparency` are not applied; they are exposed through
-    /// [`is_high_contrast`](crate::is_high_contrast) and [`is_reduced_transparency`](crate::is_reduced_transparency). gpui drops its modal scrim under
-    /// `reduce_transparency` (`connectors/native-theme-gpui/src/colors.rs:546-555`); egui's
-    /// counterpart, the `Modal` backdrop, is no `Style` field but a per-call
-    /// `Modal::backdrop_color` (`egui/src/containers/modal.rs:62`, default
-    /// `Color32::from_black_alpha(100)` at `:29`), so that choice is the application's at the
-    /// call site. Without this call the atlas is built with
-    /// `AccessibilityPreferences::default()`: factor `1.0`, motion on.
-    pub fn accessibility(mut self, prefs: &'a AccessibilityPreferences) -> Self {
-        self.accessibility = Some(prefs);
-        self
-    }
-
-    /// Font bytes. Without a plan the atlas maps font **sizes** only and leaves the
-    /// `Context`'s fonts as they are. For the OS's own typefaces pass
-    /// `fonts::FontPlan::from_system`'s plan (feature `system-fonts`), whose lookup notes
-    /// then join [`ThemeAtlas::notes`].
-    ///
-    /// The faces of the `FontDefinitions` the plan makes
-    /// ([`fonts::font_definitions`](crate::fonts::font_definitions)) — without a plan,
-    /// `egui::FontDefinitions::default()`'s, the faces a `Context` keeps unless the
-    /// application replaces them — are the ones whose widest glyph bounds
-    /// [`ThemeAtlas::text_size_cap`].
-    pub fn fonts(mut self, plan: FontPlan) -> Self {
-        self.fonts = Some(plan);
-        self
-    }
-
-    /// The OS colour mode, which the install plugin feeds to egui wherever the integration
-    /// reports none — on Linux always, since winit 0.30.13 reports none there (spec §3.2).
-    /// [`from_system`](crate::from_system) and [`SystemThemeExt::to_egui_atlas`](crate::SystemThemeExt::to_egui_atlas) set it from `SystemTheme::mode`.
-    /// [`from_preset`](crate::from_preset) sets it from the OS's current mode; an atlas built through
-    /// [`ThemeAtlas::builder`] has none unless given one here. The OS's current mode is
-    /// `if native_theme::detect::system_is_dark() { ColorMode::Dark } else { ColorMode::Light }`
-    /// (`native-theme/src/detect.rs:211`), which reads `Light` wherever detection fails
-    /// (`detect_is_dark_inner`, `:557` on Linux). Without this call a builder atlas leaves the
-    /// choice to egui's `Options::fallback_theme` on Linux.
-    pub fn os_mode(mut self, mode: ColorMode) -> Self {
-        self.os_mode = Some(if mode.is_dark() {
-            Scheme::Dark
-        } else {
-            Scheme::Light
-        });
-        self
-    }
-
-    /// The icon set [`ThemeAtlas::icon_set`] reports. Without this call:
-    /// `native_theme::detect::system_icon_set()`. [`from_preset`](crate::from_preset) and [`from_system`](crate::from_system) pass the
-    /// theme's own.
-    pub fn icon_set(mut self, set: IconSet) -> Self {
-        self.icon_set = Some(set);
-        self
-    }
-
-    /// The icon-theme name [`ThemeAtlas::icon_theme`] reports for `theme`; call it once per
-    /// scheme. Without this call for a scheme: `None` for that scheme. [`from_preset`](crate::from_preset) and
-    /// [`from_system`](crate::from_system) pass each variant's own when it has one.
-    pub fn icon_theme(mut self, theme: egui::Theme, name: &'a str) -> Self {
-        match theme {
-            egui::Theme::Light => self.icon_theme[0] = Some(name),
-            egui::Theme::Dark => self.icon_theme[1] = Some(name),
-        }
-        self
-    }
-
-    /// An application-owned adjustment applied **last** to every style the atlas holds —
-    /// both base styles and every role style, after all theme data — for settings that are
-    /// the application's, not the theme's (`Style::interaction`, `Style::debug` in a debug build, a
-    /// `TextStyle::Name` key of its own, a `Spacing` value it wants fixed). It runs once per
-    /// style at [`Builder::build`] and is not kept, so a `ThemeWatcher` rebuild keeps it only
-    /// because the application's `rebuild` closure sets it again, as every builder input is
-    /// set again. It can override a native value, deliberately: that is the application's
-    /// decision, and nothing here second-guesses it. An application that installs fonts of
-    /// its own instead of a plan sets `Spacing::extra_text_line_spacing` for them here. A
-    /// second call replaces the first.
-    pub fn style_patch(mut self, f: impl Fn(&mut egui::Style) + 'a) -> Self {
-        self.style_patch = Some(Box::new(f));
-        self
-    }
-
-    /// Build. Infallible: a [`ResolvedTheme`] is complete by construction and every numeric
-    /// conversion in this crate is total (see [`convert`](crate::convert)). Every face of the font plan is
-    /// validated here, once, with the parse epaint will make ([`fonts::font_definitions`](crate::fonts::font_definitions));
-    /// each rejected face is a [`Note::FontDataInvalid`] in [`ThemeAtlas::notes`], and the
-    /// `egui::FontDefinitions` it returns are kept for [`ThemeAtlas::install`] (spec §10.3).
-    ///
-    /// Also computed here, per variant, is the body text's `Spacing::extra_text_line_spacing`
-    /// (`egui/src/style.rs:424`), written into both base styles, which every role style
-    /// starts from (spec §3.4): the
-    /// theme's line box, `defaults.line_height` × the scaled `defaults.font.size`, less the row
-    /// height epaint gives the `Proportional` face the atlas installs — the plan's face, or, for
-    /// a plan with no face, the head of its base's chain ([`fonts::FontPlan::with_base`](crate::fonts::FontPlan::with_base); egui's
-    /// `Ubuntu-Light` for an empty plan) and, with no plan, the head of
-    /// `egui::FontDefinitions::default()`'s chain, egui's `Ubuntu-Light`, the face a `Context`
-    /// keeps unless the application replaces it ([`Builder::style_patch`]) — at that size,
-    /// computed from the face's own metrics exactly as epaint does
-    /// (`epaint/src/text/font.rs:397-400`, `:561-565`, `:587`), and floored at egui's `0.0`
-    /// (spec §6.15). The same row height sets the `Role::Slider` cells' `expansion`, which keeps
-    /// the slider knob at `slider.thumb_diameter` when the Body row outgrows it (spec §6.6). The
-    /// row height does not depend on `pixels_per_point`
-    /// (`epaint/src/text/font.rs:561-565` scales by the font size alone), so no zoom or DPI
-    /// change invalidates either value.
-    ///
-    /// Recorded here too, from the same faces, is the width of their widest glyph, which the
-    /// install plugin turns into [`ThemeAtlas::text_size_cap`] at run time; for a `gvar`, `CFF`
-    /// or `CFF2` face it draws every glyph's outline once per process, face and weight.
-    #[must_use = "this builds the styles; it does not install them"]
-    pub fn build(self) -> ThemeAtlas {
-        let mut notes = Vec::new();
-        let prefs = self.accessibility.cloned().unwrap_or_default();
-        let layout = self.layout.cloned().unwrap_or_default();
-        // §4.9, §10.3 step 1: the plan's definitions, validated once here, kept for `install`,
-        // and the definitions §6.15 measures the Body row height on (`fonts::body_row_height`).
-        let fonts: Option<egui::FontDefinitions> = self.fonts.as_ref().map(|plan| {
-            let (defs, plan_notes) = crate::fonts::font_definitions(self.light, plan);
-            notes.extend(plan_notes);
-            defs
-        });
-        let defs = fonts.clone().unwrap_or_default(); // egui's default faces for an atlas with no plan
-        let widest_glyph = crate::fonts::widest_glyph(&defs);
-        let light = compile_scheme(
-            egui::Theme::Light,
-            &Sources::old(self.light, &prefs, &layout),
-            &prefs,
-            &defs,
-            &mut notes,
-            self.style_patch.as_deref(),
-        );
-        let dark = compile_scheme(
-            egui::Theme::Dark,
-            &Sources::old(self.dark, &prefs, &layout),
-            &prefs,
-            &defs,
-            &mut notes,
-            self.style_patch.as_deref(),
-        );
-        ThemeAtlas(Arc::new(AtlasInner {
-            name: self.name.to_owned(),
-            light: SchemeTheme::Old(Box::new(self.light.clone())),
-            dark: SchemeTheme::Old(Box::new(self.dark.clone())),
-            schemes: [light, dark],
-            accessibility: prefs,
-            layout,
-            os_mode: self.os_mode,
-            icon_set: self
-                .icon_set
-                .unwrap_or_else(native_theme::detect::system_icon_set),
-            icon_theme: [
-                self.icon_theme[0].map(str::to_owned),
-                self.icon_theme[1].map(str::to_owned),
-            ],
-            fonts,
-            widest_glyph,
-            text_size_cap: AtomicU32::new(f32::INFINITY.to_bits()),
-            notes,
-        }))
     }
 }
 
@@ -1043,12 +747,12 @@ pub(crate) fn row_height(
         })
 }
 
-/// Additive builder for a [`ThemeAtlas`] of 0.8.0 themes ([`ThemeAtlas::next_builder`]), the
-/// 0.8.0 model's [`Builder`]. A 0.8.0 theme carries what [`Builder`] takes beside the two themes
-/// as their own values: the name, the layout gaps, the accessibility preferences (the theme's
-/// context), the icon set and each scheme's icon theme. What it does not carry is a method
-/// here, as on [`Builder`]: the application's font plan, the OS colour mode and the style
-/// patch.
+/// Additive builder for a [`ThemeAtlas`] of 0.8.0 themes ([`ThemeAtlas::next_builder`]). Every
+/// optional input is a method here, so a future optional input never changes an existing
+/// signature. A 0.8.0 theme carries as its own values the name, the layout gaps, the
+/// accessibility preferences (the theme's context), the icon set and each scheme's icon theme.
+/// What it does not carry is a method here: the application's font plan, the OS colour mode
+/// and the style patch.
 #[must_use = "call `build()` to produce the atlas"]
 pub struct NextBuilder<'a> {
     light: &'a native_theme::next::ResolvedTheme,
@@ -1085,23 +789,41 @@ impl ThemeAtlas {
 }
 
 impl<'a> NextBuilder<'a> {
-    /// Font bytes, as [`Builder::fonts`]: the faces [`crate::next::font_definitions`] makes of
-    /// the plan for the light theme's text, installed by [`ThemeAtlas::install`]. Without a plan
-    /// the atlas leaves the `Context`'s fonts as they are and measures the Body row and the
-    /// widest glyph on `egui::FontDefinitions::default()`'s faces, as [`Builder::build`] does.
+    /// Font bytes: the faces [`crate::next::font_definitions`] makes of the plan for the light
+    /// theme's text, installed by [`ThemeAtlas::install`]. Without a plan the atlas maps font
+    /// **sizes** only, leaves the `Context`'s fonts as they are and measures the Body row and
+    /// the widest glyph on `egui::FontDefinitions::default()`'s faces. For the OS's own
+    /// typefaces pass [`crate::next::font_plan_from_system`]'s plan (feature `system-fonts`),
+    /// whose lookup notes then join [`ThemeAtlas::notes`].
+    ///
+    /// The faces of the `FontDefinitions` the plan makes — without a plan,
+    /// `egui::FontDefinitions::default()`'s, the faces a `Context` keeps unless the
+    /// application replaces them — are the ones whose widest glyph bounds
+    /// [`ThemeAtlas::text_size_cap`].
     pub fn fonts(mut self, plan: FontPlan) -> Self {
         self.fonts = Some(plan);
         self
     }
 
-    /// The OS colour mode, as [`Builder::os_mode`]; without this call the atlas has none.
+    /// The OS colour mode, which the install plugin feeds to egui wherever the integration
+    /// reports none — on Linux always, since winit 0.30.13 reports none there (spec §3.2).
+    /// Without this call the atlas has none, and leaves the choice to egui's
+    /// `Options::fallback_theme` on Linux.
     pub fn os_mode(mut self, mode: Scheme) -> Self {
         self.os_mode = Some(mode);
         self
     }
 
-    /// An application-owned adjustment applied last to every style the atlas holds, as
-    /// [`Builder::style_patch`]. A second call replaces the first.
+    /// An application-owned adjustment applied **last** to every style the atlas holds —
+    /// both base styles and every role style, after all theme data — for settings that are
+    /// the application's, not the theme's (`Style::interaction`, `Style::debug` in a debug build, a
+    /// `TextStyle::Name` key of its own, a `Spacing` value it wants fixed). It runs once per
+    /// style at [`NextBuilder::build`] and is not kept, so a `ThemeWatcher` rebuild keeps it only
+    /// because the application's `rebuild` closure sets it again, as every builder input is
+    /// set again. It can override a native value, deliberately: that is the application's
+    /// decision, and nothing here second-guesses it. An application that installs fonts of
+    /// its own instead of a plan sets `Spacing::extra_text_line_spacing` for them here. A
+    /// second call replaces the first.
     pub fn style_patch(mut self, f: impl Fn(&mut egui::Style) + 'a) -> Self {
         self.style_patch = Some(Box::new(f));
         self
@@ -1110,7 +832,29 @@ impl<'a> NextBuilder<'a> {
     /// Build: each scheme compiled with the preferences of its own theme's context
     /// (`next::accessibility_of`), on the faces the atlas installs. What the atlas holds once
     /// (its name, preferences, layout gaps, icon set and fonts) is the light theme's; its icon
-    /// theme is each scheme's own.
+    /// theme is each scheme's own. Every face of the font plan is validated here, once, with
+    /// the parse epaint will make; each rejected face is a [`Note::FontDataInvalid`] in
+    /// [`ThemeAtlas::notes`], and the `egui::FontDefinitions` made are kept for
+    /// [`ThemeAtlas::install`] (spec §10.3).
+    ///
+    /// Also computed here, per scheme, is the body text's `Spacing::extra_text_line_spacing`
+    /// (`egui/src/style.rs:424`), written into the base style, which every role style starts
+    /// from (spec §3.4): the theme's Body line box less the row height epaint gives the
+    /// `Proportional` face the atlas installs — the plan's face, or with no plan the head of
+    /// `egui::FontDefinitions::default()`'s chain, egui's `Ubuntu-Light` — at that size,
+    /// computed from the face's own metrics exactly as epaint does
+    /// (`epaint/src/text/font.rs:397-400`, `:561-565`, `:587`), and floored at egui's `0.0`
+    /// (spec §6.15). The row height does not depend on `pixels_per_point`
+    /// (`epaint/src/text/font.rs:561-565` scales by the font size alone), so no zoom or DPI
+    /// change invalidates it. Recorded here too, from the same faces, is the width of their
+    /// widest glyph, which the install plugin turns into [`ThemeAtlas::text_size_cap`] at run
+    /// time; for a `gvar`, `CFF` or `CFF2` face it draws every glyph's outline once per
+    /// process, face and weight.
+    ///
+    /// With the context's `reduce_motion` set, every style gets `Style::animation_time = 0.0`
+    /// (`egui/src/style.rs:318`) and `Style::scroll_animation = ScrollAnimation::none()`
+    /// (`:338`, `:858`); `scroll_animation` is read from the `Ui`'s own style
+    /// (`egui/src/ui.rs:1401`, `:1443`, `:1492`), which is why the role styles carry it too.
     ///
     /// # Errors
     ///
@@ -1143,21 +887,14 @@ impl<'a> NextBuilder<'a> {
             compiled(egui::Theme::Light, light, self.light_inactive)?,
             compiled(egui::Theme::Dark, dark, self.dark_inactive)?,
         ];
-        let gaps = &light.layout;
-        let icon_theme =
-            |t: &native_theme::next::ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);
+        let icon_theme = |t: &ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);
         Ok(ThemeAtlas(Arc::new(AtlasInner {
             name: light.name.to_string(),
-            light: SchemeTheme::Next(Box::new(light.clone())),
-            dark: SchemeTheme::Next(Box::new(dark.clone())),
+            light: Box::new(light.clone()),
+            dark: Box::new(dark.clone()),
             schemes,
             accessibility: crate::next::accessibility_of(light),
-            layout: LayoutTheme {
-                widget_gap: gaps.widget_gap,
-                container_margin: gaps.container_margin,
-                window_margin: gaps.window_margin,
-                section_gap: gaps.section_gap,
-            },
+            layout: light.layout.clone(),
             os_mode: self.os_mode,
             icon_set: light.icons.set,
             icon_theme: [icon_theme(light), icon_theme(dark)],

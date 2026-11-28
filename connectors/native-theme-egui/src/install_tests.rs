@@ -8,9 +8,7 @@
     reason = "a test fails by panicking"
 )]
 
-use crate::{
-    AccessibilityPreferences, IconSet, LayoutTheme, Role, RoleVariant, Surface, ThemeAtlas,
-};
+use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface, ThemeAtlas};
 use native_theme::next::{
     Preset, ResolvedTheme as NextResolved, Scheme, Theme as NextTheme, ThemeContext, ThemePatch,
 };
@@ -87,22 +85,23 @@ fn the_atlas_reports_what_the_builder_was_given() -> TestResult {
     assert_eq!(atlas.name(), &*light.name);
     assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
     assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
-    assert!(atlas.resolved_for(egui::Theme::Light).is_none());
     let mut prefs = AccessibilityPreferences::default();
     prefs.text_scaling_factor = 1.5;
     assert_eq!(atlas.accessibility(), &prefs);
-    let gaps = |r: &NextResolved| LayoutTheme {
-        widget_gap: r.layout.widget_gap,
-        container_margin: r.layout.container_margin,
-        window_margin: r.layout.window_margin,
-        section_gap: r.layout.section_gap,
+    let gaps = |r: &NextResolved| {
+        (
+            r.layout.widget_gap,
+            r.layout.container_margin,
+            r.layout.window_margin,
+            r.layout.section_gap,
+        )
     };
     assert_ne!(
         gaps(&light),
         gaps(&dark),
         "or the layout check proves nothing"
     );
-    assert_eq!(atlas.layout(), &gaps(&light));
+    assert_eq!(atlas.layout(), &light.layout);
     assert_eq!(atlas.os_mode(), Some(Scheme::Dark));
     assert_eq!(atlas.icon_set(), light.icons.set);
     let (light_icons, dark_icons) = (light.icons.theme.as_deref(), dark.icons.theme.as_deref());
@@ -3098,7 +3097,6 @@ mod t18_constructors {
         assert_eq!(atlas.name(), &*light.name);
         assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
         assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
-        assert_eq!(atlas.resolved_for(egui::Theme::Light), None);
         assert_eq!(atlas.os_mode(), None);
         assert_eq!(atlas.fonts(), direct.fonts());
         assert!(same_styles(&atlas, &direct));

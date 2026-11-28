@@ -13,12 +13,11 @@ use crate::style::base::Read;
 use crate::style::push_note;
 use native_theme::next::Scheme;
 
-use crate::{Note, ResolvedTheme, ThemeAtlas};
+use crate::{Note, ThemeAtlas};
 
-/// What the focus ring reads, from either model: its colour, width and offset, each `None`
-/// where the theme states none, and whether it shows for the keyboard only.
-/// [`FocusRingSource::old`] fills it from the 0.7.2 model; `next::build::focus_ring_source`
-/// from the 0.8.0 model's `focus_ring`.
+/// What the focus ring reads: its colour, width and offset, each `None` where the theme
+/// states none, and whether it shows for the keyboard only; `next::build::focus_ring_source`
+/// fills it from the 0.8.0 model's `focus_ring`.
 pub(crate) struct FocusRingSource {
     pub color: Option<Rgba>,
     pub width: Read<f32>,
@@ -90,22 +89,6 @@ pub(crate) enum RingCorners {
     Radii([f32; 4]),
     /// Half the ring's shorter side.
     Pill,
-}
-
-impl FocusRingSource {
-    /// The 0.7.2 model's `defaults.focus_ring_*`, which state no second ring and no corners.
-    pub(crate) fn old(theme: &ResolvedTheme) -> Self {
-        let d = &theme.defaults;
-        Self {
-            color: Some(d.focus_ring_color),
-            width: Some((d.focus_ring_width, "defaults.focus_ring_width")),
-            offset: Some((d.focus_ring_offset, "defaults.focus_ring_offset")),
-            keyboard_only: d.focus_ring_keyboard_only == Some(true),
-            inner: None,
-            corners: None,
-            corners_path: "focus_ring.corners",
-        }
-    }
 }
 
 /// Spec §6.18: the ring from its colour, width and offset. A non-finite width or offset is

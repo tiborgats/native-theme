@@ -2,8 +2,6 @@
 
 use egui::style::{WidgetVisuals, Widgets};
 
-use native_theme::theme::ResolvedWidgetBorder;
-
 use super::base::{Read, radius, stroke};
 use super::line::{Line, LineAlign};
 use super::note_transparent_fill;
@@ -96,17 +94,6 @@ pub(crate) struct Edge {
     pub color: Option<Rgba>,
     pub width: Option<f32>,
     pub radius: Option<f32>,
-}
-
-impl Edge {
-    /// A 0.7.2 border, whose values are always set.
-    pub(crate) fn old(border: &ResolvedWidgetBorder) -> Self {
-        Self {
-            color: Some(border.color),
-            width: Some(border.line_width),
-            radius: Some(border.corner_radius),
-        }
-    }
 }
 
 /// A border into `entries`. `paths` are the corner-radius and line-width leaves. `align` is
@@ -325,8 +312,9 @@ pub(crate) struct StateLine {
     pub width: Read<f32>,
 }
 
+#[cfg(test)]
 impl StateLine {
-    /// A stated colour alone, the width left to the entry: the 0.7.2 model's state borders.
+    /// A stated colour alone, the width left to the entry.
     pub(crate) fn colour(color: Option<Rgba>) -> Option<Self> {
         color.map(|c| Self {
             color: Some(c),
