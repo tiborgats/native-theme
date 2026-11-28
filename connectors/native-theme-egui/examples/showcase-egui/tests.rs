@@ -192,10 +192,10 @@ fn the_command_line_rejects_what_it_cannot_honour() {
     assert_eq!(settings.mode, ModeChoice::System);
 
     let offered = native_theme::theme::Theme::list_presets_for_platform();
-    let foreign = native_theme::theme::Theme::list_presets()
+    let foreign = native_theme::next::Preset::ALL
         .iter()
-        .find(|info| !offered.iter().any(|o| o.key == info.key))
-        .map(|info| info.key)
+        .map(|preset| preset.as_str())
+        .find(|key| !offered.iter().any(|o| o.key == *key))
         .expect("every bundled preset is offered on this platform");
     let before = settings.clone();
     apply_cli_args(&mut settings, &cli(&[("--theme", foreign)]));
@@ -8807,7 +8807,12 @@ fn the_icons_page_says_why_the_system_icon_theme_is_unavailable() {
 #[test]
 fn groups_and_columns_are_a_section_gap_apart() {
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let Some(gap) = harness.state().atlas.layout().section_gap else {
+    let Some(gap) = harness
+        .state()
+        .atlas
+        .next_resolved(egui::Theme::Light)
+        .and_then(|r| r.layout.section_gap)
+    else {
         panic!("kde-breeze states layout.section_gap");
     };
     let records = harness.state().registry.records();
@@ -16455,11 +16460,6 @@ fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
             Preset::ALL.iter().any(|preset| preset.as_str() == *key),
             "{key} is no preset of the 0.8.0 model"
         );
-    }
-    for info in native_theme::theme::Theme::list_presets() {
-        if Preset::from_name(info.key).is_none() {
-            assert!(!offered.contains(info.key), "{} is offered", info.key);
-        }
     }
 }
 
