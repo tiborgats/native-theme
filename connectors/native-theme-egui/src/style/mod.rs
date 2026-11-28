@@ -26,8 +26,8 @@ pub(crate) struct SchemeInput<'a> {
     pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
 }
 
-/// What one scheme's styles are read from, filled from either model: [`Sources::old`] from
-/// the 0.7.2 model, `next::build::sources` from the 0.8.0 model's homes.
+/// What one scheme's styles are read from, filled from the 0.8.0 model's homes
+/// (`next::build::sources`).
 /// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
 /// no key press and for one that did.
 pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 25];
@@ -39,8 +39,10 @@ pub(crate) struct Sources {
     pub frames: frames::FrameSource,
     pub focus_ring: crate::plugin::FocusRingSource,
     /// `part_rings[role.index()][variant.index()]`: what the part each role's cell reads
-    /// states of its own ring, for a focus that followed no key press and for one that did; the
-    /// 0.7.2 model states none.
+    /// states of its own ring, for a focus that followed no key press and for one that did, at
+    /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
+    /// `next::build::part_ring_sources`);
+    /// `None` builds no part's own ring.
     pub part_rings: Option<PartRingSources>,
 }
 

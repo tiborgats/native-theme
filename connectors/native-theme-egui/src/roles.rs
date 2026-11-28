@@ -214,17 +214,19 @@ pub enum PanelSide {
     Bottom,
 }
 
-/// One of native-theme's four text-scale roles (`native-theme/src/model/resolved.rs:57-66`).
+/// One of four text roles, each a style of the 0.8.0 model's typography
+/// (`native_theme::next::Typography`), laid over the body's, or the body's where the theme
+/// defines no such style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TextRole {
-    /// Caption / small label text: `text_scale.caption`.
+    /// Caption / small label text: `typography.caption`.
     Caption,
-    /// Section heading text: `text_scale.section_heading`.
+    /// Section heading text: `typography.headline`.
     SectionHeading,
-    /// Dialog title text: `text_scale.dialog_title`.
+    /// Dialog title text: `typography.title1`.
     DialogTitle,
-    /// Large display / hero text: `text_scale.display`.
+    /// Large display / hero text: `typography.display`.
     Display,
 }
 

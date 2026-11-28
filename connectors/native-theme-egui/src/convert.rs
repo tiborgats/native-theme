@@ -14,13 +14,12 @@
 //! the rule then passes [`clamp_length`]; a finite value merely clamped into range is not a
 //! substitution and records nothing.
 //!
-//! This matters although native-theme's validation range-checks a widget border's
-//! `corner_radius`, `line_width` and every padding side it states (`check_widget_border`,
-//! `native-theme/src/resolve/validate_helpers.rs:517`, which the derived range checks call for
-//! each widget border): [`crate::ResolvedTheme`] derives `Deserialize` and has public fields
-//! (`native-theme/src/model/resolved.rs:161-163`), so a value can reach this crate without
-//! passing that validation — a hostile or buggy input really can put a non-finite number in
-//! `theme.button.border.corner_radius`, or in a padding side.
+//! This matters although the 0.8.0 resolve emits no value that is not finite and a patch leaves
+//! one out (`ResolvedTheme::apply_patch`, `native-theme/src/next/patch.rs`): a
+//! [`native_theme::next::ResolvedTheme`]'s global fields are public
+//! (`native-theme/src/next/widgets.rs`, `ResolvedTheme`), so a caller can put a non-finite
+//! number in one after the resolve — `theme.button.icon_text_gap`, or a gap of `theme.layout` —
+//! and hand the theme to this crate.
 
 /// Re-exported **here and not at the crate root**, because `egui::Rgba`
 /// (`egui/src/lib.rs:442` -> `ecolor/src/rgba.rs:3-10`) is *linear f32, premultiplied* while
