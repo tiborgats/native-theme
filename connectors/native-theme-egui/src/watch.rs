@@ -157,19 +157,39 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use native_theme::AccessibilityPreferences;
     use native_theme::error::Error;
-    use native_theme::theme::Theme;
+    use native_theme::next::{Preset, Theme, ThemeContext};
 
     use super::*;
 
-    fn adwaita() -> native_theme::Result<ThemeAtlas> {
-        crate::from_preset("adwaita", false, &AccessibilityPreferences::default()).map(|(a, _)| a)
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// Adwaita's atlas on the 0.8.0 model (`next::to_theme`), and the rebuild that hands out
+    /// a copy of it.
+    fn adwaita() -> Result<
+        (
+            ThemeAtlas,
+            impl Fn() -> native_theme::Result<ThemeAtlas> + Send + 'static,
+        ),
+        crate::next::Unmapped,
+    > {
+        let theme = Theme::preset(Preset::Adwaita);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx));
+        let atlas = crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let copy = atlas.clone();
+        Ok((atlas, move || Ok(copy.clone())))
     }
 
     /// T15 (a): one change → one rebuild, one atlas handed over once, one repaint.
     #[test]
-    fn a_rebuilt_atlas_is_handed_over_once_with_one_repaint() {
+    fn a_rebuilt_atlas_is_handed_over_once_with_one_repaint() -> TestResult {
+        let (_, adwaita) = adwaita()?;
         let ctx = egui::Context::default();
         let repaints = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&repaints);
@@ -184,7 +204,9 @@ mod tests {
         };
         let handoff = Handoff::default();
         handoff.on_change(&ctx, &rebuild);
-        let expected = Theme::preset("adwaita").unwrap().name;
+        let expected = Theme::preset(Preset::Adwaita)
+            .resolve(&ThemeContext::light())
+            .name;
         assert_eq!(
             handoff.take().map(|a| a.name().to_owned()),
             Some(expected.to_string())
@@ -194,12 +216,14 @@ mod tests {
         assert_eq!(repaints.load(Ordering::SeqCst), 1);
         assert!(ctx.has_requested_repaint());
         assert!(handoff.last_error().is_none());
+        Ok(())
     }
 
     /// T15 (b): a failed rebuild publishes nothing and keeps its message until a later success;
     /// it wakes the UI with one repaint, as a success does (M7-35).
     #[test]
-    fn a_failed_rebuild_hands_over_nothing_and_keeps_its_message() {
+    fn a_failed_rebuild_hands_over_nothing_and_keeps_its_message() -> TestResult {
+        let (_, adwaita) = adwaita()?;
         let ctx = egui::Context::default();
         let repaints = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&repaints);
@@ -228,6 +252,7 @@ mod tests {
         handoff.on_change(&ctx, &adwaita);
         assert!(handoff.take().is_some());
         assert!(handoff.last_error().is_none());
+        Ok(())
     }
 
     /// T15 (c): `start` never panics, whatever the desktop (`native-theme/src/watch/mod.rs:435-492`):
@@ -243,7 +268,8 @@ mod tests {
     /// M7-05: an application struct that derives `Debug` can hold an `Option<ThemeWatcher>`,
     /// the README's own pattern; a running watcher shows whether an atlas is pending.
     #[test]
-    fn a_struct_deriving_debug_can_hold_a_watcher() {
+    fn a_struct_deriving_debug_can_hold_a_watcher() -> TestResult {
+        let (_, adwaita) = adwaita()?;
         #[derive(Debug)]
         struct App {
             watcher: Option<ThemeWatcher>,
@@ -261,5 +287,6 @@ mod tests {
             ),
             None => assert_eq!(shown, "App { watcher: None }"),
         }
+        Ok(())
     }
 }
