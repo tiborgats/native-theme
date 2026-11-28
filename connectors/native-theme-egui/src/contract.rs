@@ -123,6 +123,23 @@ struct NextCombination {
     key: &'static str,
     scheme: Theme,
     atlas: ThemeAtlas,
+    resolved: native_theme::next::ResolvedTheme,
+}
+
+impl NextCombination {
+    fn label(&self) -> String {
+        format!(
+            "{}/{}",
+            self.key,
+            match self.scheme {
+                Theme::Light => "light",
+                Theme::Dark => "dark",
+            }
+        )
+    }
+    fn cell(&self, role: Role, variant: RoleVariant) -> &Style {
+        self.atlas.scheme(self.scheme).cell(role, variant)
+    }
 }
 
 /// Every bundled preset (`Preset::ALL`) in both schemes, one atlas per preset carrying both.
@@ -140,11 +157,12 @@ fn next_combinations() -> Result<Vec<NextCombination>, Box<dyn std::error::Error
         .map(|ctx| theme.resolve(&ctx));
         let atlas =
             ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-        for scheme in [Theme::Light, Theme::Dark] {
+        for (scheme, resolved) in [(Theme::Light, light), (Theme::Dark, dark)] {
             out.push(NextCombination {
                 key: preset.as_str(),
                 scheme,
                 atlas: atlas.clone(),
+                resolved,
             });
         }
     }
@@ -1366,71 +1384,45 @@ fn t10_the_expander_arm_holds_a_fitted_header() {
     );
 }
 
-/// The §6.11 cases T10 names, on `adwaita`, the one bundled preset that states the checkbox
-/// padding (`native-theme/src/presets/adwaita.toml:162`, `:176-177`): 14 where egui draws 8;
-/// pairs set apart, the mean of both; every side above half the box, `clamp_length`'s floor.
+/// The §6.11 rule T10 names, through the atlas: where a bundled preset states all four sides of
+/// `checkbox.indicator(NONE).padding`, the checkbox cell's `icon_width_inner` is its box less
+/// the mean of both pairs, `clamp_length`'s floor below; where it states none, egui's own
+/// value stands. At least one preset states them, so the stated arm is met; the cases the old
+/// test made by editing adwaita's padding (pairs set apart, every side above half the box) are
+/// `style::derived`'s `the_checkbox_inset_is_the_box_less_the_mean_of_both_pairs`.
 #[test]
-fn t10_a_none_leaf_keeps_eguis_value() {
-    let light = resolved("adwaita", ColorMode::Light);
-    let dark = resolved("adwaita", ColorMode::Dark);
-    let inner = |light: &ResolvedTheme, dark: &ResolvedTheme, scheme: Theme| {
-        let atlas = ThemeAtlas::builder("adwaita", light, dark).build();
-        atlas
-            .scheme(scheme)
-            .cell(Role::Checkbox, RoleVariant::Normal)
-            .spacing
-            .icon_width_inner
-    };
-    for scheme in [Theme::Light, Theme::Dark] {
-        let t = if scheme == Theme::Dark { &dark } else { &light };
-        let box_width = t.checkbox.indicator_width; // a required size: `f32` on the resolved theme
-        let side = t.checkbox.border.padding.left.expect("adwaita states it");
-        assert_eq!(
-            inner(&light, &dark, scheme),
-            box_width - 2.0 * side,
-            "{scheme:?}: 20 - (3 + 3) = 14"
-        );
-
-        let (mut l, mut d) = (light.clone(), dark.clone());
-        for r in [&mut l, &mut d] {
-            r.checkbox.border.padding.top = Some(side + 2.0);
-            r.checkbox.border.padding.bottom = Some(side + 2.0);
-        }
-        assert_eq!(
-            inner(&l, &d, scheme),
-            box_width - (side + (side + 2.0)),
-            "{scheme:?}: 20 - (3 + 5) = 12"
-        );
-
-        for r in [&mut l, &mut d] {
-            let above_half = box_width * 0.5 + 1.0;
-            r.checkbox.border.padding = native_theme::theme::ResolvedPadding {
-                top: Some(above_half),
-                right: Some(above_half),
-                bottom: Some(above_half),
-                left: Some(above_half),
-            };
-        }
-        assert_eq!(
-            inner(&l, &d, scheme),
-            0.0,
-            "{scheme:?}: clamp_length's floor"
-        );
-    }
-    // Every other preset states no checkbox padding: egui's own value stands there.
+fn t10_a_none_leaf_keeps_eguis_value() -> Result<(), Box<dyn std::error::Error>> {
     let egui_own = Theme::Light.default_style().spacing.icon_width_inner; // 8.0, egui/src/style.rs:1467
-    for c in combinations() {
-        if c.key != "adwaita" {
-            assert_eq!(
-                c.cell(Role::Checkbox, RoleVariant::Normal)
-                    .spacing
-                    .icon_width_inner,
-                egui_own,
-                "{}",
-                c.label()
-            );
+    let mut stated = Vec::new();
+    for c in next_combinations()? {
+        let cell = c.cell(Role::Checkbox, RoleVariant::Normal);
+        let part = c
+            .resolved
+            .checkbox
+            .indicator(native_theme::next::WidgetState::NONE);
+        let got = cell.spacing.icon_width_inner;
+        match crate::next::padding_of(&part) {
+            [Some(top), Some(right), Some(bottom), Some(left)] => {
+                let want = convert::clamp_length(
+                    cell.spacing.icon_width
+                        - (f32::midpoint(left, right) + f32::midpoint(top, bottom)),
+                );
+                assert_eq!(got, want, "{}: the box less the inset", c.label());
+                stated.push(c.label());
+            }
+            [None, None, None, None] => {
+                assert_eq!(got, egui_own, "{}: egui's own", c.label());
+            }
+            some => {
+                return Err(format!("{}: a padding stated in part, {some:?}", c.label()).into());
+            }
         }
     }
+    assert!(
+        !stated.is_empty(),
+        "no bundled preset states the checkbox padding"
+    );
+    Ok(())
 }
 
 /// T10b: every path `style_diff` can emit, and every `Frame` field of every `Surface`, is a
