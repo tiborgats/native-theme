@@ -154,9 +154,9 @@ jobs:
           python3 --version
           python3 scripts/check_widget_coverage.py
 
-      # The connectors' accessor names against the model's leaves, and each
-      # function in every connector under one signature, or excepted;
-      # `!cancelled()` for the same reason as the step above.
+      # The connectors' reads against the 0.8.0 model, and each function in
+      # every connector under one signature, or excepted; `!cancelled()` for
+      # the same reason as the step above.
       - name: Connector parity
         if: ${{ !cancelled() }}
         run: |
