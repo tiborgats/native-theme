@@ -666,6 +666,30 @@ impl DiagnosticEntry {
     }
 }
 
+/// The diagnostic of a running OS version `version` that lies outside the
+/// versions the generation of its preset `preset` was verified on
+/// (`matched` is `PresetOlder` or `PresetNewer`: macOS 27 under
+/// `macos-tahoe`, Windows 10 under `windows-11`): source "OS version", the
+/// message the version, the preset and the match, as 0.7.2's
+/// `DiagnosticEntry::OsGeneration` showed them (spec §8, the comment above
+/// the readers). `None` where the match is `Exact`.
+#[cfg_attr(
+    not(any(
+        test,
+        all(target_os = "macos", feature = "macos"),
+        all(target_os = "windows", feature = "windows")
+    )),
+    allow(dead_code)
+)]
+pub(crate) fn os_version_diagnostic(
+    version: crate::detect::OsVersion,
+    preset: &str,
+    matched: crate::detect::VersionMatch,
+) -> Option<DiagnosticEntry> {
+    (matched != crate::detect::VersionMatch::Exact)
+        .then(|| DiagnosticEntry::new("OS version", format!("{version} ({preset}, {matched})")))
+}
+
 #[cfg(test)]
 pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]

@@ -8,14 +8,13 @@ pub(crate) mod generation;
 mod icon_theme;
 
 pub(crate) use generation::OsVersion;
-pub use generation::VersionMatch;
+pub(crate) use generation::VersionMatch;
 #[cfg_attr(
     not(all(target_os = "macos", feature = "macos")),
     allow(unused_imports)
 )]
 pub(crate) use generation::macos_generation;
-#[cfg(test)]
-pub(crate) use generation::platform_preset_name;
+pub(crate) use generation::windows_generation;
 pub(crate) use icon_theme::IconThemeFailure;
 pub use icon_theme::{detect_icon_theme, system_icon_set, system_icon_theme};
 
@@ -200,7 +199,7 @@ fn kdeglobals_exists() -> bool {
 ///
 /// For live dark-mode tracking, use `watch::on_theme_change` (feature
 /// `watch`): it calls [`invalidate_caches()`] before each event; on each
-/// event re-read [`crate::SystemTheme::from_system()`].
+/// event re-read [`crate::next::Theme::from_system()`].
 ///
 /// # Platform Behavior
 ///
@@ -682,8 +681,8 @@ fn detect_is_dark_inner() -> bool {
 /// Each platform's read is the one its theme reader makes, so the result is
 /// the `reduce_motion` of
 /// [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system)
-/// and of [`SystemTheme::from_system`](crate::SystemTheme::from_system)'s
-/// accessibility block.
+/// and of the context [`Theme::from_system`](crate::next::Theme::from_system)
+/// reads.
 ///
 /// - **Linux:** by the desktop the reader is chosen by. KDE (with the `kde`
 ///   feature): `kdeglobals`' `[KDE] AnimationDurationFactor` is 0. GNOME and
@@ -726,10 +725,10 @@ pub fn detect_reduced_motion() -> bool {
 /// [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system)
 /// reads, without running the platform reader again.
 ///
-/// The cache holds the accessibility block of the last platform reader run:
-/// [`SystemTheme::from_system`](crate::SystemTheme::from_system) and
-/// `from_system_async` fill it, and where neither has run since the last
-/// [`invalidate_caches()`], the first call runs the reader itself.
+/// The cache holds the accessibility preferences of the last platform reader
+/// run: [`Theme::from_system`](crate::next::Theme::from_system) and
+/// `from_system_with_preset` fill it, and where neither has run since the
+/// last [`invalidate_caches()`], the first call runs the reader itself.
 /// [`invalidate_caches()`] clears it. A reader that fails is not reported:
 /// the preferences used without a reader (the defaults, with the platform's
 /// [`detect_reduced_motion()`]) stay cached until the next invalidation, as a
@@ -1136,7 +1135,7 @@ impl DetectionContext {
     /// decide by ([`refine_linux_desktop`]), cached: on an
     /// unrecognised desktop the portal backend is asked over D-Bus (with the
     /// `portal` feature), then `kdeglobals` is looked for. The system reads
-    /// (`SystemTheme::from_system`, `from_system_async`,
+    /// (`Theme::from_system`, `from_system_with_preset`,
     /// `AccessibilityPreferences::from_system`) fill the cache.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears it.
     #[cfg(target_os = "linux")]
@@ -1183,7 +1182,7 @@ impl DetectionContext {
     /// The desktop the platform readers use: the raw `XDG_CURRENT_DESKTOP`
     /// ([`linux_desktop()`](Self::linux_desktop)) where it names a desktop;
     /// for [`LinuxDesktop::Unknown`], the desktop the portal backend named at
-    /// the last system read (`SystemTheme::from_system`, `from_system_async`,
+    /// the last system read (`Theme::from_system`, `from_system_with_preset`,
     /// `AccessibilityPreferences::from_system`, with the `portal` feature),
     /// else KDE where the user's `kdeglobals` exists (with the `kde`
     /// feature), else `Unknown`. The reader, the theme watcher and the icon-theme
@@ -1844,6 +1843,119 @@ mod detection_context_tests {
             Some(false)
         );
         assert_eq!(desktop_is_dark(&gnome, || Some(true), || None), Some(true));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod parse_linux_desktop_tests {
+    use super::*;
+
+    #[test]
+    fn detect_kde_simple() {
+        assert_eq!(parse_linux_desktop("KDE"), LinuxDesktop::Kde);
+    }
+
+    #[test]
+    fn detect_kde_colon_separated_after() {
+        assert_eq!(parse_linux_desktop("ubuntu:KDE"), LinuxDesktop::Kde);
+    }
+
+    #[test]
+    fn detect_kde_colon_separated_before() {
+        assert_eq!(parse_linux_desktop("KDE:plasma"), LinuxDesktop::Kde);
+    }
+
+    #[test]
+    fn detect_gnome_simple() {
+        assert_eq!(parse_linux_desktop("GNOME"), LinuxDesktop::Gnome);
+    }
+
+    #[test]
+    fn detect_gnome_ubuntu() {
+        assert_eq!(parse_linux_desktop("ubuntu:GNOME"), LinuxDesktop::Gnome);
+    }
+
+    #[test]
+    fn detect_xfce() {
+        assert_eq!(parse_linux_desktop("XFCE"), LinuxDesktop::Xfce);
+    }
+
+    #[test]
+    fn detect_cinnamon() {
+        assert_eq!(parse_linux_desktop("X-Cinnamon"), LinuxDesktop::Cinnamon);
+    }
+
+    #[test]
+    fn detect_cinnamon_short() {
+        assert_eq!(parse_linux_desktop("Cinnamon"), LinuxDesktop::Cinnamon);
+    }
+
+    #[test]
+    fn detect_mate() {
+        assert_eq!(parse_linux_desktop("MATE"), LinuxDesktop::Mate);
+    }
+
+    #[test]
+    fn detect_lxqt() {
+        assert_eq!(parse_linux_desktop("LXQt"), LinuxDesktop::LxQt);
+    }
+
+    #[test]
+    fn detect_budgie() {
+        assert_eq!(parse_linux_desktop("Budgie:GNOME"), LinuxDesktop::Budgie);
+    }
+
+    #[test]
+    fn detect_empty_string() {
+        assert_eq!(parse_linux_desktop(""), LinuxDesktop::Unknown);
+    }
+
+    // -- LNXDE-03: Hyprland, Sway, COSMIC, River, Niri map to their own variants --
+
+    #[test]
+    fn detect_hyprland() {
+        assert_eq!(parse_linux_desktop("Hyprland"), LinuxDesktop::Hyprland);
+    }
+
+    #[test]
+    fn detect_sway() {
+        assert_eq!(parse_linux_desktop("sway"), LinuxDesktop::Sway);
+    }
+
+    #[test]
+    fn detect_cosmic() {
+        assert_eq!(parse_linux_desktop("COSMIC"), LinuxDesktop::CosmicDe);
+    }
+
+    #[test]
+    fn detect_river() {
+        assert_eq!(parse_linux_desktop("river"), LinuxDesktop::River);
+    }
+
+    #[test]
+    fn detect_niri() {
+        assert_eq!(parse_linux_desktop("niri"), LinuxDesktop::Niri);
+    }
+
+    #[test]
+    fn parses_xdg_wayfire() {
+        assert_eq!(parse_linux_desktop("Wayfire"), LinuxDesktop::Wayfire);
+        assert_eq!(parse_linux_desktop("Wayfire:GNOME"), LinuxDesktop::Wayfire);
+    }
+
+    #[test]
+    fn parses_xdg_empty_is_unknown() {
+        // Regression guard -- empty XDG_CURRENT_DESKTOP must keep mapping to Unknown
+        // even after the Wayfire variant addition.
+        assert_eq!(parse_linux_desktop(""), LinuxDesktop::Unknown);
+    }
+
+    #[test]
+    fn detect_cosmic_full_desktop() {
+        assert_eq!(
+            parse_linux_desktop("COSMIC:Freedesktop"),
+            LinuxDesktop::CosmicDe
+        );
     }
 }
 

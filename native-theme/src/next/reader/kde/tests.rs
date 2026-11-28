@@ -292,22 +292,17 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
         let mut want = ThemeContext::default().with_scheme(scheme);
         want.motion = motion;
         assert_eq!(context, want, "{name}");
-        // The 0.7.2 reader's `accessibility` block of the same file.
-        let (_, _, accessibility) = crate::kde::from_kde_content_pure(&content, Some(96.0))?;
+        // What the 0.7.2 reader's `accessibility` block stated of the same
+        // file: reduced motion as `kde::reduce_motion` reads it, no high
+        // contrast, text scale 1.0, no reduced transparency.
         assert_eq!(
             context.motion != MotionPreference::Full,
-            accessibility.reduce_motion,
+            crate::kde::reduce_motion(&ini),
             "{name}"
         );
-        assert_eq!(
-            context.contrast != Contrast::Normal,
-            accessibility.high_contrast
-        );
-        assert_eq!(context.text_scale, accessibility.text_scaling_factor);
-        assert_eq!(
-            context.reduced_transparency,
-            accessibility.reduce_transparency
-        );
+        assert_eq!(context.contrast, Contrast::Normal, "{name}");
+        assert_eq!(context.text_scale, 1.0, "{name}");
+        assert!(!context.reduced_transparency, "{name}");
         let snapshot = snapshot_from_kdeglobals(&ini, None, None);
         assert_eq!(snapshot.preset, Preset::KdeBreeze, "{name}");
         assert_eq!(snapshot.context, context, "{name}");

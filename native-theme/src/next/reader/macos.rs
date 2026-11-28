@@ -59,12 +59,21 @@ pub(crate) fn preset_of(version: OsVersion) -> Preset {
 
 /// The snapshot of the settings `settings` states: the preset of the
 /// running version ([`preset_of`]), [`context_from_settings`] and
-/// [`overrides_from_settings`].
+/// [`overrides_from_settings`], with the OS-version diagnostic where the
+/// version lies outside its generation's verified versions
+/// ([`super::os_version_diagnostic`]).
 pub(crate) fn snapshot_from_settings(settings: &MacosSettings) -> SystemSnapshot {
+    let mut overrides = overrides_from_settings(settings);
+    let (generation, matched) = crate::detect::macos_generation(settings.version);
+    overrides.diagnostics.extend(super::os_version_diagnostic(
+        settings.version,
+        generation.name,
+        matched,
+    ));
     SystemSnapshot::new(
         preset_of(settings.version),
         context_from_settings(settings),
-        overrides_from_settings(settings),
+        overrides,
     )
 }
 

@@ -832,7 +832,7 @@ mod tests {
     fn the_gnome_reader_lists_every_gsetting_it_reads() {
         let sources = listed_sources(include_str!("../gnome/mod.rs"));
         let mut read = Vec::new();
-        let _ = crate::gnome::build_theme(
+        let _ = crate::gnome::gnome_data(
             None,
             None,
             ashpd::desktop::settings::Contrast::default(),

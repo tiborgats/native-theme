@@ -3,18 +3,12 @@
 
 use std::fmt;
 
-#[cfg(target_os = "linux")]
-use super::LinuxDesktop;
-
-/// Structured information about the platform's default preset.
-///
-/// Returned by `platform_preset_name()`. The `name` field is the
-/// user-facing preset name (e.g. `"macos-monterey"`), the preset the OS-first
-/// pipeline merges the platform reader's output over.
+/// The preset of an OS generation ([`preset_for_version`]). The `name` field
+/// is the user-facing preset name (e.g. `"macos-monterey"`).
 ///
 /// `Display` returns the user-facing name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlatformPreset {
+pub(crate) struct PlatformPreset {
     /// User-facing preset name (e.g. "kde-breeze", "adwaita", "macos-monterey").
     pub name: &'static str,
 }
@@ -26,11 +20,10 @@ impl fmt::Display for PlatformPreset {
 }
 
 /// How the running OS version relates to the generation of the preset the
-/// pipeline merged the platform reader's output over
-/// ([`SystemTheme::version_match`](crate::SystemTheme::version_match)).
+/// macOS and Windows readers read over (the diagnostic
+/// `next::reader::os_version_diagnostic` makes of it).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum VersionMatch {
+pub(crate) enum VersionMatch {
     /// The running version lies between the first version of the preset's
     /// generation and the newest version its values were verified on.
     Exact,
@@ -131,28 +124,13 @@ pub(crate) struct GenerationTable {
     pub(crate) oldest: Generation,
     /// The newer generations, in ascending order of `first`.
     pub(crate) newer: &'static [Generation],
-    /// Every row's preset, oldest first: the names
-    /// [`SystemTheme::from_system_with_preset`](crate::SystemTheme::from_system_with_preset)
-    /// accepts on the platform.
-    pub(crate) keys: &'static [&'static str],
 }
 
-#[cfg_attr(
-    not(any(
-        all(target_os = "macos", feature = "macos"),
-        all(target_os = "windows", feature = "windows")
-    )),
-    allow(dead_code)
-)]
+#[cfg(test)]
 impl GenerationTable {
     /// The rows, oldest first.
-    pub(crate) fn rows(&self) -> impl Iterator<Item = Generation> + '_ {
+    fn rows(&self) -> impl Iterator<Item = Generation> + '_ {
         std::iter::once(self.oldest).chain(self.newer.iter().copied())
-    }
-
-    /// The row whose preset is `preset`.
-    pub(crate) fn row(&self, preset: &str) -> Option<Generation> {
-        self.rows().find(|g| g.preset == preset)
     }
 }
 
@@ -188,7 +166,6 @@ pub(crate) const MACOS_GENERATIONS: GenerationTable = GenerationTable {
         first: OsVersion::new(26, 0, 0),
         last_verified: OsVersion::new(26, 0, 0),
     }],
-    keys: &["macos-monterey", "macos-tahoe"],
 };
 
 /// Windows. `windows-11`: the Fluent / WinUI 3 look from build 22000 (21H2;
@@ -204,7 +181,6 @@ pub(crate) const WINDOWS_GENERATIONS: GenerationTable = GenerationTable {
         last_verified: OsVersion::new(10, 0, 26200),
     },
     newer: &[],
-    keys: &["windows-11"],
 };
 
 /// How `running` relates to `row`'s generation.
@@ -268,93 +244,6 @@ pub(crate) fn macos_generation(running: OsVersion) -> (PlatformPreset, VersionMa
 #[cfg_attr(not(all(target_os = "windows", feature = "windows")), allow(dead_code))]
 pub(crate) fn windows_generation(running: OsVersion) -> (PlatformPreset, VersionMatch) {
     preset_for_version(&WINDOWS_GENERATIONS, running)
-}
-
-/// Map a Linux desktop environment to its matching platform preset.
-///
-/// `pipeline::select_reader` and [`platform_preset_name()`] both map the
-/// refined desktop through it ([`super::refine_linux_desktop`]). For
-/// `Unknown`, `select_reader` first asks the portal backend (async D-Bus,
-/// with the `portal` feature) and uses its answer, KDE or GNOME, either way;
-/// only where no portal backend answers does it check for `kdeglobals`.
-/// [`platform_preset_name()`] cannot ask the portal: it takes the desktop a
-/// system read refined, and before one only the `kdeglobals` check, so with
-/// the `kde` and `portal` features the two can differ until then, in both
-/// directions where a portal backend answers: a KDE backend without
-/// `kdeglobals` gives `kde-breeze` in `from_system` and `adwaita` in
-/// [`platform_preset_name()`], a GNOME backend with `kdeglobals` gives
-/// `adwaita` in `from_system` and `kde-breeze` in [`platform_preset_name()`].
-///
-/// - KDE -> `PlatformPreset { name: "kde-breeze" }`
-/// - All others (GNOME, XFCE, Cinnamon, MATE, LXQt, Budgie, Unknown)
-///   -> `PlatformPreset { name: "adwaita" }`
-#[cfg(target_os = "linux")]
-pub(crate) fn linux_preset_for_de(de: LinuxDesktop) -> PlatformPreset {
-    match de {
-        LinuxDesktop::Kde => PlatformPreset { name: "kde-breeze" },
-        _ => PlatformPreset { name: "adwaita" },
-    }
-}
-
-/// Map the current platform to its matching platform preset.
-///
-/// The preset is the merge base in the OS-first pipeline: the platform
-/// reader's output is merged over it.
-///
-/// - macOS -> the running version's generation: `macos-monterey` on 12 to 15,
-///   `macos-tahoe` on 26 and later; `macos-monterey` without the `macos`
-///   feature, which reads the version
-/// - Windows -> `PlatformPreset { name: "windows-11" }`, the one Windows generation
-/// - Linux KDE -> `PlatformPreset { name: "kde-breeze" }`; an unrecognised
-///   desktop with a `kdeglobals` file counts as KDE (with the `kde` feature)
-/// - Linux other/GNOME -> `PlatformPreset { name: "adwaita" }`
-/// - Unknown platform -> `PlatformPreset { name: "adwaita" }`
-///
-/// On an unrecognised Linux desktop `from_system` first asks the portal
-/// backend over D-Bus (with the `portal` feature) and uses its answer, KDE
-/// or GNOME, either way; only where no portal backend answers does it check
-/// for `kdeglobals`. This synchronous function does not ask the portal: it
-/// takes the desktop the last system read (`from_system`, `from_system_async`,
-/// [`AccessibilityPreferences::from_system`](crate::AccessibilityPreferences::from_system))
-/// refined, until [`invalidate_caches()`](super::invalidate_caches);
-/// before one it runs only the `kdeglobals` check, so with the `kde` and
-/// `portal` features the two can then differ in both directions where a
-/// portal backend answers: a KDE backend without `kdeglobals` gives
-/// `kde-breeze` in `from_system` and `adwaita` here, a GNOME backend with
-/// `kdeglobals` gives `adwaita` in `from_system` and `kde-breeze` here.
-#[must_use]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) fn platform_preset_name() -> PlatformPreset {
-    #[cfg(all(target_os = "macos", feature = "macos"))]
-    {
-        macos_generation(crate::macos::os_version()).0
-    }
-    // Without the reader feature the version cannot be read: the oldest
-    // generation's preset.
-    #[cfg(all(target_os = "macos", not(feature = "macos")))]
-    {
-        PlatformPreset {
-            name: MACOS_GENERATIONS.oldest.preset,
-        }
-    }
-    #[cfg(all(target_os = "windows", feature = "windows"))]
-    {
-        windows_generation(crate::windows::os_version()).0
-    }
-    #[cfg(all(target_os = "windows", not(feature = "windows")))]
-    {
-        PlatformPreset {
-            name: WINDOWS_GENERATIONS.oldest.preset,
-        }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux_preset_for_de(super::system().refined_linux_desktop_sync())
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-    {
-        PlatformPreset { name: "adwaita" }
-    }
 }
 
 /// The generation tables (M1-T1-01): pure functions of the version, tested on
@@ -467,11 +356,9 @@ mod generation_tests {
     }
 
     #[test]
-    fn every_table_is_ordered_and_lists_its_keys() {
+    fn every_table_is_ordered() {
         for table in [MACOS_GENERATIONS, WINDOWS_GENERATIONS] {
             let rows: Vec<Generation> = table.rows().collect();
-            let keys: Vec<&str> = rows.iter().map(|g| g.preset).collect();
-            assert_eq!(keys, table.keys);
             for g in &rows {
                 assert!(g.first <= g.last_verified, "{}", g.preset);
             }
@@ -489,7 +376,8 @@ mod generation_tests {
     #[test]
     fn every_generation_is_a_bundled_preset() {
         for table in [MACOS_GENERATIONS, WINDOWS_GENERATIONS] {
-            for key in table.keys {
+            for row in table.rows() {
+                let key = row.preset;
                 assert!(crate::next::Preset::from_name(key).is_some(), "{key}");
             }
         }

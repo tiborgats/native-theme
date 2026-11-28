@@ -62,37 +62,10 @@ fn has_text_insertion_point_color(version: crate::detect::OsVersion) -> bool {
     version.major >= TEXT_INSERTION_POINT_MAJOR
 }
 
-/// The alpha a disabled on switch's track draws its accent at: macOS draws
-/// the enabled on track at one half in macos-monterey's look and at about
-/// 0.45 in macos-tahoe's (docs/platform-facts.md:1529). The generation is
-/// `os_version`'s, as the generation table reads it, and each preset states
-/// `switch.disabled_checked_background` as its accent at its generation's
-/// alpha.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn disabled_checked_alpha(version: crate::detect::OsVersion) -> u8 {
-    if crate::detect::macos_generation(version).0.name == "macos-tahoe" {
-        0x73
-    } else {
-        0x80
-    }
-}
-
-/// Write what macOS fades from the accent: a disabled on switch's track,
-/// the variant's accent at `disabled_checked_alpha`. A variant whose accent
-/// was not read keeps the preset's.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn apply_accent_fades(v: &mut crate::ThemeMode, disabled_checked_alpha: u8) {
-    v.switch.disabled_checked_background = v
-        .defaults
-        .accent_color
-        .map(|a| crate::Rgba::new(a.r, a.g, a.b, disabled_checked_alpha));
-}
-
 /// The semantic `NSColor`s read under one appearance, each converted by
-/// `nscolor_to_rgba` (`None` where AppKit cannot convert it): what
-/// [`defaults_of`] and [`apply_per_widget`] write into the reader's variant,
-/// and what the 0.8.0 reader carries as that appearance's entry of
-/// `color_schemes` (`next::reader::macos`).
+/// `nscolor_to_rgba` (`None` where AppKit cannot convert it): what the 0.8.0
+/// reader carries as that appearance's entry of `color_schemes`
+/// (`next::reader::macos`).
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct AppearanceColors {
@@ -146,51 +119,6 @@ pub(crate) struct AppearanceColors {
     pub(crate) grid: Option<crate::Rgba>,
     /// `windowFrameTextColor`.
     pub(crate) window_frame_text: Option<crate::Rgba>,
-}
-
-/// The variant's `defaults` of the colours read under one appearance.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn defaults_of(colors: &AppearanceColors) -> crate::ThemeDefaults {
-    let label = colors.label;
-    crate::ThemeDefaults {
-        accent_color: colors.control_accent,
-        accent_text_color: colors.alternate_selected_control_text,
-        background_color: colors.window_background,
-        text_color: label,
-        surface_color: colors.control_background,
-        // platform-facts.md:1055: border.color is separatorColor on macOS.
-        border: crate::model::border::DefaultsBorderSpec {
-            color: colors.separator,
-            ..Default::default()
-        },
-        muted_color: colors.secondary_label,
-        // shadow_color is not read: NSColor.shadowColor is an opaque black, while the
-        // shadow AppKit draws is NSShadow's default, black at 1/3, which the preset
-        // states (platform-facts.md:1057).
-        danger_color: colors.system_red,
-        danger_text_color: label,
-        warning_color: colors.system_orange,
-        warning_text_color: label,
-        success_color: colors.system_green,
-        success_text_color: label,
-        info_color: colors.system_blue,
-        info_text_color: label,
-        selection_background: colors.selected_content_background,
-        // platform-facts.md §2.1.3 (selection_text_color,
-        // selection_inactive_text_color, text_selection_*):
-        // alternateSelectedControlTextColor on a selection, labelColor on an
-        // unfocused one, which does not adapt;
-        // selectedTextBackgroundColor and selectedTextColor for selected text
-        selection_text_color: colors.alternate_selected_control_text,
-        selection_inactive_background: colors.unemphasized_selected_content_background,
-        selection_inactive_text_color: label,
-        text_selection_background: colors.selected_text_background,
-        text_selection_color: colors.selected_text,
-        link_color: colors.link,
-        focus_ring_color: colors.keyboard_focus_indicator,
-        disabled_text_color: colors.disabled_control_text,
-        ..Default::default()
-    }
 }
 
 /// Read all semantic NSColor values for the current appearance context.
@@ -280,21 +208,6 @@ fn read_variant(appearance: &NSAppearance) -> AppearanceColors {
         appearance.performAsCurrentDrawingAppearance(&block);
     }
     data.into_inner().unwrap_or_default()
-}
-
-/// Apply one appearance's per-widget colours to its variant.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn apply_per_widget(v: &mut crate::ThemeMode, colors: &AppearanceColors) {
-    v.input.placeholder_color = colors.placeholder_text;
-    v.input.caret_color = colors.text_insertion_point;
-    v.list.alternate_row_background = colors.alternate_row;
-    if let Some(color) = colors.header_text {
-        v.list.header_font.get_or_insert_default().color = Some(color);
-    }
-    v.list.grid_color = colors.grid;
-    if let Some(color) = colors.window_frame_text {
-        v.window.title_bar_font.get_or_insert_default().color = Some(color);
-    }
 }
 
 /// The scroll bar for the user's scroller style: `overlay` (else legacy)
@@ -523,9 +436,8 @@ fn read_per_widget_fonts() -> (crate::FontSpec, crate::FontSpec, crate::FontSpec
 /// pixel, so the formula pt * 72/72 = pt (identity) is correct.
 pub(crate) const FONT_DPI: f32 = 72.0;
 
-/// Per-widget font and text scale data passed to [`build_theme`].
-///
-/// Collected once (appearance-independent) and applied to both variants.
+/// The menu, tool-tip and title-bar fonts, read once
+/// (appearance-independent) and carried for both schemes.
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(crate) struct WidgetFontData {
@@ -537,9 +449,8 @@ pub(crate) struct WidgetFontData {
     pub(crate) title_bar_font: crate::FontSpec,
 }
 
-/// Everything the reader reads, each as read: what [`reader_result`] builds
-/// the 0.7.2 reader's result from, and the 0.8.0 reader its snapshot
-/// (`next::reader::macos`).
+/// Everything the reader reads, each as read: what the 0.8.0 reader builds
+/// its snapshot from (`next::reader::macos`).
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Debug)]
 pub(crate) struct MacosSettings {
@@ -569,86 +480,8 @@ pub(crate) struct MacosSettings {
     pub(crate) version: crate::detect::OsVersion,
 }
 
-/// Testable core: assemble a Theme from pre-read color and font data.
-///
-/// Takes pre-resolved ThemeDefaults for both light and dark variants, plus
-/// per-widget font data. Both variants are always
-/// populated (unlike KDE/GNOME/Windows which populate only the active one),
-/// since macOS can resolve colors for both appearances.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn build_theme(
-    light_defaults: crate::ThemeDefaults,
-    dark_defaults: crate::ThemeDefaults,
-    widget_fonts: &WidgetFontData,
-) -> crate::Theme {
-    // The reader states only what macOS reports; the generation's design sizes
-    // come from its preset (M1-T1-02).
-    let variant = |defaults: crate::ThemeDefaults| crate::ThemeMode {
-        defaults,
-        menu: crate::MenuTheme {
-            font: Some(widget_fonts.menu_font.clone()),
-            ..Default::default()
-        },
-        tooltip: crate::TooltipTheme {
-            font: Some(widget_fonts.tooltip_font.clone()),
-            ..Default::default()
-        },
-        window: crate::WindowTheme {
-            title_bar_font: Some(widget_fonts.title_bar_font.clone()),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-
-    crate::Theme {
-        name: "macOS".into(),
-        light: Some(variant(light_defaults)),
-        dark: Some(variant(dark_defaults)),
-        layout: crate::LayoutTheme::default(),
-        icon_set: Some(crate::IconSet::SfSymbols),
-        // macOS uses the same icon theme ("sf-symbols") for both variants; the
-        // Theme-level field is populated via the merged generation preset.
-        icon_theme: None,
-    }
-}
-
-/// Read the current macOS theme, resolving both light and dark appearance variants.
-///
-/// Uses `NSAppearance::performAsCurrentDrawingAppearance` (macOS 11+) to scope
-/// semantic color resolution to each appearance. Reads ~25 NSColor semantic
-/// colors per variant with P3-to-sRGB conversion, per-widget fonts with weight,
-/// the scroll bar style and width, and accessibility flags.
-///
-/// # Errors
-///
-/// Returns `Error::ReaderFailed` if neither light nor dark appearance can be created
-/// (extremely unlikely on any macOS version that supports these APIs).
-///
-/// Internal reader dispatched through the [`crate::reader::ThemeReader`] trait
-/// by [`crate::pipeline::select_reader`]; external consumers should use
-/// [`SystemTheme::from_system()`](crate::SystemTheme::from_system).
-///
-/// The body contains no `.await` points — wrapping a sync implementation in
-/// an async trait method produces a future that resolves immediately.
-#[cfg(all(target_os = "macos", feature = "macos"))]
-pub(crate) struct MacosReader;
-
-#[cfg(all(target_os = "macos", feature = "macos"))]
-#[async_trait::async_trait]
-impl crate::reader::ThemeReader for MacosReader {
-    async fn read(&self) -> crate::Result<crate::ReaderResult> {
-        read_macos()
-    }
-}
-
-#[cfg(all(target_os = "macos", feature = "macos"))]
-fn read_macos() -> crate::Result<crate::ReaderResult> {
-    read_macos_settings().map(|settings| reader_result(&settings))
-}
-
-/// Read every setting the reader reads ([`MacosSettings`]): what
-/// [`read_macos`] builds its result from, and the 0.8.0 reader its snapshot
-/// (`next::reader::macos::read`).
+/// Read every setting the reader reads ([`MacosSettings`]): what the 0.8.0
+/// reader builds its snapshot from (`next::reader::macos::read`).
 ///
 /// Returns `Error::ReaderFailed` if neither light nor dark appearance can be
 /// created.
@@ -700,471 +533,10 @@ pub(crate) fn read_macos_settings() -> crate::Result<MacosSettings> {
     })
 }
 
-/// The 0.7.2 reader's result of the settings `settings`: both variants
-/// ([`build_theme`]), each with its appearance's colours, the fonts, the
-/// scroll bar and the disabled on switch's fade, and the accessibility
-/// flags. An appearance that was not read leaves its variant without colours
-/// and without the system and monospaced fonts.
-#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-pub(crate) fn reader_result(settings: &MacosSettings) -> crate::ReaderResult {
-    let variant_defaults = |colors: Option<&AppearanceColors>| match colors {
-        Some(colors) => {
-            let mut defaults = defaults_of(colors);
-            defaults.font = settings.font.clone();
-            defaults.mono_font = settings.mono_font.clone();
-            defaults
-        }
-        None => crate::ThemeDefaults::default(),
-    };
-    let mut theme = build_theme(
-        variant_defaults(settings.light.as_ref()),
-        variant_defaults(settings.dark.as_ref()),
-        &settings.widget_fonts,
-    );
-
-    let disabled_on_alpha = disabled_checked_alpha(settings.version);
-    for (variant, colors) in [
-        (&mut theme.light, settings.light.as_ref()),
-        (&mut theme.dark, settings.dark.as_ref()),
-    ] {
-        let Some(v) = variant else { continue };
-        if let Some(colors) = colors {
-            apply_per_widget(v, colors);
-        }
-        apply_accent_fades(v, disabled_on_alpha);
-        if let Some(scrollbar) = &settings.scrollbar {
-            v.scrollbar.merge(scrollbar);
-        }
-    }
-
-    let mut acc = crate::AccessibilityPreferences::default();
-    if let Some(rm) = settings.reduce_motion {
-        acc.reduce_motion = rm;
-    }
-    if let Some(hc) = settings.increase_contrast {
-        acc.high_contrast = hc;
-    }
-    if let Some(rt) = settings.reduce_transparency {
-        acc.reduce_transparency = rt;
-    }
-
-    let output = crate::ReaderOutput::Dual {
-        light: Box::new(theme.light.unwrap_or_default()),
-        dark: Box::new(theme.dark.unwrap_or_default()),
-        is_dark: settings.is_dark,
-    };
-
-    crate::ReaderResult {
-        output,
-        name: theme.name,
-        icon_set: theme.icon_set,
-        layout: theme.layout,
-        font_dpi: Some(FONT_DPI),
-        accessibility: acc,
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::model::font::FontSize;
-
-    #[cfg(all(target_os = "macos", feature = "macos"))]
-    #[test]
-    fn from_system_mode_is_the_os_appearance() {
-        let sys = crate::SystemTheme::from_system().unwrap();
-        let expected = if crate::detect::detect_is_dark() {
-            crate::ColorMode::Dark
-        } else {
-            crate::ColorMode::Light
-        };
-        assert_eq!(
-            sys.mode, expected,
-            "SystemTheme::mode must follow AppleInterfaceStyle"
-        );
-    }
-
-    fn sample_widget_fonts() -> WidgetFontData {
-        use crate::model::font::FontSize;
-        WidgetFontData {
-            menu_font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(14.0)),
-                weight: Some(400),
-                ..Default::default()
-            },
-            tooltip_font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(11.0)),
-                weight: Some(400),
-                ..Default::default()
-            },
-            title_bar_font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: Some(700),
-                ..Default::default()
-            },
-        }
-    }
-
-    fn sample_light_defaults() -> crate::ThemeDefaults {
-        use crate::model::font::FontSize;
-        crate::ThemeDefaults {
-            accent_color: Some(crate::Rgba::rgb(0, 122, 255)),
-            background_color: Some(crate::Rgba::rgb(246, 246, 246)),
-            text_color: Some(crate::Rgba::rgb(0, 0, 0)),
-            surface_color: Some(crate::Rgba::rgb(255, 255, 255)),
-            border: crate::model::border::DefaultsBorderSpec {
-                color: Some(crate::Rgba::rgb(200, 200, 200)),
-                ..Default::default()
-            },
-            font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: None,
-                ..Default::default()
-            },
-            mono_font: crate::FontSpec {
-                family: Some("SF Mono".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: None,
-                ..Default::default()
-            },
-            ..Default::default()
-        }
-    }
-
-    fn sample_dark_defaults() -> crate::ThemeDefaults {
-        use crate::model::font::FontSize;
-        crate::ThemeDefaults {
-            accent_color: Some(crate::Rgba::rgb(10, 132, 255)),
-            background_color: Some(crate::Rgba::rgb(30, 30, 30)),
-            text_color: Some(crate::Rgba::rgb(255, 255, 255)),
-            surface_color: Some(crate::Rgba::rgb(44, 44, 46)),
-            border: crate::model::border::DefaultsBorderSpec {
-                color: Some(crate::Rgba::rgb(56, 56, 58)),
-                ..Default::default()
-            },
-            font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: None,
-                ..Default::default()
-            },
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn build_theme_populates_both_variants() {
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-
-        assert!(theme.light.is_some(), "light variant should be Some");
-        assert!(theme.dark.is_some(), "dark variant should be Some");
-
-        // Colors should differ between variants
-        let light = theme.light.as_ref().unwrap();
-        let dark = theme.dark.as_ref().unwrap();
-        assert_ne!(light.defaults.accent_color, dark.defaults.accent_color);
-        assert_ne!(
-            light.defaults.background_color,
-            dark.defaults.background_color
-        );
-
-        // Fonts should be identical in both
-        assert_eq!(light.defaults.font, dark.defaults.font);
-    }
-
-    #[test]
-    fn build_theme_name_is_macos() {
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        assert_eq!(theme.name, "macOS");
-    }
-
-    #[test]
-    fn build_theme_fonts_populated() {
-        use crate::model::font::FontSize;
-        let defaults = crate::ThemeDefaults {
-            font: crate::FontSpec {
-                family: Some("SF Pro".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: None,
-                ..Default::default()
-            },
-            mono_font: crate::FontSpec {
-                family: Some("SF Mono".into()),
-                size: Some(FontSize::Pt(13.0)),
-                weight: None,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let theme = build_theme(defaults.clone(), defaults, &sample_widget_fonts());
-
-        let light = theme.light.as_ref().unwrap();
-        assert_eq!(light.defaults.font.family.as_deref(), Some("SF Pro"));
-        assert_eq!(light.defaults.font.size, Some(FontSize::Pt(13.0)));
-        assert_eq!(light.defaults.mono_font.family.as_deref(), Some("SF Mono"));
-        assert_eq!(light.defaults.mono_font.size, Some(FontSize::Pt(13.0)));
-
-        let dark = theme.dark.as_ref().unwrap();
-        assert_eq!(dark.defaults.font.family.as_deref(), Some("SF Pro"));
-        assert_eq!(dark.defaults.font.size, Some(FontSize::Pt(13.0)));
-    }
-
-    #[test]
-    fn build_theme_defaults_empty_produces_nonempty_variant() {
-        let theme = build_theme(
-            crate::ThemeDefaults::default(),
-            crate::ThemeDefaults::default(),
-            &sample_widget_fonts(),
-        );
-
-        let light = theme.light.as_ref().unwrap();
-        // Variant should not be empty because widget defaults are populated
-        assert!(
-            !light.is_empty(),
-            "light variant should have widget defaults"
-        );
-
-        let dark = theme.dark.as_ref().unwrap();
-        assert!(!dark.is_empty(), "dark variant should have widget defaults");
-    }
-
-    #[test]
-    fn build_theme_colors_propagated_correctly() {
-        let blue = crate::Rgba::rgb(0, 122, 255);
-        let red = crate::Rgba::rgb(255, 59, 48);
-
-        let light_defaults = crate::ThemeDefaults {
-            accent_color: Some(blue),
-            ..Default::default()
-        };
-        let dark_defaults = crate::ThemeDefaults {
-            accent_color: Some(red),
-            ..Default::default()
-        };
-
-        let theme = build_theme(light_defaults, dark_defaults, &sample_widget_fonts());
-
-        let light = theme.light.as_ref().unwrap();
-        let dark = theme.dark.as_ref().unwrap();
-
-        assert_eq!(light.defaults.accent_color, Some(blue));
-        assert_eq!(dark.defaults.accent_color, Some(red));
-    }
-
-    /// A non-default accent reaches the four accent fills through inheritance:
-    /// macOS draws a checked checkbox and radio, an on switch, a slider's value
-    /// and a progress bar in `controlAccentColor` (docs/platform-facts.md:1239,
-    /// :1521, :1317, :1333, ← `defaults.accent_color`), the macOS presets state
-    /// none of them, and the reader writes the accent, not the fills.
-    #[test]
-    fn a_custom_accent_reaches_the_accent_fills() {
-        let red = crate::Rgba::rgb(255, 59, 48);
-        let defaults = |accent| crate::ThemeDefaults {
-            accent_color: Some(accent),
-            ..Default::default()
-        };
-        let theme = build_theme(defaults(red), defaults(red), &sample_widget_fonts());
-        for preset in ["macos-monterey", "macos-tahoe"] {
-            let mut mode = crate::Theme::preset(preset).unwrap().light.unwrap();
-            assert_ne!(mode.defaults.accent_color, Some(red), "{preset}");
-            mode.merge(theme.light.as_ref().unwrap());
-            let r = mode
-                .into_resolved(&crate::ResolutionContext::for_tests())
-                .unwrap();
-            assert_eq!(r.checkbox.checked_background, red, "{preset}");
-            assert_eq!(r.switch.checked_background, red, "{preset}");
-            assert_eq!(r.slider.fill_color, red, "{preset}");
-            assert_eq!(r.progress_bar.fill_color, red, "{preset}");
-        }
-    }
-
-    /// The reader states only what macOS reports (M1-T1-02): `build_theme`
-    /// carries the read colours and fonts and no design constant.
-    #[test]
-    fn build_theme_states_no_design_constants() {
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        for variant in [theme.light.as_ref(), theme.dark.as_ref()] {
-            let mut rest = variant.unwrap().clone();
-            rest.defaults = crate::ThemeDefaults::default();
-            rest.menu.font = None;
-            rest.tooltip.font = None;
-            rest.window.title_bar_font = None;
-            assert_eq!(
-                rest,
-                crate::ThemeMode::default(),
-                "build_theme states a value macOS did not report"
-            );
-        }
-    }
-
-    #[test]
-    fn build_theme_has_icon_set_sf_symbols() {
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-
-        // icon_set is now on Theme, shared across variants
-        assert_eq!(theme.icon_set, Some(crate::IconSet::SfSymbols));
-    }
-
-    #[test]
-    fn build_theme_per_widget_fonts_populated() {
-        let wf = sample_widget_fonts();
-        let theme = build_theme(sample_light_defaults(), sample_dark_defaults(), &wf);
-
-        let light = theme.light.as_ref().unwrap();
-        assert_eq!(
-            light.menu.font.as_ref().unwrap().size,
-            Some(FontSize::Pt(14.0)),
-            "menu font size"
-        );
-        assert_eq!(
-            light.tooltip.font.as_ref().unwrap().size,
-            Some(FontSize::Pt(11.0)),
-            "tooltip font size"
-        );
-        assert_eq!(
-            light.window.title_bar_font.as_ref().unwrap().weight,
-            Some(700),
-            "title bar font weight"
-        );
-
-        // Both variants should have the same per-widget fonts
-        let dark = theme.dark.as_ref().unwrap();
-        assert_eq!(light.menu.font, dark.menu.font);
-        assert_eq!(light.tooltip.font, dark.tooltip.font);
-        assert_eq!(light.window.title_bar_font, dark.window.title_bar_font);
-    }
-
-    #[test]
-    fn build_theme_per_widget_colors_not_populated_by_build() {
-        // build_theme does not populate per-widget colors -- that's done by
-        // from_macos() after build_theme returns. Verify they start as None.
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        let light = theme.light.as_ref().unwrap();
-        assert!(
-            light.input.placeholder_color.is_none(),
-            "placeholder_color starts None (set by from_macos)"
-        );
-        assert!(
-            light.list.alternate_row_background.is_none(),
-            "alternate_row_background starts None"
-        );
-        assert!(light.list.header_font.is_none(), "header_font starts None");
-        assert!(light.list.grid_color.is_none(), "grid_color starts None");
-    }
-
-    #[test]
-    fn build_theme_scrollbar_overlay_not_set_by_build() {
-        // Scrollbar overlay mode is set after build_theme by from_macos().
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        let light = theme.light.as_ref().unwrap();
-        assert!(
-            light.scrollbar.overlay_mode.is_none(),
-            "overlay_mode starts None (set by from_macos)"
-        );
-    }
-
-    /// D12: each preset states its disabled on track as its accent at the
-    /// alpha the reader fades the user's accent by on that preset's
-    /// generation (docs/platform-facts.md:1529): 0x80 on macOS 12 to 15, and
-    /// on the 16 early macOS 26 betas report to an older SDK's binary, which
-    /// the generation table gives macos-monterey; 0x73 from 26.
-    #[test]
-    fn a_disabled_on_switch_is_the_accent_at_its_generations_alpha() {
-        use crate::detect::OsVersion;
-        for (version, preset) in [
-            (OsVersion::new(12, 0, 0), "macos-monterey"),
-            (OsVersion::new(15, 7, 9), "macos-monterey"),
-            (OsVersion::new(16, 0, 0), "macos-monterey"),
-            (OsVersion::new(26, 6, 2), "macos-tahoe"),
-            (OsVersion::new(27, 0, 1), "macos-tahoe"),
-        ] {
-            let theme = crate::Theme::preset(preset).unwrap();
-            for mode in [theme.light.as_ref().unwrap(), theme.dark.as_ref().unwrap()] {
-                let mut read = crate::ThemeMode {
-                    defaults: crate::ThemeDefaults {
-                        accent_color: mode.defaults.accent_color,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                apply_accent_fades(&mut read, disabled_checked_alpha(version));
-                assert_eq!(
-                    read.switch.disabled_checked_background,
-                    mode.switch.disabled_checked_background,
-                    "{preset} on {version}"
-                );
-            }
-        }
-    }
-
-    /// D12: under another accent a disabled on switch is that accent at the
-    /// generation's alpha, and macos-tahoe's selected segment is the accent,
-    /// as macOS 26 draws it (docs/platform-facts.md:1529, :1636), while
-    /// macos-monterey's stays the raised neutral segment.
-    #[test]
-    fn a_custom_accent_reaches_the_disabled_on_switch_and_tahoes_segment() {
-        use crate::detect::OsVersion;
-        let red = crate::Rgba::rgb(224, 56, 62);
-        for (version, preset) in [
-            (OsVersion::new(15, 7, 9), "macos-monterey"),
-            (OsVersion::new(26, 6, 2), "macos-tahoe"),
-        ] {
-            let alpha = disabled_checked_alpha(version);
-            let mut read = crate::ThemeMode {
-                defaults: crate::ThemeDefaults {
-                    accent_color: Some(red),
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            apply_accent_fades(&mut read, alpha);
-            let mut mode = crate::Theme::preset(preset).unwrap().light.unwrap();
-            mode.merge(&read);
-            let r = mode
-                .into_resolved(&crate::ResolutionContext::for_tests())
-                .unwrap();
-            assert_eq!(
-                r.switch.disabled_checked_background,
-                Some(crate::Rgba::new(224, 56, 62, alpha)),
-                "{preset}"
-            );
-            assert_eq!(
-                r.segmented_control.active_background == red,
-                preset == "macos-tahoe",
-                "{preset}"
-            );
-        }
-    }
 
     /// D7: the reader asks for `textInsertionPointColor` from macOS 14 on,
     /// macOS 26's early betas' 16 included, and not below, where the selector
@@ -1198,178 +570,39 @@ mod tests {
         assert_eq!(legacy.groove_width, Some(15.0), "the legacy style's width");
     }
 
-    #[test]
-    fn build_theme_dialog_button_order_not_set_by_build() {
-        // Dialog button order is set after build_theme by from_macos().
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        let light = theme.light.as_ref().unwrap();
-        assert!(
-            light.dialog.button_order.is_none(),
-            "button_order starts None (set by from_macos)"
-        );
-    }
+    // === The NSColors read (platform-facts.md:1055, :1060, :1062-1063, :1210) ===
 
-    #[test]
-    fn build_theme_accessibility_not_set_by_build() {
-        // Accessibility flags are set after build_theme by from_macos().
-        let theme = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        // Accessibility fields live on AccessibilityPreferences (constructed
-        // by the pipeline), not on ThemeDefaults.
-        assert!(theme.light.is_some());
-    }
-
-    #[test]
-    fn test_macos_resolve_validate() {
-        // Load the macos-monterey preset as base (provides full color/geometry/spacing).
-        let mut base = crate::Theme::preset("macos-monterey").unwrap();
-        // Build reader output with sample data (simulates from_macos() on real hardware).
-        let reader_output = build_theme(
-            sample_light_defaults(),
-            sample_dark_defaults(),
-            &sample_widget_fonts(),
-        );
-        // Merge reader output on top of preset.
-        base.merge(&reader_output);
-
-        // Test light variant.
-        let mut light = base
-            .light
-            .clone()
-            .expect("light variant should exist after merge");
-        light.resolve_all();
-        let resolved = light.validate().unwrap_or_else(|e| {
-            panic!("macOS resolve/validate pipeline failed (light): {e}");
-        });
-
-        // Spot-check: reader-sourced fields present.
-        assert_eq!(
-            resolved.defaults.accent_color,
-            crate::Rgba::rgb(0, 122, 255),
-            "accent should be from macOS reader"
-        );
-        assert_eq!(
-            resolved.defaults.font.family.as_ref(),
-            "SF Pro",
-            "font family should be from macOS reader"
-        );
-        // icon_set is now on Theme/SystemTheme, not on ResolvedTheme
-
-        // Test dark variant too.
-        let mut dark = base
-            .dark
-            .clone()
-            .expect("dark variant should exist after merge");
-        dark.resolve_all();
-        let resolved_dark = dark.validate().unwrap_or_else(|e| {
-            panic!("macOS resolve/validate pipeline failed (dark): {e}");
-        });
-        assert_eq!(
-            resolved_dark.defaults.accent_color,
-            crate::Rgba::rgb(10, 132, 255),
-            "dark accent should be from macOS reader"
-        );
-    }
-
-    // === Border colour (platform-facts.md:1055: separatorColor) ===
-
+    /// The border's colour is read from `NSColor.separatorColor`.
     #[cfg(all(target_os = "macos", feature = "macos"))]
     #[test]
-    fn read_appearance_colors_reads_border_color_from_separator_color() {
-        let defaults = super::defaults_of(&super::read_appearance_colors());
+    fn read_appearance_colors_reads_the_separator_color() {
         assert!(
-            defaults.border.color.is_some(),
-            "defaults.border.color should be read from NSColor.separatorColor"
+            super::read_appearance_colors().separator.is_some(),
+            "NSColor.separatorColor should be read"
         );
     }
 
-    // === The NSColor mapping (platform-facts.md:1057, :1060, :1062-1063, :1210) ===
-
+    /// The selection's colours are read from the NSColors platform-facts
+    /// names: `alternateSelectedControlTextColor`, `labelColor` (the
+    /// unfocused selection's text), `selectedTextColor` and
+    /// `selectedTextBackgroundColor`.
     #[cfg(all(target_os = "macos", feature = "macos"))]
     #[test]
-    fn read_appearance_colors_maps_selection_and_shadow_as_platform_facts_names() {
+    fn read_appearance_colors_reads_the_selection_as_platform_facts_names() {
         let srgb = NSColorSpace::sRGBColorSpace();
-        let defaults = super::defaults_of(&super::read_appearance_colors());
+        let read = super::read_appearance_colors();
         assert_eq!(
-            defaults.shadow_color, None,
-            "NSColor.shadowColor is not the drawn shadow (platform-facts.md:1057)"
-        );
-        assert_eq!(
-            defaults.selection_text_color,
+            read.alternate_selected_control_text,
             nscolor_to_rgba(&NSColor::alternateSelectedControlTextColor(), &srgb)
         );
+        assert_eq!(read.label, nscolor_to_rgba(&NSColor::labelColor(), &srgb));
         assert_eq!(
-            defaults.selection_inactive_text_color,
-            nscolor_to_rgba(&NSColor::labelColor(), &srgb)
-        );
-        assert_eq!(
-            defaults.text_selection_color,
+            read.selected_text,
             nscolor_to_rgba(&NSColor::selectedTextColor(), &srgb)
         );
         assert_eq!(
-            defaults.text_selection_background,
+            read.selected_text_background,
             nscolor_to_rgba(&NSColor::selectedTextBackgroundColor(), &srgb)
         );
-    }
-
-    #[cfg(all(target_os = "macos", feature = "macos"))]
-    #[test]
-    fn from_system_reports_the_running_generation() {
-        let sys = crate::SystemTheme::from_system().unwrap();
-        let (preset, matched) = crate::detect::macos_generation(super::os_version());
-        assert_eq!(sys.preset, preset.name);
-        assert_eq!(sys.version_match, Some(matched));
-    }
-
-    #[cfg(all(target_os = "macos", feature = "macos"))]
-    #[test]
-    fn read_macos_leaves_the_text_field_selection_to_inheritance() {
-        let result = super::read_macos().unwrap();
-        assert!(
-            matches!(
-                &result.output,
-                crate::ReaderOutput::Dual { light, .. } if light.input.selection_background.is_none()
-            ),
-            "the reader should return both variants, light input.selection_background unset: it \
-             inherits defaults.text_selection_background (platform-facts.md:1210)"
-        );
-        assert!(
-            matches!(
-                &result.output,
-                crate::ReaderOutput::Dual { dark, .. } if dark.input.selection_background.is_none()
-            ),
-            "the reader should return both variants, dark input.selection_background unset: it \
-             inherits defaults.text_selection_background (platform-facts.md:1210)"
-        );
-    }
-
-    // === Plan 94-03 (G8): MacosReader ThemeReader impl ===
-    //
-    // Locks the G8 contract on the macOS side: a unit struct `MacosReader`
-    // exists at the module root and implements `crate::reader::ThemeReader`.
-    // Before Task 2 lands, this fails to compile (`no struct MacosReader` /
-    // `unresolved module crate::reader`).
-    //
-    // The trait object coercion is the structural object-safety probe. Body
-    // is gated on `cfg(all(target_os = "macos", feature = "macos"))` so that
-    // the non-macOS build only compile-checks the trait path reference.
-    #[test]
-    fn macos_reader_exists() {
-        // Reference the trait path once so name resolution fires on all
-        // targets regardless of whether the MacosReader struct is compiled.
-        let _: Option<&dyn crate::reader::ThemeReader> = None;
-
-        #[cfg(all(target_os = "macos", feature = "macos"))]
-        {
-            let r: Box<dyn crate::reader::ThemeReader> = Box::new(super::MacosReader);
-            let _ = &r;
-        }
     }
 }

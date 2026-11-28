@@ -891,23 +891,6 @@ pub fn load_custom_icon_in(
     load_provider_icon(provider, set, icon_theme, color, size)
 }
 
-/// The runtime-set load behind
-/// [`SystemTheme::icon`](crate::SystemTheme::icon): `id` from `set` in
-/// `color` at `size`, a freedesktop icon from `theme` (the system's where
-/// `None`).
-pub(crate) fn load_icon_in<'a>(
-    id: IconId<'a>,
-    set: IconSet,
-    theme: Option<&'a str>,
-    color: Option<Rgba>,
-    size: Option<u32>,
-) -> Option<IconData> {
-    match id {
-        IconId::Custom(provider) => load_provider_icon(provider, set, theme, color, size),
-        id => load_set_icon(id, set, theme, color, size),
-    }
-}
-
 /// A provider's icon: its name for `set` through the set's loader, else its
 /// own SVG, coloured.
 fn load_provider_icon(
@@ -2296,23 +2279,6 @@ mod runtime_set_icon_tests {
     fn unsized_provider_is_accepted() {
         let provider: &dyn IconProvider = &SvgOnlyProvider;
         assert!(load_custom_icon(provider, IconSet::Material, None, None).is_some());
-    }
-
-    #[test]
-    #[cfg(feature = "material-icons")]
-    fn custom_id_in_the_dispatcher_is_coloured() {
-        let provider: &dyn IconProvider = &IconRole::ActionCopy;
-        let svg = svg_text(
-            load_icon_in(
-                IconId::Custom(provider),
-                IconSet::Material,
-                None,
-                Some(COLOR),
-                None,
-            )
-            .unwrap(),
-        );
-        assert!(svg.contains("#123456"), "{svg}");
     }
 
     #[test]

@@ -216,3 +216,49 @@ fn the_preset_is_the_running_generation() {
         assert_eq!(snapshot.preset, preset, "{version:?}");
     }
 }
+
+/// A version outside its generation's verified versions is diagnosed with
+/// the version, the preset and the match; a verified one is not (spec §8,
+/// the comment above the readers; 0.7.2's
+/// `the_diagnostic_names_the_version_and_its_preset` in `pipeline.rs`).
+#[test]
+fn a_version_outside_its_generation_is_diagnosed() {
+    let diagnosed = |version| {
+        snapshot_from_settings(&MacosSettings { version, ..read() })
+            .overrides
+            .diagnostics
+            .iter()
+            .filter(|d| d.source == "OS version")
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        diagnosed(OsVersion::new(27, 0, 1)),
+        ["27.0.1 (macos-tahoe, preset older than the OS)"]
+    );
+    assert_eq!(
+        diagnosed(OsVersion::new(11, 7, 10)),
+        ["11.7.10 (macos-monterey, preset newer than the OS)"]
+    );
+    for verified in [OsVersion::new(26, 6, 2), OsVersion::new(15, 7, 9)] {
+        assert!(diagnosed(verified).is_empty(), "{verified:?}");
+    }
+}
+
+/// The live read's scheme follows `AppleInterfaceStyle` (0.7.2's
+/// `from_system_mode_is_the_os_appearance` in `macos.rs`).
+#[cfg(all(target_os = "macos", feature = "macos"))]
+#[test]
+fn the_live_scheme_is_the_os_appearance() -> Result<(), crate::next::Error> {
+    let snapshot = super::read()?;
+    let expected = if crate::detect::detect_is_dark() {
+        Scheme::Dark
+    } else {
+        Scheme::Light
+    };
+    assert_eq!(
+        snapshot.context.scheme, expected,
+        "the scheme must follow AppleInterfaceStyle"
+    );
+    Ok(())
+}

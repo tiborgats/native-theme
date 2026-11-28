@@ -38,12 +38,32 @@ const SOURCE: &str = "windows";
 /// cannot be read, as 0.7.2's reader fails.
 #[cfg(all(target_os = "windows", feature = "windows"))]
 pub(crate) fn read() -> Result<SystemSnapshot, Error> {
-    crate::windows::read_windows_settings()
+    let mut snapshot = crate::windows::read_windows_settings()
         .map(|settings| snapshot_from_settings(&settings))
         .map_err(|error| Error::ReaderFailed {
             reader: SOURCE,
             message: error.to_string(),
-        })
+        })?;
+    snapshot
+        .overrides
+        .diagnostics
+        .extend(version_diagnostic(crate::windows::os_version()));
+    Ok(snapshot)
+}
+
+/// The OS-version diagnostic of the running Windows build `version`
+/// ([`super::os_version_diagnostic`] over `detect`'s Windows generation
+/// table): Windows 10 under `windows-11`, or a build newer than the
+/// newest verified one.
+#[cfg_attr(
+    not(any(test, all(target_os = "windows", feature = "windows"))),
+    allow(dead_code)
+)]
+pub(crate) fn version_diagnostic(
+    version: crate::detect::OsVersion,
+) -> Option<super::DiagnosticEntry> {
+    let (generation, matched) = crate::detect::windows_generation(version);
+    super::os_version_diagnostic(version, generation.name, matched)
 }
 
 /// The snapshot of the settings `settings` states: the `windows-11` preset,

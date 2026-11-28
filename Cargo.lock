@@ -6015,7 +6015,6 @@ version = "0.7.2"
 dependencies = [
  "ashpd 0.13.13",
  "async-io",
- "async-trait",
  "block2 0.6.2",
  "configparser",
  "dhat",

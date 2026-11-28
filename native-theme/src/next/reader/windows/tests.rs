@@ -239,3 +239,54 @@ fn the_accessibility_settings_reach_the_context() {
         assert_eq!(snapshot.overrides.diagnostics.len(), 1);
     }
 }
+
+/// A build outside `windows-11`'s verified builds is diagnosed with the
+/// version, the preset and the match; a verified one is not (spec §8, the
+/// comment above the readers; 0.7.2's
+/// `the_diagnostic_names_the_version_and_its_preset` in `pipeline.rs`).
+#[test]
+fn a_build_outside_windows_11s_is_diagnosed() {
+    use crate::detect::OsVersion;
+    let message = |version| version_diagnostic(version).map(|d| (d.source, d.message));
+    assert_eq!(
+        message(OsVersion::new(10, 0, 19045)),
+        Some((
+            "OS version",
+            "10.0.19045 (windows-11, preset newer than the OS)".to_string()
+        ))
+    );
+    assert_eq!(
+        message(OsVersion::new(10, 0, 26300)),
+        Some((
+            "OS version",
+            "10.0.26300 (windows-11, preset older than the OS)".to_string()
+        ))
+    );
+    assert_eq!(message(OsVersion::new(10, 0, 26200)), None);
+    assert_eq!(message(OsVersion::new(10, 0, 22000)), None);
+}
+
+/// The reader maps the system's blink time: its settings state what the
+/// value just read gives, whatever it is (0.7.2's
+/// `the_windows_reader_maps_the_systems_blink_time` in `windows.rs`).
+#[cfg(all(target_os = "windows", feature = "windows"))]
+#[test]
+fn the_windows_reader_maps_the_systems_blink_time() -> Result<(), crate::next::Error> {
+    let time = crate::windows::read_caret_blink_time();
+    let caret = read()?.overrides;
+    let want = match time {
+        0 => (None, None, None),
+        u32::MAX => (None, Some(0), None),
+        time => (Some(time), Some(time), None),
+    };
+    assert_eq!(
+        (
+            caret.caret_blink_on_ms,
+            caret.caret_blink_off_ms,
+            caret.caret_blink_timeout_ms
+        ),
+        want,
+        "{time}"
+    );
+    Ok(())
+}
