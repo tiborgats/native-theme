@@ -1,5 +1,5 @@
-//! The widget [`crate::tab_flares()`] returns: the selected tab's outward
-//! bottom corners, drawn over a row of tabs after the row.
+//! The widget [`crate::next::tab_flares()`] returns: the selected tab's
+//! outward bottom corners, drawn over a row of tabs after the row.
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::Quad;
@@ -8,24 +8,20 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, mouse, overlay, renderer,
 };
-#[cfg(test)]
-use native_theme::theme::{ResolvedTabTheme, TabIndicatorSide};
 
-#[cfg(test)]
-use crate::palette::to_color;
-
-/// What [`crate::tab_flares()`] draws, read from the tab theme
-/// ([`tab_flares_look`]).
+/// What [`crate::next::tab_flares()`] draws, read from the tab theme
+/// ([`crate::next::tab_flares_look`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FlareLook {
-    /// `tab.active_background`: the flares' fill and the strip's.
+    /// `tab.tab(SELECTED).fill`: the flares' fill and the strip's.
     pub(crate) fill: Color,
-    /// `tab.border.color`: the outline continued down each curve.
+    /// The colour of `tab.tab(SELECTED).stroke`: the outline continued down
+    /// each curve.
     pub(crate) outline: Color,
     /// `tab.active_outward_corner_radius`, `r`: positive and finite.
     pub(crate) radius: f32,
-    /// `tab.border.line_width`, `w`: 0 where it is not a non-negative,
-    /// finite length.
+    /// The width of `tab.tab(SELECTED).stroke`, `w`: 0 where it is not a
+    /// non-negative, finite length.
     pub(crate) width: f32,
     /// Whether the strip over the selected tab's bottom edge is drawn: where
     /// the outline has a width and no bottom-side indicator covers that edge
@@ -92,37 +88,6 @@ pub(crate) struct Flare {
     pub(crate) outline: Option<Ring>,
 }
 
-/// The 0.7.2 model's flare look, kept for the tests that still read it:
-/// `None` unless the theme states a positive, finite
-/// `tab.active_outward_corner_radius`.
-#[cfg(test)]
-pub(crate) fn tab_flares_look(t: &ResolvedTabTheme) -> Option<FlareLook> {
-    let bottom_line =
-        tab_indicator_strip(t).is_some_and(|(_, _, side)| side == TabIndicatorSide::Bottom);
-    flares_look_from(
-        t.active_outward_corner_radius,
-        t.border.line_width,
-        to_color(t.active_background),
-        to_color(t.border.color),
-        bottom_line,
-    )
-}
-
-/// The indicator strip of the 0.7.2 model: its colour, its thickness and
-/// the side it runs along, or `None` where the theme leaves any of the three
-/// unstated, or states a width that is not a positive, finite length.
-#[cfg(test)]
-fn tab_indicator_strip(t: &ResolvedTabTheme) -> Option<(Color, f32, TabIndicatorSide)> {
-    let (Some(color), Some(width), Some(side)) = (
-        t.active_indicator_color,
-        t.active_indicator_width,
-        t.active_indicator_side,
-    ) else {
-        return None;
-    };
-    (width.is_finite() && width > 0.0).then(|| (to_color(color), width, side))
-}
-
 /// [`FlareLook`] of the outward radius `radius`, the selected tab's outline
 /// `line_width` wide in `outline` and its fill `fill`, `bottom_line` where
 /// an indicator line covers the tab's bottom edge: `None` unless `radius` is
@@ -171,9 +136,9 @@ impl FlareLook {
     /// (docs/platform-facts.md §2.11): the left one's right edge at `x0 + w`,
     /// the right one's left edge at `x1 - w`. About the square's upper outer
     /// corner, a fill ring from `max(r - w, 0)` out to `r * sqrt(2) + 1`,
-    /// past the square's far corner, in `tab.active_background`, and, where
+    /// past the square's far corner, in [`fill`](Self::fill), and, where
     /// `w` is positive, an outline ring from `max(r - w, 0)` to `r` in
-    /// `tab.border.color`, painted over it.
+    /// [`outline`](Self::outline), painted over it.
     pub(crate) fn flares(&self, tab: Rectangle) -> [Flare; 2] {
         let (r, w) = (self.radius, self.width);
         let top = tab.y + tab.height - r;
@@ -206,7 +171,7 @@ fn node_at<'l>(layout: Layout<'l>, path: &[usize]) -> Option<Layout<'l>> {
 }
 
 /// `content`, and over it, about the node at `selected` in its layout, the
-/// strip and the flares of `look` ([`crate::tab_flares()`]). It hands every
+/// strip and the flares of `look` ([`crate::next::tab_flares()`]). It hands every
 /// method but `draw` to `content`, its tree state and its layout included,
 /// so wrapping changes neither.
 pub(crate) struct TabFlares<'a, Message, Renderer> {
@@ -378,22 +343,54 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use iced_widget::{Row, Space, container};
-    use native_theme::theme::{ColorMode, ResolvedTheme};
+    use native_theme::next::{
+        Paint, PartPatch, Preset, ResolvedTheme, Stroke, TabIndicatorSide, TabRule, Theme as Model,
+        ThemeContext, ThemePatch, WidgetState,
+    };
 
-    /// `windows-11` light, resolved, with `tab.active_outward_corner_radius`
-    /// set to 4 on it, as the preset states it (G3 T15): spec §12.2's theme,
-    /// whatever the preset says.
-    fn curving_out() -> ResolvedTheme {
-        let mut r = native_theme::theme::Theme::preset("windows-11")
-            .unwrap()
-            .resolve(ColorMode::Light)
-            .unwrap()
-            .variant;
+    use crate::next::{Mapped, tab_flares_look, to_color};
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// `windows-11` light, resolved with `patch` laid over it, and
+    /// `tab.active_outward_corner_radius` set to 4 on it, as the preset
+    /// states it (G3 T15): spec §12.2's theme, whatever the preset says.
+    fn curving_out_with(patch: ThemePatch) -> ResolvedTheme {
+        let mut r = Model::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
         r.tab.active_outward_corner_radius = Some(4.0);
+        r
+    }
+
+    /// [`curving_out_with`] no patch.
+    fn curving_out() -> ResolvedTheme {
+        curving_out_with(ThemePatch::new())
+    }
+
+    /// The flares `r` states, an error where it states none.
+    fn flares_of(r: &ResolvedTheme) -> Result<FlareLook, Box<dyn std::error::Error>> {
+        Ok(tab_flares_look(r)?.ok_or("a radius")?)
+    }
+
+    /// The fill of the test's indicator line.
+    const LINE: native_theme::next::Color = native_theme::next::Color::new(0.1, 0.2, 0.9, 1.0);
+
+    /// [`curving_out`] with a selected-tab indicator 2 thick in [`LINE`]
+    /// along `side`.
+    fn indicated(side: TabIndicatorSide) -> ResolvedTheme {
+        let patch = ThemePatch::new().tab(
+            TabRule::new().states(WidgetState::SELECTED).indicator(
+                PartPatch::new()
+                    .fill(Paint::Solid(LINE))
+                    .min_size([None, Some(2.0)]),
+            ),
+        );
+        let mut r = curving_out_with(patch);
+        r.tab.indicator_side = Some(side);
         r
     }
 
@@ -445,11 +442,15 @@ mod tests {
     /// A row of three tabs, each a container 100 by 32 filled [`TAB`], 10
     /// apart, padded 4 at both ends, wrapped in `tab_flares` with
     /// `selected`, drawn in `viewport`: what it drew, in order.
-    fn drawn(resolved: &ResolvedTheme, selected: &[usize], viewport: Rectangle) -> Vec<Drawn> {
-        draw(
-            crate::tab_flares_with(tab_flares_look(&resolved.tab), tab_row(), selected),
+    fn drawn(
+        resolved: &ResolvedTheme,
+        selected: &[usize],
+        viewport: Rectangle,
+    ) -> Mapped<Vec<Drawn>> {
+        Ok(draw(
+            crate::next::tab_flares(resolved, tab_row(), selected)?,
             viewport,
-        )
+        ))
     }
 
     /// The row of three tabs [`drawn`] draws.
@@ -516,16 +517,27 @@ mod tests {
         (a - b).abs() < 1e-4
     }
 
-    /// The look reads the theme: the fill `tab.active_background`, the
-    /// outline `tab.border.color`, `r` and `w`, and the strip only where `w`
-    /// is positive and no bottom-side indicator is stated; none for a radius
-    /// unstated, 0, negative or not finite.
+    /// The look reads the theme: the fill `tab.tab(SELECTED).fill`, the
+    /// outline the colour of its stroke, `r` and `w` its width, and the
+    /// strip only where `w` is positive and no bottom-side indicator is
+    /// stated; none for a radius unstated, 0, negative or not finite. A
+    /// stated width that is not a non-negative, finite length is 0
+    /// ([`flares_look_from`]: the model refuses such a width, so it is
+    /// handed in directly).
     #[test]
-    fn the_look_is_the_themes() {
+    fn the_look_is_the_themes() -> TestResult {
         let r = curving_out();
-        let look = tab_flares_look(&r.tab).expect("windows-11 with r = 4 curves out");
-        assert_eq!(look.fill, to_color(r.tab.active_background));
-        assert_eq!(look.outline, to_color(r.tab.border.color));
+        let look = flares_of(&r)?;
+        let tab = r.tab.tab(WidgetState::SELECTED);
+        let Paint::Solid(fill) = tab.fill else {
+            return Err("windows-11's selected tab has a solid fill".into());
+        };
+        let Stroke::Uniform { width, color, .. } = tab.stroke else {
+            return Err("windows-11's selected tab has a uniform stroke".into());
+        };
+        assert_eq!(look.fill, to_color(fill));
+        assert_eq!(look.outline, to_color(color));
+        assert_eq!(width, 1.0);
         assert_eq!((look.radius, look.width, look.strip), (4.0, 1.0, true));
         for radius in [
             None,
@@ -534,24 +546,22 @@ mod tests {
             Some(f32::NAN),
             Some(f32::INFINITY),
         ] {
-            let mut t = r.tab.clone();
-            t.active_outward_corner_radius = radius;
-            assert_eq!(tab_flares_look(&t), None, "{radius:?}");
+            let mut t = r.clone();
+            t.tab.active_outward_corner_radius = radius;
+            assert_eq!(tab_flares_look(&t)?, None, "{radius:?}");
         }
         for (width, want) in [(0.0, 0.0), (f32::NAN, 0.0), (-1.0, 0.0), (2.0, 2.0)] {
-            let mut t = r.tab.clone();
-            t.border.line_width = width;
-            let look = tab_flares_look(&t).expect("a radius");
+            let look = flares_look_from(Some(4.0), width, look.fill, look.outline, false)
+                .ok_or("a radius")?;
             assert_eq!(look.width, want, "{width}");
             assert_eq!(look.strip, want > 0.0, "{width}");
         }
-        let mut t = r.tab.clone();
-        t.active_indicator_color = Some(r.tab.border.color);
-        t.active_indicator_width = Some(2.0);
-        t.active_indicator_side = Some(TabIndicatorSide::Bottom);
-        assert!(!tab_flares_look(&t).expect("a radius").strip, "bottom");
-        t.active_indicator_side = Some(TabIndicatorSide::Top);
-        assert!(tab_flares_look(&t).expect("a radius").strip, "top");
+        assert!(
+            !flares_of(&indicated(TabIndicatorSide::Bottom))?.strip,
+            "bottom"
+        );
+        assert!(flares_of(&indicated(TabIndicatorSide::Top))?.strip, "top");
+        Ok(())
     }
 
     /// Spec §12.2's numbers, for a tab at x 100 to 200, y 10 to 42, under
@@ -562,9 +572,9 @@ mod tests {
     /// `[x0 + 1, x1 - 1] x [y1 - 1, y1]`. Where `w` is 0 the fill runs from
     /// `r` and there is no outline; where `w` reaches `r` the fill is a disc.
     #[test]
-    fn the_flares_are_the_shapes_geometry() {
+    fn the_flares_are_the_shapes_geometry() -> TestResult {
         let r = curving_out();
-        let look = tab_flares_look(&r.tab).expect("a radius");
+        let look = flares_of(&r)?;
         let tab = Rectangle::new(Point::new(100.0, 10.0), Size::new(100.0, 32.0));
         let far = 4.0 * std::f32::consts::SQRT_2 + 1.0;
         let [left, right] = look.flares(tab);
@@ -581,7 +591,7 @@ mod tests {
             assert_eq!(flare.fill.inner, 3.0);
             assert!(close(flare.fill.outer, far), "{}", flare.fill.outer);
             assert_eq!(flare.fill.color, look.fill);
-            let outline = flare.outline.expect("w = 1");
+            let outline = flare.outline.ok_or("w = 1")?;
             assert_eq!(
                 (outline.centre, outline.inner, outline.outer, outline.color),
                 (Point::new(x, 38.0), 3.0, 4.0, look.outline)
@@ -613,31 +623,31 @@ mod tests {
             ))
         );
 
-        let mut t = r.tab.clone();
-        t.border.line_width = 0.0;
-        let bare = tab_flares_look(&t).expect("a radius");
+        let with_width =
+            |w| flares_look_from(Some(4.0), w, look.fill, look.outline, false).ok_or("a radius");
+        let bare = with_width(0.0)?;
         let [left, _] = bare.flares(tab);
         assert_eq!(left.fill.inner, 4.0);
         assert_eq!(left.outline, None);
         assert_eq!(left.square.x, 96.0);
         assert_eq!(bare.strip(tab), None);
 
-        t.border.line_width = 4.0;
-        let thick = tab_flares_look(&t).expect("a radius");
+        let thick = with_width(4.0)?;
         let [left, _] = thick.flares(tab);
         let (quad, background) = left.fill.quad();
         assert_eq!(quad.border.width, 0.0);
         assert_eq!(background, Background::Color(thick.fill), "a disc");
+        Ok(())
     }
 
     /// The wrapper draws the tabs, then the strip, then the two flares,
     /// each in a layer of its square: the fill ring and the outline ring,
     /// unsnapped, after every tab's quad.
     #[test]
-    fn the_flares_are_drawn_after_the_tabs() {
+    fn the_flares_are_drawn_after_the_tabs() -> TestResult {
         let r = curving_out();
-        let look = tab_flares_look(&r.tab).expect("a radius");
-        let drawn = drawn(&r, &[1], WINDOW);
+        let look = flares_of(&r)?;
+        let drawn = drawn(&r, &[1], WINDOW)?;
         let tabs: Vec<Rectangle> = (0..3)
             .map(|i| {
                 Rectangle::new(
@@ -652,7 +662,7 @@ mod tests {
             "the tabs, first, at 4 in from the row's start"
         );
         let rest: Vec<Drawn> = drawn.into_iter().skip(3).collect();
-        let selected = tabs.get(1).copied().expect("three tabs");
+        let selected = tabs.get(1).copied().ok_or("three tabs")?;
         let [left, right] = look.flares(selected);
         let ring = |ring: Ring| {
             let (quad, background) = ring.quad();
@@ -660,7 +670,7 @@ mod tests {
         };
         let mut want = vec![Drawn::Quad(
             Quad {
-                bounds: look.strip(selected).expect("w = 1"),
+                bounds: look.strip(selected).ok_or("w = 1")?,
                 ..Quad::default()
             },
             Background::Color(look.fill),
@@ -668,7 +678,7 @@ mod tests {
         for flare in [left, right] {
             want.push(Drawn::Layer(flare.square));
             want.push(ring(flare.fill));
-            want.push(ring(flare.outline.expect("w = 1")));
+            want.push(ring(flare.outline.ok_or("w = 1")?));
             want.push(Drawn::EndLayer);
         }
         assert_eq!(rest, want);
@@ -680,6 +690,7 @@ mod tests {
             rings.clone().count() == 4 && rings.clone().all(|q| !q.snap),
             "no ring snaps"
         );
+        Ok(())
     }
 
     /// The path `&[0, i]` an `iced_aw` `Tabs` with its bar on top takes,
@@ -688,23 +699,22 @@ mod tests {
     /// panel below it, `&[0, 1]` names the row's second tab, and the empty
     /// path the whole column (its left flare cut by the window).
     #[test]
-    fn a_nested_path_names_the_tab_in_its_bar() {
+    fn a_nested_path_names_the_tab_in_its_bar() -> TestResult {
         let r = curving_out();
-        let look = tab_flares_look(&r.tab).expect("a radius");
-        let squares = |path: &[usize]| -> Vec<Rectangle> {
+        let look = flares_of(&r)?;
+        let squares = |path: &[usize]| -> Mapped<Vec<Rectangle>> {
             let bar_and_panel = iced_widget::Column::new()
                 .push(tab_row())
                 .push(container(Space::new()).width(100.0).height(50.0));
-            draw(
-                crate::tab_flares_with(tab_flares_look(&r.tab), bar_and_panel, path),
-                WINDOW,
+            Ok(
+                draw(crate::next::tab_flares(&r, bar_and_panel, path)?, WINDOW)
+                    .into_iter()
+                    .filter_map(|d| match d {
+                        Drawn::Layer(bounds) => Some(bounds),
+                        _ => None,
+                    })
+                    .collect(),
             )
-            .into_iter()
-            .filter_map(|d| match d {
-                Drawn::Layer(bounds) => Some(bounds),
-                _ => None,
-            })
-            .collect()
         };
         let second = Rectangle::new(Point::new(114.0, 0.0), Size::new(100.0, 32.0));
         let column = Rectangle::new(Point::ORIGIN, Size::new(328.0, 82.0));
@@ -714,51 +724,51 @@ mod tests {
                 .iter()
                 .filter_map(|f| f.square.intersection(&WINDOW))
                 .collect();
-            assert_eq!(squares(path), want, "{path:?}");
+            assert_eq!(squares(path)?, want, "{path:?}");
         }
+        Ok(())
     }
 
     /// Nothing more is drawn with the radius unstated, or about a path that
     /// names no node: past the last tab, or below a tab's one child, an
     /// empty space with none.
     #[test]
-    fn nothing_more_is_drawn_without_the_radius_or_a_tab() {
+    fn nothing_more_is_drawn_without_the_radius_or_a_tab() -> TestResult {
         let mut r = curving_out();
         for path in [&[3][..], &[0, 0, 0], &[5, 1]] {
-            let drawn = drawn(&r, path, WINDOW);
+            let drawn = drawn(&r, path, WINDOW)?;
             assert_eq!(drawn.len(), 3, "{path:?}: {drawn:?}");
         }
         r.tab.active_outward_corner_radius = None;
-        let drawn = drawn(&r, &[1], WINDOW);
+        let drawn = drawn(&r, &[1], WINDOW)?;
         assert_eq!(drawn.len(), 3, "{drawn:?}");
+        Ok(())
     }
 
     /// With a bottom-side indicator stated, the strip is not drawn: the
     /// line covers the bottom edge itself; the flares are.
     #[test]
-    fn a_bottom_indicator_takes_the_strips_place() {
-        let mut r = curving_out();
-        r.tab.active_indicator_color = Some(r.tab.border.color);
-        r.tab.active_indicator_width = Some(2.0);
-        r.tab.active_indicator_side = Some(TabIndicatorSide::Bottom);
-        let drawn = drawn(&r, &[0], WINDOW);
+    fn a_bottom_indicator_takes_the_strips_place() -> TestResult {
+        let r = indicated(TabIndicatorSide::Bottom);
+        let drawn = drawn(&r, &[0], WINDOW)?;
         let rest: Vec<&Drawn> = drawn.iter().skip(3).collect();
         assert!(matches!(rest.first(), Some(Drawn::Layer(_))), "{rest:?}");
         assert_eq!(rest.len(), 8, "{rest:?}");
+        Ok(())
     }
 
     /// A viewport that cuts a flare's square clips that flare's layer to the
     /// intersection; a viewport the selected tab's squares lie outside of
     /// draws no flare layer.
     #[test]
-    fn the_viewport_cuts_the_flares() {
+    fn the_viewport_cuts_the_flares() -> TestResult {
         let r = curving_out();
-        let look = tab_flares_look(&r.tab).expect("a radius");
+        let look = flares_of(&r)?;
         let selected = Rectangle::new(Point::new(4.0, 0.0), Size::new(100.0, 32.0));
         let [left, right] = look.flares(selected);
         // From the left square's middle onwards.
         let viewport = Rectangle::new(Point::new(3.0, 0.0), Size::new(500.0, 100.0));
-        let layers: Vec<Rectangle> = drawn(&r, &[0], viewport)
+        let layers: Vec<Rectangle> = drawn(&r, &[0], viewport)?
             .into_iter()
             .filter_map(|d| match d {
                 Drawn::Layer(bounds) => Some(bounds),
@@ -773,10 +783,11 @@ mod tests {
             ]
         );
         let away = Rectangle::new(Point::new(300.0, 0.0), Size::new(500.0, 100.0));
-        let drawn = drawn(&r, &[0], away);
+        let drawn = drawn(&r, &[0], away)?;
         assert!(
             !drawn.iter().any(|d| matches!(d, Drawn::Layer(_))),
             "{drawn:?}"
         );
+        Ok(())
     }
 }
