@@ -1044,6 +1044,38 @@ pub(crate) fn role_image(
         .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
+/// [`role_image`] in `colour` alone, as gpui draws an `Icon` in its one colour: loaded in
+/// `colour` (`IconKey::tint`), and then, as a freedesktop icon whose own stylesheet sets its
+/// colour keeps it there (Breeze's `current-color-scheme`), its `currentColor`, black and
+/// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`). An image
+/// is as [`role_image`] gives it, taking no colour.
+pub(crate) fn role_image_in(
+    ui: &egui::Ui,
+    (role, set): (IconRole, IconSet),
+    icon_theme: Option<&str>,
+    size: f32,
+    colour: egui::Color32,
+) -> Option<egui::Image<'static>> {
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size).tint(colour);
+    let source = match icons::custom_icon_to_image_source(ui.ctx(), &role, &key)? {
+        egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
+            let [r, g, b, a] = colour.to_srgba_unmultiplied();
+            let svg = native_theme::icons::colorize_monochrome_svg(&bytes, Rgba::new(r, g, b, a));
+            icons::to_image_source(
+                ui.ctx(),
+                &key,
+                &native_theme::icons::IconData::Svg(Cow::Owned(svg)),
+            )?
+        }
+        source => source,
+    };
+    Some(
+        egui::Image::new(source)
+            .alt_text(role.name())
+            .fit_to_exact_size(egui::Vec2::splat(size)),
+    )
+}
+
 /// `key` at `size`, from `icon_theme` where one is chosen, tinted the `Ui`'s text colour: a
 /// freedesktop icon, an SF Symbol and a Segoe glyph are loaded in it, a bundled one coloured
 /// (`IconKey::tint`).
@@ -2173,6 +2205,18 @@ pub(crate) fn disabled_tool_icon_color(
     icon.from_state
         .contains(IconStated::COLOR)
         .then(|| native_theme_egui::next::to_color32(icon.color))
+}
+
+/// The one colour an OS icon theme's icon on a disabled toolbar button is drawn in over its own
+/// ([`role_image_in`]), as gpui draws an `Icon` in its one colour: [`disabled_tool_icon_color`]
+/// where a rule states it, else `toolbar.button_label(DISABLED).color` where a rule states it for
+/// `DISABLED` (asked alone, spec §2, `from_state`), the label the toolbar's Disabled cell
+/// letters the button in. `None` where neither, and the icon keeps the colours it loads in.
+pub(crate) fn disabled_tool_tint(r: &native_theme::next::ResolvedTheme) -> Option<egui::Color32> {
+    use native_theme::next::WidgetState;
+    disabled_tool_icon_color(r).or_else(|| {
+        native_theme_egui::next::state_text_color_of(&r.toolbar.button_label(WidgetState::DISABLED))
+    })
 }
 
 /// What `load` gives in `ui` with the text colour `colour` where it is `Some`, so that an icon it

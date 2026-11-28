@@ -2258,7 +2258,9 @@ pub(crate) const SAVE_DISABLED_LABEL: &str = "egui: the toolbar scope's Disabled
      the button, and the colour the icon loads in where no rule states \
      toolbar.button_icon(DISABLED).color, the scope's text colour (native-theme-egui \
      style/variants.rs, disabled_cell; demo::disabled_tool_icon_color, demo::role_image; \
-     egui-0.37.0 src/ui.rs:523-529, Ui::disable)";
+     egui-0.37.0 src/ui.rs:523-529, Ui::disable); an OS icon theme's icon is drawn in it over \
+     a colour its own stylesheet sets where no rule states toolbar.button_icon(DISABLED).color \
+     (demo::disabled_tool_tint, demo::role_image_in)";
 
 /// Save's icon colour, per call.
 pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, the colour the icon loads in, where \
@@ -2266,7 +2268,9 @@ pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, the colour the icon
      toolbar.button_label(DISABLED).color where a rule states it, else \
      toolbar.button_label(NONE).color where stated; faded with the button by the scope's \
      disabled_alpha (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \
-     src/ui.rs:523-529, Ui::disable)";
+     src/ui.rs:523-529, Ui::disable); an OS icon theme's icon is drawn in the disabled colour \
+     a rule states over a colour its own stylesheet sets (demo::disabled_tool_tint, \
+     demo::role_image_in)";
 
 /// Save's label colour at rest, which the Disabled cell keeps where no rule states the disabled
 /// one: its label's, and its icon's where no rule states the disabled icon colour.

@@ -1598,7 +1598,8 @@ fn tool_pen(r: &ResolvedTheme, state: NextState) -> Option<egui::Stroke> {
 /// scope's own ([`tool_pen`]). Save is disabled, the one that is never enabled, in the toolbar's
 /// Disabled cell ([`demo::next_disabled_toolbar_button`]), its icon loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
-/// ([`demo::disabled_tool_icon_color`]).
+/// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
+/// theme states over its own ([`demo::disabled_tool_tint`], [`demo::role_image_in`]).
 fn icon_buttons(
     reg: &mut Registry,
     state: &mut DemoState,
@@ -1784,8 +1785,21 @@ fn icon_buttons(
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                         filled = demo::next_disabled_toolbar_button(ui, padding, r);
                         let tint = r.and_then(demo::disabled_tool_icon_color);
-                        let image =
-                            demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave));
+                        // An OS icon theme's icon in the disabled colour the theme states, over
+                        // a colour its own stylesheet sets (`demo::disabled_tool_tint`).
+                        let os_tint = r
+                            .and_then(demo::disabled_tool_tint)
+                            .filter(|_| *set == IconSet::Freedesktop);
+                        let image = match (os_tint, size) {
+                            (Some(colour), Some(size)) => demo::role_image_in(
+                                ui,
+                                (IconRole::ActionSave, *set),
+                                icon_theme.as_deref(),
+                                size,
+                                colour,
+                            ),
+                            _ => demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionSave)),
+                        };
                         drawn = image.is_some();
                         let button = match image {
                             Some(image) => Button::image(image),
