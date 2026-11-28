@@ -41,9 +41,11 @@
 //! per home where the row's homes differ; "none" at a part's stroke requires `Stroke::None` with the
 //! `STROKE` bit set there, as `null_means = "none"` does; "continuous <radius>" at a part's corners requires
 //! `Corners { radius: CornerRadius::Uniform(<radius>), curve: CornerCurve::Continuous }` with the `CORNERS`
-//! bit set, the radius equal by the `f32` rule above. "unstated" at a ruled part's property under a state
-//! (neither `NONE` nor the row's `null_reference`) is no rule for that state: the value there is then the
-//! reference state's by the cascade, which that state's own home checks, so only the property's
+//! bit set, the radius equal by the `f32` rule above; "shadows <x> <y> <blur> <spread> <colour>, …" at a
+//! part's shadows requires exactly those outset layers, in order, with the `SHADOWS` bit set, each number
+//! equal by the `f32` rule and each colour by the colour rule above. "unstated" at a ruled part's property
+//! under a state (neither `NONE` nor the row's `null_reference`) is no rule for that state: the value there
+//! is then the reference state's by the cascade, which that state's own home checks, so only the property's
 //! `from_state` bit is checked, clear, and no value is compared; at any other home "unstated" is read as an
 //! old `null` against an unstated home.
 //!
@@ -492,6 +494,17 @@ fn compare_row(
             continue;
         }
         if listed.is_some()
+            && let Some(layers) = listed_shadows(value)?
+        {
+            if !home.ends_with(".shadows") {
+                return Err(format!(
+                    "the difference value {value} at `{home}`, which is no part's shadows"
+                ));
+            }
+            mismatches.extend(shadows_mismatch(row, home, new, &layers, value)?);
+            continue;
+        }
+        if listed.is_some()
             && value.is_null()
             && under_a_state(home, row.null_reference.as_deref())?
         {
@@ -786,6 +799,89 @@ fn continuous_mismatch(
             show_f32(radius)
         ),
         new: format!("{:?}, CORNERS {bit}", style.corners),
+    }))
+}
+
+/// The word that opens a listed difference's value for stated shadows: `"shadows <x> <y> <blur> <spread>
+/// <colour>, …"`, one outset layer per comma-separated group, in order.
+const SHADOWS: &str = "shadows ";
+
+/// One outset layer of a listed difference's shadows: its offsets, blur and spread, and its colour's 8-bit
+/// channels.
+struct ListedShadow {
+    geometry: [f32; 4],
+    rgba: [u8; 4],
+}
+
+/// The layers of a listed difference's value `"shadows …"` ([`SHADOWS`]), each number as the `f32` it reads
+/// as; `None` for any other value, an error where a layer is not four numbers and a colour.
+fn listed_shadows(value: &Value) -> Result<Option<Vec<ListedShadow>>, String> {
+    let Some(layers) = value.as_str().and_then(|s| s.strip_prefix(SHADOWS)) else {
+        return Ok(None);
+    };
+    let malformed = || {
+        format!(
+            "the difference value {value} is not `{SHADOWS}<x> <y> <blur> <spread> <colour>, …`"
+        )
+    };
+    layers
+        .split(',')
+        .map(|layer| {
+            let words: Vec<&str> = layer.split_whitespace().collect();
+            let [x, y, blur, spread, colour] = words.as_slice() else {
+                return Err(malformed());
+            };
+            let [Ok(x), Ok(y), Ok(blur), Ok(spread)] =
+                [x, y, blur, spread].map(|word| f64::from_str(word).map(narrow))
+            else {
+                return Err(malformed());
+            };
+            let rgba = crate::Rgba::from_str(colour).map_err(|_| malformed())?;
+            Ok(ListedShadow {
+                geometry: [x, y, blur, spread],
+                rgba: [rgba.r, rgba.g, rgba.b, rgba.a],
+            })
+        })
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// The mismatch at `home`, a part's shadows, of `row` listed as the shadows `layers` (`shown`, the listed
+/// value), where the part does not state exactly those outset layers, in order, each number bit-equal and each
+/// colour equal by its 8-bit channels (the colour rule above), with the `SHADOWS` bit set; `None` where it
+/// does.
+fn shadows_mismatch(
+    row: &Row,
+    home: &str,
+    new: &ResolvedTheme,
+    layers: &[ListedShadow],
+    shown: &Value,
+) -> Result<Option<Mismatch>, String> {
+    let style = part_style_at(home, new)?
+        .ok_or_else(|| format!("shadows: `{home}` is no part's shadows"))?;
+    let stated = style.stated.contains(PartStated::SHADOWS);
+    let same = style.shadows.as_deref().is_some_and(|got| {
+        got.len() == layers.len()
+            && got.iter().zip(layers).all(|(layer, listed)| {
+                let geometry = [layer.offset_x, layer.offset_y, layer.blur, layer.spread];
+                !layer.inset
+                    && geometry
+                        .iter()
+                        .zip(&listed.geometry)
+                        .all(|(got, want)| got.to_bits() == want.to_bits())
+                    && layer.color.clamped() == layer.color
+                    && layer.color.to_srgb8() == listed.rgba
+            })
+    });
+    if stated && same {
+        return Ok(None);
+    }
+    let bit = if stated { "stated" } else { "unstated" };
+    Ok(Some(Mismatch {
+        key: row.key.clone(),
+        home: home.to_owned(),
+        old: format!("listed: {shown}, SHADOWS stated"),
+        new: format!("{:?}, SHADOWS {bit}", style.shadows),
     }))
 }
 

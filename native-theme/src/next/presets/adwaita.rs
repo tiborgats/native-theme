@@ -144,7 +144,7 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::next::color::Color;
-use crate::next::geometry::{Corners, Edges, Stroke};
+use crate::next::geometry::{Corners, Edges, ShadowLayer, Stroke};
 use crate::next::icons::{IconSizes, IconThemeSpec};
 use crate::next::layout::{
     ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide,
@@ -358,8 +358,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
     hover_layer: srgb8(0x0000_060e),
-    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`,
-    // `switch.unchecked_background`: 0.7.2 adwaita.toml (uncited)
+    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`: 0.7.2
+    // adwaita.toml (uncited)
     frame: srgb8(0xd5d5_d5ff),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0xebeb_edff),
@@ -499,8 +499,8 @@ const DARK: SchemeColors = SchemeColors {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
     // _colors.scss:268)
     hover_layer: srgb8(0xffff_ff12),
-    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`,
-    // `switch.unchecked_background`: 0.7.2 adwaita.toml (uncited)
+    // `checkbox.unchecked_border_color`, `separator.line_color`, `splitter.hover_color`: 0.7.2
+    // adwaita.toml (uncited)
     frame: srgb8(0x4a4a_4eff),
     // `list.hover_background`, `expander.hover_background`: 0.7.2 adwaita.toml (uncited)
     row_hover: srgb8(0x3030_34ff),
@@ -570,6 +570,30 @@ const POPOVER_BORDER: Color = srgb8(0x0000_000d);
 // boxed-list card's outline, 0 0 0 1px RGB(0 0 6 / 3%), in both modes (libadwaita 1.10.0
 // _misc.scss:202-208); the shadow is the card's too (§2.27 border.shadow_enabled)
 const EXPANDER_BORDER: Color = srgb8(0x0000_0608);
+
+/// The expander's shadows, in both schemes.
+// `expander.border.shadow_enabled`: platform-facts.md (§2.27): the `list.boxed-list` card casts
+// `0 1px 3px 1px RGB(0 0 6 / 7%), 0 2px 6px 2px RGB(0 0 6 / 3%)` after its outline (libadwaita
+// 1.10.0 _misc.scss:206-208, the same under `prefers-contrast: more`, :210-214, no dark rule);
+// 0.07 × 255 = 17.85, 0x12; 0.03 × 255 = 7.65, 0x08, as `EXPANDER_BORDER`
+const EXPANDER_SHADOWS: [ShadowLayer; 2] = [
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 3.0,
+        spread: 1.0,
+        color: srgb8(0x0000_0612),
+        inset: false,
+    },
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 2.0,
+        blur: 6.0,
+        spread: 2.0,
+        color: srgb8(0x0000_0608),
+        inset: false,
+    },
+];
 
 /// A link's background, at rest and under the pointer: transparent.
 // `link.background_color`: 0.7.2 adwaita.toml (uncited)
@@ -680,6 +704,15 @@ const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
 /// transparent)` (_checks.scss:58, _switch.scss:45 at libadwaita 1.10.0).
 const CHECKED_HOVER_LAYER_ALPHA: f32 = 0.1;
+
+/// The alpha of the window text an off switch's track is filled with:
+/// `$trough_color`, `color-mix(in srgb, currentColor 15%, transparent)`
+/// (_switch.scss:6, _colors.scss:280 at libadwaita 1.10.0), translucent over
+/// what lies behind; currentColor is `window_fg_color`, RGB(0 0 6 / 80%) in
+/// light, so RGB(0 0 6 / 12%), white in dark, so RGB(255 255 255 / 15%)
+/// (_colors.scss:33, :96).
+// `switch.unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_color`
+const TROUGH_ALPHA: f32 = 0.15;
 
 /// The alpha of the window text a hovered toolbar or flat button is filled
 /// with: $hover_color, `color-mix(in srgb, currentColor 7%, transparent)`
@@ -1267,6 +1300,12 @@ const COMBO_BOX_PADDING_VERTICAL: f32 = 5.0;
 /// A segment's height.
 // `segmented_control.segment_height`: 0.7.2 adwaita.toml (uncited)
 const SEGMENT_HEIGHT: f32 = 28.0;
+
+/// The padding of the segmented control's track around its segments.
+// `segmented_control.track(NONE).padding`: platform-facts.md (§2.25): AdwToggleGroup's
+// `---group-padding: 3px`, `padding: var(---group-padding)`, its toggles 34 − 2 × 3 = 28 tall
+// (_toggle-group.scss:10, :14, :32)
+const SEGMENT_GROUP_PADDING: f32 = 3.0;
 
 /// The separator between segments.
 // `segmented_control.separator_width`: AdwToggleGroup's `> separator` (_toggle-group.scss:141-159
@@ -3144,9 +3183,10 @@ fn popover(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
 fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SwitchWidget {
     let size = [Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)];
     let [checked_hover, checked_pressed] = checked_layers(roles);
+    let trough = c.row_foreground.mul_alpha(TROUGH_ALPHA);
     let track = RuleBuilder::new(PartStyle::default())
         .base([
-            fill(c.frame),
+            fill(trough),
             PartProp::Stroke(Stroke::None),
             corners(SWITCH_TRACK_RADIUS),
             PartProp::MinSize(size),
@@ -3183,7 +3223,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         // changes no colour (_switch.scss:20-22 at libadwaita 1.10.0); an on one keeps the accent.
         .rule(
             RuleSelector::on(WidgetState::DISABLED).except(WidgetState::CHECKED),
-            [fill(c.frame)],
+            [fill(trough)],
         )
         .build();
     let thumb = RuleBuilder::new(PartStyle::default())
@@ -3385,10 +3425,10 @@ fn combo_box(
     )
 }
 
-/// The segmented control: a track of `$button_color` in the default border
-/// (`resolve_border_inheritance`), the default corners, no shadow; segments
-/// of a least height, padded, their hover fill and the selected one's own
-/// fill and text.
+/// The segmented control: a track of `$button_color` with no outline, the
+/// default corners, no shadow, padded around its segments; segments of a
+/// least height, padded, their hover fill and the selected one's own fill
+/// and text.
 fn segmented_control(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -3402,13 +3442,18 @@ fn segmented_control(
     // at BUTTON_ALPHA, translucent over what lies behind as libadwaita's `background` is, where
     // 0.7.2 stated it laid over the window.
     let track = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.row_foreground.mul_alpha(BUTTON_ALPHA))])
-        .base(border(roles, layout.border_width))
         .base([
+            fill(c.row_foreground.mul_alpha(BUTTON_ALPHA)),
+            // `segmented_control.border.color`, `segmented_control.border.line_width`:
+            // platform-facts.md (§2.25): none; AdwToggleGroup sets no `border`, its inset line is
+            // drawn only under `prefers-contrast: more` (_toggle-group.scss:9-27 at libadwaita
+            // 1.10.0), where 0.7.2 took the default border
+            PartProp::Stroke(Stroke::None),
             corners(layout.corner_radius),
             // `segmented_control.border.shadow_enabled`: platform-facts.md §2.25
             // border.shadow_enabled: none
             PartProp::Shadows(None),
+            PartProp::Padding(Edges::all(SEGMENT_GROUP_PADDING)),
         ])
         .build();
     let segment = RuleBuilder::new(PartStyle::default())
@@ -3498,7 +3543,8 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
     CardWidget::new(WidgetOrigin::Native, container)
 }
 
-/// The expander: the boxed list's outline and corners; a header of a least
+/// The expander: the boxed list's fill, outline, corners and shadows, the
+/// card's; a header of a least
 /// height, padded, its hover fill, its own focus ring 1 px inside it; the
 /// arrow's size and colour, side and gap; the content unindented; the frame
 /// drawn.
@@ -3508,10 +3554,15 @@ fn expander(
     typography: &Typography,
     direction: Direction,
 ) -> ExpanderWidget {
+    // The frame's fill: platform-facts.md (§2.27) frame_enabled: the `list.boxed-list` holding the
+    // row is a card (`@extend %card`, _lists.scss:520-521 at libadwaita 1.10.0), which fills
+    // var(--card-bg-color) (§2.26 background_color; _misc.scss:203), the card's ([`card`]).
     let container = RuleBuilder::new(PartStyle::default())
+        .base(c.card_background.or(roles.view.background).map(fill))
         .base([
             stroke(EXPANDER_BORDER_WIDTH, EXPANDER_BORDER),
             corners(EXPANDER_CORNER_RADIUS),
+            PartProp::Shadows(Some(Arc::from(EXPANDER_SHADOWS))),
         ])
         .build();
     let header = RuleBuilder::new(PartStyle::default())

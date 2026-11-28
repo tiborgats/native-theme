@@ -909,6 +909,80 @@ fn a_difference_listed_as_continuous_corners_matches_only_them() -> TestResult {
     Ok(())
 }
 
+const LISTED_SHADOWS: &str = r##"
+[[row]]
+key = "x.shadow_enabled"
+homes = ["button.body(NONE).shadows"]
+difference_presets = ["kde-breeze"]
+difference_reason = "a reason"
+difference_citation = "a citation"
+difference_values = { "kde-breeze" = "shadows 0 1 3 1 #00000612, 0 2 6 2 #00000608" }
+"##;
+
+#[test]
+fn a_difference_listed_as_shadows_matches_only_those_layers() -> TestResult {
+    let table = rows(LISTED_SHADOWS)?;
+    let old = json!({ "x": { "shadow_enabled": true } });
+    let layer = |y: f32, blur: f32, spread: f32, a: u8| ShadowLayer {
+        offset_y: y,
+        blur,
+        spread,
+        color: Color::from_srgb8(0, 0, 6, a),
+        ..ShadowLayer::default()
+    };
+    let shadows = |layers: Vec<ShadowLayer>| vec![PartProp::Shadows(Some(Arc::from(layers)))];
+    let listed = || vec![layer(1.0, 3.0, 1.0, 0x12), layer(2.0, 6.0, 2.0, 0x08)];
+    let compare =
+        |props: Vec<PartProp>, preset| compare_rows(&table, &old, &with_body(props), None, preset);
+    let report = compare(shadows(listed()), Preset::KdeBreeze)?;
+    assert!(report.mismatched_keys().is_empty(), "{report}");
+    // A blur one ULP off, another colour, an inset layer, one layer, the layers reversed, no shadow, and
+    // shadows the base does not state.
+    let mut off_blur = listed();
+    let mut off_colour = listed();
+    let mut inset = listed();
+    if let ([first, ..], [second, ..], [third, ..]) =
+        (&mut off_blur[..], &mut off_colour[..], &mut inset[..])
+    {
+        first.blur = next_up(3.0);
+        second.color = Color::from_srgb8(0, 0, 6, 0x13);
+        third.inset = true;
+    }
+    let mut reversed = listed();
+    reversed.reverse();
+    let off = [
+        shadows(off_blur),
+        shadows(off_colour),
+        shadows(inset),
+        shadows(vec![layer(1.0, 3.0, 1.0, 0x12)]),
+        shadows(reversed),
+        vec![PartProp::Shadows(None)],
+        vec![],
+    ];
+    for props in off {
+        let shown = format!("{props:?}");
+        let report = compare(props, Preset::KdeBreeze)?;
+        assert_eq!(
+            report.mismatched_keys(),
+            vec!["x.shadow_enabled"],
+            "{shown}: {report}"
+        );
+    }
+    // A malformed layer is an error, not a mismatch.
+    let malformed = LISTED_SHADOWS.replace("0 2 6 2 #00000608", "0 2 6 #00000608");
+    assert!(
+        compare_rows(
+            &rows(&malformed)?,
+            &old,
+            &with_body(shadows(listed())),
+            None,
+            Preset::KdeBreeze
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
 const LISTED_UNSTATED_WITHOUT_A_BIT: &str = r#"
 [[row]]
 key = "s.hover_size"

@@ -2535,6 +2535,10 @@ homes = ["switch.track(CHECKED).fill"]
 [[row]]
 key = "switch.unchecked_background"
 homes = ["switch.track(NONE).fill"]
+difference_presets = ["adwaita"]
+difference_reason = "0.7.2's uncited #d5d5d5 / #4a4a4e is wrong against docs/platform-facts.md §2.21, which names $trough_color; 0.8.0 states it in libadwaita's own form, the window text at 15 %, translucent over what lies behind as libadwaita's background-color is"
+difference_citation = "adwaita: _switch.scss:6 (background-color: $trough_color), _colors.scss:280 ($trough_color: color-mix(in srgb, currentColor 15%, transparent)), :33, :96 (window_fg_color RGB(0 0 6 / 80%), white) at libadwaita 1.10.0: 0.8 × 0.15 = 0.12, × 255 = 30.6, 0x1f; 0.15 × 255 = 38.25, 0x26; docs/platform-facts.md §2.21 (unchecked_background)"
+difference_values = { "adwaita" = { light = "#0000061f", dark = "#ffffff26" } }
 
 [[row]]
 key = "switch.thumb_background"
@@ -2622,9 +2626,9 @@ note = "0.7.2 doc: None = the enabled colour"
 key = "switch.disabled_unchecked_background"
 homes = ["switch.track(DISABLED).fill"]
 difference_presets = ["adwaita"]
-difference_reason = "0.7.2 leaves it unset (the rest track by inheritance, no rule); 0.8.0 states adwaita's off track at rest for DISABLED, as libadwaita fades a disabled switch and changes no colour (spec §2, from_state)"
-difference_citation = "adwaita: switch { &:disabled { filter: Opacity(var(--disabled-opacity)); } } (_switch.scss:20-22 at libadwaita 1.10.0)"
-difference_values = { "adwaita" = { light = "#d5d5d5", dark = "#4a4a4e" } }
+difference_reason = "0.7.2 leaves it unset (the rest track by inheritance, no rule); 0.8.0 states adwaita's off track at rest for DISABLED, as libadwaita fades a disabled switch and changes no colour (spec §2, from_state): $trough_color, as switch.unchecked_background's row"
+difference_citation = "adwaita: switch { &:disabled { filter: Opacity(var(--disabled-opacity)); } } (_switch.scss:20-22 at libadwaita 1.10.0); the rest track's: switch.unchecked_background's row"
+difference_values = { "adwaita" = { light = "#0000061f", dark = "#ffffff26" } }
 
 [[row]]
 key = "switch.disabled_thumb_color"
@@ -3031,10 +3035,10 @@ homes = ["segmented_control.label(NONE).color"]
 [[row]]
 key = "segmented_control.border.color"
 homes = ["segmented_control.track(NONE).stroke.color"]
-difference_presets = ["macos-tahoe"]
-difference_reason = "0.7.2's macos-tahoe states the default line (#00000019 / #ffffff19); 0.8.0 states the segmented control's outline as none, as macOS 26 draws it"
-difference_citation = "macos-tahoe: os-probe run 45198750893 (macOS 15, macOS 26; docs/evidence/os-probe/2026-11-23-run-45198750893/ on m2-fs4c), macOS 26, `*.normal.segment` `edge_top`, `edge_bottom`: the measured part spans the control's whole height, and its top and bottom edge pixels are the fill #00000013 / #ffffff13 (the control's two ends were not read)"
-difference_values = { "macos-tahoe" = "none" }
+difference_presets = ["macos-tahoe", "adwaita"]
+difference_reason = "0.7.2's macos-tahoe states the default line (#00000019 / #ffffff19); 0.8.0 states the segmented control's outline as none, as macOS 26 draws it; adwaita: 0.7.2 takes the default border (#dcdcde / #434347), wrong against docs/platform-facts.md §2.25, which states none; 0.8.0 states none, as AdwToggleGroup draws it"
+difference_citation = "macos-tahoe: os-probe run 45198750893 (macOS 15, macOS 26; docs/evidence/os-probe/2026-11-23-run-45198750893/ on m2-fs4c), macOS 26, `*.normal.segment` `edge_top`, `edge_bottom`: the measured part spans the control's whole height, and its top and bottom edge pixels are the fill #00000013 / #ffffff13 (the control's two ends were not read); adwaita: toggle-group sets no border, its inset box-shadow line only under prefers-contrast: more (_toggle-group.scss:9-27 at libadwaita 1.10.0); docs/platform-facts.md §2.25 (border.color)"
+difference_values = { "macos-tahoe" = "none", "adwaita" = "none" }
 
 [[row]]
 key = "segmented_control.border.corner_radius"
@@ -3044,10 +3048,10 @@ note = "Corners::uniform(radius)"
 [[row]]
 key = "segmented_control.border.line_width"
 homes = ["segmented_control.track(NONE).stroke.width"]
-difference_presets = ["macos-tahoe"]
-difference_reason = "0.7.2's macos-tahoe states the default line (0.5); 0.8.0 states the segmented control's outline as none, as macOS 26 draws it"
-difference_citation = "macos-tahoe: os-probe run 45198750893 (macOS 15, macOS 26; docs/evidence/os-probe/2026-11-23-run-45198750893/ on m2-fs4c), macOS 26, `*.normal.segment` `edge_top`, `edge_bottom`: the measured part spans the control's whole height, and its top and bottom edge pixels are the fill #00000013 / #ffffff13 (the control's two ends were not read)"
-difference_values = { "macos-tahoe" = "none" }
+difference_presets = ["macos-tahoe", "adwaita"]
+difference_reason = "0.7.2's macos-tahoe states the default line (0.5); 0.8.0 states the segmented control's outline as none, as macOS 26 draws it; adwaita: 0.7.2 takes the default border's 1, wrong against docs/platform-facts.md §2.25, which states none; 0.8.0 states none, as AdwToggleGroup draws it"
+difference_citation = "macos-tahoe: os-probe run 45198750893 (macOS 15, macOS 26; docs/evidence/os-probe/2026-11-23-run-45198750893/ on m2-fs4c), macOS 26, `*.normal.segment` `edge_top`, `edge_bottom`: the measured part spans the control's whole height, and its top and bottom edge pixels are the fill #00000013 / #ffffff13 (the control's two ends were not read); adwaita: toggle-group sets no border (_toggle-group.scss:9-27 at libadwaita 1.10.0); docs/platform-facts.md §2.25 (border.line_width)"
+difference_values = { "macos-tahoe" = "none", "adwaita" = "none" }
 
 [[row]]
 key = "segmented_control.border.shadow_enabled"
@@ -3211,6 +3215,10 @@ homes = ["expander.container(NONE).stroke.width"]
 key = "expander.border.shadow_enabled"
 homes = ["expander.container(NONE).shadows"]
 note = "true: SHADOWS unstated; false: SHADOWS stated, None (spec §5 notes)"
+difference_presets = ["adwaita"]
+difference_reason = "0.7.2 states true, a shadow of the connector's own, which the showcases drew as none; 0.8.0 states the shadow docs/platform-facts.md §2.27 gives, the boxed-list card's two layers after its outline (the outline is expander.border.color's)"
+difference_citation = "adwaita: .card / %card box-shadow 0 0 0 1px RGB(0 0 6 / 3%), 0 1px 3px 1px RGB(0 0 6 / 7%), 0 2px 6px 2px RGB(0 0 6 / 3%) (_misc.scss:201-208), list.boxed-list { @extend %card } (_lists.scss:520-521) at libadwaita 1.10.0; docs/platform-facts.md §2.27 (border.shadow_enabled)"
+difference_values = { "adwaita" = "shadows 0 1 3 1 #00000612, 0 2 6 2 #00000608" }
 
 [[row]]
 key = "expander.border.padding.top"
