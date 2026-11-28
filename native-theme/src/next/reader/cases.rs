@@ -6,7 +6,7 @@
 /// The portal's data of 0.7.2's GNOME reader tests (`gnome/mod.rs`, `default_gnome_data`): light, no
 /// accent, the fonts `Cantarell 11`, `Source Code Pro 10` and `Cantarell Bold 11`, a text-scaling factor
 /// of 1.0, overlay scroll bars, the icon theme `Adwaita`.
-#[cfg(all(target_os = "linux", feature = "portal"))]
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 fn default_gnome_data() -> crate::gnome::GnomePortalData {
     crate::gnome::GnomePortalData {
         is_dark: false,
@@ -28,7 +28,7 @@ fn default_gnome_data() -> crate::gnome::GnomePortalData {
 }
 
 /// An accent of 0.7.2's GNOME reader tests as the portal gives it: each 8-bit channel over 255.
-#[cfg(all(target_os = "linux", feature = "portal"))]
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 fn portal_accent((r, g, b): (u8, u8, u8)) -> Option<(f64, f64, f64)> {
     Some((
         f64::from(r) / 255.0,
@@ -39,7 +39,7 @@ fn portal_accent((r, g, b): (u8, u8, u8)) -> Option<(f64, f64, f64)> {
 
 /// GNOME's reader cases: the data of 0.7.2's GNOME reader tests (`gnome/mod.rs`), each named. The
 /// accents are libadwaita's blue and purple (`#3584e4`, `#9141ac`, the tests' documented accents).
-#[cfg(all(target_os = "linux", feature = "portal"))]
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)> {
     const BLUE: (u8, u8, u8) = (0x35, 0x84, 0xe4);
     const PURPLE: (u8, u8, u8) = (0x91, 0x41, 0xac);
@@ -174,6 +174,7 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
 /// foreground), the accent `#0078D7`, no shade, no font, no icon size, no accessibility setting, no
 /// system colour; the scrollbar and border metrics of the reader's test stub (`read_widget_sizing`) and
 /// no caret blink time.
+#[cfg(feature = "serde")]
 fn default_windows_settings() -> crate::windows::WindowsSettings {
     use crate::windows::{AllFonts, CARET_BLINK_FAILED, WidgetSizing, WindowsSettings};
     WindowsSettings {
@@ -202,6 +203,7 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
 /// `named_fonts`, `distinct_sys_colors`, `reader_with_high_contrast` and caret times), and, where those
 /// tests use the preset's own value, another test input, so that a snapshot proves the builder reads the
 /// setting; each named.
+#[cfg(feature = "serde")]
 pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSettings)> {
     use crate::windows::{
         AccessibilityData, AllFonts, CARET_BLINK_NONE, SysColors, WidgetSizing, WindowsSettings,

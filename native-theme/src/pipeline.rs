@@ -1120,7 +1120,7 @@ pub(crate) async fn from_system_inner() -> crate::Result<SystemTheme> {
 /// the reader's output and the base it merges over, in the mode `is_dark`
 /// names, with `accessibility`. [`from_system_inner`] passes the uncached
 /// [`crate::detect::detect_is_dark`], as the readers read the mode fresh, and
-/// [`readerless_accessibility`], as [`reader_accessibility`] does.
+/// [`readerless_accessibility`].
 #[cfg(target_os = "linux")]
 fn linux_fallback(
     preset: PlatformPreset,
@@ -1236,22 +1236,10 @@ async fn pinned_pipeline(
     Ok(theme)
 }
 
-/// Runs the same platform reader `from_system_inner` would run and returns its
-/// accessibility block without merging or resolving a theme. Where no reader
-/// is available (or it fails) [`readerless_accessibility`] is used.
-pub(crate) async fn reader_accessibility() -> crate::AccessibilityPreferences {
-    match select_reader().await {
-        Some(selected) => match selected.reader.read().await {
-            Ok(result) => result.accessibility,
-            Err(_) => readerless_accessibility(),
-        },
-        None => readerless_accessibility(),
-    }
-}
-
 /// The accessibility block where no reader supplies one: the defaults, with
 /// `reduce_motion` the platform's reduced-motion read, the one the readers
 /// make ([`crate::detect::detect_reduced_motion`]).
+#[cfg(target_os = "linux")]
 fn readerless_accessibility() -> crate::AccessibilityPreferences {
     crate::AccessibilityPreferences {
         reduce_motion: crate::detect::detect_reduced_motion(),

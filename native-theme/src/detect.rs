@@ -741,6 +741,37 @@ pub fn accessibility_preferences() -> crate::AccessibilityPreferences {
     system().accessibility_preferences()
 }
 
+/// The accessibility preferences the platform's reader reads
+/// ([`crate::next::Theme::from_system`]), uncached: those its context
+/// states ([`accessibility_from_context`]); where the reader fails or the
+/// platform has none, the defaults with `reduce_motion` the platform's
+/// [`detect_reduced_motion()`].
+pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
+    match crate::next::Theme::from_system() {
+        Ok(theme) => accessibility_from_context(theme.context()),
+        Err(_) => crate::AccessibilityPreferences {
+            reduce_motion: detect_reduced_motion(),
+            ..Default::default()
+        },
+    }
+}
+
+/// The accessibility preferences `context`, a reader's context, states: its
+/// text scale; reduced motion where its motion preference is not
+/// `Full`; high contrast where its contrast is not `Normal` (macOS'
+/// Increase contrast, which the reader reads as `Contrast::Increased`, is
+/// 0.7.2's `high_contrast`); its reduced transparency.
+pub(crate) fn accessibility_from_context(
+    context: &crate::next::ThemeContext,
+) -> crate::AccessibilityPreferences {
+    crate::AccessibilityPreferences {
+        text_scaling_factor: context.text_scale,
+        reduce_motion: context.motion != crate::next::MotionPreference::Full,
+        high_contrast: context.contrast != crate::next::Contrast::Normal,
+        reduce_transparency: context.reduced_transparency,
+    }
+}
+
 /// Whether GNOME asks for reduced motion: the portal's answer when it gave
 /// one, else gsettings' `org.gnome.desktop.interface` `enable-animations`
 /// read through `gsetting` (`false` is reduced motion); `None` when neither
@@ -1022,9 +1053,7 @@ impl DetectionContext {
     /// to force a re-read.
     #[must_use]
     pub fn accessibility_preferences(&self) -> crate::AccessibilityPreferences {
-        self.reader_accessibility_with(|| {
-            pollster::block_on(crate::pipeline::reader_accessibility())
-        })
+        self.reader_accessibility_with(reader_accessibility)
     }
 
     /// The cached reader accessibility block, with `read` run where
@@ -1446,6 +1475,54 @@ mod cache_slot_tests {
         assert!(slot.get().is_none());
         assert_eq!(slot.get_or_fill(|| 2), 2);
         assert_eq!(slot.get(), Some(2));
+    }
+}
+
+#[cfg(test)]
+mod reader_accessibility_tests {
+    use super::*;
+    use crate::next::{Contrast, MotionPreference, ThemeContext};
+
+    #[test]
+    fn the_default_context_states_the_default_preferences() {
+        assert_eq!(
+            accessibility_from_context(&ThemeContext::default()),
+            crate::AccessibilityPreferences::DEFAULT
+        );
+    }
+
+    #[test]
+    fn each_context_setting_is_its_preference() {
+        let context = ThemeContext::default()
+            .with_text_scale(1.5)
+            .with_motion(MotionPreference::Reduced)
+            .with_contrast(Contrast::High)
+            .with_reduced_transparency(true);
+        let prefs = accessibility_from_context(&context);
+        assert_eq!(prefs.text_scaling_factor, 1.5);
+        assert!(prefs.reduce_motion);
+        assert!(prefs.high_contrast);
+        assert!(prefs.reduce_transparency);
+    }
+
+    #[test]
+    fn no_motion_is_reduced_motion_and_increased_contrast_is_high_contrast() {
+        let context = ThemeContext::default()
+            .with_motion(MotionPreference::None)
+            .with_contrast(Contrast::Increased);
+        let prefs = accessibility_from_context(&context);
+        assert!(prefs.reduce_motion);
+        assert!(prefs.high_contrast);
+        assert!(!prefs.reduce_transparency);
+        assert_eq!(prefs.text_scaling_factor, 1.0);
+    }
+
+    #[test]
+    fn the_uncached_read_never_fails() {
+        // Smoke test: the platform's reader runs, or its failure gives the
+        // readerless preferences; either way a value is returned.
+        let prefs = reader_accessibility();
+        assert!(prefs.text_scaling_factor.is_finite());
     }
 }
 

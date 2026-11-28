@@ -463,10 +463,10 @@ impl AccessibilityPreferences {
 
     /// Read the OS accessibility preferences without resolving a theme.
     ///
-    /// Runs the same platform reader [`SystemTheme::from_system`] runs (KDE
+    /// Runs the same platform reader [`next::Theme::from_system`] runs (KDE
     /// `kdeglobals`, GNOME portal + gsettings, macOS `NSWorkspace`, Windows
-    /// `UISettings`) and takes its accessibility block, blocking on it with
-    /// `pollster::block_on`. Fields no reader supplies keep their defaults.
+    /// `UISettings`) and takes the accessibility settings of its context.
+    /// Fields no reader supplies keep their defaults.
     /// Never fails: with no reader or a failing reader the defaults are
     /// returned, with `reduce_motion` the platform's read
     /// ([`crate::detect::detect_reduced_motion`], the one the readers make).
@@ -475,7 +475,7 @@ impl AccessibilityPreferences {
     /// theme choice (a user with large text wants it under a preset too).
     #[must_use]
     pub fn from_system() -> Self {
-        pollster::block_on(pipeline::reader_accessibility())
+        detect::reader_accessibility()
     }
 
     /// The text-scaling multiplier the toolkit has not applied:
