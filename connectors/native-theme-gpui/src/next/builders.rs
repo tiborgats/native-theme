@@ -30,9 +30,9 @@ fn line_height(r: &ResolvedTheme) -> f32 {
 }
 
 /// [`super::geometry::button`]. `button.min_height` is the body's minimum
-/// height, which a theme may leave unstated (issue #4, Z1); the button then
-/// keeps the toolkit's own height, as the builder does for every control
-/// whose height the theme does not state.
+/// height, which a theme may leave unstated (issue #4, Z1): the button keeps
+/// the toolkit's own height, or grows around a top or bottom padding the
+/// theme states (`geometry::button_from`).
 pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let body = r.button.body(WidgetState::NONE);
     let label = r.button.label(WidgetState::NONE);

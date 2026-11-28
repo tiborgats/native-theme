@@ -877,7 +877,7 @@ The leaf that wins an egui field globally; the leaves that only feed its formula
 | `visuals.button_frame` | left at egui's true (egui/src/style.rs:1546): native-theme has no leaf for whether buttons draw a frame |
 | `visuals.clip_rect_margin` | deprecated; setting it has no effect (§5.10) |
 | `visuals.code_bg_color` | ResolvedTheme has no code-block colour (§5.10) |
-| `visuals.dark_mode` | egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567) |
+| `visuals.dark_mode` | egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567); a 0.8.0 theme's style starts from the scheme the theme was resolved in (context.scheme), which a palette may lock against the slot |
 | `visuals.image_loading_spinners` | application behaviour (§5.10) |
 | `visuals.ime_composition.active_underline_stroke.color` | as visuals.ime_composition.active_underline_stroke.width |
 | `visuals.ime_composition.active_underline_stroke.width` | native-theme carries no IME-composition colour or width (§5.10) |

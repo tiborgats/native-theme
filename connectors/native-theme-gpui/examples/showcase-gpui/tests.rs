@@ -6769,6 +6769,50 @@ fn basic_body_text_takes_the_themes_line_height(cx: &mut TestAppContext) {
     );
 }
 
+/// The Basic page's push button under kde-breeze light, which states no
+/// button height (issue #4, Z1) and a top and bottom padding, is as tall as
+/// its label's line box, that padding and its border
+/// (`geometry::button_from`'s automatic height), not upstream's fixed
+/// `Size::Medium` height (`h_8`, two rems), in which the stated padding
+/// would not be drawn.
+#[gpui::test]
+fn the_push_button_takes_the_stated_vertical_padding(cx: &mut TestAppContext) {
+    use native_theme::next::{TextStated, WidgetState};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    let r = next_theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(r) = r else { return };
+    let body = r.button.body(WidgetState::NONE);
+    let label = r.button.label(WidgetState::NONE);
+    assert_eq!(
+        body.min_size[1], None,
+        "kde-breeze states a button height, so the test proves nothing"
+    );
+    assert!(
+        label.stated.contains(TextStated::SIZE_PX),
+        "kde-breeze states no button label size"
+    );
+    let [top, _, bottom, _] = native_theme_gpui::next::padding_of(&body);
+    let border = native_theme_gpui::next::stroke_width_of(&body);
+    assert!(
+        top.is_some() && bottom.is_some() && border.is_some(),
+        "kde-breeze states no vertical padding or border: {top:?} {bottom:?} {border:?}"
+    );
+    let (Some(top), Some(bottom), Some(border)) = (top, bottom, border) else {
+        return;
+    };
+    let expected = crate::demo::line_box(&r.typography, &label) + top + bottom + 2.0 * border;
+    let drawn = bounds_of(&mut cx, "basic-button").size.height.as_f32();
+    // gpui lays the button out on whole pixels.
+    assert!(
+        (drawn - expected).abs() <= 1.0,
+        "the push button is {drawn}px tall; its line box, stated padding and border are \
+         {expected}px"
+    );
+}
+
 /// The Basic page's dialog default button takes the installed 0.8.0
 /// theme's default look: under kde-breeze light, which a rule of states
 /// `button.body(DEFAULT).fill`, it is filled with that at rest

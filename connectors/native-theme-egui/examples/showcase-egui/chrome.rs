@@ -1182,15 +1182,17 @@ fn status_bar_padding(ui: &egui::Ui) -> (f32, f32) {
 /// (`demo::DrawnFamilies`) in its defined unit (§8.7), and the context it was resolved in: its
 /// text scale and the preferences it sets (`next::status::environment_drawn`), where a level the
 /// user asked for is held back the one used (`OldAtlas::contrast_held`), as Widget Info states
-/// what is drawn and as the iced showcase's `status_environment`. Without a 0.8.0 theme, the
-/// desktop and the preset and mode alone.
+/// what is drawn and as the iced showcase's `status_environment`. The mode is the scheme the
+/// theme was resolved in (`context.scheme`), which a palette may lock against the mode asked
+/// for (`next::Theme::with_palette`), as the gpui showcase's status bar names it; without a
+/// 0.8.0 theme, the scheme egui draws, and the desktop and the preset and mode alone.
 pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
-    let theme = ctx.theme();
-    let mode = if theme == egui::Theme::Dark {
-        "dark"
-    } else {
-        "light"
+    let shown = app.atlas.next_shown(ctx);
+    let dark = match shown {
+        Some(t) => t.is_dark(),
+        None => ctx.theme() == egui::Theme::Dark,
     };
+    let mode = if dark { "dark" } else { "light" };
     let preset = match &app.settings.theme {
         ThemeChoice::Default => rows::default_label(&app.default_preset),
         ThemeChoice::Preset(key) => key.clone(),
@@ -1201,10 +1203,7 @@ pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
         Some(palette) => format!("{preset} + {palette}"),
         None => preset,
     };
-    let (Some(t), Some(families)) = (
-        app.atlas.next_shown(ctx),
-        crate::demo::DrawnFamilies::of(ctx, &app.atlas),
-    ) else {
+    let (Some(t), Some(families)) = (shown, crate::demo::DrawnFamilies::of(ctx, &app.atlas)) else {
         return vec![status::desktop(), format!("{preset} {mode}")];
     };
     let body = &t.typography.body;

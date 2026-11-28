@@ -541,6 +541,53 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
     Ok(())
 }
 
+/// A palette that locks the scheme (`Theme::with_palette`, catppuccin-mocha's dark) puts a
+/// dark theme in the light slot: the slot's style starts from egui's own dark style, the
+/// scheme the theme was resolved in (`context.scheme`), so egui draws it as dark
+/// (`Visuals::dark_mode`, and the dark text transfer function, egui-0.37.0 `src/style.rs`,
+/// `Visuals::dark`), not as the light slot's own; a theme of its own scheme keeps the slot's.
+#[test]
+fn a_slot_is_styled_in_the_scheme_its_theme_was_resolved_in()
+-> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::next::{Palette, Scheme};
+    let mocha = Palette::from_name("catppuccin-mocha").ok_or("catppuccin-mocha is bundled")?;
+    assert_eq!(mocha.scheme, Scheme::Dark, "catppuccin-mocha is not dark");
+    let dark_own = egui::Theme::Dark.default_style().visuals;
+    let light_own = egui::Theme::Light.default_style().visuals;
+    for &(key, preset) in PRESETS {
+        let [light, light_inactive, dark, dark_inactive] =
+            schemes(&Theme::preset(preset).with_palette(mocha.clone()));
+        assert_eq!(
+            light.scheme(),
+            Scheme::Dark,
+            "{key}: the palette did not lock dark"
+        );
+        let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        for slot in [egui::Theme::Light, egui::Theme::Dark] {
+            let visuals = &atlas.scheme(slot).base.visuals;
+            assert!(visuals.dark_mode, "{key} {slot:?}: not drawn as dark");
+            assert_eq!(
+                visuals.text_options.color_transfer_function,
+                dark_own.text_options.color_transfer_function,
+                "{key} {slot:?}: not the dark text transfer function"
+            );
+        }
+        let [light, light_inactive, dark, dark_inactive] = schemes(&Theme::preset(preset));
+        let atlas = super::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+        let visuals = &atlas.scheme(egui::Theme::Light).base.visuals;
+        assert!(
+            !visuals.dark_mode,
+            "{key}: its own light theme drawn as dark"
+        );
+        assert_eq!(
+            visuals.text_options.color_transfer_function,
+            light_own.text_options.color_transfer_function,
+            "{key}: its own light theme not in the light text transfer function"
+        );
+    }
+    Ok(())
+}
+
 /// The atlas `to_theme` builds from `preset` with `patch` laid over it.
 fn patched_light(
     preset: Preset,

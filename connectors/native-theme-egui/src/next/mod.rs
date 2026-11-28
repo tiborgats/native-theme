@@ -1178,7 +1178,7 @@ pub(crate) fn default_button_of(
 }
 
 /// egui's scheme of the one a theme was resolved for.
-fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
+pub(crate) fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
     match r.scheme() {
         Scheme::Light => egui::Theme::Light,
         Scheme::Dark => egui::Theme::Dark,

@@ -3773,7 +3773,7 @@ sinks   = [{ path = "spacing.indent", scope = "expander" }]
 "interaction.tooltip_grace_time"            = "as interaction.interact_radius"
 "interaction.selectable_labels"             = "as interaction.interact_radius"
 "interaction.multi_widget_text_select"      = "as interaction.interact_radius"
-"visuals.dark_mode" = "egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567)"
+"visuals.dark_mode" = "egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567); a 0.8.0 theme's style starts from the scheme the theme was resolved in (context.scheme), which a palette may lock against the slot"
 "visuals.text_options.max_texture_side"        = "a font-atlas texture limit, not appearance data; native-theme carries no leaf for it (epaint/src/text/mod.rs:28-29)"
 "visuals.text_options.color_transfer_function" = "how epaint writes glyph colours into the font atlas; native-theme carries no leaf for it (epaint/src/text/mod.rs:31-32)"
 "visuals.text_options.font_hinting"     = "an operating-system text-rendering setting with no native leaf (§5.10)"

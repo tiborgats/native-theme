@@ -15641,6 +15641,154 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
     Ok(())
 }
 
+/// The Basic page's Save, a disabled tool button, under kde-breeze light with an OS icon theme
+/// whose `document-save` sets its own colour in its stylesheet, as Breeze's does
+/// (`current-color-scheme`, #232629), which a load in a tint keeps (`IconKey::tint`): the theme
+/// states `toolbar.button_label(DISABLED).color` and no `toolbar.button_icon(DISABLED).color`,
+/// so the icon is drawn in that label over its own colour ([`crate::demo::disabled_tool_tint`],
+/// [`crate::demo::role_image_in`]), as gpui draws it. Its painted texture is the one the icon
+/// coloured in the label takes (a cache hit of the same bytes in the same context), its bytes
+/// hold the label's hex and no `currentColor`, and it is not the texture of the icon loaded in
+/// the label alone, which keeps the stylesheet's colour. The theme is a fixture in a child
+/// process.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label() -> std::io::Result<()> {
+    const NAME: &str =
+        "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label";
+    const STYLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h16v16H3z"/></svg>"#;
+    if native_theme_test_fixtures::in_child() {
+        return disabled_os_icon_in_the_label().map_err(std::io::Error::other);
+    }
+    native_theme_test_fixtures::run(
+        NAME,
+        native_theme_test_fixtures::Child::kde("styled"),
+        |icons| {
+            native_theme_test_fixtures::write_scalable_theme(
+                icons,
+                "styled",
+                &[("document-save", STYLED)],
+            )
+        },
+    )
+}
+
+/// The child's part of [`an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_label`].
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn disabled_os_icon_in_the_label() -> Result<(), String> {
+    use native_theme::icons::{IconData, IconRole, IconSet};
+    use native_theme::next::{IconStated, TextStated, WidgetState};
+    use native_theme_egui::icons::{IconKey, custom_icon_to_image_source, to_image_source};
+    use native_theme_egui::next::to_color32;
+    const ID: &str = "basic.icons.save";
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    harness.state_mut().settings.icon = IconSetChoice::Freedesktop("styled".into());
+    harness.run_steps(SETTLE);
+    harness.remove_cursor();
+    harness.run_steps(3);
+    let r = harness
+        .state()
+        .atlas
+        .next_shown(&harness.ctx)
+        .cloned()
+        .ok_or("no 0.8.0 theme installed")?;
+    let label = r.toolbar.button_label(WidgetState::DISABLED);
+    if !label.from_state.contains(TextStated::COLOR) {
+        return Err("kde-breeze states no toolbar.button_label(DISABLED).color".into());
+    }
+    if r.toolbar
+        .button_icon(WidgetState::DISABLED)
+        .from_state
+        .contains(IconStated::COLOR)
+    {
+        return Err("kde-breeze states toolbar.button_icon(DISABLED).color".into());
+    }
+    let want = to_color32(label.color);
+    assert_eq!(crate::demo::disabled_tool_tint(&r), Some(want));
+    let (set, icon_theme) = harness.state().chosen_icons();
+    assert_eq!(
+        (set, icon_theme.as_deref()),
+        (IconSet::Freedesktop, Some("styled"))
+    );
+    let size = crate::demo::tool_icon_size(Some(&r)).ok_or("no toolbar icon size")?;
+    let role = IconRole::ActionSave;
+    let key = IconKey::role(role, set)
+        .size(size)
+        .tint(want)
+        .icon_theme("styled");
+    let place = place_of(&harness, ID);
+    let painted: Vec<_> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
+                r.brush.as_ref().map(|b| (b.fill_texture_id, r.rect.size()))
+            }
+            _ => None,
+        })
+        .collect();
+    let [(texture, painted_size)] = painted[..] else {
+        return Err(format!("Save's icon is not painted once: {painted:?}"));
+    };
+    // Loaded at the pixel size egui paints it at (egui-0.37.0 src/widgets/image.rs,
+    // Image::paint_at), its aspect not kept.
+    let side = (harness.ctx.pixels_per_point() * painted_size.x).round() as u32;
+    let texture_of = |source: egui::ImageSource<'static>| -> Result<egui::TextureId, String> {
+        let hint = egui::SizeHint::Size {
+            width: side,
+            height: side,
+            maintain_aspect_ratio: false,
+        };
+        match source.load(&harness.ctx, egui::TextureOptions::default(), hint) {
+            Ok(egui::load::TexturePoll::Ready { texture }) => Ok(texture.id),
+            Ok(egui::load::TexturePoll::Pending { .. }) => {
+                Err("Save's icon is still loading".to_owned())
+            }
+            Err(error) => Err(format!("Save's icon is not loaded: {error}")),
+        }
+    };
+    let in_label = custom_icon_to_image_source(&harness.ctx, &role, &key)
+        .ok_or("the fixture has no Save icon")?;
+    let egui::ImageSource::Bytes { bytes, .. } = &in_label else {
+        return Err(format!("the fixture's Save icon is no SVG: {in_label:?}"));
+    };
+    let text = String::from_utf8_lossy(bytes);
+    if !text.contains("currentColor") {
+        return Err(format!(
+            "the stylesheet's currentColor is filled in: {text}"
+        ));
+    }
+    let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
+    let coloured = native_theme::icons::colorize_monochrome_svg(
+        bytes,
+        native_theme::Rgba::new(red, green, blue, alpha),
+    );
+    let hex = format!("#{red:02x}{green:02x}{blue:02x}");
+    let coloured_text = String::from_utf8_lossy(&coloured);
+    assert!(
+        coloured_text.contains(&hex) && !coloured_text.contains("currentColor"),
+        "the icon is not coloured in the label: {coloured_text}"
+    );
+    let coloured = to_image_source(
+        &harness.ctx,
+        &key,
+        &IconData::Svg(std::borrow::Cow::Owned(coloured)),
+    )
+    .ok_or("the coloured icon has no source")?;
+    let kept = texture_of(in_label)?;
+    assert_eq!(
+        texture,
+        texture_of(coloured)?,
+        "Save's OS icon is not drawn in toolbar.button_label(DISABLED).color over its own"
+    );
+    assert_ne!(
+        texture, kept,
+        "Save's OS icon is drawn in its own stylesheet colour"
+    );
+    Ok(())
+}
+
 /// The Basic page's icon buttons on the 0.8.0 model, under every bundled preset in light: Copy,
 /// Paste and Delete stand the toolbar scope's item gap apart, `toolbar.item_gap` where the theme
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
@@ -16528,6 +16676,60 @@ fn a_palette_is_laid_over_the_preset_in_the_08_model_only() -> Result<(), String
             .ok_or("no 0.8.0 theme installed")?;
         assert_ne!(next.name, dracula.name, "{theme:?}");
         assert_eq!(next.is_dark(), dark, "{theme:?}");
+    }
+    Ok(())
+}
+
+/// A palette that locks the scheme, catppuccin-mocha's dark, over [`TEST_PRESET`] (offered on
+/// every host; B8 saw it over kde-breeze) with light asked for (`--variant light`): the window follows the scheme the theme was resolved in
+/// (`context.scheme`), as the gpui showcase's does. The status bar names it dark, not the light
+/// asked for, and egui draws the light slot in its own dark style (`Visuals::dark_mode`, and
+/// the dark text transfer function, egui-0.37.0 `src/style.rs`, `Visuals::dark`), so its text
+/// is rasterised as in the dark run rather than thinner; with no palette the light slot keeps
+/// egui's light style and the status bar says light.
+#[test]
+fn a_palette_that_locks_the_scheme_is_shown_in_its_scheme() -> Result<(), String> {
+    let mocha = native_theme::next::Palette::from_name("catppuccin-mocha")
+        .ok_or("catppuccin-mocha is bundled")?;
+    assert_eq!(
+        mocha.scheme,
+        native_theme::next::Scheme::Dark,
+        "catppuccin-mocha is not dark, so locking the light slot to it proves nothing"
+    );
+    let dark_own = egui::Theme::Dark.default_style().visuals;
+    let light_own = egui::Theme::Light.default_style().visuals;
+    for (palette, dark) in [(Some("catppuccin-mocha"), true), (None, false)] {
+        let mut pairs = vec![("--theme", TEST_PRESET)];
+        if let Some(palette) = palette {
+            pairs.push(("--palette", palette));
+        }
+        let mut harness = open(egui::Theme::Light, cli(&pairs));
+        harness.run_steps(SETTLE);
+        let app = harness.state();
+        assert_eq!(app.theme_error, None, "{palette:?}");
+        assert_eq!(harness.ctx.theme(), egui::Theme::Light, "{palette:?}");
+        let next = app
+            .atlas
+            .next_shown(&harness.ctx)
+            .ok_or("no 0.8.0 theme installed")?;
+        assert_eq!(next.is_dark(), dark, "{palette:?}: the resolved scheme");
+        let status = crate::chrome::environment(app, &harness.ctx).join(" · ");
+        let mode = if dark { "dark" } else { "light" };
+        let named = match palette {
+            Some(palette) => format!("{TEST_PRESET} + {palette} {mode}"),
+            None => format!("{TEST_PRESET} {mode}"),
+        };
+        assert!(
+            status.contains(&named),
+            "{palette:?}: the status bar does not say {named:?}: {status}"
+        );
+        let visuals = harness.ctx.style_of(egui::Theme::Light).visuals.clone();
+        let own = if dark { &dark_own } else { &light_own };
+        assert_eq!(visuals.dark_mode, dark, "{palette:?}: Visuals::dark_mode");
+        assert_eq!(
+            visuals.text_options.color_transfer_function, own.text_options.color_transfer_function,
+            "{palette:?}: the text transfer function"
+        );
     }
     Ok(())
 }
