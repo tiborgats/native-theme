@@ -74,6 +74,974 @@ fn the_check_mark_fills_the_indicator_inside_its_padding() {
     assert_eq!(look(Preset::KdeBreeze), Ok((px(20. - 1. - 1.), false)));
 }
 
+/// Whether a rule states `bit` of the part `part` gives for `flag`, by spec
+/// §2's two queries: at `flag` alone, or at `state` asking `flag`.
+fn ruled_for(
+    part: impl Fn(native_theme::next::StyleQuery) -> native_theme::next::PartStyle,
+    flag: WidgetState,
+    state: WidgetState,
+    bit: native_theme::next::PartStated,
+) -> bool {
+    use native_theme::next::StyleQuery;
+    [flag.into(), StyleQuery::new(flag | state).asking(flag)]
+        .into_iter()
+        .any(|query| part(query).from_state.contains(bit))
+}
+
+/// The opacity a control whose theme states `opacity` as its
+/// `disabled_opacity` is drawn at, `disabled` or not: the stated one,
+/// clamped, disabled; 1 enabled or where none is stated.
+fn faded_by(disabled: bool, opacity: Option<f32>) -> f32 {
+    match opacity {
+        Some(opacity) if disabled => opacity.clamp(0., 1.),
+        _ => 1.,
+    }
+}
+
+/// Every colour and length a check box paints is read at its home in
+/// `checkbox` ([`CheckboxLook::next_radio`] names them): at rest, checked,
+/// and checked and disabled, where a fill, a stroke, a mark or a label a
+/// rule states for `DISABLED` replaces gpui-component's own treatment (the
+/// enabled indicator at `DISABLED_INDICATOR_ALPHA`, the window's muted
+/// text), and the control fades by `checkbox.disabled_opacity`
+/// (docs/platform-facts.md §2.1.6).
+#[test]
+fn a_checkbox_paints_checkbox_theme() -> crate::next::Mapped<()> {
+    use super::checkbox::DISABLED_INDICATOR_ALPHA;
+    use crate::next::{
+        fill, hsla, radius, state_fill_of, state_stroke_color, stroke_color, stroke_width,
+        text_color,
+    };
+    use native_theme::next::{IconStated, PartStated, StyleQuery, TextStated};
+    const DISABLED_CHECKED: WidgetState = WidgetState::DISABLED.union(WidgetState::CHECKED);
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
+        let k = &r.checkbox;
+        let indicator = |query: StyleQuery| k.indicator(query);
+        let rest = k.indicator(WidgetState::NONE);
+        let on = k.indicator(WidgetState::CHECKED);
+        let mark = k.checkmark(WidgetState::CHECKED);
+        assert!(
+            mark.stated.contains(IconStated::COLOR),
+            "{preset:?}: the check mark's colour is unstated"
+        );
+
+        let idle = CheckboxLook::next_of(&r, false, false)?;
+        assert_eq!(Some(idle.indicator), rest.min_size[0].map(px), "{preset:?}");
+        assert_eq!(
+            idle.dot,
+            r.radio.dot(WidgetState::NONE).min_size[0].map(px),
+            "{preset:?}"
+        );
+        assert_eq!(
+            idle.radius,
+            px(radius(&rest, "checkbox.indicator(NONE).corners")?),
+            "{preset:?}"
+        );
+        assert_eq!(
+            idle.border_width,
+            px(stroke_width(
+                &rest,
+                "checkbox.indicator(NONE).stroke.width"
+            )?),
+            "{preset:?}"
+        );
+        assert_eq!(idle.label_gap, px(k.label_gap), "{preset:?}");
+        assert_eq!(
+            idle.fill,
+            fill(&rest, "checkbox.indicator(NONE).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            idle.border,
+            stroke_color(&rest, "checkbox.indicator(NONE).stroke.color")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            idle.hover_fill,
+            Some(
+                state_fill_of(
+                    &k.indicator(WidgetState::HOVER),
+                    "checkbox.indicator(HOVER).fill"
+                )?
+                .unwrap_or(idle.fill)
+            ),
+            "{preset:?}: the stated hover, else the box at rest"
+        );
+        assert_eq!(idle.mark, hsla(mark.color), "{preset:?}");
+        assert_eq!(
+            idle.label,
+            text_color(&k.label(WidgetState::NONE), "checkbox.label(NONE).color")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            idle.hover_border,
+            state_stroke_color(
+                &k.indicator(WidgetState::HOVER),
+                "checkbox.indicator(HOVER).stroke.color"
+            )?,
+            "{preset:?}"
+        );
+        assert_eq!(idle.opacity, 1., "{preset:?}");
+
+        let checked = CheckboxLook::next_of(&r, true, false)?;
+        let hovered_on = k.indicator(WidgetState::HOVER | WidgetState::CHECKED);
+        assert_eq!(
+            checked.fill,
+            fill(&on, "checkbox.indicator(CHECKED).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            checked.border,
+            stroke_color(&on, "checkbox.indicator(CHECKED).stroke.color")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            checked.hover_fill,
+            state_fill_of(&hovered_on, "checkbox.indicator(HOVER|CHECKED).fill")?
+                .filter(|hover| *hover != checked.fill),
+            "{preset:?}: a checked hover only where stated, and other than the checked fill"
+        );
+        assert_eq!(
+            checked.hover_border,
+            if ruled_for(
+                indicator,
+                WidgetState::HOVER,
+                WidgetState::CHECKED,
+                PartStated::STROKE
+            ) {
+                Some(stroke_color(
+                    &hovered_on,
+                    "checkbox.indicator(HOVER|CHECKED).stroke.color",
+                )?)
+            } else {
+                None
+            },
+            "{preset:?}: the hover border frames a checked box too"
+        );
+
+        let disabled = CheckboxLook::next_of(&r, true, true)?;
+        let ruled = |bit| ruled_for(indicator, WidgetState::DISABLED, WidgetState::CHECKED, bit);
+        assert_eq!(
+            disabled.fill,
+            if ruled(PartStated::FILL) {
+                fill(
+                    &k.indicator(DISABLED_CHECKED),
+                    "checkbox.indicator(DISABLED|CHECKED).fill",
+                )?
+            } else {
+                checked.fill.opacity(DISABLED_INDICATOR_ALPHA)
+            },
+            "{preset:?}"
+        );
+        assert_eq!(
+            disabled.border,
+            if ruled(PartStated::STROKE) {
+                stroke_color(
+                    &k.indicator(DISABLED_CHECKED),
+                    "checkbox.indicator(DISABLED|CHECKED).stroke.color",
+                )?
+            } else {
+                checked.border.opacity(DISABLED_INDICATOR_ALPHA)
+            },
+            "{preset:?}"
+        );
+        let asked = StyleQuery::new(DISABLED_CHECKED).asking(WidgetState::DISABLED);
+        let disabled_mark = k.checkmark(asked);
+        assert_eq!(
+            disabled.mark,
+            if [k.checkmark(WidgetState::DISABLED), disabled_mark.clone()]
+                .iter()
+                .any(|m| m.from_state.contains(IconStated::COLOR))
+            {
+                hsla(disabled_mark.color)
+            } else {
+                checked.mark.opacity(DISABLED_INDICATOR_ALPHA)
+            },
+            "{preset:?}"
+        );
+        let disabled_label = k.label(asked);
+        assert_eq!(
+            disabled.label,
+            if [k.label(WidgetState::DISABLED), disabled_label.clone()]
+                .iter()
+                .any(|l| l.from_state.contains(TextStated::COLOR))
+            {
+                text_color(&disabled_label, "checkbox.label(DISABLED|CHECKED).color")?
+            } else {
+                hsla(crate::next::stated(
+                    r.colors.window.foreground_muted,
+                    "colors.window.foreground_muted",
+                )?)
+            },
+            "{preset:?}"
+        );
+        assert_eq!(disabled.hover_fill, None, "{preset:?}");
+        assert_eq!(disabled.hover_border, None, "{preset:?}");
+        assert_eq!(
+            disabled.opacity,
+            faded_by(true, k.disabled_opacity),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// M6-22, the twin of M5-07: a theme that states the unchecked box's fill
+/// (here a translucent one, by a rule for no state, which clears the
+/// preset's rules for `HOVER`) and no hover fill leaves the hovered box at
+/// rest, a check box's and a radio's.
+#[test]
+fn an_unset_checkbox_hover_is_the_box_at_rest() -> crate::next::Mapped<()> {
+    use native_theme::next::{CheckboxRule, Color, Paint, PartPatch, RadioRule, ThemePatch};
+    let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let colour = Color::from_srgb8(0x12, 0x34, 0x56, 0x80);
+    let unpatched = [
+        CheckboxLook::next_of(&r, false, false)?,
+        CheckboxLook::next_radio(&r, false, false)?,
+    ];
+    let box_fill = || PartPatch::new().fill(Paint::Solid(colour));
+    r.apply_patch(
+        &ThemePatch::new()
+            .checkbox(CheckboxRule::new().indicator(box_fill()))
+            .radio(RadioRule::new().indicator(box_fill())),
+    );
+    let patched = [
+        CheckboxLook::next_of(&r, false, false)?,
+        CheckboxLook::next_radio(&r, false, false)?,
+    ];
+    for (before, look) in unpatched.iter().zip(patched) {
+        assert_ne!(
+            before.hover_fill,
+            Some(crate::next::hsla(colour)),
+            "kde-breeze already hovers in the patched colour, so the patch proves nothing"
+        );
+        assert_eq!(look.fill, crate::next::hsla(colour));
+        assert_eq!(look.hover_fill, Some(look.fill));
+    }
+    Ok(())
+}
+
+/// A theme that states no hover stroke for the indicator gives the look no
+/// hover border, so the indicator keeps its border at rest under the
+/// pointer: kde-breeze states one for a check box and a radio, which a rule
+/// for no state, restating the stroke at rest, clears.
+#[test]
+fn an_unset_hover_border_keeps_the_border() -> crate::next::Mapped<()> {
+    use native_theme::next::{CheckboxRule, PartPatch, RadioRule, ThemePatch};
+    let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert!(
+        CheckboxLook::next_of(&r, false, false)?
+            .hover_border
+            .is_some()
+            && CheckboxLook::next_radio(&r, false, false)?
+                .hover_border
+                .is_some(),
+        "kde-breeze states the indicator's hover stroke, so clearing it proves something"
+    );
+    let at_rest = |part: native_theme::next::PartStyle| PartPatch::new().stroke(part.stroke);
+    let (check, radio) = (
+        at_rest(r.checkbox.indicator(WidgetState::NONE)),
+        at_rest(r.radio.indicator(WidgetState::NONE)),
+    );
+    r.apply_patch(
+        &ThemePatch::new()
+            .checkbox(CheckboxRule::new().indicator(check))
+            .radio(RadioRule::new().indicator(radio)),
+    );
+    for look in [
+        CheckboxLook::next_of(&r, false, false)?,
+        CheckboxLook::next_radio(&r, false, false)?,
+    ] {
+        assert_eq!(look.hover_border, None);
+    }
+    Ok(())
+}
+
+/// The platforms each dim by one mechanism (docs/platform-facts.md §2.1.6):
+/// kde-breeze by its disabled colours at an opacity of 1, adwaita by an
+/// opacity of 0.5 over its colours, the check box's, the switch's and the
+/// slider's alike; an enabled control is not faded.
+#[test]
+fn a_disabled_control_is_faded_by_its_disabled_opacity() -> crate::next::Mapped<()> {
+    let kde = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(CheckboxLook::next_of(&kde, true, true)?.opacity, 1.);
+    let adw = next_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(CheckboxLook::next_of(&adw, true, true)?.opacity, 0.5);
+    assert_eq!(SwitchLook::next_of(&adw, true, true)?.opacity, 0.5);
+    assert_eq!(SliderLook::next_of(&adw, true)?.opacity, 0.5);
+    assert_eq!(SliderLook::next_of(&adw, false)?.opacity, 1.);
+    Ok(())
+}
+
+/// The values the audit measured against (SC AUDIT-gpui, the dumps
+/// kbl.flat / md.flat): the mapping reaches the stated numbers.
+#[test]
+fn the_checkbox_look_is_the_presets_values() -> crate::next::Mapped<()> {
+    let kbl = CheckboxLook::next_of(
+        &next_resolved(Preset::KdeBreeze, &ThemeContext::light()),
+        false,
+        false,
+    )?;
+    assert_eq!(kbl.indicator, px(20.));
+    assert_eq!(
+        kbl.mark_stroke,
+        Some(px(2.)),
+        "Breeze's check pen (docs/platform-facts.md §2.5)"
+    );
+    let md = CheckboxLook::next_of(
+        &next_resolved(Preset::Material3, &ThemeContext::dark()),
+        false,
+        false,
+    )?;
+    assert_eq!(md.indicator, px(18.));
+    // The radio's indicator is its own where stated (material-3's 20,
+    // docs/platform-facts.md §2.5), the check box's elsewhere.
+    let radio = |preset| {
+        CheckboxLook::next_radio(&next_resolved(preset, &ThemeContext::dark()), false, false)
+            .map(|l| l.indicator)
+    };
+    assert_eq!(radio(Preset::Material3), Ok(px(20.)));
+    assert_eq!(radio(Preset::KdeBreeze), Ok(kbl.indicator));
+    assert_eq!(
+        md.mark_stroke,
+        Some(px(2.)),
+        "material-web's $_mark-stroke (docs/platform-facts.md §2.5)"
+    );
+    Ok(())
+}
+
+/// The colour a switch of `r` letters its label in at `home`
+/// ([`SwitchLook::next_label_home`]).
+fn switch_label_at(
+    r: &native_theme::next::ResolvedTheme,
+    home: super::switch::SwitchLabelHome,
+) -> crate::next::Mapped<gpui::Hsla> {
+    use super::switch::SwitchLabelHome as H;
+    use crate::next::{hsla, stated, text_color};
+    let label = |state| text_color(&r.switch.label(state), "switch.label");
+    match home {
+        H::Rest => label(WidgetState::NONE),
+        H::Checked => label(WidgetState::CHECKED),
+        H::Disabled => label(WidgetState::DISABLED),
+        H::DisabledChecked => label(WidgetState::DISABLED | WidgetState::CHECKED),
+        H::WindowForeground => {
+            stated(r.colors.window.foreground, "colors.window.foreground").map(hsla)
+        }
+        H::WindowForegroundMuted => stated(
+            r.colors.window.foreground_muted,
+            "colors.window.foreground_muted",
+        )
+        .map(hsla),
+    }
+}
+
+/// Every colour and length a switch paints is read at its home in `switch`:
+/// the track's size and corners at rest, the track and the thumb at the
+/// switch's state, the hover where a rule states it, else the track at
+/// rest; disabled, the track a rule states for `DISABLED`, else the enabled
+/// one at `DISABLED_TRACK_ALPHA`, no hover, and the fade of
+/// `switch.disabled_opacity`; the thumb centred on the track, flush with
+/// its ends where it overhangs it.
+#[test]
+fn a_switch_paints_switch_theme() -> crate::next::Mapped<()> {
+    use super::switch::DISABLED_TRACK_ALPHA;
+    use crate::next::{fill, radius, state_fill_of};
+    use native_theme::next::{PartStated, StyleQuery};
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
+        let s = &r.switch;
+        let track = s.track(WidgetState::NONE);
+        let inset = |thumb: native_theme::next::PartStyle| {
+            track.min_size[1]
+                .zip(thumb.min_size[0])
+                .map(|(height, thumb)| px((height - thumb) / 2.))
+        };
+        let label = |checked, disabled| {
+            switch_label_at(&r, SwitchLook::next_label_home(&r, checked, disabled)?)
+        };
+
+        let on = SwitchLook::next_of(&r, true, false)?;
+        assert_eq!(
+            Some(on.track_width),
+            track.min_size[0].map(px),
+            "{preset:?}"
+        );
+        assert_eq!(
+            Some(on.track_height),
+            track.min_size[1].map(px),
+            "{preset:?}"
+        );
+        assert_eq!(
+            on.track_radius,
+            px(radius(&track, "switch.track(NONE).corners")?),
+            "{preset:?}"
+        );
+        assert_eq!(
+            Some(on.thumb),
+            s.thumb(WidgetState::CHECKED).min_size[0].map(px),
+            "{preset:?}"
+        );
+        assert_eq!(
+            Some(on.inset),
+            inset(s.thumb(WidgetState::CHECKED)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            on.track,
+            fill(&s.track(WidgetState::CHECKED), "switch.track(CHECKED).fill")?,
+            "{preset:?}"
+        );
+        let hover_on =
+            StyleQuery::new(WidgetState::HOVER | WidgetState::CHECKED).asking(WidgetState::HOVER);
+        let hover = if ruled_for(
+            |q| s.track(q),
+            WidgetState::HOVER,
+            WidgetState::CHECKED,
+            PartStated::FILL,
+        ) {
+            Some(fill(
+                &s.track(hover_on),
+                "switch.track(HOVER|CHECKED).fill",
+            )?)
+        } else {
+            None
+        };
+        assert_eq!(
+            on.hover_track,
+            Some(hover.unwrap_or(on.track)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            on.thumb_color,
+            fill(&s.thumb(WidgetState::CHECKED), "switch.thumb(CHECKED).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(on.label, label(true, false)?, "{preset:?}");
+        assert_eq!(on.end_inset, on.inset.max(px(0.)), "{preset:?}");
+        assert_eq!(
+            on.thumb_left(true),
+            on.track_width - on.end_inset - on.thumb,
+            "{preset:?}"
+        );
+        assert_eq!(on.thumb_left(false), on.end_inset, "{preset:?}");
+        assert_eq!(on.opacity, 1., "{preset:?}");
+
+        let off = SwitchLook::next_of(&r, false, false)?;
+        assert_eq!(
+            off.track,
+            fill(&track, "switch.track(NONE).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            off.hover_track,
+            Some(
+                state_fill_of(&s.track(WidgetState::HOVER), "switch.track(HOVER).fill")?
+                    .unwrap_or(off.track)
+            ),
+            "{preset:?}"
+        );
+        assert_eq!(
+            Some(off.thumb),
+            s.thumb(WidgetState::NONE).min_size[0].map(px),
+            "{preset:?}"
+        );
+        assert_eq!(
+            Some(off.inset),
+            inset(s.thumb(WidgetState::NONE)),
+            "{preset:?}"
+        );
+        assert_eq!(
+            off.thumb_color,
+            fill(&s.thumb(WidgetState::NONE), "switch.thumb(NONE).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(off.label, label(false, false)?, "{preset:?}");
+
+        for (checked, enabled) in [(true, on), (false, off)] {
+            let shown = if checked {
+                WidgetState::CHECKED
+            } else {
+                WidgetState::NONE
+            };
+            let state = shown | WidgetState::DISABLED;
+            let disabled = SwitchLook::next_of(&r, checked, true)?;
+            assert_eq!(
+                disabled.track,
+                if ruled_for(
+                    |q| s.track(q),
+                    WidgetState::DISABLED,
+                    shown,
+                    PartStated::FILL
+                ) {
+                    fill(&s.track(state), "switch.track(DISABLED).fill")?
+                } else {
+                    enabled.track.opacity(DISABLED_TRACK_ALPHA)
+                },
+                "{preset:?} checked {checked}"
+            );
+            assert_eq!(
+                disabled.thumb_color,
+                fill(&s.thumb(state), "switch.thumb(DISABLED).fill")?,
+                "{preset:?} checked {checked}"
+            );
+            assert_eq!(disabled.hover_track, None, "{preset:?} checked {checked}");
+            assert_eq!(
+                disabled.label,
+                label(checked, true)?,
+                "{preset:?} checked {checked}"
+            );
+            assert_eq!(
+                disabled.opacity,
+                faded_by(true, s.disabled_opacity),
+                "{preset:?} checked {checked}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// An unset hover is the part at rest, also where the part is translucent:
+/// a translucent colour laid over itself covers more than it does alone, so
+/// copying the colour it covers would show a hover no source gives.
+/// macos-tahoe's off track (both schemes) and its dark thumb are
+/// translucent, each with a hover fill stated as its rest one: the stated
+/// hover is drawn as stated, not laid over the part; and with the rest fill
+/// restated by a rule for no state, which clears the preset's rules for
+/// `HOVER`, the unset hover is the part at rest.
+#[test]
+fn an_unset_hover_leaves_a_translucent_part_at_rest() -> crate::next::Mapped<()> {
+    use crate::next::{fill, state_fill_of};
+    use native_theme::next::{PartPatch, SliderRule, SwitchRule, ThemePatch};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let mut r = next_resolved(Preset::MacosTahoe, &ctx);
+        let track = r.switch.track(WidgetState::NONE);
+        let hover = state_fill_of(
+            &r.switch.track(WidgetState::HOVER),
+            "switch.track(HOVER).fill",
+        )?;
+        let rest = fill(&track, "switch.track(NONE).fill")?;
+        assert!(
+            rest.a < 1.,
+            "macos-tahoe {:?} no longer discriminates: its off track {rest:?} is opaque",
+            ctx.scheme
+        );
+        let off = SwitchLook::next_of(&r, false, false)?;
+        assert_eq!(
+            off.hover_track,
+            Some(hover.unwrap_or(off.track)),
+            "{:?}: the off track's stated hover",
+            ctx.scheme
+        );
+        r.apply_patch(
+            &ThemePatch::new().switch(SwitchRule::new().track(PartPatch::new().fill(track.fill))),
+        );
+        let off = SwitchLook::next_of(&r, false, false)?;
+        assert_eq!(off.track, rest, "{:?}: the restated track", ctx.scheme);
+        assert_eq!(
+            off.hover_track,
+            Some(off.track),
+            "{:?}: the off track's unset hover",
+            ctx.scheme
+        );
+    }
+    let mut r = next_resolved(Preset::MacosTahoe, &ThemeContext::dark());
+    let thumb = r.slider.thumb(WidgetState::NONE);
+    let hover = state_fill_of(
+        &r.slider.thumb(WidgetState::HOVER),
+        "slider.thumb(HOVER).fill",
+    )?;
+    let rest = fill(&thumb, "slider.thumb(NONE).fill")?;
+    assert!(
+        rest.a < 1.,
+        "macos-tahoe dark no longer discriminates: its thumb {rest:?} is opaque"
+    );
+    let look = SliderLook::next_of(&r, false)?;
+    assert_eq!(
+        look.hover_thumb,
+        Some(hover.unwrap_or(look.thumb_color)),
+        "the thumb's stated hover"
+    );
+    r.apply_patch(
+        &ThemePatch::new().slider(SliderRule::new().thumb(PartPatch::new().fill(thumb.fill))),
+    );
+    let look = SliderLook::next_of(&r, false)?;
+    assert_eq!(look.thumb_color, rest, "the restated thumb");
+    assert_eq!(
+        look.hover_thumb,
+        Some(look.thumb_color),
+        "the thumb's unset hover"
+    );
+    Ok(())
+}
+
+/// Every colour and length a slider paints is read at its home in
+/// `slider`: the rail's thickness and the thumb's width at rest, the
+/// rail, the filled stretch and the thumb at the slider's state (the
+/// enabled part where no rule states the disabled one), the hovered
+/// thumb's fill where a rule states it, else the thumb at rest.
+#[test]
+fn a_slider_paints_slider_theme() -> crate::next::Mapped<()> {
+    use crate::next::{fill, state_fill_of};
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
+        let s = &r.slider;
+        let look = SliderLook::next_of(&r, false)?;
+        let track_height = s.track(WidgetState::NONE).min_size[1];
+        let thumb = s.thumb(WidgetState::NONE).min_size[0];
+        assert_eq!(Some(look.track_height), track_height.map(px), "{preset:?}");
+        assert_eq!(Some(look.thumb), thumb.map(px), "{preset:?}");
+        assert_eq!(
+            Some(look.height),
+            thumb.zip(track_height).map(|(t, h)| px(t.max(h))),
+            "{preset:?}"
+        );
+        for (disabled, state) in [(false, WidgetState::NONE), (true, WidgetState::DISABLED)] {
+            let look = SliderLook::next_of(&r, disabled)?;
+            let what = format!("{preset:?} disabled {disabled}");
+            assert_eq!(look.track, fill(&s.track(state), "slider.track")?, "{what}");
+            assert_eq!(
+                look.fill,
+                fill(&s.active_track(state), "slider.active_track")?,
+                "{what}"
+            );
+            assert_eq!(
+                look.thumb_color,
+                fill(&s.thumb(state), "slider.thumb")?,
+                "{what}"
+            );
+            assert_eq!(
+                look.hover_thumb,
+                (!disabled)
+                    .then(|| {
+                        state_fill_of(&s.thumb(WidgetState::HOVER), "slider.thumb(HOVER).fill")
+                            .map(|hover| hover.unwrap_or(look.thumb_color))
+                    })
+                    .transpose()?,
+                "{what}"
+            );
+            assert_eq!(
+                look.opacity,
+                faded_by(disabled, s.disabled_opacity),
+                "{what}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Every colour and length a progress bar and a spinner paint is read at
+/// its home: `progress_bar.track(NONE)`'s height, width, corners, stroke and
+/// fill and `progress_bar.fill(NONE)`'s fill; `spinner.diameter` (no less
+/// than `min_diameter`), `stroke_width` and `color`, the arc's path its
+/// stroke's width inside the diameter.
+#[test]
+fn a_progress_bar_and_a_spinner_paint_their_themes() -> crate::next::Mapped<()> {
+    use crate::next::{fill, hsla, radius, stroke_color, stroke_width};
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
+        let p = &r.progress_bar;
+        let track = p.track(WidgetState::NONE);
+        let bar = ProgressBarLook::next_of(&r)?;
+        assert_eq!(Some(bar.height), track.min_size[1].map(px), "{preset:?}");
+        assert_eq!(Some(bar.min_width), track.min_size[0].map(px), "{preset:?}");
+        assert_eq!(
+            bar.radius,
+            px(radius(&track, "progress_bar.track(NONE).corners")?),
+            "{preset:?}"
+        );
+        assert_eq!(
+            bar.border_width,
+            px(stroke_width(
+                &track,
+                "progress_bar.track(NONE).stroke.width"
+            )?),
+            "{preset:?}"
+        );
+        assert_eq!(
+            bar.border,
+            stroke_color(&track, "progress_bar.track(NONE).stroke.color")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            bar.track,
+            fill(&track, "progress_bar.track(NONE).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(
+            bar.fill,
+            fill(&p.fill(WidgetState::NONE), "progress_bar.fill(NONE).fill")?,
+            "{preset:?}"
+        );
+
+        let s = &r.spinner;
+        let spinner = SpinnerLook::next_of(&r)?;
+        assert_eq!(
+            spinner.diameter,
+            px(s.diameter.max(s.min_diameter)),
+            "{preset:?}"
+        );
+        assert_eq!(spinner.stroke, px(s.stroke_width), "{preset:?}");
+        assert_eq!(spinner.color, hsla(s.color), "{preset:?}");
+        assert_eq!(
+            spinner.path_radius(),
+            px(((s.diameter.max(s.min_diameter) - s.stroke_width) / 2.).max(0.)),
+            "{preset:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Every colour and length a tab bar paints is read at its home in `tab`:
+/// the bar's fill; an unselected tab's fill, label and size; the hovered
+/// tab's fill a rule states, laid over the bar, and its label's colour (the
+/// selected tab's where none is stated); the selected tab's fill, label,
+/// stroke and corners (gpui-component's square ones where unstated); and
+/// `tab.item_gap`. Breeze's unselected tab is darker than the bar, and the
+/// hover replaces that fill (docs/platform-facts.md §2.11).
+#[test]
+fn a_tab_bar_paints_tab_theme() -> crate::next::Mapped<()> {
+    use crate::next::{fill, radius, state_fill_of, state_text_color, stroke_color, text_color};
+    use native_theme::next::{PartStated, Stroke};
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
+        let t = &r.tab;
+        let tab = t.tab(WidgetState::NONE);
+        let selected = t.tab(WidgetState::SELECTED);
+        let look = TabLook::next_of(&r)?;
+        let bar = fill(&t.bar(WidgetState::NONE), "tab.bar(NONE).fill")?;
+        assert_eq!(look.bar, bar, "{preset:?}");
+        assert_eq!(look.idle, fill(&tab, "tab.tab(NONE).fill")?, "{preset:?}");
+        assert_eq!(
+            look.idle_text,
+            text_color(&t.label(WidgetState::NONE), "tab.label(NONE).color")?,
+            "{preset:?}"
+        );
+        let active_text = text_color(&t.label(WidgetState::SELECTED), "tab.label(SELECTED).color")?;
+        assert_eq!(
+            look.hover_text,
+            state_text_color(&t.label(WidgetState::HOVER), "tab.label(HOVER).color")?
+                .unwrap_or(active_text),
+            "{preset:?}"
+        );
+        assert_eq!(
+            look.active,
+            fill(&selected, "tab.tab(SELECTED).fill")?,
+            "{preset:?}"
+        );
+        assert_eq!(look.active_text, active_text, "{preset:?}");
+        let (border, width) = match (
+            selected.stated.contains(PartStated::STROKE),
+            selected.stroke.prevailing(),
+        ) {
+            (true, Stroke::Uniform { width, .. }) => (
+                stroke_color(&selected, "tab.tab(SELECTED).stroke.color")?,
+                width,
+            ),
+            _ => (gpui::transparent_black(), 0.),
+        };
+        assert_eq!(look.border, border, "{preset:?}");
+        assert_eq!(look.border_width, px(width), "{preset:?}");
+        assert_eq!(
+            look.radius,
+            if selected.stated.contains(PartStated::CORNERS) {
+                px(radius(&selected, "tab.tab(SELECTED).corners")?)
+            } else {
+                px(0.)
+            },
+            "{preset:?}"
+        );
+        assert_eq!(Some(look.min_width), tab.min_size[0].map(px), "{preset:?}");
+        assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
+        if let Some(gap) = t.item_gap {
+            assert_eq!(look.gap, px(gap), "{preset:?}: tab.item_gap");
+        }
+        let hover = state_fill_of(&t.tab(WidgetState::HOVER), "tab.tab(HOVER).fill")?;
+        assert!(
+            hover.is_some(),
+            "{preset:?}: both presets state a tab hover"
+        );
+        if let Some(hover) = hover {
+            assert_eq!(look.hover, over(bar, hover), "{preset:?}");
+        }
+    }
+    let look = TabLook::next_of(&next_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
+    assert_ne!(look.idle, look.bar);
+    assert_eq!(look.padding_left, px(8.));
+    Ok(())
+}
+
+/// M6-21: a check box's or a radio's label is drawn in its label's family
+/// and style (`checkbox.label(NONE)`, `radio.label(NONE)`), as in its size
+/// and weight, where the theme states them, one line
+/// `typography.line_height_multiplier` tall; a style is gpui's of the same
+/// name.
+#[test]
+fn the_checkbox_label_takes_the_stated_family_and_style() -> crate::next::Mapped<()> {
+    use native_theme::next::{CheckboxRule, RadioRule, ThemePatch};
+    for (style, drawn) in label_styles() {
+        let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let label = serif(style);
+        r.apply_patch(
+            &ThemePatch::new()
+                .checkbox(CheckboxRule::new().label(label.clone()))
+                .radio(RadioRule::new().label(label)),
+        );
+        for (what, text) in [
+            ("checkbox", r.checkbox.label(WidgetState::NONE)),
+            ("radio", r.radio.label(WidgetState::NONE)),
+        ] {
+            assert_label_font(&r, &text, drawn, &format!("{what} {style:?}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// M6-21: a tab's label is drawn in `tab.label(NONE)`'s family and style, as
+/// in its size and weight, where the theme states them.
+#[test]
+fn the_tab_label_takes_the_stated_family_and_style() -> crate::next::Mapped<()> {
+    use native_theme::next::{TabRule, ThemePatch};
+    for (style, drawn) in label_styles() {
+        let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        r.apply_patch(&ThemePatch::new().tab(TabRule::new().label(serif(style))));
+        let text = r.tab.label(WidgetState::NONE);
+        assert_label_font(&r, &text, drawn, &format!("tab {style:?}"))?;
+    }
+    Ok(())
+}
+
+/// Each slant of the model, and gpui's of the same name.
+fn label_styles() -> [(native_theme::next::FontStyle, gpui::FontStyle); 3] {
+    use native_theme::next::FontStyle;
+    [
+        (FontStyle::Normal, gpui::FontStyle::Normal),
+        (FontStyle::Italic, gpui::FontStyle::Italic),
+        (FontStyle::Oblique, gpui::FontStyle::Oblique),
+    ]
+}
+
+/// The family the label tests state.
+const SERIF: &str = "Noto Serif";
+
+/// A label patched to [`SERIF`] in `style`.
+fn serif(style: native_theme::next::FontStyle) -> native_theme::next::TextPatch {
+    native_theme::next::TextPatch::new()
+        .family(std::sync::Arc::from(SERIF))
+        .style(style)
+}
+
+/// The label `text` of `r` is lettered in [`SERIF`], `drawn`, at its size
+/// and weight, one line `typography.line_height_multiplier` tall.
+fn assert_label_font(
+    r: &native_theme::next::ResolvedTheme,
+    text: &native_theme::next::TextStyle,
+    drawn: gpui::FontStyle,
+    what: &str,
+) -> crate::next::Mapped<()> {
+    let line = r.typography.line_height_multiplier;
+    let mut label = LabelFont::next(text, line, "label")?.text();
+    let style = label.text_style();
+    assert_eq!(
+        style.font_family,
+        Some(crate::font_family(&std::sync::Arc::from(SERIF))),
+        "{what}"
+    );
+    assert_eq!(style.font_style, Some(drawn), "{what}");
+    assert_eq!(style.font_size, Some(px(text.size_px).into()), "{what}");
+    assert_eq!(
+        style.font_weight,
+        Some(gpui::FontWeight(f32::from(text.weight))),
+        "{what}"
+    );
+    assert_eq!(style.line_height, Some(gpui::relative(line)), "{what}");
+    Ok(())
+}
+
+/// A length that is not a finite, non-negative number leaves the look
+/// unmapped, and the widget is drawn as gpui-component's own: a part's size
+/// patched negative (the check box's indicator, the switch's track, the
+/// slider's thumb, the progress bar's track), and a widget's own metric set
+/// not finite on the resolved theme (`checkbox.label_gap`,
+/// `switch.label_gap`, `spinner.stroke_width`, every spinner size). A
+/// `PartPatch` does not apply a `NaN` (`ResolvedTheme::apply_patch`): the
+/// look then stays the preset's.
+#[test]
+fn a_length_that_is_not_finite_falls_back() -> crate::next::Mapped<()> {
+    use crate::next::Unmapped;
+    use native_theme::next::{
+        CheckboxRule, PartPatch, ProgressBarRule, SliderRule, SwitchRule, ThemePatch,
+    };
+    let preset = || next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let patched = |patch: ThemePatch| {
+        let mut r = preset();
+        r.apply_patch(&patch);
+        r
+    };
+    let r = patched(ThemePatch::new().checkbox(
+        CheckboxRule::new().indicator(PartPatch::new().min_size([Some(f32::NAN), None])),
+    ));
+    assert_eq!(
+        CheckboxLook::next_of(&r, false, false),
+        CheckboxLook::next_of(&preset(), false, false),
+        "a NaN patched in is not applied"
+    );
+    assert!(CheckboxLook::next_of(&r, false, false).is_ok());
+
+    let width = |w: f32| PartPatch::new().min_size([Some(w), None]);
+    let height = |h: f32| PartPatch::new().min_size([None, Some(h)]);
+    let r = patched(ThemePatch::new().checkbox(CheckboxRule::new().indicator(width(-1.))));
+    assert_eq!(
+        CheckboxLook::next_of(&r, false, false),
+        Err(Unmapped("checkbox.indicator(NONE)"))
+    );
+    let r = patched(ThemePatch::new().switch(SwitchRule::new().track(width(-1.))));
+    assert_eq!(
+        SwitchLook::next_of(&r, false, false),
+        Err(Unmapped("switch.track(NONE).min_size"))
+    );
+    let r = patched(ThemePatch::new().slider(SliderRule::new().thumb(width(-1.))));
+    assert_eq!(
+        SliderLook::next_of(&r, false),
+        Err(Unmapped("slider.track(NONE).min_size[1]"))
+    );
+    let r = patched(ThemePatch::new().progress_bar(ProgressBarRule::new().track(height(-1.))));
+    assert_eq!(
+        ProgressBarLook::next_of(&r),
+        Err(Unmapped("progress_bar.track(NONE)"))
+    );
+
+    let mut r = preset();
+    r.checkbox.label_gap = f32::NAN;
+    assert_eq!(
+        CheckboxLook::next_of(&r, false, false),
+        Err(Unmapped("checkbox.indicator(NONE)"))
+    );
+    let mut r = preset();
+    r.switch.label_gap = Some(f32::INFINITY);
+    assert_eq!(
+        SwitchLook::next_of(&r, false, false),
+        Err(Unmapped("switch.label_gap"))
+    );
+    let mut r = preset();
+    r.spinner.stroke_width = f32::NEG_INFINITY;
+    assert_eq!(SpinnerLook::next_of(&r), Err(Unmapped("spinner.diameter")));
+    for size in [
+        gpui_component::Size::XSmall,
+        gpui_component::Size::Small,
+        gpui_component::Size::Medium,
+        gpui_component::Size::Large,
+        gpui_component::Size::Size(px(10.)),
+    ] {
+        assert_eq!(
+            SpinnerLook::next_of_size(&r, size),
+            Err(Unmapped("spinner.diameter")),
+            "{size:?}"
+        );
+    }
+    Ok(())
+}
+
 /// An icon resolver that records every path it is asked for and keeps it.
 fn recording_resolver(cx: &mut VisualTestContext) -> Rc<RefCell<Vec<String>>> {
     let record = Rc::new(RefCell::new(Vec::new()));
@@ -3317,6 +4285,77 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 50.);
 }
 
+/// E8: `ThumbOutline::next_of` follows the theme (S7): kde-breeze light
+/// states the thumb's stroke at rest, 1 wide, and its colour for `HOVER` and
+/// for `FOCUSED`, each a band colour, the disabled thumb keeping its rest
+/// one alone; a hover or focus colour unset (a rule for no state restating
+/// the stroke at rest clears the preset's state rules) is the rest one; a
+/// width of 0, or a stroke stated as none, draws no band in any state;
+/// adwaita states no stroke at rest, so the thumb keeps gpui-component's
+/// ring.
+#[test]
+fn a_thumb_outline_follows_the_theme() -> crate::next::Mapped<()> {
+    use crate::next::{stroke_color, stroke_width};
+    use native_theme::next::{PartPatch, SliderRule, Stroke, ThemePatch};
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let s = &r.slider;
+    let rest = s.thumb(WidgetState::NONE);
+    assert_eq!(stroke_width(&rest, "slider.thumb(NONE).stroke.width")?, 1.);
+    let o = ThumbOutline::next_of(&r, false)?;
+    assert_eq!(o.map(|o| o.width), Some(px(1.)));
+    assert_eq!(
+        o.and_then(|o| o.rest),
+        Some(stroke_color(&rest, "slider.thumb(NONE).stroke.color")?)
+    );
+    assert_eq!(
+        o.and_then(|o| o.hover),
+        Some(stroke_color(
+            &s.thumb(WidgetState::HOVER),
+            "slider.thumb(HOVER).stroke.color"
+        )?)
+    );
+    assert_eq!(
+        o.and_then(|o| o.focus),
+        Some(stroke_color(
+            &s.thumb(WidgetState::FOCUSED),
+            "slider.thumb(FOCUSED).stroke.color"
+        )?)
+    );
+    let disabled = ThumbOutline::next_of(&r, true)?;
+    assert_eq!(
+        disabled.map(|d| (d.rest, d.hover, d.focus)),
+        o.map(|o| (o.rest, None, None)),
+        "a disabled thumb keeps its rest colour alone"
+    );
+    let restated = |stroke: Stroke| {
+        let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        r.apply_patch(
+            &ThemePatch::new().slider(SliderRule::new().thumb(PartPatch::new().stroke(stroke))),
+        );
+        ThumbOutline::next_of(&r, false)
+    };
+    let fallen = restated(rest.stroke.clone())?;
+    assert_eq!(
+        fallen.map(|f| (f.hover, f.focus)),
+        o.map(|o| (o.rest, o.rest)),
+        "an unset hover and focus colour is the rest one"
+    );
+    let band = |o: Option<ThumbOutline>| o.map(|o| (o.width, o.rest, o.hover, o.focus));
+    let Stroke::Uniform { color, .. } = rest.stroke.prevailing() else {
+        return Err(crate::next::Unmapped("slider.thumb(NONE).stroke"));
+    };
+    for stroke in [Stroke::uniform(0., color), Stroke::None] {
+        assert_eq!(
+            band(restated(stroke.clone())?),
+            Some((px(0.), None, None, None)),
+            "{stroke:?} draws no band"
+        );
+    }
+    let adw = next_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert_eq!(ThumbOutline::next_of(&adw, false), Ok(None));
+    Ok(())
+}
+
 /// E8: `ThumbOutline::faded_over` fades the band as the look fades its
 /// ring: kde-breeze light's disabled look at an opacity of 0.5, the rest
 /// colour faded by it over the fill composited on the rail over the
@@ -3453,6 +4492,89 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
         band(cx).as_deref(),
         Some("#3daee9ff"),
         "focused and hovered: hover wins"
+    );
+    drop(state);
+}
+
+/// E8, S7: a thumb whose stroke is stated as none, which draws no band,
+/// shows the thumb whole in every state: kde-breeze light with the thumb's
+/// stroke stated as none and a hover fill of #f0a014 (not the preset's), the
+/// thumb is its own colour at rest and the disc's hover colour,
+/// #f0a014, under the pointer, so no ring of the resting colour shows round
+/// the hovered disc.
+#[gpui::test]
+fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
+    use native_theme::next::{Color, Paint, PartPatch, SliderRule, Stroke, ThemePatch};
+    let hover = Color::from_srgb8(0xf0, 0xa0, 0x14, 0xff);
+    let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+    let s = state.clone();
+    let preset = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let stated = crate::next::state_fill_of(&preset.slider.thumb(WidgetState::HOVER), "hover");
+    assert_eq!(
+        ThumbOutline::next_of(&preset, false)
+            .ok()
+            .flatten()
+            .map(|o| o.width),
+        Some(px(1.)),
+        "kde-breeze light states the outline's width"
+    );
+    assert!(
+        stated.is_ok_and(|fill| fill != Some(crate::next::hsla(hover))),
+        "kde-breeze light already hovers its thumb in the patched colour, so the patch proves nothing"
+    );
+    let mut r = preset;
+    r.apply_patch(
+        &ThemePatch::new()
+            .slider(SliderRule::new().thumb(PartPatch::new().stroke(Stroke::None)))
+            .slider(
+                SliderRule::new()
+                    .states(WidgetState::HOVER)
+                    .thumb(PartPatch::new().fill(Paint::Solid(hover))),
+            ),
+    );
+    assert_eq!(
+        ThumbOutline::next_of(&r, false)
+            .ok()
+            .flatten()
+            .map(|o| (o.width, o.rest)),
+        Some((px(0.), None)),
+        "the patched stroke draws no band"
+    );
+    let cx = window_with_next_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
+    );
+    let thumb_color = SliderLook::next_of(&r, false).ok().map(|l| l.thumb_color);
+    let away = point(px(390.), px(390.));
+    let thumb = bounds(cx, "native-slider-thumb");
+    cx.simulate_mouse_move(away, None, Modifiers::default());
+    redraw(cx);
+    assert_eq!(
+        painted_fill(cx, thumb),
+        thumb_color,
+        "at rest: the thumb's colour"
+    );
+    cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
+    redraw(cx);
+    let hovered = Some(crate::next::hsla(hover));
+    assert_eq!(
+        painted_fill(cx, thumb),
+        hovered,
+        "hovered: the band takes the disc's hover colour"
+    );
+    // No band: the disc fills the thumb's box, each quad there hovered.
+    let fills = cx.update(|window, _| {
+        let b = thumb.scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .filter(|q| q.bounds == b && !q.background.is_transparent())
+            .map(|q| q.background.as_solid())
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        fills.len() == 2 && fills.iter().all(|f| *f == hovered),
+        "hovered: the box and the disc in the hover colour, {fills:?}"
     );
     drop(state);
 }
