@@ -12,6 +12,9 @@ use crate::{
     AccessibilityPreferences, ColorMode, IconSet, LayoutTheme, ResolvedTheme, Role, RoleVariant,
     Surface, ThemeAtlas,
 };
+use native_theme::next::{
+    Preset, ResolvedTheme as NextResolved, Scheme, Theme as NextTheme, ThemeContext, ThemePatch,
+};
 use native_theme::theme::Theme;
 
 /// A bundled preset resolved for one mode, by the route the iced connector's `from_preset`
@@ -25,21 +28,47 @@ pub(crate) fn resolved(name: &str, mode: ColorMode) -> ResolvedTheme {
         .unwrap()
 }
 
-/// A bundled preset's atlas on the 0.8.0 model: `next::to_theme` of the preset resolved for
-/// each scheme, for an active and an inactive window.
-pub(crate) fn next_atlas(
-    preset: native_theme::next::Preset,
-) -> Result<ThemeAtlas, crate::next::Unmapped> {
-    use native_theme::next::ThemeContext;
-    let theme = native_theme::next::Theme::preset(preset);
-    let [light, light_inactive, dark, dark_inactive] = [
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// A 0.8.0 theme resolved for each scheme, for an active and an inactive window: light, light
+/// inactive, dark, dark inactive, as `next::to_theme` takes them.
+pub(crate) fn next_schemes(theme: &NextTheme) -> [NextResolved; 4] {
+    [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
         ThemeContext::dark(),
         ThemeContext::dark().with_window_active(false),
     ]
-    .map(|ctx| theme.resolve(&ctx));
+    .map(|ctx| theme.resolve(&ctx))
+}
+
+/// A bundled preset's atlas on the 0.8.0 model: `next::to_theme` of the preset resolved for
+/// each scheme, for an active and an inactive window.
+pub(crate) fn next_atlas(preset: Preset) -> Result<ThemeAtlas, crate::next::Unmapped> {
+    next_theme_atlas(&NextTheme::preset(preset))
+}
+
+/// [`next_atlas`] of a theme a test made.
+pub(crate) fn next_theme_atlas(theme: &NextTheme) -> Result<ThemeAtlas, crate::next::Unmapped> {
+    let [light, light_inactive, dark, dark_inactive] = next_schemes(theme);
     crate::next::to_theme(&light, &light_inactive, &dark, &dark_inactive)
+}
+
+/// A bundled preset's atlas on the 0.8.0 model through the builder, with the OS colour mode
+/// `mode` (`NextBuilder::os_mode`, §4.3).
+pub(crate) fn next_atlas_with_os_mode(
+    preset: Preset,
+    mode: Scheme,
+) -> Result<ThemeAtlas, crate::next::Unmapped> {
+    let [light, light_inactive, dark, dark_inactive] = next_schemes(&NextTheme::preset(preset));
+    ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+        .os_mode(mode)
+        .build()
+}
+
+/// A bundled preset on the 0.8.0 model with the TOML theme patch `patch` laid over it.
+fn patched(preset: Preset, patch: &str) -> Result<NextTheme, Box<dyn std::error::Error>> {
+    Ok(NextTheme::preset(preset).with_patch(ThemePatch::from_toml(patch)?))
 }
 
 /// One pass of `f` on `ctx`; the texture delta is dropped unapplied, as egui's own tests do
@@ -56,69 +85,86 @@ pub(crate) fn pass(
 
 /// T18 (a), and every other accessor: the atlas reports what the builder was given, per theme.
 #[test]
-fn the_atlas_reports_what_the_builder_was_given() {
-    let light = resolved("kde-breeze", ColorMode::Light);
-    let dark = resolved("adwaita", ColorMode::Dark);
-    let layout = LayoutTheme {
-        widget_gap: Some(6.0),
-        ..LayoutTheme::default()
-    };
+fn the_atlas_reports_what_the_builder_was_given() -> TestResult {
+    let scaled = |ctx: ThemeContext| ctx.with_text_scale(1.5);
+    let breeze = NextTheme::preset(Preset::KdeBreeze);
+    let adwaita = NextTheme::preset(Preset::Adwaita);
+    let light = breeze.resolve(&scaled(ThemeContext::light()));
+    let light_inactive = breeze.resolve(&scaled(ThemeContext::light().with_window_active(false)));
+    let dark = adwaita.resolve(&ThemeContext::dark());
+    let dark_inactive = adwaita.resolve(&ThemeContext::dark().with_window_active(false));
+    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+        .os_mode(Scheme::Dark)
+        .build()?;
+    assert_ne!(light.name, dark.name, "or the name check proves nothing");
+    assert_eq!(atlas.name(), &*light.name);
+    assert_eq!(atlas.next_resolved_for(egui::Theme::Light), Some(&light));
+    assert_eq!(atlas.next_resolved_for(egui::Theme::Dark), Some(&dark));
+    assert!(atlas.resolved_for(egui::Theme::Light).is_none());
     let mut prefs = AccessibilityPreferences::default();
     prefs.text_scaling_factor = 1.5;
-    let atlas = ThemeAtlas::builder("Mixed", &light, &dark)
-        .layout(&layout)
-        .accessibility(&prefs)
-        .os_mode(ColorMode::Dark)
-        .icon_set(IconSet::Lucide)
-        .icon_theme(egui::Theme::Light, "breeze")
-        .icon_theme(egui::Theme::Dark, "breeze-dark")
-        .build();
-    assert_eq!(atlas.name(), "Mixed");
-    assert_eq!(atlas.resolved_for(egui::Theme::Light), Some(&light));
-    assert_eq!(atlas.resolved_for(egui::Theme::Dark), Some(&dark));
-    assert!(atlas.next_resolved_for(egui::Theme::Light).is_none());
     assert_eq!(atlas.accessibility(), &prefs);
-    assert_eq!(atlas.layout(), &layout);
-    assert_eq!(atlas.os_mode(), Some(native_theme::next::Scheme::Dark));
-    assert_eq!(atlas.icon_set(), IconSet::Lucide);
-    assert_eq!(atlas.icon_theme(egui::Theme::Light), Some("breeze"));
-    assert_eq!(atlas.icon_theme(egui::Theme::Dark), Some("breeze-dark"));
-    // kde-breeze light's `toolbar.button_checked_background`, #23262920
+    let gaps = |r: &NextResolved| LayoutTheme {
+        widget_gap: r.layout.widget_gap,
+        container_margin: r.layout.container_margin,
+        window_margin: r.layout.window_margin,
+        section_gap: r.layout.section_gap,
+    };
+    assert_ne!(
+        gaps(&light),
+        gaps(&dark),
+        "or the layout check proves nothing"
+    );
+    assert_eq!(atlas.layout(), &gaps(&light));
+    assert_eq!(atlas.os_mode(), Some(Scheme::Dark));
+    assert_eq!(atlas.icon_set(), light.icons.set);
+    let (light_icons, dark_icons) = (light.icons.theme.as_deref(), dark.icons.theme.as_deref());
+    assert!(light_icons.is_some() && light_icons != dark_icons);
+    assert_eq!(atlas.icon_theme(egui::Theme::Light), light_icons);
+    assert_eq!(atlas.icon_theme(egui::Theme::Dark), dark_icons);
+    // kde-breeze light's `toolbar.button(CHECKED).fill`, #23262920
     assert_eq!(
-        crate::toolbar_button_checked_background(&light),
-        Some(egui::Color32::from_rgba_unmultiplied(
+        crate::next::toolbar_button_checked_background(&light),
+        Ok(Some(egui::Color32::from_rgba_unmultiplied(
             0x23, 0x26, 0x29, 0x20
-        ))
+        )))
     );
-    // and its `toolbar.button_checked_border_color`, #d1d1d2 (E9)
+    // and its `toolbar.button(CHECKED).stroke.color`, #d1d1d2 (E9)
     assert_eq!(
-        crate::toolbar_button_checked_border_color(&light),
-        Some(egui::Color32::from_rgb(0xd1, 0xd1, 0xd2))
+        crate::next::toolbar_button_checked_border_color(&light),
+        Ok(Some(egui::Color32::from_rgb(0xd1, 0xd1, 0xd2)))
     );
-    let mut unstated = light.clone();
-    unstated.toolbar.button_checked_background = None;
-    unstated.toolbar.button_checked_border_color = None;
-    assert_eq!(crate::toolbar_button_checked_background(&unstated), None);
-    assert_eq!(crate::toolbar_button_checked_border_color(&unstated), None);
+    // ios-13 states neither for `CHECKED`
+    let unstated = NextTheme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    assert_eq!(
+        crate::next::toolbar_button_checked_background(&unstated),
+        Ok(None)
+    );
+    assert_eq!(
+        crate::next::toolbar_button_checked_border_color(&unstated),
+        Ok(None)
+    );
+    Ok(())
 }
 
-/// §4.2, §4.3: the documented defaults of every optional input.
+/// §4.2, §4.3: the documented defaults of every optional input: no OS colour mode, no font
+/// plan, and the preferences of a context that asks for none.
 #[test]
-fn the_builder_defaults_are_the_documented_ones() {
-    let light = resolved("kde-breeze", ColorMode::Light);
-    let atlas = ThemeAtlas::builder("Breeze", &light, &light).build();
+fn the_builder_defaults_are_the_documented_ones() -> TestResult {
+    let [light, light_inactive, dark, dark_inactive] =
+        next_schemes(&NextTheme::preset(Preset::KdeBreeze));
+    let build = || ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build();
+    let atlas = build()?;
     assert_eq!(atlas.accessibility(), &AccessibilityPreferences::default());
-    assert_eq!(atlas.layout(), &LayoutTheme::default());
     assert_eq!(atlas.os_mode(), None);
-    assert_eq!(atlas.icon_set(), native_theme::detect::system_icon_set());
-    assert_eq!(atlas.icon_theme(egui::Theme::Light), None);
-    assert_eq!(atlas.icon_theme(egui::Theme::Dark), None);
+    assert_eq!(atlas.fonts(), None);
     // No conversion runs on kde-breeze that emits a note; a later task that makes one emit
     // here changes this line with its reason.
     assert!(atlas.notes().is_empty(), "{:?}", atlas.notes());
-    let again = ThemeAtlas::builder("Breeze", &light, &light).build();
+    let again = build()?;
     assert_eq!(atlas.notes(), again.notes());
     assert_eq!(atlas.clone().name(), atlas.name());
+    Ok(())
 }
 
 /// §4.2's auto-trait claim: the atlas can be built on a watcher thread and published into
@@ -132,24 +178,22 @@ fn the_atlas_is_send_and_sync() {
 /// `surface_frame` is total over the eleven surfaces and both themes, and every frame equals
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
-fn surface_frame_is_total_over_both_themes() {
-    let light = resolved("kde-breeze", ColorMode::Light);
-    let dark = resolved("kde-breeze", ColorMode::Dark);
-    let atlas = ThemeAtlas::builder("Breeze", &light, &dark).build();
+fn surface_frame_is_total_over_both_themes() -> TestResult {
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         for surface in Surface::all() {
             let frame = atlas.surface_frame(theme, *surface);
             assert_eq!(frame, frame, "{theme:?} {surface:?}");
         }
     }
+    Ok(())
 }
 
 /// §4.2 (`role_modifier`), §7.5: the modifier replaces the whole style and carries the
 /// application's `TextStyle::Name` keys into the replacement.
 #[test]
-fn role_modifier_replaces_the_style_and_carries_the_applications_name_keys() {
-    let light = resolved("kde-breeze", ColorMode::Light);
-    let atlas = ThemeAtlas::builder("Breeze", &light, &light).build();
+fn role_modifier_replaces_the_style_and_carries_the_applications_name_keys() -> TestResult {
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     let key = egui::TextStyle::Name("app-caption".into());
     let font = egui::FontId::proportional(11.0);
     let mut style = egui::Style::default();
@@ -170,6 +214,7 @@ fn role_modifier_replaces_the_style_and_carries_the_applications_name_keys() {
         .role_modifier(egui::Theme::Light, Role::Button, RoleVariant::Normal)
         .apply(&mut plain);
     assert_eq!(plain.text_styles.len(), 5);
+    Ok(())
 }
 
 /// docs/archive/todo_closed.md, *Closed items from M7 close (2026-10-16): items carried to M8,
@@ -178,7 +223,7 @@ fn role_modifier_replaces_the_style_and_carries_the_applications_name_keys() {
 /// `Context` reports, and `None` with no atlas installed and after `clear`, so that an acceptor
 /// keeps egui's own style (a menu's `menu_style`, `egui/src/containers/menu.rs:83`).
 #[test]
-fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() {
+fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() -> TestResult {
     let ctx = bare_context();
     let free = |ctx: &egui::Context| {
         let mut out = None;
@@ -194,7 +239,7 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() {
         out.expect("the pass ran")
     };
     assert_eq!(free(&ctx), None, "nothing installed");
-    let atlas = preset_atlas("kde-breeze");
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let mut styles = Vec::new();
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -213,29 +258,33 @@ fn the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one() {
     );
     ThemeAtlas::clear(&ctx);
     assert_eq!(free(&ctx), None, "after clear");
+    Ok(())
 }
 
 /// T18 (a): `menu_bar_modifier` is the `Role::Menu` cell with the menu bar's title fields.
 /// kde-breeze states both title fills as Breeze's #3daee9 (docs/platform-facts.md §2.6), so the
-/// open one is set apart on the resolved theme; a title draws the cell's resting stroke in
-/// every state, where the cell outlines a hovered item (E1). adwaita states no title field: the
+/// open one is set apart by a theme patch; a title draws the cell's resting stroke in every
+/// state, where the cell outlines a hovered item (E1). adwaita states no title field: the
 /// modifier gives the cell as it is.
 #[test]
-fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() {
+fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestResult {
+    use native_theme::next::WidgetState;
     let rgb = egui::Color32::from_rgb;
     let breeze = rgb(0x3d, 0xae, 0xe9);
     let open = rgb(0xf0, 0xa0, 0x14);
-    let mut light = resolved("kde-breeze", ColorMode::Light);
-    assert_eq!(
-        light.menu.bar_hover_background,
-        Some(native_theme::Rgba::rgb(0x3d, 0xae, 0xe9))
-    );
-    assert_eq!(
-        light.menu.bar_open_background,
-        Some(native_theme::Rgba::rgb(0x3d, 0xae, 0xe9))
-    );
-    light.menu.bar_open_background = Some(native_theme::Rgba::rgb(0xf0, 0xa0, 0x14));
-    let atlas = ThemeAtlas::builder("Breeze", &light, &light).build();
+    let stock = NextTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    for state in [WidgetState::HOVER, WidgetState::OPEN] {
+        assert_eq!(
+            crate::next::state_fill_of(&stock.menu_bar.item(state), "menu_bar.item.fill"),
+            Ok(Some(breeze)),
+            "{state:?}"
+        );
+    }
+    let theme = patched(
+        Preset::KdeBreeze,
+        "[[widgets.menu_bar.rules]]\nstates = [\"open\"]\nitem.fill = \"#f0a014\"\n",
+    )?;
+    let atlas = next_theme_atlas(&theme)?;
     let mut bar = egui::Style::default();
     atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
     let mut cell = egui::Style::default();
@@ -259,7 +308,7 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() {
     assert_eq!(w.noninteractive, cell.visuals.widgets.noninteractive);
     assert_eq!(bar.text_styles, cell.text_styles);
 
-    let atlas = preset_atlas("adwaita");
+    let atlas = next_atlas(Preset::Adwaita)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut bar = egui::Style::default();
         atlas.menu_bar_modifier(theme).apply(&mut bar);
@@ -269,16 +318,20 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() {
             .apply(&mut cell);
         assert_eq!(bar, cell, "{theme:?}");
     }
+    Ok(())
 }
 
-/// E3: a theme that states the title's hover fill and no open fill draws an open title in the
-/// hover fill (`menu_bar_titles`), set apart from the cell's own on the resolved theme.
+/// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
+/// title in the hover fill and an open one in the cell's own open fill (spec §10, rule 0; 0.7.2's
+/// E3 copied the hover fill there): adwaita, which states no title field, with a rule for the
+/// hovered title's fill alone.
 #[test]
-fn an_unstated_open_title_fill_is_the_bar_hover_fill() {
-    let mut light = resolved("kde-breeze", ColorMode::Light);
-    light.menu.bar_open_background = None;
-    light.menu.bar_hover_background = Some(native_theme::Rgba::rgb(0xf0, 0xa0, 0x14));
-    let atlas = ThemeAtlas::builder("Breeze", &light, &light).build();
+fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
+    let theme = patched(
+        Preset::Adwaita,
+        "[[widgets.menu_bar.rules]]\nstates = [\"hover\"]\nitem.fill = \"#f0a014\"\n",
+    )?;
+    let atlas = next_theme_atlas(&theme)?;
     let mut bar = egui::Style::default();
     atlas.menu_bar_modifier(egui::Theme::Light).apply(&mut bar);
     let mut cell = egui::Style::default();
@@ -288,17 +341,18 @@ fn an_unstated_open_title_fill_is_the_bar_hover_fill() {
     let hover = egui::Color32::from_rgb(0xf0, 0xa0, 0x14);
     assert_ne!(cell.visuals.widgets.open.weak_bg_fill, hover);
     let w = &bar.visuals.widgets;
-    for e in [&w.hovered, &w.active, &w.open] {
+    for e in [&w.hovered, &w.active] {
         assert_eq!(e.weak_bg_fill, hover);
     }
+    assert_eq!(w.open.weak_bg_fill, cell.visuals.widgets.open.weak_bg_fill);
+    Ok(())
 }
 
 /// §4.5, §7.5: `carry_name_keys` hands the cell's `Arc` over unchanged when the style it
 /// merges from holds no `Name` key the cell lacks, and copies only otherwise.
 #[test]
-fn carry_name_keys_copies_only_when_a_name_key_is_missing() {
-    let light = resolved("kde-breeze", ColorMode::Light);
-    let atlas = ThemeAtlas::builder("Breeze", &light, &light).build();
+fn carry_name_keys_copies_only_when_a_name_key_is_missing() -> TestResult {
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     let cell = atlas
         .scheme(egui::Theme::Light)
         .cell(Role::Button, RoleVariant::Normal);
@@ -319,25 +373,12 @@ fn carry_name_keys_copies_only_when_a_name_key_is_missing() {
         Some(&egui::FontId::proportional(11.0))
     );
     assert_eq!(merged.text_styles.len(), 6);
+    Ok(())
 }
 
 use std::sync::Arc;
 
 use crate::NativeThemeUiExt;
-
-/// A preset's atlas through the public builder, both variants
-/// through `resolved` above, named as the preset names itself (`native-theme/src/model/mod.rs:267`).
-pub(crate) fn preset_atlas(id: &str) -> ThemeAtlas {
-    let name = native_theme::theme::Theme::preset(id)
-        .expect("a bundled preset")
-        .name;
-    ThemeAtlas::builder(
-        &name,
-        &resolved(id, ColorMode::Light),
-        &resolved(id, ColorMode::Dark),
-    )
-    .build()
-}
 
 /// T14's `Context`: empty font definitions, so no face is parsed and no glyph laid out
 /// (`epaint/src/text/fonts.rs:561-570`, `:640-648`).
@@ -350,9 +391,9 @@ pub(crate) fn bare_context() -> egui::Context {
 /// T14 (a), less its font-plan clause (`t14_a_an_install_whose_plan_found_no_face_restores_egui_s_chain`)
 /// and its raster-icon clause (`install_leaves_no_stored_icon_texture_handle`).
 #[test]
-fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() {
+fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() -> TestResult {
     let ctx = bare_context();
-    let breeze = preset_atlas("kde-breeze");
+    let breeze = next_atlas(Preset::KdeBreeze)?;
     breeze.install(&ctx);
     for n in 0..3 {
         let _ = pass(&ctx, egui::RawInput::default(), |ui| {
@@ -367,7 +408,7 @@ fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() {
             );
         }
     }
-    let adwaita = preset_atlas("adwaita");
+    let adwaita = next_atlas(Preset::Adwaita)?;
     adwaita.install(&ctx);
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         assert!(Arc::ptr_eq(
@@ -379,18 +420,19 @@ fn install_reaches_both_schemes_and_a_second_install_replaces_the_first() {
             &breeze.scheme(theme).base
         ));
     }
-    let found = ThemeAtlas::from_ctx(&ctx).expect("an atlas is installed");
+    let found = ThemeAtlas::from_ctx(&ctx).ok_or("an atlas is installed")?;
     assert_eq!(found.name(), adwaita.name());
     ThemeAtlas::clear(&ctx);
     assert!(ThemeAtlas::from_ctx(&ctx).is_none());
+    Ok(())
 }
 
 /// T14 (d). A zero-delay request is served over two passes (`egui/src/context.rs:110-115`,
 /// `:138-141`), so the loop runs until egui reports none outstanding.
 #[test]
-fn install_requests_a_repaint() {
+fn install_requests_a_repaint() -> TestResult {
     let ctx = bare_context();
-    let atlas = preset_atlas("kde-breeze");
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let mut settled = false;
     for _ in 0..10 {
@@ -404,11 +446,12 @@ fn install_requests_a_repaint() {
         settled,
         "a pass that shows nothing must stop asking for repaints"
     );
-    preset_atlas("adwaita").install(&ctx);
+    next_atlas(Preset::Adwaita)?.install(&ctx);
     assert!(
         ctx.has_requested_repaint(),
         "install ends with a repaint request (§10.3 step 6)"
     );
+    Ok(())
 }
 
 /// M7-01: an `install` of the atlas already installed requests no repaint, frees no texture
@@ -419,7 +462,7 @@ fn install_requests_a_repaint() {
 /// installs serve the first one's request (`:110-123`); frees are the texture delta's `free`
 /// list (`epaint/src/textures.rs:72-80`, taken at `:102`).
 #[test]
-fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() {
+fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() -> TestResult {
     use crate::icons::{IconKey, texture_id, to_image_source, uri};
     use std::sync::atomic::{AtomicUsize, Ordering};
     let ctx = bare_context();
@@ -428,16 +471,14 @@ fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() {
     ctx.set_request_repaint_callback(move |_| {
         counter.fetch_add(1, Ordering::Relaxed);
     });
-    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).unwrap();
+    let icon = crate::icons::IconData::rgba(4, 4, vec![0; 64]).ok_or("a 4 x 4 image")?;
     let key = IconKey::name("raster", IconSet::Freedesktop);
     let handle_id = texture_id(&uri(&icon));
-    let atlas = ThemeAtlas::builder(
-        "kde-breeze",
-        &resolved("kde-breeze", ColorMode::Light),
-        &resolved("kde-breeze", ColorMode::Dark),
-    )
-    .fonts(crate::fonts::FontPlan::new().with_base(egui::FontDefinitions::empty()))
-    .build();
+    let [light, light_inactive, dark, dark_inactive] =
+        next_schemes(&NextTheme::preset(Preset::KdeBreeze));
+    let atlas = ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(crate::fonts::FontPlan::new().with_base(egui::FontDefinitions::empty()))
+        .build()?;
     // The application's own fonts, set after the first install: a family and no face, so no
     // face is parsed (`bare_context`'s shape).
     let mut own = egui::FontDefinitions::empty();
@@ -487,14 +528,15 @@ fn a_second_install_of_the_installed_atlas_repaints_and_frees_nothing() {
         "(repaint requests, texture frees): only the first install makes either"
     );
     assert!(ctx.data(|d| d.get_temp::<egui::TextureHandle>(handle_id).is_some()));
+    Ok(())
 }
 
 /// M7-01: the same-atlas install still restores both base styles (§10.3 step 2), so a style
 /// the application reset between two installs is the atlas's again, its `Name` keys kept.
 #[test]
-fn a_second_install_of_the_installed_atlas_restores_a_reset_style() {
+fn a_second_install_of_the_installed_atlas_restores_a_reset_style() -> TestResult {
     let ctx = bare_context();
-    let atlas = preset_atlas("kde-breeze");
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let key = egui::TextStyle::Name("app-caption".into());
     let font = egui::FontId::proportional(11.0);
@@ -509,6 +551,7 @@ fn a_second_install_of_the_installed_atlas_restores_a_reset_style() {
         assert_eq!(style.visuals, atlas.scheme(theme).base.visuals, "{theme:?}");
         assert_eq!(style.text_styles.get(&key), Some(&font), "{theme:?}");
     }
+    Ok(())
 }
 
 /// With no atlas, and again after `clear`, every seam is egui's own and nothing
@@ -516,7 +559,7 @@ fn a_second_install_of_the_installed_atlas_restores_a_reset_style() {
 /// `role_modifier`'s `None` without one is
 /// `the_free_role_modifier_is_the_installed_atlas_s_and_none_without_one`'s.
 #[test]
-fn without_an_atlas_every_seam_is_egui_s_own() {
+fn without_an_atlas_every_seam_is_egui_s_own() -> TestResult {
     let ctx = bare_context();
     let check = |ctx: &egui::Context| {
         assert!(ThemeAtlas::from_ctx(ctx).is_none());
@@ -548,16 +591,17 @@ fn without_an_atlas_every_seam_is_egui_s_own() {
         });
     };
     check(&ctx);
-    preset_atlas("kde-breeze").install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     ThemeAtlas::clear(&ctx);
     check(&ctx);
+    Ok(())
 }
 
 /// Nested scopes — the inner role inside, the outer role again after.
 #[test]
-fn a_nested_scope_takes_the_inner_role_and_gives_the_outer_back() {
+fn a_nested_scope_takes_the_inner_role_and_gives_the_outer_back() -> TestResult {
     let ctx = bare_context();
-    let atlas = preset_atlas("kde-breeze");
+    let atlas = next_atlas(Preset::KdeBreeze)?;
     atlas.install(&ctx);
     let _ = pass(&ctx, egui::RawInput::default(), |ui| {
         let theme = ui.ctx().theme();
@@ -584,23 +628,10 @@ fn a_nested_scope_takes_the_inner_role_and_gives_the_outer_back() {
             );
         });
     });
+    Ok(())
 }
 
 use egui::epaint::RectShape;
-
-/// `preset_atlas` with an OS colour mode (`Builder::os_mode`, §4.3).
-pub(crate) fn preset_atlas_with_os_mode(id: &str, mode: ColorMode) -> ThemeAtlas {
-    let name = native_theme::theme::Theme::preset(id)
-        .expect("a bundled preset")
-        .name;
-    ThemeAtlas::builder(
-        &name,
-        &resolved(id, ColorMode::Light),
-        &resolved(id, ColorMode::Dark),
-    )
-    .os_mode(mode)
-    .build()
-}
 
 /// Copies, at the end of each pass, the shapes of the layers the test names. Plugins run in
 /// the order they were added (`egui/src/context.rs:2043`), so a probe added after `install`
@@ -749,32 +780,32 @@ fn in_window(
 }
 
 /// An installed atlas and a probe registered after it.
-fn ring_harness(id: &str) -> (egui::Context, ThemeAtlas, LayerProbe) {
+fn ring_harness(
+    preset: Preset,
+) -> Result<(egui::Context, ThemeAtlas, LayerProbe), crate::next::Unmapped> {
     let ctx = bare_context();
-    let atlas = preset_atlas(id);
+    let atlas = next_atlas(preset)?;
     atlas.install(&ctx);
     let probe = LayerProbe::default();
     ctx.add_plugin(probe.clone());
-    (ctx, atlas, probe)
+    Ok((ctx, atlas, probe))
 }
 
-/// A fresh harness, one pass at rest and one with `Tab`: the focused widget's response and the
-/// ring shapes on its layer after the second pass.
+/// A fresh harness, one pass at rest and one with `Tab`: the ring shapes on the focused
+/// widget's layer after the second pass.
 fn ring_after_tab(
-    id: &str,
+    preset: Preset,
     show: &mut dyn FnMut(&mut egui::Ui) -> egui::Response,
-) -> (ThemeAtlas, egui::Theme, egui::Response, Vec<RectShape>) {
-    let (ctx, atlas, probe) = ring_harness(id);
-    let theme = ctx.theme();
+) -> Result<Vec<RectShape>, Box<dyn std::error::Error>> {
+    let (ctx, atlas, probe) = ring_harness(preset)?;
     let stroke = atlas
-        .focus_ring(theme)
-        .expect("the preset states a focus ring")
+        .focus_ring(ctx.theme())
+        .ok_or("the preset states a focus ring")?
         .stroke;
     let first = pass_ui(&ctx, egui::RawInput::default(), show);
     watch(&probe, &[first.layer_id]);
-    let focused = pass_ui(&ctx, tab_press(), show);
-    let rings = rings_on(&seen(&probe), first.layer_id, stroke);
-    (atlas, theme, focused, rings)
+    let _ = pass_ui(&ctx, tab_press(), show);
+    Ok(rings_on(&seen(&probe), first.layer_id, stroke))
 }
 
 /// The first role whose `Normal` cell's active corner radius is not `not`, asserted to exist.
@@ -799,22 +830,24 @@ fn role_with_radius_other_than(
         .expect("a role whose active corner radius differs")
 }
 
-/// adwaita's text field has no line at rest (`input.border.line_width` 0,
-/// `docs/platform-facts.md` §2.4), so the stroke its focused frame takes in
-/// `input.focus_border_color` is 0 wide; the focus edge is the theme's inset ring
-/// (2 px at offset -2, §2.1.5), which the plugin paints round a field a click focuses.
+/// adwaita's text field has no line at rest (`input.field(NONE).stroke` none,
+/// `docs/platform-facts.md` §2.4), so the stroke its focused frame takes is 0 wide; the focus
+/// edge is the theme's inset ring (2 px at offset -2, §2.1.5), which the plugin paints round a
+/// field a click focuses.
 #[test]
-fn a_clicked_borderless_text_field_shows_the_focus_ring() {
-    let (ctx, atlas, probe) = ring_harness("adwaita");
+fn a_clicked_borderless_text_field_shows_the_focus_ring() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::Adwaita)?;
     let theme = ctx.theme();
     assert_eq!(
-        atlas.resolved_for(theme).map(|t| t.input.border.line_width),
+        atlas.next_resolved_for(theme).and_then(|t| {
+            crate::next::stroke_width_of(&t.input.field(native_theme::next::WidgetState::NONE))
+        }),
         Some(0.0),
         "adwaita's field has no rest line"
     );
     let ring = atlas
         .focus_ring(theme)
-        .expect("adwaita states a focus ring");
+        .ok_or("adwaita states a focus ring")?;
     let mut text = String::new();
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
@@ -831,29 +864,31 @@ fn a_clicked_borderless_text_field_shows_the_focus_ring() {
         1,
         "a focused borderless field has no visible focus edge"
     );
-    let painted = rings.first().expect("the one ring");
+    let painted = rings.first().ok_or("the one ring")?;
     assert_eq!(
         painted.rect,
         field.rect.expand(ring.offset),
         "the ring lies inside the edge"
     );
+    Ok(())
 }
 
 /// T14 (b), first half: rest, a click, `Tab`, the OS focus lost and regained.
 #[test]
-fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
+fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
     let theme = ctx.theme();
     let ring = atlas
         .focus_ring(theme)
-        .expect("kde-breeze states a focus ring");
-    let stated = atlas.resolved_for(theme).map(|t| {
-        (
-            crate::convert::to_color32(t.defaults.focus_ring_color),
-            t.defaults.focus_ring_width,
-            t.defaults.focus_ring_offset,
-        )
-    });
+        .ok_or("kde-breeze states a focus ring")?;
+    let stated = atlas
+        .next_resolved_for(theme)
+        .and_then(|t| match t.focus_ring.stroke {
+            native_theme::next::Stroke::Uniform { width, color, .. } => {
+                Some((crate::next::to_color32(color), width, t.focus_ring.offset))
+            }
+            _ => None,
+        });
     assert_eq!(
         stated,
         Some((ring.stroke.color, ring.stroke.width, ring.offset))
@@ -914,7 +949,7 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() {
         rings_on(&seen(&probe), egui::LayerId::background(), ring.stroke).is_empty(),
         "none on the background"
     );
-    let painted = rings.first().expect("the one ring");
+    let painted = rings.first().ok_or("the one ring")?;
     assert_eq!(painted.rect, button.rect.expand(ring.offset));
     assert_eq!(painted.corner_radius, grown(base_radius, ring.offset));
 
@@ -935,6 +970,7 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() {
         1,
         "the ring is back with the focus"
     );
+    Ok(())
 }
 
 /// A press of `key` with `modifiers` held, as `tab_press` gives `Tab`.
@@ -956,28 +992,29 @@ fn pointer_moved(pos: egui::Pos2) -> egui::RawInput {
 }
 
 /// kde-breeze's ring stroke, asserted to be keyboard only: the harness of the tests below.
-fn keyboard_only_ring(atlas: &ThemeAtlas, theme: egui::Theme) -> egui::Stroke {
+fn keyboard_only_ring(
+    atlas: &ThemeAtlas,
+    theme: egui::Theme,
+) -> Result<egui::Stroke, Box<dyn std::error::Error>> {
     assert_eq!(
-        atlas
-            .resolved_for(theme)
-            .map(|t| t.defaults.focus_ring_keyboard_only),
-        Some(Some(true)),
+        atlas.next_resolved_for(theme).map(|t| t.focus_ring.trigger),
+        Some(Some(native_theme::next::FocusTrigger::KeyboardOnly)),
         "kde-breeze says keyboard only, or the test proves nothing"
     );
     let ring = atlas
         .focus_ring(theme)
-        .expect("kde-breeze states a focus ring");
+        .ok_or("kde-breeze states a focus ring")?;
     assert!(ring.keyboard_only);
-    ring.stroke
+    Ok(ring.stroke)
 }
 
 /// T14 (b), D4: under a theme that says keyboard only, a text edit a click focuses (press,
 /// then release) draws no ring; under adwaita, which does not say it, the same sequence draws
 /// one (`a_clicked_borderless_text_field_shows_the_focus_ring`).
 #[test]
-fn a_click_into_a_text_edit_draws_no_ring_where_keyboard_only() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn a_click_into_a_text_edit_draws_no_ring_where_keyboard_only() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     let mut text = String::new();
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
@@ -992,23 +1029,24 @@ fn a_click_into_a_text_edit_draws_no_ring_where_keyboard_only() {
         rings_on(&seen(&probe), layer, stroke).is_empty(),
         "no ring after a click"
     );
+    Ok(())
 }
 
 /// T14 (b), D4: a theme that says the ring shows on any focus (ios-13,
 /// `focus_ring_keyboard_only = false`) rings a text edit a click focuses, as one that says
 /// nothing does: only `Some(true)` is keyboard only.
 #[test]
-fn a_click_into_a_text_edit_draws_the_ring_where_not_keyboard_only() {
-    let (ctx, atlas, probe) = ring_harness("ios-13");
+fn a_click_into_a_text_edit_draws_the_ring_where_not_keyboard_only() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::Ios13)?;
     let theme = ctx.theme();
     assert_eq!(
-        atlas
-            .resolved_for(theme)
-            .map(|t| t.defaults.focus_ring_keyboard_only),
-        Some(Some(false)),
+        atlas.next_resolved_for(theme).map(|t| t.focus_ring.trigger),
+        Some(Some(native_theme::next::FocusTrigger::Always)),
         "ios-13 says any focus, or the test proves nothing"
     );
-    let ring = atlas.focus_ring(theme).expect("ios-13 states a focus ring");
+    let ring = atlas
+        .focus_ring(theme)
+        .ok_or("ios-13 states a focus ring")?;
     let mut text = String::new();
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
@@ -1024,13 +1062,14 @@ fn a_click_into_a_text_edit_draws_the_ring_where_not_keyboard_only() {
         1,
         "a ring after a click"
     );
+    Ok(())
 }
 
 /// T14 (b), D4: the ring `Tab` gave stays through a pass whose input is a pointer move.
 #[test]
-fn the_ring_after_tab_outlasts_a_pointer_move() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn the_ring_after_tab_outlasts_a_pointer_move() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.button("focus me"));
     let button = pass_ui(&ctx, egui::RawInput::default(), &mut show);
     let layer = button.layer_id;
@@ -1045,15 +1084,16 @@ fn the_ring_after_tab_outlasts_a_pointer_move() {
         1,
         "after the pointer move"
     );
+    Ok(())
 }
 
 /// T14 (b), D4: a drag value takes the focus at the release of a click (egui 0.37.0
 /// `src/widgets/drag_value.rs:641-643`), with no key: no ring where the theme says keyboard
 /// only.
 #[test]
-fn a_drag_value_focused_by_a_click_draws_no_ring_where_keyboard_only() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn a_drag_value_focused_by_a_click_draws_no_ring_where_keyboard_only() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     let mut value = 1.0_f64;
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.add(egui::DragValue::new(&mut value)));
     let drag = pass_ui(&ctx, egui::RawInput::default(), &mut show);
@@ -1072,14 +1112,15 @@ fn a_drag_value_focused_by_a_click_draws_no_ring_where_keyboard_only() {
         rings_on(&seen(&probe), layer, stroke).is_empty(),
         "no ring after a click"
     );
+    Ok(())
 }
 
 /// T14 (b), D4: a widget the program focuses (`Response::request_focus`), with no key: no ring
 /// where the theme says keyboard only.
 #[test]
-fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     let mut asked = false;
     let mut show = |ui: &mut egui::Ui| {
         in_window(ui, |ui| {
@@ -1100,17 +1141,18 @@ fn a_widget_focused_by_the_program_draws_no_ring_where_keyboard_only() {
         rings_on(&seen(&probe), layer, stroke).is_empty(),
         "no ring without a key"
     );
+    Ok(())
 }
 
 /// T14 (b), D4 and decision 14: Shift+Tab from a focused widget moves the focus at the next
 /// pass's start (egui 0.37.0 `src/memory/mod.rs:674`, `:572-574`); that pass's input is a
 /// pointer move, and the ring is painted round the widget the focus moved to.
 #[test]
-fn shift_tab_rings_a_pass_late_through_a_pointer_move() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
+fn shift_tab_rings_a_pass_late_through_a_pointer_move() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
     let theme = ctx.theme();
-    let stroke = keyboard_only_ring(&atlas, theme);
-    let offset = atlas.focus_ring(theme).expect("a ring").offset;
+    let stroke = keyboard_only_ring(&atlas, theme)?;
+    let offset = atlas.focus_ring(theme).ok_or("a ring")?.offset;
     let mut show = |ui: &mut egui::Ui| {
         in_window(ui, |ui| {
             let first = ui.button("first");
@@ -1147,14 +1189,15 @@ fn shift_tab_rings_a_pass_late_through_a_pointer_move() {
         Some(first.rect.expand(offset)),
         "round the first button"
     );
+    Ok(())
 }
 
 /// T14 (b), D4: one pass whose input is a press on a text edit and then a key press: egui gives
 /// a text edit the focus in the pass of the press, and the press decides: no ring.
 #[test]
-fn a_press_then_a_key_in_one_pass_draws_no_ring() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn a_press_then_a_key_in_one_pass_draws_no_ring() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     let mut text = String::new();
     let mut show = |ui: &mut egui::Ui| in_window(ui, |ui| ui.text_edit_singleline(&mut text));
     let field = pass_ui(&ctx, egui::RawInput::default(), &mut show);
@@ -1171,14 +1214,15 @@ fn a_press_then_a_key_in_one_pass_draws_no_ring() {
         rings_on(&seen(&probe), layer, stroke).is_empty(),
         "no ring after a press and a key"
     );
+    Ok(())
 }
 
 /// T14 (b), second half, and the ring in nested scopes: the corners follow the innermost
 /// scope, `native_set_style` on a window body, `native_set_style` on the root and a following
 /// `reset_style`, and a registered shape. Each case is a fresh harness on `adwaita`.
 #[test]
-fn the_ring_takes_the_innermost_scope_s_radius() {
-    let picker = preset_atlas("adwaita");
+fn the_ring_takes_the_innermost_scope_s_radius() -> TestResult {
+    let picker = next_atlas(Preset::Adwaita)?;
     let theme = bare_context().theme();
     let base = picker
         .scheme(theme)
@@ -1192,17 +1236,17 @@ fn the_ring_takes_the_innermost_scope_s_radius() {
     assert_ne!(outer_radius, radius);
     let offset = picker
         .focus_ring(theme)
-        .expect("adwaita states a focus ring")
+        .ok_or("adwaita states a focus ring")?
         .offset;
     let corner = |rings: &[RectShape]| rings.first().map(|r| r.corner_radius);
 
     // Inside a scope.
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
                 .inner
         })
-    });
+    })?;
     assert_eq!(rings.len(), 1);
     assert_eq!(
         corner(&rings),
@@ -1211,7 +1255,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() {
     );
 
     // Nested: the inner scope wins.
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_scope(outer, RoleVariant::Normal, |ui| {
                 ui.native_scope(role, RoleVariant::Normal, |ui| ui.button("b"))
@@ -1219,7 +1263,7 @@ fn the_ring_takes_the_innermost_scope_s_radius() {
             })
             .inner
         })
-    });
+    })?;
     assert_eq!(
         corner(&rings),
         Some(grown(radius, offset)),
@@ -1227,30 +1271,30 @@ fn the_ring_takes_the_innermost_scope_s_radius() {
     );
 
     // A window body that took the role with `native_set_style`.
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         in_window(ui, |ui| {
             ui.native_set_style(role, RoleVariant::Normal);
             ui.button("b")
         })
-    });
+    })?;
     assert_eq!(corner(&rings), Some(grown(radius, offset)));
 
     // The root `Ui`: its record never matches (`egui/src/ui.rs:171`), so the ring reads the
     // root's own style at the end of the pass.
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.button("b")
-    });
+    })?;
     assert_eq!(
         corner(&rings),
         Some(grown(radius, offset)),
         "a role left on the root"
     );
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         ui.native_set_style(role, RoleVariant::Normal);
         ui.reset_style();
         ui.button("b")
-    });
+    })?;
     assert_eq!(
         corner(&rings),
         Some(grown(base, offset)),
@@ -1265,19 +1309,20 @@ fn the_ring_takes_the_innermost_scope_s_radius() {
         sw: 3,
         se: 3,
     };
-    let (_, _, _, rings) = ring_after_tab("adwaita", &mut |ui| {
+    let rings = ring_after_tab(Preset::Adwaita, &mut |ui| {
         ui.native_scope(role, RoleVariant::Normal, |ui| {
             let response = ui.button("b");
             crate::register_focus_shape(ui.ctx(), response.id, custom_rect, custom_radius);
             response
         })
         .inner
-    });
+    })?;
     assert_eq!(
         rings.first().map(|r| r.rect),
         Some(custom_rect.expand(offset))
     );
     assert_eq!(corner(&rings), Some(grown(custom_radius, offset)));
+    Ok(())
 }
 
 fn set_theme_commands(out: &egui::FullOutput) -> Vec<egui::SystemTheme> {
@@ -1304,12 +1349,12 @@ fn pass_theme(ctx: &egui::Context, input: egui::RawInput) -> (egui::Theme, Vec<e
 
 /// T14 (c).
 #[test]
-fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
+fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() -> TestResult {
     use egui::{SystemTheme, Theme, ThemePreference};
 
     // A Linux-shaped integration: `system_theme: None` every pass.
     let ctx = bare_context();
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Light, vec![SystemTheme::Light]),
@@ -1325,7 +1370,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
         (Theme::Dark, vec![]),
         "a scheme the integration reports is left alone"
     );
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Dark).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Dark)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![SystemTheme::Dark]),
@@ -1345,7 +1390,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
         (Theme::Dark, vec![SystemTheme::Dark]),
         "System again: the OS mode, never SystemDefault"
     );
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     ctx.set_theme(Theme::Dark);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
@@ -1355,7 +1400,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
 
     // An integration that reports the scheme: egui's own `SystemDefault` passes through.
     let ctx = bare_context();
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(Some(Theme::Dark))),
         (Theme::Dark, vec![SystemTheme::SystemDefault])
@@ -1363,7 +1408,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
 
     // No OS mode: egui's fallback (`egui/src/memory/mod.rs:331`) and egui's own command.
     let ctx = bare_context();
-    preset_atlas("kde-breeze").install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![SystemTheme::SystemDefault])
@@ -1372,7 +1417,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
     // `Options::sync_window_theme` off: no pass carries a `SetTheme`.
     let ctx = bare_context();
     ctx.options_mut(|o| o.sync_window_theme = false);
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     for _ in 0..2 {
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
@@ -1386,7 +1431,7 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
     // output hook must still know that the root's input was filled.
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = with_system_theme(None);
         input.viewport_id = viewport.ids.this;
@@ -1418,25 +1463,25 @@ fn the_os_mode_fills_a_missing_system_theme_and_the_title_bar_follows() {
             );
         }
     }
+    Ok(())
 }
 
 /// M7-02: once an atlas with an OS mode has told the title bar its scheme, an atlas with none
-/// (a builder atlas without `Builder::os_mode`) or `ThemeAtlas::clear` hands the window back to
-/// egui's own `SystemDefault`, once, so the title bar follows the scheme egui draws in.
+/// (a builder atlas without `NextBuilder::os_mode`) or `ThemeAtlas::clear` hands the window back
+/// to egui's own `SystemDefault`, once, so the title bar follows the scheme egui draws in.
 #[test]
-fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() {
+fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() -> TestResult {
     use egui::{SystemTheme, Theme};
 
-    type Leave = fn(&egui::Context);
-    let leave: [(&str, Leave); 2] = [
-        ("a preset atlas", |ctx| {
-            preset_atlas("kde-breeze").install(ctx)
-        }),
-        ("clear", ThemeAtlas::clear),
+    type Leave<'a> = &'a dyn Fn(&egui::Context);
+    let plain = next_atlas(Preset::KdeBreeze)?;
+    let leave: [(&str, Leave<'_>); 2] = [
+        ("a preset atlas", &|ctx| plain.install(ctx)),
+        ("clear", &ThemeAtlas::clear),
     ];
     for (name, leave) in leave {
         let ctx = bare_context();
-        preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+        next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
             (Theme::Light, vec![SystemTheme::Light]),
@@ -1453,7 +1498,7 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() {
             (Theme::Dark, vec![]),
             "{name}: sent once"
         );
-        preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+        next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
         assert_eq!(
             pass_theme(&ctx, with_system_theme(None)),
             (Theme::Light, vec![SystemTheme::Light]),
@@ -1463,10 +1508,10 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() {
 
     // A pinned preference: egui's own command reached the window, and the plugin sends none.
     let ctx = bare_context();
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     let _ = pass_theme(&ctx, with_system_theme(None));
     ctx.set_theme(Theme::Dark);
-    preset_atlas("kde-breeze").install(&ctx);
+    plain.install(&ctx);
     assert_eq!(
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![SystemTheme::Dark]),
@@ -1483,18 +1528,19 @@ fn an_atlas_without_an_os_mode_restores_egui_s_window_theme() {
         pass_theme(&ctx, with_system_theme(None)),
         (Theme::Dark, vec![])
     );
+    Ok(())
 }
 
 /// After `ThemeAtlas::clear` the install plugin is inert: it fills no colour scheme, rewrites
 /// no title-bar command and paints no focus ring.
 #[test]
-fn after_clear_the_plugin_is_inert() {
-    let (ctx, _, probe) = ring_harness("adwaita");
-    let atlas = preset_atlas_with_os_mode("adwaita", ColorMode::Light);
+fn after_clear_the_plugin_is_inert() -> TestResult {
+    let (ctx, _, probe) = ring_harness(Preset::Adwaita)?;
+    let atlas = next_atlas_with_os_mode(Preset::Adwaita, Scheme::Light)?;
     atlas.install(&ctx);
     let stroke = atlas
         .focus_ring(ctx.theme())
-        .expect("the preset states a focus ring")
+        .ok_or("the preset states a focus ring")?
         .stroke;
     ThemeAtlas::clear(&ctx);
     assert_eq!(
@@ -1508,6 +1554,7 @@ fn after_clear_the_plugin_is_inert() {
     let focused = pass_ui(&ctx, tab_press(), show);
     assert!(focused.has_focus(), "the button took the focus");
     assert_eq!(rings_on(&seen(&probe), first.layer_id, stroke), vec![]);
+    Ok(())
 }
 
 /// §13 T6 (a)–(e), T5 at a factor of `1.0` and T14 (a)'s font-plan clause.
@@ -3861,11 +3908,11 @@ fn an_immediate_viewport_leaves_its_parent_the_parents_cap() {
 /// own state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`); the root's
 /// stays.
 #[test]
-fn a_closed_viewport_s_focus_entry_is_let_go() {
+fn a_closed_viewport_s_focus_entry_is_let_go() -> TestResult {
     use crate::NativeThemeUiExt as _;
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    preset_atlas("kde-breeze").install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = egui::RawInput {
             viewport_id: viewport.ids.this,
@@ -3907,17 +3954,18 @@ fn a_closed_viewport_s_focus_entry_is_let_go() {
         "egui closed the child"
     );
     assert_eq!(entries(&ctx), 1, "the root's");
+    Ok(())
 }
 
 /// M8 T6 review: an immediate viewport that opens its own immediate child in its very first
 /// pass keeps its focus entry: egui counts it as having completed no pass while its child's
 /// input arrives, and only its pass in progress tells it from a closed one.
 #[test]
-fn a_parent_in_its_first_pass_keeps_its_focus_entry() {
+fn a_parent_in_its_first_pass_keeps_its_focus_entry() -> TestResult {
     use crate::NativeThemeUiExt as _;
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    preset_atlas("kde-breeze").install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = egui::RawInput {
             viewport_id: viewport.ids.this,
@@ -3961,12 +4009,13 @@ fn a_parent_in_its_first_pass_keeps_its_focus_entry() {
         3,
         "the root's, the parent's and the child's"
     );
+    Ok(())
 }
 
 /// M8 T6 review: a focus entry `register_focus_shape` wrote before any install, so before the
 /// plugin saw its viewport's input, is let go too once egui has closed the viewport.
 #[test]
-fn a_focus_entry_written_before_the_install_is_let_go() {
+fn a_focus_entry_written_before_the_install_is_let_go() -> TestResult {
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
@@ -4015,18 +4064,19 @@ fn a_focus_entry_written_before_the_install_is_let_go() {
         0,
         "egui closed the child"
     );
-    preset_atlas("kde-breeze").install(&ctx);
+    next_atlas(Preset::KdeBreeze)?.install(&ctx);
     root(&ctx, false);
     assert_eq!(entries(&ctx), 0);
+    Ok(())
 }
 
 /// M8 T6 review: the window theme the plugin last told a closed immediate viewport is let go
 /// with its focus entry.
 #[test]
-fn a_closed_viewport_s_last_sent_theme_is_let_go() {
+fn a_closed_viewport_s_last_sent_theme_is_let_go() -> TestResult {
     let ctx = bare_context();
     ctx.set_embed_viewports(false);
-    preset_atlas_with_os_mode("kde-breeze", ColorMode::Light).install(&ctx);
+    next_atlas_with_os_mode(Preset::KdeBreeze, Scheme::Light)?.install(&ctx);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = with_system_theme(None);
         input.viewport_id = viewport.ids.this;
@@ -4065,6 +4115,7 @@ fn a_closed_viewport_s_last_sent_theme_is_let_go() {
         "egui closed the child"
     );
     assert!(!crate::plugin::last_sent_viewports(&ctx).contains(&child));
+    Ok(())
 }
 
 /// T14 (b), D4 and decision 6: each viewport keeps its own focus origin. An immediate viewport
@@ -4074,9 +4125,9 @@ fn a_closed_viewport_s_last_sent_theme_is_let_go() {
 /// child, its entry is gone, as its `last_sent` theme is
 /// (`a_closed_viewport_s_last_sent_theme_is_let_go`).
 #[test]
-fn the_focus_origin_is_kept_per_viewport() {
-    let (ctx, atlas, probe) = ring_harness("kde-breeze");
-    let stroke = keyboard_only_ring(&atlas, ctx.theme());
+fn the_focus_origin_is_kept_per_viewport() -> TestResult {
+    let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
+    let stroke = keyboard_only_ring(&atlas, ctx.theme())?;
     ctx.set_embed_viewports(false);
     egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
         let mut input = tab_press();
@@ -4155,6 +4206,7 @@ fn the_focus_origin_is_kept_per_viewport() {
         origin(&ctx, egui::ViewportId::ROOT).is_some(),
         "the root's stays"
     );
+    Ok(())
 }
 
 /// M7-04: a pass whose sizes all lie under the cap writes no style: both base styles are the
