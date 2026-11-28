@@ -135,6 +135,36 @@ fn apply_accessibility_forwards_reduce_motion(cx: &mut TestAppContext) {
     });
 }
 
+/// `apply` tells an installed widget-icons handle the theme's icons: the set
+/// it loads is the theme's, not one the application fixed.
+#[cfg(all(feature = "svg-rasterize", feature = "lucide-icons"))]
+#[gpui::test]
+fn apply_tells_the_installed_handle(cx: &mut TestAppContext) {
+    passes(run(cx));
+    fn run(cx: &mut TestAppContext) -> TestResult {
+        use crate::icons::{WidgetIcons, WidgetIconsReport};
+        use native_theme::icons::IconSet;
+        let mut r = mocha();
+        r.icons.set = IconSet::Lucide;
+        cx.update(|cx| -> TestResult {
+            gpui_kit::init(cx);
+            let handle = WidgetIcons::new();
+            let _assets = handle.assets(());
+            handle.install(cx);
+            apply(&r, cx)?;
+            let report = handle.report();
+            assert!(
+                matches!(
+                    &report,
+                    WidgetIconsReport::Loaded(set) if set.set == IconSet::Lucide && !set.fixed
+                ),
+                "Lucide is loaded, the theme's: {report:?}"
+            );
+            Ok(())
+        })
+    }
+}
+
 /// §12: after `apply`, every receiver holds the native value; after upstream
 /// rebuilds the base layer, the observer restores it; and the test returning
 /// proves the observer terminates. Two changes catch a stale `reapplying`.

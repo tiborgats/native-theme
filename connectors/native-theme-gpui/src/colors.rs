@@ -7,9 +7,9 @@
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
 //! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
-
 use gpui::Hsla;
 use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
+#[cfg(test)]
 use native_theme::theme::{ResolvedDefaults, ResolvedTheme};
 
 use crate::derive::{active_color, hover_color, light_variant};
@@ -144,10 +144,9 @@ struct ResolvedColors {
 
 /// The colours outside the first slice of the 0.8.0 work that the
 /// `ThemeColor` fields [`assign_slice`] leaves are made of, each as
-/// [`ResolvedColors`] holds it: read from a 0.7.2 [`ResolvedTheme`] by
-/// [`WidgetColors::from_resolved`], and from the 0.8.0 model by the
-/// connector's `next` module, so both models share everything after the
-/// read.
+/// [`ResolvedColors`] holds it: read from the 0.8.0 model by the connector's
+/// `next` module, and, for the tests, from a 0.7.2 [`ResolvedTheme`] by
+/// [`WidgetColors::from_resolved`].
 pub(crate) struct WidgetColors {
     pub(crate) bg: Hsla,
     pub(crate) menu_hover_bg: Hsla,
@@ -183,6 +182,7 @@ pub(crate) struct WidgetColors {
     pub(crate) status_bar_border: Hsla,
 }
 
+#[cfg(test)]
 impl WidgetColors {
     /// The colours outside the slice of a 0.7.2 resolved theme.
     pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
@@ -234,10 +234,9 @@ impl WidgetColors {
 
 /// The colours of the first slice of the 0.8.0 work (the globals and
 /// `button`, `checkbox`, `list`, `scrollbar` and `tooltip`) that the
-/// `ThemeColor` fields [`assign_slice`] writes are made of: read from a 0.7.2
-/// [`ResolvedTheme`] by [`SliceColors::from_resolved`], and from the 0.8.0
-/// model by the connector's `next` module, so both models share everything
-/// after the read.
+/// `ThemeColor` fields [`assign_slice`] writes are made of: read from the
+/// 0.8.0 model by the connector's `next` module, and, for the tests, from a
+/// 0.7.2 [`ResolvedTheme`] by [`SliceColors::from_resolved`].
 pub(crate) struct SliceColors {
     pub(crate) fg: Hsla,
     pub(crate) accent: Hsla,
@@ -284,6 +283,7 @@ pub(crate) struct SliceColors {
 
 impl SliceColors {
     /// The slice's colours of a 0.7.2 resolved theme.
+    #[cfg(test)]
     pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
         let d = &resolved.defaults;
         Self {
@@ -334,19 +334,19 @@ impl SliceColors {
     }
 }
 
-/// Build a complete [`ThemeColor`] from a [`ResolvedTheme`].
+/// Build a complete [`ThemeColor`] from a 0.7.2 [`ResolvedTheme`], for the
+/// tests.
 ///
 /// Maps all 140 fields: ~40 directly from ResolvedTheme per-widget structs,
 /// the rest derived via shade generation following gpui-component's own
 /// fallback logic.
 ///
-/// The `is_dark` parameter controls both `ThemeMode` (set in [`crate::to_theme`])
-/// and active-state darkening amounts -- a single source of truth that prevents
-/// the split-brain bug where `ThemeMode` and color derivation could disagree.
+/// The `is_dark` parameter controls the active-state darkening amounts.
 ///
 /// Callers can derive `is_dark` from `resolved.defaults.background_color` lightness
 /// when the caller does not have an explicit dark-mode flag:
 /// `let is_dark = rgba_to_hsla(resolved.defaults.background_color).l < 0.5;`
+#[cfg(test)]
 pub fn to_theme_color(
     resolved: &ResolvedTheme,
     is_dark: bool,
@@ -788,51 +788,15 @@ struct BaseHues {
     info: Hsla,
 }
 
-/// The six native colours the 12 base-palette fields derive from.
-pub(crate) struct BasePaletteInputs {
-    bg: Hsla,
-    hues: BaseHues,
-}
-
-impl BasePaletteInputs {
-    /// The same six values [`to_theme_color`] reads, straight from `defaults`.
-    pub(crate) fn from_resolved(resolved: &ResolvedTheme) -> Self {
-        let d = &resolved.defaults;
-        Self {
-            // The window's own fill, as `to_theme_color` reads it.
-            bg: rgba_to_hsla(resolved.window.background_color),
-            hues: BaseHues {
-                accent: rgba_to_hsla(d.accent_color),
-                danger: rgba_to_hsla(d.danger_color),
-                success: rgba_to_hsla(d.success_color),
-                warning: rgba_to_hsla(d.warning_color),
-                info: rgba_to_hsla(d.info_color),
-            },
-        }
-    }
-}
-
-/// The 12 base-palette fields (`red` … `cyan_light`) as [`to_theme_color`]
-/// assigns them, on an otherwise default `ThemeColor`.
+/// Copy the 12 base-palette fields of `from` onto the styled theme `to`,
+/// each with its token, so `to.tokens.red` … `to.tokens.cyan_light` stay the
+/// plain fields' solid colours; `true` when any differed.
 ///
 /// `ThemeConfigColors` keeps these 12 private (gpui-component
 /// `src/theme/schema.rs:657-691`), so the config a stored variant installs
 /// cannot carry them and `Theme::apply_config` resets them to upstream's
-/// constants on every rebuild (`:705-713`, `:1093-1097`). `apply`'s observer
-/// copies this value back with [`copy_base_palette`] (D43).
-pub(crate) fn base_palette(resolved: &ResolvedTheme, is_dark: bool) -> ThemeColor {
-    let mut tc = ThemeColor::default();
-    assign_base_colors(
-        &mut tc,
-        &BasePaletteInputs::from_resolved(resolved),
-        is_dark,
-    );
-    tc
-}
-
-/// Copy the 12 base-palette fields of `from` onto the styled theme `to`,
-/// each with its token, so `to.tokens.red` … `to.tokens.cyan_light` stay the
-/// plain fields' solid colours; `true` when any differed.
+/// constants on every rebuild (`:705-713`, `:1093-1097`); `apply`'s observer
+/// copies the stored variant's back with this (D43).
 ///
 /// gpui-component 0.9.1 keeps a token beside each of the 12
 /// (`Theme::tokens`, `src/theme/mod.rs:158`; `ThemeTokens`' fields `red` …
@@ -866,11 +830,6 @@ pub(crate) fn copy_base_palette(from: &ThemeColor, to: &mut Theme) -> bool {
         cyan_light
     );
     changed
-}
-
-fn assign_base_colors(tc: &mut ThemeColor, c: &BasePaletteInputs, is_dark: bool) {
-    assign_base_hues(tc, &c.hues);
-    assign_base_lights(tc, c.bg, is_dark);
 }
 
 /// The six base hues: four status colours, and two fixed hues.
@@ -937,14 +896,6 @@ pub(crate) struct CappedNatives {
     table_active: Hsla,
 }
 
-/// [`CappedNatives`] of `resolved`.
-pub(crate) fn capped_natives(resolved: &ResolvedTheme) -> CappedNatives {
-    capped_natives_of(
-        rgba_to_hsla(resolved.input.selection_background),
-        rgba_to_hsla(resolved.list.selection_background),
-    )
-}
-
 /// [`CappedNatives`] of the text selection's fill and the selected row's,
 /// read from either model.
 pub(crate) fn capped_natives_of(selection: Hsla, row: Hsla) -> CappedNatives {
@@ -988,19 +939,20 @@ pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
     restored
 }
 
-/// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives
-/// `Theme::focus_ring`: where the theme states a ring with a width, and does not say the
-/// platform shows it for keyboard focus only. gpui-component draws its band on a click as
-/// well (into a text field, a select or a switch) and offers no way to turn that off, so
-/// where the platform shows its ring for keyboard focus only the band starts off, and
-/// the connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
-/// (docs/issues/0004_kde-open-items-rationale.md D4).
+/// [`focus_band`] of a 0.7.2 theme's `defaults`, for the tests.
+#[cfg(test)]
 pub(crate) fn focus_band_on(d: &ResolvedDefaults) -> bool {
     focus_band(d.focus_ring_width, d.focus_ring_keyboard_only == Some(true))
 }
 
-/// [`focus_band_on`] of a ring `width` wide that the platform shows for
-/// keyboard focus only where `keyboard_only`.
+/// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives
+/// `Theme::focus_ring`, for a ring `width` wide that the platform shows for keyboard focus
+/// only where `keyboard_only`: where the ring has a width, and the platform does not show
+/// it for keyboard focus only. gpui-component draws its band on a click as
+/// well (into a text field, a select or a switch) and offers no way to turn that off, so
+/// where the platform shows its ring for keyboard focus only the band starts off, and
+/// the connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
+/// (docs/issues/0004_kde-open-items-rationale.md D4).
 pub(crate) fn focus_band(width: f32, keyboard_only: bool) -> bool {
     width > 0.0 && !keyboard_only
 }
@@ -1025,78 +977,122 @@ pub(crate) fn group_box_opacity(is_dark: bool) -> f32 {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::ColorMode;
-    use native_theme::theme::Theme;
+    use crate::next::{
+        self, Mapped, fill, hsla, slice_colors, stated, stroke_color, text_color, widget_colors,
+    };
+    use native_theme::next::{
+        ButtonQuery, Palette, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
+    };
 
-    /// Create a dark ResolvedTheme for catppuccin-mocha.
-    ///
-    /// Issue 1: fixed to use `into_variant(true)` -- catppuccin-mocha is a dark
-    /// theme, so loading with `false` would pick the light fallback.
-    fn test_resolved() -> ResolvedTheme {
-        let nt = Theme::preset("catppuccin-mocha").expect("preset must exist");
-        let variant = nt
-            .into_variant(ColorMode::Dark)
-            .expect("preset must have dark variant");
-        variant
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("resolved preset must validate")
+    /// `preset` resolved for the light or the dark scheme.
+    fn resolved(preset: Preset, dark: bool) -> ResolvedTheme {
+        let ctx = if dark {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        Theme::preset(preset).resolve(&ctx)
     }
 
-    /// Create a light ResolvedTheme for catppuccin-latte.
-    fn test_resolved_light() -> ResolvedTheme {
-        let nt = Theme::preset("catppuccin-latte").expect("preset must exist");
-        let variant = nt
-            .into_variant(ColorMode::Light)
-            .expect("preset must have light variant");
-        variant
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("resolved preset must validate")
+    /// kde-breeze under the catppuccin-mocha palette, dark.
+    fn mocha() -> ResolvedTheme {
+        Theme::preset(Preset::KdeBreeze)
+            .with_palette(Palette::catppuccin_mocha())
+            .resolve(&ThemeContext::dark())
     }
 
-    fn resolved_preset(name: &str, mode: ColorMode) -> ResolvedTheme {
-        Theme::preset(name)
-            .expect("preset must exist")
-            .into_variant(mode)
-            .expect("preset must have the variant")
-            .into_resolved(&native_theme::ResolutionContext::for_tests())
-            .expect("resolved preset must validate")
+    /// kde-breeze under the catppuccin-latte palette, light.
+    fn latte() -> ResolvedTheme {
+        Theme::preset(Preset::KdeBreeze)
+            .with_palette(Palette::catppuccin_latte())
+            .resolve(&ThemeContext::light())
+    }
+
+    /// kde-breeze under the bundled palette `palette`, resolved for the light
+    /// or the dark scheme.
+    fn under_palette(palette: Palette, dark: bool) -> ResolvedTheme {
+        let ctx = if dark {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        Theme::preset(Preset::KdeBreeze)
+            .with_palette(palette)
+            .resolve(&ctx)
+    }
+
+    /// Every bundled preset, and kde-breeze under every bundled palette, each
+    /// resolved for both schemes and named with the scheme asked for.
+    fn every_theme() -> Vec<(String, ResolvedTheme)> {
+        let mut all = Vec::new();
+        let mut unknown = Vec::new();
+        for dark in [false, true] {
+            for &preset in Preset::ALL {
+                all.push((format!("{preset:?} dark={dark}"), resolved(preset, dark)));
+            }
+            for &name in Palette::BUNDLED_NAMES {
+                match Palette::from_name(name) {
+                    Some(palette) => all.push((
+                        format!("kde-breeze under {name} dark={dark}"),
+                        under_palette(palette, dark),
+                    )),
+                    None => unknown.push(name),
+                }
+            }
+        }
+        assert!(
+            unknown.is_empty(),
+            "bundled palettes not found: {unknown:?}"
+        );
+        all
+    }
+
+    /// The `ThemeColor` [`next::to_theme`] gives `r`.
+    fn colours(r: &ResolvedTheme) -> Mapped<ThemeColor> {
+        Ok(next::to_theme(r)?.colors)
+    }
+
+    /// A window's frame, normal: not maximized, full screen or tiled.
+    fn normal() -> WindowState {
+        WindowState::default()
     }
 
     /// D4: where gpui-component's band is off (windows-11 says keyboard only),
     /// `ring` is the stated ring colour, #000000e4 there, made opaque.
     #[test]
-    fn ring_is_opaque_where_the_band_is_off() {
-        let resolved = resolved_preset("windows-11", ColorMode::Light);
-        let tc = to_theme_color(&resolved, false, false);
+    fn ring_is_opaque_where_the_band_is_off() -> Mapped<()> {
+        let r = resolved(Preset::Windows11, false);
+        assert!(
+            !slice_colors(&r)?.focus_band && hsla(r.colors.focus_ring).a < 1.0,
+            "windows-11 light no longer discriminates: its band is on or its ring opaque"
+        );
+        let tc = colours(&r)?;
         assert_eq!(
             tc.ring,
             rgba_to_hsla(native_theme::color::Rgba::new(0, 0, 0, 255))
         );
+        Ok(())
     }
 
     /// K4, as issue #4's D2 changed it: a chart's grid is the separator
-    /// colour, on every preset in both variants; the table's grid,
-    /// `table_row_border`, keeps `list.grid_color` (`contract.rs`'s rows).
+    /// colour, on every preset and palette in both schemes; the table's grid,
+    /// `table_row_border`, keeps `list.grid_color`.
     #[test]
-    fn chart_grid_is_the_separator_colour() {
-        for info in Theme::list_presets() {
-            for (mode, is_dark) in [(ColorMode::Light, false), (ColorMode::Dark, true)] {
-                let theme = Theme::preset(info.key).expect("a listed preset loads");
-                let Ok(variant) = theme.into_variant(mode) else {
-                    continue;
-                };
-                let resolved = variant
-                    .into_resolved(&native_theme::ResolutionContext::for_tests())
-                    .expect("resolved preset must validate");
-                let tc = to_theme_color(&resolved, is_dark, false);
-                assert_eq!(
-                    tc.chart_grid,
-                    rgba_to_hsla(resolved.separator.line_color),
-                    "{} {mode:?}: chart_grid is not separator.line_color",
-                    info.key
-                );
-            }
+    fn chart_grid_is_the_separator_colour() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            assert_eq!(
+                tc.chart_grid,
+                hsla(r.separator.color),
+                "{name}: chart_grid is not separator.color"
+            );
+            assert_eq!(
+                tc.table_row_border,
+                hsla(r.list.grid_color),
+                "{name}: table_row_border is not list.grid_color"
+            );
         }
+        Ok(())
     }
 
     #[test]
@@ -1181,9 +1177,8 @@ mod tests {
     }
 
     #[test]
-    fn to_theme_color_produces_nondefault() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn to_theme_produces_nondefault() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let default = ThemeColor::default();
 
         // Direct-mapped fields should differ from default
@@ -1198,6 +1193,7 @@ mod tests {
         assert_ne!(tc.primary, default.primary, "primary should be set");
         assert_ne!(tc.danger, default.danger, "danger should be set");
         assert_ne!(tc.border, default.border, "border should be set");
+        Ok(())
     }
 
     #[test]
@@ -1219,9 +1215,10 @@ mod tests {
     }
 
     #[test]
-    fn hover_states_differ_from_base() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn hover_states_differ_from_base() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
+        let slice = slice_colors(&r)?;
 
         assert_ne!(
             tc.primary_hover, tc.primary,
@@ -1232,163 +1229,182 @@ mod tests {
             "danger_hover should differ from danger"
         );
 
-        // C17: a filled button replaces its fill per state, so the platform's
-        // hover layer is composited over that fill; `secondary_hover` keeps it
-        // raw for its transparent-idle readers, which
-        // `direct_theme_reads_match_resolved_fields` covers. Over all seventeen
-        // presets both claims are contract rows.
+        // A filled button paints its hovered fill in place of its rest fill,
+        // and the 0.8.0 model states that whole fill, any state layer
+        // pre-baked into it (`next::button_states`); `secondary_hover` is the
+        // flat button's, which `direct_theme_reads_match_resolved_fields`
+        // covers.
         assert_eq!(
-            tc.button_hover,
-            over(
-                rgba_to_hsla(resolved.button.background_color),
-                rgba_to_hsla(resolved.button.hover_background)
-            ),
-            "button_hover should composite button.hover_background over the button's own fill"
+            tc.button_hover, slice.button_hover_bg,
+            "button_hover should be the hovered push button's whole fill"
         );
-        // Phase 54: list_hover comes from the resolved theme
         assert_eq!(
-            tc.list_hover,
-            rgba_to_hsla(resolved.list.hover_background),
-            "list_hover should match resolved.list.hover_background"
+            tc.list_hover, slice.list_hover_bg,
+            "list_hover should be the hovered row's fill"
         );
+        Ok(())
     }
 
-    /// Phase 54: verify all 5 direct theme reads produce values matching
-    /// the resolved theme fields exactly.
+    /// The direct theme reads produce the model's values exactly.
     #[test]
-    fn direct_theme_reads_match_resolved_fields() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn direct_theme_reads_match_resolved_fields() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
+        let (flat_hover, flat_pressed) = next::flat_button_states(&r)?;
 
-        // 1. secondary_hover from button.hover_background
+        // 1. secondary_hover from the flat button's hovered fill
         assert_eq!(
-            tc.secondary_hover,
-            rgba_to_hsla(resolved.button.hover_background),
-            "secondary_hover must match resolved.button.hover_background"
+            tc.secondary_hover, flat_hover,
+            "secondary_hover must be button.body(HOVER; variant=Flat).fill or upstream's"
         );
 
-        // 2. secondary_active from button.active_background (soft_option)
-        if let Some(active_bg) = resolved.button.active_background {
-            assert_eq!(
-                tc.secondary_active,
-                rgba_to_hsla(active_bg),
-                "secondary_active must match resolved.button.active_background when present"
-            );
-        }
-        // When None, secondary_active falls back to active_color() -- tested by is_dark_passed_not_derived
+        // 2. secondary_active from the flat button's pressed fill
+        assert_eq!(
+            tc.secondary_active, flat_pressed,
+            "secondary_active must be button.body(PRESSED; variant=Flat).fill or upstream's"
+        );
 
-        // 3. list_hover from list.hover_background
+        // 3. list_hover from the hovered row
         assert_eq!(
             tc.list_hover,
-            rgba_to_hsla(resolved.list.hover_background),
-            "list_hover must match resolved.list.hover_background"
+            slice_colors(&r)?.list_hover_bg,
+            "list_hover must be the hovered row's fill"
         );
 
-        // 4. list_active from list.selection_background
+        // 4. list_active from the selected row's highlight
         assert_eq!(
             tc.list_active,
-            rgba_to_hsla(resolved.list.selection_background),
-            "list_active must match resolved.list.selection_background"
+            fill(
+                &r.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill"
+            )?,
+            "list_active must match list.highlight(SELECTED).fill"
         );
 
-        // 5. link_hover from link.hover_text_color -- upstream's `link_hover`
-        // is a link *text* colour, not a hover fill
+        // 5. link_hover from the hovered link's label -- upstream's
+        // `link_hover` is a link *text* colour, not a hover fill
         assert_eq!(
             tc.link_hover,
-            rgba_to_hsla(resolved.link.hover_text_color),
-            "link_hover must match resolved.link.hover_text_color"
+            text_color(&r.link.label(WidgetState::HOVER), "link.label(HOVER).color")?,
+            "link_hover must match link.label(HOVER).color"
         );
+        Ok(())
     }
 
     #[test]
-    fn per_widget_fields_used() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn per_widget_fields_used() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
-        // Scrollbar thumb should match resolved scrollbar
-        let expected_thumb = rgba_to_hsla(resolved.scrollbar.thumb_color);
+        // The scroll bar's thumb at rest
         assert_eq!(
-            tc.scrollbar_thumb, expected_thumb,
-            "scrollbar thumb should come from resolved.scrollbar.thumb_color"
+            tc.scrollbar_thumb,
+            slice_colors(&r)?.scrollbar_thumb,
+            "scrollbar thumb should be the thumb at rest"
         );
 
-        // Issue 68: scrollbar track should come from resolved, not bg
-        let expected_track = rgba_to_hsla(resolved.scrollbar.track_color);
+        // Issue 68: scrollbar track should come from the model, not bg
         assert_eq!(
-            tc.scrollbar, expected_track,
-            "scrollbar should come from resolved.scrollbar.track_color"
+            tc.scrollbar,
+            fill(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill"
+            )?,
+            "scrollbar should come from scrollbar.track(NONE).fill"
         );
 
-        // Slider bar should match resolved slider fill
-        let expected_slider = rgba_to_hsla(resolved.slider.fill_color);
         assert_eq!(
-            tc.slider_bar, expected_slider,
-            "slider bar should come from resolved.slider.fill_color"
+            tc.slider_bar,
+            fill(
+                &r.slider.active_track(WidgetState::NONE),
+                "slider.active_track(NONE).fill"
+            )?,
+            "slider bar should come from slider.active_track(NONE).fill"
         );
 
-        // Progress bar should match resolved progress_bar fill
-        let expected_progress = rgba_to_hsla(resolved.progress_bar.fill_color);
         assert_eq!(
-            tc.progress_bar, expected_progress,
-            "progress bar should come from resolved.progress_bar.fill_color"
+            tc.progress_bar,
+            fill(
+                &r.progress_bar.fill(WidgetState::NONE),
+                "progress_bar.fill(NONE).fill"
+            )?,
+            "progress bar should come from progress_bar.fill(NONE).fill"
         );
 
-        // Title bar should match resolved window title_bar_background
-        let expected_title = rgba_to_hsla(resolved.window.title_bar_background);
         assert_eq!(
-            tc.title_bar, expected_title,
-            "title bar should come from resolved.window.title_bar_background"
+            tc.title_bar,
+            fill(
+                &r.window.title_bar(normal()),
+                "window.title_bar(normal).fill"
+            )?,
+            "title bar should come from window.title_bar(normal).fill"
         );
 
-        // Switch should match resolved switch unchecked_background
-        let expected_switch = rgba_to_hsla(resolved.switch.unchecked_background);
         assert_eq!(
-            tc.switch, expected_switch,
-            "switch should come from resolved.switch.unchecked_background"
+            tc.switch,
+            fill(
+                &r.switch.track(WidgetState::NONE),
+                "switch.track(NONE).fill"
+            )?,
+            "switch should come from switch.track(NONE).fill"
         );
 
-        // Caret should match resolved input caret
-        let expected_caret = rgba_to_hsla(resolved.input.caret_color);
         assert_eq!(
-            tc.caret, expected_caret,
-            "caret should come from resolved.input.caret_color"
+            tc.caret,
+            hsla(r.colors.caret),
+            "caret should come from colors.caret"
         );
+        Ok(())
     }
 
     #[test]
-    fn accent_foreground_comes_from_the_highlight_pairs() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
-
+    fn accent_foreground_comes_from_the_highlight_pairs() -> Mapped<()> {
         // Both are highlight *text*, each from the widget that owns it. What
-        // this fixture proves is that neither falls back to the window's
-        // foreground; it cannot tell either source from
-        // `defaults.accent_text_color`, which both used to take, because
-        // catppuccin-mocha gives all three the same white. The source itself
-        // is pinned by the `accent_foreground` and `sidebar_accent_foreground`
-        // rows of the contract table, over the seventeen presets in both modes.
-        assert_eq!(
-            tc.accent_foreground,
-            rgba_to_hsla(resolved.menu.hover_text_color),
-            "accent_foreground should map from menu.hover_text_color"
-        );
-        assert_eq!(
-            tc.sidebar_accent_foreground,
-            rgba_to_hsla(resolved.sidebar.selection_text_color),
-            "sidebar_accent_foreground should map from sidebar.selection_text_color"
-        );
-        assert_ne!(
-            tc.accent_foreground,
-            rgba_to_hsla(resolved.defaults.text_color),
-            "highlight text must not fall back to the window foreground"
-        );
+        // macos-tahoe proves is that the menu's does not fall back to the
+        // window's foreground: kde-breeze under catppuccin-mocha gives a
+        // hovered menu item the window's text colour, so it cannot tell one
+        // from the other.
+        for (r, discriminates) in [
+            (mocha(), false),
+            (resolved(Preset::MacosTahoe, false), true),
+        ] {
+            let tc = colours(&r)?;
+            assert_eq!(
+                tc.accent_foreground,
+                widget_colors(&r)?.menu_hover_fg,
+                "{}: accent_foreground should map from the hovered menu item's label",
+                r.name
+            );
+            assert_eq!(
+                tc.sidebar_accent_foreground,
+                text_color(
+                    &r.sidebar.item_label(WidgetState::SELECTED),
+                    "sidebar.item_label(SELECTED).color"
+                )?,
+                "{}: sidebar_accent_foreground should map from sidebar.item_label(SELECTED).color",
+                r.name
+            );
+            if discriminates {
+                assert_ne!(
+                    tc.accent_foreground,
+                    hsla(stated(
+                        r.colors.window.foreground,
+                        "colors.window.foreground"
+                    )?),
+                    "{}: highlight text must not fall back to the window foreground",
+                    r.name
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]
-    fn is_dark_passed_not_derived() {
-        let resolved = test_resolved();
-        let tc_light = to_theme_color(&resolved, false, false);
-        let tc_dark = to_theme_color(&resolved, true, false);
+    fn is_dark_passed_not_derived() -> Mapped<()> {
+        let r = mocha();
+        let (slice, w) = (slice_colors(&r)?, widget_colors(&r)?);
+        let tc_light = theme_color_of(&slice, &w, false, false);
+        let tc_dark = theme_color_of(&slice, &w, true, false);
 
         // active_color uses different darkening for light vs dark:
         // light darkens by 10%, dark darkens by 20%.
@@ -1397,6 +1413,16 @@ mod tests {
             tc_light.primary_active, tc_dark.primary_active,
             "primary_active should differ between is_dark=false and is_dark=true"
         );
+        // `next::to_theme` passes the scheme the theme was resolved in.
+        for (r, dark) in [(mocha(), true), (latte(), false)] {
+            let tc = colours(&r)?;
+            assert_eq!(
+                tc.primary_active,
+                active_color(tc.primary, dark),
+                "dark={dark}: primary_active is not of the resolved scheme"
+            );
+        }
+        Ok(())
     }
 
     /// The hovered and pressed link colours are the platform's link *text*,
@@ -1409,26 +1435,33 @@ mod tests {
     /// what the two tokens are, and that neither is what it was: `link_hover`
     /// carried the hover *fill* and `link_active` a darkened copy of `link`.
     #[test]
-    fn link_states_are_the_platforms_link_text() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn link_states_are_the_platforms_link_text() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
         assert_eq!(
             tc.link_hover,
-            rgba_to_hsla(resolved.link.hover_text_color),
+            text_color(&r.link.label(WidgetState::HOVER), "link.label(HOVER).color")?,
             "link_hover should be the platform's hovered link text"
         );
         // The discriminating fact: the token used to carry the hover *fill*,
-        // which every preset states at a fraction of full alpha.
+        // which is stated at a fraction of full alpha.
+        let hover_fill = fill(
+            &r.link.container(WidgetState::HOVER),
+            "link.container(HOVER).fill",
+        )?;
         assert!(
-            rgba_to_hsla(resolved.link.hover_background).a < tc.link_hover.a,
+            hover_fill.a < tc.link_hover.a,
             "catppuccin-mocha no longer discriminates: its link hover fill is \
              as opaque as its hover text, so this cannot tell one from the other"
         );
 
         assert_eq!(
             tc.link_active,
-            rgba_to_hsla(resolved.link.active_text_color),
+            text_color(
+                &r.link.label(WidgetState::PRESSED),
+                "link.label(PRESSED).color"
+            )?,
             "link_active should be the platform's pressed link text"
         );
         assert_ne!(
@@ -1436,27 +1469,29 @@ mod tests {
             active_color(tc.link, true),
             "link_active should be read from the platform, not darkened from link"
         );
+        Ok(())
     }
 
     #[test]
-    fn selection_not_clamped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn selection_not_clamped() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
         // The theme's selection color should be used as-is, not alpha-clamped to 0.3.
         // `selection` is upstream's *input* selection background
-        // (`theme_color.rs:230`), so the field is `input.selection_background`.
-        let expected = rgba_to_hsla(resolved.input.selection_background);
+        // (`theme_color.rs:230`), so the field is the text selection's.
+        let expected = hsla(r.colors.text_selection.background);
         assert_eq!(
             tc.selection, expected,
             "selection should use theme value without alpha clamping"
         );
+        Ok(())
     }
 
     #[test]
-    fn chart_colors_have_hue_separation() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn chart_colors_have_hue_separation() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
         let hues = [
             tc.chart_1.h,
@@ -1479,19 +1514,20 @@ mod tests {
             }
         }
         // chart_1 should be the accent color itself
-        let accent = rgba_to_hsla(resolved.defaults.accent_color);
+        let accent = hsla(r.colors.accent.fill);
         assert!(
             (tc.chart_1.h - accent.h).abs() < 0.001,
             "chart_1 hue should match accent hue"
         );
+        Ok(())
     }
 
     #[test]
-    fn magenta_uses_theme_saturation() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn magenta_uses_theme_saturation() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
-        let accent = rgba_to_hsla(resolved.defaults.accent_color);
+        let accent = hsla(r.colors.accent.fill);
         let expected_s = accent.s.min(0.85);
         assert!(
             (tc.magenta.s - expected_s).abs() < 0.001,
@@ -1505,14 +1541,15 @@ mod tests {
             tc.magenta.l,
             accent.l
         );
+        Ok(())
     }
 
     #[test]
-    fn overlay_uses_shadow_color() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn overlay_uses_shadow_color() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
-        let shadow = rgba_to_hsla(resolved.defaults.shadow_color);
+        let shadow = hsla(r.colors.shadow);
         assert!(
             (tc.overlay.h - shadow.h).abs() < 0.001,
             "overlay hue {:.3} should match shadow hue {:.3}",
@@ -1525,6 +1562,7 @@ mod tests {
             tc.overlay.s,
             shadow.s
         );
+        Ok(())
     }
 
     /// Under reduce_transparency the overlay is not drawn: Apple's
@@ -1533,23 +1571,35 @@ mod tests {
     /// whole window behind a dialog or sheet. It is upstream's own colour for
     /// no overlay (`dialog::overlay_color(false)`, transparent black).
     #[test]
-    fn reduce_transparency_draws_no_overlay() {
-        let resolved = test_resolved();
+    fn reduce_transparency_draws_no_overlay() -> Mapped<()> {
         for is_dark in [false, true] {
-            let tc = to_theme_color(&resolved, is_dark, true);
+            let ctx = if is_dark {
+                ThemeContext::dark()
+            } else {
+                ThemeContext::light()
+            };
+            let reduced =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_reduced_transparency(true));
+            assert_eq!(
+                reduced.is_dark(),
+                is_dark,
+                "precondition: the scheme asked for"
+            );
+            let tc = colours(&reduced)?;
             assert_eq!(
                 tc.overlay,
                 Hsla::transparent_black(),
                 "is_dark {is_dark}: the overlay {:?} is drawn under reduce_transparency",
                 tc.overlay
             );
-            let normal = to_theme_color(&resolved, is_dark, false);
+            let normal = colours(&resolved(Preset::KdeBreeze, is_dark))?;
             assert!(
                 normal.overlay.a > 0.0 && normal.overlay.a < 1.0,
                 "is_dark {is_dark}: without the preference the overlay is not translucent: {:?}",
                 normal.overlay
             );
         }
+        Ok(())
     }
 
     #[test]
@@ -1562,7 +1612,7 @@ mod tests {
         let field_count = size / hsla_size;
         assert_eq!(
             field_count, 140,
-            "ThemeColor field count changed (got {field_count}) -- update color mapping in to_theme_color() and the doc table in lib.rs"
+            "ThemeColor field count changed (got {field_count}) -- update color mapping in theme_color_of() and the doc table in lib.rs"
         );
     }
 
@@ -1570,10 +1620,26 @@ mod tests {
     /// field is invisible at compile time and in most screenshots. Compare
     /// every field with the zero value through serde, which sees all of them.
     #[test]
-    fn no_theme_color_field_is_left_at_default() {
+    fn no_theme_color_field_is_left_at_default() -> Mapped<()> {
         let zero = serde_json::to_value(Hsla::default()).expect("Hsla serialises");
-        for (resolved, is_dark) in [(test_resolved(), true), (test_resolved_light(), false)] {
-            let tc = to_theme_color(&resolved, is_dark, false);
+        for (r, is_dark) in [(mocha(), true), (latte(), false)] {
+            let tc = colours(&r)?;
+            // A field whose source the theme states transparent holds it, as
+            // assigned: kde-breeze's scroll bar track and its flat button's
+            // hovered fill.
+            let (flat_hover, _) = next::flat_button_states(&r)?;
+            let track = fill(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill",
+            )?;
+            let stated_transparent: Vec<&str> = [
+                ("scrollbar", tc.scrollbar, track),
+                ("secondary_hover", tc.secondary_hover, flat_hover),
+            ]
+            .into_iter()
+            .filter(|(_, field, source)| field == source && *source == Hsla::default())
+            .map(|(name, _, _)| name)
+            .collect();
             let value = serde_json::to_value(tc).expect("ThemeColor serialises");
             let fields = value
                 .as_object()
@@ -1585,7 +1651,7 @@ mod tests {
             );
             let unassigned: Vec<&String> = fields
                 .iter()
-                .filter(|(_, v)| **v == zero)
+                .filter(|(k, v)| **v == zero && !stated_transparent.contains(&k.as_str()))
                 .map(|(k, _)| k)
                 .collect();
             assert!(
@@ -1593,14 +1659,14 @@ mod tests {
                 "fields left at transparent black (is_dark = {is_dark}): {unassigned:?}"
             );
         }
+        Ok(())
     }
 
     // Issue 35: per-category tripwire tests to catch doc/code drift.
     // When a count fails, update both the mapping function AND the doc table in lib.rs.
     #[test]
-    fn coverage_tab_fields_mapped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn coverage_tab_fields_mapped() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let d = ThemeColor::default();
         let mapped = [
             tc.tab != d.tab,
@@ -1613,12 +1679,12 @@ mod tests {
         .filter(|&&b| b)
         .count();
         assert_eq!(mapped, 5, "doc says 5 tab fields mapped; got {mapped}");
+        Ok(())
     }
 
     #[test]
-    fn coverage_sidebar_fields_mapped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn coverage_sidebar_fields_mapped() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let d = ThemeColor::default();
         // sidebar, sidebar_foreground, sidebar_accent, sidebar_accent_foreground,
         // sidebar_border, sidebar_primary, sidebar_primary_foreground
@@ -1637,12 +1703,12 @@ mod tests {
         // 7 sidebar fields are mapped but sidebar_foreground may match default
         // when resolve.rs uses placeholder font bindings (Phase 51 wires properly)
         assert!(mapped >= 6, "doc says sidebar+accent mapped; got {mapped}");
+        Ok(())
     }
 
     #[test]
-    fn coverage_list_table_fields_mapped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn coverage_list_table_fields_mapped() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let d = ThemeColor::default();
         let mapped = [
             tc.list != d.list,
@@ -1667,12 +1733,16 @@ mod tests {
             mapped, 14,
             "doc says 14 list/table fields mapped; got {mapped}"
         );
+        Ok(())
     }
 
     #[test]
-    fn coverage_scrollbar_slider_fields_mapped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn coverage_scrollbar_slider_fields_mapped() -> Mapped<()> {
+        // adwaita, whose scroll bar track has a fill: kde-breeze states its
+        // track transparent, which `!= default` cannot tell from unassigned
+        // (`no_theme_color_field_is_left_at_default` and
+        // `per_widget_fields_used` cover it there).
+        let tc = colours(&resolved(Preset::Adwaita, true))?;
         let d = ThemeColor::default();
         let mapped = [
             tc.scrollbar != d.scrollbar,
@@ -1688,12 +1758,12 @@ mod tests {
             mapped, 5,
             "doc says 3 scrollbar + 2 slider fields mapped; got {mapped}"
         );
+        Ok(())
     }
 
     #[test]
-    fn coverage_chart_fields_mapped() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn coverage_chart_fields_mapped() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let d = ThemeColor::default();
         let mapped = [
             tc.chart_1 != d.chart_1,
@@ -1706,24 +1776,24 @@ mod tests {
         .filter(|&&b| b)
         .count();
         assert_eq!(mapped, 5, "doc says 5 chart fields mapped; got {mapped}");
+        Ok(())
     }
 
     // Issue 2: muted_fg should differ from muted background
     #[test]
-    fn muted_fg_differs_from_muted_bg() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn muted_fg_differs_from_muted_bg() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         assert_ne!(
             tc.muted, tc.muted_foreground,
             "muted (bg) and muted_foreground should be different"
         );
+        Ok(())
     }
 
     // Issue 3: _light color variants should be lighter than base on dark themes
     #[test]
-    fn light_variants_lighter_on_dark_theme() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn light_variants_lighter_on_dark_theme() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         assert!(
             tc.red_light.l > tc.red.l,
             "red_light (l={:.3}) should be lighter than red (l={:.3}) on dark theme",
@@ -1734,53 +1804,76 @@ mod tests {
             tc.green_light.l > tc.green.l,
             "green_light should be lighter than green on dark theme"
         );
+        Ok(())
     }
 
     // Issue 7: list_active should not have alpha forced to 0.2
     #[test]
-    fn list_active_is_not_nearly_transparent() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn list_active_is_not_nearly_transparent() -> Mapped<()> {
         // The old code forced alpha to 0.2 which made list_active invisible.
-        // The new code should produce a color with a > 0.5 (near-opaque from blend).
+        // catppuccin-mocha states its row selection translucent, above that
+        // cap, and keeps it as stated; kde-breeze's own, opaque, stays
+        // near-opaque.
+        let r = mocha();
+        let tc = colours(&r)?;
+        let stated_row = fill(
+            &r.list.highlight(WidgetState::SELECTED),
+            "list.highlight(SELECTED).fill",
+        )?;
+        assert!(
+            stated_row.a > ROW_SELECTION_ALPHA_CAP,
+            "catppuccin-mocha no longer discriminates: its row selection's alpha {} \
+             is at or below the cap",
+            stated_row.a
+        );
+        assert_eq!(
+            tc.list_active, stated_row,
+            "list_active alpha={} should not be forced to 0.2",
+            tc.list_active.a
+        );
+        let tc = colours(&resolved(Preset::KdeBreeze, true))?;
         assert!(
             tc.list_active.a > 0.5,
             "list_active alpha={} should not be forced to 0.2",
             tc.list_active.a
         );
+        Ok(())
     }
 
-    /// A pressed layer over a translucent fill is composited source-over, so
-    /// the pressed button covers more than its idle fill (C17).
+    /// A pressed push button over a translucent rest fill paints its pressed
+    /// fill as the model states it, whole: the 0.8.0 model pre-bakes any
+    /// state layer into the state's fill (`next::button_states`), so the
+    /// connector composites nothing over the rest fill.
     ///
     /// macos-tahoe light is the combination where both are translucent: macOS
-    /// 26 draws the push button in `#00000014` (docs/platform-facts.md:1177),
-    /// and with no stated pressed fill the connector derives one from it, as
-    /// translucent. A blend that keeps the base's alpha leaves the pressed
-    /// fill at the idle fill's 0.0784 (docs/todo.md, M6).
+    /// 26 draws the push button in `#00000014` (docs/platform-facts.md:1177).
+    /// A source-over of the pressed fill over the rest fill would cover more
+    /// than the pressed fill alone.
     #[test]
-    fn pressed_fill_over_a_translucent_fill_is_source_over() {
-        let resolved = resolved_preset("macos-tahoe", ColorMode::Light);
-        let tc = to_theme_color(&resolved, false, false);
-        let base = rgba_to_hsla(resolved.button.background_color);
-        let layer = tc.secondary_active;
+    fn a_pressed_fill_over_a_translucent_fill_is_its_whole_fill() -> Mapped<()> {
+        let r = resolved(Preset::MacosTahoe, false);
+        let tc = colours(&r)?;
+        let slice = slice_colors(&r)?;
+        let base = slice.secondary;
+        let layer = stated(slice.button_active_bg, "button.body(PRESSED).fill")?;
         assert!(
             base.a < 1.0 && layer.a > 0.0 && layer.a < 1.0,
             "macos-tahoe light no longer discriminates: its button fill is {base:?} \
              and its pressed fill {layer:?}, not both translucent"
         );
-        let expected = layer.a + base.a * (1.0 - layer.a);
+        let composite = layer.a + base.a * (1.0 - layer.a);
         for (slot, actual) in [
             ("button_active", tc.button_active),
             ("button_secondary_active", tc.button_secondary_active),
         ] {
             assert_eq!(
-                actual.a, expected,
-                "{slot}'s alpha should be the source-over of the pressed fill's \
-                 {} over the button fill's {}",
+                actual, layer,
+                "{slot} should be the pressed fill as stated, not {composite} alpha \
+                 of the source-over of the pressed fill's {} over the button fill's {}",
                 layer.a, base.a
             );
         }
+        Ok(())
     }
 
     /// `over` is `Hsla::blend` bit for bit wherever the base or the layer is
@@ -1839,10 +1932,10 @@ mod tests {
     /// replacement is gone. The contract table asserts the same over all
     /// seventeen presets in both modes.
     #[test]
-    fn status_foreground_is_the_platforms_own() {
-        let resolved = resolved_preset("catppuccin-latte", ColorMode::Light);
-        let tc = to_theme_color(&resolved, false, false);
-        let native = rgba_to_hsla(resolved.defaults.warning_text_color);
+    fn status_foreground_is_the_platforms_own() -> Mapped<()> {
+        let r = latte();
+        let tc = colours(&r)?;
+        let native = hsla(r.colors.warning.foreground);
         assert!(
             native.s > 0.0,
             "catppuccin-latte light no longer discriminates: its warning label \
@@ -1850,58 +1943,53 @@ mod tests {
         );
         assert_eq!(
             tc.warning_foreground, native,
-            "warning_foreground should be the platform's warning_text_color"
+            "warning_foreground should be the platform's colors.warning.foreground"
         );
+        Ok(())
     }
 
     // Issue 50: multi-preset dual-mode tests
     #[test]
-    fn multi_preset_dark_mode() {
-        let presets = [
-            "catppuccin-mocha",
-            "dracula",
-            "nord",
-            "tokyo-night",
-            "one-dark",
+    fn multi_preset_dark_mode() -> Mapped<()> {
+        let palettes = [
+            Palette::catppuccin_mocha(),
+            Palette::dracula(),
+            Palette::nord(),
+            Palette::tokyo_night(),
+            Palette::one_dark(),
         ];
-        for name in presets {
-            let nt = Theme::preset(name).expect("preset must exist");
-            let variant = nt
-                .into_variant(ColorMode::Dark)
-                .expect("preset must have dark variant");
-            let resolved = variant
-                .into_resolved(&native_theme::ResolutionContext::for_tests())
-                .expect("must validate");
-            let _tc = to_theme_color(&resolved, true, false);
+        for palette in palettes {
+            let r = under_palette(palette, true);
+            assert!(r.is_dark(), "{}: not resolved dark", r.name);
+            colours(&r)?;
         }
+        Ok(())
     }
 
     #[test]
-    fn multi_preset_light_mode() {
-        let presets = [
-            "catppuccin-latte",
-            "adwaita",
-            "material-3",
-            "solarized",
-            "gruvbox",
+    fn multi_preset_light_mode() -> Mapped<()> {
+        let mut themes = vec![
+            resolved(Preset::Adwaita, false),
+            resolved(Preset::Material3, false),
         ];
-        for name in presets {
-            let nt = Theme::preset(name).expect("preset must exist");
-            let variant = nt
-                .into_variant(ColorMode::Light)
-                .expect("preset must have light variant");
-            let resolved = variant
-                .into_resolved(&native_theme::ResolutionContext::for_tests())
-                .expect("must validate");
-            let _tc = to_theme_color(&resolved, false, false);
+        for palette in [
+            Palette::catppuccin_latte(),
+            Palette::solarized_light(),
+            Palette::gruvbox_light(),
+        ] {
+            themes.push(under_palette(palette, false));
         }
+        for r in themes {
+            assert!(!r.is_dark(), "{}: not resolved light", r.name);
+            colours(&r)?;
+        }
+        Ok(())
     }
 
     // Issue 63: tab/sidebar/window fields should be populated from resolved
     #[test]
-    fn tab_sidebar_window_fields_populated() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn tab_sidebar_window_fields_populated() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let default = ThemeColor::default();
 
         // Tab fields
@@ -1935,13 +2023,13 @@ mod tests {
         // title_bar_border comes from window.border.color -- same placeholder note.
         // assert_ne test skipped for title_bar_border due to placeholder bindings.
         let _ = (tc.sidebar_border, tc.title_bar_border); // fields are populated, just may match default
+        Ok(())
     }
 
     // Issue 75: list_active_border and table_active_border should be populated
     #[test]
-    fn list_active_border_and_table_active_border_populated() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn list_active_border_and_table_active_border_populated() -> Mapped<()> {
+        let tc = colours(&mocha())?;
         let default = ThemeColor::default();
 
         assert_ne!(
@@ -1952,13 +2040,13 @@ mod tests {
             tc.table_active_border, default.table_active_border,
             "table_active_border should be set"
         );
+        Ok(())
     }
 
     // Issue 50: light theme produces lighter base colors
     #[test]
-    fn light_theme_light_variants_blend_toward_bg() {
-        let resolved = test_resolved_light();
-        let tc = to_theme_color(&resolved, false, false);
+    fn light_theme_light_variants_blend_toward_bg() -> Mapped<()> {
+        let tc = colours(&latte())?;
         // On a light theme, red_light should be lighter than red (blended toward white bg)
         assert!(
             tc.red_light.l > tc.red.l,
@@ -1966,64 +2054,94 @@ mod tests {
             tc.red_light.l,
             tc.red.l
         );
+        Ok(())
     }
 
     // Issue 63: exact source-to-field mapping for assign_tab_sidebar
     #[test]
-    fn tab_sidebar_fields_match_resolved_sources() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn tab_sidebar_fields_match_resolved_sources() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
+        let none = WidgetState::NONE;
+        let selected = WidgetState::SELECTED;
 
-        // Tab fields from resolved.tab.*
-        assert_eq!(tc.tab, rgba_to_hsla(resolved.tab.background_color));
-        assert_eq!(tc.tab_active, rgba_to_hsla(resolved.tab.active_background));
+        // Tab fields from the tab's parts
+        assert_eq!(tc.tab, fill(&r.tab.tab(none), "tab.tab(NONE).fill")?);
+        assert_eq!(
+            tc.tab_active,
+            fill(&r.tab.tab(selected), "tab.tab(SELECTED).fill")?
+        );
         assert_eq!(
             tc.tab_active_foreground,
-            rgba_to_hsla(resolved.tab.active_text_color)
+            text_color(&r.tab.label(selected), "tab.label(SELECTED).color")?
         );
-        assert_eq!(tc.tab_bar, rgba_to_hsla(resolved.tab.bar_background));
-        assert_eq!(tc.tab_foreground, rgba_to_hsla(resolved.tab.font.color));
+        assert_eq!(tc.tab_bar, fill(&r.tab.bar(none), "tab.bar(NONE).fill")?);
+        assert_eq!(
+            tc.tab_foreground,
+            text_color(&r.tab.label(none), "tab.label(NONE).color")?
+        );
 
         // Sidebar fields
-        assert_eq!(tc.sidebar, rgba_to_hsla(resolved.sidebar.background_color));
+        let container = r.sidebar.container(none);
+        assert_eq!(
+            tc.sidebar,
+            fill(&container, "sidebar.container(NONE).fill")?
+        );
         assert_eq!(
             tc.sidebar_foreground,
-            rgba_to_hsla(resolved.sidebar.font.color)
+            text_color(
+                &r.sidebar.item_label(none),
+                "sidebar.item_label(NONE).color"
+            )?
         );
         assert_eq!(
             tc.sidebar_accent,
-            rgba_to_hsla(resolved.sidebar.selection_background)
+            fill(&r.sidebar.item(selected), "sidebar.item(SELECTED).fill")?
         );
         assert_eq!(
             tc.sidebar_accent_foreground,
-            rgba_to_hsla(resolved.sidebar.selection_text_color)
+            text_color(
+                &r.sidebar.item_label(selected),
+                "sidebar.item_label(SELECTED).color"
+            )?
         );
         assert_eq!(
             tc.sidebar_border,
-            rgba_to_hsla(resolved.window.border.color)
+            stroke_color(&container, "sidebar.container(NONE).stroke.color")?
         );
 
         // Title bar / window fields
+        let frame = r.window.frame(normal());
         assert_eq!(
             tc.title_bar,
-            rgba_to_hsla(resolved.window.title_bar_background)
+            fill(
+                &r.window.title_bar(normal()),
+                "window.title_bar(normal).fill"
+            )?
         );
         assert_eq!(
             tc.title_bar_border,
-            rgba_to_hsla(resolved.window.border.color)
+            stroke_color(&frame, "window.frame(normal).stroke.color")?
         );
-        assert_eq!(tc.window_border, rgba_to_hsla(resolved.window.border.color));
+        assert_eq!(
+            tc.window_border,
+            stroke_color(&frame, "window.frame(normal).stroke.color")?
+        );
+        Ok(())
     }
 
     // Issue 75: list_active_border and table_active_border exact blend verification
     #[test]
-    fn list_active_border_exact_blend_value() {
-        let resolved = test_resolved();
-        let tc = to_theme_color(&resolved, true, false);
+    fn list_active_border_exact_blend_value() -> Mapped<()> {
+        let r = mocha();
+        let tc = colours(&r)?;
 
         // The window's own fill, which is what the derivation blends onto.
-        let bg = rgba_to_hsla(resolved.window.background_color);
-        let primary = rgba_to_hsla(resolved.button.primary_background);
+        let bg = fill(&r.window.frame(normal()), "window.frame(normal).fill")?;
+        let primary = fill(
+            &r.button.body(ButtonQuery::primary()),
+            "button.body(NONE; variant=Primary).fill",
+        )?;
         let expected_border = bg.blend(primary.opacity(0.6));
 
         assert_eq!(
@@ -2034,36 +2152,46 @@ mod tests {
             tc.table_active_border, expected_border,
             "table_active_border should equal list_active_border"
         );
+        Ok(())
+    }
+
+    /// [`CappedNatives`] of `r`, from the text selection's fill and the
+    /// selected row's.
+    fn capped_natives(r: &ResolvedTheme) -> Mapped<CappedNatives> {
+        Ok(capped_natives_of(
+            hsla(r.colors.text_selection.background),
+            fill(
+                &r.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill",
+            )?,
+        ))
     }
 
     #[test]
-    fn capped_natives_are_the_colours_to_theme_color_assigns() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let resolved = resolved_preset(info.key, mode);
-                let tc = to_theme_color(&resolved, mode.is_dark(), false);
-                assert_eq!(
-                    capped_natives(&resolved),
-                    CappedNatives {
-                        selection: tc.selection,
-                        list_active: tc.list_active,
-                        table_active: tc.table_active,
-                    },
-                    "{} {mode:?}",
-                    info.key
-                );
-            }
+    fn capped_natives_are_the_colours_to_theme_assigns() -> Mapped<()> {
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            assert_eq!(
+                capped_natives(&r)?,
+                CappedNatives {
+                    selection: tc.selection,
+                    list_active: tc.list_active,
+                    table_active: tc.table_active,
+                },
+                "{name}"
+            );
         }
+        Ok(())
     }
 
     #[test]
-    fn restore_capped_undoes_the_cap_and_nothing_else() {
-        let tahoe = resolved_preset("macos-tahoe", ColorMode::Light);
-        let n = capped_natives(&tahoe);
-        let fresh = || gpui_component::theme::Theme::from(&to_theme_color(&tahoe, false, false));
+    fn restore_capped_undoes_the_cap_and_nothing_else() -> Mapped<()> {
+        let tahoe = resolved(Preset::MacosTahoe, false);
+        let n = capped_natives(&tahoe)?;
+        let fresh = || next::to_theme(&tahoe);
 
         // Each field and its token at the cap: all three restored, once.
-        let mut theme = fresh();
+        let mut theme = fresh()?;
         let selection = n.selection.alpha(SELECTION_ALPHA_CAP);
         let list_active = n.list_active.alpha(ROW_SELECTION_ALPHA_CAP);
         let table_active = n.table_active.alpha(ROW_SELECTION_ALPHA_CAP);
@@ -2107,7 +2235,7 @@ mod tests {
         );
 
         // An alpha other than the cap is the application's.
-        let mut theme = fresh();
+        let mut theme = fresh()?;
         let own = n.table_active.alpha(0.25);
         theme.colors.table_active = own;
         theme.tokens.table_active = ThemeToken::from(own);
@@ -2116,7 +2244,7 @@ mod tests {
         assert_eq!(theme.tokens.table_active, ThemeToken::from(own));
 
         // The field at the cap with a token that is not: both must hold it.
-        let mut theme = fresh();
+        let mut theme = fresh()?;
         theme.colors.selection = selection;
         theme.tokens.selection = ThemeToken::from(n.selection);
         assert!(!restore_capped(&n, &mut theme));
@@ -2124,24 +2252,28 @@ mod tests {
         assert_eq!(theme.tokens.selection, ThemeToken::from(n.selection));
 
         // A native colour at or below the cap has no cap to undo.
-        let windows = resolved_preset("windows-11", ColorMode::Light);
+        let windows = resolved(Preset::Windows11, false);
         assert_eq!(
-            windows.list.selection_background,
-            native_theme::color::Rgba::new(0, 0, 0, 0x09),
+            fill(
+                &windows.list.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill"
+            )?,
+            hsla(native_theme::next::Color::from_srgb8(0, 0, 0, 0x09)),
             "precondition: windows-11's row selection is #00000009"
         );
-        let wn = capped_natives(&windows);
+        let wn = capped_natives(&windows)?;
         assert!(
             wn.list_active.a < ROW_SELECTION_ALPHA_CAP,
             "precondition: its alpha is below the cap"
         );
-        let mut theme = gpui_component::theme::Theme::from(&to_theme_color(&windows, false, false));
+        let mut theme = next::to_theme(&windows)?;
         let own = wn.list_active.alpha(ROW_SELECTION_ALPHA_CAP);
         theme.colors.list_active = own;
         theme.tokens.list_active = ThemeToken::from(own);
         assert!(!restore_capped(&wn, &mut theme));
         assert_eq!(theme.colors.list_active, own);
         assert_eq!(theme.tokens.list_active, ThemeToken::from(own));
+        Ok(())
     }
 
     /// Every opaque 8-bit colour, and every alpha on one colour, comes back
@@ -2174,25 +2306,22 @@ mod tests {
     /// colour bit for bit, so the restore's comparison with `native.alpha(cap)`
     /// is exact for every preset.
     #[test]
-    fn a_native_colour_survives_the_config_round_trip() {
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let resolved = resolved_preset(info.key, mode);
-                let tc = to_theme_color(&resolved, mode.is_dark(), false);
-                for (name, native) in [
-                    ("selection", tc.selection),
-                    ("list_active", tc.list_active),
-                    ("table_active", tc.table_active),
-                ] {
-                    let hex = hsla_to_hex(native);
-                    assert_eq!(
-                        gpui_component::try_parse_color(&hex).ok(),
-                        Some(native),
-                        "{} {mode:?}: {name} {hex} does not parse back to itself",
-                        info.key
-                    );
-                }
+    fn a_native_colour_survives_the_config_round_trip() -> Mapped<()> {
+        for (theme, r) in every_theme() {
+            let tc = colours(&r)?;
+            for (name, native) in [
+                ("selection", tc.selection),
+                ("list_active", tc.list_active),
+                ("table_active", tc.table_active),
+            ] {
+                let hex = hsla_to_hex(native);
+                assert_eq!(
+                    gpui_component::try_parse_color(&hex).ok(),
+                    Some(native),
+                    "{theme}: {name} {hex} does not parse back to itself"
+                );
             }
         }
+        Ok(())
     }
 }

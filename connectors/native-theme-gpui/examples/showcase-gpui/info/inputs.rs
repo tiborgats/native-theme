@@ -1005,7 +1005,7 @@ fn slider_shape(info: WidgetInfo, vertical: bool, range: bool) -> WidgetInfo {
 
 /// The note an upstream control's info takes in place of the band claim
 /// where `Theme::focus_ring` is off.
-const NO_BAND: &str = "no band for this focus: Theme::focus_ring is off where the theme's ring has no width, and, where the theme says the platform shows its ring for keyboard focus only, for a focus that did not follow a key press (native-theme-gpui/colors.rs, focus_band_on; native-theme-gpui/lib.rs, FocusBand)";
+const NO_BAND: &str = "no band for this focus: Theme::focus_ring is off where the theme's ring has no width, and, where the theme says the platform shows its ring for keyboard focus only, for a focus that did not follow a key press (native-theme-gpui/colors.rs, focus_band; native-theme-gpui/lib.rs, FocusBand)";
 
 /// Where the theme-drawn widgets read what they paint.
 #[cfg(feature = "widgets")]

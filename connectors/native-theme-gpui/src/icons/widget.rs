@@ -7,8 +7,7 @@ use gpui::{App, AssetSource, Global, SharedString};
 use gpui_component::theme::Theme as GpuiTheme;
 use gpui_component::{IconName, IconNamed};
 use native_theme::icons::{IconData, IconSet};
-use native_theme::theme::ColorMode;
-use native_theme::{Resolved, SystemTheme};
+use native_theme::next::Scheme;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -156,8 +155,8 @@ const WIDGET_ICON_SIZE: u32 = 16;
 const EMPTY_PATH: &str = "native-theme-gpui/empty.svg";
 
 /// An icon set and the freedesktop icon theme of each colour mode, as the
-/// handle is told them. A `Resolved`, a `Loaded` and a 0.8.0 `ResolvedTheme`
-/// carry one mode's icon theme: told one mode, the handle keeps the other mode's while the set stays
+/// handle is told them. A 0.8.0 `ResolvedTheme`
+/// carries one mode's icon theme: told one mode, the handle keeps the other mode's while the set stays
 /// the same, and takes the told one for both when the set changes, until it is
 /// told the other. An icon theme of `None` is the system's, detected when the
 /// handle makes a choice from it (it is told it while following, fixed to it,
@@ -187,9 +186,9 @@ impl ThemeIcons {
     /// `set`, with the icon theme of one colour mode (`None`: the system's);
     /// nothing is told for the other.
     #[must_use]
-    pub fn for_mode(set: IconSet, mode: ColorMode, icon_theme: Option<&str>) -> Self {
+    pub fn for_mode(set: IconSet, mode: Scheme, icon_theme: Option<&str>) -> Self {
         let told = Some(icon_theme.map(str::to_string));
-        if mode.is_dark() {
+        if mode == Scheme::Dark {
             Self {
                 set,
                 light: None,
@@ -229,43 +228,12 @@ impl ThemeIcons {
     }
 }
 
-impl From<&Resolved> for ThemeIcons {
-    fn from(resolved: &Resolved) -> Self {
-        Self::for_mode(
-            resolved.icon_set,
-            resolved.mode,
-            resolved.icon_theme.as_deref(),
-        )
-    }
-}
-
-impl From<&SystemTheme> for ThemeIcons {
-    fn from(sys: &SystemTheme) -> Self {
-        Self::new(
-            sys.icon_set,
-            sys.icon_theme_for(ColorMode::Light),
-            sys.icon_theme_for(ColorMode::Dark),
-        )
-    }
-}
-
-impl From<&crate::Loaded> for ThemeIcons {
-    fn from(loaded: &crate::Loaded) -> Self {
-        Self::for_mode(loaded.icon_set, loaded.mode, loaded.icon_theme.as_deref())
-    }
-}
-
-/// A 0.8.0 theme's icons, read at the homes of the fields `From<&Resolved>`
-/// reads: the set and the icon theme of `icons` (`icons.set`, `icons.theme`)
-/// for the mode of its scheme (`context.scheme`).
+/// A 0.8.0 theme's icons: the set and the icon theme of `icons`
+/// (`icons.set`, `icons.theme`) for the mode of its scheme
+/// (`context.scheme`).
 impl From<&native_theme::next::ResolvedTheme> for ThemeIcons {
     fn from(r: &native_theme::next::ResolvedTheme) -> Self {
-        let mode = if r.is_dark() {
-            ColorMode::Dark
-        } else {
-            ColorMode::Light
-        };
-        Self::for_mode(r.icons.set, mode, r.icons.theme.as_deref())
+        Self::for_mode(r.icons.set, r.context.scheme, r.icons.theme.as_deref())
     }
 }
 
@@ -427,14 +395,11 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 /// The handle installed must be the one whose `assets()` went to
 /// `Application::with_assets`: otherwise [`report`](Self::report) says
 /// [`WidgetIconsReport::NoAssetSource`] and the widgets keep gpui-component's
-/// glyphs. [`install`](Self::install) comes before `apply_system_theme`, else
-/// the report says [`WidgetIconsReport::NotTold`] until the next theme change.
-/// [`apply_system_theme`](crate::apply_system_theme) tells an
-/// installed handle the theme's icons; an application on the
-/// [`apply`](crate::apply) path tells it itself,
-/// `set_theme_icons(&resolved)`, with the [`Resolved`] it built the theme
-/// from. The handle follows the colour mode: it answers from the icons of the
-/// mode gpui-component's theme is in.
+/// glyphs. [`install`](Self::install) comes before [`apply`](crate::next::apply),
+/// else the report says [`WidgetIconsReport::NotTold`] until the next theme
+/// change. [`apply`](crate::next::apply) tells an installed handle the
+/// theme's icons. The handle follows the colour mode: it answers from the
+/// icons of the mode gpui-component's theme is in.
 ///
 /// It answers the 106 asset paths of gpui-component's [`IconName`], whoever
 /// draws them, an application's own artwork under those paths included. A set
@@ -1096,15 +1061,15 @@ struct InstalledWidgetIcons(WidgetIcons);
 
 impl Global for InstalledWidgetIcons {}
 
-/// Tells the installed handle, where one is installed, the icons of `sys`.
-pub(crate) fn tell_installed(sys: &SystemTheme, cx: &mut App) {
+/// Tells the installed handle, where one is installed, the theme's icons.
+pub(crate) fn tell_installed(icons: impl Into<ThemeIcons>, cx: &mut App) {
     let Some(handle) = cx
         .try_global::<InstalledWidgetIcons>()
         .map(|installed| installed.0.clone())
     else {
         return;
     };
-    handle.set_theme_icons(sys, cx);
+    handle.set_theme_icons(icons, cx);
 }
 
 /// An application's asset source that serves a [`WidgetIcons`] handle's icons
@@ -1436,83 +1401,52 @@ mod tests {
     #[test]
     fn told_one_mode_keeps_the_other_while_the_set_stays() {
         let breeze = ThemeIcons::new(IconSet::Freedesktop, Some("breeze"), Some("breeze-dark"));
-        let told = ThemeIcons::for_mode(IconSet::Freedesktop, ColorMode::Light, Some("a"));
+        let told = ThemeIcons::for_mode(IconSet::Freedesktop, Scheme::Light, Some("a"));
         assert_eq!(
             breeze.merged(&told),
             ThemeIcons::new(IconSet::Freedesktop, Some("a"), Some("breeze-dark"))
         );
-        let lucide = ThemeIcons::for_mode(IconSet::Lucide, ColorMode::Light, None);
-        let told = ThemeIcons::for_mode(IconSet::Freedesktop, ColorMode::Dark, Some("b"));
+        let lucide = ThemeIcons::for_mode(IconSet::Lucide, Scheme::Light, None);
+        let told = ThemeIcons::for_mode(IconSet::Freedesktop, Scheme::Dark, Some("b"));
         assert_eq!(
             breeze.merged(&lucide).merged(&told),
             ThemeIcons::new(IconSet::Freedesktop, Some("b"), Some("b"))
         );
     }
 
-    /// The three conversions, from KDE Breeze's icon themes (`breeze`,
-    /// `breeze-dark`): a `Resolved` and a `Loaded` tell their own mode, a
-    /// `SystemTheme` both, each where it stands. A `SystemTheme` is built only
-    /// by reading the OS, and a `Loaded` from one, so both come from the OS
-    /// theme with Breeze laid over it.
+    /// A 0.8.0 theme tells the handle its set and its scheme's icon theme, on
+    /// the presets the connector parity covered, light and dark: KDE Breeze's
+    /// `breeze` and `breeze-dark`, Adwaita's `Adwaita` and Windows 11's
+    /// `segoe-fluent` in both.
     #[test]
-    fn the_conversions_tell_each_mode_its_icon_theme() -> Result<(), Box<dyn std::error::Error>> {
-        use crate::SystemThemeExt as _;
-        let breeze = native_theme::Theme::preset("kde-breeze")?;
-        for (mode, theme) in [
-            (ColorMode::Light, "breeze"),
-            (ColorMode::Dark, "breeze-dark"),
-        ] {
-            assert_eq!(
-                ThemeIcons::from(&breeze.resolve(mode)?),
-                ThemeIcons::for_mode(IconSet::Freedesktop, mode, Some(theme))
-            );
-        }
-        let Ok(sys) = crate::tests::system_theme() else {
-            return Ok(());
-        };
-        let mut sys = sys.with_overlay(&breeze)?;
-        assert_eq!(
-            ThemeIcons::from(&sys),
-            ThemeIcons::new(IconSet::Freedesktop, Some("breeze"), Some("breeze-dark"))
-        );
-        for (mode, theme) in [
-            (ColorMode::Light, "breeze"),
-            (ColorMode::Dark, "breeze-dark"),
-        ] {
-            sys.mode = mode;
-            assert_eq!(
-                ThemeIcons::from(&sys.to_gpui_theme()),
-                ThemeIcons::for_mode(IconSet::Freedesktop, mode, Some(theme))
-            );
-        }
-        Ok(())
-    }
-
-    /// A 0.8.0 theme tells the handle what the 0.7.2 theme of the same preset
-    /// and mode tells it: its set and its mode's icon theme, on the presets
-    /// the connector parity covers, light and dark.
-    #[test]
-    fn a_next_theme_tells_what_its_0_7_2_theme_tells() -> Result<(), Box<dyn std::error::Error>> {
+    fn a_next_theme_tells_its_set_and_its_schemes_icon_theme() {
         use native_theme::next::{Preset, Theme, ThemeContext};
-        for (key, preset) in [
-            ("kde-breeze", Preset::KdeBreeze),
-            ("adwaita", Preset::Adwaita),
-            ("windows-11", Preset::Windows11),
+        for (preset, set, light, dark) in [
+            (
+                Preset::KdeBreeze,
+                IconSet::Freedesktop,
+                "breeze",
+                "breeze-dark",
+            ),
+            (Preset::Adwaita, IconSet::Freedesktop, "Adwaita", "Adwaita"),
+            (
+                Preset::Windows11,
+                IconSet::SegoeFluent,
+                "segoe-fluent",
+                "segoe-fluent",
+            ),
         ] {
-            for (mode, ctx) in [
-                (ColorMode::Light, ThemeContext::light()),
-                (ColorMode::Dark, ThemeContext::dark()),
+            for (mode, ctx, theme) in [
+                (Scheme::Light, ThemeContext::light(), light),
+                (Scheme::Dark, ThemeContext::dark(), dark),
             ] {
-                let old = native_theme::Theme::preset(key)?.resolve(mode)?;
-                let new = Theme::preset(preset).resolve(&ctx);
                 assert_eq!(
-                    ThemeIcons::from(&new),
-                    ThemeIcons::from(&old),
-                    "{key} {mode:?}"
+                    ThemeIcons::from(&Theme::preset(preset).resolve(&ctx)),
+                    ThemeIcons::for_mode(set, mode, Some(theme)),
+                    "{preset:?} {mode:?}"
                 );
             }
         }
-        Ok(())
     }
 
     #[cfg(feature = "lucide-icons")]

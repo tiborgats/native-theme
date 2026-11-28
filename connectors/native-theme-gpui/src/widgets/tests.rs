@@ -7172,19 +7172,12 @@ fn every_control_takes_its_look_from_a_next_theme(cx: &mut TestAppContext) {
             ];
             for (name, selector, build) in controls {
                 let cx = window_with_next(cx, preset, &ctx, build);
-                let (old, next) = cx.update(|_, cx| {
-                    (
-                        cx.native().is_some(),
-                        cx.native_theme()
-                            .and_then(|nt| nt.next_resolved(cx))
-                            .is_some(),
-                    )
+                let next = cx.update(|_, cx| {
+                    cx.native_theme()
+                        .and_then(|nt| nt.next_resolved(cx))
+                        .is_some()
                 });
-                assert!(
-                    !old && next,
-                    "{preset:?} {:?} {name}: a 0.7.2 theme {old}, a 0.8.0 one {next}",
-                    ctx.scheme
-                );
+                assert!(next, "{preset:?} {:?} {name}: a 0.8.0 theme", ctx.scheme);
                 assert!(
                     cx.debug_bounds(selector).is_some(),
                     "{preset:?} {:?} {name}: drawn as gpui-component's own",
