@@ -4383,7 +4383,7 @@ pub(crate) fn expander_frame_from(
 /// the consumer's title text. `shadow` and `snap` come from
 /// `container::Style::default()`: the model carries a shadow colour but no
 /// offset or blur, and `snap` is a renderer setting. The padding and the
-/// bounds are [`crate::dialog_padding`], [`crate::dialog_max_width`],
+/// bounds are [`crate::next::dialog_padding`], [`crate::dialog_max_width`],
 /// [`crate::dialog_max_height`], [`crate::dialog_min_width`] and
 /// [`crate::dialog_min_height`], whose doc shows the whole container.
 #[must_use = "this returns the style function; it does not apply it"]
@@ -4411,7 +4411,7 @@ pub fn dialog(
 /// and `snap` come from `container::Style::default()`: a frame round the
 /// bar is no platform's, the model carries a shadow colour but no offset or
 /// blur, and `snap` is a renderer setting. The padding, the gap between the
-/// items and the outer height are [`crate::toolbar_padding`],
+/// items and the outer height are [`crate::next::toolbar_padding`],
 /// [`crate::toolbar_item_gap`] and [`crate::toolbar_bar_height`], whose doc
 /// shows the whole bar. The items' text is in `toolbar.font`, which a style
 /// cannot carry: `crate::font(&resolved.toolbar.font)` (feature

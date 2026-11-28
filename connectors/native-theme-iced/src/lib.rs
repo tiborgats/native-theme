@@ -500,8 +500,6 @@ pub use native_theme::detect::LinuxDesktop;
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-use std::borrow::Cow;
-
 /// Create an iced [`iced_core::theme::Theme`] from a [`native_theme::theme::ResolvedTheme`].
 ///
 /// Builds a custom theme using `Theme::custom_with_fn()`, which:
@@ -608,304 +606,11 @@ pub(crate) fn theme_from(
     })
 }
 
-/// Load a bundled preset and convert it to an iced [`Theme`](iced_core::theme::Theme) in one call.
-///
-/// Handles the full pipeline: load preset, pick variant, resolve, validate, convert.
-/// The `Theme` display name is used as the theme display name. The iced
-/// theme is dark when the variant resolved is the dark one, so a light-only
-/// preset asked for dark gives a light theme.
-///
-/// # Errors
-///
-/// Returns an error if the preset name is not recognized or if resolution fails.
-#[must_use = "this returns the theme; it does not apply it"]
-pub fn from_preset(
-    name: &str,
-    is_dark: bool,
-) -> Result<(iced_core::theme::Theme, native_theme::theme::ResolvedTheme)> {
-    from_spec(&native_theme::theme::Theme::preset(name)?, is_dark)
-}
-
-/// [`from_preset()`] of a theme already loaded.
-fn from_spec(
-    spec: &native_theme::theme::Theme,
-    is_dark: bool,
-) -> Result<(iced_core::theme::Theme, native_theme::theme::ResolvedTheme)> {
-    let resolved = spec.resolve(if is_dark {
-        ColorMode::Dark
-    } else {
-        ColorMode::Light
-    })?;
-    let theme = to_theme_in(&resolved.variant, &spec.name, resolved.mode);
-    Ok((theme, resolved.variant))
-}
-
-/// The OS theme as [`from_system()`] and [`SystemThemeExt::to_iced_theme`]
-/// return it: the iced theme of the OS colour mode's variant, with what the
-/// OS reading detected beside it.
-///
-/// `#[non_exhaustive]`, so a field added later is not a breaking change;
-/// read it by field, or destructure it with `..`.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub struct Loaded {
-    /// The iced theme, built by [`to_theme_in()`] from
-    /// [`resolved`](Self::resolved) in [`mode`](Self::mode).
-    pub theme: iced_core::theme::Theme,
-    /// The resolved variant of the OS colour mode, for the metric helpers.
-    pub resolved: ResolvedTheme,
-    /// The OS colour mode, the OS preference rather than a guess from the
-    /// background colour; [`resolved`](Self::resolved) is its variant.
-    pub mode: ColorMode,
-    /// The OS accessibility preferences, which [`font_size()`],
-    /// [`mono_font_size()`] and [`scaled_text_size()`] take.
-    pub accessibility: AccessibilityPreferences,
-    /// The icon set the theme names ([`SystemTheme::icon_set`]).
-    pub icon_set: IconSet,
-    /// The icon theme of the OS colour mode's variant
-    /// ([`SystemTheme::icon_theme_for`]), for a freedesktop icon or spinner;
-    /// `None` where that variant states none and detection failed.
-    pub icon_theme: Option<Cow<'static, str>>,
-}
-
-/// Detect the OS theme and convert it to an iced [`Theme`](iced_core::theme::Theme) in one call.
-///
-/// Returns the iced theme, the resolved variant, the OS colour mode, the OS
-/// accessibility preferences, and the icon set and icon theme, as a
-/// [`Loaded`]. The mode comes from the OS preference, not from background
-/// color analysis. The preferences are returned because [`font_size()`] and
-/// [`mono_font_size()`] need them.
-///
-/// # Errors
-///
-/// Returns an error if the platform theme cannot be read.
-#[must_use = "this returns the theme; it does not apply it"]
-pub fn from_system() -> Result<Loaded> {
-    let sys = native_theme::SystemTheme::from_system()?;
-    let mode = sys.mode;
-    let icon_theme = sys.icon_theme_for(mode).map(|s| Cow::Owned(s.to_owned()));
-    let name = sys.name;
-    let resolved = if mode.is_dark() { sys.dark } else { sys.light };
-    let theme = to_theme_in(&resolved, &name, mode);
-    Ok(Loaded {
-        theme,
-        resolved,
-        mode,
-        accessibility: sys.accessibility,
-        icon_set: sys.icon_set,
-        icon_theme,
-    })
-}
-
-mod sealed {
-    pub trait Sealed {}
-    impl Sealed for native_theme::SystemTheme {}
-}
-
-/// Extension trait for converting a [`SystemTheme`] to an iced theme.
-///
-/// Sealed, as the egui connector's `SystemThemeExt` is: [`SystemTheme`] is
-/// its one implementor, so a method added to it later is not a breaking
-/// change.
-pub trait SystemThemeExt: sealed::Sealed {
-    /// Convert this system theme to an iced [`iced_core::theme::Theme`] of
-    /// its OS colour mode, as a [`Loaded`].
-    ///
-    /// Returns the iced theme with the resolved variant, so callers can
-    /// access per-widget metrics without re-resolving, and the mode, the
-    /// accessibility preferences, the icon set and the icon theme beside
-    /// them. The variant is cloned out of `self`; [`from_system()`] moves it.
-    #[must_use = "this returns the theme; it does not apply it"]
-    fn to_iced_theme(&self) -> Loaded;
-}
-
-/// A type outside the crate cannot implement [`SystemThemeExt`]:
-///
-/// ```compile_fail,E0277
-/// struct Mine;
-/// impl native_theme_iced::SystemThemeExt for Mine {
-///     fn to_iced_theme(&self) -> native_theme_iced::Loaded {
-///         unimplemented!()
-///     }
-/// }
-/// ```
-#[cfg(doctest)]
-pub struct SystemThemeExtIsSealed;
-
-impl SystemThemeExt for native_theme::SystemTheme {
-    fn to_iced_theme(&self) -> Loaded {
-        let resolved = self.pick(self.mode).clone();
-        let theme = to_theme_in(&resolved, &self.name, self.mode);
-        Loaded {
-            theme,
-            resolved,
-            mode: self.mode,
-            accessibility: self.accessibility.clone(),
-            icon_set: self.icon_set,
-            icon_theme: self
-                .icon_theme_for(self.mode)
-                .map(|s| Cow::Owned(s.to_owned())),
-        }
-    }
-}
-
-/// Returns each side a resolved padding states, and `default`'s side where it
-/// states none.
-///
-/// For a widget whose padding iced sets side by side, with a default the
-/// application can name: [`button_padding()`] and [`input_padding()`] are
-/// this with the button's and the text input's own defaults. A consumer does
-/// the same for any other widget the theme states a padding for, passing
-/// that widget's default -- a menu item drawn as a button takes
-/// `menu.border.padding` over `iced_widget::button::DEFAULT_PADDING`, a card
-/// drawn as a container takes `card.border.padding` over `Padding::ZERO`,
-/// the padding a `container` has unless given one (iced_widget 0.14.2
-/// `src/container.rs:95`).
-#[must_use]
-pub fn padding_or(
-    stated: &native_theme::theme::ResolvedPadding,
-    default: iced_core::Padding,
-) -> iced_core::Padding {
-    iced_core::Padding {
-        top: stated.top.unwrap_or(default.top),
-        right: stated.right.unwrap_or(default.right),
-        bottom: stated.bottom.unwrap_or(default.bottom),
-        left: stated.left.unwrap_or(default.left),
-    }
-}
-
-/// Returns a resolved padding as an iced [`Padding`](iced_core::Padding) when
-/// it states every side, and `None` when it leaves any side unstated.
-///
-/// For a widget whose default padding the application cannot read, so an
-/// unstated side has nothing to be filled from: `iced_aw` keeps its `Card`'s
-/// and its `TabBar`'s defaults private (iced_aw 0.14.1
-/// `src/widget/card.rs:21`, `src/widget/tab_bar.rs:41`) and takes a padding
-/// whole. With `None`, leave the widget's padding unset, so it keeps its own.
-#[must_use]
-pub fn stated_padding(stated: &native_theme::theme::ResolvedPadding) -> Option<iced_core::Padding> {
-    Some(iced_core::Padding {
-        top: stated.top?,
-        right: stated.right?,
-        bottom: stated.bottom?,
-        left: stated.left?,
-    })
-}
-
-/// Returns each side a widget border's padding states, plus the border's line
-/// width, and `default`'s side where it states none: [`padding_or()`] of
-/// `ResolvedWidgetBorder::padding_outside`.
-///
-/// The model's padding lies inside the border (`ResolvedWidgetBorder::padding`,
-/// "padding inside the border"), while iced lays a widget's content out
-/// `padding` in from the widget's bounds (`layout::padded`, iced_core 0.14.0
-/// `src/layout.rs:170-199`) and paints the border inside those same bounds,
-/// over the padding (`renderer::Quad { bounds, border, .. }`, iced_widget
-/// 0.14.2 `src/button.rs:382-388`, `src/text_input.rs:473-478`,
-/// `src/pick_list.rs:590-595`). So a stated side reaches iced as the side
-/// plus the line width, and the content sits where the platform puts it. An
-/// unstated side is `default`'s, the widget's own geometry, measured as iced
-/// measures it.
-#[must_use]
-pub fn padding_inside_border(
-    border: &native_theme::theme::ResolvedWidgetBorder,
-    default: iced_core::Padding,
-) -> iced_core::Padding {
-    padding_or(&border.padding_outside(), default)
-}
-
-/// Returns button padding from the resolved theme as an iced [`Padding`](iced_core::Padding).
-///
-/// [`padding_inside_border()`] of `button.border`: each side is the stated
-/// side plus `button.border.line_width` where the theme states it, and iced's
-/// own button padding where it does not:
-/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
-/// `src/button.rs:462`), 5 top and bottom, 10 left and right.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn button_padding(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Padding {
-    padding_inside_border(
-        &resolved.button.border,
-        iced_widget::button::DEFAULT_PADDING,
-    )
-}
-
-/// Returns text input padding from the resolved theme as an iced [`Padding`](iced_core::Padding).
-///
-/// [`padding_inside_border()`] of `input.border`: each side is the stated
-/// side plus `input.border.line_width` where the theme states it, and iced's
-/// own text-input padding where it does not:
-/// `iced_widget::text_input::DEFAULT_PADDING` (iced_widget 0.14.2
-/// `src/text_input.rs:125`), 5 on every side.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn input_padding(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Padding {
-    padding_inside_border(
-        &resolved.input.border,
-        iced_widget::text_input::DEFAULT_PADDING,
-    )
-}
-
 /// iced's own text-editor padding: `TextEditor::new` pads 5 on every side
 /// (iced_widget 0.14.2 `src/text_editor.rs:152`, `Padding::new(5.0)`), a value
 /// the crate keeps in the constructor rather than a constant.
 #[cfg(feature = "widgets")]
 const TEXT_EDITOR_PADDING: f32 = 5.0;
-
-/// Returns multi-line text-editor padding from the resolved theme as an iced
-/// [`Padding`](iced_core::Padding), for `TextEditor::padding`.
-///
-/// [`padding_inside_border()`] of `text_area.border`: each side is the stated
-/// side plus `text_area.border.line_width` where the theme states it, and
-/// iced's own text-editor padding where it does not, 5 on every side
-/// (iced_widget 0.14.2 `src/text_editor.rs:152`). A platform pads its
-/// multi-line field apart from its single-line one
-/// (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line edit
-/// is 7 / 6, GTK's text view 0 where its entry is 9 / 0); everything else
-/// of a text area is the input's.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn text_area_padding(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Padding {
-    padding_inside_border(
-        &resolved.text_area.border,
-        iced_core::Padding::new(TEXT_EDITOR_PADDING),
-    )
-}
-
-/// Returns pick-list padding from the resolved theme as an iced [`Padding`](iced_core::Padding),
-/// for `PickList::padding`.
-///
-/// [`padding_inside_border()`] of `combo_box.border`: each side is the stated
-/// side plus `combo_box.border.line_width` where the theme states it, and
-/// iced's own pick-list padding where it does not, the button's
-/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
-/// `src/pick_list.rs:204`). The arrow is drawn right-aligned at the right
-/// padding's inner edge (`src/pick_list.rs:636-660`), and the platform
-/// centres it in its arrow column, `combo_box.arrow_area_width` wide
-/// (`docs/platform-facts.md` §2.24: Breeze's 10px arrow centred in the 20px
-/// `MenuButton_IndicatorWidth` column), which a stated right side measures
-/// to: where the theme states both, the right side also holds half the
-/// column the arrow leaves, `(arrow_area_width - arrow_icon_size) / 2`.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn combo_box_padding(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Padding {
-    let c = &resolved.combo_box;
-    let pad = padding_inside_border(&c.border, iced_widget::button::DEFAULT_PADDING);
-    match (c.border.padding.right, c.arrow_area_width) {
-        (Some(_), Some(column)) => {
-            pad.right(pad.right + arrow_column_margin(column, c.arrow_icon_size))
-        }
-        _ => pad,
-    }
-}
 
 /// The room either side of an arrow `arrow` wide centred in a column
 /// `column` wide; none where the arrow fills it.
@@ -914,36 +619,7 @@ fn arrow_column_margin(column: f32, arrow: f32) -> f32 {
     ((column - arrow) / 2.0).max(0.0)
 }
 
-/// Returns the line height for a single-line control's text that makes the
-/// control at least `min_height` tall inside `padding`: the theme's own line
-/// box, `defaults.line_height` times `text_size`, where that reaches the
-/// minimum already, and otherwise the height the minimum leaves inside the
-/// padding.
-///
-/// For `TextInput::line_height`, `PickList::text_line_height` and a button
-/// label's `Text::line_height`: iced lays each out one text line plus its
-/// padding tall (`text_input.rs:309`, `pick_list.rs:421-432`, `button.rs:242-254`)
-/// with no minimum-height setter, and centres the text in its line box
-/// (`alignment::Vertical::Center`, `text_input.rs:321`, `pick_list.rs:382`),
-/// so a taller line box is the control's minimum height. Pass the text size
-/// the control is drawn at (scaled by the text-scaling factor): at a large
-/// factor the line box grows past the minimum, and the control with it.
-#[must_use]
-pub fn control_line_height(
-    resolved: &native_theme::theme::ResolvedTheme,
-    text_size: f32,
-    min_height: f32,
-    padding: iced_core::Padding,
-) -> iced_core::text::LineHeight {
-    line_height_from(
-        resolved.defaults.line_height,
-        text_size,
-        min_height,
-        padding,
-    )
-}
-
-/// [`control_line_height()`] of the theme's line height `multiplier`.
+/// [`next::control_line_height()`] of the theme's line height `multiplier`.
 pub(crate) fn line_height_from(
     multiplier: f32,
     text_size: f32,
@@ -953,23 +629,6 @@ pub(crate) fn line_height_from(
     let own = text_size * multiplier;
     let room = min_height - padding.top - padding.bottom;
     iced_core::text::LineHeight::Absolute(iced_core::Pixels(own.max(room)))
-}
-
-/// Returns the smallest content box a themed button has: `button.min_width`
-/// and `button.min_height`, outer sizes (`docs/platform-facts.md`, "minimum
-/// outer width/height"), less [`button_padding()`] on each side, and never
-/// below zero. Hand it to [`at_least()`] round the button's label.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn button_content_min_size(resolved: &native_theme::theme::ResolvedTheme) -> iced_core::Size {
-    let b = &resolved.button;
-    let p = button_padding(resolved);
-    iced_core::Size::new(
-        (b.min_width - p.left - p.right).max(0.0),
-        (b.min_height - p.top - p.bottom).max(0.0),
-    )
 }
 
 /// A switch at the platform's size: a track `switch.track_width` by
@@ -1888,22 +1547,6 @@ pub fn list_header_active_background(
         .map(palette::to_color)
 }
 
-/// Returns the padding inside a dialog's border as an iced
-/// [`Padding`](iced_core::Padding), for the `container` a consumer draws a
-/// dialog in (`styles::dialog`, feature `widgets`): [`padding_inside_border()`] of
-/// `dialog.border`, each side the stated side plus
-/// `dialog.border.line_width` where the theme states it, and `default`'s side
-/// where it does not. iced has no dialog widget, so it has no default
-/// padding of its own; `default` is the caller's, measured from the bounds
-/// as iced measures a padding.
-#[must_use]
-pub fn dialog_padding(
-    resolved: &native_theme::theme::ResolvedTheme,
-    default: iced_core::Padding,
-) -> iced_core::Padding {
-    padding_inside_border(&resolved.dialog.border, default)
-}
-
 /// Returns `dialog.max_width`, a dialog's greatest width in logical pixels,
 /// for `Container::max_width` (iced_widget 0.14.2 `src/container.rs:133`) on
 /// the container a consumer draws a dialog in.
@@ -1973,21 +1616,6 @@ pub fn dialog_button_gap(resolved: &native_theme::theme::ResolvedTheme) -> f32 {
 #[must_use]
 pub fn dialog_button_order(resolved: &native_theme::theme::ResolvedTheme) -> DialogButtonOrder {
     resolved.dialog.button_order
-}
-
-/// Returns the padding of a toolbar's bar as an iced
-/// [`Padding`](iced_core::Padding), for the `container` a consumer draws its
-/// toolbar in (`styles::toolbar`, feature `widgets`): each side
-/// `toolbar.border.padding` states, and `default`'s side where it states
-/// none ([`padding_or()`]). The bar has no outline, its edge being the rule
-/// under it, so no line width is added. iced has no toolbar, so it has no
-/// default padding of its own; `default` is the caller's.
-#[must_use]
-pub fn toolbar_padding(
-    resolved: &native_theme::theme::ResolvedTheme,
-    default: iced_core::Padding,
-) -> iced_core::Padding {
-    padding_or(&resolved.toolbar.border.padding, default)
 }
 
 /// Returns `toolbar.item_gap`, the space between a toolbar's items in
@@ -2986,18 +2614,6 @@ mod tests {
             dialog_button_order(&resolved),
             DialogButtonOrder::PrimaryRight
         );
-        let line = resolved.dialog.border.line_width;
-        let padding = dialog_padding(&resolved, iced_core::Padding::new(7.0));
-        assert_eq!(
-            (padding.top, padding.right, padding.bottom, padding.left),
-            (32.0 + line, 24.0 + line, 24.0 + line, 24.0 + line)
-        );
-        let mut unstated = resolved.clone();
-        unstated.dialog.border.padding.top = None;
-        assert_eq!(
-            dialog_padding(&unstated, iced_core::Padding::new(7.0)).top,
-            7.0
-        );
         assert_eq!(
             dialog_title_font_color(&resolved),
             palette::to_color(resolved.dialog.title_font.color)
@@ -3016,17 +2632,6 @@ mod tests {
         assert_eq!(toolbar_bar_height(&resolved), Some(48.0));
         assert_eq!(toolbar_item_gap(&resolved), Some(0.0));
         assert_eq!(toolbar_border_line_width(&resolved), 0.0);
-        let padding = toolbar_padding(&resolved, iced_core::Padding::new(7.0));
-        assert_eq!(
-            (padding.top, padding.right, padding.bottom, padding.left),
-            (0.0, 0.0, 0.0, 4.0)
-        );
-        let mut unstated = resolved.clone();
-        unstated.toolbar.border.padding.left = None;
-        assert_eq!(
-            toolbar_padding(&unstated, iced_core::Padding::new(7.0)).left,
-            7.0
-        );
         assert_eq!(
             toolbar_border_line_width(&make_resolved_preset("kde-breeze", false)),
             1.0
@@ -3035,169 +2640,6 @@ mod tests {
             toolbar_bar_height(&make_resolved_preset("adwaita", false)),
             None
         );
-    }
-
-    /// A padding stated on two sides and not on the other two.
-    #[cfg(feature = "widgets")]
-    fn partly_stated() -> native_theme::theme::ResolvedPadding {
-        native_theme::theme::ResolvedPadding {
-            top: Some(0.0),
-            right: None,
-            bottom: None,
-            left: Some(7.0),
-        }
-    }
-
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn button_padding_fills_unstated_sides_from_iceds_default() {
-        let mut resolved = make_resolved(false);
-        resolved.button.border.padding = partly_stated();
-        resolved.button.border.line_width = 2.0;
-        let pad = button_padding(&resolved);
-        let default = iced_widget::button::DEFAULT_PADDING;
-        assert_eq!(
-            pad.top, 2.0,
-            "a stated zero is the theme's, inside the border"
-        );
-        assert_eq!(
-            pad.left, 9.0,
-            "a stated side is the theme's, inside the border"
-        );
-        assert_eq!(pad.right, default.right, "an unstated side is iced's");
-        assert_eq!(pad.bottom, default.bottom, "an unstated side is iced's");
-    }
-
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn input_padding_fills_unstated_sides_from_iceds_default() {
-        let mut resolved = make_resolved(false);
-        resolved.input.border.padding = partly_stated();
-        resolved.input.border.line_width = 2.0;
-        let pad = input_padding(&resolved);
-        let default = iced_widget::text_input::DEFAULT_PADDING;
-        assert_eq!(
-            pad.top, 2.0,
-            "a stated zero is the theme's, inside the border"
-        );
-        assert_eq!(
-            pad.left, 9.0,
-            "a stated side is the theme's, inside the border"
-        );
-        assert_eq!(pad.right, default.right, "an unstated side is iced's");
-        assert_eq!(pad.bottom, default.bottom, "an unstated side is iced's");
-    }
-
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn text_area_padding_fills_unstated_sides_from_iceds_default() {
-        let mut resolved = make_resolved(false);
-        resolved.text_area.border.padding = partly_stated();
-        resolved.text_area.border.line_width = 2.0;
-        let pad = text_area_padding(&resolved);
-        assert_eq!(pad.top, 2.0, "a stated zero, inside the border");
-        assert_eq!(pad.left, 9.0, "a stated side, inside the border");
-        assert_eq!(pad.right, TEXT_EDITOR_PADDING, "an unstated side is iced's");
-        assert_eq!(
-            pad.bottom, TEXT_EDITOR_PADDING,
-            "an unstated side is iced's"
-        );
-    }
-
-    /// kde-breeze's arrow is centred in its 20px column
-    /// (`combo_box.arrow_area_width`) at the right inner edge, which the
-    /// theme's right side (0) measures to: 5px either side of the 10px
-    /// arrow, so the right padding is the line, 1, and those 5.
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn combo_box_padding_centres_the_arrow_in_its_column() {
-        let r = make_resolved_preset("kde-breeze", false);
-        let c = &r.combo_box;
-        assert_eq!(c.border.padding.right, Some(0.0));
-        assert_eq!((c.arrow_area_width, c.arrow_icon_size), (Some(20.0), 10.0));
-        assert_eq!(combo_box_padding(&r).right, c.border.line_width + 5.0);
-    }
-
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn combo_box_padding_fills_unstated_sides_from_iceds_default() {
-        let mut resolved = make_resolved(false);
-        resolved.combo_box.border.padding = partly_stated();
-        resolved.combo_box.border.line_width = 2.0;
-        let pad = combo_box_padding(&resolved);
-        let default = iced_widget::button::DEFAULT_PADDING;
-        assert_eq!(
-            pad.top, 2.0,
-            "a stated zero is the theme's, inside the border"
-        );
-        assert_eq!(
-            pad.left, 9.0,
-            "a stated side is the theme's, inside the border"
-        );
-        assert_eq!(pad.right, default.right, "an unstated side is iced's");
-        assert_eq!(pad.bottom, default.bottom, "an unstated side is iced's");
-    }
-
-    /// kde-breeze states a 32px minimum for the button, the text input and
-    /// the combo box, and a 13px body font (10 pt in whole pixels, as Qt
-    /// rounds it) at a 1.36 line height: each control's line box fills the
-    /// minimum inside its padding, and the theme's own line box stands where
-    /// it is taller.
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn control_line_height_reaches_the_stated_minimum() {
-        let r = make_resolved_preset("kde-breeze", false);
-        let line = |size: f32, min: f32, pad: iced_core::Padding| match control_line_height(
-            &r, size, min, pad,
-        ) {
-            iced_core::text::LineHeight::Absolute(px) => px.0,
-            iced_core::text::LineHeight::Relative(_) => f32::NAN,
-        };
-        for (what, size, min, pad) in [
-            (
-                "input",
-                r.input.font.size,
-                r.input.min_height,
-                input_padding(&r),
-            ),
-            (
-                "combo box",
-                r.combo_box.font.size,
-                r.combo_box.min_height,
-                combo_box_padding(&r),
-            ),
-        ] {
-            let height = line(size, min, pad) + pad.top + pad.bottom;
-            let own = size * r.defaults.line_height + pad.top + pad.bottom;
-            assert_eq!(height, min.max(own), "{what}: {height} for {min}");
-        }
-        // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
-        // line box is below the 18 the minimum leaves, which it fills; a
-        // 40px minimum leaves 26.
-        let input_own = r.input.font.size * r.defaults.line_height;
-        assert!(input_own < 18.0, "the input's own line box is {input_own}");
-        assert_eq!(line(r.input.font.size, 32.0, input_padding(&r)), 18.0);
-        assert_eq!(line(r.input.font.size, 40.0, input_padding(&r)), 26.0);
-        // A minimum below the theme's own line box leaves that line box.
-        let own = r.defaults.font.size * r.defaults.line_height;
-        assert_eq!(line(r.defaults.font.size, 0.0, input_padding(&r)), own);
-    }
-
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn button_content_min_size_is_the_minimum_inside_the_padding() {
-        let r = make_resolved_preset("kde-breeze", false);
-        let p = button_padding(&r);
-        let min = button_content_min_size(&r);
-        assert_eq!(min.width + p.left + p.right, r.button.min_width);
-        assert_eq!(min.height + p.top + p.bottom, r.button.min_height);
-        // kde-breeze: 82 x 32 outer, 6 + 1 on every side.
-        assert_eq!((min.width, min.height), (68.0, 18.0));
-        let mut small = r.clone();
-        small.button.min_width = 0.0;
-        small.button.min_height = 0.0;
-        let none = button_content_min_size(&small);
-        assert_eq!((none.width, none.height), (0.0, 0.0), "never below zero");
     }
 
     /// `at_least` is the floor and no ceiling: laid out headlessly (iced's
@@ -3226,106 +2668,6 @@ mod tests {
         assert_eq!(size_of(iced_core::Size::new(41.0, 10.0), min), (66.0, 18.0));
         assert_eq!(size_of(iced_core::Size::new(90.0, 25.0), min), (90.0, 25.0));
         assert_eq!(size_of(iced_core::Size::new(90.0, 10.0), min), (90.0, 18.0));
-    }
-
-    #[test]
-    fn padding_or_takes_each_stated_side_and_the_default_elsewhere() {
-        let stated = native_theme::theme::ResolvedPadding {
-            top: Some(0.0),
-            right: None,
-            bottom: None,
-            left: Some(7.0),
-        };
-        let default = iced_core::Padding {
-            top: 1.0,
-            right: 2.0,
-            bottom: 3.0,
-            left: 4.0,
-        };
-        let pad = padding_or(&stated, default);
-        assert_eq!(pad.top, 0.0, "a stated zero is the theme's");
-        assert_eq!(pad.left, 7.0, "a stated side is the theme's");
-        assert_eq!(pad.right, 2.0, "an unstated side is the default's");
-        assert_eq!(pad.bottom, 3.0, "an unstated side is the default's");
-    }
-
-    #[test]
-    fn stated_padding_is_some_only_when_every_side_is_stated() {
-        let every = native_theme::theme::ResolvedPadding {
-            top: Some(3.0),
-            right: Some(8.0),
-            bottom: Some(0.0),
-            left: Some(8.0),
-        };
-        let pad = stated_padding(&every);
-        assert_eq!(
-            pad.map(|p| (p.top, p.right, p.bottom, p.left)),
-            Some((3.0, 8.0, 0.0, 8.0))
-        );
-        for missing in 0..4 {
-            let mut sides = [every.top, every.right, every.bottom, every.left];
-            sides[missing] = None;
-            let partial = native_theme::theme::ResolvedPadding {
-                top: sides[0],
-                right: sides[1],
-                bottom: sides[2],
-                left: sides[3],
-            };
-            assert!(
-                stated_padding(&partial).is_none(),
-                "side {missing} unstated"
-            );
-        }
-    }
-
-    /// Every side the theme states is the theme's. windows-11 states button
-    /// and input padding; catppuccin states neither, so it would compare
-    /// nothing.
-    #[cfg(feature = "widgets")]
-    #[test]
-    fn stated_padding_sides_are_the_themes() {
-        let resolved = make_resolved_preset("windows-11", false);
-        for (what, border, pad) in [
-            ("button", &resolved.button.border, button_padding(&resolved)),
-            ("input", &resolved.input.border, input_padding(&resolved)),
-            (
-                "combo box",
-                &resolved.combo_box.border,
-                combo_box_padding(&resolved),
-            ),
-        ] {
-            let inside = |side: Option<f32>| side.map(|v| v + border.line_width);
-            // The combo box's right side also centres its arrow in the
-            // arrow column (`combo_box_padding`).
-            let column = match (what, resolved.combo_box.arrow_area_width) {
-                ("combo box", Some(column)) => {
-                    arrow_column_margin(column, resolved.combo_box.arrow_icon_size)
-                }
-                _ => 0.0,
-            };
-            let stated = native_theme::theme::ResolvedPadding {
-                top: inside(border.padding.top),
-                right: inside(border.padding.right).map(|v| v + column),
-                bottom: inside(border.padding.bottom),
-                left: inside(border.padding.left),
-            };
-            let mut compared = 0usize;
-            for (side, stated, got) in [
-                ("top", stated.top, pad.top),
-                ("right", stated.right, pad.right),
-                ("bottom", stated.bottom, pad.bottom),
-                ("left", stated.left, pad.left),
-            ] {
-                if let Some(stated) = stated {
-                    assert_eq!(got, stated, "{what} {side}");
-                    compared += 1;
-                }
-            }
-            assert!(
-                compared > 0,
-                "{what}: the preset states no padding side, so nothing was compared"
-            );
-        }
     }
 
     // === Color helper tests ===
@@ -3593,70 +2935,6 @@ mod tests {
         assert_eq!(to_iced_weight(1000), Weight::Black);
     }
 
-    // === Convenience API tests ===
-
-    #[test]
-    fn from_preset_valid_light() {
-        let (theme, resolved) = from_preset("catppuccin-mocha", false).expect("preset should load");
-        assert_ne!(theme, iced_core::theme::Theme::Light);
-        assert!(!resolved.defaults.font.family.is_empty());
-        // Light variant should have bright background
-        let palette = theme.palette();
-        assert!(
-            palette.background.r > 0.9,
-            "light variant should have bright background, got r={}",
-            palette.background.r
-        );
-    }
-
-    #[test]
-    fn from_preset_valid_dark() {
-        let (theme, _resolved) = from_preset("catppuccin-mocha", true).expect("preset should load");
-        assert_ne!(theme, iced_core::theme::Theme::Dark);
-        // Dark variant should have dark background
-        let palette = theme.palette();
-        assert!(
-            palette.background.r < 0.3,
-            "dark variant should have dark background, got r={}",
-            palette.background.r
-        );
-    }
-
-    /// A dark variant whose background iced's lightness test calls light.
-    fn dark_variant_with_light_background() -> Theme {
-        let mut spec = Theme::preset("catppuccin-mocha").unwrap();
-        let light_bg = spec.light.as_ref().unwrap().defaults.background_color;
-        spec.dark.as_mut().unwrap().defaults.background_color = light_bg;
-        spec
-    }
-
-    #[test]
-    fn from_preset_takes_is_dark_from_the_resolved_mode() {
-        let (theme, resolved) = from_spec(&dark_variant_with_light_background(), true).unwrap();
-        assert!(!iced_core::theme::palette::is_dark(
-            palette::to_palette(&resolved).background
-        ));
-        assert!(theme.extended_palette().is_dark);
-
-        let (theme, _) = from_spec(&dark_variant_with_light_background(), false).unwrap();
-        assert!(!theme.extended_palette().is_dark);
-    }
-
-    /// A light-only theme whose background iced's lightness test calls dark:
-    /// catppuccin-mocha's light variant on its dark variant's background.
-    #[test]
-    fn from_preset_light_only_asked_for_dark_is_light() {
-        let mut spec = Theme::preset("catppuccin-mocha").unwrap();
-        let dark_bg = spec.dark.as_ref().unwrap().defaults.background_color;
-        spec.light.as_mut().unwrap().defaults.background_color = dark_bg;
-        spec.dark = None;
-        let (theme, resolved) = from_spec(&spec, true).unwrap();
-        assert!(iced_core::theme::palette::is_dark(
-            palette::to_palette(&resolved).background
-        ));
-        assert!(!theme.extended_palette().is_dark);
-    }
-
     /// The mode given sets `is_dark`, whatever the background: a light
     /// variant built in `ColorMode::Dark` is dark, and in `ColorMode::Light`
     /// light, where `to_theme` leaves it to iced's lightness test.
@@ -3692,36 +2970,6 @@ mod tests {
         sys
     }
 
-    #[test]
-    fn to_iced_theme_takes_is_dark_from_the_system_mode() {
-        let Ok(mut sys) = system_theme() else {
-            return;
-        };
-        sys.dark.defaults.background_color = sys.light.defaults.background_color;
-        sys.mode = ColorMode::Dark;
-        assert!(!iced_core::theme::palette::is_dark(
-            palette::to_palette(&sys.dark).background
-        ));
-        assert!(sys.to_iced_theme().theme.extended_palette().is_dark);
-        sys.mode = ColorMode::Light;
-        assert!(!sys.to_iced_theme().theme.extended_palette().is_dark);
-    }
-
-    #[test]
-    fn from_preset_invalid_name() {
-        let result = from_preset("nonexistent-preset", false);
-        assert!(result.is_err(), "invalid preset should return Err");
-    }
-
-    #[test]
-    fn from_preset_error_shows_requested_mode() {
-        // This tests the error path -- an actually empty preset cannot be
-        // created through the public API, but we verify the format of
-        // the success/error paths.
-        let result = from_preset("nonexistent-preset", true);
-        assert!(result.is_err());
-    }
-
     /// Each reader returns its own preference: with one flag set, only its
     /// reader is `true`, and the factor is the one stated.
     #[test]
@@ -3746,41 +2994,6 @@ mod tests {
         }
         sys.accessibility.text_scaling_factor = 1.25;
         assert_eq!(text_scaling_factor(&sys), 1.25);
-    }
-
-    #[test]
-    fn system_theme_ext_to_iced_theme() {
-        let Ok(sys) = system_theme() else {
-            return;
-        };
-        let loaded = sys.to_iced_theme();
-        assert_eq!(&loaded.resolved, sys.pick(sys.mode));
-        assert_eq!(loaded.mode, sys.mode);
-        assert_eq!(loaded.accessibility, sys.accessibility);
-        assert_eq!(loaded.icon_set, sys.icon_set);
-        assert_eq!(loaded.icon_theme.as_deref(), sys.icon_theme_for(sys.mode));
-    }
-
-    /// `from_system` is a theme wherever the OS theme is one, on Linux
-    /// always ([`system_theme`]).
-    #[test]
-    fn from_system_is_ok_where_the_os_theme_is() {
-        assert_eq!(from_system().is_ok(), system_theme().is_ok());
-    }
-
-    #[test]
-    fn from_system_matches_system_theme_ext() {
-        let Ok(sys) = system_theme() else {
-            return;
-        };
-        let loaded = from_system().expect("the OS theme was read");
-        let expected = sys.to_iced_theme();
-        assert_eq!(loaded.resolved, expected.resolved);
-        assert_eq!(loaded.mode, expected.mode);
-        assert_eq!(loaded.accessibility, expected.accessibility);
-        assert_eq!(loaded.icon_set, expected.icon_set);
-        assert_eq!(loaded.icon_theme, expected.icon_theme);
-        assert_eq!(loaded.theme.palette(), expected.theme.palette());
     }
 
     #[test]

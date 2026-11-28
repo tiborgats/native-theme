@@ -992,3 +992,234 @@ fn a_macos_toolbar_button_takes_the_stated_rest_and_disabled_fill() -> TestResul
     }
     Ok(())
 }
+
+/// The iced theme's light/dark flag (`Extended::is_dark`, which iced uses
+/// for the window title bar) is the scheme the theme was resolved in, on
+/// every preset.
+#[test]
+fn the_iced_themes_is_dark_is_the_resolved_scheme() -> TestResult {
+    use native_theme::next::Scheme;
+
+    for (preset, r) in every_preset() {
+        assert_eq!(
+            super::to_theme(&r)?.extended_palette().is_dark,
+            r.context.scheme == Scheme::Dark,
+            "{preset:?} {:?}",
+            r.context.scheme
+        );
+    }
+    Ok(())
+}
+
+/// `part` stating its padding on two sides (top 0, left 7) and not on the
+/// other two, with a stroke 2 wide.
+#[cfg(feature = "widgets")]
+fn partly_stated(mut part: native_theme::next::PartStyle) -> native_theme::next::PartStyle {
+    use native_theme::next::PartStated;
+
+    part.stated = part
+        .stated
+        .union(PartStated::PADDING_TOP | PartStated::PADDING_LEFT | PartStated::STROKE)
+        .difference(PartStated::PADDING_RIGHT | PartStated::PADDING_BOTTOM);
+    part.padding.top = 0.0;
+    part.padding.left = 7.0;
+    part.stroke = native_theme::next::Stroke::uniform(2.0, Color::rgb(0.0, 0.0, 0.0));
+    part
+}
+
+/// Each widget's padding fills the sides the theme leaves unstated from
+/// iced's own default for that widget, and holds a stated side, a stated
+/// zero too, inside the border.
+#[cfg(feature = "widgets")]
+#[test]
+fn a_padding_fills_unstated_sides_from_iceds_default() -> TestResult {
+    use native_theme::next::{InputQuery, WidgetState};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let input = InputQuery::from(WidgetState::NONE);
+    for (what, part, default) in [
+        (
+            "button",
+            r.button.body(WidgetState::NONE),
+            iced_widget::button::DEFAULT_PADDING,
+        ),
+        (
+            "input",
+            r.input.field(input),
+            iced_widget::text_input::DEFAULT_PADDING,
+        ),
+        (
+            "text area",
+            r.text_area.field(input),
+            iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
+        ),
+        (
+            "combo box",
+            r.combo_box.field(WidgetState::NONE),
+            iced_widget::button::DEFAULT_PADDING,
+        ),
+    ] {
+        let pad = super::padding_inside(&partly_stated(part), default, "h")?;
+        assert_eq!(pad.top, 2.0, "{what}: a stated zero, inside the border");
+        assert_eq!(pad.left, 9.0, "{what}: a stated side, inside the border");
+        assert_eq!(
+            pad.right, default.right,
+            "{what}: an unstated side is iced's"
+        );
+        assert_eq!(
+            pad.bottom, default.bottom,
+            "{what}: an unstated side is iced's"
+        );
+    }
+    Ok(())
+}
+
+/// Each widget's padding is its part's padding inside the border over that
+/// widget's own iced default, on every preset.
+#[cfg(feature = "widgets")]
+#[test]
+fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
+    use native_theme::next::{InputQuery, WidgetState};
+
+    let input = InputQuery::from(WidgetState::NONE);
+    for (preset, r) in every_preset() {
+        assert_eq!(
+            super::button_padding(&r)?,
+            super::padding_inside(
+                &r.button.body(WidgetState::NONE),
+                iced_widget::button::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} button"
+        );
+        assert_eq!(
+            super::input_padding(&r)?,
+            super::padding_inside(
+                &r.input.field(input),
+                iced_widget::text_input::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} input"
+        );
+        assert_eq!(
+            super::text_area_padding(&r)?,
+            super::padding_inside(
+                &r.text_area.field(input),
+                iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
+                "h"
+            )?,
+            "{preset:?} text area"
+        );
+        assert_eq!(
+            super::combo_box_padding_with(&r, None)?,
+            super::padding_inside(
+                &r.combo_box.field(WidgetState::NONE),
+                iced_widget::button::DEFAULT_PADDING,
+                "h"
+            )?,
+            "{preset:?} combo box"
+        );
+    }
+    Ok(())
+}
+
+/// The dialog's and the toolbar's padding are the stated sides: adwaita's
+/// dialog panel 32 at the top and 24 elsewhere, inside its stroke, and
+/// windows-11's toolbar bar 0 at the top, right and bottom and 4 at the
+/// left, with no line width; the caller's default on a side the theme
+/// leaves unstated.
+#[test]
+fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
+    use native_theme::next::{PartStated, WidgetState};
+
+    let default = iced_core::Padding::new(7.0);
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let line = super::line_width(&r.dialog.panel, "h")?;
+    let padding = super::dialog_padding(&r, default)?;
+    assert_eq!(
+        (padding.top, padding.right, padding.bottom, padding.left),
+        (32.0 + line, 24.0 + line, 24.0 + line, 24.0 + line)
+    );
+    let mut panel = r.dialog.panel.clone();
+    panel.stated = panel.stated.difference(PartStated::PADDING_TOP);
+    assert_eq!(super::padding_inside(&panel, default, "h")?.top, 7.0);
+
+    let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let padding = super::toolbar_padding(&r, default);
+    assert_eq!(
+        (padding.top, padding.right, padding.bottom, padding.left),
+        (0.0, 0.0, 0.0, 4.0)
+    );
+    let mut bar = r.toolbar.bar(WidgetState::NONE);
+    bar.stated = bar.stated.difference(PartStated::PADDING_LEFT);
+    assert_eq!(super::padding_with(&bar, 0.0, default).left, 7.0);
+    Ok(())
+}
+
+/// kde-breeze's chevron is centred in its 20px column
+/// (`combo_box.arrow_area_width`) at the right inner edge, which the
+/// theme's right side (0) measures to: 5px either side of the 10px
+/// chevron, so the right padding is the line, 1, and those 5.
+#[cfg(feature = "widgets")]
+#[test]
+fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
+    use native_theme::next::WidgetState;
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let field = r.combo_box.field(WidgetState::NONE);
+    assert_eq!(field.padding.right, 0.0);
+    assert_eq!(
+        (r.combo_box.arrow_area_width, super::chevron_size(&r)),
+        (Some(20.0), Some(10.0))
+    );
+    assert_eq!(super::combo_box_padding(&r)?.right, 1.0 + 5.0);
+    Ok(())
+}
+
+/// kde-breeze states a 32px minimum for the text input and a 13px body
+/// font (10 pt in whole pixels, as Qt rounds it) at a 1.36 line height:
+/// the input's line box fills the minimum inside its padding, and the
+/// theme's own line box stands where it is taller.
+#[cfg(feature = "widgets")]
+#[test]
+fn control_line_height_reaches_the_stated_minimum() -> TestResult {
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let pad = super::input_padding(&r)?;
+    let size = r.typography.body.size_px;
+    let line = |min: f32| match super::control_line_height(&r, size, min, pad) {
+        iced_core::text::LineHeight::Absolute(px) => px.0,
+        iced_core::text::LineHeight::Relative(_) => f32::NAN,
+    };
+    // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
+    // line box is below the 18 the minimum leaves, which it fills; a 40px
+    // minimum leaves 26.
+    let own = size * r.typography.line_height_multiplier;
+    assert!(own < 18.0, "the input's own line box is {own}");
+    assert_eq!(line(32.0), 18.0);
+    assert_eq!(line(40.0), 26.0);
+    assert_eq!(line(0.0), own, "a minimum below the line box leaves it");
+    Ok(())
+}
+
+/// kde-breeze's button is 82 wide outer at the least, with no least height
+/// (issue #4's `Z1`), 6 + 1 on every side: its content is 68 wide at the
+/// least, and has no least height.
+#[cfg(feature = "widgets")]
+#[test]
+fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
+    use native_theme::next::WidgetState;
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let p = super::button_padding(&r)?;
+    let [width, height] = r.button.body(WidgetState::NONE).min_size;
+    let [min_width, min_height] = super::button_content_min_size(&r)?;
+    assert_eq!(
+        (width, height),
+        (
+            min_width.map(|w| w + p.left + p.right),
+            min_height.map(|h| h + p.top + p.bottom)
+        )
+    );
+    assert_eq!((min_width, min_height), (Some(68.0), None));
+    Ok(())
+}

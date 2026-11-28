@@ -792,9 +792,19 @@ fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> ic
     }
 }
 
-/// [`crate::padding_inside_border`] of a part: each stated side plus the
-/// part's stroke width ([`line_width`]), `default`'s side where the theme
-/// states none.
+/// A part's padding inside its border: each stated side plus the part's
+/// stroke width ([`line_width`]), `default`'s side where the theme states
+/// none.
+///
+/// The model's padding lies inside the border, while iced lays a widget's
+/// content out `padding` in from the widget's bounds (`layout::padded`,
+/// iced_core 0.14.0 `src/layout.rs:170-199`) and paints the border inside
+/// those same bounds, over the padding (`renderer::Quad { bounds, border, ..
+/// }`, iced_widget 0.14.2 `src/button.rs:382-388`,
+/// `src/text_input.rs:473-478`, `src/pick_list.rs:590-595`). So a stated
+/// side reaches iced as the side plus the line width, and the content sits
+/// where the platform puts it. An unstated side is `default`'s, the widget's
+/// own geometry, measured as iced measures it.
 fn padding_inside(
     part: &PartStyle,
     default: iced_core::Padding,
@@ -803,9 +813,13 @@ fn padding_inside(
     Ok(padding_with(part, line_width(part, home)?, default))
 }
 
-/// [`crate::dialog_padding`]: the padding inside a dialog's border
-/// (`dialog.panel`'s padding and stroke width), `default`'s side where the
-/// theme states none.
+/// The padding inside a dialog's border as an iced
+/// [`Padding`](iced_core::Padding), for the `container` a consumer draws a
+/// dialog in (`styles::dialog`, feature `widgets`): each side the stated
+/// side of `dialog.panel`'s padding plus its stroke width, and `default`'s
+/// side where the theme states none. iced has no dialog widget, so it has
+/// no default padding of its own; `default` is the caller's, measured from
+/// the bounds as iced measures a padding.
 ///
 /// # Errors
 ///
@@ -817,17 +831,25 @@ pub fn dialog_padding(
     padding_inside(&r.dialog.panel, default, "dialog.panel.stroke.width")
 }
 
-/// [`crate::toolbar_padding`]: the padding of a toolbar's bar
-/// (`toolbar.bar(NONE).padding`), `default`'s side where the theme states
-/// none; the bar's edge is the rule under it, so no line width is added.
+/// The padding of a toolbar's bar as an iced
+/// [`Padding`](iced_core::Padding), for the `container` a consumer draws its
+/// toolbar in (`styles::toolbar`, feature `widgets`): each side
+/// `toolbar.bar(NONE).padding` states, and `default`'s side where the theme
+/// states none. The bar's edge is the rule under it, so no line width is
+/// added. iced has no toolbar, so it has no default padding of its own;
+/// `default` is the caller's.
 #[must_use]
 pub fn toolbar_padding(r: &ResolvedTheme, default: iced_core::Padding) -> iced_core::Padding {
     padding_with(&r.toolbar.bar(WidgetState::NONE), 0.0, default)
 }
 
-/// [`crate::button_padding`]: the padding inside a button's border
-/// (`button.body(NONE)`), iced's `button::DEFAULT_PADDING` side where the
-/// theme states none.
+/// The padding inside a button's border (`button.body(NONE)`), as an iced
+/// [`Padding`](iced_core::Padding): each stated side plus the body's stroke
+/// width, and iced's own button padding where the theme states none,
+/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/button.rs:462`), 5 top and bottom, 10 left and right.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -841,9 +863,13 @@ pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::input_padding`]: the padding inside a text input's border
-/// (`input.field(NONE)`), iced's `text_input::DEFAULT_PADDING` side where
-/// the theme states none.
+/// The padding inside a text input's border (`input.field(NONE)`), as an
+/// iced [`Padding`](iced_core::Padding): each stated side plus the field's
+/// stroke width, and iced's own text-input padding where the theme states
+/// none, `iced_widget::text_input::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/text_input.rs:125`), 5 on every side.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -857,9 +883,16 @@ pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::text_area_padding`]: the padding inside a text editor's border
-/// (`text_area.field(NONE)`), the text editor's own padding on a side the
-/// theme states none for.
+/// The padding inside a text editor's border (`text_area.field(NONE)`), as
+/// an iced [`Padding`](iced_core::Padding), for `TextEditor::padding`: each
+/// stated side plus the field's stroke width, and iced's own text-editor
+/// padding on a side the theme states none for, 5 on every side
+/// (iced_widget 0.14.2 `src/text_editor.rs:152`). A platform pads its
+/// multi-line field apart from its single-line one
+/// (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line edit
+/// is 7 / 6, GTK's text view 0 where its entry is 9 / 0).
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -873,12 +906,21 @@ pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     )
 }
 
-/// [`crate::combo_box_padding`]: the padding inside a drop-down's border
-/// (`combo_box.field(NONE)`), iced's `button::DEFAULT_PADDING` side where
-/// the theme states none, the right side widened to centre the chevron
-/// (`combo_box.chevron(NONE).size`) in its column
-/// (`combo_box.arrow_area_width`) where the theme states the column, the
+/// The padding inside a drop-down's border (`combo_box.field(NONE)`), as an
+/// iced [`Padding`](iced_core::Padding), for `PickList::padding`: each
+/// stated side plus the field's stroke width, and iced's own pick-list
+/// padding where the theme states none, the button's
+/// `iced_widget::button::DEFAULT_PADDING` (iced_widget 0.14.2
+/// `src/pick_list.rs:204`). The arrow is drawn right-aligned at the right
+/// padding's inner edge (`src/pick_list.rs:636-660`), and the platform
+/// centres it in its arrow column (`docs/platform-facts.md` §2.24: Breeze's
+/// 10px arrow centred in the 20px `MenuButton_IndicatorWidth` column), so
+/// the right side is widened by half the column the chevron
+/// (`combo_box.chevron(NONE).size`) leaves in
+/// `combo_box.arrow_area_width`, where the theme states the column, the
 /// right side and the chevron's size.
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -913,11 +955,13 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
     )
 }
 
-/// [`crate::button_content_min_size`]: a button's least size on each axis
-/// (`button.body(NONE).min_size`) less its padding ([`button_padding`]),
-/// no less than 0, for [`crate::at_least`]'s floor; `None` on an axis the
-/// theme states no minimum for (issue #4's `Z1`: a minimum width and no
-/// minimum height).
+/// The smallest content box a themed button has: its least size on each
+/// axis (`button.body(NONE).min_size`) less its padding
+/// ([`button_padding`]), no less than 0; hand it to [`crate::at_least`]
+/// round the button's label. `None` on an axis the theme states no minimum
+/// for (issue #4's `Z1`: a minimum width and no minimum height).
+///
+/// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
@@ -935,12 +979,21 @@ pub fn button_content_min_size(r: &ResolvedTheme) -> Mapped<[Option<f32>; 2]> {
 // The crate root's widgets, widget parts and fonts, each read at its home
 // ---------------------------------------------------------------------------
 
-/// [`crate::control_line_height`]: the line height for a single-line
-/// control's text that makes the control at least `min_height` tall inside
-/// `padding`: the theme's own line box,
+/// The line height for a single-line control's text that makes the control
+/// at least `min_height` tall inside `padding`: the theme's own line box,
 /// `typography.line_height_multiplier` times `text_size`, where that
 /// reaches the minimum already, and otherwise the height the minimum leaves
 /// inside the padding.
+///
+/// For `TextInput::line_height`, `PickList::text_line_height` and a button
+/// label's `Text::line_height`: iced lays each out one text line plus its
+/// padding tall (`text_input.rs:309`, `pick_list.rs:421-432`,
+/// `button.rs:242-254`) with no minimum-height setter, and centres the text
+/// in its line box (`alignment::Vertical::Center`, `text_input.rs:321`,
+/// `pick_list.rs:382`), so a taller line box is the control's minimum
+/// height. Pass the text size the control is drawn at (scaled by the
+/// text-scaling factor): at a large factor the line box grows past the
+/// minimum, and the control with it.
 #[must_use]
 pub fn control_line_height(
     r: &ResolvedTheme,
