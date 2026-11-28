@@ -352,9 +352,9 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// the 94 rows of [`MODEL_ONLY`] (Surfaces 1 SCOPED, Buttons 3 DIRECT and 53 SCOPED, Inputs 12
 /// SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
-/// size bounds, the other coincidence rows, the menu bar's fill and the open combo box's
-/// outline width, egui-limited), and the
-/// sub-tags (16 source-side gap, 64 widgets-crate, 85 egui-limited, 2 source-void); the resting
+/// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
+/// width and the hovered open combo box's fill and outline colour, egui-limited), and the
+/// sub-tags (16 source-side gap, 64 widgets-crate, 87 egui-limited, 2 source-void); the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6). Read through
 /// the typed reader.
@@ -384,7 +384,7 @@ fn verdict_totals_match_the_specification() {
         [19, 3, 43, 10],
         [8, 62, 38, 18],
         [17, 101, 40, 72],
-        [3, 54, 43, 23],
+        [3, 52, 43, 25],
         [5, 19, 15, 24],
         [0, 79, 30, 20],
     ];
@@ -399,7 +399,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), Some(16));
     assert_eq!(tags.get("widgets-crate").copied(), Some(64));
-    assert_eq!(tags.get("egui-limited").copied(), Some(85));
+    assert_eq!(tags.get("egui-limited").copied(), Some(87));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

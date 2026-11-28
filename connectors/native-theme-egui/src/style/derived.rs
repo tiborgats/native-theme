@@ -140,9 +140,9 @@ fn pressed_thumb(style: &mut egui::Style, (c, path): (Rgba, &'static str), notes
 
 /// The hovered and pressed handle: the hovered thumb, or the resting one where the platform
 /// states none — the one route by which the resting thumb reaches the screen (§5.5) —; the
-/// pressed thumb, or what `unstated` gives (the 0.7.2 model's copy: `active := hovered`, §6.1).
-/// A thumb the theme states none of keeps the entries' own; under rule 0 an unstated hover or
-/// press takes egui's own where egui's entries change the fill.
+/// pressed thumb, or what `unstated` gives. A thumb the theme states none of keeps the entries'
+/// own; under rule 0 an unstated hover or press takes egui's own where egui's entries change
+/// the fill.
 fn slider_thumb_colours(
     style: &mut egui::Style,
     [rest, hover, press]: [Read<Rgba>; 3],

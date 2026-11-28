@@ -1324,7 +1324,7 @@ probe   = "#ff000080"
 leaf    = "button.disabled_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "stated; None copies button.background_color, §6.4" },
+  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "stated; else the resting fill stays" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1344,8 +1344,8 @@ probe   = 2.0
 leaf    = "button.focus_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", when = "stated; None takes button.hover_border_color, else button.border.color" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "stated; None takes button.hover_border_color, else button.border.color" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "stated; else the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "stated; else the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
 ]
 note    = "egui draws a focused button, push or flat, in its one active entry, the pressed look (egui-0.37.0/src/widget_style/mod.rs:212-222): a focused button takes the pressed fill and label, outlined in this colour"
 probe   = "#ff000080"
@@ -1371,8 +1371,8 @@ sinks   = [
 leaf    = "button.hover_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; None keeps button.border.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; None keeps button.border.color" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["button.body(HOVER).stroke.width"]
@@ -1539,8 +1539,8 @@ sinks   = [
 leaf    = "button.active_background"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", when = "stated; None copies button.hover_background, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "stated; None copies button.hover_background, §6.4" },
+  { path = "visuals.widgets.active.weak_bg_fill", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1803,8 +1803,8 @@ sinks   = [
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", when = "stated; None copies the idle fill, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; None keeps checkbox.checked_background, §6.3" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", when = "stated; else the resting fill stays" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; else the checked box's fill stays" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -1824,7 +1824,7 @@ sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbo
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; None keeps checkbox.checked_background, §6.3" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; else the checked box's fill stays" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -1843,7 +1843,7 @@ sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbo
 leaf    = "checkbox.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", when = "stated; None copies the idle fill, §6.4" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1851,8 +1851,8 @@ sinks   = [
 leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(HOVER).stroke.width"]
@@ -1874,8 +1874,8 @@ sinks   = [
 leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(PRESSED).stroke.width"]
@@ -1969,8 +1969,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
   { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -2040,9 +2040,9 @@ upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§
 leaf    = "checkbox.unchecked_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "checkbox.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
 ]
 
@@ -2499,7 +2499,7 @@ sinks   = [{ path = "visuals.selection.stroke.color", scope = "segmented_control
 leaf    = "segmented_control.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "stated; None copies segmented_control.background_color, §6.4" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2806,7 +2806,7 @@ upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-sp
 ["switch.track(DISABLED).fill"]
 leaf    = "switch.disabled_unchecked_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch", variant = "disabled", when = "stated; None copies switch.unchecked_background, §6.4" }]
+sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch", variant = "disabled", when = "stated; else the resting fill stays" }]
 
 ["switch.track(DISABLED).stroke.color"]
 leaf    = "switch.disabled_unchecked_track_border_color"
@@ -2817,7 +2817,7 @@ upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-sp
 ["switch.track(DISABLED|CHECKED).fill"]
 leaf    = "switch.disabled_checked_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.selection.bg_fill", scope = "switch", variant = "disabled", when = "stated; None copies switch.checked_background, §6.4" }]
+sinks   = [{ path = "visuals.selection.bg_fill", scope = "switch", variant = "disabled", when = "stated; else the checked track's fill stays" }]
 
 ["switch.track(DISABLED|CHECKED).stroke.color"]
 leaf    = "switch.disabled_checked_track_border_color"
@@ -2829,7 +2829,7 @@ upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-sp
 leaf    = "switch.hover_unchecked_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "stated; None copies switch.unchecked_background, §6.4" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["switch.track(PRESSED).fill"]
@@ -2923,7 +2923,7 @@ sinks   = [
 leaf    = "combo_box.disabled_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "stated; None copies combo_box.background_color, §6.4" },
+  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "stated; else the resting fill stays" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2931,7 +2931,7 @@ sinks   = [
 leaf    = "combo_box.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "stated; None copies combo_box.background_color, §6.4" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2939,7 +2939,7 @@ sinks   = [
 leaf    = "combo_box.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "stated; None copies combo_box.border.color, §6.4; an open combo box is egui's open state, combo_box.open_border_color's" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "stated; else egui's own (spec §10, rule 0); an open combo box is egui's open state, combo_box.field(OPEN).stroke.color's" },
 ]
 
 ["combo_box.field(HOVER).stroke.width"]
@@ -3055,13 +3055,13 @@ sinks   = [
 ["combo_box.field(OPEN).fill"]
 leaf    = "combo_box.open_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "stated; None copies combo_box.background_color, §6.4" }]
+sinks   = [{ path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "stated; else the resting fill, which open copies (§6.1)" }]
 note    = "a state layer over combo_box.background_color; egui draws an open combo box from widgets.open under ComboBox::CLASS_OPEN whatever the pointer does (egui-0.37.0/src/theme/default_style.rs:41-45), as Breeze draws it"
 
 ["combo_box.field(OPEN).stroke.color"]
 leaf    = "combo_box.open_border_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "stated; None copies combo_box.border.color, §6.4" }]
+sinks   = [{ path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "stated; else the resting outline, which the open entry holds as every interactive entry does (§6.1)" }]
 note    = "at combo_box.border.line_width (combo_box.field(NONE).stroke.width on the 0.8.0 model), whatever the pointer does, as combo_box.open_background"
 
 ["combo_box.field(OPEN).stroke.width"]
@@ -3071,16 +3071,16 @@ sub_tag  = "egui-limited"
 upstream = "egui: the open entry is drawn at the resting outline width the build writes in every interactive entry (style::states::write_states_with); the 0.8.0 build reads the open outline's colour alone (next::build, state_line_color)"
 
 ["combo_box.field(OPEN|HOVER).fill"]
-leaf    = "combo_box.open_background"
-verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "stated; None copies combo_box.background_color, §6.4" }]
-note    = "a state layer over combo_box.background_color; egui draws an open combo box from widgets.open under ComboBox::CLASS_OPEN whatever the pointer does (egui-0.37.0/src/theme/default_style.rs:41-45), as Breeze draws it"
+leaf     = "combo_box.open_background"
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+upstream = "egui: an open combo box is drawn from widgets.open under ComboBox::CLASS_OPEN whatever the pointer does (egui-0.37.0/src/theme/default_style.rs:41-45), so a hovered open box has no entry of its own: it is drawn in combo_box.field(OPEN).fill, the one open home the 0.8.0 build reads (next::build, cell_source's open_fill)"
 
 ["combo_box.field(OPEN|HOVER).stroke.color"]
-leaf    = "combo_box.open_border_color"
-verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "stated; None copies combo_box.border.color, §6.4" }]
-note    = "at combo_box.border.line_width (combo_box.field(NONE).stroke.width on the 0.8.0 model), whatever the pointer does, as combo_box.open_background"
+leaf     = "combo_box.open_border_color"
+verdict  = "unmappable"
+sub_tag  = "egui-limited"
+upstream = "egui: an open combo box is drawn from widgets.open whatever the pointer does, so a hovered open box has no entry of its own: it is drawn in combo_box.field(OPEN).stroke.color, the one open outline home the 0.8.0 build reads (next::build, cell_source's open_border)"
 
 ["combo_box.label(DISABLED).color"]
 leaf    = "combo_box.disabled_text_color"
@@ -3149,7 +3149,7 @@ sinks   = [
 ["input.field(DISABLED).fill"]
 leaf    = "input.disabled_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.text_edit_bg_color", scope = "input", variant = "disabled", when = "stated; None copies input.background_color, §6.4" }]
+sinks   = [{ path = "visuals.text_edit_bg_color", scope = "input", variant = "disabled", when = "stated; else the resting field fill stays" }]
 
 ["input.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
@@ -3160,7 +3160,7 @@ tested_by = "T18(h)"
 leaf    = "input.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "stated; None copies input.border.color, §6.4" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["input.field(HOVER).stroke.width"]
@@ -3830,8 +3830,8 @@ sinks   = [
 leaf    = "scrollbar.thumb_active_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_fill", when = "stated; None copies scrollbar.thumb_hover_color, §6.9" },
-  { path = "visuals.widgets.active.bg_fill", scope = "scrollbar", when = "stated; None copies scrollbar.thumb_hover_color, §6.9" },
+  { path = "visuals.widgets.active.bg_fill", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", scope = "scrollbar", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]
@@ -3907,7 +3907,7 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "s
 ["slider.active_track(DISABLED).fill"]
 leaf    = "slider.disabled_fill_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "stated; None copies slider.fill_color, §6.4" }]
+sinks   = [{ path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting fill stays" }]
 
 ["slider.active_track(NONE).fill"]
 leaf    = "slider.fill_color"
@@ -3942,7 +3942,7 @@ upstream = "native-theme-egui-widgets: Slider: the knob's outline; egui's Slider
 leaf    = "slider.thumb_hover_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "stated; None copies slider.thumb_color, §6.9" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "stated; else egui's own (spec §10, rule 0)" },
 ]
 
 ["slider.thumb(HOVER).stroke.color"]
@@ -4028,7 +4028,7 @@ upstream = "egui: tick marks on Slider"
 ["slider.track(DISABLED).fill"]
 leaf    = "slider.disabled_track_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "stated; None copies slider.track_color, §6.4" }]
+sinks   = [{ path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "stated; else the resting rail stays" }]
 
 ["slider.track(NONE).fill"]
 leaf    = "slider.track_color"
@@ -4195,7 +4195,7 @@ upstream = "native-theme-egui-widgets: Expander (docs/archive/todo_egui-widgets-
 leaf    = "expander.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "expander", when = "stated; None leaves no highlight, §6.4" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "expander", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.collapsing_header_frame", scope = "expander", when = "never: written true in every expander cell, the frame the hover fill lies in, §6.1" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "expander", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -4605,7 +4605,7 @@ sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab" }]
 leaf    = "tab.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "stated; None copies tab.background_color, §6.4" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "stated; else egui's own (spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
