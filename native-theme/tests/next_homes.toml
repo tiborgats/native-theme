@@ -2611,10 +2611,10 @@ difference_values = { "windows-11" = { light = "#0067c0e6", dark = "#4cc2ffe6" }
 [[row]]
 key = "switch.hover_unchecked_background"
 homes = ["switch.track(HOVER).fill"]
-difference_presets = ["macos-monterey", "macos-tahoe"]
-difference_reason = "macos-monterey: 0.7.2's uncited #c8c8cd / #4a4a4c; macos-tahoe: 0.7.2 leaves it unset; 0.8.0 states the off track's rest fill for HOVER, as AppKit draws a hovered switch as at rest"
-difference_citation = "os-probe run 45208260830, macOS 15, and run 45217592058, macOS 26 (docs/evidence/os-probe/ on m2-fs4c), `*.hovered.switch_off` differs from the normal capture in 0 pixels"
-difference_values = { "macos-monterey" = { light = "#0000001a", dark = "#ffffff1a" }, "macos-tahoe" = { light = "#00000019", dark = "#ffffff19" } }
+difference_presets = ["macos-monterey", "macos-tahoe", "adwaita"]
+difference_reason = "macos-monterey: 0.7.2's uncited #c8c8cd / #4a4a4c; macos-tahoe: 0.7.2 leaves it unset; 0.8.0 states the off track's rest fill for HOVER, as AppKit draws a hovered switch as at rest; adwaita: 0.7.2's uncited #c8c8c8 / #56565a is wrong against docs/platform-facts.md §2.21, which names $trough_hover_color; 0.8.0 states it in libadwaita's own form, the window text at 20 %, translucent over what lies behind, as switch.unchecked_background's row"
+difference_citation = "os-probe run 45208260830, macOS 15, and run 45217592058, macOS 26 (docs/evidence/os-probe/ on m2-fs4c), `*.hovered.switch_off` differs from the normal capture in 0 pixels; adwaita: _switch.scss:6-8 (&:hover { background-color: $trough_hover_color }), _colors.scss:281 ($trough_hover_color: color-mix(in srgb, currentColor 20%, transparent)), :33, :96 (window_fg_color RGB(0 0 6 / 80%), white) at libadwaita 1.10.0: 0.8 × 0.2 = 0.16, × 255 = 40.8, 0x29; 0.2 × 255 = 51, 0x33; docs/platform-facts.md §2.21 (hover_unchecked_background)"
+difference_values = { "macos-monterey" = { light = "#0000001a", dark = "#ffffff1a" }, "macos-tahoe" = { light = "#00000019", dark = "#ffffff19" }, "adwaita" = { light = "#00000629", dark = "#ffffff33" } }
 
 [[row]]
 key = "switch.disabled_checked_background"

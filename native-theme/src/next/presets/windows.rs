@@ -146,8 +146,13 @@
 //! (`controls/dev/ComboBox/ComboBox_themeresources.xaml`, from :359, :571 at
 //! microsoft-ui-xaml 8463f45), so it is `Border`'s default, `InnerBorderEdge`
 //! ([Border.BackgroundSizing](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.border.backgroundsizing)):
-//! its outline is `StrokeAlign::Outside` too. No source the builder reads
-//! gives another control's `BackgroundSizing`: their outlines stay `Inside`.
+//! its outline is `StrokeAlign::Outside` too. So is the segmented control's
+//! track: the Windows Community Toolkit's `Segmented` draws its group in a
+//! template `Border` that states no `BackgroundSizing` (`Segmented.xaml`,
+//! :69-73 at v8.2.251219), `Border`'s default `InnerBorderEdge` again, as
+//! `docs/platform-facts.md` §2.25 (`disabled_opacity`) composes the group's
+//! edge over the window. No source the builder reads gives another
+//! control's `BackgroundSizing`: their outlines stay `Inside`.
 //!
 //! WinUI's elevation borders are gradients whose one edge
 //! (`ControlStrokeColorSecondary`, `ControlStrokeColorOnAccentSecondary`,
@@ -4762,7 +4767,12 @@ fn segmented_control(
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(hc.button_face.unwrap_or(c.control_alt_fill)),
-            stroke(layout.border_width, c.control_stroke),
+            // The fill ends at the outline's inner edge: the group's template border states no
+            // `BackgroundSizing` (Segmented.xaml:69-73 at Windows Community Toolkit
+            // v8.2.251219), so it is `Border`'s default, `InnerBorderEdge` (the module
+            // documentation), and platform-facts.md (§2.25) disabled_opacity composes the edge
+            // over the window, not over the group's fill.
+            outside_stroke(layout.border_width, c.control_stroke),
             corners(layout.corner_radius),
             // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow
             PartProp::Shadows(None),

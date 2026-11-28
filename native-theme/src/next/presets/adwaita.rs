@@ -235,7 +235,6 @@ struct SchemeColors {
     slider_thumb_hover: Color,
     /// The paned separator's line, in every state.
     splitter_line: Color,
-    switch_hover_off: Color,
     switch_thumb: Color,
     /// The switch's thumb when off, where stated; unstated, 0.7.2's
     /// `switch.unchecked_thumb_background` is `thumb_background`.
@@ -398,8 +397,6 @@ const LIGHT: SchemeColors = SchemeColors {
     // %) (_colors.scss:33), so rgb(0 0 6 / 12 %), 8-bit rounded; platform-facts.md (§2.17)
     // `hover_color`
     splitter_line: srgb8(0x0000_061f),
-    // `switch.hover_unchecked_background`: 0.7.2 adwaita.toml (uncited)
-    switch_hover_off: srgb8(0xc8c8_c8ff),
     // `switch.thumb_background`: 0.7.2 adwaita.toml (uncited)
     switch_thumb: srgb8(0xffff_ffff),
     switch_thumb_off: None,
@@ -539,8 +536,6 @@ const DARK: SchemeColors = SchemeColors {
     // (libadwaita 1.10.0 _paned.scss:1-36), currentColor #ffffff (_colors.scss:96) at 15 %
     // (:263, :318); platform-facts.md (§2.17) `hover_color`
     splitter_line: srgb8(0xffff_ff26),
-    // `switch.hover_unchecked_background`: 0.7.2 adwaita.toml (uncited)
-    switch_hover_off: srgb8(0x5656_5aff),
     // `switch.thumb_background`: 0.7.2 adwaita.toml (uncited)
     switch_thumb: srgb8(0xffff_ffff),
     // `switch.unchecked_thumb_background`: platform-facts.md (§2.21): $slider_color, white 80% over
@@ -713,6 +708,14 @@ const CHECKED_HOVER_LAYER_ALPHA: f32 = 0.1;
 /// (_colors.scss:33, :96).
 // `switch.unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_color`
 const TROUGH_ALPHA: f32 = 0.15;
+
+/// The alpha of the window text a hovered off switch's track is filled with:
+/// `$trough_hover_color`, `color-mix(in srgb, currentColor 20%, transparent)`
+/// in place of the rest `$trough_color` (_switch.scss:6-8, _colors.scss:281 at
+/// libadwaita 1.10.0), translucent over what lies behind as [`TROUGH_ALPHA`]:
+/// RGB(0 0 6 / 16%) in light, RGB(255 255 255 / 20%) in dark.
+// `switch.hover_unchecked_background`: platform-facts.md (§2.21): Adwaita `$trough_hover_color`
+const TROUGH_HOVER_ALPHA: f32 = 0.2;
 
 /// The alpha of the window text a hovered toolbar or flat button is filled
 /// with: $hover_color, `color-mix(in srgb, currentColor 7%, transparent)`
@@ -1298,7 +1301,9 @@ const COMBO_BOX_PADDING_HORIZONTAL: f32 = 10.0;
 const COMBO_BOX_PADDING_VERTICAL: f32 = 5.0;
 
 /// A segment's height.
-// `segmented_control.segment_height`: 0.7.2 adwaita.toml (uncited)
+// `segmented_control.segment_height`: platform-facts.md (§2.25): AdwToggleGroup's
+// `toggle { min-height: calc(34px - var(---group-padding) * 2) }`, `---group-padding: 3px`, 28
+// (_toggle-group.scss:10, :32 at libadwaita a5030fc)
 const SEGMENT_HEIGHT: f32 = 28.0;
 
 /// The padding of the segmented control's track around its segments.
@@ -3199,7 +3204,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER),
-            [fill(c.switch_hover_off)],
+            [fill(c.row_foreground.mul_alpha(TROUGH_HOVER_ALPHA))],
         )
         // An on switch hovered and pressed: libadwaita's layers over the accent
         // ([`checked_layers`]; `&:checked { &:hover …; &:active … }`, _switch.scss:41-46 at

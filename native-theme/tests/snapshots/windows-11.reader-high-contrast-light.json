@@ -2488,7 +2488,8 @@
         "fill": "#030303",
         "stroke": {
           "width": 1.0,
-          "color": "#050505"
+          "color": "#050505",
+          "align": "outside"
         },
         "corners": 4.0,
         "shadows": "none"
