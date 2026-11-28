@@ -136,31 +136,8 @@ impl FontPlan {
         self.faces.len()
     }
 
-    /// The OS's own faces for the two faces `requests` asks for —
-    /// [`crate::next::font_plan_from_system`]'s, the body text's and the monospace text's,
-    /// each asked for at its `weight` and `style` — from
-    /// `native_theme::fonts::system_face` (spec §8.2), whose `SystemFace` carries the chosen face's
-    /// bytes, its index in a collection file, and its own `family`, `weight` and `style` as
-    /// fontdb records them; this crate reads the bytes, the weight and the style. Each face is registered at that weight and style — the face's own, not
-    /// the ones asked for. A face with a `wght` axis
-    /// gets the theme's weight as a coordinate (spec §8.3); a face whose weight differs from the
-    /// theme's and has no `wght` axis renders at its own weight and is a
-    /// [`crate::Note::FontWeightAxisUnsupported`]; a family the OS has no face of is a
-    /// [`crate::Note::FontFamilyUnavailable`]: it is drawn in the face `system_face` gives for
-    /// the family the platform draws in its place, `native_theme::fonts::substitute_family_cached`
-    /// (fontconfig's best match on Linux, what every native application there gets), which the
-    /// note names, and keeps egui's own face where there is no such family or face. The
-    /// platform is asked once per missing family and the answer kept for the process: the first
-    /// ask runs on the calling thread, on Linux and the other fontconfig platforms one `fc-match`
-    /// process with a 2 s timeout, and every later plan for that family starts none. The
-    /// substitute's face is registered as a direct one is: under the family the theme asked
-    /// for, at the face's own weight and style. The plan carries
-    /// these lookup notes, and [`crate::next::font_definitions`] returns them with its own, so they reach
-    /// [`crate::ThemeAtlas::notes`] through [`crate::NextBuilder::build`]. A chain asking for
-    /// none is given none. Feature
-    /// `system-fonts`, which enables native-theme's own `system-fonts` feature. That the names
-    /// the macOS and Windows readers report resolve is verified on those platforms' CI
-    /// runners (spec §8.2, §13).
+    /// [`crate::next::font_plan_from_system`] for the two faces `requests` asks for: a chain
+    /// asking for none is given none.
     #[cfg(feature = "system-fonts")]
     pub(crate) fn from_system_for(requests: &FaceRequests<'_>) -> Self {
         let mut plan = Self::new();
@@ -253,34 +230,8 @@ fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a P
         .copied()
 }
 
-/// Build a `FontDefinitions` that puts the theme's faces at the head of egui's `Proportional`
-/// and `Monospace` chains. Pure: needs no `Context`, so it is fully testable and the
-/// application may install the result itself. The starting point is the plan's base
-/// ([`FontPlan::with_base`]; without one, `FontDefinitions::default()` under the application's
-/// egui features, which holds egui's emoji faces only under `monochrome_emoji_fonts`,
-/// `epaint-0.37.0/src/text/font_definitions.rs:111-171`, spec §8.1). A family the plan has no
-/// usable face for keeps the base's chain.
-///
-/// **How a chain is reached is part of the contract**, because `FontDefinitions`'s two fields
-/// are both `pub` (`epaint/src/text/fonts.rs:435`, `:443`) and a plan may carry a base that
-/// binds neither family. Both chains are reached with
-/// `families.entry(family).or_default()` — **never** `get_mut` — before any face is looked
-/// at, so the result binds both `FontFamily::Proportional` and `FontFamily::Monospace` even
-/// when the base did not and no face of the plan is used, which is what keeps the
-/// unbound-family panic (`epaint/src/text/fonts.rs:1025`) unreachable. And
-/// every name prepended to a chain is inserted into `font_data` in the same call, which is
-/// what keeps the missing-font-data panic (`:1033`) unreachable. Both epaint constructors
-/// already bind both families — `default()` at `:534-550` and `empty()` at `:563-564`, the
-/// latter to empty chains, which lay text out without a panic — so the `or_default` only
-/// matters for a hand-built base.
-///
-/// Every face of the plan is validated before one is chosen (spec §8.2): a face whose bytes fail
-/// epaint's parse, or whose `head` states a zero `unitsPerEm`, is never a candidate, and the
-/// returned `Vec` carries a [`crate::Note::FontDataInvalid`] for its family, whether or not
-/// the theme asks for it; the choice is made among the faces that remain, and a family none
-/// of whose faces remains is left as the base had it. The `Vec` also carries the notes the plan
-/// holds from `next::font_plan_from_system`. Faces already in the base are the caller's and are
-/// not checked. A chain whose request is `None` keeps the base's.
+/// [`crate::next::font_definitions`] for the faces `requests` asks for: a chain whose request
+/// is `None` keeps the base's.
 pub(crate) fn definitions_for(
     requests: &FaceRequests<'_>,
     plan: &FontPlan,

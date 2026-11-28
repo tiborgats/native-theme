@@ -10,7 +10,7 @@
 //! feeds** — `finite_or(x, <that value>)` — and never by `0.0` unless `0.0` is that value;
 //! the call site records a [`crate::Note::ValueSanitised`]. Every sink conversion that can know
 //! egui's value takes it as a `base` parameter and applies the rule itself
-//! ([`to_corner_radius`], [`to_margin`], [`to_stroke`]). Every layout length that survives
+//! ([`to_corner_radius`], [`to_margin`]). Every layout length that survives
 //! the rule then passes [`clamp_length`]; a finite value merely clamped into range is not a
 //! substitution and records nothing.
 //!
@@ -310,24 +310,6 @@ pub fn composite_over(layer: Rgba, idle: Rgba) -> egui::Color32 {
     to_color32(idle).blend(to_color32(layer))
 }
 
-/// `epaint::Stroke` from a native colour and a line width, over the sink's own stroke.
-///
-/// The width is `clamp_length(finite_or(line_width_px, base.width))`: a non-finite width keeps
-/// `base.width` — the width the starting `Style` has in that sink — per the non-finite rule
-/// (the call site reports it), a negative one is `0.0`, and a huge one is capped. That
-/// matters because `Stroke::is_empty` is `width <= 0.0 || color == TRANSPARENT`
-/// (`epaint/src/stroke.rs:35-37`) and `NaN <= 0.0` is `false`, so a `NaN` width would not be
-/// filtered and would reach the tessellator. Only the width falls back; the colour is always
-/// the theme's.
-#[inline]
-#[must_use]
-pub fn to_stroke(base: egui::Stroke, color: Rgba, line_width_px: f32) -> egui::Stroke {
-    egui::Stroke::new(
-        clamp_length(finite_or(line_width_px, base.width)),
-        to_color32(color),
-    )
-}
-
 /// `epaint::Shadow` from a native shadow colour, keeping `base`'s geometry. See spec §6.14.
 ///
 /// The 0.7.2 model carries **no** shadow geometry — only `shadow_enabled: bool`
@@ -419,12 +401,11 @@ mod tests {
         assert_eq!(unit_interval(f32::INFINITY), 1.0);
     }
 
-    /// T17: a `NaN` or `±∞` side, width or radius keeps `base`'s value in that sink.
+    /// T17: a `NaN` or `±∞` side or radius keeps `base`'s value in that sink.
     #[test]
-    fn margins_paddings_strokes_and_radii_keep_the_base_for_non_finite_input() {
+    fn margins_paddings_and_radii_keep_the_base_for_non_finite_input() {
         let base_margin = egui::Margin::symmetric(8, 2);
         let base_padding = egui::vec2(4.0, 1.0);
-        let base_stroke = egui::Stroke::new(1.0, egui::Color32::RED);
         let base_radius = egui::CornerRadius::same(3);
         for v in NON_FINITE {
             let m = to_margin(base_margin, [Some(v), Some(1.0), None, Some(v)]);
@@ -437,15 +418,8 @@ mod tests {
                 base_padding,
                 "{v}"
             );
-            let s = to_stroke(base_stroke, Rgba::rgb(0, 0, 255), v);
-            assert_eq!(s.width, base_stroke.width, "{v}");
-            assert_eq!(s.color, egui::Color32::from_rgb(0, 0, 255), "{v}");
             assert_eq!(to_corner_radius(base_radius, v), base_radius, "{v}");
         }
-        assert_eq!(
-            to_stroke(base_stroke, Rgba::rgb(0, 0, 255), -2.0).width,
-            0.0
-        );
         assert_eq!(
             to_corner_radius(base_radius, 6.4),
             egui::CornerRadius::same(6)

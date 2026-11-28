@@ -42,9 +42,9 @@ pub enum Note {
         path: &'static str,
     },
     /// The theme asked for a font family for which the plan holds no bytes — or, from
-    /// `fonts::FontPlan::from_system`, which the OS has no face of under that name (compared
+    /// `next::font_plan_from_system`, which the OS has no face of under that name (compared
     /// case-insensitively, spec §8.2).
-    /// From `from_system`, the family the platform draws in its place —
+    /// From `font_plan_from_system`, the family the platform draws in its place —
     /// `native_theme::fonts::substitute_family_cached`, fontconfig's best match on Linux,
     /// asked once per family per process — is drawn
     /// instead where the OS has a face of it, and named in `substitute`; otherwise egui's own
@@ -473,7 +473,7 @@ impl ThemeAtlas {
     /// hinting rounds its pixels per em up to an integer
     /// (`skrifa-0.44.0/src/outline/glyf/mod.rs:175-186`), over the width at one point of `w`,
     /// the widest glyph of the faces the atlas installs in em of the font size, `u` the same
-    /// before `FontTweak::scale` ([`Builder::fonts`] names the faces). Per face: a TrueType
+    /// before `FontTweak::scale` ([`NextBuilder::fonts`] names the faces). Per face: a TrueType
     /// face whose outlines do not vary — static, or with `fvar` but no `gvar` — gives its
     /// `head` box (skrifa's `Metrics::bounds`, `skrifa-0.44.0/src/metrics.rs:72-102`), which the
     /// `head` table states over all its glyphs; a `gvar`, `CFF` or `CFF2` face, whose `head`
@@ -503,10 +503,10 @@ impl ThemeAtlas {
     /// lowered. It is the cap of the pass in progress: an immediate viewport's pass, run inside
     /// its parent's, puts the parent's back when it ends; an atlas installed into several
     /// `Context`s reports the last pass's. A size handed to
-    /// egui by the application — from [`text_role_font`](crate::text_role_font),
-    /// [`window_title_bar_font`](crate::window_title_bar_font),
-    /// [`list_header_font`](crate::list_header_font) or
-    /// [`scaled_text_size`](crate::scaled_text_size) — is the application's to clamp to it.
+    /// egui by the application — from [`text_role_font`](crate::next::text_role_font),
+    /// [`window_title_bar_font`](crate::next::window_title_bar_font) or
+    /// [`list_header_font`](crate::next::list_header_font) — is the application's to clamp to
+    /// it.
     /// Not bounded by it: the horizontal hinting epaint's default target still allows — a
     /// TrueType `ISECT` instruction, the autohinter's non-default script groups (CJK, Indic) —
     /// and any under a `FontTweak::hinting_target` the application changed, a

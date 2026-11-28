@@ -40,7 +40,7 @@ pub(crate) fn radius(
     to_corner_radius(own, v)
 }
 
-/// A border stroke: the colour as converted, the width over the sink's own (`to_stroke`'s
+/// A border stroke: the colour as converted, the width over the sink's own (the stroke width
 /// rule, §7.2), a non-finite one reported for `width_path`. Every border colour is the
 /// final line colour: `defaults.border.opacity` is already folded into it, and no stroke
 /// multiplies it again (native-theme/src/model/border.rs, `DefaultsBorderSpec::opacity`).
@@ -261,23 +261,17 @@ fn set_length(sink: &mut f32, read: Read<f32>, own: f32, notes: &mut Vec<Note>) 
 }
 
 /// The base style of `scheme` (§3.4): egui's own style for the scheme, with what `src` states
-/// written into it. `row_height` is epaint's Body row (§6.15). With `rule_0`, a hover or press
-/// `src` states nothing for takes egui's own treatment (spec §10, rule 0, the 0.8.0 model's);
-/// else the 0.7.2 model's copy (§6.1).
+/// written into it. `row_height` is epaint's Body row (§6.15). A hover or press `src` states
+/// nothing for takes egui's own treatment (spec §10, rule 0).
 pub(crate) fn base_style_from(
     scheme: egui::Theme,
     row_height: Option<f32>,
     src: &BaseSource,
-    rule_0: bool,
     notes: &mut Vec<Note>,
 ) -> egui::Style {
     let own = scheme.default_style();
     let mut s = scheme.default_style();
-    let unstated = if rule_0 {
-        Unstated::Egui(&own.visuals.widgets)
-    } else {
-        Unstated::Copy
-    };
+    let unstated = Unstated::Egui(&own.visuals.widgets);
 
     // §8.5: the five slots, sizes only — the families stay Proportional / Monospace (§8.1)
     let slots = [
@@ -484,7 +478,7 @@ pub(crate) fn base_style_from(
                 idle,
                 hover,
                 active,
-                layer: Layer::of_states(rule_0),
+                layer: Layer::AsGiven,
             }),
             text: Some(TextSource {
                 idle: b.label[0],
@@ -545,7 +539,7 @@ pub(crate) fn base_style_from(
     let width = w.inactive.fg_stroke.width;
     let own_width = |e: &egui::style::WidgetVisuals| e.fg_stroke.width;
     let hovered = unstated.hovered(width, own_width);
-    w.active.fg_stroke.width = unstated.active(width, hovered, own_width);
+    w.active.fg_stroke.width = unstated.active(width, own_width);
     w.hovered.fg_stroke.width = hovered;
     w.open.fg_stroke.width = width;
 
@@ -611,7 +605,7 @@ mod tests {
     ) -> (egui::Style, Vec<Note>) {
         let mut notes = Vec::new();
         let src = base_source(r, &mut notes);
-        let s = base_style_from(scheme, row_height, &src, true, &mut notes);
+        let s = base_style_from(scheme, row_height, &src, &mut notes);
         (s, notes)
     }
 
@@ -622,7 +616,7 @@ mod tests {
         row_height: Option<f32>,
     ) -> (egui::Style, Vec<Note>) {
         let mut notes = Vec::new();
-        let s = base_style_from(scheme, row_height, src, true, &mut notes);
+        let s = base_style_from(scheme, row_height, src, &mut notes);
         (s, notes)
     }
 

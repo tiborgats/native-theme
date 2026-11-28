@@ -6,7 +6,7 @@ use super::base::{Read, radius, stroke};
 use super::line::{Line, LineAlign};
 use super::note_transparent_fill;
 use crate::Note;
-use crate::convert::{Rgba, composite_over, to_color32};
+use crate::convert::{Rgba, to_color32};
 
 /// Which field a widget paints its fill from (§5.3 B1): `weak_bg_fill` for a `Button` and
 /// everything built from one, `bg_fill` for a checkbox box, a slider rail, a scrollbar thumb.
@@ -16,32 +16,18 @@ pub(crate) enum FillField {
     Bg,
 }
 
-/// How a stated hover or pressed colour reaches its entry (§6.1): a state layer composited
-/// over the idle fill (C17), or a row highlight, a thumb colour and a 0.8.0 theme's state fill
-/// written as given.
+/// How a stated hover or pressed colour reaches its entry (§6.1): a row highlight, a thumb
+/// colour and a state's whole fill are written as given (spec §9, step 2).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Layer {
-    Composite,
     AsGiven,
 }
 
 impl Layer {
-    /// How a control's hovered and pressed fills reach their entries: on the 0.7.2 model, layers
-    /// composited over the idle fill (C17); on the 0.8.0 model (`rule_0`), each state's whole
-    /// fill, written as given (spec §9, step 2).
-    pub(crate) fn of_states(rule_0: bool) -> Self {
-        if rule_0 {
-            Self::AsGiven
-        } else {
-            Self::Composite
-        }
-    }
-
-    /// `color` as its entry takes it: composited over `idle` where it is a layer over it.
-    pub(crate) fn paint(self, color: Rgba, idle: Option<Rgba>) -> egui::Color32 {
-        match (self, idle) {
-            (Self::Composite, Some(idle)) => composite_over(color, idle),
-            _ => to_color32(color),
+    /// `color` as its entry takes it.
+    pub(crate) fn paint(self, color: Rgba) -> egui::Color32 {
+        match self {
+            Self::AsGiven => to_color32(color),
         }
     }
 }
@@ -116,9 +102,6 @@ pub(crate) struct StateSource {
 /// What a hover or pressed value a source leaves `None` takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Unstated<'a> {
-    /// The 0.7.2 model's (§6.1): a hover the model has no leaf for copies the resting value, a
-    /// press the hovered one.
-    Copy,
     /// Spec §10, rule 0: per property, egui's own value for the state where egui's own
     /// entries for the scheme (these) change the property between rest and that state, else
     /// the value at rest.
@@ -129,21 +112,13 @@ impl Unstated<'_> {
     /// The hovered value of a property `own` reads from an entry, the theme stating none.
     pub(crate) fn hovered<T: PartialEq>(self, rest: T, own: impl Fn(&WidgetVisuals) -> T) -> T {
         match self {
-            Self::Copy => rest,
             Self::Egui(stock) => changed(stock, &stock.hovered, rest, own),
         }
     }
 
-    /// The pressed value of a property `own` reads from an entry, the theme stating none;
-    /// `hovered` is the hovered value the entries hold.
-    pub(crate) fn active<T: PartialEq>(
-        self,
-        rest: T,
-        hovered: T,
-        own: impl Fn(&WidgetVisuals) -> T,
-    ) -> T {
+    /// The pressed value of a property `own` reads from an entry, the theme stating none.
+    pub(crate) fn active<T: PartialEq>(self, rest: T, own: impl Fn(&WidgetVisuals) -> T) -> T {
         match self {
-            Self::Copy => hovered,
             Self::Egui(stock) => changed(stock, &stock.active, rest, own),
         }
     }
@@ -207,7 +182,7 @@ pub(crate) fn write_states_with(
             }
             None => fill_of(&widgets.inactive, f.field),
         };
-        let over = |layer: Rgba| f.layer.paint(layer, f.idle.map(|(c, _)| c));
+        let over = |layer: Rgba| f.layer.paint(layer);
         let own = |e: &WidgetVisuals| fill_of(e, f.field);
         let hovered = match f.hover {
             Some((c, path)) => {
@@ -223,7 +198,7 @@ pub(crate) fn write_states_with(
                 note_transparent(f.field, written, path, notes);
                 written
             }
-            None => unstated.active(idle, hovered, own),
+            None => unstated.active(idle, own),
         };
         set_fill(&mut widgets.hovered, f.field, hovered);
         set_fill(&mut widgets.active, f.field, active);
@@ -244,7 +219,7 @@ pub(crate) fn write_states_with(
             .map_or_else(|| unstated.hovered(idle, own), to_color32);
         let active = t
             .active
-            .map_or_else(|| unstated.active(idle, hovered, own), to_color32);
+            .map_or_else(|| unstated.active(idle, own), to_color32);
         if t.in_noninteractive && t.idle.is_some() {
             widgets.noninteractive.fg_stroke.color = idle;
         }
@@ -350,7 +325,7 @@ pub(crate) fn state_borders(
     };
     let active_color = match active.color {
         Some(c) => line(c, &widgets.active),
-        None => unstated.active(widgets.active.bg_stroke.color, hovered, own),
+        None => unstated.active(widgets.active.bg_stroke.color, own),
     };
     let own_width = |e: &WidgetVisuals| e.bg_stroke.width;
     let mut width = |state: Read<f32>, entry: &WidgetVisuals| {
@@ -358,9 +333,8 @@ pub(crate) fn state_borders(
     };
     let hovered_width = width(hover.width, &widgets.hovered)
         .unwrap_or_else(|| unstated.hovered(widgets.hovered.bg_stroke.width, own_width));
-    let active_width = width(active.width, &widgets.active).unwrap_or_else(|| {
-        unstated.active(widgets.active.bg_stroke.width, hovered_width, own_width)
-    });
+    let active_width = width(active.width, &widgets.active)
+        .unwrap_or_else(|| unstated.active(widgets.active.bg_stroke.width, own_width));
     widgets.hovered.bg_stroke = egui::Stroke::new(hovered_width, hovered);
     widgets.active.bg_stroke = egui::Stroke::new(active_width, active_color);
 }
@@ -402,14 +376,14 @@ mod tests {
     /// The base style of `src` on the 0.8.0 path (rule 0), with its notes.
     fn base_of(scheme: egui::Theme, src: &BaseSource) -> (egui::Style, Vec<Note>) {
         let mut notes = Vec::new();
-        let s = base_style_from(scheme, None, src, true, &mut notes);
+        let s = base_style_from(scheme, None, src, &mut notes);
         (s, notes)
     }
 
     fn base(scheme: egui::Theme, r: &ResolvedTheme) -> (egui::Style, Vec<Note>) {
         let mut notes = Vec::new();
         let src = base_source(r, &mut notes);
-        let s = base_style_from(scheme, None, &src, true, &mut notes);
+        let s = base_style_from(scheme, None, &src, &mut notes);
         (s, notes)
     }
 

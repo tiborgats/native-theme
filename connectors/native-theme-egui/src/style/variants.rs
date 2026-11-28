@@ -180,11 +180,7 @@ pub(crate) fn selected_cell(
     // (§5.3). `checkbox.hover_background` is the unchecked box's hover fill, so the hovered
     // entry holds the checked fill too (§6.4).
     let own = input.scheme.default_style();
-    let unstated = if input.rule_0 {
-        Unstated::Egui(&own.visuals.widgets)
-    } else {
-        Unstated::Copy
-    };
+    let unstated = Unstated::Egui(&own.visuals.widgets);
     marked_box(
         &mut style.visuals.widgets,
         &src.checked.look,
@@ -227,8 +223,7 @@ pub(crate) fn marked_box(
         let own_fill = |e: &WidgetVisuals| e.bg_fill;
         let [hover, press] = k.state_fill;
         let hovered = noted(hover, notes).unwrap_or_else(|| unstated.hovered(fill, own_fill));
-        w.active.bg_fill =
-            noted(press, notes).unwrap_or_else(|| unstated.active(fill, hovered, own_fill));
+        w.active.bg_fill = noted(press, notes).unwrap_or_else(|| unstated.active(fill, own_fill));
         w.hovered.bg_fill = hovered;
     }
     for entry in [
@@ -271,7 +266,7 @@ pub(crate) fn mark_widths(
     };
     let active = match press {
         Some((width, path)) => Some(length(path, width, w.active.fg_stroke.width, notes)),
-        None => rest.map(|rest| unstated.active(rest, hovered.unwrap_or(rest), own_width)),
+        None => rest.map(|rest| unstated.active(rest, own_width)),
     };
     if let Some(rest) = rest {
         for e in [&mut w.noninteractive, &mut w.inactive, &mut w.open] {

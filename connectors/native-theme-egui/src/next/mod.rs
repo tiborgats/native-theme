@@ -335,9 +335,10 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 // The atlas
 // ---------------------------------------------------------------------------
 
-/// [`crate::to_theme`]: the atlas of `light` in egui's light scheme and of
-/// `dark` in its dark one (one theme in both for a single variant, as the
-/// crate root puts it). `light_inactive` and `dark_inactive` are the same
+/// Compile an atlas: the atlas of `light` in egui's light scheme and of
+/// `dark` in its dark one. egui keeps a separate `Style` per `egui::Theme`;
+/// with one theme in both, the same values are installed into both, so an OS
+/// light/dark flip changes nothing. `light_inactive` and `dark_inactive` are the same
 /// themes resolved for a window that is not active
 /// (`ThemeContext::window_active` false), which each scheme's
 /// `WindowTitleBar` frame fills from.
@@ -350,11 +351,10 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 /// already scaled). The atlas holds `light`'s name, preferences
 /// ([`crate::ThemeAtlas::accessibility`]), layout gaps and icon set, each
 /// scheme's icon theme and no OS colour mode;
-/// [`crate::ThemeAtlas::next_resolved_for`] returns each scheme's theme, and
-/// [`crate::ThemeAtlas::resolved_for`] `None`. With feature `system-fonts`
-/// the atlas installs the OS's faces for `light`'s body and monospace text
-/// ([`font_definitions`] of `font_plan_from_system`'s plan), as
-/// [`crate::from_preset`] does for the 0.7.2 model; without it, it leaves the
+/// [`crate::ThemeAtlas::next_resolved_for`] returns each scheme's theme. With
+/// feature `system-fonts` the atlas installs the OS's faces for `light`'s
+/// body and monospace text ([`font_definitions`] of
+/// `font_plan_from_system`'s plan); without it, it leaves the
 /// `Context`'s fonts alone, egui's default faces until the application sets
 /// others. It is [`crate::ThemeAtlas::next_builder`] with that plan: the
 /// builder takes the application's own plan, an OS colour mode and a style
@@ -391,36 +391,38 @@ pub(crate) fn accessibility_of(r: &ResolvedTheme) -> crate::AccessibilityPrefere
 // ---------------------------------------------------------------------------
 // Colours egui has no slot for
 // ---------------------------------------------------------------------------
+// `Visuals` has `warn_fg_color` (egui/src/style.rs:1056) and `error_fg_color` (:1059) and
+// nothing else in that family. Each is `to_color32` of its home.
 
-/// [`crate::info_color`]: the info colour (`colors.info.fill`).
+/// `colors.info.fill` as an `egui::Color32`: the info colour.
 #[must_use]
 pub fn info_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.info.fill)
 }
 
-/// [`crate::info_text_color`]: the text colour on an info fill
-/// (`colors.info.foreground`).
+/// `colors.info.foreground` as an `egui::Color32`: the text colour on an
+/// info fill.
 #[must_use]
 pub fn info_text_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.info.foreground)
 }
 
-/// [`crate::warning_text_color`]: the text colour on a warning fill
-/// (`colors.warning.foreground`).
+/// `colors.warning.foreground` as an `egui::Color32`: the text colour on a
+/// warning fill.
 #[must_use]
 pub fn warning_text_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.warning.foreground)
 }
 
-/// [`crate::disabled_text_color`]: the text colour of disabled elements
-/// (`colors.disabled_text`).
+/// `colors.disabled_text` as an `egui::Color32`: the text colour of
+/// disabled elements.
 #[must_use]
 pub fn disabled_text_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.disabled_text)
 }
 
-/// [`crate::selection_inactive_background`]: the selection's fill in a view
-/// without the focus (`colors.selection.unfocused_background`).
+/// `colors.selection.unfocused_background` as an `egui::Color32`: the
+/// selection's fill in a view without the focus.
 ///
 /// # Errors
 ///
@@ -433,8 +435,8 @@ pub fn selection_inactive_background(r: &ResolvedTheme) -> Mapped<Color32> {
     .map(to_color32)
 }
 
-/// [`crate::selection_inactive_text_color`]: the selected text's colour in
-/// a view without the focus (`colors.selection.unfocused_foreground`).
+/// `colors.selection.unfocused_foreground` as an `egui::Color32`: the text
+/// colour over the selection of a view without the focus.
 ///
 /// # Errors
 ///
@@ -447,9 +449,13 @@ pub fn selection_inactive_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
     .map(to_color32)
 }
 
-/// [`crate::toolbar_button_checked_background`]: the fill of a checked
-/// toolbar button, where a rule states one (`toolbar.button(CHECKED)
-/// .fill`); `None` where none does.
+/// `toolbar.button(CHECKED).fill` as an `egui::Color32`: the fill of a
+/// checked toolbar button, where a rule states one, for `Button::fill` on
+/// the one button. egui has no checked state: a selected button takes
+/// `visuals.selection`, which also fills selected text in the same scope.
+/// Where it is `Some`, letter the button in [`toolbar_button_checked`]'s
+/// label colour. `None` where no rule states a checked fill: the button is
+/// drawn as a selected flat button.
 ///
 /// # Errors
 ///
@@ -462,9 +468,9 @@ pub fn toolbar_button_checked_background(r: &ResolvedTheme) -> Mapped<Option<Col
     )
 }
 
-/// [`crate::toolbar_button_checked_border_color`]: the stroke colour of a
-/// checked toolbar button as stated, where a rule states one
-/// (`toolbar.button(CHECKED).stroke.color`); `None` where none does.
+/// `toolbar.button(CHECKED).stroke.color` as an `egui::Color32`: the line
+/// of a checked toolbar button as stated, where a rule states one. `None`
+/// where none does: the checked button keeps its rest stroke.
 ///
 /// # Errors
 ///
@@ -602,15 +608,20 @@ pub fn toolbar_button_checked(r: &ResolvedTheme) -> CheckedToolButton {
 // The focus ring
 // ---------------------------------------------------------------------------
 
-/// [`crate::focus_ring_color`]: the focus indicator's colour
-/// (`colors.focus_ring`).
+// egui promotes a keyboard-focused widget to `widgets.active`
+// (`egui/src/widget_style.rs:107-109`; `Widgets::style`, `egui/src/style.rs:1273-1282`) and
+// paints no ring. The install plugin paints it from the theme's focus ring; writing it into
+// `widgets.active.bg_stroke` instead would show it on every mouse press too. These accessors
+// are for a ring the application draws on a surface of its own.
+
+/// `colors.focus_ring` as an `egui::Color32`: the focus indicator's colour.
 #[must_use]
 pub fn focus_ring_color(r: &ResolvedTheme) -> Color32 {
     to_color32(r.colors.focus_ring)
 }
 
-/// [`crate::focus_ring_width`]: the focus ring's stroke width, in logical
-/// pixels (`focus_ring.stroke.width`); 0 where the ring has no stroke.
+/// `focus_ring.stroke.width`, the focus ring's outline width in logical
+/// pixels; 0 where the ring has no stroke.
 ///
 /// # Errors
 ///
@@ -623,8 +634,9 @@ pub fn focus_ring_width(r: &ResolvedTheme) -> Mapped<f32> {
     }
 }
 
-/// [`crate::focus_ring_offset`]: the gap between an element's edge and its
-/// focus ring, in logical pixels (`focus_ring.offset`).
+/// `focus_ring.offset`, the gap between an element's edge and its focus
+/// ring, in logical pixels. **May legitimately be negative** (an inset
+/// ring: adwaita −2.0). Never clamp it to zero.
 #[must_use]
 pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
     r.focus_ring.offset
@@ -659,10 +671,29 @@ fn text_role_slot(role: TextRole) -> egui::TextStyle {
     }
 }
 
-/// [`crate::text_role_font`]: the proportional font of `role` at its size
-/// (`typography.caption`, `.headline`, `.title1`, `.display`, each the
-/// body's where the theme defines no such style), egui's own size for the
-/// role's slot where the size is not a positive normal number.
+/// The `egui::FontId` for a text-scale role: the proportional font of `role`
+/// at its size (`typography.caption`, `.headline`, `.title1`, `.display`,
+/// each the body's where the theme defines no such style) — the size the
+/// atlas installs — or, where that is not a positive normal number, egui's
+/// own size for `TextStyle::Small` (`Caption`) or `TextStyle::Heading` (the
+/// other three, the style `Ui::heading` sets, `egui/src/widget_text.rs:233-235`)
+/// (spec §8.5). `Caption` and `SectionHeading` are also installed into
+/// `TextStyle::Small` and `TextStyle::Heading`; `DialogTitle` and `Display`
+/// have no **stock** `TextStyle` slot and are reachable only here, through
+/// `RichText::font(..)` (`egui/src/widget_text.rs:190-198`).
+///
+/// A slot could have been minted — `TextStyle::Name(Arc<str>)` exists
+/// (`egui/src/style.rs:94`, stored in `Style::text_styles`, `:289`) — so
+/// this is a **declined** candidate, not an egui limitation. It is declined
+/// because `TextStyle::resolve` panics on a key absent from `text_styles`
+/// (`:112-120`) with no `cfg(debug_assertions)` guard, which would make a
+/// `Name` key a live panic in release for any `Style` this crate did not
+/// build. See spec §5.8.
+///
+/// Not bounded above: clamp the size to
+/// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
+/// handing it to egui, which panics on a glyph wider than its font atlas
+/// (`epaint/src/texture_atlas.rs:226-231`).
 #[must_use]
 pub fn text_role_font(r: &ResolvedTheme, role: TextRole) -> FontId {
     FontId::proportional(text_size_or_stock(
@@ -671,28 +702,31 @@ pub fn text_role_font(r: &ResolvedTheme, role: TextRole) -> FontId {
     ))
 }
 
-/// [`crate::text_role_line_height`]: `role`'s line height in logical
-/// pixels.
+/// The absolute line height in logical pixels for a text-scale role, from
+/// the style [`text_role_font`] reads its size from. Feed to `RichText::line_height(Some(..))`
+/// (`egui/src/widget_text.rs:174`) — the only exact per-role mechanism egui
+/// has.
 #[must_use]
 pub fn text_role_line_height(r: &ResolvedTheme, role: TextRole) -> f32 {
     text_role_style(r, role).line_height
 }
 
-/// [`crate::text_role_weight`]: `role`'s CSS weight.
+/// The CSS weight the theme asks for in a given text-scale role — what to
+/// pass to `RichText::variation(egui::epaint::text::Tag::new(b"wght"), w as f32)`
+/// at a call site.
 #[must_use]
 pub fn text_role_weight(r: &ResolvedTheme, role: TextRole) -> u16 {
     text_role_style(r, role).weight
 }
 
-/// [`crate::line_height`]: the line height multiplier
-/// (`typography.line_height_multiplier`).
+/// `typography.line_height_multiplier`, the dimensionless **multiplier**.
+/// Not the same unit as [`text_role_line_height`].
 #[must_use]
 pub fn line_height(r: &ResolvedTheme) -> f32 {
     r.typography.line_height_multiplier
 }
 
-/// [`crate::font_weight`]: the body text's CSS weight
-/// (`typography.body.weight`).
+/// `typography.body.weight`, the body text's CSS weight.
 ///
 /// # Errors
 ///
@@ -701,8 +735,7 @@ pub fn font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.body, "typography.body.weight")
 }
 
-/// [`crate::mono_font_weight`]: the monospace text's CSS weight
-/// (`typography.monospace.weight`).
+/// `typography.monospace.weight`, the monospace text's CSS weight.
 ///
 /// # Errors
 ///
@@ -751,8 +784,14 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
     }
 }
 
-/// [`crate::role_font_weight`]: the CSS weight of the text `role`'s widget
-/// draws.
+/// The CSS weight of the text `role`'s widget draws — for
+/// `RichText::variation(egui::epaint::text::Tag::new(b"wght"), w as f32)`
+/// (`egui/src/widget_text.rs:202`) at a call site, because a `FontId`
+/// carries no weight (`epaint/src/text/fonts.rs:21-28`) and this crate
+/// installs one face per family (spec §4.9). The text is the widget's own
+/// label, text or body at rest, and the body text (`typography.body`) for
+/// the eight roles whose widget has none (`Scrollbar`, `Slider`,
+/// `ProgressBar`, `Splitter`, `Separator`, `Switch`, `Spinner`, `Card`).
 ///
 /// # Errors
 ///
@@ -765,9 +804,16 @@ pub fn role_font_weight(r: &ResolvedTheme, role: Role) -> Mapped<u16> {
         .ok_or(Unmapped(home))
 }
 
-/// [`crate::role_font_is_italic`]: whether the text `role`'s widget draws
-/// is stated slanted (italic or oblique) where the body text is not; egui's
-/// own upright text where the theme states no slant for either.
+/// Whether text in `role` needs egui's synthetic slant, `RichText::italics`
+/// (`egui/src/widget_text.rs:284`), to show the slant the theme asks for:
+/// `true` when the text `role`'s widget draws (as [`role_font_weight`]
+/// chooses it) is stated slanted (italic or oblique) where the body text —
+/// whose face the atlas installs as `FontFamily::Proportional` (spec §4.9,
+/// §8.2) — is not. When the body text is itself slanted, the installed face
+/// already is, and a second, synthetic slant would double it, so this
+/// returns `false`; egui's own upright text where the theme states no slant
+/// for either. egui's skew cannot tell `Italic` from `Oblique`, so both map
+/// to the same call (spec §8.4).
 #[must_use]
 pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
     let slanted =
@@ -775,9 +821,19 @@ pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
     slanted(&role_text(r, role).0) && !slanted(&r.typography.body)
 }
 
-/// [`crate::window_title_bar_font`]: the font of a window's title
-/// (`window.title(normal).size_px`), egui's own `Heading` size where it is
-/// not a positive normal number.
+/// The font of a window's title as an `egui::FontId`:
+/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `window.title(normal).size_px`, or egui's own `TextStyle::Heading` size
+/// where that is not a positive normal number — the style a `Window` title
+/// falls back to (`egui/src/containers/window.rs:1350`, spec §8.5). For the
+/// title atoms of a `Window`, via `RichText::font`
+/// (`egui/src/widget_text.rs:190-198`): the title is laid out outside the
+/// application's closure (spec §5.2), so no scope reaches it.
+///
+/// Not bounded above: clamp the size to
+/// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
+/// handing it to egui, which panics on a glyph wider than its font atlas
+/// (`epaint/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///
@@ -793,10 +849,12 @@ pub fn window_title_bar_font(r: &ResolvedTheme) -> Mapped<FontId> {
     )))
 }
 
-/// [`crate::window_title_bar_text_color`]: the colour of a window's title
-/// (`window.title(normal).color`) in the window state the theme was
-/// resolved for: an inactive window's title is read from the theme
-/// resolved with `ThemeContext::window_active` false.
+/// The colour of a window's title (`window.title(normal).color`) in the
+/// window state the theme was resolved for: an inactive window's title is
+/// read from the theme resolved with `ThemeContext::window_active` false.
+/// Feed to `RichText::color` (`egui/src/widget_text.rs:320`). egui does not
+/// tell the title which of the two a window is in (spec §5.2), so the
+/// application passes the theme of the state it knows.
 ///
 /// # Errors
 ///
@@ -808,9 +866,16 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
     )
 }
 
-/// [`crate::list_header_font`]: the font of a column header
-/// (`list.header_label(NONE).size_px`), egui's own `Body` size where it is
-/// not a positive normal number.
+/// The font of a column header as an `egui::FontId`:
+/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `list.header_label(NONE).size_px`, or egui's own `TextStyle::Body` size
+/// where that is not a positive normal number (spec §8.5). Feed to
+/// `RichText::font(..)` (`egui/src/widget_text.rs:190-198`).
+///
+/// Not bounded above: clamp the size to
+/// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
+/// handing it to egui, which panics on a glyph wider than its font atlas
+/// (`epaint/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///
@@ -826,30 +891,33 @@ pub fn list_header_font(r: &ResolvedTheme) -> Mapped<FontId> {
     )))
 }
 
-/// [`crate::font_family`]: the body text's family (`typography.body.family`).
+/// `typography.body.family`, the family name the theme states for the body
+/// text.
 #[must_use]
 pub fn font_family(r: &ResolvedTheme) -> &str {
     &r.typography.body.family
 }
 
-/// [`crate::font_size`]: the body text's size in logical pixels
-/// (`typography.body.size_px`), egui's own `Body` size where it is not a
-/// positive normal number.
+/// `typography.body.size_px`, the body text's size in logical pixels — the
+/// `TextStyle::Body` size the atlas installs — or egui's own
+/// `TextStyle::Body` size where that is not a positive normal number (spec
+/// §8.5).
 #[must_use]
 pub fn font_size(r: &ResolvedTheme) -> f32 {
     text_size_or_stock(r.typography.body.size_px, &egui::TextStyle::Body)
 }
 
-/// [`crate::mono_font_family`]: the monospace text's family
-/// (`typography.monospace.family`).
+/// `typography.monospace.family`, the family name the theme states for the
+/// monospace text.
 #[must_use]
 pub fn mono_font_family(r: &ResolvedTheme) -> &str {
     &r.typography.monospace.family
 }
 
-/// [`crate::mono_font_size`]: the monospace text's size in logical pixels
-/// (`typography.monospace.size_px`), egui's own `Monospace` size where it is
-/// not a positive normal number.
+/// `typography.monospace.size_px`, the monospace text's size in logical
+/// pixels — the `TextStyle::Monospace` size the atlas installs — or egui's
+/// own `TextStyle::Monospace` size where that is not a positive normal
+/// number (spec §8.5).
 #[must_use]
 pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
     text_size_or_stock(r.typography.monospace.size_px, &egui::TextStyle::Monospace)
@@ -891,11 +959,43 @@ fn face_requests(r: &ResolvedTheme) -> Mapped<crate::fonts::FaceRequests<'_>> {
     ])
 }
 
-/// [`crate::fonts::font_definitions`]: the plan's faces for the body text's
-/// family, weight and style at the head of egui's `Proportional` chain, and
-/// for the monospace text's at the head of its `Monospace` chain. A chain
-/// whose text leaves its family, weight or style unstated keeps egui's own
-/// face, the plan's base chain.
+/// Build a `FontDefinitions` that puts the theme's faces at the head of
+/// egui's `Proportional` and `Monospace` chains: the plan's faces for the
+/// body text's family, weight and style at the head of the `Proportional`
+/// chain, and for the monospace text's at the head of the `Monospace` chain.
+/// Pure: needs no `Context`, so it is fully testable and the application may
+/// install the result itself. The starting point is the plan's base
+/// ([`crate::fonts::FontPlan::with_base`]; without one,
+/// `FontDefinitions::default()` under the application's egui features, which
+/// holds egui's emoji faces only under `monochrome_emoji_fonts`,
+/// `epaint-0.37.0/src/text/font_definitions.rs:111-171`, spec §8.1). A
+/// family the plan has no usable face for keeps the base's chain, and so
+/// does a chain whose text leaves its family, weight or style unstated.
+///
+/// **How a chain is reached is part of the contract**, because
+/// `FontDefinitions`'s two fields are both `pub`
+/// (`epaint/src/text/fonts.rs:435`, `:443`) and a plan may carry a base
+/// that binds neither family. Both chains are reached with
+/// `families.entry(family).or_default()` — **never** `get_mut` — before any
+/// face is looked at, so the result binds both `FontFamily::Proportional`
+/// and `FontFamily::Monospace` even when the base did not and no face of the
+/// plan is used, which is what keeps the unbound-family panic
+/// (`epaint/src/text/fonts.rs:1025`) unreachable. And every name prepended
+/// to a chain is inserted into `font_data` in the same call, which is what
+/// keeps the missing-font-data panic (`:1033`) unreachable. Both epaint
+/// constructors already bind both families — `default()` at `:534-550` and
+/// `empty()` at `:563-564`, the latter to empty chains, which lay text out
+/// without a panic — so the `or_default` only matters for a hand-built
+/// base.
+///
+/// Every face of the plan is validated before one is chosen (spec §8.2): a
+/// face whose bytes fail epaint's parse, or whose `head` states a zero
+/// `unitsPerEm`, is never a candidate, and the returned `Vec` carries a
+/// [`crate::Note::FontDataInvalid`] for its family, whether or not the theme
+/// asks for it; the choice is made among the faces that remain, and a family
+/// none of whose faces remains is left as the base had it. The `Vec` also
+/// carries the notes the plan holds from `font_plan_from_system`. Faces
+/// already in the base are the caller's and are not checked.
 ///
 /// # Errors
 ///
@@ -908,10 +1008,34 @@ pub fn font_definitions(
     Ok(crate::fonts::definitions_for(&face_requests(r)?, plan))
 }
 
-/// [`crate::fonts::FontPlan::from_system`]: the OS's own faces for the body
-/// text's and the monospace text's family, weight and style, through
-/// `native_theme::fonts::system_face`; none for a text that leaves one of
-/// them unstated. Feature `system-fonts`.
+/// The OS's own faces for the body text's and the monospace text's family,
+/// each asked for at its `weight` and `style`, from
+/// `native_theme::fonts::system_face` (spec §8.2), whose `SystemFace`
+/// carries the chosen face's bytes, its index in a collection file, and its
+/// own `family`, `weight` and `style` as fontdb records them; this crate
+/// reads the bytes, the weight and the style. None for a text that leaves
+/// its family, weight or style unstated. Each face is registered at that
+/// weight and style — the face's own, not the ones asked for. A face with a
+/// `wght` axis gets the theme's weight as a coordinate (spec §8.3); a face
+/// whose weight differs from the theme's and has no `wght` axis renders at
+/// its own weight and is a [`crate::Note::FontWeightAxisUnsupported`]; a
+/// family the OS has no face of is a [`crate::Note::FontFamilyUnavailable`]:
+/// it is drawn in the face `system_face` gives for the family the platform
+/// draws in its place, `native_theme::fonts::substitute_family_cached`
+/// (fontconfig's best match on Linux, what every native application there
+/// gets), which the note names, and keeps egui's own face where there is no
+/// such family or face. The platform is asked once per missing family and
+/// the answer kept for the process: the first ask runs on the calling
+/// thread, on Linux and the other fontconfig platforms one `fc-match`
+/// process with a 2 s timeout, and every later plan for that family starts
+/// none. The substitute's face is registered as a direct one is: under the
+/// family the theme asked for, at the face's own weight and style. The plan
+/// carries these lookup notes, and [`font_definitions`] returns them with
+/// its own, so they reach [`crate::ThemeAtlas::notes`] through
+/// [`crate::NextBuilder::build`]. Feature `system-fonts`, which enables
+/// native-theme's own `system-fonts` feature. That the names the macOS and
+/// Windows readers report resolve is verified on those platforms' CI
+/// runners (spec §8.2, §13).
 ///
 /// # Errors
 ///
@@ -925,8 +1049,9 @@ pub fn font_plan_from_system(r: &ResolvedTheme) -> Mapped<crate::fonts::FontPlan
 // Widgets' values no `Style` field carries
 // ---------------------------------------------------------------------------
 
-/// [`crate::dialog_button_order`]: which end of a dialog's button row its
-/// affirmative button sits at (`dialog.button_order`).
+/// `dialog.button_order`: which end of a dialog's button row its
+/// affirmative button sits at, the order in which to add a dialog's buttons
+/// (spec §5.2).
 ///
 /// # Errors
 ///
@@ -935,17 +1060,19 @@ pub fn dialog_button_order(r: &ResolvedTheme) -> Mapped<DialogButtonOrder> {
     stated(r.dialog.button_order, "dialog.button_order")
 }
 
-/// [`crate::list_header_height`]: a column header's height, in logical
-/// pixels (`list.header(NONE).min_size[1]`); `None` where the theme states
-/// none.
+/// `list.header(NONE).min_size[1]`, the height of a table's header row in
+/// logical pixels, for `TableBuilder::header(height, ..)`
+/// (`egui_extras/src/table.rs:452`), which no `Style` field reaches; `None`
+/// where the theme states none.
 #[must_use]
 pub fn list_header_height(r: &ResolvedTheme) -> Option<f32> {
     r.list.header(WidgetState::NONE).min_size[1]
 }
 
-/// [`crate::list_header_hover_background`]: the fill of a hovered
-/// column-header section, where a rule states one (`list.header(HOVER)
-/// .fill`); `None` where none does.
+/// `list.header(HOVER).fill` as an `egui::Color32`: the fill of a hovered
+/// column-header section, where a rule states one; `None` where none does.
+/// egui_extras' header row has no hover (`egui_extras/src/table.rs:490-506`);
+/// for a header the application paints.
 ///
 /// # Errors
 ///
@@ -958,9 +1085,9 @@ pub fn list_header_hover_background(r: &ResolvedTheme) -> Mapped<Option<Color32>
     )
 }
 
-/// [`crate::list_header_active_background`]: the fill of a pressed
-/// column-header section, where a rule states one (`list.header(PRESSED)
-/// .fill`); `None` where none does.
+/// `list.header(PRESSED).fill` as an `egui::Color32`: the fill of a pressed
+/// column-header section, where a rule states one; `None` where none does.
+/// As [`list_header_hover_background`].
 ///
 /// # Errors
 ///
@@ -973,9 +1100,13 @@ pub fn list_header_active_background(r: &ResolvedTheme) -> Mapped<Option<Color32
     )
 }
 
-/// [`crate::tooltip_show_delay`]: the delay between the pointer coming to
-/// rest on an element and its tooltip showing (`timings.tooltip_show_ms`);
-/// `None` where the theme states none, egui's own then staying.
+/// `timings.tooltip_show_ms` as a `Duration`: the delay between the pointer
+/// coming to rest on an element and its tooltip showing; `None` where the
+/// theme states none, egui's own then staying. The atlas already writes it,
+/// in seconds, into `Style::interaction.tooltip_delay`
+/// (`egui/src/style.rs:928`), which egui's own tooltips wait for
+/// (`egui/src/containers/tooltip.rs:238`); this is for a delay the
+/// application times itself.
 #[must_use]
 pub fn tooltip_show_delay(r: &ResolvedTheme) -> Option<Duration> {
     r.timings
@@ -983,7 +1114,7 @@ pub fn tooltip_show_delay(r: &ResolvedTheme) -> Option<Duration> {
         .map(|ms| Duration::from_millis(u64::from(ms)))
 }
 
-/// [`crate::scrollbar_groove_width`]: the vertical scroll bar's groove
+/// The vertical scroll bar's groove
 /// width, in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
 /// .min_size[0]`).
 ///
@@ -998,22 +1129,21 @@ pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     )
 }
 
-/// [`crate::border_corner_radius`]: the default corner radius
-/// (`layout.corner_radius`).
+/// `layout.corner_radius`, the default corner radius, in logical pixels.
 #[must_use]
 pub fn border_corner_radius(r: &ResolvedTheme) -> f32 {
     r.layout.corner_radius
 }
 
-/// [`crate::border_corner_radius_lg`]: the default large corner radius
-/// (`layout.corner_radius_lg`).
+/// `layout.corner_radius_lg`, the default large corner radius, in logical
+/// pixels.
 #[must_use]
 pub fn border_corner_radius_lg(r: &ResolvedTheme) -> f32 {
     r.layout.corner_radius_lg
 }
 
-/// [`crate::border_color`]: the border and divider colour
-/// (`colors.window.border`).
+/// `colors.window.border` as an `egui::Color32`: the border and divider
+/// colour.
 ///
 /// # Errors
 ///
@@ -1022,8 +1152,8 @@ pub fn border_color(r: &ResolvedTheme) -> Mapped<Color32> {
     stated(r.colors.window.border, "colors.window.border").map(to_color32)
 }
 
-/// [`crate::disabled_opacity`]: the whole widget's fade on top of its
-/// disabled colours (`colors.disabled_opacity`).
+/// `colors.disabled_opacity`, the opacity for disabled controls: the whole
+/// widget's fade on top of its disabled colours.
 #[must_use]
 pub fn disabled_opacity(r: &ResolvedTheme) -> f32 {
     r.colors.disabled_opacity
@@ -1080,7 +1210,9 @@ fn padded(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors
     })
 }
 
-/// [`crate::default_button`]: a dialog's default button, where a rule
+/// A dialog's default button where the theme gives it a look of its own:
+/// the fill, label colour and frame to hand `Button::fill`,
+/// `RichText::color` and `Button::stroke` at the call site, where a rule
 /// states its fill (`button.body(DEFAULT).fill`); its label colour
 /// `button.label(DEFAULT).color`, its frame `button.body(DEFAULT)`'s stroke
 /// colour and width, and under the pointer and focused the frame colours
@@ -1093,6 +1225,21 @@ fn padded(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors
 /// width does: egui's stock entries go from no frame at rest to 1.0
 /// hovered and active), else the frame's (spec §10, rule 0). `None` where
 /// no rule states the fill.
+///
+/// egui's `Button::fill` and `Button::stroke` override every on-hover effect
+/// ("Note that this will override any on-hover effects",
+/// `egui/src/widgets/button.rs:153-167` at egui 0.37.0), so one call draws
+/// one look in every state, and the states are the application's, from the
+/// button's previous response: at rest `fill`, `text` and `stroke`; while it
+/// was hovered, the same with `hover_stroke`; while it had the keyboard
+/// focus and was not pressed, the same with `focus_stroke`, since egui gives
+/// a focused button its `active` look (`egui/src/widget_style/mod.rs:212-222`
+/// at egui 0.37.0), which `Button::stroke` overrides as well; while it was
+/// pressed, `hover_stroke` with neither `fill` nor `text`, so that egui
+/// draws the plain button's pressed fill and label, which the `Role::Button`
+/// scope gives it, as Breeze draws a pressed default button
+/// (docs/platform-facts.md §2.3). A width that is not finite gives a frame 0
+/// wide.
 ///
 /// # Errors
 ///
@@ -1173,10 +1320,28 @@ fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
     }
 }
 
-/// [`crate::input_margin`]: the margin of a single-line `TextEdit`, from
-/// `input.field(NONE)`'s padding and stroke width over the «input» cell's
-/// `button_padding`, which `button.body(NONE)`'s and the field's give; a
-/// side the theme states none for, egui's own there.
+/// The margin of a single-line `TextEdit`, from `input.field(NONE)`'s
+/// padding and stroke width over the «input» cell's `button_padding`, which
+/// `button.body(NONE)`'s and the field's give, for `TextEdit::margin`
+/// (`egui-0.37.0/src/widgets/text_edit/builder.rs`, `TextEdit::margin`) or
+/// inside [`input_frame`]; no `Style` field holds it per side. Each side the
+/// theme states is that side plus the field's stroke width, exactly per
+/// side, because egui paints the field's stroke inside this margin where the
+/// platform's padding lies inside the border (spec §7.2): a margin handed to
+/// `TextEdit::margin` becomes the frame's inner margin less the stroke's
+/// width (`egui-0.37.0/src/widgets/text_edit/builder.rs:693-704`), and
+/// [`input_frame`] takes the stroke out of it the same way. A side the theme
+/// leaves unstated is the «input» cell's `spacing.button_padding`
+/// component, the padding egui's own `TextEdit` frame takes in that scope
+/// (`egui-0.37.0/src/theme/default_style.rs`,
+/// `StyleProvider<TextEditStyle>`): on an axis whose two sides are
+/// unstated, the base style's — the button's padding, else egui's own
+/// (`egui-0.37.0/src/style.rs:1568`) — so a field drawn with this margin and
+/// one drawn plain in the scope agree there, while the application's
+/// [`NextBuilder::style_patch`](crate::NextBuilder::style_patch) leaves
+/// `button_padding` alone: the accessors read only the theme. Built with
+/// [`convert::to_margin`](crate::convert::to_margin), so a side saturates at
+/// the `i8` bound of `epaint::Margin`.
 ///
 /// # Errors
 ///
@@ -1195,9 +1360,13 @@ pub fn input_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     ))
 }
 
-/// [`crate::text_area_margin`]: the margin of a multi-line `TextEdit`,
-/// `text_area.field(NONE)`'s padding and stroke width over
-/// [`input_margin`].
+/// The margin of a multi-line `TextEdit`, `text_area.field(NONE)`'s padding
+/// and stroke width over [`input_margin`], as [`input_margin`] is the
+/// single-line field's: each side the theme states plus the field's stroke
+/// width, exactly per side, and [`input_margin`]'s side on a side it leaves
+/// unstated. A platform pads its multi-line field apart from its single-line
+/// one (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line
+/// edit is 7 / 6, GTK's text view 0 where its entry is 9 / 0).
 ///
 /// # Errors
 ///
@@ -1213,10 +1382,68 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     ))
 }
 
-/// [`crate::input_frame`]: the frame of a single-line `TextEdit`, called
-/// as the crate root's is; a focused field outlined in the stroke colour a
-/// rule states for `input.field(FOCUSED)`, the resting stroke where none
-/// does.
+/// The frame of a single-line `TextEdit`, for `TextEdit::frame`
+/// (`egui-0.37.0/src/widgets/text_edit/builder.rs`, `TextEdit::frame`),
+/// which takes a frame it is handed in place of the theme's (`:693-694`,
+/// 0.37.0): egui's own frame for a mutable text,
+/// `StyleProvider<TextEditStyle>`'s (`egui-0.37.0/src/theme/default_style.rs`),
+/// but for its inner margin, [`input_margin`] where egui's is the scope's
+/// `button_padding`, and its focus stroke. egui outlines a field in the
+/// `Active` state of the previous pass's response — pressed, focused or
+/// clicked (`egui-0.37.0/src/widget_style/mod.rs`, `Response::widget_state`)
+/// — in `visuals.selection.stroke`, the selected text's colour, which the
+/// `Role::Input` cell holds (spec §5.4); this frame outlines a focused field
+/// in the stroke colour a rule states for `input.field(FOCUSED)` at the
+/// width of the state's own `bg_stroke`. Called inside the `Role::Input`
+/// scope with the id handed to `TextEdit::id`:
+/// `TextEdit::singleline(&mut s).id(id).frame(input_frame(ui, id, &r)?)`.
+/// Beside a frame, `TextEdit::margin` is unused
+/// (`egui-0.37.0/src/widgets/text_edit/builder.rs:693-704`).
+///
+/// Computed from `ui`'s style. The state is `ui.style().interact(&r)`
+/// (`egui/src/style.rs:355-357`) of `r = ui.ctx().read_response(id)`
+/// (`egui/src/context.rs:1350-1355`) — this pass's interaction, before the
+/// field is added, the entry `Response::widget_state` picks too
+/// (`egui-0.37.0/src/widget_style/mod.rs`) — or, where there is none yet,
+/// `widgets.active` when focused (below) and `widgets.inactive` otherwise —
+/// the entries `Widgets::style` gives a focused response and one neither
+/// hovered, pressed nor focused (`egui/src/style.rs:1273-1282`), where egui
+/// takes `Inactive` for a field with no response yet
+/// (`egui-0.37.0/src/theme/mod.rs`, `Ui::widget_style`); focused is
+/// `Response::has_focus`'s own body (`egui/src/response.rs:349-351`),
+/// `ui.ctx().input(|i| i.focused)` and `ui.ctx().memory(|m| m.has_focus(id))`,
+/// whether or not `read_response` returned a response (a field focused
+/// before its first pass). Focus moved while the field is added — by Tab
+/// (`egui/src/context.rs:1269-1270`, `egui/src/memory/mod.rs:659-668`) or by
+/// `Memory::request_focus` after this call — shows in the next pass: a key
+/// press or a click is an input event, after which egui runs that pass
+/// itself (`egui/src/input_state/mod.rs:655-663`, `egui/src/context.rs:469`,
+/// `:537-538`); a focus moved with no input event shows in the next pass
+/// that runs, which the application can request at once with
+/// `Context::request_repaint` (`egui/src/context.rs:1821`). Fill
+/// `ui.visuals().text_edit_bg_color()`; corner radius the state's; stroke
+/// the state's `bg_stroke`, or, focused, the focused field's stroke colour
+/// at the state's own `bg_stroke.width` (not egui's `selection.stroke.width`:
+/// a width that changed with the state could change the frame's
+/// whole-point margin, and the field's size, on focus) — or the resting
+/// `widgets.inactive.bg_stroke` where no rule states the focused stroke,
+/// the border not changing on focus (spec §5.4). The stroke and the state's
+/// `expansion` go on through egui's own
+/// `Frame::apply_stroke_and_expansion_without_layout_shift`
+/// (`egui-0.37.0/src/containers/frame.rs:313-323`), as egui's frame does:
+/// inner margin [`input_margin`] plus `round(expansion − stroke.width)`,
+/// outer margin `−round(expansion)`, each side saturating at the `i8` bound
+/// (`epaint-0.37.0/src/margin.rs`, `Margin`'s `Add` and `Sub`).
+///
+/// egui lays the field out by its frame's total margin,
+/// `Frame::total_margin` (`egui-0.37.0/src/containers/frame.rs:362-366`),
+/// whether the frame is its own or this one
+/// (`egui-0.37.0/src/widgets/text_edit/builder.rs:809`), and no shorter than
+/// the scope's `interact_size.y`, `TextEditStyle`'s least size
+/// (`StyleProvider<TextEditStyle>`, `builder.rs:546`, 0.37.0). The total
+/// margin is [`input_margin`] wherever `expansion − stroke.width` is whole;
+/// with a half-point stroke (spec §5.4) it is half a point less on every
+/// side, in egui's own frame and this one alike.
 ///
 /// # Errors
 ///
@@ -1237,8 +1464,10 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
     ))
 }
 
-/// [`crate::text_area_frame`]: the frame of a multi-line `TextEdit`, called
-/// as the crate root's is: [`input_frame`]'s, but for `text_area.field`'s
+/// [`input_frame`] for a multi-line `TextEdit`, called in the same
+/// `Role::Input` scope with the id handed to `TextEdit::id`:
+/// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
+/// The frame is the single-line field's, state for state, but for `text_area.field`'s
 /// margin ([`text_area_margin`]), its stroke width in every state, its
 /// resting stroke colour, its corner radius and its focused stroke colour
 /// (`text_area.field(FOCUSED)`), each the scope's where the theme states
@@ -1290,9 +1519,18 @@ pub(crate) fn expander_arrow(r: &ResolvedTheme) -> Option<Color32> {
     reads::icon(&r.expander.arrow(WidgetState::NONE)).map(to_color32)
 }
 
-/// [`crate::expander_icon`]: the expander's arrow for
-/// `CollapsingHeader::icon`, in `expander.arrow(NONE).color`, egui's own
-/// arrow where the theme states no colour.
+/// The expander's arrow, in `expander.arrow(NONE).color`, for
+/// `CollapsingHeader::icon` (`egui/src/containers/collapsing_header.rs:480`),
+/// egui's own arrow where the theme states no colour. egui's own arrow,
+/// `egui::collapsing_header::paint_default_icon` (`:336`), fills with the
+/// `fg_stroke.color` of the state it is in (`:337`, `:351-355`), which is
+/// the header text's colour too. The closure sets that colour to the
+/// arrow's in all five `widgets` states of a copy of the `Ui`'s style,
+/// calls `paint_default_icon` — egui's shape, egui's rotation — and
+/// restores the `Ui`'s previous `Arc<Style>` with `Ui::set_style`
+/// (`egui/src/ui.rs:387`), because it is handed the header's parent `Ui`
+/// (`:592`), whose later widgets must not see the change. Owns one
+/// `Option<Color32>`, so it is `'static` as `icon` requires.
 #[must_use = "hand the closure to CollapsingHeader::icon"]
 pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
     crate::accessors::expander_icon_from(expander_arrow(r))

@@ -3,10 +3,13 @@
 
 /// A widget role: the *content* style for one kind of widget.
 ///
-/// **Exactly one variant per widget field of [`ResolvedTheme`](crate::ResolvedTheme)**
-/// (`native-theme/src/model/resolved.rs:171-221`), in declaration order, `text_area` aside:
-/// a multi-line `TextEdit` is drawn in `Role::Input`, and its own border reaches it through
-/// [`text_area_margin`](crate::text_area_margin) and [`text_area_frame`](crate::text_area_frame).
+/// **Exactly one variant per widget field of
+/// [`ResolvedTheme`](native_theme::next::ResolvedTheme)**, `text_area`, `radio` and
+/// `menu_bar` aside: a multi-line `TextEdit` is drawn in `Role::Input`, and its own border
+/// reaches it through [`text_area_margin`](crate::next::text_area_margin) and
+/// [`text_area_frame`](crate::next::text_area_frame); a `RadioButton` is drawn in its
+/// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
+/// fields.
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
 /// grows one section; nothing else in this crate's API changes.
 ///
@@ -188,7 +191,9 @@ pub enum Surface {
     /// `Panel::{left,right,top,bottom}(..).frame(..)` (`egui/src/containers/panel.rs:413`).
     Panel(PanelSide),
     /// `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`): `defaults` chrome with
-    /// `layout.window_margin` ([`Builder::layout`](crate::Builder::layout)) as its inner margin on all four sides —
+    /// `layout.window_margin`
+    /// ([`LayoutMetrics::window_margin`](native_theme::next::LayoutMetrics::window_margin))
+    /// as its inner margin on all four sides —
     /// the gap between the window's edge and its content, which is what the application's
     /// `CentralPanel` is. Where `window_margin` is `None` (spec §2, *Unstated sizes*) the inner
     /// margin stays `Frame::central_panel`'s own `8` (`egui/src/containers/frame.rs:192`).
@@ -261,7 +266,8 @@ impl Role {
     }
 
     /// The stable identifier used in `mapping.toml` and the generated `src/mapping.md`, e.g.
-    /// `"combo_box"`. Equals the corresponding [`ResolvedTheme`](crate::ResolvedTheme) field name.
+    /// `"combo_box"`. Equals the corresponding
+    /// [`ResolvedTheme`](native_theme::next::ResolvedTheme) field name.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {

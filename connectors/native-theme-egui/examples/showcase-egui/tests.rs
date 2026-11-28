@@ -5705,6 +5705,22 @@ fn the_menu_icons_take_the_08_menu_icon_size() -> Result<(), String> {
 /// the single-line field lower than that.
 #[test]
 fn the_least_sizes_are_the_08_themes() -> Result<(), String> {
+    // The body holds four showcase harnesses at once, which overflows the 2 MiB stack a test
+    // thread gets by default (SIGABRT); it passed with `RUST_MIN_STACK=16777216`, so it runs on
+    // a thread given that 16 MiB stack.
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(least_sizes_are_the_08_themes)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_least_sizes_are_the_08_themes`]'s body.
+fn least_sizes_are_the_08_themes() -> Result<(), String> {
     use native_theme::next::{ButtonRule, InputRule, PartPatch, ThemePatch, WidgetState};
     let rect_of = |harness: &Harness<'_, App>, kind: &str| -> Result<egui::Rect, String> {
         harness

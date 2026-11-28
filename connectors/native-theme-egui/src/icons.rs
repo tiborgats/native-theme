@@ -629,8 +629,8 @@ fn now_ms(ctx: &egui::Context) -> u128 {
 /// boundary (spec §9.4). The caller hands that frame's `IconData`, `frames[i]`, to
 /// [`to_image_source`] under the icon's one key, and the URI follows the frame's bytes (spec §9.2).
 /// `None`, scheduling nothing, when the icon is not `AnimatedIcon::Frames` or
-/// `reduced_motion` is `true` (pass `atlas.accessibility().reduce_motion` or
-/// [`crate::is_reduced_motion`]) — draw `AnimatedIcon::first_frame()` then.
+/// `reduced_motion` is `true` (pass `atlas.accessibility().reduce_motion`) — draw
+/// `AnimatedIcon::first_frame()` then.
 #[must_use]
 pub fn animated_frame_index(
     ctx: &egui::Context,

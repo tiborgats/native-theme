@@ -166,15 +166,15 @@ fn slider_thumb_colours(
             unstated.hovered(rest_fill, own)
         }
     };
-    let active = press.map_or_else(|| unstated.active(rest_fill, hovered, own), &mut written);
+    let active = press.map_or_else(|| unstated.active(rest_fill, own), &mut written);
     w.hovered.bg_fill = hovered;
     w.active.bg_fill = active;
 }
 
 /// The splitter's three lines (`egui/src/containers/panel.rs:906-911`), one width: the resting
 /// line, the hover line and the drag line, the last in the pressed colour, else what `unstated`
-/// gives for it (the 0.7.2 model's copy: the hover line). `to_stroke`'s rule applies to the
-/// width: a non-finite `divider_width` keeps each stroke's own width, the colours are still
+/// gives for it (spec §10, rule 0). The stroke width rule (§7.2) applies to the width: a
+/// non-finite `divider_width` keeps each stroke's own width, the colours are still
 /// written, and the leaf is reported. Each of the three where stated.
 fn splitter_strokes(
     style: &mut egui::Style,
@@ -198,10 +198,9 @@ fn splitter_strokes(
     w.noninteractive.bg_stroke = line(w.noninteractive.bg_stroke, sp.color);
     w.hovered.fg_stroke = line(w.hovered.fg_stroke, sp.hover);
     let own = |e: &egui::style::WidgetVisuals| e.fg_stroke.color;
-    let drag = sp.pressed.map_or_else(
-        || unstated.active(rest, w.hovered.fg_stroke.color, own),
-        to_color32,
-    );
+    let drag = sp
+        .pressed
+        .map_or_else(|| unstated.active(rest, own), to_color32);
     w.active.fg_stroke = egui::Stroke::new(w.hovered.fg_stroke.width, drag);
 }
 
@@ -1080,7 +1079,7 @@ mod tests {
         src.popup_drop = None;
         src.window_shadow = true;
         src.popup_shadow = false;
-        let s = base_style_from(egui::Theme::Light, None, &src, true, &mut Vec::new());
+        let s = base_style_from(egui::Theme::Light, None, &src, &mut Vec::new());
         assert_eq!(
             s.visuals.window_shadow,
             to_shadow(own.window_shadow, shadow, true)
@@ -1091,7 +1090,7 @@ mod tests {
 
         src.window_shadow = false;
         src.popup_shadow = true;
-        let s = base_style_from(egui::Theme::Light, None, &src, true, &mut Vec::new());
+        let s = base_style_from(egui::Theme::Light, None, &src, &mut Vec::new());
         assert_eq!(s.visuals.window_shadow, egui::Shadow::NONE);
         assert_eq!(
             s.visuals.popup_shadow,

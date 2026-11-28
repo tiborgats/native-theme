@@ -17,14 +17,12 @@ use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_li
 use crate::{Note, Role};
 
 /// What a role cell is built with besides its source: the scheme, epaint's Body row (§6.15),
-/// the font definitions a stated row height is fitted on ([`fit_row_padding`]), and whether a
-/// hover or press the source leaves `None` takes egui's own treatment (spec §10, rule 0, the
-/// 0.8.0 model's) or the 0.7.2 model's copy (§6.1).
+/// and the font definitions a stated row height is fitted on ([`fit_row_padding`]). A hover or
+/// press the source leaves `None` takes egui's own treatment (spec §10, rule 0).
 pub(crate) struct CellInput<'a> {
     pub scheme: egui::Theme,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
-    pub rule_0: bool,
 }
 
 /// A [`CellInput`] with the treatment of an unstated state resolved.
@@ -52,12 +50,8 @@ pub(crate) fn role_cell_from(
         row_height: input.row_height,
         defs: input.defs,
         scaled_up: src.scaled_up,
-        unstated: if input.rule_0 {
-            Unstated::Egui(&own.visuals.widgets)
-        } else {
-            Unstated::Copy
-        },
-        layer: Layer::of_states(input.rule_0),
+        unstated: Unstated::Egui(&own.visuals.widgets),
+        layer: Layer::AsGiven,
     };
     let mut s = base.clone();
     match role {
@@ -958,7 +952,7 @@ fn toolbar(
             .map_or_else(|| cx.unstated.hovered(rest, own), to_color32);
         let pressed = active
             .color
-            .map_or_else(|| cx.unstated.active(rest, hovered, own), to_color32);
+            .map_or_else(|| cx.unstated.active(rest, own), to_color32);
         let own_width = |e: &egui::style::WidgetVisuals| e.bg_stroke.width;
         let mut width = |state: Read<f32>, entry: &egui::style::WidgetVisuals| {
             state.map(|(v, path)| {
@@ -967,10 +961,10 @@ fn toolbar(
         };
         let hovered_width = width(hover.width, &w.hovered)
             .unwrap_or_else(|| cx.unstated.hovered(w.hovered.bg_stroke.width, own_width));
-        // the 0.7.2 model states no width: its entries keep their own, as before
+        // an unstated pressed width: what `unstated` gives over the active entry's own
         let resting = w.active.bg_stroke.width;
         let pressed_width = width(active.width, &w.active)
-            .unwrap_or_else(|| cx.unstated.active(resting, resting, own_width));
+            .unwrap_or_else(|| cx.unstated.active(resting, own_width));
         w.hovered.bg_stroke = egui::Stroke::new(hovered_width, hovered);
         w.active.bg_stroke = egui::Stroke::new(pressed_width, pressed);
     }
@@ -1141,10 +1135,10 @@ fn combo_box(
     );
     // E10: an open combo box, drawn from `open` under `ComboBox::CLASS_OPEN` whatever the
     // pointer does (egui-0.37.0/src/theme/default_style.rs:41-45), as Breeze draws it: the fill
-    // as the hover's reaches its entry (a 0.7.2 state layer over the idle fill, opaque is exact),
-    // the border at the width `write_states` put there. Unstated, `open` keeps the resting look.
+    // as the hover's reaches its entry, the border at the width `write_states` put there.
+    // Unstated, `open` keeps the resting look.
     if let Some(fill) = cb.open_fill {
-        s.visuals.widgets.open.weak_bg_fill = cx.layer.paint(fill, cb.fill[0].map(|(c, _)| c));
+        s.visuals.widgets.open.weak_bg_fill = cx.layer.paint(fill);
     }
     set_color(&mut s.visuals.widgets.open.bg_stroke.color, cb.open_border);
     set_length(
@@ -1335,7 +1329,7 @@ mod tests {
     /// The base style of `r` on the 0.8.0 path (rule 0).
     fn base_of(scheme: egui::Theme, r: &ResolvedTheme, notes: &mut Vec<Note>) -> egui::Style {
         let src = base_source(r, notes);
-        base_style_from(scheme, None, &src, true, notes)
+        base_style_from(scheme, None, &src, notes)
     }
 
     /// `role`'s cell over `base` from `src`, a source a test may have changed, on the 0.8.0
@@ -1352,7 +1346,6 @@ mod tests {
             scheme,
             row_height: None,
             defs,
-            rule_0: true,
         };
         role_cell_from(role, base, src, &input, notes)
     }

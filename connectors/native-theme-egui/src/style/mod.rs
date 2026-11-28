@@ -42,9 +42,6 @@ pub(crate) struct Sources {
     /// states of its own ring, for a focus that followed no key press and for one that did; the
     /// 0.7.2 model states none.
     pub part_rings: Option<PartRingSources>,
-    /// Whether a hover or press the sources leave `None` takes egui's own treatment (spec §10,
-    /// rule 0, the 0.8.0 model's) or the 0.7.2 model's copy (§6.1).
-    pub rule_0: bool,
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -92,7 +89,6 @@ pub(crate) fn compile_from(
         input.scheme,
         input.row_height,
         &src.base,
-        src.rule_0,
         notes,
     ));
     let source = &src.cells;
@@ -100,7 +96,6 @@ pub(crate) fn compile_from(
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
-        rule_0: src.rule_0,
     };
     let variant_source = &src.variants;
     let mut cells: [[Arc<egui::Style>; 4]; 25] = std::array::from_fn(|_| {

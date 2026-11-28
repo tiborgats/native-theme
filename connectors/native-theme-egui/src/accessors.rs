@@ -70,16 +70,14 @@ pub(crate) fn default_button_from(
     let hover = src
         .hover
         .unwrap_or_else(|| unstated.hovered(src.frame, own));
-    let focus = src
-        .focus
-        .unwrap_or_else(|| unstated.active(src.frame, hover, own));
+    let focus = src.focus.unwrap_or_else(|| unstated.active(src.frame, own));
     let own_width = |e: &egui::style::WidgetVisuals| e.bg_stroke.width;
     let hover_width = src
         .hover_width
         .unwrap_or_else(|| unstated.hovered(src.width, own_width));
     let focus_width = src
         .focus_width
-        .unwrap_or_else(|| unstated.active(src.width, hover_width, own_width));
+        .unwrap_or_else(|| unstated.active(src.width, own_width));
     let line = |width: f32, color| egui::Stroke::new(clamp_length(finite_or(width, 0.0)), color);
     DefaultButton {
         fill: src.fill,

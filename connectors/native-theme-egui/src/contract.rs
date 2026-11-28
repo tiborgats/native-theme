@@ -856,7 +856,7 @@ fn converted(native: Native, sink: &Sink, inherited: Val) -> Result<Option<Val>,
         (Native::Number(x), Val::F32(base)) => Val::F32(if sink.path == "visuals.disabled_alpha" {
             convert::unit_interval(x)
         } else if sink.path.ends_with("stroke.width") {
-            convert::finite_or(x, base).max(0.0) // `to_stroke`'s width rule (§7.2)
+            convert::finite_or(x, base).max(0.0) // the stroke width rule (§7.2)
         } else if sink.path.contains("_margin.") {
             f32::from(convert::i8_from_f32_saturating(x)) // an `i8` margin side (§7.2)
         } else {
