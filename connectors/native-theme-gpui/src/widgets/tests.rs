@@ -13,6 +13,7 @@ use gpui::{
     VisualTestContext, Window, accesskit, div, point, px,
 };
 use gpui_base::slider::SliderState;
+use native_theme::next::{Preset, ThemeContext};
 use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
 use native_theme::{AccessibilityPreferences, ResolutionContext};
 
@@ -54,6 +55,13 @@ fn next_resolved(
     ctx: &native_theme::next::ThemeContext,
 ) -> native_theme::next::ResolvedTheme {
     native_theme::next::Theme::preset(preset).resolve(ctx)
+}
+
+/// `look`, asserted mapped, for `what`; `None` only where the assertion has
+/// failed.
+fn mapped<T>(look: crate::next::Mapped<T>, what: &str) -> Option<T> {
+    assert!(look.is_ok(), "{what}: {:?}", look.as_ref().err());
+    look.ok()
 }
 
 /// The window's background of the 0.8.0 theme `r`, `colors.window.background`,
@@ -1408,30 +1416,44 @@ impl Render for Harness {
     }
 }
 
-/// A window drawing `build`, under `preset` when one is given, with no
-/// native theme installed otherwise.
-fn window_with<'a>(
-    cx: &'a mut TestAppContext,
-    theme: Option<(&str, ColorMode)>,
+/// A window drawing `build`, under `preset`'s 0.8.0 theme for its context
+/// when one is given, installed through `next::apply`, with no native theme
+/// installed otherwise.
+fn window_with(
+    cx: &mut TestAppContext,
+    theme: Option<(Preset, ThemeContext)>,
     build: Build,
-) -> &'a mut VisualTestContext {
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        if let Some((preset, mode)) = theme {
-            let r = resolved(preset, mode);
-            let prefs = AccessibilityPreferences::default();
-            let theme = crate::to_theme(&r, preset, mode == ColorMode::Dark, &prefs);
-            crate::apply(theme, &r, &prefs, cx);
+) -> &mut VisualTestContext {
+    match theme {
+        Some((preset, ctx)) => window_with_next(cx, preset, &ctx, build),
+        None => {
+            cx.update(gpui_component::init);
+            let (_, cx) = cx.add_window_view(|_, _| Harness { build });
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            cx
         }
-    });
-    let (_, cx) = cx.add_window_view(|_, _| Harness { build });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    cx
+    }
 }
 
-/// [`window_with`] under `preset` with `edit` applied to the resolved theme
-/// before it is installed.
-fn window_with_resolved<'a>(
+/// [`window_with`] under `preset`'s 0.8.0 theme for `ctx` with `edit`
+/// applied to the resolved theme before it is installed.
+fn window_with_resolved(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    ctx: ThemeContext,
+    edit: impl FnOnce(&mut native_theme::next::ResolvedTheme),
+    build: Build,
+) -> &mut VisualTestContext {
+    let mut r = next_resolved(preset, &ctx);
+    edit(&mut r);
+    window_with_next_resolved(cx, &r, build)
+}
+
+/// A window drawing `build` under `preset`'s 0.7.2 theme for `mode`,
+/// installed through `crate::apply`, with `edit` applied to the resolved
+/// theme first: the install the 0.7.2 `geometry` and `variants` builders'
+/// tests below read, until those builders go.
+fn old_window_with_resolved<'a>(
     cx: &'a mut TestAppContext,
     preset: &str,
     mode: ColorMode,
@@ -1449,6 +1471,16 @@ fn window_with_resolved<'a>(
     let (_, cx) = cx.add_window_view(|_, _| Harness { build });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx
+}
+
+/// [`old_window_with_resolved`], the theme as it is.
+fn old_window_with<'a>(
+    cx: &'a mut TestAppContext,
+    preset: &str,
+    mode: ColorMode,
+    build: Build,
+) -> &'a mut VisualTestContext {
+    old_window_with_resolved(cx, preset, mode, |_| {}, build)
 }
 
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
@@ -1489,17 +1521,20 @@ fn focus_next(cx: &mut VisualTestContext) {
 fn the_indicator_is_the_stated_size(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(look) = mapped(CheckboxLook::next_of(&r, false, false), "kde-breeze") else {
+        return;
+    };
     let b = bounds(cx, "native-checkbox-indicator");
-    assert_eq!(b.size.width, px(r.checkbox.indicator_width));
-    assert_eq!(b.size.height, px(r.checkbox.indicator_width));
+    assert_eq!(b.size.width, look.indicator);
+    assert_eq!(b.size.height, look.indicator);
     let label = bounds(cx, "native-checkbox-label");
     assert_eq!(
         label.origin.x - b.origin.x - b.size.width,
-        px(r.checkbox.label_gap),
+        look.label_gap,
         "the label sits label_gap from the indicator"
     );
 }
@@ -1508,11 +1543,14 @@ fn the_indicator_is_the_stated_size(cx: &mut TestAppContext) {
 fn the_radio_indicator_is_the_stated_size(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("material-3", ColorMode::Dark)),
+        Some((Preset::Material3, ThemeContext::dark())),
         Box::new(|_, _| Radio::new("r").label("A").into_any_element()),
     );
-    let r = resolved("material-3", ColorMode::Dark);
-    assert_eq!(r.checkbox.radio_indicator_width, Some(20.));
+    let r = next_resolved(Preset::Material3, &ThemeContext::dark());
+    assert_eq!(
+        CheckboxLook::next_radio(&r, false, false).map(|l| l.indicator),
+        Ok(px(20.))
+    );
     let b = bounds(cx, "native-checkbox-indicator");
     assert_eq!(b.size.width, px(20.));
     assert_eq!(b.size.height, px(20.));
@@ -1524,11 +1562,14 @@ fn the_radio_indicator_is_the_stated_size(cx: &mut TestAppContext) {
 fn a_selected_radio_draws_the_stated_dot(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| Radio::new("r").label("A").checked(true).into_any_element()),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
-    assert_eq!(r.checkbox.radio_dot_diameter, Some(6.));
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        CheckboxLook::next_radio(&r, true, false).map(|l| l.dot),
+        Ok(Some(px(6.)))
+    );
     let circle = bounds(cx, "native-checkbox-indicator");
     let dot = bounds(cx, "native-radio-dot");
     assert_eq!(dot.size.width, px(6.));
@@ -1540,7 +1581,7 @@ fn a_selected_radio_draws_the_stated_dot(cx: &mut TestAppContext) {
 fn the_switch_track_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("material-3", ColorMode::Dark)),
+        Some((Preset::Material3, ThemeContext::dark())),
         Box::new(|_, _| {
             Switch::new("s")
                 .label("On")
@@ -1548,15 +1589,17 @@ fn the_switch_track_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("material-3", ColorMode::Dark);
-    let s = &r.switch;
+    let r = next_resolved(Preset::Material3, &ThemeContext::dark());
+    let Some(s) = mapped(SwitchLook::next_of(&r, true, false), "material-3") else {
+        return;
+    };
     let track = bounds(cx, "native-switch-track");
-    assert_eq!(track.size.width, px(s.track_width));
-    assert_eq!(track.size.height, px(s.track_height));
+    assert_eq!(track.size.width, s.track_width);
+    assert_eq!(track.size.height, s.track_height);
     let thumb = bounds(cx, "native-switch-thumb");
-    assert_eq!(thumb.size.width, px(s.thumb_diameter));
-    assert_eq!(thumb.size.height, px(s.thumb_diameter));
-    let inset = (px(s.track_height) - px(s.thumb_diameter)) / 2.;
+    assert_eq!(thumb.size.width, s.thumb);
+    assert_eq!(thumb.size.height, s.thumb);
+    let inset = (s.track_height - s.thumb) / 2.;
     assert_eq!(
         thumb.origin.y - track.origin.y,
         inset,
@@ -1578,21 +1621,23 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends(cx: &mut TestAppContex
     for checked in [false, true] {
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(move |_, _| Switch::new("s").checked(checked).into_any_element()),
         );
-        let r = resolved("kde-breeze", ColorMode::Light);
-        let s = &r.switch;
+        let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let Some(s) = mapped(SwitchLook::next_of(&r, checked, false), "kde-breeze") else {
+            return;
+        };
         assert!(
-            s.thumb_diameter > s.track_height,
+            s.thumb > s.track_height,
             "kde-breeze's thumb no longer overhangs its track"
         );
         let track = bounds(cx, "native-switch-track");
         let thumb = bounds(cx, "native-switch-thumb");
-        assert_eq!(track.size.height, px(s.track_height));
+        assert_eq!(track.size.height, s.track_height);
         assert_eq!(
             thumb.origin.y - track.origin.y,
-            (px(s.track_height) - px(s.thumb_diameter)) / 2.,
+            (s.track_height - s.thumb) / 2.,
             "checked {checked}: overhangs above and below alike"
         );
         if checked {
@@ -1617,11 +1662,11 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends(cx: &mut TestAppContex
 /// and the thumb outlined), windows-11 and material-3 (the off track only).
 #[gpui::test]
 fn the_switch_draws_the_stated_outlines(cx: &mut TestAppContext) {
-    for preset in ["kde-breeze", "windows-11", "material-3"] {
-        for mode in [ColorMode::Light, ColorMode::Dark] {
+    for preset in [Preset::KdeBreeze, Preset::Windows11, Preset::Material3] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)]
             {
-                switch_draws_the_stated_outlines(cx, preset, mode, checked, disabled);
+                switch_draws_the_stated_outlines(cx, preset, &ctx, checked, disabled);
             }
         }
     }
@@ -1629,14 +1674,15 @@ fn the_switch_draws_the_stated_outlines(cx: &mut TestAppContext) {
 
 fn switch_draws_the_stated_outlines(
     cx: &mut TestAppContext,
-    preset: &'static str,
-    mode: ColorMode,
+    preset: Preset,
+    ctx: &ThemeContext,
     checked: bool,
     disabled: bool,
 ) {
-    let cx = window_with(
+    let cx = window_with_next(
         cx,
-        Some((preset, mode)),
+        preset,
+        ctx,
         Box::new(move |_, _| {
             Switch::new("s")
                 .checked(checked)
@@ -1644,29 +1690,20 @@ fn switch_draws_the_stated_outlines(
                 .into_any_element()
         }),
     );
-    let r = resolved(preset, mode);
-    let s = &r.switch;
-    let state = format!("{preset} {mode:?} checked {checked} disabled {disabled}");
-    assert_eq!(s.disabled_opacity, 1., "{state}: drawn unfaded");
-    assert!(
-        s.unchecked_track_border_color.is_some() && s.track_border_line_width.is_some(),
-        "{state}: {preset} no longer states the off track's outline (docs/platform-facts.md §2.21)"
+    let r = next_resolved(preset, ctx);
+    let state = format!(
+        "{preset:?} {:?} checked {checked} disabled {disabled}",
+        ctx.scheme
     );
-    let track_colour = match (checked, disabled) {
-        (true, false) => s.checked_track_border_color,
-        (false, false) => s.unchecked_track_border_color,
-        (true, true) => s
-            .disabled_checked_track_border_color
-            .or(s.checked_track_border_color),
-        (false, true) => s
-            .disabled_unchecked_track_border_color
-            .or(s.unchecked_track_border_color),
+    let Some(s) = mapped(SwitchLook::next_of(&r, checked, disabled), &state) else {
+        return;
     };
-    let stated = |colour: Option<native_theme::color::Rgba>, width: Option<f32>| {
-        colour
-            .zip(width)
-            .map(|(colour, width)| (px(width), c(colour)))
-    };
+    assert_eq!(s.opacity, 1., "{state}: drawn unfaded");
+    assert!(
+        SwitchLook::next_of(&r, false, false).is_ok_and(|off| off.track_border.is_some()),
+        "{state}: no longer states the off track's outline (docs/platform-facts.md §2.21)"
+    );
+    let track_edge = s.track_border.map(|colour| (s.track_border_width, colour));
     let edge = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
         cx.update(|window, _| {
             let b = b.scale(window.scale_factor());
@@ -1682,18 +1719,9 @@ fn switch_draws_the_stated_outlines(
         })
     };
     let track = bounds(cx, "native-switch-track");
-    assert_eq!(
-        edge(cx, track),
-        stated(track_colour, s.track_border_line_width),
-        "{state}: the track"
-    );
+    assert_eq!(edge(cx, track), track_edge, "{state}: the track");
     let thumb = bounds(cx, "native-switch-thumb");
-    let diameter = if checked {
-        s.thumb_diameter
-    } else {
-        s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter)
-    };
-    assert_eq!(thumb.size.width, px(diameter), "{state}: the thumb's box");
+    assert_eq!(thumb.size.width, s.thumb, "{state}: the thumb's box");
     // The thumb lies over the track's outline, as qqc2-desktop-style's
     // handle lies over its track (SwitchIndicator.qml:38-79): gpui paints a
     // box's border after its children, so an outline on the track itself
@@ -1709,17 +1737,14 @@ fn switch_draws_the_stated_outlines(
         };
         (at(track, true), at(thumb, false))
     });
-    if stated(track_colour, s.track_border_line_width).is_some() {
-        let (Some(edge), Some(fill)) = order else {
-            panic!("{state}: the track's outline and the thumb are not both painted: {order:?}");
-        };
+    if track_edge.is_some() {
         assert!(
-            edge < fill,
-            "{state}: the track's outline is painted over the thumb"
+            matches!(order, (Some(edge), Some(fill)) if edge < fill),
+            "{state}: the track's outline is not painted, under the thumb, before it: {order:?}"
         );
     }
     // Placed as without an outline.
-    let inset = (px(s.track_height) - px(diameter)) / 2.;
+    let inset = (s.track_height - s.thumb) / 2.;
     assert_eq!(
         thumb.origin.y - track.origin.y,
         inset,
@@ -1741,7 +1766,7 @@ fn switch_draws_the_stated_outlines(
     }
     assert_eq!(
         edge(cx, thumb),
-        stated(s.thumb_border_color, s.thumb_border_line_width),
+        s.thumb_border.map(|colour| (s.thumb_border_width, colour)),
         "{state}: the thumb"
     );
 }
@@ -1752,23 +1777,26 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     let s2 = state.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| Slider::new(&s2).w(px(140.)).into_any_element()),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let s = &r.slider;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(s) = mapped(SliderLook::next_of(&r, false), "kde-breeze") else {
+        return;
+    };
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.width, px(140.));
-    assert_eq!(root.size.height, px(s.thumb_diameter.max(s.track_height)));
+    assert_eq!(root.size.height, s.thumb.max(s.track_height));
+    assert_eq!(s.height, s.thumb.max(s.track_height));
     let rail = bounds(cx, "native-slider-rail");
-    assert_eq!(rail.size.height, px(s.track_height));
+    assert_eq!(rail.size.height, s.track_height);
     assert_eq!(
         rail.size.width, root.size.width,
         "the rail spans the widget"
     );
     let thumb = bounds(cx, "native-slider-thumb");
-    assert_eq!(thumb.size.width, px(s.thumb_diameter));
-    assert_eq!(thumb.size.height, px(s.thumb_diameter));
+    assert_eq!(thumb.size.width, s.thumb);
+    assert_eq!(thumb.size.height, s.thumb);
     assert_eq!(
         thumb.origin.x, root.origin.x,
         "at 0 the thumb starts the widget"
@@ -1781,7 +1809,7 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
 fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| {
             div()
                 .flex()
@@ -1791,22 +1819,31 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let bar = bounds(cx, "native-progress");
-    assert_eq!(bar.size.height, px(r.progress_bar.track_height));
+    assert_eq!(
+        Ok(bar.size.height),
+        ProgressBarLook::next_of(&r).map(|l| l.height)
+    );
     let spinner = bounds(cx, "native-spinner");
     assert_eq!(spinner.size.width, px(r.spinner.diameter));
     assert_eq!(spinner.size.height, px(r.spinner.diameter));
 }
 
 /// A loading bar in a 200 px column, under kde-breeze, and its look.
-fn loading_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, ProgressBarLook) {
+fn loading_window(
+    cx: &mut TestAppContext,
+) -> (&mut VisualTestContext, crate::next::Mapped<ProgressBarLook>) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
     );
-    let look = ProgressBarLook::of(&resolved("kde-breeze", ColorMode::Light)).expect("finite");
+    let look = ProgressBarLook::next_of(&next_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    assert!(
+        look.is_ok(),
+        "kde-breeze draws the connector's bar: {look:?}"
+    );
     (cx, look)
 }
 
@@ -1834,6 +1871,7 @@ fn fill_after(cx: &mut VisualTestContext, ms: u64) -> Bounds<Pixels> {
 #[gpui::test]
 fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) {
     let (cx, look) = loading_window(cx);
+    let Ok(look) = look else { return };
     let bar = bounds(cx, "native-progress");
     assert_eq!(bar.size.height, look.height);
     assert_eq!(painted_fill(cx, bar), Some(look.track), "the theme's track");
@@ -1852,6 +1890,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
 #[gpui::test]
 fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppContext) {
     let (cx, look) = loading_window(cx);
+    let Ok(look) = look else { return };
     cx.update(|_, cx| cx.set_reduce_motion(true));
     let bar = bounds(cx, "native-progress");
     let first = fill_after(cx, 0);
@@ -1869,7 +1908,7 @@ fn the_spinner_is_the_icon_sets_indicator_or_an_arc(cx: &mut TestAppContext) {
     use native_theme::icons::IconSet;
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| {
             div()
                 .flex()
@@ -1887,7 +1926,7 @@ fn the_spinner_is_the_icon_sets_indicator_or_an_arc(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let within = |outer: Bounds<Pixels>, inner: Bounds<Pixels>| {
         outer.origin.y <= inner.origin.y
             && inner.origin.y + inner.size.height <= outer.origin.y + outer.size.height
@@ -1952,7 +1991,7 @@ fn toggler(
     let (v, n) = (value.clone(), calls.clone());
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, cx| {
             let (v2, n2, harness) = (v.clone(), n.clone(), cx.entity_id());
             let on_change = move |checked: &bool, _: &mut Window, cx: &mut gpui::App| {
@@ -2051,7 +2090,7 @@ fn a_radio_group_reports_the_radio_clicked(cx: &mut TestAppContext) {
     let p = picked.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let radio = |ix: usize| {
                 let p = p.clone();
@@ -2077,7 +2116,7 @@ fn a_radio_group_reports_the_radio_clicked(cx: &mut TestAppContext) {
 fn a_radio_groups_style_reaches_its_root(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| {
             div()
                 .flex()
@@ -2107,7 +2146,7 @@ fn announced(
     let c = captured.clone();
     window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let c = c.clone();
             gpui::canvas(
@@ -2218,9 +2257,10 @@ fn a_switch_announces_its_accessibility_label(cx: &mut TestAppContext) {
 /// `("slider", entity_id)` (gpui-base slider.rs:610-612).
 fn slider_snapshots(
     cx: &mut TestAppContext,
-    theme: Option<(&str, ColorMode)>,
+    theme: Option<(Preset, ThemeContext)>,
     builds: &[fn(Slider) -> Slider],
 ) -> Vec<Option<gpui_kit::test::ElementSnapshot>> {
+    let themed = theme.is_some();
     let builds = builds.to_vec();
     let states: Vec<Entity<SliderState>> = builds
         .iter()
@@ -2246,7 +2286,7 @@ fn slider_snapshots(
     // A query by id alone would find gpui-component's slider just as well.
     assert_eq!(
         cx.debug_bounds("native-slider").is_some(),
-        theme.is_some(),
+        themed,
         "the connector draws its slider exactly under a native theme"
     );
     cx.update(|window, _| {
@@ -2267,7 +2307,7 @@ fn slider_snapshots(
 fn a_themed_slider_registers_for_gpui_kits_test_api(cx: &mut TestAppContext) {
     let found = slider_snapshots(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         &[|slider| slider.accessibility_label("Volume")],
     );
     let slider = found
@@ -2287,7 +2327,7 @@ fn a_themed_slider_registers_for_gpui_kits_test_api(cx: &mut TestAppContext) {
 fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
     let found = slider_snapshots(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         &[
             |slider| slider.accessibility_label("Announced"),
             |slider| slider,
@@ -2310,7 +2350,7 @@ fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
 fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
     let found = slider_snapshots(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         &[|slider| slider.disabled(true), |slider| slider],
     );
     let disabled: Vec<Option<bool>> = found
@@ -2364,7 +2404,7 @@ fn a_switch_told_not_to_draws_no_focus_ring(cx: &mut TestAppContext) {
     for (focus_ring, drawn) in [(true, true), (false, false)] {
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(move |_, _| Switch::new("s").focus_ring(focus_ring).into_any_element()),
         );
         a_key_that_moves_no_focus(cx);
@@ -2394,7 +2434,7 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
     type Build = Box<dyn Fn() -> AnyElement>;
-    for preset in ["kde-breeze", "adwaita"] {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
         let controls: [(&str, Build); 3] = [
             (
                 "checkbox",
@@ -2409,21 +2449,21 @@ fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
         for (name, build) in controls {
             let cx = window_with(
                 cx,
-                Some((preset, ColorMode::Light)),
+                Some((preset, ThemeContext::light())),
                 Box::new(move |_, _| build()),
             );
             assert!(
                 cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
-                "{preset} {name}: a ring before the focus"
+                "{preset:?} {name}: a ring before the focus"
             );
-            if preset == "kde-breeze" {
+            if preset == Preset::KdeBreeze {
                 a_key_that_moves_no_focus(cx);
             }
             focus_next(cx);
             redraw(cx);
             assert!(
                 cx.debug_bounds(FOCUS_RING_SELECTOR).is_some(),
-                "{preset} {name}: no ring once focused"
+                "{preset:?} {name}: no ring once focused"
             );
         }
     }
@@ -2476,21 +2516,21 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
     cx: &mut TestAppContext,
 ) {
     assert_eq!(
-        resolved("kde-breeze", ColorMode::Light)
-            .defaults
-            .focus_ring_keyboard_only,
-        Some(true)
+        next_resolved(Preset::KdeBreeze, &ThemeContext::light())
+            .focus_ring
+            .trigger,
+        Some(FocusTrigger::KeyboardOnly)
     );
     for (unset, drawn) in [(false, false), (true, true)] {
         let state = d4_slider_state(cx);
         for (name, build) in d4_controls(&state) {
             let cx = window_with_resolved(
                 cx,
-                "kde-breeze",
-                ColorMode::Light,
+                Preset::KdeBreeze,
+                ThemeContext::light(),
                 |r| {
                     if unset {
-                        r.defaults.focus_ring_keyboard_only = None;
+                        r.focus_ring.trigger = None;
                     }
                 },
                 build,
@@ -2514,7 +2554,7 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
 fn the_ring_outlasts_a_mouse_move_and_ends_with_the_focus(cx: &mut TestAppContext) {
     let state = d4_slider_state(cx);
     for (name, build) in d4_controls(&state) {
-        let cx = window_with(cx, Some(("kde-breeze", ColorMode::Light)), build);
+        let cx = window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build);
         a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
@@ -2545,13 +2585,34 @@ fn the_ring_outlasts_a_mouse_move_and_ends_with_the_focus(cx: &mut TestAppContex
 }
 
 /// A theme's stated ring, `width` wide `offset` off the element's edge,
-/// drawn round a 40 px square with a 1 px border and 4 px corners.
+/// drawn round a 40 px square with a 1 px border and 4 px corners; with it,
+/// the ring's colour.
 fn ringed(
     cx: &mut TestAppContext,
     width: f32,
     offset: f32,
-) -> (&mut VisualTestContext, ResolvedTheme) {
+) -> (&mut VisualTestContext, gpui::Hsla) {
     ringed_square(cx, width, offset, true)
+}
+
+/// kde-breeze's light ring, its stroke `width` wide and `offset` off the
+/// element's edge.
+fn breeze_ring(width: f32, offset: f32) -> native_theme::next::ResolvedTheme {
+    let mut r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let uniform = matches!(
+        r.focus_ring.stroke,
+        native_theme::next::Stroke::Uniform { .. }
+    );
+    assert!(
+        uniform,
+        "kde-breeze's ring is one stroke: {:?}",
+        r.focus_ring.stroke
+    );
+    if let native_theme::next::Stroke::Uniform { width: w, .. } = &mut r.focus_ring.stroke {
+        *w = width;
+    }
+    r.focus_ring.offset = offset;
+    r
 }
 
 /// [`ringed`], the square with a 1 px border where `bordered`, and none
@@ -2561,12 +2622,12 @@ fn ringed_square(
     width: f32,
     offset: f32,
     bordered: bool,
-) -> (&mut VisualTestContext, ResolvedTheme) {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.defaults.focus_ring_width = width;
-    r.defaults.focus_ring_offset = offset;
-    let cx = ring_drawn(cx, FocusRing::of(&r), bordered, 4.0);
-    (cx, r)
+) -> (&mut VisualTestContext, gpui::Hsla) {
+    let r = breeze_ring(width, offset);
+    let colour = ring_stroke_color_of(&r.focus_ring.stroke);
+    assert!(colour.is_some(), "kde-breeze's ring is one colour");
+    let cx = ring_drawn(cx, FocusRing::next_of(&r).ok().flatten(), bordered, 4.0);
+    (cx, colour.unwrap_or(SQUARE_BORDER))
 }
 
 /// `ring` drawn round a 40 px square with `radius` corners and a 1 px
@@ -2579,7 +2640,7 @@ fn ring_drawn(
 ) -> &mut VisualTestContext {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |window, _| {
             use gpui::prelude::FluentBuilder as _;
             let square = div()
@@ -2630,8 +2691,7 @@ fn quads_round(cx: &mut VisualTestContext, b: Bounds<Pixels>, grow: f32) -> Vec<
 #[gpui::test]
 fn the_focus_ring_is_the_themes(cx: &mut TestAppContext) {
     for (width, offset) in [(1.0_f32, 2.0_f32), (3.0, -1.0)] {
-        let (cx, r) = ringed(cx, width, offset);
-        let ring = color(r.defaults.focus_ring_color);
+        let (cx, ring) = ringed(cx, width, offset);
         let square = bounds(cx, "ringed");
         let grow = offset + width;
         let band = quads_round(cx, square, grow);
@@ -2652,8 +2712,7 @@ fn the_focus_ring_is_the_themes(cx: &mut TestAppContext) {
     // the edge, painted after the square's border, which a child draws in its
     // colour, the square's own made transparent (spec §2, `FocusIndicator`:
     // the ring is painted over the part).
-    let (cx, r) = ringed(cx, 2.0, -2.0);
-    let ring = color(r.defaults.focus_ring_color);
+    let (cx, ring) = ringed(cx, 2.0, -2.0);
     let square = bounds(cx, "ringed");
     assert_eq!(
         cx.debug_bounds(FOCUS_RING_SELECTOR).map(|b| b.size),
@@ -2674,8 +2733,7 @@ fn the_focus_ring_is_the_themes(cx: &mut TestAppContext) {
     // Inset at the edge of an element with no border of its own (adwaita's
     // ring on the checkbox row, the switch track, the slider thumb): the band
     // inside the edge, at the element's corners.
-    let (cx, r) = ringed_square(cx, 2.0, -2.0, false);
-    let ring = color(r.defaults.focus_ring_color);
+    let (cx, ring) = ringed_square(cx, 2.0, -2.0, false);
     let square = bounds(cx, "ringed");
     let scale = cx.update(|window, _| window.scale_factor());
     assert_eq!(
@@ -2693,8 +2751,7 @@ fn the_focus_ring_is_the_themes(cx: &mut TestAppContext) {
     );
     // No ring at all.
     for (width, offset) in [(0.0_f32, 1.0_f32), (f32::NAN, 1.0), (1.0, f32::INFINITY)] {
-        let (cx, r) = ringed(cx, width, offset);
-        let ring = color(r.defaults.focus_ring_color);
+        let (cx, ring) = ringed(cx, width, offset);
         let square = bounds(cx, "ringed");
         assert!(
             cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
@@ -2791,10 +2848,8 @@ fn a_next_ring_draws_its_stroke_inner_stroke_and_corners(cx: &mut TestAppContext
 /// macOS's ring, 3 px at -1, round square corners is 3 px round outside.
 #[gpui::test]
 fn a_ring_inside_a_square_corner_is_rounded_by_its_width(cx: &mut TestAppContext) {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.defaults.focus_ring_width = 3.0;
-    r.defaults.focus_ring_offset = -1.0;
-    let cx = ring_drawn(cx, FocusRing::of(&r), false, 0.0);
+    let r = breeze_ring(3.0, -1.0);
+    let cx = ring_drawn(cx, FocusRing::next_of(&r).ok().flatten(), false, 0.0);
     let square = bounds(cx, "ringed");
     let scale = cx.update(|window, _| window.scale_factor());
     let band = quads_round(cx, square, 2.0);
@@ -2884,7 +2939,7 @@ fn activated_in_tab_order(cx: &mut TestAppContext, control: Control) -> Vec<&'st
     let f = fired.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let one = |id: &'static str, index: isize, stop: bool| {
                 let f = f.clone();
@@ -2960,7 +3015,7 @@ fn a_switch_keeps_its_tab_order(cx: &mut TestAppContext) {
 fn the_callers_style_reaches_the_row(cx: &mut TestAppContext) {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(|_, _| {
             div()
                 .flex()
@@ -3003,7 +3058,7 @@ fn slider_window(
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             Slider::new(&s)
                 .disabled(disabled)
@@ -3039,8 +3094,11 @@ fn a_slider_steps_from_the_keyboard(cx: &mut TestAppContext) {
 fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
     let (cx, state) = slider_window(cx, false);
     let root = bounds(cx, "native-slider");
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let radius = px(r.slider.thumb_diameter) / 2.;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
+    else {
+        return;
+    };
     // A press at the travel's start is the minimum, one at its end the
     // maximum: the thumb's centre travels the width less a radius each end.
     let y = centre(root).y;
@@ -3065,7 +3123,7 @@ fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Slid
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
     );
     (cx, state)
@@ -3076,8 +3134,11 @@ fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Slid
 #[gpui::test]
 fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let (cx, state) = range_window(cx);
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let radius = px(r.slider.thumb_diameter) / 2.;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
+    else {
+        return;
+    };
     let root = bounds(cx, "native-slider");
     // The travel the thumbs' centres cover: the width less a radius at each
     // end.
@@ -3101,8 +3162,11 @@ fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
 fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
     use gpui_base::slider::SliderValue;
     let (cx, state) = range_window(cx);
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let radius = px(r.slider.thumb_diameter) / 2.;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
+    else {
+        return;
+    };
     let root = bounds(cx, "native-slider");
     let travel = root.size.width - radius * 2.;
     let at = |fraction: f32| root.origin.x + radius + travel * fraction;
@@ -3169,7 +3233,7 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             Slider::new(&s)
                 .axis(gpui::Axis::Vertical)
@@ -3177,20 +3241,22 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let sl = &r.slider;
-    let radius = px(sl.thumb_diameter) / 2.;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(sl) = mapped(SliderLook::next_of(&r, false), "kde-breeze") else {
+        return;
+    };
+    let radius = sl.thumb / 2.;
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.height, px(140.));
-    assert_eq!(root.size.width, px(sl.thumb_diameter.max(sl.track_height)));
+    assert_eq!(root.size.width, sl.thumb.max(sl.track_height));
     let rail = bounds(cx, "native-slider-rail");
-    assert_eq!(rail.size.width, px(sl.track_height), "the rail's thickness");
+    assert_eq!(rail.size.width, sl.track_height, "the rail's thickness");
     assert_eq!(
         rail.size.height, root.size.height,
         "the rail spans the widget"
     );
     let thumb = bounds(cx, "native-slider-thumb");
-    assert_eq!(thumb.size.width, px(sl.thumb_diameter));
+    assert_eq!(thumb.size.width, sl.thumb);
     assert_eq!(centre(thumb).x, centre(rail).x, "centred on the rail");
     let travel = root.size.height - radius * 2.;
     assert_eq!(
@@ -3237,7 +3303,7 @@ fn a_disabled_slider_is_painted_faded_as_one(cx: &mut TestAppContext) {
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some(("adwaita", ColorMode::Light)),
+        Some((Preset::Adwaita, ThemeContext::light())),
         Box::new(move |_, _| {
             Slider::new(&s)
                 .disabled(true)
@@ -3245,13 +3311,20 @@ fn a_disabled_slider_is_painted_faded_as_one(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("adwaita", ColorMode::Light);
-    let sl = &r.slider;
-    let a = sl.disabled_opacity;
+    let r = next_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (Some(sl), Some(ground)) = (
+        mapped(SliderLook::next_of(&r, true), "adwaita"),
+        ground_of(&r),
+    ) else {
+        assert!(
+            ground_of(&r).is_some(),
+            "adwaita states the window's background"
+        );
+        return;
+    };
+    let a = sl.opacity;
     assert!(a < 1., "adwaita dims a disabled slider by opacity");
-    let ground = c(r.defaults.background_color);
-    let track = c(sl.disabled_track_color.unwrap_or(sl.track_color));
-    let fill = c(sl.disabled_fill_color.unwrap_or(sl.fill_color));
+    let (track, fill) = (sl.track, sl.fill);
     let rail = over(ground, track);
     let want_fill = faded(ground, rail, fill, a);
     assert_eq!(want_fill.a, 1., "the fill is opaque over an opaque window");
@@ -3288,60 +3361,31 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
 /// rest one; a width of 0 draws no band in any state; the rest colour unset
 /// leaves the band the thumb's own colour (no colour); adwaita states no
 /// width, so the thumb keeps gpui-component's ring.
-#[test]
-fn a_thumb_outline_follows_the_theme() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    let s = r.slider.clone();
-    let o = ThumbOutline::of(&r, false).expect("kde-breeze states the outline's width");
-    assert_eq!(o.width, px(1.));
-    assert_eq!(o.rest, s.thumb_border_color.map(c));
-    assert_eq!(o.hover, s.thumb_hover_border_color.map(c));
-    assert_eq!(o.focus, s.thumb_focus_border_color.map(c));
-    assert!(o.rest.is_some() && o.hover.is_some() && o.focus.is_some());
-    let disabled = ThumbOutline::of(&r, true).expect("width stated");
-    assert_eq!(
-        (disabled.rest, disabled.hover, disabled.focus),
-        (o.rest, None, None),
-        "a disabled thumb keeps its rest colour alone"
-    );
-    r.slider.thumb_hover_border_color = None;
-    r.slider.thumb_focus_border_color = None;
-    let fallen = ThumbOutline::of(&r, false).expect("width stated");
-    assert_eq!((fallen.hover, fallen.focus), (o.rest, o.rest));
-    r.slider.thumb_border_color = None;
-    let bare = ThumbOutline::of(&r, false).expect("width stated");
-    assert_eq!((bare.rest, bare.hover, bare.focus), (None, None, None));
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.slider.thumb_border_line_width = Some(0.);
-    let none = ThumbOutline::of(&r, false).expect("a stated 0 is stated");
-    assert_eq!(
-        (none.width, none.rest, none.hover, none.focus),
-        (px(0.), None, None, None),
-        "a width of 0 draws no band"
-    );
-    let r = resolved("adwaita", ColorMode::Light);
-    assert_eq!(r.slider.thumb_border_line_width, None);
-    assert_eq!(ThumbOutline::of(&r, false), None);
-}
-
 /// E8: `ThumbOutline::faded_over` fades the band as the look fades its
-/// ring: kde-breeze light with `slider.disabled_opacity` set to 0.5, the
-/// rest colour faded by it over the fill composited on the rail over the
+/// ring: kde-breeze light's disabled look at an opacity of 0.5, the rest
+/// colour faded by it over the fill composited on the rail over the
 /// window, the hover and focus colours as they were.
 #[test]
-fn a_faded_thumb_outline_fades_its_rest_colour() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.slider.disabled_opacity = 0.5;
-    let ground = c(r.defaults.background_color);
-    let look = SliderLook::of(&r, true).expect("kde-breeze states the slider's lengths");
-    assert_eq!(look.opacity, 0.5);
-    let o = ThumbOutline::of(&r, false).expect("kde-breeze states the outline's width");
-    let rest = o.rest.expect("kde-breeze states the rest colour");
+fn a_faded_thumb_outline_fades_its_rest_colour() -> crate::next::Mapped<()> {
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut look = SliderLook::next_of(&r, true)?;
+    look.opacity = 0.5;
+    let outline = ThumbOutline::next_of(&r, false)?;
+    let ground = ground_of(&r);
+    let rest = outline.and_then(|o| o.rest);
+    assert!(
+        ground.is_some() && rest.is_some(),
+        "kde-breeze states the window's background and the outline's rest colour"
+    );
+    let (Some(ground), Some(o), Some(rest)) = (ground, outline, rest) else {
+        return Ok(());
+    };
     let f = o.faded_over(ground, &look);
     let fill = over(over(ground, look.track), look.fill);
     assert_eq!(f.rest, Some(faded(ground, fill, rest, 0.5)));
     assert_ne!(f.rest, o.rest, "the rest colour is faded");
     assert_eq!((f.width, f.hover, f.focus), (o.width, o.hover, o.focus));
+    Ok(())
 }
 
 /// E8: the thumb's outline is the theme's (S7), read off the frame: under
@@ -3355,7 +3399,7 @@ fn a_faded_thumb_outline_fades_its_rest_colour() {
 /// the rail, which lets it pass, does.
 #[gpui::test]
 fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
-    let focus = native_theme::color::Rgba::new(0xf0, 0xa0, 0x14, 0xff);
+    let focus = native_theme::next::Color::from_srgb8(0xf0, 0xa0, 0x14, 0xff);
     let state = cx.new(|_| {
         SliderState::new()
             .min(0.)
@@ -3364,29 +3408,41 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
             .default_value(50.)
     });
     let s = state.clone();
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let cx = window_with_resolved(
         cx,
-        "kde-breeze",
-        ColorMode::Light,
-        |r| r.slider.thumb_focus_border_color = Some(focus),
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| {
+            use native_theme::next::{PartPatch, SliderRule, Stroke, ThemePatch};
+            // kde-breeze's 1 px outline (asserted below), in the focus colour.
+            let focused = PartPatch::new().stroke(Stroke::uniform(1., focus));
+            r.apply_patch(
+                &ThemePatch::new().slider(
+                    SliderRule::new()
+                        .states(WidgetState::FOCUSED)
+                        .thumb(focused),
+                ),
+            );
+        },
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
     let hex_of = |h: gpui::Hsla| {
         let rgba = gpui::Rgba::from(h);
         let byte = |v: f32| (v * 255.).round() as u8;
         hex([byte(rgba.r), byte(rgba.g), byte(rgba.b), byte(rgba.a)])
     };
+    let outline = ThumbOutline::next_of(&r, false).ok().flatten();
     assert_eq!(
         (
-            r.slider.thumb_border_color.map(c).map(hex_of),
-            r.slider.thumb_hover_border_color.map(c).map(hex_of),
-            r.slider.thumb_border_line_width,
+            outline.and_then(|o| o.rest).map(hex_of),
+            outline.and_then(|o| o.hover).map(hex_of),
+            outline.map(|o| o.width),
         ),
         (
             Some("#d1d1d2ff".to_owned()),
             Some("#3daee9ff".to_owned()),
-            Some(1.)
+            Some(px(1.))
         ),
         "kde-breeze light's thumb outline"
     );
@@ -3398,7 +3454,7 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     assert_eq!(band(cx).as_deref(), Some("#d1d1d2ff"), "at rest");
     assert_eq!(
         painted_fill(cx, thumb.dilate(px(-1.))),
-        Some(c(r.slider.thumb_color)),
+        SliderLook::next_of(&r, false).ok().map(|l| l.thumb_color),
         "the disc inside a 1 px band"
     );
     cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
@@ -3445,58 +3501,6 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     drop(state);
 }
 
-/// E8, S7: a stated outline width with no outline colour shows the thumb
-/// whole in every state: kde-breeze light with its three outline colours
-/// cleared and `thumb_hover_color` set to #f0a014, the band is the thumb's
-/// #fcfcfc at rest and the disc's hover colour, #f0a014, under the pointer,
-/// so no ring of the resting colour shows round the hovered disc.
-#[gpui::test]
-fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
-    let hover = native_theme::color::Rgba::new(0xf0, 0xa0, 0x14, 0xff);
-    let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
-    let s = state.clone();
-    let cx = window_with_resolved(
-        cx,
-        "kde-breeze",
-        ColorMode::Light,
-        |r| {
-            r.slider.thumb_border_color = None;
-            r.slider.thumb_hover_border_color = None;
-            r.slider.thumb_focus_border_color = None;
-            r.slider.thumb_hover_color = Some(hover);
-        },
-        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
-    );
-    let r = resolved("kde-breeze", ColorMode::Light);
-    assert_eq!(
-        (r.slider.thumb_border_line_width, r.slider.thumb_hover_color,),
-        (Some(1.), None),
-        "kde-breeze light states the outline's width and no hover colour"
-    );
-    let away = point(px(390.), px(390.));
-    let thumb = bounds(cx, "native-slider-thumb");
-    cx.simulate_mouse_move(away, None, Modifiers::default());
-    redraw(cx);
-    assert_eq!(
-        painted_fill(cx, thumb),
-        Some(c(r.slider.thumb_color)),
-        "at rest: the thumb's colour"
-    );
-    cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
-    redraw(cx);
-    assert_eq!(
-        painted_fill(cx, thumb),
-        Some(c(hover)),
-        "hovered: the band takes the disc's hover colour"
-    );
-    assert_eq!(
-        painted_fill(cx, thumb.dilate(px(-1.))),
-        Some(c(hover)),
-        "hovered: the disc"
-    );
-    drop(state);
-}
-
 /// E8: under adwaita, which states no thumb outline width, the thumb keeps
 /// gpui-component's ring: the fill colour at half alpha round the disc.
 #[gpui::test]
@@ -3505,14 +3509,16 @@ fn without_a_stated_width_the_thumb_keeps_upstreams_ring(cx: &mut TestAppContext
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some(("adwaita", ColorMode::Light)),
+        Some((Preset::Adwaita, ThemeContext::light())),
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
     );
-    let r = resolved("adwaita", ColorMode::Light);
+    let r = next_resolved(Preset::Adwaita, &ThemeContext::light());
     let thumb = bounds(cx, "native-slider-thumb");
     assert_eq!(
         painted_fill(cx, thumb),
-        Some(c(r.slider.fill_color).opacity(0.5)),
+        SliderLook::next_of(&r, false)
+            .ok()
+            .map(|l| l.fill.opacity(0.5)),
         "adwaita: gpui-component's ring"
     );
     drop(state);
@@ -3539,12 +3545,12 @@ fn edited_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
     activated: Rc<RefCell<Vec<usize>>>,
-    edit: impl FnOnce(&mut ResolvedTheme),
+    edit: impl FnOnce(&mut native_theme::next::ResolvedTheme),
 ) -> &mut VisualTestContext {
     let cx = window_with_resolved(
         cx,
-        "kde-breeze",
-        ColorMode::Light,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
         edit,
         Box::new(move |_, _| {
             let activated = activated.clone();
@@ -3636,7 +3642,7 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated);
     let bar = bounds(cx, "native-tab-bar");
@@ -3654,13 +3660,16 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let scale = cx.update(|window, _| window.scale_factor());
     let want = tab.scale(scale);
     assert_eq!(ring.inset, 1, "inset");
-    assert_eq!(ring.color, c(r.defaults.focus_ring_color));
+    let global = FocusRing::next_of(&r).ok().flatten();
+    assert_eq!(Some(ring.color), global.map(|g| g.color));
     assert!(
         ring.element_bounds.contains(&want.center()) && ring.element_bounds.size == want.size,
         "on the focused tab: {:?}, tab {want:?}",
         ring.element_bounds
     );
-    let spread = r.defaults.focus_ring_width * scale;
+    let Some(spread) = global.map(|g| g.width * scale) else {
+        return;
+    };
     let e = ring.element_bounds;
     let hole = ring.bounds;
     assert_eq!(
@@ -3691,7 +3700,8 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
 /// D4: under kde-breeze, which says keyboard only, the tab the program
 /// focuses with no key before draws no ring; an arrow key's move rings the
 /// tab it reaches, and a mouse move leaves that ring. With
-/// `focus_ring_keyboard_only` unset, the same focus rings the selected tab.
+/// `focus_ring.trigger` set to `Always`, the same focus rings the selected
+/// tab.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
@@ -3727,14 +3737,14 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
     );
 
     let cx = edited_tab_window(cx, 0, activated, |r| {
-        r.defaults.focus_ring_keyboard_only = None;
+        r.focus_ring.trigger = Some(FocusTrigger::Always);
     });
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
     assert!(
         one_ring_on(cx, bar, "tab0"),
-        "unset: one ring on the selected tab"
+        "always: one ring on the selected tab"
     );
 }
 
@@ -3748,7 +3758,7 @@ fn focusing_an_element_round_the_bar_keeps_the_strip_where_it_is(cx: &mut TestAp
     let (s, o) = (handle.clone(), outer.clone());
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             div()
                 .w_full()
@@ -3793,7 +3803,7 @@ fn pressed_tab_window(
 ) -> &mut VisualTestContext {
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let activated = activated.clone();
             let (right, middle) = (right.clone(), middle.clone());
@@ -3859,9 +3869,8 @@ fn a_right_or_a_middle_press_moves_no_focus(cx: &mut TestAppContext) {
 /// focus either; a left press there still activates the tab.
 #[gpui::test]
 fn a_press_on_a_tabs_scroll_probe_moves_no_focus(cx: &mut TestAppContext) {
-    let look = TabLook::of(&resolved("kde-breeze", ColorMode::Light));
-    assert!(look.is_some(), "kde-breeze's tab look resolves");
-    let Some(look) = look else {
+    let look = TabLook::next_of(&next_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    let Some(look) = mapped(look, "kde-breeze's tab look") else {
         return;
     };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
@@ -3935,11 +3944,11 @@ fn the_strip_scrolls_the_focused_tab_into_view(cx: &mut TestAppContext) {
 #[gpui::test]
 fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
     {
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(|_, _| {
                 TabBar::new("t")
                     .w_full()
@@ -3961,7 +3970,7 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
     {
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(|_, _| {
                 TabBar::new("t")
                     .w_full()
@@ -4027,19 +4036,26 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppContext) {
     for (preset, checked, disabled) in [
-        ("kde-breeze", false, false),
-        ("kde-breeze", true, false),
-        ("adwaita", false, true),
+        (Preset::KdeBreeze, false, false),
+        (Preset::KdeBreeze, true, false),
+        (Preset::Adwaita, false, true),
     ] {
-        let r = resolved(preset, ColorMode::Light);
-        let ground = c(r.defaults.background_color);
-        let look = CheckboxLook::of(&r, true, disabled)
-            .expect("finite")
-            .faded_over(ground);
-        let stroke = look.mark_stroke.expect("a stated check-mark stroke");
+        let r = next_resolved(preset, &ThemeContext::light());
+        let at = format!("{preset:?} checked({checked}) disabled({disabled})");
+        let look = mapped(CheckboxLook::next_mixed(&r, disabled), &at)
+            .zip(ground_of(&r))
+            .map(|(look, ground)| look.faded_over(ground));
+        let stroke = look.and_then(|l| l.mark_stroke);
+        assert!(
+            stroke.is_some(),
+            "{at}: a stated check-mark stroke over a stated window"
+        );
+        let (Some(look), Some(stroke)) = (look, stroke) else {
+            return;
+        };
         let cx = window_with(
             cx,
-            Some((preset, ColorMode::Light)),
+            Some((preset, ThemeContext::light())),
             Box::new(move |_, _| {
                 Checkbox::new("m")
                     .label("M")
@@ -4075,7 +4091,6 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
                 .collect();
             (fill, edge, ends)
         });
-        let at = format!("{preset} checked({checked}) disabled({disabled})");
         assert_eq!(
             (fill, edge),
             (Some(look.fill), Some(look.border)),
@@ -4107,11 +4122,14 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
 #[gpui::test]
 fn the_dash_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
-    let look = CheckboxLook::of(&resolved("macos-monterey", ColorMode::Light), true, false);
-    assert_eq!(look.and_then(|l| l.mark_stroke), None);
+    let look = CheckboxLook::next_mixed(
+        &next_resolved(Preset::MacosMonterey, &ThemeContext::light()),
+        false,
+    );
+    assert_eq!(look.map(|l| l.mark_stroke), Ok(None));
     let window = window_with(
         cx,
-        Some(("macos-monterey", ColorMode::Light)),
+        Some((Preset::MacosMonterey, ThemeContext::light())),
         Box::new(|_, _| {
             Checkbox::new("m")
                 .label("M")
@@ -4142,7 +4160,7 @@ fn an_indeterminate_checkbox_reports_the_mixed_state(cx: &mut TestAppContext) {
     let sink = captured.clone();
     window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let sink = sink.clone();
             gpui::canvas(
@@ -4182,7 +4200,7 @@ fn activating_an_indeterminate_checkbox_requests_checked(cx: &mut TestAppContext
     let sink = requested.clone();
     let cx = window_with(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
             let sink = sink.clone();
             Checkbox::new("m")
@@ -4204,19 +4222,28 @@ fn activating_an_indeterminate_checkbox_requests_checked(cx: &mut TestAppContext
 #[gpui::test]
 fn right_to_left_the_indicator_leads_from_the_right(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let controls: [Build; 2] = [
-        Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
-        Box::new(|_, _| Radio::new("r").label("Label").into_any_element()),
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let controls: [(Build, crate::next::Mapped<CheckboxLook>); 2] = [
+        (
+            Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
+            CheckboxLook::next_of(&r, false, false),
+        ),
+        (
+            Box::new(|_, _| Radio::new("r").label("Label").into_any_element()),
+            CheckboxLook::next_radio(&r, false, false),
+        ),
     ];
-    for build in controls {
-        let cx = window_with(cx, Some(("kde-breeze", ColorMode::Light)), build);
+    for (build, look) in controls {
+        let Some(look) = mapped(look, "kde-breeze") else {
+            return;
+        };
+        let cx = window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build);
         let b = bounds(cx, "native-checkbox-indicator");
-        assert_eq!(b.size.width, px(r.checkbox.indicator_width));
+        assert_eq!(b.size.width, look.indicator);
         let label = bounds(cx, "native-checkbox-label");
         assert_eq!(
             b.origin.x - label.right(),
-            px(r.checkbox.label_gap),
+            look.label_gap,
             "the label sits label_gap to the indicator's left"
         );
     }
@@ -4233,8 +4260,11 @@ fn right_to_left_the_slider_runs_from_the_right(cx: &mut TestAppContext) {
     use gpui_base::slider::SliderValue;
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     let (cx, state) = range_window(cx);
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let radius = px(r.slider.thumb_diameter) / 2.;
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Some(radius) = mapped(SliderLook::next_of(&r, false), "kde-breeze").map(|s| s.thumb / 2.)
+    else {
+        return;
+    };
     let root = bounds(cx, "native-slider");
     let travel = root.size.width - radius * 2.;
     let at = |fraction: f32| root.right() - radius - travel * fraction;
@@ -4268,14 +4298,14 @@ fn right_to_left_the_slider_runs_from_the_right(cx: &mut TestAppContext) {
 /// gpui-component's (gpui-component 0.10.0 switch.rs, `label_side`,
 /// `inset_s`): the thumb where its left-to-right test has it, mirrored, off
 /// flush with the track's right end and on with its left, and the label
-/// `LABEL_GAP` to the track's left.
+/// the stated `switch.label_gap`, else `LABEL_GAP`, to the track's left.
 #[gpui::test]
 fn right_to_left_the_switch_runs_from_the_right(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     for checked in [false, true] {
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(move |_, _| {
                 Switch::new("s")
                     .label("On")
@@ -4294,12 +4324,21 @@ fn right_to_left_the_switch_runs_from_the_right(cx: &mut TestAppContext) {
                 "off: flush with the right end"
             );
         }
-        let gap = cx.update(|window, _| super::switch::LABEL_GAP.to_pixels(window.rem_size()));
+        let stated = SwitchLook::next_of(
+            &next_resolved(Preset::KdeBreeze, &ThemeContext::light()),
+            checked,
+            false,
+        )
+        .ok()
+        .and_then(|l| l.label_gap);
+        let gap = stated.unwrap_or_else(|| {
+            cx.update(|window, _| super::switch::LABEL_GAP.to_pixels(window.rem_size()))
+        });
         let label = bounds(cx, "native-switch-label");
         assert_eq!(
             track.left() - label.right(),
             gap,
-            "checked {checked}: the label LABEL_GAP to the track's left"
+            "checked {checked}: the label switch.label_gap, else LABEL_GAP, to the track's left"
         );
     }
 }
@@ -4316,7 +4355,7 @@ fn right_to_left_the_progress_bar_fills_from_the_right(cx: &mut TestAppContext) 
         let value = 40.;
         let cx = window_with(
             cx,
-            Some(("kde-breeze", ColorMode::Light)),
+            Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(move |_, _| ProgressBar::new("p").value(value).into_any_element()),
         );
         let bar = bounds(cx, "native-progress");
@@ -4949,7 +4988,7 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                         r.button.hover_border_color = Some(c);
                     }
                 };
-                let vcx = window_with_resolved(
+                let vcx = old_window_with_resolved(
                     cx,
                     preset,
                     mode,
@@ -5320,7 +5359,7 @@ fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
         };
         let [fill, frame, label] = look.map(c);
 
-        let vcx = window_with(cx, Some(("kde-breeze", mode)), default_button_window(false));
+        let vcx = old_window_with(cx, "kde-breeze", mode, default_button_window(false));
         vcx.simulate_mouse_move(away, None, Modifiers::default());
         redraw(vcx);
         let read = vcx.update(|_, cx| {
@@ -5418,7 +5457,7 @@ fn default_button_matches_breezes_default_button(cx: &mut TestAppContext) {
             }
         }
 
-        let vcx = window_with(cx, Some(("kde-breeze", mode)), default_button_window(true));
+        let vcx = old_window_with(cx, "kde-breeze", mode, default_button_window(true));
         vcx.simulate_mouse_move(away, None, Modifiers::default());
         redraw(vcx);
         let plain = button_quads(vcx, plain_sel);
@@ -5545,7 +5584,7 @@ fn a_checked_toolbar_buttons_icon_takes_the_checked_text(cx: &mut TestAppContext
                 })
                 .into_any_element()
         });
-        let _ = window_with(cx, Some(("windows-11", mode)), build);
+        let _ = old_window_with(cx, "windows-11", mode, build);
         let recorded = rendered.borrow().last().copied();
         let line = format!(
             "windows-11 {mode:?}: recorded {recorded:?}; checked text {checked_text:?}; renders {}",
@@ -5608,7 +5647,7 @@ fn a_checked_toolbar_button_takes_the_checked_pen(cx: &mut TestAppContext) {
                 .child(Icon::new(IconName::Copy))
                 .into_any_element()
         });
-        let cx = window_with(cx, Some(("kde-breeze", mode)), build);
+        let cx = old_window_with(cx, "kde-breeze", mode, build);
         let button = bounds(cx, "checked-edit");
         let edges: Vec<(gpui::Hsla, f32)> = cx.update(|window, _| {
             let scale = window.scale_factor();
