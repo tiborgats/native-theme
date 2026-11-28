@@ -5,6 +5,7 @@
 #   segment (§5.1–§5.6).
 # leaf: the 0.7.2 field whose row this was before the 0.8.0 cut, a label only, never the key; a
 #   list where two 0.7.2 fields share the home. An old field over two homes labels both rows.
+#   Absent on a home of the 0.8.0 model alone, which no 0.7.2 field has: its `note` says so.
 #   The tests still on the 0.7.2 build read the rows by it (`mapping_doc::Manifest::leaves`).
 # only_on / not_on: where the 0.7.2 table of homes placed the leaf at this home on some presets
 #   only (`only_on`), or elsewhere on some (`not_on`); Widget Info lists the row on the others
@@ -1418,6 +1419,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "button.hover_border_color is None" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color and button.hover_border_color are None" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "scrollbar" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "scrollbar" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "slider" },
@@ -1635,6 +1637,17 @@ sinks   = [
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
 ]
 
+["checkbox.indicator(CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has one outline width of the box, checked or not, checkbox.border.line_width; the checked box's width where a rule states it for CHECKED (next::build::marked_box, state_line), on every entry (style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked box's width stays" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked box's width stays" },
+]
+
 ["checkbox.indicator(DISABLED).fill"]
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
@@ -1644,6 +1657,11 @@ sinks   = [
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
 ]
 
+["checkbox.indicator(DISABLED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED (next::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "a rule states the stroke for DISABLED; else checkbox.indicator(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
+
 ["checkbox.indicator(DISABLED|CHECKED).fill"]
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
@@ -1652,6 +1670,11 @@ sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; None keeps checkbox.checked_background, §6.3" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
 ]
+
+["checkbox.indicator(DISABLED|CHECKED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED or DISABLED|CHECKED, the two queries (next::build::variant_source, stated_for), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the checked outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else checkbox.indicator(CHECKED).stroke.color, composited over a stated disabled fill where translucent and inside" }]
 
 ["checkbox.indicator(HOVER).fill"]
 leaf    = "checkbox.hover_background"
@@ -2712,6 +2735,7 @@ sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "combo_box.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "combo_box.hover_border_color is None, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "combo_box.open_border_color is None, §6.4" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
 
 ["combo_box.field(NONE).stroke.width"]
@@ -4424,6 +4448,21 @@ sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "toolbar" },
 ]
 
+["toolbar.button(NONE).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no radius of its buttons, its border being the bar's; where stated, egui rounds a resting Button by its state's entry's corner_radius, one radius in every state (style::roles, the toolbar cell)"
+sinks   = [
+  { path = "visuals.widgets.inactive.corner_radius", scope = "toolbar" },
+  { path = "visuals.widgets.hovered.corner_radius", scope = "toolbar" },
+  { path = "visuals.widgets.active.corner_radius", scope = "toolbar" },
+  { path = "visuals.widgets.open.corner_radius", scope = "toolbar" },
+]
+
+["toolbar.button(NONE).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has its hovered, pressed and checked fills and none at rest; where stated, egui fills a resting Button from inactive's weak_bg_fill (style::roles, the toolbar cell)"
+sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar" }]
+
 ["toolbar.button(PRESSED).fill"]
 leaf    = "toolbar.button_active_background"
 verdict = "scoped"
@@ -4441,6 +4480,14 @@ sinks   = [
 leaf    = "toolbar.icon_size"
 verdict   = "derived"
 tested_by = "T18(a)"
+
+["toolbar.button_label(DISABLED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has one label colour, toolbar.font.color, and no disabled tool button; the label a rule states for DISABLED (next::build::variant_source, state_text_color) letters a disabled tool button in inactive's fg_stroke, and an icon loaded in the scope's text colour takes noninteractive's (style::variants::disabled_cell, labels)"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
+]
 
 ["toolbar.button_label(NONE).color"]
 leaf    = "toolbar.font.color"

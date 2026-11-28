@@ -518,10 +518,14 @@ pub(crate) fn render() -> String {
             for (preset, reason) in &row.exceptions {
                 note.push(format!("exception on `{preset}`: {}", md_text(reason)));
             }
+            let leaves = if row.leaves.is_empty() {
+                "— (a home of the 0.8.0 model alone)".to_owned()
+            } else {
+                format!("`{}`", row.leaves.join("`, `"))
+            };
             let _ = writeln!(
                 md,
-                "| `{home}` | `{}` | {} | {} | {} |",
-                row.leaves.join("`, `"),
+                "| `{home}` | {leaves} | {} | {} | {} |",
                 verdict_name(row.verdict),
                 route.join("; "),
                 note.join("; ")

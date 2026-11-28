@@ -137,8 +137,11 @@ impl NextCombination {
             }
         )
     }
+    fn styles(&self) -> &crate::atlas::SchemeStyles {
+        self.atlas.scheme(self.scheme)
+    }
     fn cell(&self, role: Role, variant: RoleVariant) -> &Style {
-        self.atlas.scheme(self.scheme).cell(role, variant)
+        self.styles().cell(role, variant)
     }
 }
 
@@ -1496,9 +1499,12 @@ fn names(sinks: &[&Sink], path: &str) -> bool {
 /// `Normal` cell (with egui's `menu_style` for `Role::Menu`), for a role's other cells the cell
 /// each is built from (`mapping_tests::built_from`), and egui's preset frame over the base
 /// style for a `Surface`.
-/// §6's no-row writes in a cell (`mapping_tests::no_row_write`) count as declared there.
+/// §6's no-row writes in a cell (`mapping_tests::no_row_write`) count as declared there. On the
+/// 0.8.0 build (`next_combinations`): the base style writes no field without a row, an unstated
+/// hover or press keeping egui's own value (the 0.8.0 spec §10, rule 0).
 #[test]
-fn t10c_every_undeclared_field_holds_its_inherited_value() {
+fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn std::error::Error>>
+{
     let manifest = Manifest::load();
     let sinks: Vec<&Sink> = manifest.rows.values().flat_map(|r| &r.sinks).collect();
     let at = |scope: Option<&str>, variant: &str, surface: Option<&str>| -> Vec<&Sink> {
@@ -1513,7 +1519,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() {
             .collect()
     };
     let mut failures = Vec::new();
-    for c in &combinations() {
+    for c in &next_combinations()? {
         let label = c.label();
         let base = &c.styles().base;
         let mut check = |location: String, declared: &[&Sink], moved: Vec<String>| {
@@ -1523,18 +1529,10 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() {
                 }
             }
         };
-        // §6.1's one no-row write in the base style: every entry keeps `inactive`'s text-stroke
-        // width, egui's own there (`[unwritten]`), not egui's stock hovered and active widths.
-        let mut egui_own = c.scheme.default_style(); // egui/src/memory/theme.rs:24-29
-        let w = &mut egui_own.visuals.widgets;
-        let width = w.inactive.fg_stroke.width;
-        for e in [&mut w.hovered, &mut w.active, &mut w.open] {
-            e.fg_stroke.width = width;
-        }
         check(
             "base".to_owned(),
             &at(None, "normal", None),
-            style_diff(&egui_own, base),
+            style_diff(&c.scheme.default_style(), base), // egui/src/memory/theme.rs:24-29
         );
         for role in Role::all() {
             let mut inherited = Style::clone(base);
@@ -1575,6 +1573,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() {
         failures.len(),
         failures.join("\n")
     );
+    Ok(())
 }
 
 /// T10's `NaN` sweep over the 0.8.0 path's combinations (`next_combinations`): `Style` derives `PartialEq` (`egui/src/style.rs:241`)

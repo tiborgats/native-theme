@@ -63,20 +63,22 @@ fn rows(manifest: &toml::Table) -> impl Iterator<Item = (&String, &toml::Table)>
         .filter_map(|(key, row)| row.as_table().map(|row| (key, row)))
 }
 
-/// §13 T3, by home (the 0.8.0 spec §11 item 4): every home of [`HOMES`] has exactly one row,
+/// §13 T3, by home (the 0.8.0 spec §11 item 4): every home of [`HOMES`] and [`MODEL_ONLY`] has
+/// exactly one row,
 /// every row is one of them, each lies in one of §5's groups, and each row has the schema's
 /// shape (§13.1).
 #[test]
 fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 -> Result<(), Box<dyn std::error::Error>> {
     let manifest = manifest();
-    let homes: BTreeSet<&str> = HOMES.iter().copied().collect();
+    let homes: BTreeSet<&str> = HOMES.iter().chain(MODEL_ONLY).copied().collect();
     assert_eq!(
         HOMES.len(),
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(homes.len(), HOMES.len(), "HOMES names a home twice");
+    assert_eq!(MODEL_ONLY.len(), 6, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 658, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -92,7 +94,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
     }
     for key in &keys {
         if !homes.contains(*key) {
-            problems.push(format!("row that is no home of HOMES: {key}"));
+            problems.push(format!("row that is no home of HOMES or MODEL_ONLY: {key}"));
         }
         if group_of(key).is_none() {
             problems.push(format!("{key}: a home of no §5 group"));
@@ -147,7 +149,24 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         if !verdicts.contains(&verdict) {
             problems.push(format!("{home}: verdict {verdict:?}"));
         }
-        // The 0.7.2 label: one field, or a list of two or more distinct ones.
+        // The 0.7.2 label: one field, or a list of two or more distinct ones; absent on a home of
+        // the 0.8.0 model alone (`MODEL_ONLY`), whose note says so.
+        let model_only = MODEL_ONLY.contains(&home.as_str());
+        if model_only != !row.contains_key("leaf") {
+            problems.push(format!(
+                "{home}: a row has no leaf exactly where its home is of MODEL_ONLY"
+            ));
+        }
+        if model_only
+            && !row
+                .get("note")
+                .and_then(toml::Value::as_str)
+                .is_some_and(|n| n.starts_with("a home of the 0.8.0 model alone: "))
+        {
+            problems.push(format!(
+                "{home}: its note says why no 0.7.2 field is at the home"
+            ));
+        }
         let leaves: Vec<&str> = match row.get("leaf") {
             Some(toml::Value::String(one)) => vec![one.as_str()],
             Some(toml::Value::Array(many)) => {
@@ -162,7 +181,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
             }
             _ => Vec::new(),
         };
-        if leaves.is_empty() || leaves.iter().any(|l| l.trim().is_empty()) {
+        if !model_only && (leaves.is_empty() || leaves.iter().any(|l| l.trim().is_empty())) {
             problems.push(format!(
                 "{home}: leaf is a 0.7.2 field, or a list of two or more distinct ones"
             ));
@@ -337,7 +356,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 }
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
-/// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, and
+/// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
+/// the six SCOPED rows of [`MODEL_ONLY`] (three of the checkbox, three of the toolbar), and
 /// the sub-tags (16 source-side gap, 42 widgets-crate, 62 egui-limited, 2 source-void). Read
 /// through the typed reader.
 #[test]
@@ -365,10 +385,10 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 43, 10],
         [8, 62, 38, 17],
-        [19, 64, 44, 47],
+        [19, 67, 44, 47],
         [4, 49, 43, 14],
         [9, 18, 18, 15],
-        [0, 59, 30, 19],
+        [0, 62, 30, 19],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -1395,6 +1415,9 @@ fn every_listed_home_has_a_row() -> Result<(), Box<dyn std::error::Error>> {
 /// `homes_by_preset`, the table of homes' placement of each 0.7.2 leaf) when `mapping.toml` was
 /// re-keyed by home at the 0.8.0 cut, frozen here. Widening it to the golden snapshots' field
 /// list is a 0.8.x item.
+///
+/// The homes of the 0.8.0 model alone that the 0.8.0 build writes ([`MODEL_ONLY`]) are T3's
+/// homes too.
 const HOMES: &[&str] = &[
     "button.body(CHECKED).fill",
     "button.body(DEFAULT).fill",
@@ -2048,4 +2071,15 @@ const HOMES: &[&str] = &[
     "window.title(normal).style",
     "window.title(normal).weight",
     "window.title_bar(normal).fill",
+];
+
+/// The homes of the 0.8.0 model alone, which no 0.7.2 field has, that the 0.8.0 build writes and
+/// T10c found moved on a bundled preset: each row has no `leaf` and notes why.
+const MODEL_ONLY: &[&str] = &[
+    "checkbox.indicator(CHECKED).stroke.width",
+    "checkbox.indicator(DISABLED).stroke.color",
+    "checkbox.indicator(DISABLED|CHECKED).stroke.color",
+    "toolbar.button(NONE).corners",
+    "toolbar.button(NONE).fill",
+    "toolbar.button_label(DISABLED).color",
 ];
