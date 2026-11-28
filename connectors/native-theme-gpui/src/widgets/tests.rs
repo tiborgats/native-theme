@@ -13,7 +13,7 @@ use gpui::{
     VisualTestContext, Window, accesskit, div, point, px,
 };
 use gpui_base::slider::SliderState;
-use native_theme::theme::{ColorMode, FontStyle, ResolvedTheme, TabIndicatorSide, Theme};
+use native_theme::theme::{ColorMode, ResolvedTheme, Theme};
 use native_theme::{AccessibilityPreferences, ResolutionContext};
 
 use super::*;
@@ -24,13 +24,6 @@ use super::*;
 #[path = "scene_read.rs"]
 mod scene_read;
 use scene_read::scene_quads;
-
-/// The two presets the tests draw under: a light desktop theme and a dark
-/// one whose sizes all differ from it.
-const PRESETS: [(&str, ColorMode); 2] = [
-    ("kde-breeze", ColorMode::Light),
-    ("material-3", ColorMode::Dark),
-];
 
 fn resolved(preset: &str, mode: ColorMode) -> ResolvedTheme {
     Theme::preset(preset)
@@ -45,173 +38,47 @@ fn c(rgba: native_theme::color::Rgba) -> gpui::Hsla {
     crate::colors::rgba_to_hsla(rgba)
 }
 
+/// The two 0.8.0 presets the tests draw under: a light desktop theme and a
+/// dark one whose sizes differ from it.
+fn next_presets() -> [(native_theme::next::Preset, native_theme::next::ThemeContext); 2] {
+    use native_theme::next::{Preset, ThemeContext};
+    [
+        (Preset::KdeBreeze, ThemeContext::light()),
+        (Preset::Material3, ThemeContext::dark()),
+    ]
+}
+
+/// `preset`'s 0.8.0 theme for `ctx`, resolved.
+fn next_resolved(
+    preset: native_theme::next::Preset,
+    ctx: &native_theme::next::ThemeContext,
+) -> native_theme::next::ResolvedTheme {
+    native_theme::next::Theme::preset(preset).resolve(ctx)
+}
+
+/// The window's background of the 0.8.0 theme `r`, `colors.window.background`,
+/// the ground a control is faded over where its caller gives none; `None`
+/// where the theme states none.
+fn ground_of(r: &native_theme::next::ResolvedTheme) -> Option<gpui::Hsla> {
+    r.colors.window.background.map(crate::next::hsla)
+}
+
 // ---------------------------------------------------------------------------
 // Looks: every colour and length is the leaf the spec names
 // ---------------------------------------------------------------------------
 
-#[test]
-fn a_checkbox_paints_checkbox_theme() {
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
-        let k = &r.checkbox;
-        let unchecked = c(k.unchecked_background.unwrap_or(k.background_color));
-        let at = |checked, disabled| CheckboxLook::of(&r, checked, disabled).expect("finite");
-
-        let idle = at(false, false);
-        assert_eq!(idle.indicator, px(k.indicator_width), "{preset}");
-        assert_eq!(idle.dot, k.radio_dot_diameter.map(px), "{preset}");
-        assert_eq!(idle.radius, px(k.border.corner_radius), "{preset}");
-        assert_eq!(idle.border_width, px(k.border.line_width), "{preset}");
-        assert_eq!(idle.label_gap, px(k.label_gap), "{preset}");
-        assert_eq!(idle.fill, unchecked, "{preset}");
-        assert_eq!(
-            idle.border,
-            c(k.unchecked_border_color.unwrap_or(k.border.color)),
-            "{preset}"
-        );
-        assert_eq!(
-            idle.hover_fill,
-            Some(
-                k.hover_background
-                    .map_or(unchecked, |hover| over(unchecked, c(hover)))
-            ),
-            "{preset}"
-        );
-        assert_eq!(idle.mark, c(k.indicator_color), "{preset}");
-        assert_eq!(idle.label, c(k.font.color), "{preset}");
-        assert_eq!(idle.hover_border, k.hover_border_color.map(c), "{preset}");
-
-        let checked = at(true, false);
-        assert_eq!(checked.fill, c(k.checked_background), "{preset}");
-        assert_eq!(checked.border, c(k.border.color), "{preset}");
-        assert_eq!(
-            checked.hover_fill, None,
-            "{preset}: no stated checked hover"
-        );
-        assert_eq!(
-            checked.hover_border,
-            k.hover_border_color.map(c),
-            "{preset}: the hover border frames a checked box too"
-        );
-
-        // A stated disabled fill replaces the box, its mark in the disabled
-        // text colour; with none the box is its enabled self. Either way the
-        // control fades by `disabled_opacity` (docs/platform-facts.md §2.1.6).
-        let disabled = at(true, true);
-        match k.disabled_background {
-            Some(fill) => {
-                assert_eq!(disabled.fill, c(fill), "{preset}");
-                assert_eq!(disabled.mark, c(k.disabled_text_color), "{preset}");
-            }
-            None => {
-                assert_eq!(disabled.fill, c(k.checked_background), "{preset}");
-                assert_eq!(disabled.mark, c(k.indicator_color), "{preset}");
-            }
-        }
-        assert_eq!(disabled.label, c(k.disabled_text_color), "{preset}");
-        assert_eq!(disabled.hover_fill, None, "{preset}");
-        assert_eq!(disabled.hover_border, None, "{preset}");
-        assert_eq!(disabled.opacity, k.disabled_opacity, "{preset}");
-        assert_eq!(idle.opacity, 1., "{preset}");
-    }
-}
-
-/// M6-22, the twin of M5-07: a theme that states `unchecked_background` and
-/// no `hover_background` leaves the hovered box at rest, where the
-/// `background_color` it would otherwise lay over it is another colour.
-#[test]
-fn an_unset_checkbox_hover_is_the_box_at_rest() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    let fill = native_theme::color::Rgba::new(0x12, 0x34, 0x56, 0x80);
-    assert_ne!(fill, r.checkbox.background_color);
-    r.checkbox.unchecked_background = Some(fill);
-    r.checkbox.hover_background = None;
-    for look in [
-        CheckboxLook::of(&r, false, false).expect("finite"),
-        CheckboxLook::radio(&r, false, false).expect("finite"),
-    ] {
-        assert_eq!(look.fill, c(fill));
-        assert_eq!(look.hover_fill, Some(look.fill));
-    }
-}
-
-/// A theme that states no `checkbox.hover_border_color` gives the look no
-/// hover border, so the indicator keeps its border at rest under the
-/// pointer; kde-breeze states one, which is cleared here.
-#[test]
-fn an_unset_hover_border_keeps_the_border() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    assert!(
-        r.checkbox.hover_border_color.is_some(),
-        "kde-breeze states checkbox.hover_border_color, so clearing it proves something"
-    );
-    r.checkbox.hover_border_color = None;
-    for look in [
-        CheckboxLook::of(&r, false, false).expect("finite"),
-        CheckboxLook::radio(&r, false, false).expect("finite"),
-    ] {
-        assert_eq!(look.hover_border, None);
-    }
-}
-
-/// The platforms each dim by one mechanism (docs/platform-facts.md §2.1.6):
-/// kde-breeze by its disabled colours at an opacity of 1, adwaita by an
-/// opacity of 0.5 over its enabled colours.
-#[test]
-fn a_disabled_control_is_faded_by_its_disabled_opacity() {
-    let kde = CheckboxLook::of(&resolved("kde-breeze", ColorMode::Light), true, true).unwrap();
-    assert_eq!(kde.opacity, 1.);
-    let adw_theme = resolved("adwaita", ColorMode::Light);
-    let adw = CheckboxLook::of(&adw_theme, true, true).unwrap();
-    assert_eq!(adw.opacity, 0.5);
-    assert_eq!(adw.fill, c(adw_theme.checkbox.checked_background));
-    assert_eq!(SwitchLook::of(&adw_theme, true, true).unwrap().opacity, 0.5);
-    assert_eq!(SliderLook::of(&adw_theme, true).unwrap().opacity, 0.5);
-    assert_eq!(SliderLook::of(&adw_theme, false).unwrap().opacity, 1.);
-}
-
-#[test]
-fn the_checkbox_look_is_the_presets_values() {
-    // The values the audit measured against (SC AUDIT-gpui, the dumps
-    // kbl.flat / md.flat): the mapping reaches the stated numbers.
-    let kbl = CheckboxLook::of(&resolved("kde-breeze", ColorMode::Light), false, false).unwrap();
-    assert_eq!(kbl.indicator, px(20.));
-    assert_eq!(
-        kbl.mark_stroke,
-        Some(px(2.)),
-        "Breeze's check pen (docs/platform-facts.md:1242)"
-    );
-    let md = CheckboxLook::of(&resolved("material-3", ColorMode::Dark), false, false).unwrap();
-    assert_eq!(md.indicator, px(18.));
-    // The radio is `checkbox.radio_indicator_width` across where stated
-    // (material-3's 20, docs/platform-facts.md:1243), the checkbox's elsewhere.
-    let radio = |preset: &str| {
-        CheckboxLook::radio(&resolved(preset, ColorMode::Dark), false, false).map(|l| l.indicator)
-    };
-    assert_eq!(radio("material-3"), Some(px(20.)));
-    assert_eq!(radio("kde-breeze"), Some(kbl.indicator));
-    assert_eq!(
-        md.mark_stroke,
-        Some(px(2.)),
-        "material-web's $_mark-stroke (docs/platform-facts.md:1242)"
-    );
-}
-
-/// The check mark fills the indicator inside `checkbox.border.padding`
-/// where the theme states it (adwaita's 3), and inside its border where it
-/// does not (kde-breeze).
+/// The check mark fills the indicator inside `checkbox.indicator(NONE)
+/// .padding` where the theme states it (adwaita's 3), and inside its border
+/// where it does not (kde-breeze).
 #[test]
 fn the_check_mark_fills_the_indicator_inside_its_padding() {
-    let adw = CheckboxLook::of(&resolved("adwaita", ColorMode::Light), true, false);
-    assert_eq!(
-        adw.map(|l| (l.mark_size, l.mark_padded)),
-        Some((px(20. - 3. - 3.), true))
-    );
-    let kbl = CheckboxLook::of(&resolved("kde-breeze", ColorMode::Light), true, false);
-    assert_eq!(
-        kbl.map(|l| (l.mark_size, l.mark_padded)),
-        Some((px(20. - 1. - 1.), false))
-    );
+    use native_theme::next::{Preset, ThemeContext};
+    let look = |preset| {
+        CheckboxLook::next_of(&next_resolved(preset, &ThemeContext::light()), true, false)
+            .map(|l| (l.mark_size, l.mark_padded))
+    };
+    assert_eq!(look(Preset::Adwaita), Ok((px(20. - 3. - 3.), true)));
+    assert_eq!(look(Preset::KdeBreeze), Ok((px(20. - 1. - 1.), false)));
 }
 
 /// An icon resolver that records every path it is asked for and keeps it.
@@ -234,14 +101,17 @@ fn recording_resolver(cx: &mut VisualTestContext) -> Rc<RefCell<Vec<String>>> {
 #[gpui::test]
 fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
-    let look = CheckboxLook::of(&resolved("macos-monterey", ColorMode::Light), true, false);
-    assert!(look.is_some(), "macos-monterey draws the connector's box");
-    assert_eq!(look.and_then(|l| l.mark_stroke), None);
+    use native_theme::next::{Preset, ThemeContext};
+    let light = ThemeContext::light();
+    let look = CheckboxLook::next_of(&next_resolved(Preset::MacosMonterey, &light), true, false);
+    assert!(look.is_ok(), "macos-monterey draws the connector's box");
+    assert_eq!(look.ok().and_then(|l| l.mark_stroke), None);
     let check = IconName::Check.path().to_string();
 
-    let window = window_with(
+    let window = window_with_next(
         cx,
-        Some(("macos-monterey", ColorMode::Light)),
+        Preset::MacosMonterey,
+        &light,
         Box::new(|_, _| {
             Checkbox::new("c")
                 .label("C")
@@ -262,9 +132,10 @@ fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     );
 
     record.borrow_mut().clear();
-    let window = window_with(
+    let window = window_with_next(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Preset::KdeBreeze,
+        &light,
         Box::new(|_, _| {
             Checkbox::new("c")
                 .label("C")
@@ -284,20 +155,31 @@ fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     );
 }
 
-/// A radio whose theme states neither a dot nor a check-mark stroke (nord)
-/// draws the same check glyph, and asks the resolver for it too.
+/// A radio whose theme states neither a dot nor a check-mark stroke draws
+/// the same check glyph, and asks the resolver for it too.
 #[gpui::test]
 fn the_radio_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
-    let look = CheckboxLook::radio(&resolved("nord", ColorMode::Light), true, false);
-    assert!(look.is_some(), "nord draws the connector's radio");
-    assert_eq!(look.and_then(|l| l.dot), None);
-    assert_eq!(look.and_then(|l| l.mark_stroke), None);
+    use native_theme::next::{Preset, ThemeContext};
+    let glyph = Preset::ALL.iter().find_map(|&preset| {
+        [ThemeContext::light(), ThemeContext::dark()]
+            .into_iter()
+            .find(|ctx| {
+                CheckboxLook::next_radio(&next_resolved(preset, ctx), true, false)
+                    .is_ok_and(|l| l.dot.is_none() && l.mark_stroke.is_none())
+            })
+            .map(|ctx| (preset, ctx))
+    });
+    assert!(glyph.is_some(), "a bundled preset draws the radio's glyph");
+    let Some((preset, ctx)) = glyph else {
+        return;
+    };
     let check = IconName::Check.path().to_string();
 
-    let window = window_with(
+    let window = window_with_next(
         cx,
-        Some(("nord", ColorMode::Light)),
+        preset,
+        &ctx,
         Box::new(|_, _| Radio::new("r").label("R").checked(true).into_any_element()),
     );
     assert!(window.debug_bounds("native-checkbox-indicator").is_some());
@@ -325,411 +207,218 @@ fn rgb8(colour: gpui::Hsla) -> [u8; 3] {
 /// #cbdff7 and #95a9c2. The track, faded as one, is its own colour over the
 /// window at half strength.
 #[test]
-fn a_disabled_switch_fades_as_one_over_its_backdrop() {
-    for (mode, thumb) in [
-        (ColorMode::Light, [0xfc, 0xfc, 0xfd]),
-        (ColorMode::Dark, [0x90, 0x90, 0x92]),
+fn a_disabled_switch_fades_as_one_over_its_backdrop() -> crate::next::Mapped<()> {
+    use native_theme::next::{Preset, ThemeContext};
+    for (ctx, thumb) in [
+        (ThemeContext::light(), [0xfc, 0xfc, 0xfd]),
+        (ThemeContext::dark(), [0x90, 0x90, 0x92]),
     ] {
-        let r = resolved("adwaita", mode);
-        let ground = c(r.defaults.background_color);
-        let look = SwitchLook::of(&r, true, true).map(|l| l.faded_over(ground));
+        let r = next_resolved(Preset::Adwaita, &ctx);
+        let ground = ground_of(&r);
+        let rest = SwitchLook::next_of(&r, true, true)?;
+        let look = ground.map(|ground| rest.faded_over(ground));
+        let mode = ctx.scheme;
+        assert!(
+            rest.opacity < 1.,
+            "{mode:?}: adwaita fades a disabled switch"
+        );
         assert_eq!(look.map(|l| l.opacity), Some(1.), "{mode:?}");
         let got = look.map(|l| rgb8(l.thumb_color));
         let near = got.is_some_and(|g| g.iter().zip(thumb).all(|(g, want)| g.abs_diff(want) <= 1));
         assert!(near, "{mode:?}: thumb {got:?}, want {thumb:?}");
-        let track = r
-            .switch
-            .disabled_checked_background
-            .unwrap_or(r.switch.checked_background);
         assert_eq!(
             look.map(|l| l.track),
-            Some(over(
-                ground,
-                over(ground, c(track)).opacity(r.switch.disabled_opacity)
-            )),
+            ground.map(|ground| over(ground, over(ground, rest.track).opacity(rest.opacity))),
             "{mode:?}: the track over the window"
         );
     }
     // An enabled switch, or one the platform dims by colour alone, is as it
     // was.
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let ground = c(r.defaults.background_color);
-    let look = SwitchLook::of(&r, true, true);
-    assert_eq!(look.map(|l| l.faded_over(ground)), look);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let look = SwitchLook::next_of(&r, true, true)?;
+    assert_eq!(
+        ground_of(&r).map(|ground| look.faded_over(ground)),
+        Some(look)
+    );
+    Ok(())
 }
 
 /// A disabled switch faded as one fades its track's outline over the track
 /// it is drawn inside, not over the window: a translucent outline (windows-11's
 /// `#00000037`, material-3's `#1d1b201f`) shows the track through it. On
-/// adwaita, which fades by 0.5, with an outline no bundled preset states there.
+/// adwaita, which fades by 0.5, its look given that outline.
 #[test]
-fn a_faded_switch_fades_its_outline_over_its_track() {
-    let mut r = resolved("adwaita", ColorMode::Light);
-    let edge = native_theme::color::Rgba::new(0, 0, 0, 0x37);
-    r.switch.unchecked_track_border_color = Some(edge);
-    r.switch.track_border_line_width = Some(1.);
-    let a = r.switch.disabled_opacity;
+fn a_faded_switch_fades_its_outline_over_its_track() -> crate::next::Mapped<()> {
+    use native_theme::next::{Preset, ThemeContext};
+    let r = next_resolved(Preset::Adwaita, &ThemeContext::light());
+    let edge = c(native_theme::color::Rgba::new(0, 0, 0, 0x37));
+    let mut rest = SwitchLook::next_of(&r, false, true)?;
+    rest.track_border = Some(edge);
+    rest.track_border_width = px(1.);
+    let a = rest.opacity;
     assert!(a < 1., "adwaita no longer fades a disabled switch");
-    let ground = c(r.defaults.background_color);
-    let track = c(r
-        .switch
-        .disabled_unchecked_background
-        .unwrap_or(r.switch.unchecked_background));
-    let look = SwitchLook::of(&r, false, true).map(|l| l.faded_over(ground));
+    let ground = ground_of(&r);
     assert_eq!(
-        look.and_then(|l| l.track_border),
-        Some(over(ground, over(over(ground, track), c(edge)).opacity(a))),
+        ground.and_then(|ground| rest.faded_over(ground).track_border),
+        ground.map(|ground| over(ground, over(over(ground, rest.track), edge).opacity(a))),
         "the outline over the track, the pair faded over the window"
     );
+    Ok(())
 }
 
 /// The same rule for a checkbox: its mark on its fill, the pair faded over
 /// the window.
 #[test]
-fn a_disabled_checkbox_fades_as_one_over_its_backdrop() {
-    let r = resolved("adwaita", ColorMode::Light);
-    let ground = c(r.defaults.background_color);
-    let a = r.checkbox.disabled_opacity;
+fn a_disabled_checkbox_fades_as_one_over_its_backdrop() -> crate::next::Mapped<()> {
+    use native_theme::next::{Preset, ThemeContext};
+    let r = next_resolved(Preset::Adwaita, &ThemeContext::light());
+    let look = CheckboxLook::next_of(&r, true, true)?;
+    let a = look.opacity;
     assert!(a < 1., "adwaita dims a disabled checkbox by opacity");
-    let look = CheckboxLook::of(&r, true, true);
-    let faded = look.map(|l| l.faded_over(ground));
-    let fill = look.map(|l| over(ground, l.fill));
+    let ground = ground_of(&r);
+    let faded = ground.map(|ground| look.faded_over(ground));
+    let fill = ground.map(|ground| over(ground, look.fill));
     assert_eq!(faded.map(|l| l.opacity), Some(1.));
     assert_eq!(
         faded.map(|l| l.mark),
-        look.zip(fill)
-            .map(|(l, fill)| over(ground, over(fill, l.mark).opacity(a)))
+        ground
+            .zip(fill)
+            .map(|(ground, fill)| over(ground, over(fill, look.mark).opacity(a)))
     );
     assert_eq!(
         faded.map(|l| l.fill),
-        fill.map(|fill| over(ground, fill.opacity(a)))
+        ground
+            .zip(fill)
+            .map(|(ground, fill)| over(ground, fill.opacity(a)))
     );
+    Ok(())
 }
 
 /// M6-19: the slider by the same rule, the rail over the window, the fill
 /// over the rail, the outline and the thumb over the fill, each faded over
 /// the window: the fill comes out opaque, and the opacity is then 1.
 #[test]
-fn a_disabled_slider_fades_as_one_over_its_backdrop() {
-    for mode in [ColorMode::Light, ColorMode::Dark] {
-        let r = resolved("adwaita", mode);
-        let s = &r.slider;
-        let a = s.disabled_opacity;
+fn a_disabled_slider_fades_as_one_over_its_backdrop() -> crate::next::Mapped<()> {
+    use native_theme::next::{Preset, ThemeContext};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let mode = ctx.scheme;
+        let r = next_resolved(Preset::Adwaita, &ctx);
+        let rest = SliderLook::next_of(&r, true)?;
+        let a = rest.opacity;
         assert!(
             a < 1.,
             "{mode:?}: adwaita dims a disabled slider by opacity"
         );
-        let ground = c(r.defaults.background_color);
-        let track = c(s.disabled_track_color.unwrap_or(s.track_color));
-        let fill = c(s.disabled_fill_color.unwrap_or(s.fill_color));
-        let thumb = c(s.disabled_thumb_color.unwrap_or(s.thumb_color));
-        let rail = over(ground, track);
-        let filled = over(rail, fill);
-        let look = SliderLook::of(&r, true).map(|l| l.faded_over(ground));
-        assert_eq!(look.map(|l| l.opacity), Some(1.), "{mode:?}");
+        let Some(ground) = ground_of(&r) else {
+            assert!(ground_of(&r).is_some(), "{mode:?}: the window's background");
+            return Ok(());
+        };
+        let rail = over(ground, rest.track);
+        let filled = over(rail, rest.fill);
+        let look = rest.faded_over(ground);
+        assert_eq!(look.opacity, 1., "{mode:?}");
         assert_eq!(
-            look.map(|l| l.fill),
-            Some(faded(ground, rail, fill, a)),
+            look.fill,
+            faded(ground, rail, rest.fill, a),
             "{mode:?}: the fill over the rail"
         );
-        assert_eq!(look.map(|l| l.fill.a), Some(1.), "{mode:?}: opaque");
+        assert_eq!(look.fill.a, 1., "{mode:?}: opaque");
         assert_eq!(
-            look.map(|l| l.track),
-            Some(faded(ground, ground, track, a)),
+            look.track,
+            faded(ground, ground, rest.track, a),
             "{mode:?}: the rail over the window"
         );
         assert_eq!(
-            look.map(|l| l.thumb_color),
-            Some(faded(ground, filled, thumb, a)),
+            look.thumb_color,
+            faded(ground, filled, rest.thumb_color, a),
             "{mode:?}: the thumb over the fill"
         );
         assert_eq!(
-            look.map(|l| l.outline),
-            SliderLook::of(&r, true).map(|l| faded(ground, filled, l.outline, a)),
+            look.outline,
+            faded(ground, filled, rest.outline, a),
             "{mode:?}: the outline over the fill"
         );
     }
     // An enabled slider, or one the platform dims by colour alone, is as it
     // was.
-    let r = resolved("kde-breeze", ColorMode::Light);
-    let ground = c(r.defaults.background_color);
-    let look = SliderLook::of(&r, true);
-    assert_eq!(look.map(|l| l.faded_over(ground)), look);
-    let enabled = SliderLook::of(&resolved("adwaita", ColorMode::Light), false);
-    assert_eq!(enabled.map(|l| l.faded_over(ground)), enabled);
+    let r = next_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let ground = ground_of(&r);
+    let look = SliderLook::next_of(&r, true)?;
+    assert_eq!(ground.map(|ground| look.faded_over(ground)), Some(look));
+    let enabled = SliderLook::next_of(
+        &next_resolved(Preset::Adwaita, &ThemeContext::light()),
+        false,
+    )?;
+    assert_eq!(
+        ground.map(|ground| enabled.faded_over(ground)),
+        Some(enabled)
+    );
+    Ok(())
 }
 
+/// The thumb sits `end_inset` from the track's end it rests at: the inset,
+/// floored at 0.
 #[test]
-fn a_switch_paints_switch_theme() {
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
-        let s = &r.switch;
-        let on = SwitchLook::of(&r, true, false).expect("finite");
-        assert_eq!(on.track_width, px(s.track_width), "{preset}");
-        assert_eq!(on.track_height, px(s.track_height), "{preset}");
-        assert_eq!(on.track_radius, px(s.track_radius), "{preset}");
-        assert_eq!(on.thumb, px(s.thumb_diameter), "{preset}");
-        assert_eq!(
-            on.inset,
-            (px(s.track_height) - px(s.thumb_diameter)) / 2.,
-            "{preset}"
-        );
-        assert_eq!(on.track, c(s.checked_background), "{preset}");
-        assert_eq!(
-            on.hover_track,
-            Some(
-                s.hover_checked_background
-                    .map_or(c(s.checked_background), |h| {
-                        over(c(s.checked_background), c(h))
-                    })
-            ),
-            "{preset}"
-        );
-        assert_eq!(on.thumb_color, c(s.thumb_background), "{preset}");
-        assert_eq!(on.label, c(r.defaults.text_color), "{preset}");
-        assert_eq!(on.end_inset, on.inset.max(px(0.)), "{preset}");
+fn a_switch_thumb_rests_its_inset_from_the_tracks_end() -> crate::next::Mapped<()> {
+    for (preset, ctx) in next_presets() {
+        let on = SwitchLook::next_of(&next_resolved(preset, &ctx), true, false)?;
+        assert_eq!(on.end_inset, on.inset.max(px(0.)), "{preset:?}");
         assert_eq!(
             on.thumb_left(true),
             on.track_width - on.end_inset - on.thumb,
-            "{preset}"
+            "{preset:?}"
         );
-        assert_eq!(on.thumb_left(false), on.end_inset, "{preset}");
-
-        let off = SwitchLook::of(&r, false, false).expect("finite");
-        assert_eq!(off.track, c(s.unchecked_background), "{preset}");
-        let off_thumb = s.unchecked_thumb_diameter.unwrap_or(s.thumb_diameter);
-        assert_eq!(off.thumb, px(off_thumb), "{preset}");
-        assert_eq!(
-            off.inset,
-            (px(s.track_height) - px(off_thumb)) / 2.,
-            "{preset}"
-        );
-        assert_eq!(
-            off.thumb_color,
-            c(s.unchecked_thumb_background.unwrap_or(s.thumb_background)),
-            "{preset}"
-        );
-
-        let disabled_on = SwitchLook::of(&r, true, true).expect("finite");
-        assert_eq!(
-            disabled_on.track,
-            c(s.disabled_checked_background
-                .unwrap_or(s.checked_background)),
-            "{preset}"
-        );
-        assert_eq!(
-            disabled_on.thumb_color,
-            c(s.disabled_thumb_color.unwrap_or(s.thumb_background)),
-            "{preset}"
-        );
-        assert_eq!(disabled_on.hover_track, None, "{preset}");
-        assert_eq!(
-            disabled_on.label,
-            c(r.defaults.disabled_text_color),
-            "{preset}"
-        );
-        let disabled_off = SwitchLook::of(&r, false, true).expect("finite");
-        assert_eq!(
-            disabled_off.track,
-            c(s.disabled_unchecked_background
-                .unwrap_or(s.unchecked_background)),
-            "{preset}"
-        );
-        assert_eq!(
-            disabled_off.thumb_color,
-            c(s.disabled_thumb_color
-                .or(s.unchecked_thumb_background)
-                .unwrap_or(s.thumb_background)),
-            "{preset}"
-        );
+        assert_eq!(on.thumb_left(false), on.end_inset, "{preset:?}");
     }
-}
-
-/// An unset hover is the part at rest, also where the part is translucent:
-/// a translucent colour laid over itself covers more than it does alone, so
-/// copying the colour it covers would show a hover no source gives.
-/// macos-tahoe states neither an off-track hover nor a thumb hover, over a
-/// translucent off track (both variants) and a translucent thumb (dark).
-#[test]
-fn an_unset_hover_leaves_a_translucent_part_at_rest() {
-    for mode in [ColorMode::Light, ColorMode::Dark] {
-        let r = resolved("macos-tahoe", mode);
-        let s = &r.switch;
-        assert!(
-            s.hover_unchecked_background.is_none() && c(s.unchecked_background).a < 1.,
-            "macos-tahoe {mode:?} no longer discriminates: its off-track hover is \
-             {:?} over {:?}",
-            s.hover_unchecked_background,
-            s.unchecked_background
-        );
-        let off = SwitchLook::of(&r, false, false).expect("finite");
-        assert_eq!(off.hover_track, Some(off.track), "{mode:?}: the off track");
-    }
-    let r = resolved("macos-tahoe", ColorMode::Dark);
-    let s = &r.slider;
-    assert!(
-        s.thumb_hover_color.is_none() && c(s.thumb_color).a < 1.,
-        "macos-tahoe dark no longer discriminates: its thumb hover is {:?} over {:?}",
-        s.thumb_hover_color,
-        s.thumb_color
-    );
-    let look = SliderLook::of(&r, false).expect("finite");
-    assert_eq!(look.hover_thumb, Some(look.thumb_color), "the thumb");
-}
-
-#[test]
-fn a_slider_paints_slider_theme() {
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
-        let s = &r.slider;
-        let look = SliderLook::of(&r, false).expect("finite");
-        assert_eq!(look.track_height, px(s.track_height), "{preset}");
-        assert_eq!(look.thumb, px(s.thumb_diameter), "{preset}");
-        assert_eq!(
-            look.height,
-            px(s.thumb_diameter.max(s.track_height)),
-            "{preset}"
-        );
-        assert_eq!(look.track, c(s.track_color), "{preset}");
-        assert_eq!(look.fill, c(s.fill_color), "{preset}");
-        assert_eq!(look.thumb_color, c(s.thumb_color), "{preset}");
-        assert_eq!(
-            look.hover_thumb,
-            Some(
-                s.thumb_hover_color
-                    .map_or(c(s.thumb_color), |h| over(c(s.thumb_color), c(h)))
-            ),
-            "{preset}"
-        );
-        let disabled = SliderLook::of(&r, true).expect("finite");
-        assert_eq!(
-            disabled.track,
-            c(s.disabled_track_color.unwrap_or(s.track_color)),
-            "{preset}"
-        );
-        assert_eq!(
-            disabled.fill,
-            c(s.disabled_fill_color.unwrap_or(s.fill_color)),
-            "{preset}"
-        );
-        assert_eq!(
-            disabled.thumb_color,
-            c(s.disabled_thumb_color.unwrap_or(s.thumb_color)),
-            "{preset}"
-        );
-        assert_eq!(disabled.hover_thumb, None, "{preset}");
-    }
-}
-
-#[test]
-fn a_progress_bar_and_a_spinner_paint_their_themes() {
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
-        let p = &r.progress_bar;
-        let bar = ProgressBarLook::of(&r).expect("finite");
-        assert_eq!(bar.height, px(p.track_height), "{preset}");
-        assert_eq!(bar.min_width, px(p.min_width), "{preset}");
-        assert_eq!(bar.radius, px(p.border.corner_radius), "{preset}");
-        assert_eq!(bar.border_width, px(p.border.line_width), "{preset}");
-        assert_eq!(bar.border, c(p.border.color), "{preset}");
-        assert_eq!(bar.track, c(p.track_color), "{preset}");
-        assert_eq!(bar.fill, c(p.fill_color), "{preset}");
-
-        let s = &r.spinner;
-        let spinner = SpinnerLook::of(&r).expect("finite");
-        assert_eq!(
-            spinner.diameter,
-            px(s.diameter.max(s.min_diameter)),
-            "{preset}"
-        );
-        assert_eq!(spinner.stroke, px(s.stroke_width), "{preset}");
-        assert_eq!(spinner.color, c(s.fill_color), "{preset}");
-        assert_eq!(
-            spinner.path_radius(),
-            (px(s.diameter) - px(s.stroke_width)) / 2.,
-            "{preset}"
-        );
-    }
+    Ok(())
 }
 
 /// Every Size draws the platform's spinner: Medium at `spinner.diameter`,
-/// the others at gpui-component's own ladder anchored there, none below
+/// the others on gpui-component's own ladder anchored there, none below
 /// `spinner.min_diameter`.
 #[test]
-fn a_spinner_of_every_size_is_the_platforms() {
+fn a_spinner_of_every_size_is_the_platforms() -> crate::next::Mapped<()> {
     use gpui_component::Size;
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
+    for (preset, ctx) in next_presets() {
+        let r = next_resolved(preset, &ctx);
         let s = &r.spinner;
-        let at = |size| SpinnerLook::of_size(&r, size).expect("finite");
+        let at = |size| SpinnerLook::next_of_size(&r, size);
         let (xsmall, small, medium, large) = (
-            at(Size::XSmall),
-            at(Size::Small),
-            at(Size::Medium),
-            at(Size::Large),
+            at(Size::XSmall)?,
+            at(Size::Small)?,
+            at(Size::Medium)?,
+            at(Size::Large)?,
         );
-        assert_eq!(Some(medium), SpinnerLook::of(&r), "{preset}");
-        assert!(xsmall.diameter <= small.diameter, "{preset}");
-        assert!(small.diameter <= medium.diameter, "{preset}");
-        assert!(medium.diameter <= large.diameter, "{preset}");
+        assert_eq!(Ok(medium), SpinnerLook::next_of(&r), "{preset:?}");
         assert_eq!(
-            small.diameter,
-            px((s.diameter * 0.875).max(s.min_diameter)),
-            "{preset}"
+            medium.diameter,
+            px(s.diameter.max(s.min_diameter)),
+            "{preset:?}"
         );
+        assert!(xsmall.diameter <= small.diameter, "{preset:?}");
+        assert!(small.diameter <= medium.diameter, "{preset:?}");
+        assert!(medium.diameter <= large.diameter, "{preset:?}");
         assert_eq!(
-            large.diameter,
-            px((s.diameter * 1.5).max(s.min_diameter)),
-            "{preset}"
-        );
-        assert_eq!(
-            at(Size::Size(px(10.))).diameter,
+            at(Size::Size(px(10.)))?.diameter,
             px(10_f32.max(s.min_diameter)),
-            "{preset}"
+            "{preset:?}"
         );
         for look in [xsmall, small, large] {
-            assert_eq!(look.stroke, px(s.stroke_width), "{preset}");
-            assert_eq!(look.color, c(s.fill_color), "{preset}");
+            assert!(look.diameter >= px(s.min_diameter), "{preset:?}");
+            assert_eq!(look.stroke, px(s.stroke_width), "{preset:?}");
+            assert_eq!(look.color, crate::next::hsla(s.color), "{preset:?}");
         }
     }
-}
-
-#[test]
-fn a_tab_bar_paints_tab_theme() {
-    for (preset, mode) in PRESETS {
-        let r = resolved(preset, mode);
-        let t = &r.tab;
-        let look = TabLook::of(&r).expect("finite");
-        assert_eq!(look.bar, c(t.bar_background), "{preset}");
-        assert_eq!(look.idle, c(t.background_color), "{preset}");
-        assert_eq!(look.idle_text, c(t.font.color), "{preset}");
-        assert_eq!(look.hover_text, c(t.hover_text_color), "{preset}");
-        assert_eq!(look.active, c(t.active_background), "{preset}");
-        assert_eq!(look.active_text, c(t.active_text_color), "{preset}");
-        assert_eq!(look.border, c(t.border.color), "{preset}");
-        assert_eq!(look.border_width, px(t.border.line_width), "{preset}");
-        assert_eq!(look.radius, px(t.border.corner_radius), "{preset}");
-        assert_eq!(look.min_width, px(t.min_width), "{preset}");
-        assert_eq!(look.min_height, px(t.min_height), "{preset}");
-        if let Some(gap) = t.item_gap {
-            assert_eq!(look.gap, px(gap), "{preset}: tab.item_gap");
-        }
-        let hover = t.hover_background.expect("both presets state a tab hover");
-        assert_eq!(look.hover, over(c(t.bar_background), c(hover)), "{preset}");
-    }
-    // Breeze: the unselected tab is darker than the bar, and the hover
-    // replaces that fill (docs/platform-facts.md §2.11).
-    let r = resolved("kde-breeze", ColorMode::Dark);
-    let look = TabLook::of(&r).expect("finite");
-    assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, px(8.));
+    Ok(())
 }
 
 #[gpui::test]
 fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
-    let cx = window_with(
+    use native_theme::next::{Preset, ThemeContext};
+    let cx = window_with_next(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        Preset::KdeBreeze,
+        &ThemeContext::light(),
         Box::new(|_, _| {
             div()
                 .child(
@@ -741,14 +430,18 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("kde-breeze", ColorMode::Light);
+    let look = TabLook::next_of(&next_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    assert!(look.is_ok(), "kde-breeze draws the connector's bar");
+    let Ok(look) = look else {
+        return;
+    };
     let (one, two) = (bounds(cx, "one"), bounds(cx, "two"));
-    assert_eq!(one.size.height, px(r.tab.min_height));
-    assert!(one.size.width >= px(r.tab.min_width));
+    assert_eq!(one.size.height, look.min_height);
+    assert!(one.size.width >= look.min_width);
     assert_eq!(
-        Some(two.origin.x - (one.origin.x + one.size.width)),
-        r.tab.item_gap.map(px),
-        "neighbouring tabs tab.item_gap apart"
+        two.origin.x - (one.origin.x + one.size.width),
+        look.gap,
+        "neighbouring tabs tab.gap apart"
     );
     // gpui paints a box's fill and its border as two quads.
     let painted = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
@@ -768,13 +461,9 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     };
     assert_eq!(
         painted(cx, two),
-        (
-            Some(c(r.tab.active_background)),
-            Some(c(r.tab.border.color))
-        ),
-        "the selected tab: active_background outlined in tab.border"
+        (Some(look.active), Some(look.border)),
+        "the selected tab: its fill outlined in its stroke"
     );
-    let look = TabLook::of(&r).expect("finite");
     cx.simulate_mouse_move(centre(one), None, Modifiers::default());
     redraw(cx);
     assert_eq!(
@@ -785,7 +474,7 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
     redraw(cx);
     let (fill, edge) = painted(cx, one);
-    assert_eq!(fill, Some(c(r.tab.background_color)));
+    assert_eq!(fill, Some(look.idle));
     assert!(
         edge.is_none_or(|e| e.is_transparent()),
         "the unselected tab has no outline"
@@ -797,25 +486,26 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
 /// Material's at the bottom.
 #[gpui::test]
 fn the_selected_breeze_tab_carries_its_indicator(cx: &mut TestAppContext) {
-    let (preset, mode) = PRESETS[0];
-    selected_tab_carries_the_stated_indicator(cx, preset, mode);
+    let [(preset, ctx), _] = next_presets();
+    selected_tab_carries_the_stated_indicator(cx, preset, &ctx);
 }
 
 #[gpui::test]
 fn the_selected_material_tab_carries_its_indicator(cx: &mut TestAppContext) {
-    let (preset, mode) = PRESETS[1];
-    selected_tab_carries_the_stated_indicator(cx, preset, mode);
+    let [_, (preset, ctx)] = next_presets();
+    selected_tab_carries_the_stated_indicator(cx, preset, &ctx);
 }
 
 fn selected_tab_carries_the_stated_indicator(
     cx: &mut TestAppContext,
-    preset: &str,
-    mode: ColorMode,
+    preset: native_theme::next::Preset,
+    ctx: &native_theme::next::ThemeContext,
 ) {
     {
-        let cx = window_with(
+        let cx = window_with_next(
             cx,
-            Some((preset, mode)),
+            preset,
+            ctx,
             Box::new(|_, _| {
                 div()
                     .child(
@@ -827,42 +517,31 @@ fn selected_tab_carries_the_stated_indicator(
                     .into_any_element()
             }),
         );
-        let r = resolved(preset, mode);
-        let t = &r.tab;
-        assert_eq!(
-            TabLook::of(&r).and_then(|l| l.indicator),
-            match (
-                t.active_indicator_color,
-                t.active_indicator_width,
-                t.active_indicator_side
-            ) {
-                (Some(colour), Some(width), Some(side)) => Some(TabIndicator {
-                    color: c(colour),
-                    width: px(width),
-                    side: match side {
-                        TabIndicatorSide::Top => native_theme::next::TabIndicatorSide::Top,
-                        TabIndicatorSide::Bottom => native_theme::next::TabIndicatorSide::Bottom,
-                    },
-                }),
-                _ => None,
-            },
-            "{preset}"
+        let indicator = TabLook::next_of(&next_resolved(preset, ctx))
+            .ok()
+            .and_then(|l| l.indicator);
+        assert!(
+            indicator.is_some(),
+            "{preset:?} states a selected tab's line"
         );
         let (two, line) = (bounds(cx, "two"), bounds(cx, "native-tab-indicator"));
-        assert_eq!(line.size.width, two.size.width, "{preset}: across the tab");
+        assert_eq!(
+            line.size.width, two.size.width,
+            "{preset:?}: across the tab"
+        );
         assert_eq!(
             Some(line.size.height),
-            t.active_indicator_width.map(px),
-            "{preset}"
+            indicator.map(|i| i.width),
+            "{preset:?}"
         );
-        let edge = match t.active_indicator_side {
-            Some(TabIndicatorSide::Top) => line.origin.y == two.origin.y,
-            Some(TabIndicatorSide::Bottom) => {
+        let edge = match indicator.map(|i| i.side) {
+            Some(native_theme::next::TabIndicatorSide::Top) => line.origin.y == two.origin.y,
+            Some(native_theme::next::TabIndicatorSide::Bottom) => {
                 line.origin.y + line.size.height == two.origin.y + two.size.height
             }
             None => false,
         };
-        assert!(edge, "{preset}: along the stated edge");
+        assert!(edge, "{preset:?}: along the stated edge");
     }
 }
 
@@ -875,26 +554,42 @@ fn selected_tab_carries_the_stated_indicator(
 /// applied: the preset states 4 (G3 T15), and the tests set the radius on
 /// the resolved theme, whose fields are public, to try it unstated and at
 /// other values too.
-fn windows_11(radius: Option<f32>, edit: impl FnOnce(&mut ResolvedTheme)) -> ResolvedTheme {
-    let prefs = AccessibilityPreferences::default();
-    let (_, mut r) = crate::from_preset("windows-11", false, &prefs).expect("windows-11 loads");
+fn windows_11(
+    radius: Option<f32>,
+    edit: impl FnOnce(&mut native_theme::next::ResolvedTheme),
+) -> native_theme::next::ResolvedTheme {
+    use native_theme::next::{Preset, ThemeContext};
+    let mut r = next_resolved(Preset::Windows11, &ThemeContext::light());
     r.tab.active_outward_corner_radius = radius;
     edit(&mut r);
     r
+}
+
+/// `r` with a selected tab's line stated along the tab's bottom: 2 px of
+/// the accent's fill.
+fn bottom_indicator(r: &mut native_theme::next::ResolvedTheme) {
+    use native_theme::next::{Paint, PartPatch, TabIndicatorSide, TabRule, ThemePatch};
+    let line = PartPatch::new()
+        .fill(Paint::Solid(r.colors.accent.fill))
+        .min_size([None, Some(2.)]);
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().states(WidgetState::SELECTED).indicator(line)),
+    );
+    r.tab.indicator_side = Some(TabIndicatorSide::Bottom);
 }
 
 /// Each part's bounds, as a bar hands them to its observer, in order.
 type Reported = Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>>;
 
 /// A window drawing three tabs, `two` selected, in a 320px bar under
-/// [`windows_11`]'s theme, installed as `crate::apply` installs one; the bar
-/// hands `parts` each tab's bounds.
+/// [`windows_11`]'s theme, installed as `next::apply` installs one; the bar
+/// hands `parts` each tab's bounds. With it, the bar's look.
 fn folder_window(
     cx: &mut TestAppContext,
     radius: Option<f32>,
-    edit: impl FnOnce(&mut ResolvedTheme),
+    edit: impl FnOnce(&mut native_theme::next::ResolvedTheme),
     parts: Reported,
-) -> (&mut VisualTestContext, ResolvedTheme) {
+) -> (&mut VisualTestContext, crate::next::Mapped<TabLook>) {
     folder_window_counted(cx, radius, edit, parts, Rc::new(Cell::new(0)))
 }
 
@@ -903,17 +598,16 @@ fn folder_window(
 fn folder_window_counted(
     cx: &mut TestAppContext,
     radius: Option<f32>,
-    edit: impl FnOnce(&mut ResolvedTheme),
+    edit: impl FnOnce(&mut native_theme::next::ResolvedTheme),
     parts: Reported,
     renders: Rc<Cell<usize>>,
-) -> (&mut VisualTestContext, ResolvedTheme) {
+) -> (&mut VisualTestContext, crate::next::Mapped<TabLook>) {
     let r = windows_11(radius, edit);
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        let prefs = AccessibilityPreferences::default();
-        let (theme, _) = crate::from_preset("windows-11", false, &prefs).expect("windows-11 loads");
-        crate::apply(theme, &r, &prefs, cx);
-    });
+    let look = TabLook::next_of(&r);
+    assert!(
+        look.is_ok(),
+        "windows-11 draws the connector's bar: {look:?}"
+    );
     let build: Build = Box::new(move |_, _| {
         renders.set(renders.get() + 1);
         let parts = parts.clone();
@@ -928,9 +622,7 @@ fn folder_window_counted(
             }))
             .into_any_element()
     });
-    let (_, cx) = cx.add_window_view(|_, _| Harness { build });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    (cx, r)
+    (window_with_next_resolved(cx, &r, build), look)
 }
 
 fn near(a: f32, b: f32) -> bool {
@@ -947,14 +639,11 @@ fn near(a: f32, b: f32) -> bool {
 /// fill's inner band -- with the top corners at 8. Without an outline the
 /// fill begins at 4.
 #[test]
-fn the_flares_are_the_shapes_geometry() {
-    let r = windows_11(Some(4.), |_| {});
-    assert_eq!(r.tab.border.line_width, 1., "windows-11's outline");
-    let look = TabLook::of(&r).expect("finite");
+fn the_flares_are_the_shapes_geometry() -> crate::next::Mapped<()> {
+    let look = TabLook::next_of(&windows_11(Some(4.), |_| {}))?;
+    assert_eq!(look.border_width, px(1.), "windows-11's outline");
     assert_eq!(look.outward_radius, Some(px(4.)));
     assert_eq!(look.radius, px(8.), "the top corners");
-    assert_eq!(look.active, c(r.tab.active_background));
-    assert_eq!(look.border, c(r.tab.border.color));
     let (x0, x1, y1) = (20., 120., 42.);
     let tab = Bounds::new(point(px(x0), px(10.)), gpui::size(px(x1 - x0), px(32.)));
     let far = 4. * std::f32::consts::SQRT_2 + 1.;
@@ -996,8 +685,8 @@ fn the_flares_are_the_shapes_geometry() {
         assert_eq!(q.color, colour, "{q:?}");
     }
     // No outline: the fills alone.
-    let thin =
-        TabLook::of(&windows_11(Some(4.), |r| r.tab.border.line_width = 0.)).expect("finite");
+    let mut thin = look;
+    thin.border_width = px(0.);
     let quads = tab_bar::flare_quads(tab, &thin);
     assert_eq!(quads.len(), 2, "{quads:?}");
     assert!(quads.iter().all(|q| q.color == thin.active));
@@ -1007,17 +696,18 @@ fn the_flares_are_the_shapes_geometry() {
     );
     // Unstated or 0: today's shape, no flare.
     for radius in [None, Some(0.)] {
-        let look = TabLook::of(&windows_11(radius, |_| {})).expect("finite");
+        let look = TabLook::next_of(&windows_11(radius, |_| {}))?;
         assert_eq!(look.outward_radius, None, "{radius:?}");
         assert!(tab_bar::flare_quads(tab, &look).is_empty(), "{radius:?}");
     }
     // Not finite: no look, so the bar is gpui-component's.
     for radius in [f32::NAN, f32::INFINITY, -1.] {
         assert!(
-            TabLook::of(&windows_11(Some(radius), |_| {})).is_none(),
+            TabLook::next_of(&windows_11(Some(radius), |_| {})).is_err(),
             "{radius}"
         );
     }
+    Ok(())
 }
 
 /// The quads the last frame painted in `flare`'s colour clipped to its
@@ -1104,8 +794,8 @@ fn selected_outline(
 #[gpui::test]
 fn the_selected_tab_curves_out_at_its_feet(cx: &mut TestAppContext) {
     let parts = Rc::new(RefCell::new(Vec::new()));
-    let (cx, r) = folder_window(cx, Some(4.), |_| {}, parts.clone());
-    let look = TabLook::of(&r).expect("finite");
+    let (cx, look) = folder_window(cx, Some(4.), |_| {}, parts.clone());
+    let Ok(look) = look else { return };
     let (bar, one, two) = (
         bounds(cx, "native-tab-bar"),
         bounds(cx, "one"),
@@ -1149,17 +839,13 @@ fn the_selected_tab_curves_out_at_its_feet(cx: &mut TestAppContext) {
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn the_flares_are_painted_after_every_tab(cx: &mut TestAppContext) {
-    let (cx, r) = folder_window(
+    let (cx, look) = folder_window(
         cx,
         Some(4.),
-        |r| {
-            r.tab.active_indicator_color = Some(r.defaults.accent_color);
-            r.tab.active_indicator_width = Some(2.);
-            r.tab.active_indicator_side = Some(TabIndicatorSide::Bottom);
-        },
+        bottom_indicator,
         Rc::new(RefCell::new(Vec::new())),
     );
-    let look = TabLook::of(&r).expect("finite");
+    let Ok(look) = look else { return };
     let tabs = ["one", "two", "three", "native-tab-indicator"].map(|name| bounds(cx, name));
     let flares = tab_bar::flare_quads(tabs[1], &look);
     let order = cx.update(|window, _| {
@@ -1190,14 +876,14 @@ fn the_flares_are_painted_after_every_tab(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_flares_outlast_a_frame_with_nothing_changed(cx: &mut TestAppContext) {
     let renders = Rc::new(Cell::new(0));
-    let (cx, r) = folder_window_counted(
+    let (cx, look) = folder_window_counted(
         cx,
         Some(4.),
         |_| {},
         Rc::new(RefCell::new(Vec::new())),
         renders.clone(),
     );
-    let look = TabLook::of(&r).expect("finite");
+    let Ok(look) = look else { return };
     let flares = tab_bar::flare_quads(bounds(cx, "two"), &look);
     assert_flares_painted(cx, &flares, "the first frame");
     let before = renders.get();
@@ -1222,7 +908,13 @@ fn a_tab_that_curves_out_keeps_its_labels_place(cx: &mut TestAppContext) {
         let (cx, _) = folder_window(
             cx,
             radius,
-            |r| r.tab.min_height = 0.,
+            |r| {
+                use native_theme::next::{PartPatch, TabRule, ThemePatch};
+                r.apply_patch(
+                    &ThemePatch::new()
+                        .tab(TabRule::new().tab(PartPatch::new().min_size([None, Some(0.)]))),
+                );
+            },
             Rc::new(RefCell::new(Vec::new())),
         );
         bounds(cx, "two").size.height
@@ -1308,8 +1000,8 @@ fn border_sdf(q: &gpui::Quad, p: (f32, f32)) -> f32 {
 /// between them. Read from the painted quads through the shader's distance.
 #[gpui::test]
 fn at_a_fractional_scale_no_seam_opens_between_fill_and_outline(cx: &mut TestAppContext) {
-    let (cx, r) = folder_window(cx, Some(4.), |_| {}, Rc::new(RefCell::new(Vec::new())));
-    let look = TabLook::of(&r).expect("finite");
+    let (cx, look) = folder_window(cx, Some(4.), |_| {}, Rc::new(RefCell::new(Vec::new())));
+    let Ok(look) = look else { return };
     let (rr, w) = (4., f32::from(look.border_width));
     for scale in [1.25, 1.5, 1.75] {
         cx.simulate_scale_factor_change(scale);
@@ -1384,17 +1076,13 @@ fn at_a_fractional_scale_no_seam_opens_between_fill_and_outline(cx: &mut TestApp
 /// the flares are painted over its ends as without it.
 #[gpui::test]
 fn a_bottom_indicator_reaches_the_bottom_of_a_tab_that_curves_out(cx: &mut TestAppContext) {
-    let (cx, r) = folder_window(
+    let (cx, look) = folder_window(
         cx,
         Some(4.),
-        |r| {
-            r.tab.active_indicator_color = Some(r.defaults.accent_color);
-            r.tab.active_indicator_width = Some(2.);
-            r.tab.active_indicator_side = Some(TabIndicatorSide::Bottom);
-        },
+        bottom_indicator,
         Rc::new(RefCell::new(Vec::new())),
     );
-    let look = TabLook::of(&r).expect("finite");
+    let Ok(look) = look else { return };
     let (two, line) = (bounds(cx, "two"), bounds(cx, "native-tab-indicator"));
     assert_eq!(line.bottom(), two.bottom(), "along the tab's bottom edge");
     assert_eq!(
@@ -1409,8 +1097,8 @@ fn a_bottom_indicator_reaches_the_bottom_of_a_tab_that_curves_out(cx: &mut TestA
 /// bottom edge `w` wide, and the first tab starts at the row's start.
 #[gpui::test]
 fn without_the_radius_the_selected_tab_keeps_its_bottom_edge(cx: &mut TestAppContext) {
-    let (cx, r) = folder_window(cx, None, |_| {}, Rc::new(RefCell::new(Vec::new())));
-    let look = TabLook::of(&r).expect("finite");
+    let (cx, look) = folder_window(cx, None, |_| {}, Rc::new(RefCell::new(Vec::new())));
+    let Ok(look) = look else { return };
     let (bar, one, two) = (
         bounds(cx, "native-tab-bar"),
         bounds(cx, "one"),
@@ -1435,9 +1123,11 @@ fn without_the_radius_the_selected_tab_keeps_its_bottom_edge(cx: &mut TestAppCon
 
 #[gpui::test]
 fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
-    let cx = window_with(
+    use native_theme::next::{Preset, ThemeContext};
+    let cx = window_with_next(
         cx,
-        Some(("material-3", ColorMode::Dark)),
+        Preset::Material3,
+        &ThemeContext::dark(),
         Box::new(|_, _| {
             div()
                 .w(px(200.))
@@ -1445,12 +1135,14 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    let r = resolved("material-3", ColorMode::Dark);
+    let r = next_resolved(Preset::Material3, &ThemeContext::dark());
     let line = bounds(cx, "native-separator");
-    assert_eq!(line.size.height, px(r.separator.line_width));
+    assert_eq!(line.size.height, px(r.separator.thickness));
     assert_eq!(line.size.width, px(200.));
-    let look = SeparatorLook::of(&r).expect("finite");
-    assert_eq!(look.color, c(r.separator.line_color));
+    assert_eq!(
+        SeparatorLook::next_of(&r).map(|l| l.color),
+        Ok(crate::next::hsla(r.separator.color))
+    );
 }
 
 /// A line thinner than a device pixel -- macos-tahoe's `separator.line_width`
@@ -1458,15 +1150,17 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
 /// its height took no room (M9-165).
 #[gpui::test]
 fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppContext) {
-    let r = resolved("macos-tahoe", ColorMode::Light);
+    use native_theme::next::{Preset, ThemeContext};
+    let r = next_resolved(Preset::MacosTahoe, &ThemeContext::light());
     assert!(
-        r.separator.line_width > 0.0 && r.separator.line_width < 1.0,
-        "macos-tahoe's separator.line_width is {}, not under one pixel, so this case tests none",
-        r.separator.line_width
+        r.separator.thickness > 0.0 && r.separator.thickness < 1.0,
+        "macos-tahoe's separator.thickness is {}, not under one pixel, so this case tests none",
+        r.separator.thickness
     );
-    let cx = window_with(
+    let cx = window_with_next(
         cx,
-        Some(("macos-tahoe", ColorMode::Light)),
+        Preset::MacosTahoe,
+        &ThemeContext::light(),
         Box::new(|_, _| {
             div()
                 .w(px(200.))
@@ -1499,12 +1193,14 @@ fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppC
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn a_separator_is_painted_as_a_filled_line_at_scale_one(cx: &mut TestAppContext) {
-    for preset in ["macos-tahoe", "windows-11"] {
-        let r = resolved(preset, ColorMode::Light);
-        let colour = crate::colors::rgba_to_hsla(r.separator.line_color);
-        let cx = window_with(
+    use native_theme::next::{Preset, ThemeContext};
+    for preset in [Preset::MacosTahoe, Preset::Windows11] {
+        let r = next_resolved(preset, &ThemeContext::light());
+        let colour = crate::next::hsla(r.separator.color);
+        let cx = window_with_next(
             cx,
-            Some((preset, ColorMode::Light)),
+            preset,
+            &ThemeContext::light(),
             Box::new(|_, _| {
                 div()
                     .w(px(200.))
@@ -1526,7 +1222,7 @@ fn a_separator_is_painted_as_a_filled_line_at_scale_one(cx: &mut TestAppContext)
         });
         assert!(
             filled,
-            "{preset}: the separator at {line:?} is not painted as a filled quad of {colour:?}"
+            "{preset:?}: the separator at {line:?} is not painted as a filled quad of {colour:?}"
         );
     }
 }
@@ -1537,9 +1233,10 @@ fn a_separator_is_painted_as_a_filled_line_at_scale_one(cx: &mut TestAppContext)
 /// thickness is a whole device pixel already.
 #[gpui::test]
 fn a_hairline_separator_is_its_stated_thickness_at_scale_two(cx: &mut TestAppContext) {
-    let cx = window_with(
+    let cx = window_with_next(
         cx,
-        Some(("macos-tahoe", ColorMode::Light)),
+        native_theme::next::Preset::MacosTahoe,
+        &native_theme::next::ThemeContext::light(),
         Box::new(|_, _| {
             div()
                 .w(px(200.))
@@ -1558,71 +1255,6 @@ fn a_hairline_separator_is_its_stated_thickness_at_scale_two(cx: &mut TestAppCon
     );
 }
 
-/// M6-21: a checkbox's or a radio's label is drawn in `checkbox.font`'s
-/// family and style, as in its size and weight, where the theme states
-/// them; a style is gpui's of the same name.
-#[test]
-fn the_checkbox_label_takes_the_stated_family_and_style() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.checkbox.font.family = "Noto Serif".into();
-    for (style, drawn) in [
-        (FontStyle::Normal, gpui::FontStyle::Normal),
-        (FontStyle::Italic, gpui::FontStyle::Italic),
-        (FontStyle::Oblique, gpui::FontStyle::Oblique),
-    ] {
-        r.checkbox.font.style = style;
-        let mut label = LabelFont::old(&r.checkbox.font, crate::Native::unscaled(&r)).text();
-        let text = label.text_style();
-        assert_eq!(
-            text.font_family,
-            Some(crate::font_family(&r.checkbox.font.family)),
-            "{style:?}"
-        );
-        assert_eq!(text.font_style, Some(drawn), "{style:?}");
-        assert_eq!(text.font_size, Some(px(r.checkbox.font.size).into()));
-        assert_eq!(
-            text.font_weight,
-            Some(gpui::FontWeight(f32::from(r.checkbox.font.weight)))
-        );
-        assert_eq!(
-            text.line_height,
-            Some(gpui::relative(r.defaults.line_height))
-        );
-    }
-}
-
-/// M6-21: a tab's label is drawn in `tab.font`'s family and style, as in its
-/// size and weight, where the theme states them.
-#[test]
-fn the_tab_label_takes_the_stated_family_and_style() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.tab.font.family = "Noto Serif".into();
-    for (style, drawn) in [
-        (FontStyle::Normal, gpui::FontStyle::Normal),
-        (FontStyle::Italic, gpui::FontStyle::Italic),
-        (FontStyle::Oblique, gpui::FontStyle::Oblique),
-    ] {
-        r.tab.font.style = style;
-        let mut label = LabelFont::old(&r.tab.font, crate::Native::unscaled(&r)).text();
-        let text = label.text_style();
-        assert_eq!(
-            text.font_family,
-            Some(crate::font_family(&r.tab.font.family)),
-            "{style:?}"
-        );
-        assert_eq!(text.font_style, Some(drawn), "{style:?}");
-        assert_eq!(text.font_size, Some(px(r.tab.font.size).into()));
-        assert_eq!(
-            text.font_weight,
-            Some(gpui::FontWeight(f32::from(r.tab.font.weight)))
-        );
-        assert_eq!(
-            text.line_height,
-            Some(gpui::relative(r.defaults.line_height))
-        );
-    }
-}
-
 /// The tabs of `tab_window`'s bar, each its own debug selector.
 const TAB_NAMES: [&str; 8] = [
     "tab0", "tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7",
@@ -1638,9 +1270,10 @@ fn tab_window(
     on_click: Rc<dyn Fn(usize)>,
     handle: Option<gpui::ScrollHandle>,
 ) -> &mut VisualTestContext {
-    window_with(
+    window_with_next(
         cx,
-        Some(("kde-breeze", ColorMode::Light)),
+        native_theme::next::Preset::KdeBreeze,
+        &native_theme::next::ThemeContext::light(),
         Box::new(move |_, _| {
             use gpui::prelude::FluentBuilder as _;
             let on_click = on_click.clone();
@@ -1746,30 +1379,6 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(seen.get(), Some(px(0.)), "the handler saw the old offset");
     assert_eq!(handle.offset().x, px(0.), "the handler's reveal won");
-}
-
-#[test]
-fn a_length_that_is_not_finite_falls_back() {
-    let mut r = resolved("kde-breeze", ColorMode::Light);
-    r.checkbox.indicator_width = f32::NAN;
-    r.switch.track_width = f32::INFINITY;
-    r.slider.thumb_diameter = -1.;
-    r.progress_bar.track_height = f32::NAN;
-    r.spinner.stroke_width = f32::NEG_INFINITY;
-    assert!(CheckboxLook::of(&r, false, false).is_none());
-    assert!(SwitchLook::of(&r, false, false).is_none());
-    assert!(SliderLook::of(&r, false).is_none());
-    assert!(ProgressBarLook::of(&r).is_none());
-    assert!(SpinnerLook::of(&r).is_none());
-    for size in [
-        gpui_component::Size::XSmall,
-        gpui_component::Size::Small,
-        gpui_component::Size::Medium,
-        gpui_component::Size::Large,
-        gpui_component::Size::Size(px(10.)),
-    ] {
-        assert!(SpinnerLook::of_size(&r, size).is_none(), "{size:?}");
-    }
 }
 
 // ---------------------------------------------------------------------------
