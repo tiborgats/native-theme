@@ -2516,7 +2516,8 @@ pub(crate) fn panel_from(
 }
 
 /// Where a segment sits in its segmented control, which decides the corners
-/// [`crate::next::styles::segment`] rounds: a segment rounds the corners it shares with the
+/// [`crate::next::styles::segment`] rounds where the theme states no
+/// `segmented_control.segment(NONE).corners`: a segment rounds the corners it shares with the
 /// control's outline and no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SegmentPosition {
@@ -2582,6 +2583,10 @@ pub(crate) struct SegmentedSource {
     /// each side the theme states, iced's own container's none
     /// (`Padding::ZERO`) on a side it leaves unstated.
     pub padding: [f32; 4],
+    /// Every segment's corners, where the theme states them; `None`, an end
+    /// segment's shared corners concentric with the outline and the others
+    /// square.
+    pub segment_radius: Option<Radius>,
 }
 
 /// [`crate::next::styles::segmented_control`] of what it reads.
@@ -2718,8 +2723,9 @@ pub(crate) fn segment_from(
         None => fade.over_group(label),
     });
 
-    // A corner the segment shares with the outline is concentric with it:
-    // the outline's radius less its width and the larger of the track's two
+    // Every corner of every segment as the theme states them; else a corner
+    // the segment shares with the outline is concentric with it: the
+    // outline's radius less its width and the larger of the track's two
     // paddings that meet there, never below zero.
     let outline = s.border.or(iced_widget::container::Style::default().border);
     let [top, right, bottom, left] = s.padding;
@@ -2727,7 +2733,7 @@ pub(crate) fn segment_from(
     let square = Radius::new(0.0);
     let (top_left, bottom_left) = (inner(top, left), inner(bottom, left));
     let (top_right, bottom_right) = (inner(top, right), inner(bottom, right));
-    let radius = match position {
+    let shared = match position {
         SegmentPosition::First => Radius {
             top_left,
             bottom_left,
@@ -2746,6 +2752,7 @@ pub(crate) fn segment_from(
             bottom_left,
         },
     };
+    let radius = s.segment_radius.unwrap_or(shared);
 
     move |_theme, status| {
         let iced = Style::default();

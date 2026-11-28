@@ -231,7 +231,8 @@ buttons and containers. A segmented control is a container, the group fill
 inside the outline, padded by the outline's width and the track's padding
 (`segmented_control.track(NONE).padding`, adwaita's 3), of segment buttons,
 each laying only its selected or
-hovered fill over the group, with a `segment_separator` line between each two
+hovered fill over the group, rounded by `segmented_control.segment(NONE).corners`
+where stated (adwaita's 6 on every corner), with a `segment_separator` line between each two
 where the theme states a `separator_width`:
 
 ```rust,no_run
