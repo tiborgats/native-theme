@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 42, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 694, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 64, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 716, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,7 +349,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 42 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 17 SCOPED, Inputs 7 SCOPED and 1
+/// the 64 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 39 SCOPED, Inputs 7 SCOPED and 1
 /// UNMAPPABLE, Indicators 1 SCOPED, Chrome 13 SCOPED), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill and the open combo box's
@@ -381,7 +381,7 @@ fn verdict_totals_match_the_specification() {
     let expected = [
         [19, 3, 43, 10],
         [8, 61, 38, 18],
-        [17, 65, 40, 72],
+        [17, 87, 40, 72],
         [3, 49, 43, 23],
         [5, 18, 15, 23],
         [0, 71, 30, 20],
@@ -1345,17 +1345,43 @@ const HOMES: &[&str] = &[
 /// push button, focus ring included, the check box, the combo box, the text field and the
 /// segmented control, the checked box's hovered and pressed fill, the pressed list row's and
 /// sidebar item's fill); and the open combo box's outline width, which a stated open outline
-/// states with its colour and the build reads not (unmappable). Each row has no `leaf` and
-/// notes why.
+/// states with its colour and the build reads not (unmappable); and the twenty-two that bundled
+/// presets state and the build reads outside the atlas (EM5): the flat button's hovered, pressed
+/// and focused fill, label and outline, which `next::flat_button` lays over a scope's visuals,
+/// and the mixed check box's fill, outline and dash at rest, hovered and pressed, which
+/// `next::mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it). Each row has
+/// no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
     "button.body(FOCUS_VISIBLE).stroke.width",
+    "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
+    "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
     "button.body(HOVER).stroke.width",
+    "button.body(HOVER; variant=Flat).fill",
+    "button.body(HOVER; variant=Flat).stroke.color",
+    "button.body(HOVER; variant=Flat).stroke.width",
     "button.body(PRESSED).stroke.width",
+    "button.body(PRESSED; variant=Flat).fill",
+    "button.body(PRESSED; variant=Flat).stroke.color",
+    "button.body(PRESSED; variant=Flat).stroke.width",
+    "button.label(HOVER; variant=Flat).color",
+    "button.label(PRESSED; variant=Flat).color",
     "checkbox.checkmark(HOVER).color",
+    "checkbox.checkmark(HOVER|INDETERMINATE).color",
+    "checkbox.checkmark(INDETERMINATE).color",
     "checkbox.checkmark(PRESSED).color",
+    "checkbox.checkmark(PRESSED|INDETERMINATE).color",
     "checkbox.indicator(CHECKED).stroke.width",
+    "checkbox.indicator(HOVER|INDETERMINATE).fill",
+    "checkbox.indicator(HOVER|INDETERMINATE).stroke.color",
+    "checkbox.indicator(HOVER|INDETERMINATE).stroke.width",
+    "checkbox.indicator(INDETERMINATE).fill",
+    "checkbox.indicator(INDETERMINATE).stroke.color",
+    "checkbox.indicator(INDETERMINATE).stroke.width",
+    "checkbox.indicator(PRESSED|INDETERMINATE).fill",
+    "checkbox.indicator(PRESSED|INDETERMINATE).stroke.color",
+    "checkbox.indicator(PRESSED|INDETERMINATE).stroke.width",
     "checkbox.indicator(DISABLED).stroke.color",
     "checkbox.indicator(DISABLED).stroke.width",
     "checkbox.indicator(DISABLED|CHECKED).stroke.color",

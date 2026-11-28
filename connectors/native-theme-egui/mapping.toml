@@ -1659,6 +1659,58 @@ leaf    = "button.active_text_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "button" }]
 
+["button.body(HOVER; variant=Flat).fill"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's fill, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.weak_bg_fill (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.body(PRESSED; variant=Flat).fill"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's fill, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.weak_bg_fill (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.label(HOVER; variant=Flat).color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's label, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.fg_stroke.color (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.label(PRESSED; variant=Flat).color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's label, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.fg_stroke.color (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.body(HOVER; variant=Flat).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.color (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.body(HOVER; variant=Flat).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline width, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.width (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline, which egui draws in its one active entry, the pressed look, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+probe     = "#ff000080"
+
+["button.body(FOCUS_VISIBLE; variant=Flat).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline width, which egui draws in its one active entry, the pressed look, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+probe     = 2.0
+
+["button.body(PRESSED; variant=Flat).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline where the theme states none for FOCUS_VISIBLE, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
+["button.body(PRESSED; variant=Flat).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline width where the theme states none for FOCUS_VISIBLE, which next::flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (next::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests::a_flat_buttons_states_are_its_own)"
+
 ["checkbox.checkmark(CHECKED).color"]
 leaf    = "checkbox.indicator_color"
 verdict = "scoped"
@@ -2001,6 +2053,67 @@ sinks   = [
   { path = "spacing.icon_spacing" },
   { path = "spacing.icon_spacing", scope = "checkbox" },
 ]
+
+["checkbox.indicator(INDETERMINATE).fill"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's fill at rest, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.bg_fill (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(INDETERMINATE).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's outline at rest, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.bg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(INDETERMINATE).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's outline width at rest, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.bg_stroke.width (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (next::tests' mixed_over_normal cases)"
+probe     = 2.0
+
+["checkbox.indicator(HOVER|INDETERMINATE).fill"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's fill, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_fill (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(HOVER|INDETERMINATE).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(HOVER|INDETERMINATE).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline width, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.width (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(PRESSED|INDETERMINATE).fill"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's fill, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_fill (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(PRESSED|INDETERMINATE).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.indicator(PRESSED|INDETERMINATE).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline width, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.width (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.checkmark(INDETERMINATE).color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the mixed box's dash at rest, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.inactive.fg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for INDETERMINATE; no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.checkmark(HOVER|INDETERMINATE).color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's dash, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
+
+["checkbox.checkmark(PRESSED|INDETERMINATE).color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's dash, which next::mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.color (next::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (next::tests' mixed_over_normal cases)"
 
 ["link.container(HOVER).fill"]
 leaf    = "link.hover_background"
