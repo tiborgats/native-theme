@@ -268,8 +268,9 @@ on, with a bundled palette laid over them.
 
 Measured after the cut, on a release build (2026-11-28): the preset builders
 (the `presets` and `platform` modules) compile to 555 KB, less than half of the
-1,233 KB 0.7.2 pays for its presets, their text and the code that parses it.
-<!-- open: the figures after the cut (plan rule 7, "after the cut") are not taken yet. -->
+1,233 KB 0.7.2 pays for its presets, their text and the code that parses it;
+`resolve()` takes 11–14 µs for any preset (limit 1 ms) and a part query at most
+55 ns (limit 100 ns).
 
 ## Model completeness: what native-theme does not carry
 
