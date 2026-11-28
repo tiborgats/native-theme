@@ -123,8 +123,7 @@
 //! its own yet, gets `macos-tahoe` as [`VersionMatch::PresetOlder`], and
 //! Windows 10 gets `windows-11` as [`VersionMatch::PresetNewer`].
 //! [`SystemTheme::from_system_with_preset`] merges over another generation of
-//! the running platform instead. [`pipeline::platform_preset_name`] names the
-//! preset without reading the theme, and
+//! the running platform instead.
 //! [`pipeline::diagnose_platform_support`] reports what detection can see.
 //!
 //! # Feature flags
@@ -374,9 +373,11 @@ pub use color::Rgba;
 #[cfg(target_os = "linux")]
 #[allow(unused_imports)]
 pub(crate) use detect::LinuxDesktop;
+pub use detect::VersionMatch;
 #[cfg(target_os = "linux")]
 #[allow(unused_imports)]
 pub(crate) use detect::detect_linux_desktop;
+pub use detect::generation::PlatformPreset;
 #[allow(unused_imports)]
 pub(crate) use detect::{detect_icon_theme, system_icon_set, system_icon_theme};
 #[allow(unused_imports)]
@@ -407,9 +408,9 @@ pub(crate) use model::{
     TooltipTheme, TransformAnimation, WidgetBorderSpec, WindowTheme, bundled_icon_by_name,
     bundled_icon_svg,
 };
-pub use pipeline::{DiagnosticEntry, PlatformPreset, VersionMatch};
+pub use pipeline::DiagnosticEntry;
 #[allow(unused_imports)]
-pub(crate) use pipeline::{diagnose_platform_support, platform_preset_name};
+pub(crate) use pipeline::diagnose_platform_support;
 pub use resolve::ResolutionContext;
 pub use theme::{ColorMode, Resolved, ResolvedTheme, Theme};
 
@@ -921,8 +922,7 @@ impl SystemTheme {
     ///   the `portal` feature is enabled. Without a reader for the detected
     ///   desktop (feature disabled, or a desktop with no reader), returns the
     ///   desktop's platform preset with no live reading (`kde-breeze` on KDE,
-    ///   `adwaita` elsewhere, as [`pipeline::platform_preset_name`] names
-    ///   it), resolved in the light/dark mode [`detect::detect_is_dark`]
+    ///   `adwaita` elsewhere), resolved in the light/dark mode [`detect::detect_is_dark`]
     ///   reads.
     /// - **Windows:** with the `windows` feature, reads the active variant and
     ///   merges it with the `windows-11` preset, the one Windows generation
@@ -1186,14 +1186,14 @@ mod system_theme_tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn test_platform_preset_name_kde() {
-        let preset = pipeline::linux_preset_for_de(detect::parse_linux_desktop("KDE"));
+        let preset = detect::generation::linux_preset_for_de(detect::parse_linux_desktop("KDE"));
         assert_eq!(preset.name, "kde-breeze");
     }
 
     #[test]
     #[cfg(target_os = "linux")]
     fn test_platform_preset_name_gnome() {
-        let preset = pipeline::linux_preset_for_de(detect::parse_linux_desktop("GNOME"));
+        let preset = detect::generation::linux_preset_for_de(detect::parse_linux_desktop("GNOME"));
         assert_eq!(preset.name, "adwaita");
     }
 

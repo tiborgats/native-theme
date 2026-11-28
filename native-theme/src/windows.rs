@@ -70,9 +70,9 @@ use crate::model::FontSpec;
 /// Windows 11 still reports major version 10, and its build tells the
 /// generations apart.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-pub(crate) fn os_version() -> crate::pipeline::OsVersion {
+pub(crate) fn os_version() -> crate::detect::OsVersion {
     let v = ::windows_version::OsVersion::current();
-    crate::pipeline::OsVersion::new(v.major, v.minor, v.build)
+    crate::detect::OsVersion::new(v.major, v.minor, v.build)
 }
 
 /// Per-widget fonts extracted from NONCLIENTMETRICSW.

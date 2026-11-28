@@ -418,7 +418,7 @@ fn default_macos_settings() -> crate::macos::MacosSettings {
         increase_contrast: None,
         reduce_transparency: None,
         is_dark: false,
-        version: crate::pipeline::OsVersion::new(15, 7, 9),
+        version: crate::detect::OsVersion::new(15, 7, 9),
     }
 }
 
@@ -472,9 +472,9 @@ pub(crate) fn macos_cases() -> Vec<(
     crate::macos::MacosSettings,
     Option<crate::next::preset::Preset>,
 )> {
+    use crate::detect::OsVersion;
     use crate::macos::{AppearanceColors, MacosSettings, WidgetFontData};
     use crate::next::preset::Preset;
-    use crate::pipeline::OsVersion;
     let base = default_macos_settings;
     let every = || MacosSettings {
         light: Some(every_macos_colour(100)),

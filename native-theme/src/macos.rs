@@ -58,7 +58,7 @@ const TEXT_INSERTION_POINT_MAJOR: u32 = 14;
 /// Whether `version` has `NSColor.textInsertionPointColor`; the version is
 /// `os_version`'s, the one the generation table reads.
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn has_text_insertion_point_color(version: crate::pipeline::OsVersion) -> bool {
+fn has_text_insertion_point_color(version: crate::detect::OsVersion) -> bool {
     version.major >= TEXT_INSERTION_POINT_MAJOR
 }
 
@@ -69,8 +69,8 @@ fn has_text_insertion_point_color(version: crate::pipeline::OsVersion) -> bool {
 /// `switch.disabled_checked_background` as its accent at its generation's
 /// alpha.
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
-fn disabled_checked_alpha(version: crate::pipeline::OsVersion) -> u8 {
-    if crate::pipeline::macos_generation(version).0.name == "macos-tahoe" {
+fn disabled_checked_alpha(version: crate::detect::OsVersion) -> u8 {
+    if crate::detect::macos_generation(version).0.name == "macos-tahoe" {
         0x73
     } else {
         0x80
@@ -331,12 +331,12 @@ fn read_scrollbar(mtm: objc2::MainThreadMarker) -> crate::ScrollbarTheme {
 /// AppKit's components are never negative; one that were would read as 0, and
 /// a version of 0.0.0 gets `macos-monterey` with `VersionMatch::PresetNewer`.
 /// Early macOS 26 betas reported 16 here to a binary built against the macOS
-/// 15 SDK; `pipeline::MACOS_GENERATIONS` gives the sources and the mapping.
+/// 15 SDK; `detect::generation::MACOS_GENERATIONS` gives the sources and the mapping.
 #[cfg(all(target_os = "macos", feature = "macos"))]
-pub(crate) fn os_version() -> crate::pipeline::OsVersion {
+pub(crate) fn os_version() -> crate::detect::OsVersion {
     let v = NSProcessInfo::processInfo().operatingSystemVersion();
     let part = |n: isize| u32::try_from(n).unwrap_or_default();
-    crate::pipeline::OsVersion::new(
+    crate::detect::OsVersion::new(
         part(v.majorVersion),
         part(v.minorVersion),
         part(v.patchVersion),
@@ -566,7 +566,7 @@ pub(crate) struct MacosSettings {
     /// `AppleInterfaceStyle` is dark (`detect::detect_is_dark`).
     pub(crate) is_dark: bool,
     /// The running macOS version (`os_version`).
-    pub(crate) version: crate::pipeline::OsVersion,
+    pub(crate) version: crate::detect::OsVersion,
 }
 
 /// Testable core: assemble a Theme from pre-read color and font data.
@@ -1100,7 +1100,7 @@ mod tests {
     /// the generation table gives macos-monterey; 0x73 from 26.
     #[test]
     fn a_disabled_on_switch_is_the_accent_at_its_generations_alpha() {
-        use crate::pipeline::OsVersion;
+        use crate::detect::OsVersion;
         for (version, preset) in [
             (OsVersion::new(12, 0, 0), "macos-monterey"),
             (OsVersion::new(15, 7, 9), "macos-monterey"),
@@ -1133,7 +1133,7 @@ mod tests {
     /// macos-monterey's stays the raised neutral segment.
     #[test]
     fn a_custom_accent_reaches_the_disabled_on_switch_and_tahoes_segment() {
-        use crate::pipeline::OsVersion;
+        use crate::detect::OsVersion;
         let red = crate::Rgba::rgb(224, 56, 62);
         for (version, preset) in [
             (OsVersion::new(15, 7, 9), "macos-monterey"),
@@ -1171,7 +1171,7 @@ mod tests {
     /// does not exist.
     #[test]
     fn the_insertion_point_colour_is_read_from_macos_14() {
-        use crate::pipeline::OsVersion;
+        use crate::detect::OsVersion;
         assert!(!has_text_insertion_point_color(OsVersion::new(13, 7, 8)));
         assert!(!has_text_insertion_point_color(OsVersion::new(12, 0, 0)));
         assert!(has_text_insertion_point_color(OsVersion::new(14, 0, 0)));
@@ -1323,7 +1323,7 @@ mod tests {
     #[test]
     fn from_system_reports_the_running_generation() {
         let sys = crate::SystemTheme::from_system().unwrap();
-        let (preset, matched) = crate::pipeline::macos_generation(super::os_version());
+        let (preset, matched) = crate::detect::macos_generation(super::os_version());
         assert_eq!(sys.preset, preset.name);
         assert_eq!(sys.version_match, Some(matched));
     }

@@ -79,7 +79,7 @@ impl Preset {
     /// target → `Adwaita`.
     ///
     /// The Linux, macOS and Windows answers are 0.7.2's
-    /// [`platform_preset_name`](crate::pipeline::platform_preset_name)'s: the
+    /// `platform_preset_name`'s: the
     /// desktop the last system read refined (before one, `XDG_CURRENT_DESKTOP`
     /// and, with the `kde` feature, a `kdeglobals` file), and the macOS
     /// version read through the `macos` feature, `MacosMonterey` without it.
@@ -1027,7 +1027,7 @@ mod tests {
     fn detect_agrees_with_0_7_2_on_this_host() {
         assert_eq!(
             Preset::detect().as_str(),
-            crate::pipeline::platform_preset_name().name
+            crate::detect::platform_preset_name().name
         );
     }
 

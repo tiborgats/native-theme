@@ -15,6 +15,7 @@ use std::sync::Arc;
 use super::{
     OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides, SystemSnapshot,
 };
+use crate::detect::OsVersion;
 use crate::macos::{AppearanceColors, MacosSettings};
 use crate::next::color::Color;
 #[cfg(all(target_os = "macos", feature = "macos"))]
@@ -23,7 +24,6 @@ use crate::next::preset::Preset;
 use crate::next::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::next::roles::SurfaceColors;
 use crate::next::style::FontSize;
-use crate::pipeline::OsVersion;
 
 /// The theme's name, as the 0.7.2 reader names it (`macos::build_theme`).
 const THEME_NAME: &str = "macOS";
@@ -47,10 +47,10 @@ pub(crate) fn read() -> Result<SystemSnapshot, Error> {
 }
 
 /// The preset of the running version `version`: `MacosTahoe` where 0.7.2's
-/// generation table (`pipeline::macos_generation`) gives `macos-tahoe`, else
+/// generation table (`detect::macos_generation`) gives `macos-tahoe`, else
 /// `MacosMonterey`.
 pub(crate) fn preset_of(version: OsVersion) -> Preset {
-    if crate::pipeline::macos_generation(version).0.name == Preset::MacosTahoe.as_str() {
+    if crate::detect::macos_generation(version).0.name == Preset::MacosTahoe.as_str() {
         Preset::MacosTahoe
     } else {
         Preset::MacosMonterey

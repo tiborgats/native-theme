@@ -1,11 +1,21 @@
 //! OS detection: dark mode, reduced motion, accessibility preferences, icon
-//! theme and set, desktop environment.
+//! theme and set, desktop environment, OS generations.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
+pub(crate) mod generation;
 mod icon_theme;
 
+pub(crate) use generation::OsVersion;
+pub use generation::VersionMatch;
+#[cfg_attr(
+    not(all(target_os = "macos", feature = "macos")),
+    allow(unused_imports)
+)]
+pub(crate) use generation::macos_generation;
+#[cfg(test)]
+pub(crate) use generation::platform_preset_name;
 pub(crate) use icon_theme::IconThemeFailure;
 pub use icon_theme::{detect_icon_theme, system_icon_set, system_icon_theme};
 
