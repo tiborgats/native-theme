@@ -1,9 +1,8 @@
 //! OS detection: dark mode, reduced motion, accessibility preferences, icon
 //! theme and set, desktop environment.
 
-use arc_swap::ArcSwapOption;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
 
 mod icon_theme;
 
@@ -854,8 +853,12 @@ struct Stamped<T> {
 /// bumps. A value is cached only if no invalidation landed while it was
 /// detected, so a fill that began before an OS change and ends after a
 /// watcher's invalidation does not cache what it read before the change.
+///
+/// The lock is held only to clone or replace the entry, never across a
+/// detection. Nothing that can panic runs under it, so a poisoned lock still
+/// holds a whole entry and is read and written as if it were not poisoned.
 struct CacheSlot<T> {
-    value: ArcSwapOption<Stamped<T>>,
+    value: RwLock<Option<Arc<Stamped<T>>>>,
     generation: AtomicU64,
 }
 
@@ -878,7 +881,7 @@ impl<T> CacheFill<T> {
 impl<T> CacheSlot<T> {
     fn empty() -> Self {
         Self {
-            value: ArcSwapOption::empty(),
+            value: RwLock::new(None),
             generation: AtomicU64::new(0),
         }
     }
@@ -889,23 +892,32 @@ impl<T> CacheSlot<T> {
     // an older generation than the one loaded is never returned.
     fn begin_fill(&self) -> CacheFill<T> {
         let generation = self.generation.load(Ordering::Acquire);
-        CacheFill {
-            generation,
-            seen: self.value.load_full(),
-        }
+        let seen = self
+            .value
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        CacheFill { generation, seen }
     }
 
     /// Cache `value` unless an invalidation landed after `fill` began, or
     /// another fill stored a value since.
     fn finish_fill(&self, fill: CacheFill<T>, value: T) {
+        let mut entry = self.value.write().unwrap_or_else(PoisonError::into_inner);
         if self.generation.load(Ordering::Acquire) != fill.generation {
             return;
         }
-        let stamped = Arc::new(Stamped {
-            generation: fill.generation,
-            value,
-        });
-        let _ = self.value.compare_and_swap(&fill.seen, Some(stamped));
+        let unchanged = match (entry.as_ref(), fill.seen.as_ref()) {
+            (Some(now), Some(seen)) => Arc::ptr_eq(now, seen),
+            (None, None) => true,
+            _ => false,
+        };
+        if unchanged {
+            *entry = Some(Arc::new(Stamped {
+                generation: fill.generation,
+                value,
+            }));
+        }
     }
 
     /// The cached value, or `detect`'s, cached as [`finish_fill`](Self::finish_fill)
@@ -933,7 +945,8 @@ impl<T> CacheSlot<T> {
     }
 
     fn invalidate(&self) {
-        self.value.store(None);
+        let mut entry = self.value.write().unwrap_or_else(PoisonError::into_inner);
+        *entry = None;
         self.generation.fetch_add(1, Ordering::Release);
     }
 }
@@ -949,9 +962,10 @@ impl<T> CacheSlot<T> {
 ///
 /// # Thread Safety
 ///
-/// All reads and invalidations are lock-free (backed by
-/// [`arc_swap::ArcSwapOption`]). A value detected while an invalidation of
-/// its field lands is returned to its caller but not cached.
+/// Each field is behind a [`std::sync::RwLock`], held only while its cached
+/// value is read or replaced, never while a value is detected. A value
+/// detected while an invalidation of its field lands is returned to its
+/// caller but not cached.
 pub struct DetectionContext {
     is_dark: CacheSlot<bool>,
     reduced_motion: CacheSlot<bool>,
@@ -1384,9 +1398,9 @@ mod cache_slot_tests {
         assert_eq!(slot.get(), Some(false));
     }
 
-    /// A fill whose generation check passed before an invalidation and whose
-    /// swap landed after it leaves an entry of the old generation, which no
-    /// read returns.
+    /// An entry of a generation older than the slot's, which a fill stores
+    /// only if its generation check could pass before an invalidation and its
+    /// store land after it, is returned by no read.
     #[test]
     fn an_entry_stamped_before_an_invalidation_is_not_returned() {
         let slot = CacheSlot::empty();
@@ -1396,7 +1410,7 @@ mod cache_slot_tests {
             generation: fill.generation,
             value: true,
         });
-        let _ = slot.value.compare_and_swap(&fill.seen, Some(stale));
+        *slot.value.write().unwrap_or_else(PoisonError::into_inner) = Some(stale);
         assert!(slot.get().is_none());
         assert!(!slot.get_or_fill(|| false));
         assert_eq!(slot.get(), Some(false));
@@ -1408,6 +1422,29 @@ mod cache_slot_tests {
         let slow = slot.begin_fill();
         let _ = slot.get_or_fill(|| 2);
         slot.finish_fill(slow, 1);
+        assert_eq!(slot.get(), Some(2));
+    }
+
+    /// A thread that panicked while it held the slot's lock leaves the slot
+    /// read, invalidated and filled as before.
+    #[test]
+    fn a_poisoned_slot_is_read_and_written_as_before() {
+        let slot = CacheSlot::empty();
+        assert_eq!(slot.get_or_fill(|| 1), 1);
+        let held = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = slot.value.write();
+                    std::panic::resume_unwind(Box::new("poison the slot's lock"));
+                })
+                .join()
+        });
+        assert!(held.is_err());
+        assert!(slot.value.is_poisoned());
+        assert_eq!(slot.get(), Some(1));
+        slot.invalidate();
+        assert!(slot.get().is_none());
+        assert_eq!(slot.get_or_fill(|| 2), 2);
         assert_eq!(slot.get(), Some(2));
     }
 }
