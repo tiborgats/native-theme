@@ -118,7 +118,7 @@ Add the crate to your `Cargo.toml`, with the OS readers (`native`):
 
 ```toml
 [dependencies]
-native-theme-gpui = { version = "0.7", features = ["native"] }
+native-theme-gpui = { version = "0.8", features = ["native"] }
 gpui-kit = "0.10.0"       # or gpui-component + gpui-base + gpui-pre directly
 ```
 
@@ -1348,7 +1348,7 @@ calls back, so the read sees the OS as it is now:
 
 ```toml
 [dependencies]
-native-theme-gpui = { version = "0.7", features = ["native", "watch"] }
+native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
 ```
 
 ```rust,no_run

@@ -41,7 +41,7 @@ toml           = ["native-theme-egui/toml"]
 # holds one copy of each and this crate names no version of either here. Its one
 # egui requirement is the test-only dev-dependency below, which must equal the
 # connector's egui requirement.
-native-theme-egui = { version = "0.7.2", path = "../native-theme-egui", default-features = false }
+native-theme-egui = { version = "0.8.0", path = "../native-theme-egui", default-features = false }
 
 [dev-dependencies]
 # The tests read their theme patches with `ThemePatch::from_toml`: the
