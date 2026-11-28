@@ -777,7 +777,7 @@ sinks   = [
 ["menu.item(NONE).min_size[1]"]
 leaf    = "menu.min_row_height"
 verdict = "scoped"
-sinks   = [{ path = "spacing.interact_size.y", scope = "menu", when = "menu.row_height is None" }]
+sinks   = [{ path = "spacing.interact_size.y", scope = "menu", when = "no rule states menu.item(NONE).max_size[1], the row height, which is drawn exactly and wins where stated (style::roles::menu)" }]
 note    = "a least height, which egui's Button grows past (egui-0.37.0/src/theme/default_style.rs:97-101, src/widgets/button.rs:351); a stated menu.row_height is drawn instead"
 
 ["menu.item(NONE).padding.bottom"]
@@ -793,7 +793,7 @@ sinks   = [{ path = "spacing.button_padding.x", scope = "menu" }]
 ["menu.item(NONE).padding.right"]
 leaf    = "menu.border.padding.right"
 verdict = "derived"
-sinks   = [{ path = "spacing.button_padding.x", scope = "menu", when = "menu.border.padding.left is None" }]
+sinks   = [{ path = "spacing.button_padding.x", scope = "menu", when = "menu.item(NONE).padding.left is unstated or not finite: egui has one button_padding.x for both sides of an item (style::roles::menu)" }]
 
 ["menu.item(NONE).padding.top"]
 leaf    = "menu.border.padding.top"
@@ -805,9 +805,9 @@ leaf    = "menu.border.color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "menu" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "menu", when = "menu.hover_border_color is None" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "menu", when = "menu.hover_border_color is None" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "menu", when = "menu.hover_border_color is None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
 ]
 probe   = { width = 2.0, color = "#ff000080" }
 
@@ -816,9 +816,9 @@ leaf    = "menu.border.line_width"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.width", scope = "menu" },
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is None" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is None" },
-  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "menu.hover_border_color is None" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "menu", when = "no rule states the stroke for HOVER: the item keeps its resting outline in every state (style::roles::menu); else menu.item(HOVER).stroke" },
   { path = "spacing.button_padding.x", scope = "menu", when = "a side of the pair is stated, §5 intro" },
   { path = "spacing.button_padding.y", scope = "menu", when = "a side of the pair is stated, §5 intro" },
 ]
@@ -1405,7 +1405,7 @@ sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill" },
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "button" },
-  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "button.disabled_background is None, §6.4" },
+  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "no rule states the fill for DISABLED; else button.body(DISABLED).fill" },
   { path = "visuals.widgets.inactive.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "list", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -1487,12 +1487,12 @@ leaf    = "button.border.color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "button.hover_border_color is None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
   { path = "visuals.widgets.active.bg_stroke.color", when = "button.focus_border_color and button.hover_border_color are None" },
   { path = "visuals.widgets.open.bg_stroke.color" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "button.hover_border_color is None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color and button.hover_border_color are None" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
@@ -1502,8 +1502,8 @@ sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "slider" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "sidebar" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "sidebar" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "toolbar", when = "toolbar.button_hover_border_color is None" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "toolbar", when = "toolbar.button_hover_border_color is None" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "toolbar", when = "no rule states the tool button's stroke for HOVER or PRESSED: the toolbar keeps the resting outline (style::roles::keeps_resting_stroke)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "toolbar", when = "no rule states the tool button's stroke for HOVER or PRESSED: the toolbar keeps the resting outline (style::roles::keeps_resting_stroke)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "status_bar" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "status_bar" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "list" },
@@ -1532,7 +1532,7 @@ leaf    = "button.primary_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.selection.bg_fill", scope = "button" },
-  { path = "visuals.selection.bg_fill", scope = "button", variant = "disabled", when = "button.disabled_background is None: the platform dims by opacity alone, §6.3" },
+  { path = "visuals.selection.bg_fill", scope = "button", variant = "disabled", when = "no rule states the primary button's fill for DISABLED (button.body(DISABLED; variant=Primary).fill): it dims by opacity alone" },
 ]
 
 ["button.body(PRESSED).fill"]
@@ -1548,8 +1548,8 @@ sinks   = [
 leaf    = "button.hover_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", when = "button.focus_border_color is None" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color is None" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE, whose stroke egui's active entry takes first (next::build::button_states)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE, whose stroke egui's active entry takes first (next::build::button_states)" },
 ]
 
 ["button.body(PRESSED).stroke.width"]
@@ -1647,7 +1647,7 @@ leaf    = "button.primary_text_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.selection.stroke.color", scope = "button" },
-  { path = "visuals.selection.stroke.color", scope = "button", variant = "disabled", when = "button.disabled_background is None: the platform dims by opacity alone, §6.3" },
+  { path = "visuals.selection.stroke.color", scope = "button", variant = "disabled", when = "no rule states the primary button's fill for DISABLED (button.body(DISABLED; variant=Primary).fill), or none its label colour for DISABLED: it dims by opacity alone" },
 ]
 
 ["button.label(PRESSED).color"]
@@ -1777,14 +1777,14 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "checkbox.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "checkbox.hover_border_color is None, §6.4" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "never: the stroke a rule states for HOVER, alone or with CHECKED (the two queries, next::build::marked_box), else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "never: the stroke a rule states for PRESSED, alone or with CHECKED (the two queries, next::build::marked_box), else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
-  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None and checkbox.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "checkbox.unchecked_border_color is None, §6.4" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "never: the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the fill for DISABLED or DISABLED|CHECKED (the two queries) and none the stroke: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the checked outline stays" },
 ]
 
@@ -1967,13 +1967,13 @@ sinks   = [
 leaf    = ["checkbox.background_color", "checkbox.unchecked_background"]
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (spec §10, rule 0)" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
   { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2988,7 +2988,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "combo_box.open_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "combo_box.disabled_background is None, §6.4" },
+  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "no rule states the fill for DISABLED; else combo_box.field(DISABLED).fill" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -3035,9 +3035,9 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "combo_box.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "combo_box.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "combo_box.open_border_color is None, §6.4" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "never: the stroke a rule states for HOVER, else egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "never: the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for OPEN; else combo_box.field(OPEN).stroke.color (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
 
@@ -3200,7 +3200,7 @@ leaf    = "input.background_color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.text_edit_bg_color" },
-  { path = "visuals.text_edit_bg_color", scope = "input", variant = "disabled", when = "input.disabled_background is None, §6.4" },
+  { path = "visuals.text_edit_bg_color", scope = "input", variant = "disabled", when = "no rule states the fill for DISABLED; else input.field(DISABLED).fill" },
   { path = "visuals.extreme_bg_color", when = "an overlay scrollbar with a fully transparent track, which has no groove" },
 ]
 
@@ -3915,7 +3915,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.selection.bg_fill", scope = "slider" },
   { path = "visuals.slider_trailing_fill", when = "never: written true in the base style, which every cell inherits, §5.9" },
-  { path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "slider.disabled_fill_color is None, §6.4" },
+  { path = "visuals.selection.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.active_track(DISABLED).fill" },
 ]
 
 ["slider.disabled_opacity"]
@@ -4036,7 +4036,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "slider" },
   { path = "visuals.widgets.open.bg_fill", scope = "slider" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "slider.disabled_track_color is None, §6.4" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "slider", variant = "disabled", when = "no rule states the fill for DISABLED; else slider.track(DISABLED).fill" },
 ]
 
 ["slider.track(NONE; orientation=Horizontal).max_size[1]"]
@@ -5011,7 +5011,7 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "visuals.text_options.color_transfer_function" = "how epaint writes glyph colours into the font atlas; native-theme carries no leaf for it (epaint/src/text/mod.rs:31-32)"
 "visuals.text_options.font_hinting"     = "an operating-system text-rendering setting with no native leaf (§5.10)"
 "visuals.text_options.subpixel_binning" = "fractional glyph positions, with no native leaf (§5.10)"
-"visuals.weak_text_alpha" = "read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which defaults.muted_color writes (§5.9)"
+"visuals.weak_text_alpha" = "read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which colors.window.foreground_muted writes where stated (§5.9)"
 "visuals.ime_composition.active_underline_stroke.width"   = "native-theme carries no IME-composition colour or width (§5.10)"
 "visuals.ime_composition.active_underline_stroke.color"   = "as visuals.ime_composition.active_underline_stroke.width"
 "visuals.ime_composition.inactive_underline_stroke.width" = "as visuals.ime_composition.active_underline_stroke.width"
