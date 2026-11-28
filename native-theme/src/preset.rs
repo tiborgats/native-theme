@@ -175,7 +175,7 @@ impl Preset {
     /// `Windows11` on Windows, the two macOS presets on macOS, `Ios13` on
     /// macOS and iOS. The tag is the target OS's, and on Linux `linux-kde`
     /// where the desktop read at run time
-    /// ([`crate::detect::detect_linux_desktop`]) is KDE.
+    /// (`detect::detect_linux_desktop`, Linux only) is KDE.
     #[must_use]
     pub fn list_for_platform() -> Vec<Self> {
         Self::for_platform_tag(platform_tag())

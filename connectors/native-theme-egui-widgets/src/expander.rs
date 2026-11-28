@@ -178,7 +178,7 @@ pub(crate) struct Layout {
     pub(crate) padding: Padding,
     /// `expander.arrow_icon_size`: the arrow's box.
     pub(crate) arrow_size: Option<f32>,
-    /// The header's line box above a text scale of 1 ([`line`]).
+    /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,
 }
 
@@ -194,7 +194,7 @@ pub(crate) struct Padding {
 impl Layout {
     /// The layout of an expander of a 0.8.0 theme: `expander.arrow_side`, `arrow_gap`,
     /// `content_indent` and `frame_enabled`, `expander.header(NONE)`'s padding and
-    /// `expander.arrow(NONE)`'s size, and the line box ([`line`]).
+    /// `expander.arrow(NONE)`'s size, and the line box ([`line()`]).
     pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         let e = &r.expander;
         let arrow = e.arrow(WidgetState::NONE);
@@ -434,7 +434,7 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
 }
 
 /// The expander laid out as `layout` states it, its header's height by its line box
-/// ([`line`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
+/// ([`line()`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
 /// `shadows` ([`shadows`]), each painted under it.
 fn painted<R>(
     ui: &mut egui::Ui,
@@ -518,7 +518,7 @@ fn painted<R>(
 /// The header row: allocated, sensed and painted, toggling `state` on a click, or to `open`
 /// where that is given; with the `header`, `arrow` and `title` [`Parts`] it painted. Its height
 /// is the scope's `interact_size.y`, the stated one, where the layout's `line` is `None`, a
-/// text scale of 1 or less; else at least `line` and the padding ([`line`]).
+/// text scale of 1 or less; else at least `line` and the padding ([`line()`]).
 fn header(
     ui: &mut egui::Ui,
     state: &mut egui::collapsing_header::CollapsingState,

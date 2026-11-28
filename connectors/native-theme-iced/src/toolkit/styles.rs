@@ -1252,7 +1252,7 @@ impl InputColors {
     /// the theme states one for the state, else the border as
     /// [`Outline::in_state`] gives it against `iced`, iced's own field's
     /// border at rest and focused. The field draws no focus ring:
-    /// [`crate::focus_ring`] paints every ring over the field, an inset
+    /// [`crate::focus_ring()`] paints every ring over the field, an inset
     /// one as the band over its outermost width (spec §2, `FocusIndicator`).
     fn focused(&self, iced: (Border, Border)) -> (Color, Border, Color) {
         let (idle, _, text) = self.active;

@@ -143,7 +143,7 @@ pub(crate) struct Look {
 }
 
 impl Spinner {
-    /// [`crate::spinner`] of `look`.
+    /// [`crate::spinner()`] of `look`.
     pub(crate) fn of_look(look: Look, icon_set: IconSet, icon_theme: Option<&str>) -> Self {
         let color = match icon_set {
             IconSet::Material | IconSet::Lucide => Some(look.color),

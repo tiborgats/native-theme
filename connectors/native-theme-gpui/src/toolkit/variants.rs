@@ -65,7 +65,7 @@ pub fn ghost_button(cx: &App) -> ButtonCustomVariant {
         .active(theme.secondary_active)
 }
 
-/// [`crate::variants::bordered_button`](crate::variants::bordered_button)
+/// [`crate::variants::bordered_button`]
 /// of the hover border `hover_border`.
 pub(crate) fn bordered_button_from(
     hover_border: Option<Hsla>,
@@ -84,7 +84,7 @@ pub(crate) fn bordered_button_from(
 
 /// The toolbar button states the theme states, each `None` where it states
 /// none: what
-/// [`crate::variants::toolbar_button`](crate::variants::toolbar_button)
+/// [`crate::variants::toolbar_button`]
 /// gives its variant.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ToolbarButtonStates {
@@ -96,7 +96,7 @@ pub(crate) struct ToolbarButtonStates {
     pub active: Option<Hsla>,
 }
 
-/// [`crate::variants::toolbar_button`](crate::variants::toolbar_button)
+/// [`crate::variants::toolbar_button`]
 /// of the toolbar button states `states`, over [`ghost_button`].
 pub(crate) fn toolbar_button_from(states: ToolbarButtonStates, cx: &App) -> ButtonCustomVariant {
     let variant = ghost_button(cx);
@@ -114,7 +114,7 @@ pub(crate) fn toolbar_button_from(states: ToolbarButtonStates, cx: &App) -> Butt
     }
 }
 
-/// What [`crate::variants::default_button`](crate::variants::default_button)
+/// What [`crate::variants::default_button`]
 /// gives its variant where the theme gives a dialog's default button a look
 /// of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,7 +129,7 @@ pub(crate) struct DefaultButtonStates {
     pub hover_frame: Hsla,
 }
 
-/// [`crate::variants::default_button`](crate::variants::default_button)
+/// [`crate::variants::default_button`]
 /// of the default button states `states`.
 pub(crate) fn default_button_from(
     states: Option<DefaultButtonStates>,
