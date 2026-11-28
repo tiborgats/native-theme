@@ -2277,16 +2277,6 @@ mod tests {
         native_theme::next::Theme::preset(preset).resolve(&ctx)
     }
 
-    /// The names of the top-level `pub fn`s of the source `src`, each after
-    /// `module::`.
-    fn public_fns(module: &str, src: &str) -> Vec<String> {
-        src.lines()
-            .filter_map(|line| line.strip_prefix("pub fn "))
-            .filter_map(|rest| rest.split(['(', '<']).next())
-            .map(|name| format!("{module}::{name}"))
-            .collect()
-    }
-
     /// The names of the top-level `pub fn`s of the source `src` that take a
     /// resolved theme, `r`, and return a [`super::Mapped`], each after
     /// `module::`. The readers of one part's fill, `fill_of` and
@@ -2300,6 +2290,29 @@ mod tests {
             .map(|name| format!("{module}::{name}"))
             .collect()
     }
+
+    /// The `next::geometry` builders that return a [`super::Mapped`], each
+    /// after `geometry::`: each entry `name -> Type;` of the source `src`'s
+    /// `builders!` invocation, which declares one apiece, and each of its
+    /// [`mapped_fns`].
+    fn geometry_fns(src: &str) -> Vec<String> {
+        let invoked = src
+            .split_once("\nbuilders! {\n")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map_or("", |(entries, _)| entries);
+        invoked
+            .lines()
+            .filter_map(|line| line.trim().split_once(" -> "))
+            .map(|(name, _)| format!("geometry::{name}"))
+            .chain(mapped_fns("geometry", src))
+            .collect()
+    }
+
+    /// How many builders [`geometry_fns`] finds in next/geometry.rs: its 51
+    /// `builders!` entries and the nine `pub fn`s that return a
+    /// [`super::Mapped`]. A count below it is a reader that lost some, and a
+    /// test that would no longer call them.
+    const GEOMETRY_FNS: usize = 60;
 
     /// Call each `next::` function that returns a [`super::Mapped`], recording
     /// its name, and its error as a failure.
@@ -2517,6 +2530,20 @@ mod tests {
                     "geometry::ghost_button_rest_own_padding",
                     super::geometry::ghost_button_rest_own_padding(&r)
                 );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "geometry::ghost_button_checked",
+                    super::geometry::ghost_button_checked(&r)
+                );
+                succeeds!(
+                    c,
+                    f,
+                    l,
+                    "geometry::toolbar_button_disabled",
+                    super::geometry::toolbar_button_disabled(&r)
+                );
                 for disabled in [false, true] {
                     succeeds!(
                         c,
@@ -2566,11 +2593,16 @@ mod tests {
                 });
             }
         }
+        let geometry = geometry_fns(include_str!("geometry.rs"));
+        assert!(
+            geometry.len() >= GEOMETRY_FNS,
+            "next/geometry.rs's builders could not all be read: {geometry:?}"
+        );
         let public: Vec<String> = mapped_fns("root", include_str!("mod.rs"))
             .into_iter()
             .chain(mapped_fns("base_layer", include_str!("base_layer.rs")))
             .chain(mapped_fns("variants", include_str!("variants.rs")))
-            .chain(public_fns("geometry", include_str!("../geometry.rs")))
+            .chain(geometry)
             .collect();
         let missing: Vec<&String> = public.iter().filter(|n| !called.contains(n)).collect();
         assert!(

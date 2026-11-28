@@ -382,7 +382,7 @@ pub fn input_groups(t: &Theme, native: Option<&NextTheme>) -> WidgetInfo {
             "addon button hover",
             "secondary_hover",
             t.secondary_hover,
-            "native-theme-gpui/variants.rs:61",
+            "native-theme-gpui/variants.rs:64",
         ))
         .not_themeable("addon padding", "inner (Tier U)")
         .not_themeable("addon button", "native_theme_gpui::next::variants::ghost_button (support::ghost_variant): flat idle, hover = secondary_hover (the platform's button.hover_background), edged in the flat button's hovered outline where a rule states it; native_theme_gpui::variants::ghost_button where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take. The theme states no padding for it, so it keeps the group's. Upstream's own in-group ghost would hover with muted (input/group.rs, InputGroupButton::render_in_group)")

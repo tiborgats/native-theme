@@ -125,7 +125,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:60",
+            "native-theme-gpui/variants.rs:63",
         )],
         ButtonKind::Bordered => vec![
             claim("bg", "button", t.button, "showcase"),
@@ -133,7 +133,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "native-theme-gpui/variants.rs:75",
+                "native-theme-gpui/variants.rs:78",
             ),
         ],
         ButtonKind::Link => vec![claim(
@@ -280,13 +280,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover bg",
                 "secondary_hover",
                 t.secondary_hover,
-                "native-theme-gpui/variants.rs:61",
+                "native-theme-gpui/variants.rs:64",
             ),
             claim(
                 "active bg",
                 "secondary_active",
                 t.secondary_active,
-                "native-theme-gpui/variants.rs:62",
+                "native-theme-gpui/variants.rs:65",
             ),
         ],
         ButtonKind::Bordered => vec![
@@ -294,13 +294,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/variants.rs:76",
+                "native-theme-gpui/variants.rs:79",
             ),
             claim(
                 "active",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/variants.rs:77",
+                "native-theme-gpui/variants.rs:80",
             ),
         ],
         ButtonKind::Link => vec![
@@ -844,7 +844,7 @@ pub fn dialog_default(t: &Theme, r: &NextTheme) -> WidgetInfo {
             "active",
             "button_active",
             t.button_active,
-            "native-theme-gpui/variants.rs:146",
+            "native-theme-gpui/variants.rs:149",
         ));
     let edge_note = if width.is_some_and(|width| width <= 0.0) {
         "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)"
@@ -1051,7 +1051,7 @@ pub(super) fn native_toolbar(
         "text",
         "secondary_foreground",
         t.secondary_foreground,
-        "native-theme-gpui/variants.rs:60",
+        "native-theme-gpui/variants.rs:63",
     ));
     let hover = states
         .map(|r| {
@@ -1073,7 +1073,7 @@ pub(super) fn native_toolbar(
             "hover bg",
             "secondary_hover",
             t.secondary_hover,
-            "native-theme-gpui/variants.rs:61",
+            "native-theme-gpui/variants.rs:64",
         )
     }));
     let active = states
@@ -1096,7 +1096,7 @@ pub(super) fn native_toolbar(
             "active bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:62",
+            "native-theme-gpui/variants.rs:65",
         )
     }));
     let edge = edge_claim(
@@ -1223,13 +1223,13 @@ pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "selected bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:62",
+            "native-theme-gpui/variants.rs:65",
         ))
         .color(claim(
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:60",
+            "native-theme-gpui/variants.rs:63",
         )),
     )
 }
@@ -1286,7 +1286,7 @@ pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChec
             "selected bg",
             "secondary_active",
             t.secondary_active,
-            "native-theme-gpui/variants.rs:62",
+            "native-theme-gpui/variants.rs:65",
         )),
     };
     let info = match text {
@@ -1301,7 +1301,7 @@ pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChec
             "text",
             "secondary_foreground",
             t.secondary_foreground,
-            "native-theme-gpui/variants.rs:60",
+            "native-theme-gpui/variants.rs:63",
         )),
     };
     ghost_variant(info)
@@ -1419,7 +1419,7 @@ fn toolbar_checked_colors(
                     "checked text",
                     "secondary_foreground",
                     t.secondary_foreground,
-                    "native-theme-gpui/variants.rs:60",
+                    "native-theme-gpui/variants.rs:63",
                 ))
             });
             info.colors(fill).colors(text)
@@ -1456,7 +1456,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/next/mod.rs:744",
+                    "native-theme-gpui/next/mod.rs:746",
                 )),
                 _ => None,
             };
@@ -1476,14 +1476,14 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/variants.rs:62",
+                    "native-theme-gpui/variants.rs:65",
                 )),
             };
             info.color(claim(
                 "text",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "native-theme-gpui/variants.rs:60",
+                "native-theme-gpui/variants.rs:63",
             ))
         }
     }

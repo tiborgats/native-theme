@@ -47,10 +47,13 @@ use gpui_component::button::ButtonCustomVariant;
 /// ```
 ///
 /// Read from the installed theme at call time: `secondary_foreground`,
-/// `secondary_hover` and `secondary_active`, which [`apply`](crate::apply)
-/// fills from `button.font.color`, `button.hover_background` and, where
-/// stated, `button.active_background` (else derived from the button's
-/// background), so a button built in `render` follows a light/dark switch.
+/// `secondary_hover` and `secondary_active`, which
+/// [`next::apply`](crate::next::apply) fills from `button.label(NONE).color`
+/// and, each where a rule states it for its state,
+/// `button.body(HOVER; variant=Flat).fill` and
+/// `button.body(PRESSED; variant=Flat).fill` (else gpui-component's own
+/// hovered and pressed fills stay), so a button built in `render` follows a
+/// light/dark switch.
 /// The label keeps its colour on hover, as docs/platform-facts.md records
 /// for all four platforms (§2.3, `hover_text_color`).
 #[must_use]
