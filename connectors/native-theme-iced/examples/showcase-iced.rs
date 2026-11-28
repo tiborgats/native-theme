@@ -5705,14 +5705,17 @@ fn sized_menu<'a>(
 /// (platform-facts §2.11): `tab.tab(NONE).fill` and `tab.label(NONE).color`
 /// at rest; `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color` while
 /// it is the open one, in every status; `tab.tab(HOVER).fill` and
-/// `tab.label(HOVER).color` under the pointer and pressed, where a `HOVER`
-/// rule states them. `tab.tab(SELECTED)`'s stroke frames the open tab only,
+/// `tab.label(HOVER).color` under the pointer, where a `HOVER` rule states
+/// them; pressed, `tab.tab(PRESSED).fill` and `tab.label(PRESSED).color`
+/// where a `PRESSED` rule states them, each else the hovered one's (iced's
+/// `button::Status::Pressed`; spec §10, rule 0). `tab.tab(SELECTED)`'s stroke frames the open tab only,
 /// composited over its fill as the stroke's alignment lays it
 /// ([`next_edge`]), and its corners round the open tab's top corners, as
 /// `styles::aw::tab_bar` frames it (spec §5, `tab.border`: the selected
 /// tab's stroke and corners); another tab is outlined by `tab.tab(NONE)`'s
-/// stroke at rest and `tab.tab(HOVER)`'s under the pointer and pressed,
-/// composited alike, where the theme states one (none where it states
+/// stroke at rest, `tab.tab(HOVER)`'s under the pointer and pressed
+/// `tab.tab(PRESSED)`'s where a `PRESSED` rule states it, else the hovered
+/// one's, composited alike, where the theme states one (none where it states
 /// none, as every preset does), and has square corners. Each property the
 /// theme leaves unstated is the rest's, and at
 /// rest iced's own flat button's, `button::text` ([`in_state`]).
@@ -5750,6 +5753,17 @@ fn tab_style(
             next_edge(&t.tab(WidgetState::HOVER), lit_under),
         )
     };
+    let pressed_part = t.tab(WidgetState::PRESSED);
+    let pressed = (
+        drawn_state_fill(&pressed_part).or(lit.0),
+        iced_next::state_text_color_of(&t.label(WidgetState::PRESSED)).or(lit.1),
+    );
+    let pressed_under = pressed.0.or(rest.0).unwrap_or(Color::TRANSPARENT);
+    let pressed_edge = if pressed_part.from_state.contains(PartStated::STROKE) {
+        next_edge(&pressed_part, pressed_under)
+    } else {
+        next_edge(&t.tab(WidgetState::HOVER), pressed_under)
+    };
     let top = selected.then(|| iced_next::radius_of(&open)).flatten();
     move |theme, status| {
         let shown = match status {
@@ -5759,7 +5773,11 @@ fn tab_style(
         };
         let at_rest = button::text(theme, button::Status::Active);
         let own = button::text(theme, shown);
-        let ((fill, text), edge) = if selected || shown == button::Status::Hovered {
+        let ((fill, text), edge) = if selected {
+            (lit, lit_edge)
+        } else if status == button::Status::Pressed {
+            (pressed, pressed_edge)
+        } else if shown == button::Status::Hovered {
             (lit, lit_edge)
         } else {
             ((None, None), edge)
@@ -36217,6 +36235,71 @@ mod tests {
             let other = tab_style(&r, false)(theme, status).border;
             if other.width != width || color_to_hex(other.color) != colour {
                 failures.push(format!("{status:?}: another tab's frame {other:?}"));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{failures:#?}"))
+        }
+    }
+
+    /// A pressed tab not open takes the fill, stroke and label colour a
+    /// `PRESSED` rule states for it (spec §10, rule 0; iced's
+    /// `button::Status::Pressed`), not the hovered ones a `HOVER` rule
+    /// states, which a hovered tab keeps; no bundled preset states either,
+    /// so the test states both pairs of its own.
+    #[test]
+    fn a_pressed_tab_not_open_takes_its_stated_pressed_look() -> Result<(), String> {
+        use native_theme::next::{
+            Color as NextColor, Paint, PartPatch, Stroke, StrokeAlign, TabRule, TextPatch,
+            ThemePatch,
+        };
+        let state = loaded("kde-breeze", false);
+        let mut r = state.next_shown().clone();
+        let theme = &state.current_theme;
+        let hex = |s: &str| NextColor::from_hex(s).map_err(|e| e.to_string());
+        let rule = |state: WidgetState, fill: NextColor, stroke: NextColor, text: NextColor| {
+            TabRule::new()
+                .states(state)
+                .not_states(WidgetState::SELECTED)
+                .tab(
+                    PartPatch::new()
+                        .fill(Paint::solid(fill))
+                        .stroke(Stroke::uniform_aligned(2.0, stroke, StrokeAlign::Outside)),
+                )
+                .label(TextPatch::new().color(text))
+        };
+        r.apply_patch(
+            &ThemePatch::new()
+                .tab(rule(
+                    WidgetState::HOVER,
+                    hex("#112233")?,
+                    hex("#445566")?,
+                    hex("#778899")?,
+                ))
+                .tab(rule(
+                    WidgetState::PRESSED,
+                    hex("#aa0000")?,
+                    hex("#00aa00")?,
+                    hex("#0000aa")?,
+                )),
+        );
+        let mut failures = Vec::new();
+        for (status, fill, stroke, text) in [
+            (button::Status::Hovered, "#112233", "#445566", "#778899"),
+            (button::Status::Pressed, "#aa0000", "#00aa00", "#0000aa"),
+        ] {
+            let style = tab_style(&r, false)(theme, status);
+            let drawn_fill = match style.background {
+                Some(iced::Background::Color(c)) => color_to_hex(c),
+                other => format!("{other:?}"),
+            };
+            if drawn_fill != fill
+                || color_to_hex(style.border.color) != stroke
+                || color_to_hex(style.text_color) != text
+            {
+                failures.push(format!("{status:?}: another tab is drawn {style:?}"));
             }
         }
         if failures.is_empty() {
