@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 66, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 718, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 94, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 746, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,8 +349,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 66 rows of [`MODEL_ONLY`] (Buttons 3 DIRECT and 39 SCOPED, Inputs 9 SCOPED and 1
-/// UNMAPPABLE, Indicators 1 SCOPED, Chrome 13 SCOPED), the homes the 0.8.0 build reads not
+/// the 94 rows of [`MODEL_ONLY`] (Surfaces 1 SCOPED, Buttons 3 DIRECT and 53 SCOPED, Inputs 12
+/// SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill and the open combo box's
 /// outline width, egui-limited), and the
@@ -380,11 +380,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 43, 10],
-        [8, 61, 38, 18],
-        [17, 87, 40, 72],
-        [3, 51, 43, 23],
-        [5, 18, 15, 23],
-        [0, 71, 30, 20],
+        [8, 62, 38, 18],
+        [17, 101, 40, 72],
+        [3, 54, 43, 23],
+        [5, 20, 15, 23],
+        [0, 79, 30, 20],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -582,11 +582,6 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
             && variant == RoleVariant::Normal
             && (path == "visuals.widgets.hovered.fg_stroke.color"
                 || path == "visuals.widgets.active.fg_stroke.color"))
-        // the checked disabled box's label colour, from `checkbox.label(DISABLED|CHECKED)`,
-        // which no row holds yet
-        || (role == Role::Checkbox
-            && variant == RoleVariant::SelectedDisabled
-            && path == "visuals.override_text_color")
 }
 
 /// The homes the table of homes (`native-theme/tests/next_homes.toml`, removed at the 0.8.0
@@ -1349,7 +1344,16 @@ const HOMES: &[&str] = &[
 /// and focused fill, label and outline, which `next::flat_button` lays over a scope's visuals,
 /// and the mixed check box's fill, outline and dash at rest, hovered and pressed, which
 /// `next::mixed_checkbox` lays (each `tested_by` T18 (a), no atlas cell holding it); and the text
-/// field's hovered and pressed text colour, which its cell writes. Each row has no `leaf` and
+/// field's hovered and pressed text colour, which its cell writes; and the twenty-six more the
+/// atlas reads that bundled presets state (EM5's measurement): the disabled primary button's
+/// fill and label, the check box's pressed fill and outline, the checked box's hovered and
+/// pressed outline, the checked disabled box's mark and label, the pressed fill of the combo
+/// box, the expander header, the segmented control, the slider knob, the switch track and the
+/// tab, the pressed outline of the combo box, the text field and the segmented control, the
+/// segmented control's hovered outline, the menu item's hovered outline width, the hovered and
+/// pressed outline widths of the tab and the tool button, and the scroll bar thumb's corners;
+/// with the tab's hovered and pressed outline colour, which no bundled preset states, but which
+/// a probe of the outline width states with it. Each row has no `leaf` and
 /// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1367,6 +1371,34 @@ const MODEL_ONLY: &[&str] = &[
     "button.body(PRESSED; variant=Flat).stroke.width",
     "button.label(HOVER; variant=Flat).color",
     "button.label(PRESSED; variant=Flat).color",
+    "button.body(DISABLED; variant=Primary).fill",
+    "button.label(DISABLED; variant=Primary).color",
+    "checkbox.checkmark(DISABLED).color",
+    "checkbox.checkmark(DISABLED|CHECKED).color",
+    "checkbox.indicator(HOVER|CHECKED).stroke.width",
+    "checkbox.indicator(PRESSED).fill",
+    "checkbox.indicator(PRESSED).stroke.color",
+    "checkbox.indicator(PRESSED|CHECKED).stroke.color",
+    "checkbox.indicator(PRESSED|CHECKED).stroke.width",
+    "checkbox.label(DISABLED|CHECKED).color",
+    "combo_box.field(PRESSED).fill",
+    "combo_box.field(PRESSED).stroke.color",
+    "expander.header(PRESSED).fill",
+    "input.field(PRESSED).stroke.color",
+    "menu.item(HOVER).stroke.width",
+    "scrollbar.thumb(NONE).corners",
+    "segmented_control.segment(HOVER).stroke.color",
+    "segmented_control.segment(PRESSED).fill",
+    "segmented_control.segment(PRESSED).stroke.color",
+    "slider.thumb(PRESSED).fill",
+    "switch.track(PRESSED).fill",
+    "tab.tab(HOVER).stroke.color",
+    "tab.tab(HOVER).stroke.width",
+    "tab.tab(PRESSED).fill",
+    "tab.tab(PRESSED).stroke.color",
+    "tab.tab(PRESSED).stroke.width",
+    "toolbar.button(HOVER).stroke.width",
+    "toolbar.button(PRESSED).stroke.width",
     "checkbox.checkmark(HOVER).color",
     "checkbox.checkmark(HOVER|INDETERMINATE).color",
     "checkbox.checkmark(INDETERMINATE).color",
