@@ -191,7 +191,7 @@ fn the_command_line_rejects_what_it_cannot_honour() {
     apply_cli_args(&mut settings, &cli(&[("--variant", "system")]));
     assert_eq!(settings.mode, ModeChoice::System);
 
-    let offered = native_theme_showcase_support::platform_presets();
+    let offered = native_theme::next::Preset::list_for_platform();
     let foreign = native_theme::next::Preset::ALL
         .iter()
         .map(|preset| preset.as_str())
@@ -410,7 +410,7 @@ fn pick_mode(harness: &mut Harness<'_, App>, mode: &str) {
 fn interactive_controls_respond() -> Result<(), String> {
     let mut harness = open_default();
     harness.run_steps(SETTLE);
-    let (other, other_name) = native_theme_showcase_support::platform_presets()
+    let (other, other_name) = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
@@ -1851,7 +1851,7 @@ fn the_menus_run_their_actions() -> Result<(), String> {
         ]),
     );
     harness.run_steps(2);
-    let other = native_theme_showcase_support::platform_presets()
+    let other = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
@@ -2078,7 +2078,7 @@ fn the_command_palette_runs_what_it_lists() -> Result<(), String> {
 
     // A preset row, found by its key, is named by its display name and installs the preset; a
     // mode row sets the mode it names (the gpui showcase's palette, parity item 19).
-    let (other, other_name) = native_theme_showcase_support::platform_presets()
+    let (other, other_name) = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| (preset.as_str(), preset.display_name()))
         .find(|(key, _)| *key != TEST_PRESET)
@@ -3794,7 +3794,7 @@ fn a_click_on_the_palette_backdrop_closes_it() {
 /// app's back that the switch does not install — from the Mode row as from the Theme menu.
 #[test]
 fn a_mode_switch_installs_nothing() -> Result<(), String> {
-    let other = native_theme_showcase_support::platform_presets()
+    let other = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|key| *key != TEST_PRESET)
@@ -4773,7 +4773,7 @@ fn the_area_stays_inside_the_page() {
 /// showcase's page `TabBar` does (parity item 9).
 #[test]
 fn the_rows_fit_the_content() -> Result<(), String> {
-    for preset in native_theme_showcase_support::platform_presets() {
+    for preset in native_theme::next::Preset::list_for_platform() {
         let key = preset.as_str();
         let mut harness = open(
             egui::Theme::Light,
@@ -11272,7 +11272,7 @@ fn the_info_is_the_manifest() {
     }
 
     // After a preset switch the shown info prints the new preset's values.
-    let other = native_theme_showcase_support::platform_presets()
+    let other = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .find(|k| *k != TEST_PRESET)
@@ -16229,7 +16229,7 @@ fn the_theme_row_offers_the_08_models_presets_of_this_platform() {
             ThemeChoice::Default => None,
         })
         .collect();
-    let here: BTreeSet<&str> = native_theme_showcase_support::platform_presets()
+    let here: BTreeSet<&str> = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();

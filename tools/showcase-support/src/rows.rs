@@ -25,7 +25,9 @@ pub struct PresetRow {
 /// The presets a showcase offers, in the order it offers them: the
 /// desktop's own theme, keyed `default` and labelled with `default_preset`,
 /// the preset it builds on ([`default_label`]), then the presets meant for
-/// this platform ([`crate::platform_presets`]), by
+/// this platform
+/// ([`Preset::list_for_platform`](native_theme::next::Preset::list_for_platform)),
+/// by
 /// [`Preset::as_str`](native_theme::next::Preset::as_str) and
 /// [`Preset::display_name`](native_theme::next::Preset::display_name),
 /// which are what `--theme` takes ([`crate::cli::next_theme_key`]). The
@@ -39,7 +41,7 @@ pub fn preset_rows(default_preset: &str) -> Vec<PresetRow> {
     };
     std::iter::once(default)
         .chain(
-            crate::platform_presets()
+            native_theme::next::Preset::list_for_platform()
                 .into_iter()
                 .map(|preset| PresetRow {
                     key: preset.as_str().to_string(),
@@ -112,7 +114,7 @@ mod tests {
                 display_name: "default (kde-breeze)".into(),
             }
         );
-        let offered: Vec<(&str, &str)> = crate::platform_presets()
+        let offered: Vec<(&str, &str)> = native_theme::next::Preset::list_for_platform()
             .into_iter()
             .map(|preset| (preset.as_str(), preset.display_name()))
             .collect();

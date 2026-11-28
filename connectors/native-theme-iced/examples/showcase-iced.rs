@@ -26399,7 +26399,7 @@ mod tests {
     #[test]
     fn a_new_default_preset_rebuilds_the_theme_rows() -> Result<(), String> {
         let mut state = loaded("kde-breeze", false);
-        let other = native_theme_showcase_support::platform_presets()
+        let other = native_theme::next::Preset::list_for_platform()
             .into_iter()
             .find(|preset| preset.as_str() != state.default_preset)
             .ok_or_else(|| {
@@ -26893,7 +26893,7 @@ mod tests {
     #[test]
     fn a_failed_os_theme_read_keeps_the_installed_theme() {
         const TEST: &str = "a_failed_os_theme_read_keeps_the_installed_theme";
-        let preset = match native_theme_showcase_support::platform_presets().first() {
+        let preset = match native_theme::next::Preset::list_for_platform().first() {
             Some(preset) => preset.as_str(),
             None => panic!("this platform offers no preset"),
         };
@@ -27004,7 +27004,7 @@ mod tests {
         }
         let key = Preset::detect().as_str();
         assert!(
-            native_theme_showcase_support::platform_presets()
+            native_theme::next::Preset::list_for_platform()
                 .iter()
                 .any(|preset| preset.as_str() == key),
             "the startup fallback {key} is not a preset of this platform"
@@ -28553,7 +28553,7 @@ mod tests {
     fn an_icon_choice_that_followed_the_preset_keeps_following_it() {
         let mut state = State::default();
         let is_dark = state.is_dark;
-        let followed = native_theme_showcase_support::platform_presets()
+        let followed = native_theme::next::Preset::list_for_platform()
             .into_iter()
             .map(Preset::as_str)
             .find_map(|key| match preset_icon_choice(key, is_dark) {
@@ -28629,7 +28629,7 @@ mod tests {
         apply_cli_args(&mut state, &command_line(&[("--variant", "system")]));
         assert_eq!(state.color_mode, AppColorMode::System, "--variant system");
 
-        let offered = native_theme_showcase_support::platform_presets();
+        let offered = native_theme::next::Preset::list_for_platform();
         let foreign = Preset::ALL
             .iter()
             .map(|preset| preset.as_str())
@@ -49495,7 +49495,7 @@ thing(0);
                 ThemeChoice::OsTheme(_) => None,
             })
             .collect();
-        let platform: Vec<String> = native_theme_showcase_support::platform_presets()
+        let platform: Vec<String> = native_theme::next::Preset::list_for_platform()
             .into_iter()
             .map(|preset| preset.as_str().to_owned())
             .collect();

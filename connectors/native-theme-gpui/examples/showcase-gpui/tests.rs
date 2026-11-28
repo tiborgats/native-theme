@@ -17146,7 +17146,7 @@ fn a_cli_variant_whose_install_fails_keeps_the_colour_mode_shown(cx: &mut TestAp
 #[gpui::test]
 fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let offered = native_theme_showcase_support::platform_presets();
+    let offered = native_theme::next::Preset::list_for_platform();
     let Some(home) = offered.first().map(|preset| preset.as_str().to_string()) else {
         panic!("no preset is offered on this platform");
     };
@@ -17264,7 +17264,7 @@ fn the_command_line_rejects_what_it_cannot_honour(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_command_line_installs_what_it_accepts(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    let mut accepted: Vec<String> = native_theme_showcase_support::platform_presets()
+    let mut accepted: Vec<String> = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str().to_string())
         .collect();
@@ -18049,7 +18049,7 @@ fn the_palette_offers_the_preset_switchs_presets() {
         "the palette's first preset is not the desktop's own, named by its preset"
     );
     let offered: Vec<String> = rows.into_iter().map(|(key, _)| key).collect();
-    let platform: Vec<&str> = native_theme_showcase_support::platform_presets()
+    let platform: Vec<&str> = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();
@@ -28561,7 +28561,7 @@ fn the_picker_offers_the_platform_presets_and_the_palettes() {
             "the picker offers {key}, which is no 0.8.0 preset"
         );
     }
-    let platform: Vec<&str> = native_theme_showcase_support::platform_presets()
+    let platform: Vec<&str> = native_theme::next::Preset::list_for_platform()
         .into_iter()
         .map(|preset| preset.as_str())
         .collect();

@@ -34,8 +34,6 @@
 
 use std::time::Duration;
 
-use native_theme::next::Preset;
-
 pub mod capture;
 pub mod cli;
 pub mod dump;
@@ -116,135 +114,9 @@ pub const CAPTURE_WAIT: Duration = Duration::from_secs(20);
 /// Logical pixels, not a rem multiple: text scale leaves it alone.
 pub const DIALOG_PADDING_PX: f32 = 16.0;
 
-/// The presets meant for the platform this runs on, in [`Preset::ALL`]'s
-/// order: 0.7.2's `Theme::list_presets_for_platform` filter
-/// (`native-theme/src/presets.rs`, the platform tags of its `PRESET_INFOS`
-/// and its `detect_platform`) without the community presets, whose colours
-/// are palettes in the 0.8.0 model. A preset is offered where the
-/// platform's tag starts with one of its tags, or everywhere where it has
-/// none (Material 3). The tag is the target OS's, and on Linux `linux-kde`
-/// where the desktop read at run time
-/// ([`native_theme::detect::detect_linux_desktop`]) is KDE.
-#[must_use]
-pub fn platform_presets() -> Vec<Preset> {
-    presets_for_tag(platform_tag())
-}
-
-/// [`platform_presets`] for the platform tag `tag` (`linux-kde`, `linux`,
-/// `windows`, `macos` or `ios`).
-fn presets_for_tag(tag: &str) -> Vec<Preset> {
-    Preset::ALL
-        .iter()
-        .copied()
-        .filter(|preset| {
-            preset_platforms(*preset).is_some_and(|platforms| {
-                platforms.is_empty() || platforms.iter().any(|p| tag.starts_with(p))
-            })
-        })
-        .collect()
-}
-
-/// A preset's platform tags in 0.7.2's `PRESET_INFOS`; `None` for a preset
-/// that table does not have, which is offered nowhere.
-fn preset_platforms(preset: Preset) -> Option<&'static [&'static str]> {
-    match preset {
-        Preset::KdeBreeze => Some(&["linux-kde"]),
-        Preset::Adwaita => Some(&["linux"]),
-        Preset::Windows11 => Some(&["windows"]),
-        Preset::MacosMonterey | Preset::MacosTahoe => Some(&["macos"]),
-        Preset::Material3 => Some(&[]),
-        Preset::Ios13 => Some(&["macos", "ios"]),
-        _ => None,
-    }
-}
-
-/// The platform's tag, as 0.7.2's `detect_platform` gives it.
-fn platform_tag() -> &'static str {
-    #[cfg(target_os = "macos")]
-    {
-        "macos"
-    }
-    #[cfg(target_os = "windows")]
-    {
-        "windows"
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if native_theme::detect::detect_linux_desktop() == native_theme::detect::LinuxDesktop::Kde {
-            "linux-kde"
-        } else {
-            "linux"
-        }
-    }
-    #[cfg(target_os = "ios")]
-    {
-        "ios"
-    }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "ios"
-    )))]
-    {
-        "linux"
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Each platform tag offers 0.7.2's platform presets for it, in
-    /// `Preset::ALL`'s order.
-    #[test]
-    fn each_platform_tag_offers_its_presets() {
-        use Preset::{Adwaita, Ios13, KdeBreeze, MacosMonterey, MacosTahoe, Material3, Windows11};
-        assert_eq!(
-            presets_for_tag("linux-kde"),
-            [Adwaita, KdeBreeze, Material3]
-        );
-        assert_eq!(presets_for_tag("linux"), [Adwaita, Material3]);
-        assert_eq!(presets_for_tag("windows"), [Windows11, Material3]);
-        assert_eq!(
-            presets_for_tag("macos"),
-            [MacosMonterey, MacosTahoe, Material3, Ios13]
-        );
-        assert_eq!(presets_for_tag("ios"), [Material3, Ios13]);
-    }
-
-    /// On Linux the presets follow the desktop: Breeze on KDE only.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_offers_breeze_on_kde_alone() {
-        use Preset::{Adwaita, KdeBreeze, Material3};
-        let expected: &[Preset] = if native_theme::detect::detect_linux_desktop()
-            == native_theme::detect::LinuxDesktop::Kde
-        {
-            &[Adwaita, KdeBreeze, Material3]
-        } else {
-            &[Adwaita, Material3]
-        };
-        assert_eq!(platform_presets(), expected);
-    }
-
-    /// Windows offers Windows 11 and Material 3.
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn windows_offers_its_presets() {
-        assert_eq!(platform_presets(), [Preset::Windows11, Preset::Material3]);
-    }
-
-    /// macOS offers both of its generations, Material 3 and iOS.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn macos_offers_its_presets() {
-        use Preset::{Ios13, MacosMonterey, MacosTahoe, Material3};
-        assert_eq!(
-            platform_presets(),
-            [MacosMonterey, MacosTahoe, Material3, Ios13]
-        );
-    }
 
     /// The showcases wait as long as the capture scripts do.
     #[test]

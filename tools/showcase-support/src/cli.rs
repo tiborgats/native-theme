@@ -341,7 +341,7 @@ pub enum ThemeKey {
 
 /// The theme `--theme` names in a showcase on the 0.8.0 model: `default`,
 /// the desktop's own, or a key of this platform's presets
-/// ([`crate::platform_presets`]), the presets the preset picker offers
+/// ([`Preset::list_for_platform`]), the presets the preset picker offers
 /// ([`crate::rows::preset_rows`]): not the community presets of the 0.7.2
 /// model, whose colours are bundled palettes in the 0.8.0 one
 /// ([`palette_key`]).
@@ -354,7 +354,7 @@ pub fn next_theme_key(name: &str) -> Result<ThemeKey, String> {
     if name == "default" {
         return Ok(ThemeKey::Default);
     }
-    let offered: Vec<&str> = crate::platform_presets()
+    let offered: Vec<&str> = Preset::list_for_platform()
         .into_iter()
         .map(Preset::as_str)
         .collect();
@@ -876,7 +876,7 @@ mod tests {
     #[test]
     fn the_08_theme_flag_takes_this_platforms_presets_alone() {
         assert_eq!(next_theme_key("default"), Ok(ThemeKey::Default));
-        let offered: Vec<&str> = crate::platform_presets()
+        let offered: Vec<&str> = Preset::list_for_platform()
             .into_iter()
             .map(Preset::as_str)
             .collect();

@@ -163,6 +163,83 @@ impl Preset {
             Self::Ios13 => "iOS",
         }
     }
+
+    /// The presets meant for the platform this runs on, in [`Preset::ALL`]'s
+    /// order: 0.7.2's `Theme::list_presets_for_platform` filter
+    /// (`native-theme/src/presets.rs`, the platform tags of its
+    /// `PRESET_INFOS` and its `detect_platform`) without the community
+    /// presets, whose colours are palettes in the 0.8.0 model
+    /// ([`Palette::BUNDLED_NAMES`]). A preset is offered where the platform's
+    /// tag starts with one of its tags, or everywhere where it has none
+    /// (Material 3): `KdeBreeze` on a KDE desktop, `Adwaita` on Linux,
+    /// `Windows11` on Windows, the two macOS presets on macOS, `Ios13` on
+    /// macOS and iOS. The tag is the target OS's, and on Linux `linux-kde`
+    /// where the desktop read at run time
+    /// ([`crate::detect::detect_linux_desktop`]) is KDE.
+    #[must_use]
+    pub fn list_for_platform() -> Vec<Self> {
+        Self::for_platform_tag(platform_tag())
+    }
+
+    /// [`Preset::list_for_platform`] for the platform tag `tag` (`linux-kde`,
+    /// `linux`, `windows`, `macos` or `ios`).
+    fn for_platform_tag(tag: &str) -> Vec<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .filter(|preset| {
+                let platforms = preset.platforms();
+                platforms.is_empty() || platforms.iter().any(|p| tag.starts_with(p))
+            })
+            .collect()
+    }
+
+    /// The preset's platform tags in 0.7.2's `PRESET_INFOS`; none for a
+    /// preset offered everywhere.
+    fn platforms(self) -> &'static [&'static str] {
+        match self {
+            Self::KdeBreeze => &["linux-kde"],
+            Self::Adwaita => &["linux"],
+            Self::Windows11 => &["windows"],
+            Self::MacosMonterey | Self::MacosTahoe => &["macos"],
+            Self::Material3 => &[],
+            Self::Ios13 => &["macos", "ios"],
+        }
+    }
+}
+
+/// The platform's tag, as 0.7.2's `detect_platform` gives it
+/// (`native-theme/src/presets.rs`).
+fn platform_tag() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "macos"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "windows"
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if crate::detect::detect_linux_desktop() == crate::detect::LinuxDesktop::Kde {
+            "linux-kde"
+        } else {
+            "linux"
+        }
+    }
+    #[cfg(target_os = "ios")]
+    {
+        "ios"
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios"
+    )))]
+    {
+        "linux"
+    }
 }
 
 /// A function run on the resolved theme (spec §6, resolution step 4).
@@ -1060,6 +1137,78 @@ mod tests {
         assert_eq!(Preset::KdeBreeze.display_name(), "KDE Breeze");
         assert_eq!(Preset::from_name("KDE Breeze"), None);
         assert_eq!(Preset::from_name("catppuccin-mocha"), None);
+    }
+
+    /// Each platform tag offers 0.7.2's platform presets for it, in
+    /// `Preset::ALL`'s order.
+    #[test]
+    fn each_platform_tag_offers_its_presets() {
+        use Preset::{Adwaita, Ios13, KdeBreeze, MacosMonterey, MacosTahoe, Material3, Windows11};
+        assert_eq!(
+            Preset::for_platform_tag("linux-kde"),
+            [Adwaita, KdeBreeze, Material3]
+        );
+        assert_eq!(Preset::for_platform_tag("linux"), [Adwaita, Material3]);
+        assert_eq!(Preset::for_platform_tag("windows"), [Windows11, Material3]);
+        assert_eq!(
+            Preset::for_platform_tag("macos"),
+            [MacosMonterey, MacosTahoe, Material3, Ios13]
+        );
+        assert_eq!(Preset::for_platform_tag("ios"), [Material3, Ios13]);
+    }
+
+    /// `Preset::ALL` lists the presets in declaration order, the order
+    /// `list_for_platform` keeps.
+    #[test]
+    fn all_is_in_declaration_order() {
+        use Preset::{Adwaita, Ios13, KdeBreeze, MacosMonterey, MacosTahoe, Material3, Windows11};
+        assert_eq!(
+            Preset::ALL,
+            [
+                Adwaita,
+                KdeBreeze,
+                MacosMonterey,
+                MacosTahoe,
+                Windows11,
+                Material3,
+                Ios13
+            ]
+        );
+    }
+
+    /// On Linux the presets follow the desktop: Breeze on KDE only.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_offers_breeze_on_kde_alone() {
+        use Preset::{Adwaita, KdeBreeze, Material3};
+        let expected: &[Preset] =
+            if crate::detect::detect_linux_desktop() == crate::detect::LinuxDesktop::Kde {
+                &[Adwaita, KdeBreeze, Material3]
+            } else {
+                &[Adwaita, Material3]
+            };
+        assert_eq!(Preset::list_for_platform(), expected);
+    }
+
+    /// Windows offers Windows 11 and Material 3.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_offers_its_presets() {
+        assert_eq!(
+            Preset::list_for_platform(),
+            [Preset::Windows11, Preset::Material3]
+        );
+    }
+
+    /// macOS offers both of its generations, Material 3 and iOS.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_offers_its_presets() {
+        use Preset::{Ios13, MacosMonterey, MacosTahoe, Material3};
+        assert_eq!(
+            Preset::list_for_platform(),
+            [MacosMonterey, MacosTahoe, Material3, Ios13]
+        );
     }
 
     #[test]
