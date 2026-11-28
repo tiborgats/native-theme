@@ -1325,8 +1325,6 @@ leaf    = "button.disabled_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "stated; None copies button.background_color, §6.4" },
-  { path = "visuals.selection.bg_fill", scope = "button", variant = "disabled", when = "stated; None keeps button.primary_background, §6.3" },
-  { path = "visuals.selection.stroke.color", scope = "button", variant = "disabled", when = "stated: button.disabled_text_color, else button.primary_text_color, §6.3" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1366,8 +1364,6 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill" },
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "button" },
-  { path = "visuals.widgets.active.weak_bg_fill", when = "button.active_background is None, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "button.active_background is None, §6.4" },
   { path = "visuals.widgets.hovered.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1377,8 +1373,6 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; None keeps button.border.color" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; None keeps button.border.color" },
-  { path = "visuals.widgets.active.bg_stroke.color", when = "button.focus_border_color is None" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color is None" },
 ]
 
 ["button.body(HOVER).stroke.width"]
@@ -1409,12 +1403,8 @@ leaf    = "button.background_color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", when = "button.hover_background is translucent, §6.1" },
-  { path = "visuals.widgets.active.weak_bg_fill", when = "the pressed layer is translucent, §6.1" },
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "button" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "button", when = "button.hover_background is translucent, §6.1" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "the pressed layer is translucent, §6.1" },
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "button", variant = "disabled", when = "button.disabled_background is None, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -1558,8 +1548,6 @@ sinks   = [
 leaf    = "button.hover_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; None keeps button.border.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; None keeps button.border.color" },
   { path = "visuals.widgets.active.bg_stroke.color", when = "button.focus_border_color is None" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "button.focus_border_color is None" },
 ]
@@ -1601,7 +1589,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "button", variant = "disabled" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "button", variant = "disabled" },
-  { path = "visuals.selection.stroke.color", scope = "button", variant = "disabled", when = "button.disabled_background is stated, §6.3" },
 ]
 
 ["button.label(HOVER).color"]
@@ -1742,7 +1729,6 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "checkbox" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox" },
   { path = "visuals.widgets.open.fg_stroke.color", scope = "checkbox" },
-  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "checkbox.disabled_background is None: the platform dims by opacity alone, §6.3" },
 ]
 
 ["checkbox.checkmark(HOVER).color"]
@@ -1780,7 +1766,6 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_fill", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.open.bg_fill", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "checkbox.disabled_background is None: the platform dims by opacity alone, §6.3" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -1839,7 +1824,6 @@ sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbo
 leaf    = "checkbox.disabled_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", when = "stated; None copies the idle fill, §6.4" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "selected_disabled", when = "stated; None keeps checkbox.checked_background, §6.3" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "stated: checkbox.disabled_text_color, else checkbox.indicator_color, §6.3" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -1860,7 +1844,6 @@ leaf    = "checkbox.hover_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", when = "stated; None copies the idle fill, §6.4" },
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", when = "stated; None copies the idle fill, §6.4" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -1869,9 +1852,7 @@ leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4; egui's active is also the keyboard-focused state, so a box reached by Tab shows it, where Breeze draws it under the pointer only" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4; egui's active is also the keyboard-focused state, so a box reached by Tab shows it, where Breeze draws it under the pointer only" },
 ]
 
 ["checkbox.indicator(HOVER).stroke.width"]
@@ -1894,9 +1875,7 @@ leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "stated; None copies the unchecked border, §6.4; egui's active is also the keyboard-focused state, so a box reached by Tab shows it, where Breeze draws it under the pointer only" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; None keeps checkbox.border.color, §6.4; egui's active is also the keyboard-focused state, so a box reached by Tab shows it, where Breeze draws it under the pointer only" },
 ]
 
 ["checkbox.indicator(PRESSED).stroke.width"]
@@ -1990,14 +1969,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
   { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, §6.4" },
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None and the hover layer is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None and the hover layer is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", leaf = "checkbox.background_color", when = "checkbox.disabled_background and checkbox.unchecked_background are None, §6.4" },
   { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
   { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; None copies checkbox.background_color, §6.4" },
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "checkbox.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "checkbox.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", variant = "disabled", leaf = "checkbox.unchecked_background", when = "checkbox.disabled_background is None, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "checkbox.unchecked_background is None, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -2069,8 +2042,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "stated and checkbox.hover_border_color is None; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; None copies checkbox.border.color, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "checkbox.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
 ]
@@ -2529,7 +2500,6 @@ leaf    = "segmented_control.hover_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "stated; None copies segmented_control.background_color, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "segmented_control", when = "stated; None copies segmented_control.background_color, §6.4" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2625,8 +2595,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "segmented_control" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "segmented_control" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "segmented_control.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "segmented_control", when = "segmented_control.hover_background is translucent or None, §6.1, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -2827,7 +2795,6 @@ leaf    = "switch.checked_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.selection.bg_fill", scope = "switch" },
-  { path = "visuals.selection.bg_fill", scope = "switch", variant = "disabled", when = "switch.disabled_checked_background is None, §6.4" },
 ]
 
 ["switch.track(CHECKED).stroke.color"]
@@ -2863,7 +2830,6 @@ leaf    = "switch.hover_unchecked_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "stated; None copies switch.unchecked_background, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "switch", when = "stated; None copies switch.unchecked_background, §6.4" },
 ]
 
 ["switch.track(PRESSED).fill"]
@@ -2895,9 +2861,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "switch" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "switch.hover_unchecked_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "switch", when = "switch.hover_unchecked_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.inactive.weak_bg_fill", scope = "switch", variant = "disabled", when = "switch.disabled_unchecked_background is None, §6.4" },
 ]
 
 ["switch.track(NONE).max_size[0]"]
@@ -2969,7 +2932,6 @@ leaf    = "combo_box.hover_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "stated; None copies combo_box.background_color, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box", when = "stated; None copies combo_box.background_color, §6.4" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -2978,7 +2940,6 @@ leaf    = "combo_box.hover_border_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "stated; None copies combo_box.border.color, §6.4; an open combo box is egui's open state, combo_box.open_border_color's" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "stated; None copies combo_box.border.color, §6.4; an open combo box is egui's open state, combo_box.open_border_color's" },
 ]
 
 ["combo_box.field(HOVER).stroke.width"]
@@ -3027,8 +2988,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "combo_box", when = "combo_box.open_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "combo_box.hover_background is translucent or None, §6.1, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box", when = "combo_box.hover_background is translucent or None, §6.1, §6.4" },
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "combo_box", variant = "disabled", when = "combo_box.disabled_background is None, §6.4" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
@@ -3202,7 +3161,6 @@ leaf    = "input.hover_border_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "stated; None copies input.border.color, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "input", when = "stated; None copies input.border.color, §6.4" },
 ]
 
 ["input.field(HOVER).stroke.width"]
@@ -3284,8 +3242,6 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "input" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "input" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "input" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "input.hover_border_color is None, §6.4" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "input", when = "input.hover_border_color is None, §6.4" },
 ]
 
 ["input.field(NONE).stroke.width"]
@@ -3812,8 +3768,6 @@ verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_fill" },
   { path = "visuals.widgets.hovered.bg_fill", scope = "scrollbar" },
-  { path = "visuals.widgets.active.bg_fill", when = "scrollbar.thumb_active_color is None, §6.9" },
-  { path = "visuals.widgets.active.bg_fill", scope = "scrollbar", when = "scrollbar.thumb_active_color is None, §6.9" },
 ]
 
 ["scrollbar.thumb(NONE).fill"]
@@ -3989,7 +3943,6 @@ leaf    = "slider.thumb_hover_color"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "stated; None copies slider.thumb_color, §6.9" },
-  { path = "visuals.widgets.active.bg_fill", scope = "slider", when = "stated; None copies slider.thumb_color, §6.9" },
 ]
 
 ["slider.thumb(HOVER).stroke.color"]
@@ -4006,11 +3959,9 @@ upstream = "native-theme-egui-widgets: Slider: the knob's outline; egui's Slider
 
 ["slider.thumb(NONE).fill"]
 leaf    = "slider.thumb_color"
-verdict = "scoped"
-sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "slider.thumb_hover_color is None, §6.9" },
-  { path = "visuals.widgets.active.bg_fill", scope = "slider", when = "slider.thumb_hover_color is None, §6.9" },
-]
+verdict  = "unmappable"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider: the resting knob in its own fill; egui's Slider fills the resting knob from inactive.bg_fill, the rail's (egui-0.37.0 src/widgets/slider_core.rs, paint_rail, paint_handle), and its hovered and pressed fills, which rule 0 leaves egui's own, never take the resting one, egui's own entries changing bg_fill in both schemes (style::states::Unstated::Egui)"
 
 ["slider.thumb(NONE).max_size[0]"]
 leaf    = "slider.thumb_diameter"
@@ -4245,7 +4196,6 @@ leaf    = "expander.hover_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "expander", when = "stated; None leaves no highlight, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "expander", when = "stated; None leaves no highlight, §6.4" },
   { path = "visuals.collapsing_header_frame", scope = "expander", when = "never: written true in every expander cell, the frame the hover fill lies in, §6.1" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "expander", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
@@ -4656,7 +4606,6 @@ leaf    = "tab.hover_background"
 verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "stated; None copies tab.background_color, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "tab", when = "stated; None copies tab.background_color, §6.4" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (next::stroke_color_over)" },
 ]
 
@@ -4706,8 +4655,6 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "tab" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "tab" },
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "tab.hover_background is None, §6.4" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "tab", when = "tab.hover_background is None, §6.4" },
 ]
 
 ["tab.tab(NONE).min_size[0]"]
