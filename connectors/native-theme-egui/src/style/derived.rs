@@ -7,8 +7,6 @@
 //! numeric literals are §6.17's structural constants (`0.0`, `1.0`) and its cited exemptions
 //! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `4.0 / 3.0`), each named at its use.
 
-use native_theme::theme::ResolvedPadding;
-
 use crate::convert::{
     Rgba, clamp_length, finite_or, i8_from_f32_saturating, to_color32, to_corner_radius, to_margin,
 };
@@ -142,9 +140,9 @@ fn pressed_thumb(style: &mut egui::Style, (c, path): (Rgba, &'static str), notes
 
 /// The hovered and pressed handle: the hovered thumb, or the resting one where the platform
 /// states none — the one route by which the resting thumb reaches the screen (§5.5) —; the
-/// pressed thumb, or what `unstated` gives (the 0.7.2 model's copy: `active := hovered`, §6.1).
-/// A thumb the theme states none of keeps the entries' own; under rule 0 an unstated hover or
-/// press takes egui's own where egui's entries change the fill.
+/// pressed thumb, or what `unstated` gives. A thumb the theme states none of keeps the entries'
+/// own; under rule 0 an unstated hover or press takes egui's own where egui's entries change
+/// the fill.
 fn slider_thumb_colours(
     style: &mut egui::Style,
     [rest, hover, press]: [Read<Rgba>; 3],
@@ -168,15 +166,15 @@ fn slider_thumb_colours(
             unstated.hovered(rest_fill, own)
         }
     };
-    let active = press.map_or_else(|| unstated.active(rest_fill, hovered, own), &mut written);
+    let active = press.map_or_else(|| unstated.active(rest_fill, own), &mut written);
     w.hovered.bg_fill = hovered;
     w.active.bg_fill = active;
 }
 
 /// The splitter's three lines (`egui/src/containers/panel.rs:906-911`), one width: the resting
 /// line, the hover line and the drag line, the last in the pressed colour, else what `unstated`
-/// gives for it (the 0.7.2 model's copy: the hover line). `to_stroke`'s rule applies to the
-/// width: a non-finite `divider_width` keeps each stroke's own width, the colours are still
+/// gives for it (spec §10, rule 0). The stroke width rule (§7.2) applies to the width: a
+/// non-finite `divider_width` keeps each stroke's own width, the colours are still
 /// written, and the leaf is reported. Each of the three where stated.
 fn splitter_strokes(
     style: &mut egui::Style,
@@ -200,10 +198,9 @@ fn splitter_strokes(
     w.noninteractive.bg_stroke = line(w.noninteractive.bg_stroke, sp.color);
     w.hovered.fg_stroke = line(w.hovered.fg_stroke, sp.hover);
     let own = |e: &egui::style::WidgetVisuals| e.fg_stroke.color;
-    let drag = sp.pressed.map_or_else(
-        || unstated.active(rest, w.hovered.fg_stroke.color, own),
-        to_color32,
-    );
+    let drag = sp
+        .pressed
+        .map_or_else(|| unstated.active(rest, own), to_color32);
     w.active.fg_stroke = egui::Stroke::new(w.hovered.fg_stroke.width, drag);
 }
 
@@ -326,16 +323,7 @@ fn toolbar_bar_height(style: &mut egui::Style, tb: &ToolbarCell, notes: &mut Vec
     }
     let frame = egui::Frame::side_top_panel(style);
     // A non-finite padding side keeps the preset's; `frames::surface_frame` reports it.
-    let [top, right, bottom, left] = tb.padding.values;
-    let inner = to_margin(
-        frame.inner_margin,
-        &ResolvedPadding {
-            top,
-            right,
-            bottom,
-            left,
-        },
-    );
+    let inner = to_margin(frame.inner_margin, tb.padding.values);
     let separator = f32::from(i8_from_f32_saturating(
         style.visuals.widgets.noninteractive.bg_stroke.width,
     ));
@@ -384,7 +372,8 @@ fn expander_leading_padding(style: &mut egui::Style, x: &ExpanderCell, notes: &m
         sanitised(path, notes);
         return;
     }
-    let (Some(left), Some((arrow, _))) = (x.outside_padding().left, x.arrow) else {
+    let [_, _, _, outside_left] = x.outside_padding();
+    let (Some(left), Some((arrow, _))) = (outside_left, x.arrow) else {
         return;
     };
     if arrow.is_finite() {
@@ -447,108 +436,67 @@ fn combo_box_arrow_area(style: &mut egui::Style, area: Read<f32>, notes: &mut Ve
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::color::Rgba;
-    use native_theme::theme::{ColorMode, ResolvedTheme};
+    use native_theme::next::{Preset, ResolvedTheme, Theme, ThemeContext};
 
     use super::*;
-    use crate::convert::{clamp_length, composite_over, to_color32, to_margin, to_shadow};
-    use crate::install_tests::resolved;
-    use crate::style::{BuildInput, SchemeStyles, compile};
-    use crate::{AccessibilityPreferences, LayoutTheme, Note, Role, RoleVariant};
+    use crate::atlas::SchemeStyles;
+    use crate::convert::{clamp_length, to_color32, to_margin, to_shadow};
+    use crate::next::Unmapped;
+    use crate::next::build::{base_source, cell_source, sources};
+    use crate::style::base::base_style_from;
+    use crate::style::{SchemeInput, compile_from};
+    use crate::{AccessibilityPreferences, Note, Role, RoleVariant, Surface};
 
-    /// Each formula on a 0.7.2 theme's reads, as `CellSource::old` hands them to `apply_role`.
-    fn source(t: &ResolvedTheme) -> CellSource {
-        CellSource::old(t, &AccessibilityPreferences::default())
-    }
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn slider_geometry(
-        s: &mut egui::Style,
-        t: &ResolvedTheme,
-        row: Option<f32>,
-        n: &mut Vec<Note>,
-    ) {
-        if let Some(d) = source(t).slider.thumb_diameter {
-            super::slider_geometry(s, d, row, n);
-        }
-    }
+    /// The homes `base_source` and `cell_source` read the formulas' inputs at.
+    const GROOVE: &str = "scrollbar.track(NONE; orientation=Vertical).min_size[0]";
+    const THUMB: &str = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]";
+    const DIAMETER: &str = "slider.thumb(NONE).min_size[0]";
+    const SPINNER: &str = "spinner.diameter";
+    const SPINNER_MIN: &str = "spinner.min_diameter";
+    const DIVIDER: &str = "splitter.divider_width";
+    const BAR_HEIGHT: &str = "toolbar.bar(NONE).min_size[1]";
+    const ARROW: &str = "expander.arrow(NONE).size";
+    const ARROW_AREA: &str = "combo_box.arrow_area_width";
 
-    fn spinner_size(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::spinner_size(s, &source(t).spinner, n);
-    }
-
-    fn scrollbar_radii(s: &mut egui::Style, t: &ResolvedTheme) {
-        super::scrollbar_radii(s, t.defaults.border.corner_radius);
-    }
-
-    fn slider_rail_radius(s: &mut egui::Style, t: &ResolvedTheme) {
-        super::slider_rail_radius(s, t.defaults.border.corner_radius);
-    }
-
-    fn scrollbar_pressed_thumb(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        if let [_, _, Some(pressed)] = source(t).scrollbar.thumb {
-            pressed_thumb(s, pressed, n);
-        }
-    }
-
-    fn slider_thumb_colours(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::slider_thumb_colours(s, source(t).slider.thumb, Unstated::Copy, n);
-    }
-
-    fn splitter_strokes(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::splitter_strokes(s, &source(t).splitter, Unstated::Copy, n);
-    }
-
-    fn toolbar_bar_height(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::toolbar_bar_height(s, &source(t).toolbar, n);
-    }
-
-    fn expander_arrow_size(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::expander_arrow_size(s, source(t).expander.arrow, n);
-    }
-
-    fn checkbox_mark_inset(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::checkbox_mark_inset(s, &source(t).checkbox.padding, n);
-    }
-
-    fn combo_box_arrow_area(s: &mut egui::Style, t: &ResolvedTheme, n: &mut Vec<Note>) {
-        super::combo_box_arrow_area(s, source(t).combo_box.arrow_area, n);
-    }
-
+    /// kde-breeze light on the 0.8.0 model.
     fn theme() -> ResolvedTheme {
-        resolved("kde-breeze", ColorMode::Light)
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light())
     }
 
-    /// D1 on a 0.7.2 theme's two widths, as `apply_base` calls it.
-    fn scrollbar_widths(s: &mut egui::Style, t: &ResolvedTheme, notes: &mut Vec<Note>) {
-        let sb = &t.scrollbar;
-        super::scrollbar_widths(
-            s,
-            (sb.groove_width, "scrollbar.groove_width"),
-            (sb.thumb_width, "scrollbar.thumb_width"),
-            sb.overlay_mode,
-            notes,
-        );
+    /// Each formula's reads of `theme()`, as `next::build` hands them to `apply_base` and
+    /// `apply_role`.
+    fn cells() -> CellSource {
+        cell_source(&theme(), &mut Vec::new())
+    }
+
+    fn base() -> BaseSource {
+        base_source(&theme(), &mut Vec::new())
     }
 
     fn start() -> egui::Style {
         egui::Theme::Light.default_style()
     }
 
-    fn build(t: &ResolvedTheme) -> (SchemeStyles, Vec<Note>) {
+    /// egui's own treatment of a state the theme leaves unstated (spec §10, rule 0).
+    fn rule_0(own: &egui::Style) -> Unstated<'_> {
+        Unstated::Egui(&own.visuals.widgets)
+    }
+
+    fn build(r: &ResolvedTheme) -> Result<(SchemeStyles, Vec<Note>), Unmapped> {
         let prefs = AccessibilityPreferences::default();
-        let layout = LayoutTheme::default();
-        let input = BuildInput {
+        let input = SchemeInput {
             scheme: egui::Theme::Light,
-            theme: t,
             prefs: &prefs,
-            layout: &layout,
             row_height: None,
             defs: None,
             patch: None,
         };
         let mut notes = Vec::new();
-        let s = compile(&input, &mut notes);
-        (s, notes)
+        let src = sources(r, r, &mut notes)?;
+        let s = compile_from(&input, &src, &mut notes);
+        Ok((s, notes))
     }
 
     fn sanitised(notes: &[Note], path: &str) -> usize {
@@ -566,14 +514,17 @@ mod tests {
 
     /// A solid scrollbar: the layout reserves the groove, the painted bar is the thumb, centred.
     #[test]
-    fn d1_a_solid_groove_reserves_the_groove_and_paints_the_thumb() {
-        let mut t = theme();
-        t.scrollbar.overlay_mode = false;
-        let (g, th) = (t.scrollbar.groove_width, t.scrollbar.thumb_width);
+    fn d1_a_solid_groove_reserves_the_groove_and_paints_the_thumb() -> TestResult {
+        let src = base();
+        let groove = src
+            .groove_width
+            .ok_or("kde-breeze states its groove width")?;
+        let thumb = src.thumb_width.ok_or("kde-breeze states its thumb width")?;
+        let (g, th) = (groove.0, thumb.0);
         assert!(g > th, "kde-breeze states 21 / 8");
         let mut s = start();
         let mut notes = Vec::new();
-        scrollbar_widths(&mut s, &t, &mut notes);
+        scrollbar_widths(&mut s, groove, thumb, false, &mut notes);
         let sc = &s.spacing.scroll;
         assert!(!sc.floating);
         assert_eq!(sc.bar_width, clamp_length(th));
@@ -584,38 +535,36 @@ mod tests {
         assert_eq!(sc.bar_outer_margin, sc.bar_inner_margin);
         assert_eq!(sc.allocated_width(), clamp_length(g)); // `egui/src/style.rs:656-662`
         assert!(notes.is_empty());
+        Ok(())
     }
 
     #[test]
     fn d1_a_thumb_wider_than_the_groove_clamps_and_a_zero_groove_paints_nothing() {
-        let mut t = theme();
-        t.scrollbar.overlay_mode = false;
-        t.scrollbar.groove_width = 4.0;
-        t.scrollbar.thumb_width = 9.0;
         let mut s = start();
-        scrollbar_widths(&mut s, &t, &mut Vec::new());
+        scrollbar_widths(&mut s, (4.0, GROOVE), (9.0, THUMB), false, &mut Vec::new());
         assert_eq!(s.spacing.scroll.bar_width, 4.0);
         assert_eq!(s.spacing.scroll.bar_inner_margin, 0.0);
         assert_eq!(s.spacing.scroll.bar_outer_margin, 0.0);
 
-        t.scrollbar.groove_width = 0.0;
         let mut s = start();
-        scrollbar_widths(&mut s, &t, &mut Vec::new());
+        scrollbar_widths(&mut s, (0.0, GROOVE), (9.0, THUMB), false, &mut Vec::new());
         assert_eq!(s.spacing.scroll.bar_width, 0.0);
         assert_eq!(s.spacing.scroll.allocated_width(), 0.0);
 
-        t.scrollbar.groove_width = -3.0;
         let mut s = start();
-        scrollbar_widths(&mut s, &t, &mut Vec::new());
+        scrollbar_widths(&mut s, (-3.0, GROOVE), (9.0, THUMB), false, &mut Vec::new());
         assert_eq!(s.spacing.scroll.allocated_width(), 0.0);
     }
 
     #[test]
-    fn d1_the_overlay_branch_reserves_nothing_and_keeps_egui_s_opacities() {
-        let mut t = theme();
-        t.scrollbar.overlay_mode = true;
+    fn d1_the_overlay_branch_reserves_nothing_and_keeps_egui_s_opacities() -> TestResult {
+        let src = base();
+        let groove = src
+            .groove_width
+            .ok_or("kde-breeze states its groove width")?;
+        let thumb = src.thumb_width.ok_or("kde-breeze states its thumb width")?;
         let mut s = start();
-        scrollbar_widths(&mut s, &t, &mut Vec::new());
+        scrollbar_widths(&mut s, groove, thumb, true, &mut Vec::new());
         let sc = &s.spacing.scroll;
         let own = start().spacing.scroll;
         assert!(sc.floating);
@@ -623,9 +572,9 @@ mod tests {
         assert_eq!(sc.allocated_width(), 0.0);
         assert_eq!(
             sc.floating_width,
-            clamp_length(t.scrollbar.thumb_width).min(clamp_length(t.scrollbar.groove_width))
+            clamp_length(thumb.0).min(clamp_length(groove.0))
         );
-        assert_eq!(sc.bar_width, clamp_length(t.scrollbar.groove_width));
+        assert_eq!(sc.bar_width, clamp_length(groove.0));
         assert_eq!(
             sc.dormant_background_opacity,
             own.dormant_background_opacity
@@ -633,29 +582,32 @@ mod tests {
         assert_eq!(sc.dormant_handle_opacity, own.dormant_handle_opacity);
         assert_eq!(sc.active_handle_opacity, own.active_handle_opacity);
         assert_eq!(sc.interact_handle_opacity, own.interact_handle_opacity);
+        Ok(())
     }
 
     /// A non-finite width leaves the whole `ScrollStyle` as the starting style has it and
-    /// names the non-finite leaf, and only that one.
+    /// names the non-finite home, and only that one.
     #[test]
     fn d1_a_non_finite_width_writes_nothing_and_names_the_leaf() {
-        let mut t = theme();
-        t.scrollbar.groove_width = f32::NAN;
         let mut s = start();
         let mut notes = Vec::new();
-        scrollbar_widths(&mut s, &t, &mut notes);
+        scrollbar_widths(&mut s, (f32::NAN, GROOVE), (8.0, THUMB), false, &mut notes);
         assert_eq!(s.spacing.scroll, start().spacing.scroll);
-        assert_eq!(sanitised(&notes, "scrollbar.groove_width"), 1);
-        assert_eq!(sanitised(&notes, "scrollbar.thumb_width"), 0);
+        assert_eq!(sanitised(&notes, GROOVE), 1);
+        assert_eq!(sanitised(&notes, THUMB), 0);
 
-        let mut t = theme();
-        t.scrollbar.thumb_width = f32::INFINITY;
         let mut s = start();
         let mut notes = Vec::new();
-        scrollbar_widths(&mut s, &t, &mut notes);
+        scrollbar_widths(
+            &mut s,
+            (21.0, GROOVE),
+            (f32::INFINITY, THUMB),
+            false,
+            &mut notes,
+        );
         assert_eq!(s.spacing.scroll, start().spacing.scroll);
-        assert_eq!(sanitised(&notes, "scrollbar.thumb_width"), 1);
-        assert_eq!(sanitised(&notes, "scrollbar.groove_width"), 0);
+        assert_eq!(sanitised(&notes, THUMB), 1);
+        assert_eq!(sanitised(&notes, GROOVE), 0);
     }
 
     // ---- D2, §6.6 -------------------------------------------------------------------------
@@ -665,14 +617,12 @@ mod tests {
     /// egui's own wider outline under the pointer and on a press (spec §10, rule 0) among them.
     #[test]
     fn d2_the_knob_is_the_diameter_where_the_row_does_not_bite() {
-        let mut t = theme();
-        t.slider.thumb_diameter = 20.0;
         let mut s = start();
         let w = &s.visuals.widgets;
         assert_ne!(w.inactive.fg_stroke.width, w.hovered.fg_stroke.width);
         assert_ne!(w.inactive.fg_stroke.width, w.active.fg_stroke.width);
         let mut notes = Vec::new();
-        slider_geometry(&mut s, &t, Some(15.0), &mut notes);
+        slider_geometry(&mut s, (20.0, DIAMETER), Some(15.0), &mut notes);
         assert_eq!(s.spacing.interact_size.y, 25.0);
         for e in entries(&s.visuals.widgets) {
             assert_eq!(e.expansion, -e.fg_stroke.width);
@@ -684,13 +634,11 @@ mod tests {
     /// back so the knob stays `d`: `handle_r + e + w == d / 2`.
     #[test]
     fn d2_a_taller_body_row_shrinks_the_disc_back_to_the_diameter() {
-        let mut t = theme();
         let d = 20.0_f32;
-        t.slider.thumb_diameter = d;
         let mut s = start();
         let w = s.visuals.widgets.inactive.fg_stroke.width;
         let h = 30.0_f32;
-        slider_geometry(&mut s, &t, Some(h), &mut Vec::new());
+        slider_geometry(&mut s, (d, DIAMETER), Some(h), &mut Vec::new());
         let thickness = h.max(s.spacing.interact_size.y);
         let e = s.visuals.widgets.inactive.expansion;
         assert_eq!(e, ((d - 0.8 * thickness) * 0.5).min(0.0) - w);
@@ -701,68 +649,67 @@ mod tests {
 
     #[test]
     fn d2_no_row_height_a_zero_diameter_and_a_non_finite_one() {
-        let mut t = theme();
-        t.slider.thumb_diameter = 20.0;
         let mut s = start();
         let w = s.visuals.widgets.hovered.fg_stroke.width;
-        slider_geometry(&mut s, &t, None, &mut Vec::new());
+        slider_geometry(&mut s, (20.0, DIAMETER), None, &mut Vec::new());
         assert_eq!(
             s.visuals.widgets.hovered.expansion, -w,
             "no row height: the exact value where the floor does not bite"
         );
 
-        t.slider.thumb_diameter = 0.0;
         let mut s = start();
         let h = 16.0_f32;
-        slider_geometry(&mut s, &t, Some(h), &mut Vec::new());
+        slider_geometry(&mut s, (0.0, DIAMETER), Some(h), &mut Vec::new());
         assert_eq!(s.spacing.interact_size.y, 0.0);
         assert_eq!(
             s.visuals.widgets.hovered.expansion,
             ((0.0 - 0.8 * h.max(0.0)) * 0.5).min(0.0) - w
         );
 
-        t.slider.thumb_diameter = -7.0;
         let mut s = start();
-        slider_geometry(&mut s, &t, None, &mut Vec::new());
+        slider_geometry(&mut s, (-7.0, DIAMETER), None, &mut Vec::new());
         assert_eq!(
             s.spacing.interact_size.y, 0.0,
             "a negative diameter is floored"
         );
 
-        t.slider.thumb_diameter = f32::NAN;
         let mut s = start();
         let mut notes = Vec::new();
-        slider_geometry(&mut s, &t, Some(h), &mut notes);
+        slider_geometry(&mut s, (f32::NAN, DIAMETER), Some(h), &mut notes);
         assert_eq!(
             s.spacing.interact_size.y,
             start().spacing.interact_size.y,
             "egui's own value"
         );
         assert_eq!(s.visuals.widgets.hovered.expansion, -w);
-        assert_eq!(sanitised(&notes, "slider.thumb_diameter"), 1);
+        assert_eq!(sanitised(&notes, DIAMETER), 1);
     }
 
     // ---- D3, §6.7 -------------------------------------------------------------------------
 
+    /// The spinner of `theme()` with its two sizes replaced.
+    fn spinner(diameter: f32, min: f32) -> SpinnerCell {
+        SpinnerCell {
+            diameter: Some((diameter, SPINNER)),
+            min_diameter: Some((min, SPINNER_MIN)),
+            ..cells().spinner
+        }
+    }
+
     #[test]
     fn d3_the_spinner_takes_the_larger_of_diameter_and_minimum() {
-        let mut t = theme();
-        t.spinner.diameter = 16.0;
-        t.spinner.min_diameter = 24.0;
         let mut s = start();
         let mut notes = Vec::new();
-        spinner_size(&mut s, &t, &mut notes);
+        spinner_size(&mut s, &spinner(16.0, 24.0), &mut notes);
         assert_eq!(s.spacing.interact_size.y, 24.0);
         assert!(notes.is_empty());
 
-        t.spinner.min_diameter = -1.0;
         let mut s = start();
-        spinner_size(&mut s, &t, &mut Vec::new());
+        spinner_size(&mut s, &spinner(16.0, -1.0), &mut Vec::new());
         assert_eq!(s.spacing.interact_size.y, 16.0);
 
-        t.spinner.diameter = -5.0;
         let mut s = start();
-        spinner_size(&mut s, &t, &mut Vec::new());
+        spinner_size(&mut s, &spinner(-5.0, -1.0), &mut Vec::new());
         assert_eq!(s.spacing.interact_size.y, 0.0, "a negative size is floored");
     }
 
@@ -770,32 +717,25 @@ mod tests {
     /// dropped by `f32::max`.
     #[test]
     fn d3_a_non_finite_operand_takes_egui_s_value_and_is_reported() {
-        let mut t = theme();
-        t.spinner.diameter = f32::INFINITY;
-        t.spinner.min_diameter = 0.0;
         let mut s = start();
         let mut notes = Vec::new();
-        spinner_size(&mut s, &t, &mut notes);
+        spinner_size(&mut s, &spinner(f32::INFINITY, 0.0), &mut notes);
         assert_eq!(s.spacing.interact_size.y, start().spacing.interact_size.y);
-        assert_eq!(sanitised(&notes, "spinner.diameter"), 1);
+        assert_eq!(sanitised(&notes, SPINNER), 1);
 
-        t.spinner.diameter = 16.0;
-        t.spinner.min_diameter = f32::NAN;
         let mut s = start();
         let mut notes = Vec::new();
-        spinner_size(&mut s, &t, &mut notes);
+        spinner_size(&mut s, &spinner(16.0, f32::NAN), &mut notes);
         assert_eq!(s.spacing.interact_size.y, 16.0, "no floor");
-        assert_eq!(sanitised(&notes, "spinner.min_diameter"), 1);
+        assert_eq!(sanitised(&notes, SPINNER_MIN), 1);
     }
 
     // ---- D4, §6.8 -------------------------------------------------------------------------
 
     #[test]
     fn d4_the_scrollbar_radii_are_the_defaults_radius_and_the_rail_is_capped_at_half_its_height() {
-        let mut t = theme();
-        t.defaults.border.corner_radius = 3.0;
         let mut s = start();
-        scrollbar_radii(&mut s, &t);
+        scrollbar_radii(&mut s, 3.0);
         let w = &s.visuals.widgets;
         assert_eq!(w.inactive.corner_radius, egui::CornerRadius::same(3));
         assert_eq!(w.hovered.corner_radius, egui::CornerRadius::same(3));
@@ -807,154 +747,170 @@ mod tests {
 
         let mut s = start();
         s.spacing.slider_rail_height = 8.0;
-        t.defaults.border.corner_radius = 10.0;
-        slider_rail_radius(&mut s, &t);
+        slider_rail_radius(&mut s, 10.0);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(4)
         );
-        t.defaults.border.corner_radius = 3.0;
-        slider_rail_radius(&mut s, &t);
+        slider_rail_radius(&mut s, 3.0);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(3)
         );
-        t.defaults.border.corner_radius = -2.0;
-        slider_rail_radius(&mut s, &t);
+        slider_rail_radius(&mut s, -2.0);
         assert_eq!(
             s.visuals.widgets.inactive.corner_radius,
             egui::CornerRadius::same(0)
         );
 
-        // A non-finite radius keeps each sink's own value; the base style reports the leaf.
-        t.defaults.border.corner_radius = f32::NAN;
+        // A non-finite radius keeps each sink's own value; the base style reports the home.
         let mut s = start();
-        scrollbar_radii(&mut s, &t);
-        slider_rail_radius(&mut s, &t);
+        scrollbar_radii(&mut s, f32::NAN);
+        slider_rail_radius(&mut s, f32::NAN);
         assert_eq!(s.visuals.widgets, start().visuals.widgets);
     }
 
     // ---- D5, D6, D7, §6.9 ------------------------------------------------------------------
 
+    /// The scroll bar's pressed thumb is written where the theme states it, and an unstated one
+    /// keeps egui's own; the slider knob's hovered and pressed fills, unstated, take egui's own
+    /// treatment (spec §10, rule 0), stated, the state's own.
     #[test]
-    fn d5_d6_the_pressed_thumb_and_the_hovered_handle_fall_back_by_copy() {
-        let mut t = theme();
-        t.scrollbar.thumb_active_color = None;
-        let mut s = start();
-        scrollbar_pressed_thumb(&mut s, &t, &mut Vec::new());
-        assert_eq!(
-            s.visuals.widgets.active.bg_fill,
-            to_color32(t.scrollbar.thumb_hover_color)
-        );
+    fn d5_d6_the_pressed_thumb_and_the_hovered_handle_fall_back_by_rule_0() {
+        let own = start();
+        let ow = &own.visuals.widgets;
         let c = Rgba {
             r: 9,
             g: 8,
             b: 7,
             a: 255,
         };
-        t.scrollbar.thumb_active_color = Some(c);
-        scrollbar_pressed_thumb(&mut s, &t, &mut Vec::new());
+        let mut src = base();
+        src.thumb[2] = None;
+        let mut s = start();
+        apply_base(&mut s, &src, &mut Vec::new());
+        assert_eq!(s.visuals.widgets.active.bg_fill, ow.active.bg_fill);
+        src.thumb[2] = Some((c, "scrollbar.thumb(PRESSED).fill"));
+        apply_base(&mut s, &src, &mut Vec::new());
         assert_eq!(s.visuals.widgets.active.bg_fill, to_color32(c));
 
-        t.slider.thumb_hover_color = None;
+        // egui's own where its entry differs from its resting one, else the knob's rest
+        let rest = cells().slider.thumb[0];
+        let rest_fill = rest.map_or(ow.hovered.bg_fill, |(c, _)| to_color32(c));
+        let by_rule_0 = |e: &egui::style::WidgetVisuals| {
+            if e.bg_fill == ow.inactive.bg_fill {
+                rest_fill
+            } else {
+                e.bg_fill
+            }
+        };
         let mut s = start();
-        slider_thumb_colours(&mut s, &t, &mut Vec::new());
-        assert_eq!(
-            s.visuals.widgets.hovered.bg_fill,
-            to_color32(t.slider.thumb_color)
-        );
-        assert_eq!(
-            s.visuals.widgets.active.bg_fill,
-            to_color32(t.slider.thumb_color)
-        );
-        t.slider.thumb_hover_color = Some(c);
-        slider_thumb_colours(&mut s, &t, &mut Vec::new());
+        slider_thumb_colours(&mut s, [rest, None, None], rule_0(&own), &mut Vec::new());
+        assert_eq!(s.visuals.widgets.hovered.bg_fill, by_rule_0(&ow.hovered));
+        assert_eq!(s.visuals.widgets.active.bg_fill, by_rule_0(&ow.active));
+        let hover = Some((c, "slider.thumb(HOVER).fill"));
+        slider_thumb_colours(&mut s, [rest, hover, None], rule_0(&own), &mut Vec::new());
         assert_eq!(s.visuals.widgets.hovered.bg_fill, to_color32(c));
+        assert_eq!(s.visuals.widgets.active.bg_fill, by_rule_0(&ow.active));
+        let press = Some((c, "slider.thumb(PRESSED).fill"));
+        slider_thumb_colours(&mut s, [rest, None, press], rule_0(&own), &mut Vec::new());
         assert_eq!(s.visuals.widgets.active.bg_fill, to_color32(c));
 
         // §6.4: a colour with alpha 0 reaching a `bg_fill` is written and reported once.
-        t.slider.thumb_hover_color = Some(Rgba {
+        let clear = Rgba {
             r: 0,
             g: 0,
             b: 0,
             a: 0,
-        });
+        };
         let mut notes = Vec::new();
-        slider_thumb_colours(&mut s, &t, &mut notes);
+        let hover = Some((clear, "slider.thumb(HOVER).fill"));
+        slider_thumb_colours(&mut s, [rest, hover, None], rule_0(&own), &mut notes);
         assert_eq!(s.visuals.widgets.hovered.bg_fill.a(), 0);
-        assert_eq!(notes.iter().filter(|n| matches!(n, Note::TransparentFill { path, .. } if *path == "slider.thumb_hover_color")).count(), 1);
+        assert_eq!(notes.iter().filter(|n| matches!(n, Note::TransparentFill { path, .. } if *path == "slider.thumb(HOVER).fill")).count(), 1);
+    }
+
+    /// The splitter of `theme()` with its width replaced.
+    fn splitter(width: f32) -> SplitterCell {
+        SplitterCell {
+            width: Some((width, DIVIDER)),
+            ..cells().splitter
+        }
     }
 
     #[test]
     fn d7_the_splitter_writes_three_strokes_of_one_width() {
-        let mut t = theme();
-        t.splitter.divider_width = 6.0;
+        let own = start();
+        let ow = &own.visuals.widgets;
+        let sp = splitter(6.0);
+        let color = sp
+            .color
+            .map_or(ow.noninteractive.bg_stroke.color, to_color32);
+        let hover = sp.hover.map_or(ow.hovered.fg_stroke.color, to_color32);
+        // a drag the theme states nothing for is egui's own pressed line (rule 0)
+        let drag = sp.pressed.map_or(ow.active.fg_stroke.color, to_color32);
         let mut s = start();
         let mut notes = Vec::new();
-        splitter_strokes(&mut s, &t, &mut notes);
+        splitter_strokes(&mut s, &sp, rule_0(&own), &mut notes);
         let w = &s.visuals.widgets;
-        assert_eq!(
-            w.noninteractive.bg_stroke,
-            egui::Stroke::new(6.0, to_color32(t.splitter.divider_color))
-        );
-        assert_eq!(
-            w.hovered.fg_stroke,
-            egui::Stroke::new(6.0, to_color32(t.splitter.hover_color))
-        );
-        assert_eq!(w.active.fg_stroke, w.hovered.fg_stroke);
+        assert_eq!(w.noninteractive.bg_stroke, egui::Stroke::new(6.0, color));
+        assert_eq!(w.hovered.fg_stroke, egui::Stroke::new(6.0, hover));
+        assert_eq!(w.active.fg_stroke, egui::Stroke::new(6.0, drag));
         assert!(notes.is_empty());
 
-        t.splitter.divider_width = 0.0;
         let mut s = start();
-        splitter_strokes(&mut s, &t, &mut Vec::new());
+        splitter_strokes(&mut s, &splitter(0.0), rule_0(&own), &mut Vec::new());
         assert_eq!(
             s.visuals.widgets.noninteractive.bg_stroke.width, 0.0,
             "an invisible divider"
         );
 
         // A non-finite width keeps each stroke's own width, the colours are still written.
-        t.splitter.divider_width = f32::NEG_INFINITY;
         let mut s = start();
-        let own = start().visuals.widgets;
         let mut notes = Vec::new();
-        splitter_strokes(&mut s, &t, &mut notes);
+        splitter_strokes(
+            &mut s,
+            &splitter(f32::NEG_INFINITY),
+            rule_0(&own),
+            &mut notes,
+        );
         let w = &s.visuals.widgets;
         assert_eq!(
             w.noninteractive.bg_stroke.width,
-            own.noninteractive.bg_stroke.width
+            ow.noninteractive.bg_stroke.width
         );
-        assert_eq!(
-            w.noninteractive.bg_stroke.color,
-            to_color32(t.splitter.divider_color)
-        );
-        assert_eq!(w.hovered.fg_stroke.width, own.hovered.fg_stroke.width);
-        assert_eq!(
-            w.hovered.fg_stroke.color,
-            to_color32(t.splitter.hover_color)
-        );
-        assert_eq!(sanitised(&notes, "splitter.divider_width"), 1);
+        assert_eq!(w.noninteractive.bg_stroke.color, color);
+        assert_eq!(w.hovered.fg_stroke.width, ow.hovered.fg_stroke.width);
+        assert_eq!(w.hovered.fg_stroke.color, hover);
+        assert_eq!(sanitised(&notes, DIVIDER), 1);
     }
 
     // ---- R-BAR, §6.10 ----------------------------------------------------------------------
 
+    /// The toolbar of `theme()` with its bar height replaced.
+    fn toolbar(bar_height: Read<f32>) -> ToolbarCell {
+        ToolbarCell {
+            bar_height,
+            ..cells().toolbar
+        }
+    }
+
     #[test]
     fn r_bar_subtracts_the_frame_and_the_separator_room_from_the_stated_height() {
-        let mut t = theme();
         let mut s = start();
-        s.visuals.widgets.noninteractive.bg_stroke.width = 1.0; // the Toolbar cell's `toolbar.border.line_width`
+        s.visuals.widgets.noninteractive.bg_stroke.width = 1.0; // the Toolbar cell's `toolbar.bar(NONE).stroke.width`
         let own = s.spacing.interact_size.y;
 
-        t.toolbar.bar_height = None;
-        toolbar_bar_height(&mut s, &t, &mut Vec::new());
+        toolbar_bar_height(&mut s, &toolbar(None), &mut Vec::new());
         assert_eq!(
             s.spacing.interact_size.y, own,
             "no stated height: egui's own sizing stands"
         );
 
-        t.toolbar.bar_height = Some(40.0);
-        toolbar_bar_height(&mut s, &t, &mut Vec::new());
+        let tb = toolbar(Some((40.0, BAR_HEIGHT)));
+        toolbar_bar_height(&mut s, &tb, &mut Vec::new());
         let frame = egui::Frame::side_top_panel(&s);
-        let inner = to_margin(frame.inner_margin, &t.toolbar.border.padding);
+        let inner = to_margin(frame.inner_margin, tb.padding.values);
         let total_v = f32::from(inner.top)
             + f32::from(inner.bottom)
             + 2.0 * frame.stroke.width
@@ -963,92 +919,79 @@ mod tests {
             + 1.0;
         assert_eq!(s.spacing.interact_size.y, clamp_length(40.0 - total_v));
 
-        t.toolbar.bar_height = Some(0.0);
-        toolbar_bar_height(&mut s, &t, &mut Vec::new());
+        toolbar_bar_height(&mut s, &toolbar(Some((0.0, BAR_HEIGHT))), &mut Vec::new());
         assert_eq!(
             s.spacing.interact_size.y, 0.0,
             "a stated zero, and a height below the frame, floor at 0"
         );
 
-        t.toolbar.bar_height = Some(-4.0);
-        toolbar_bar_height(&mut s, &t, &mut Vec::new());
+        toolbar_bar_height(&mut s, &toolbar(Some((-4.0, BAR_HEIGHT))), &mut Vec::new());
         assert_eq!(s.spacing.interact_size.y, 0.0);
 
         let mut s = start();
-        t.toolbar.bar_height = Some(f32::NAN);
         let mut notes = Vec::new();
-        toolbar_bar_height(&mut s, &t, &mut notes);
+        toolbar_bar_height(&mut s, &toolbar(Some((f32::NAN, BAR_HEIGHT))), &mut notes);
         assert_eq!(s.spacing.interact_size.y, own);
-        assert_eq!(sanitised(&notes, "toolbar.bar_height"), 1);
+        assert_eq!(sanitised(&notes, BAR_HEIGHT), 1);
     }
 
     // ---- R-ARROW and the checkbox inset, §6.11 ---------------------------------------------
 
     #[test]
     fn r_arrow_inverts_egui_s_triangle_scaling() {
-        let mut t = theme();
-        t.expander.arrow_icon_size = 12.0;
         let mut s = start();
-        expander_arrow_size(&mut s, &t, &mut Vec::new());
+        expander_arrow_size(&mut s, Some((12.0, ARROW)), &mut Vec::new());
         assert_eq!(s.spacing.icon_width_inner, clamp_length(12.0 * (4.0 / 3.0)));
 
-        t.expander.arrow_icon_size = -3.0;
-        expander_arrow_size(&mut s, &t, &mut Vec::new());
+        expander_arrow_size(&mut s, Some((-3.0, ARROW)), &mut Vec::new());
         assert_eq!(s.spacing.icon_width_inner, 0.0);
 
-        t.expander.arrow_icon_size = f32::MAX;
-        expander_arrow_size(&mut s, &t, &mut Vec::new());
+        expander_arrow_size(&mut s, Some((f32::MAX, ARROW)), &mut Vec::new());
         assert!(
             s.spacing.icon_width_inner.is_finite(),
             "the product's overflow is capped"
         );
 
         let mut s = start();
-        t.expander.arrow_icon_size = f32::NAN;
         let mut notes = Vec::new();
-        expander_arrow_size(&mut s, &t, &mut notes);
+        expander_arrow_size(&mut s, Some((f32::NAN, ARROW)), &mut notes);
         assert_eq!(s.spacing.icon_width_inner, start().spacing.icon_width_inner);
-        assert_eq!(sanitised(&notes, "expander.arrow_icon_size"), 1);
+        assert_eq!(sanitised(&notes, ARROW), 1);
     }
 
     #[test]
     fn the_checkbox_inset_is_the_box_less_the_mean_of_both_pairs() {
-        let mut t = theme();
-        let set = |t: &mut ResolvedTheme,
-                   l: Option<f32>,
-                   r: Option<f32>,
-                   top: Option<f32>,
-                   b: Option<f32>| {
-            t.checkbox.border.padding.left = l;
-            t.checkbox.border.padding.right = r;
-            t.checkbox.border.padding.top = top;
-            t.checkbox.border.padding.bottom = b;
+        let paths = cells().checkbox.padding.paths;
+        let [_, right_path, _, left_path] = paths;
+        let set = |l: Option<f32>, r: Option<f32>, top: Option<f32>, b: Option<f32>| Sides {
+            values: [top, r, b, l],
+            paths,
         };
         let mut s = start();
-        s.spacing.icon_width = 20.0; // the cell's `checkbox.indicator_width` after its rule (§5.3)
+        s.spacing.icon_width = 20.0; // the cell's `checkbox.indicator(NONE).min_size[0]` after its rule (§5.3)
 
-        set(&mut t, Some(3.0), Some(3.0), Some(3.0), Some(3.0));
-        checkbox_mark_inset(&mut s, &t, &mut Vec::new());
+        let p = set(Some(3.0), Some(3.0), Some(3.0), Some(3.0));
+        checkbox_mark_inset(&mut s, &p, &mut Vec::new());
         assert_eq!(
             s.spacing.icon_width_inner, 14.0,
             "adwaita's 3/3/3/3 in a 20 box"
         );
 
-        set(&mut t, Some(3.0), Some(3.0), Some(5.0), Some(5.0));
-        checkbox_mark_inset(&mut s, &t, &mut Vec::new());
+        let p = set(Some(3.0), Some(3.0), Some(5.0), Some(5.0));
+        checkbox_mark_inset(&mut s, &p, &mut Vec::new());
         assert_eq!(s.spacing.icon_width_inner, 12.0, "the mean of both pairs");
 
-        set(&mut t, Some(30.0), Some(30.0), Some(30.0), Some(30.0));
-        checkbox_mark_inset(&mut s, &t, &mut Vec::new());
+        let p = set(Some(30.0), Some(30.0), Some(30.0), Some(30.0));
+        checkbox_mark_inset(&mut s, &p, &mut Vec::new());
         assert_eq!(
             s.spacing.icon_width_inner, 0.0,
             "an inset larger than the box is floored"
         );
 
         let mut s = start();
-        set(&mut t, Some(3.0), None, Some(3.0), Some(3.0));
+        let p = set(Some(3.0), None, Some(3.0), Some(3.0));
         let mut notes = Vec::new();
-        checkbox_mark_inset(&mut s, &t, &mut notes);
+        checkbox_mark_inset(&mut s, &p, &mut notes);
         assert_eq!(
             s.spacing.icon_width_inner,
             start().spacing.icon_width_inner,
@@ -1056,303 +999,103 @@ mod tests {
         );
         assert!(notes.is_empty());
 
-        set(&mut t, Some(3.0), Some(f32::INFINITY), Some(3.0), Some(3.0));
-        checkbox_mark_inset(&mut s, &t, &mut notes);
+        let p = set(Some(3.0), Some(f32::INFINITY), Some(3.0), Some(3.0));
+        checkbox_mark_inset(&mut s, &p, &mut notes);
         assert_eq!(s.spacing.icon_width_inner, start().spacing.icon_width_inner);
-        assert_eq!(sanitised(&notes, "checkbox.border.padding.right"), 1);
-        assert_eq!(sanitised(&notes, "checkbox.border.padding.left"), 0);
+        assert_eq!(sanitised(&notes, right_path), 1);
+        assert_eq!(sanitised(&notes, left_path), 0);
     }
 
     // ---- the combo-box arrow area, §6.12 -----------------------------------------------------
 
     #[test]
     fn the_arrow_area_reserves_the_stated_width_beside_the_icon() {
-        let mut t = theme();
         let mut s = start();
-        s.spacing.icon_width = 12.0; // the cell's `combo_box.arrow_icon_size` after its rule (§5.4)
+        s.spacing.icon_width = 12.0; // the cell's `combo_box.chevron(NONE).size` after its rule (§5.4)
         let own = s.spacing.icon_spacing;
 
-        t.combo_box.arrow_area_width = None;
-        combo_box_arrow_area(&mut s, &t, &mut Vec::new());
+        combo_box_arrow_area(&mut s, None, &mut Vec::new());
         assert_eq!(s.spacing.icon_spacing, own);
 
-        t.combo_box.arrow_area_width = Some(38.0);
-        combo_box_arrow_area(&mut s, &t, &mut Vec::new());
+        combo_box_arrow_area(&mut s, Some((38.0, ARROW_AREA)), &mut Vec::new());
         assert_eq!(s.spacing.icon_spacing, 26.0);
         assert_eq!(s.spacing.icon_spacing + s.spacing.icon_width, 38.0);
 
-        t.combo_box.arrow_area_width = Some(5.0);
-        combo_box_arrow_area(&mut s, &t, &mut Vec::new());
+        combo_box_arrow_area(&mut s, Some((5.0, ARROW_AREA)), &mut Vec::new());
         assert_eq!(s.spacing.icon_spacing, 0.0, "never a negative gap");
 
         let mut s = start();
-        t.combo_box.arrow_area_width = Some(f32::NAN);
         let mut notes = Vec::new();
-        combo_box_arrow_area(&mut s, &t, &mut notes);
+        combo_box_arrow_area(&mut s, Some((f32::NAN, ARROW_AREA)), &mut notes);
         assert_eq!(s.spacing.icon_spacing, own);
-        assert_eq!(sanitised(&notes, "combo_box.arrow_area_width"), 1);
+        assert_eq!(sanitised(&notes, ARROW_AREA), 1);
     }
 
-    // ---- §6.4, over the cells `role_cell` builds -------------------------------------------
+    // ---- §6.13 and §6.14 ------------------------------------------------------------------
 
-    /// Every `None` soft option is a copy of the leaf its row names in §6.4's table, written as
-    /// given; only `button.active_background` falls back to another *layer*, composited.
-    /// `checkbox.hover_border_color` copies the unchecked border, `combo_box.hover_border_color`
-    /// the combo box's border, and the toolbar's `button_hover_background`,
-    /// `button_active_background` and `button_hover_border_color` leave the base's hovered and
-    /// pressed fills and the cell's resting stroke.
+    /// `layout.border_opacity` (0.7.2's `defaults.border.opacity`) is the text colour's share
+    /// already folded into every stated border colour (docs/platform-facts.md §2.1.6), so the
+    /// connector multiplies no colour by it: every style of the scheme, the base, each role
+    /// cell of each variant and each surface's stroke, is what it is at the preset's own
+    /// opacity, whatever the opacity, and a non-finite one is never read.
     #[test]
-    fn a_none_soft_option_copies_its_fallback_leaf() {
-        let mut t = theme();
-        t.button.active_background = None;
-        t.tab.hover_background = None;
-        t.expander.hover_background = None;
-        t.checkbox.hover_background = None;
-        t.checkbox.unchecked_background = None;
-        t.checkbox.unchecked_border_color = None;
-        t.combo_box.hover_background = None;
-        t.segmented_control.hover_background = None;
-        t.switch.hover_unchecked_background = None;
-        t.input.hover_border_color = None;
-        let tb = &t.toolbar;
-        assert!(
-            t.checkbox.hover_border_color.is_some()
-                && t.combo_box.hover_border_color.is_some()
-                && tb.button_hover_background.is_some()
-                && tb.button_hover_border_color.is_some()
-                && tb.button_active_background.is_some(),
-            "this preset no longer states the hover borders and the toolbar's button states, \
-             so clearing them proves nothing"
-        );
-        // the box's border, a colour no other `checkbox.*` colour leaf holds, so the hover
-        // outline's fallback is told from the hover outline itself and from the other leaves
-        let sentinel = Rgba {
-            r: 0x12,
-            g: 0x34,
-            b: 0x56,
-            a: 0xff,
-        };
-        let k = &t.checkbox;
-        for other in [
-            Some(k.background_color),
-            Some(k.checked_background),
-            Some(k.indicator_color),
-            Some(k.disabled_text_color),
-            Some(k.font.color),
-            k.hover_background,
-            k.hover_border_color,
-            k.disabled_background,
-            k.unchecked_background,
-            k.unchecked_border_color,
-        ] {
-            assert_ne!(other, Some(sentinel));
+    fn no_border_colour_carries_the_border_opacity() -> TestResult {
+        let (want, _) = build(&theme())?;
+        for opacity in [0.0, 0.5, 1.0, f32::NAN] {
+            let mut r = theme();
+            r.layout.border_opacity = opacity;
+            let (s, notes) = build(&r)?;
+            assert_eq!(s.base.visuals, want.base.visuals, "{opacity}");
+            for role in Role::all() {
+                for variant in RoleVariant::all() {
+                    assert_eq!(
+                        s.cell(*role, *variant).visuals,
+                        want.cell(*role, *variant).visuals,
+                        "{opacity}: {role:?} {variant:?}"
+                    );
+                }
+            }
+            for surface in Surface::all() {
+                assert_eq!(
+                    s.frame(*surface).stroke,
+                    want.frame(*surface).stroke,
+                    "{opacity}: {surface:?}"
+                );
+            }
+            assert_eq!(sanitised(&notes, "layout.border_opacity"), 0, "{opacity}");
         }
-        t.checkbox.border.color = sentinel;
-        t.checkbox.hover_border_color = None;
-        t.combo_box.hover_border_color = None;
-        t.toolbar.button_hover_background = None;
-        t.toolbar.button_hover_border_color = None;
-        t.toolbar.button_active_background = None;
-        let (s, _) = build(&t);
-        let cell = |r: Role| s.cell(r, RoleVariant::Normal);
-
-        let expected_active = composite_over(t.button.hover_background, t.button.background_color);
-        assert_eq!(s.base.visuals.widgets.active.weak_bg_fill, expected_active);
-        assert_eq!(
-            cell(Role::Button).visuals.widgets.active.weak_bg_fill,
-            expected_active
-        );
-        assert_eq!(
-            cell(Role::Tab).visuals.widgets.hovered.weak_bg_fill,
-            to_color32(t.tab.background_color)
-        );
-        assert_eq!(
-            cell(Role::Expander).visuals.widgets.hovered.weak_bg_fill,
-            egui::Color32::TRANSPARENT
-        );
-        assert_eq!(
-            cell(Role::Expander).visuals.widgets.inactive.weak_bg_fill,
-            egui::Color32::TRANSPARENT
-        );
-        let cb = cell(Role::Checkbox);
-        assert_eq!(
-            cb.visuals.widgets.inactive.bg_fill,
-            to_color32(t.checkbox.background_color)
-        );
-        assert_eq!(
-            cb.visuals.widgets.hovered.bg_fill,
-            to_color32(t.checkbox.background_color)
-        );
-        assert_eq!(
-            cb.visuals.widgets.inactive.bg_stroke.color,
-            to_color32(t.checkbox.border.color)
-        );
-        // the hover outline's fallback is the unchecked border's, which is `border.color` here
-        assert_eq!(
-            cb.visuals.widgets.hovered.bg_stroke.color,
-            to_color32(t.checkbox.border.color)
-        );
-        assert_eq!(
-            cb.visuals.widgets.active.bg_stroke.color,
-            to_color32(t.checkbox.border.color)
-        );
-        assert_eq!(
-            cell(Role::ComboBox).visuals.widgets.hovered.bg_stroke.color,
-            to_color32(t.combo_box.border.color)
-        );
-        let toolbar = cell(Role::Toolbar);
-        let tw = &toolbar.visuals.widgets;
-        let bw = &s.base.visuals.widgets;
-        assert_eq!(tw.hovered.weak_bg_fill, bw.hovered.weak_bg_fill);
-        assert_eq!(tw.active.weak_bg_fill, bw.active.weak_bg_fill);
-        assert_eq!(tw.hovered.bg_stroke.color, tw.inactive.bg_stroke.color);
-        assert_eq!(tw.active.bg_stroke.color, tw.inactive.bg_stroke.color);
-        assert_eq!(
-            cell(Role::ComboBox).visuals.widgets.hovered.weak_bg_fill,
-            to_color32(t.combo_box.background_color)
-        );
-        assert_eq!(
-            cell(Role::SegmentedControl)
-                .visuals
-                .widgets
-                .hovered
-                .weak_bg_fill,
-            to_color32(t.segmented_control.background_color)
-        );
-        assert_eq!(
-            cell(Role::Switch).visuals.widgets.hovered.weak_bg_fill,
-            to_color32(t.switch.unchecked_background)
-        );
-        assert_eq!(
-            cell(Role::Input).visuals.widgets.hovered.bg_stroke.color,
-            to_color32(t.input.border.color)
-        );
-
-        // A stated hover fill is a layer over the idle fill (§6.1); the fallback was not.
-        let layer = Rgba {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 128,
-        };
-        t.combo_box.hover_background = Some(layer);
-        let (s, _) = build(&t);
-        assert_eq!(
-            s.cell(Role::ComboBox, RoleVariant::Normal)
-                .visuals
-                .widgets
-                .hovered
-                .weak_bg_fill,
-            composite_over(layer, t.combo_box.background_color)
-        );
+        Ok(())
     }
 
-    // ---- §6.13 and §6.14, over the base style `base_style` builds -------------------------
-
-    /// `defaults.border.opacity` is the text colour's share already folded into every stated
-    /// border colour (native-theme/src/model/border.rs, `DefaultsBorderSpec::opacity`;
-    /// docs/platform-facts.md §2.1.6), so the connector multiplies no colour by it: the
-    /// defaults' border and every widget's own border, the button's hover and focus
-    /// border, and the check box's hover outline, are painted as stated, whatever the
-    /// opacity, and a non-finite one is never read.
+    /// `apply_base`'s gate: a window or popup the theme draws without a shadow has none; one
+    /// with a shadow keeps egui's geometry and takes the theme's colour, where the theme states
+    /// no drop shadow of its own.
     #[test]
-    fn no_border_colour_carries_the_border_opacity() {
-        let mut t = theme();
-        t.defaults.border.opacity = 0.5;
-        let (s, notes) = build(&t);
-        let w = &s.base.visuals.widgets;
-        assert_eq!(
-            w.noninteractive.bg_stroke.color,
-            to_color32(t.defaults.border.color)
-        );
-        assert_eq!(
-            s.base.visuals.window_stroke.color,
-            to_color32(t.defaults.border.color)
-        );
-        assert_eq!(
-            w.inactive.bg_stroke.color,
-            to_color32(t.button.border.color)
-        );
-        let border = t.button.border.color;
-        let hover = t.button.hover_border_color.unwrap_or(border);
-        let focus = t
-            .button
-            .focus_border_color
-            .or(t.button.hover_border_color)
-            .unwrap_or(border);
-        for (e, colour) in entries(&s.cell(Role::Button, RoleVariant::Normal).visuals.widgets)
-            .iter()
-            .zip([border, border, hover, focus, border])
-        {
-            assert_eq!(e.bg_stroke.color, to_color32(colour));
-        }
-        let checkbox = t
-            .checkbox
-            .unchecked_border_color
-            .unwrap_or(t.checkbox.border.color);
-        let checkbox_hover = t.checkbox.hover_border_color.unwrap_or(checkbox);
-        for (e, colour) in entries(&s.cell(Role::Checkbox, RoleVariant::Normal).visuals.widgets)
-            .iter()
-            .zip([checkbox, checkbox, checkbox_hover, checkbox_hover, checkbox])
-        {
-            assert_eq!(e.bg_stroke.color, to_color32(colour));
-        }
-        let input = s.cell(Role::Input, RoleVariant::Normal);
-        assert_eq!(
-            input.visuals.widgets.inactive.bg_stroke.color,
-            to_color32(t.input.border.color)
-        );
-        assert_eq!(
-            input.visuals.widgets.hovered.bg_stroke.color,
-            to_color32(t.input.hover_border_color.unwrap_or(t.input.border.color))
-        );
-        for (surface, color) in [
-            (crate::Surface::Window, t.window.border.color),
-            (crate::Surface::Tooltip, t.tooltip.border.color),
-            (crate::Surface::Card, t.card.border.color),
-        ] {
-            assert_eq!(
-                s.frame(surface).stroke.color,
-                to_color32(color),
-                "{surface:?}"
-            );
-        }
-        assert_eq!(sanitised(&notes, "defaults.border.opacity"), 0);
-
-        t.defaults.border.opacity = f32::NAN;
-        let (s, notes) = build(&t);
-        assert_eq!(
-            s.base.visuals.widgets.noninteractive.bg_stroke.color,
-            to_color32(t.defaults.border.color)
-        );
-        assert_eq!(sanitised(&notes, "defaults.border.opacity"), 0);
-    }
-
-    #[test]
-    fn the_shadow_gate_replaces_only_the_colour() {
-        let mut t = theme();
+    fn the_shadow_gate_replaces_only_the_colour() -> TestResult {
         let own = start().visuals;
-        t.window.border.shadow_enabled = true;
-        t.defaults.border.shadow_enabled = false;
-        let (s, _) = build(&t);
+        let mut src = base();
+        let shadow = src.shadow.ok_or("kde-breeze states its shadow colour")?;
+        src.window_drop = None;
+        src.popup_drop = None;
+        src.window_shadow = true;
+        src.popup_shadow = false;
+        let s = base_style_from(egui::Theme::Light, None, &src, &mut Vec::new());
         assert_eq!(
-            s.base.visuals.window_shadow,
-            to_shadow(own.window_shadow, t.defaults.shadow_color, true)
+            s.visuals.window_shadow,
+            to_shadow(own.window_shadow, shadow, true)
         );
-        assert_eq!(s.base.visuals.window_shadow.blur, own.window_shadow.blur);
-        assert_eq!(
-            s.base.visuals.window_shadow.offset,
-            own.window_shadow.offset
-        );
-        assert_eq!(s.base.visuals.popup_shadow, egui::Shadow::NONE);
+        assert_eq!(s.visuals.window_shadow.blur, own.window_shadow.blur);
+        assert_eq!(s.visuals.window_shadow.offset, own.window_shadow.offset);
+        assert_eq!(s.visuals.popup_shadow, egui::Shadow::NONE);
 
-        t.window.border.shadow_enabled = false;
-        t.defaults.border.shadow_enabled = true;
-        let (s, _) = build(&t);
-        assert_eq!(s.base.visuals.window_shadow, egui::Shadow::NONE);
+        src.window_shadow = false;
+        src.popup_shadow = true;
+        let s = base_style_from(egui::Theme::Light, None, &src, &mut Vec::new());
+        assert_eq!(s.visuals.window_shadow, egui::Shadow::NONE);
         assert_eq!(
-            s.base.visuals.popup_shadow,
-            to_shadow(own.popup_shadow, t.defaults.shadow_color, true)
+            s.visuals.popup_shadow,
+            to_shadow(own.popup_shadow, shadow, true)
         );
+        Ok(())
     }
 }

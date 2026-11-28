@@ -1,0 +1,1097 @@
+//! §13 T2 on the 0.8.0 build: every row's declared sinks are exactly what stating its home
+//! moves. A home is stated on a bundled preset by the routes the 0.8.0 model has for it
+//! ([`Edit`]): a patch (spec §7) for a colour role, a widget's direct metric, a static widget's
+//! part and a ruled widget's part under the home's query, the field itself for a global the
+//! patch has no section for (layout, typography, icons, caret, timings, focus ring), and for the
+//! window chrome, which neither reaches, the other preset's chrome whole. A splice counts only
+//! where it states the home alone ([`guarded`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use egui::Theme;
+use native_theme::next::{Preset, ResolvedTheme, TextStated, ThemeContext, ThemePatch};
+use native_theme_showcase_support::next::patch::STATE_NAMES;
+
+use super::{NextCombination, Styled, at_home, pair_of, ruled_home};
+use crate::mapping_doc::{Manifest, Row, Sink, Verdict, below, preset_reads, surface_by_key};
+use crate::mapping_tests::{built_from, covers, no_row_write, role_by_key, variant_by_key};
+use crate::style_diff::{Change, Location, atlas_diff};
+use crate::{Role, RoleVariant, Surface};
+
+/// The preset pairs T2 splices between, in both schemes: the five platform presets pairwise,
+/// and the two the 0.8.0 build bundles beside them (`Preset::ALL`), material-3 and ios-13, with
+/// each other and with one platform preset each. The 0.7.2 pairs' community presets
+/// (catppuccin-mocha, dracula, solarized) are palettes on the 0.8.0 model, no presets.
+const PAIRS: [(&str, &str); 13] = [
+    ("kde-breeze", "adwaita"),
+    ("kde-breeze", "macos-monterey"),
+    ("kde-breeze", "macos-tahoe"),
+    ("kde-breeze", "windows-11"),
+    ("adwaita", "macos-monterey"),
+    ("adwaita", "macos-tahoe"),
+    ("adwaita", "windows-11"),
+    ("macos-monterey", "macos-tahoe"),
+    ("macos-monterey", "windows-11"),
+    ("macos-tahoe", "windows-11"),
+    ("material-3", "ios-13"),
+    ("kde-breeze", "material-3"),
+    ("macos-tahoe", "ios-13"),
+];
+
+const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
+
+/// The rows T2 cannot splice: window chrome homes every bundled preset states alike, which only
+/// a probe could move, and no public route states a window part (`WindowChrome`'s parts are
+/// private, and a patch has no window section, spec §7). Each must stay unspliced.
+const NO_ROUTE: [&str; 6] = [
+    "window.frame(normal).padding.bottom",
+    "window.frame(normal).padding.left",
+    "window.frame(normal).padding.right",
+    "window.frame(normal).padding.top",
+    "window.frame(normal).shadows",
+    "window.title(normal).style",
+];
+
+/// The globals no patch section states (`native_theme::next::ThemePatch`), set in place.
+const GLOBALS: [&str; 6] = [
+    "layout",
+    "typography",
+    "icons",
+    "caret",
+    "timings",
+    "focus_ring",
+];
+
+/// Every property a part, a text style or an icon has a home for, as `at_home` reads them: the
+/// siblings a splice of one of them must leave as they were.
+const PROPERTIES: [&str; 22] = [
+    "fill",
+    "stroke.color",
+    "stroke.width",
+    "corners",
+    "padding.top",
+    "padding.right",
+    "padding.bottom",
+    "padding.left",
+    "min_size[0]",
+    "min_size[1]",
+    "max_size[0]",
+    "max_size[1]",
+    "opacity",
+    "shadows",
+    "color",
+    "size_px",
+    "weight",
+    "line_height",
+    "family",
+    "style",
+    "size",
+    "stroke_width",
+];
+
+/// One bundled preset in one scheme, as T2 splices into it: the four themes its atlas is built
+/// from (light, light without the focus, dark, dark without the focus), its combination in the
+/// scheme, and the row homes it states there.
+struct Base {
+    key: &'static str,
+    themes: Box<[ResolvedTheme; 4]>,
+    combo: NextCombination,
+    stated: BTreeSet<String>,
+}
+
+impl Base {
+    fn of(m: &Manifest, preset: Preset) -> Result<[Box<Self>; 2], String> {
+        let theme = native_theme::next::Theme::preset(preset);
+        let themes = Box::new(
+            [
+                ThemeContext::light(),
+                ThemeContext::light().with_window_active(false),
+                ThemeContext::dark(),
+                ThemeContext::dark().with_window_active(false),
+            ]
+            .map(|ctx| theme.resolve(&ctx)),
+        );
+        let key = preset.as_str();
+        let [light, dark] = pair_of(key, (*themes).clone()).map_err(|e| e.to_string())?;
+        let one = |combo: NextCombination| {
+            Box::new(Self {
+                key,
+                themes: themes.clone(),
+                stated: m
+                    .rows
+                    .keys()
+                    .filter(|home| at_home(&combo, home).is_ok_and(|v| v != super::Native::Null))
+                    .cloned()
+                    .collect(),
+                combo,
+            })
+        };
+        Ok([one(light), one(dark)])
+    }
+
+    /// The indices of `self.combo`'s scheme in `themes`: active, then inactive.
+    fn slots(&self) -> [usize; 2] {
+        match self.combo.scheme {
+            Theme::Light => [0, 1],
+            Theme::Dark => [2, 3],
+        }
+    }
+
+    /// `self` with `edit` made on both themes of its scheme, rebuilt.
+    fn with(&self, edit: &Edit) -> Result<NextCombination, String> {
+        let mut themes = self.themes.clone();
+        for (n, slot) in self.slots().into_iter().enumerate() {
+            edit.apply(&mut themes[slot], n == 1)?;
+        }
+        let [light, dark] = pair_of(self.key, *themes).map_err(|e| e.to_string())?;
+        Ok(match self.combo.scheme {
+            Theme::Light => light,
+            Theme::Dark => dark,
+        })
+    }
+}
+
+/// One home stated on a theme.
+enum Edit {
+    Patch(Box<ThemePatch>),
+    /// A global field (`layout.widget_gap`, `focus_ring.stroke`) set to the value.
+    Global(String, serde_json::Value),
+    /// The window chrome of another theme, active and inactive.
+    Window(Box<[ResolvedTheme; 2]>),
+}
+
+impl Edit {
+    fn apply(&self, r: &mut ResolvedTheme, inactive: bool) -> Result<(), String> {
+        match self {
+            Self::Patch(patch) => r.apply_patch(patch),
+            Self::Global(field, value) => set_global(r, field, value)?,
+            Self::Window(from) => r.window = from[usize::from(inactive)].window.clone(),
+        }
+        Ok(())
+    }
+}
+
+macro_rules! put {
+    ($slot:expr, $v:expr) => {
+        $slot = serde_json::from_value($v.clone()).map_err(|e| format!("{e}"))?
+    };
+}
+
+/// `field` of `r`, a global no patch states, set to `v` (its serialised form).
+fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Result<(), String> {
+    match field {
+        "caret.blink_on_ms" => put!(r.caret.blink_on_ms, v),
+        "caret.blink_off_ms" => put!(r.caret.blink_off_ms, v),
+        "focus_ring.offset" => put!(r.focus_ring.offset, v),
+        "focus_ring.trigger" => put!(r.focus_ring.trigger, v),
+        "focus_ring.stroke" => put!(r.focus_ring.stroke, v),
+        "icons.sizes.toolbar" => put!(r.icons.sizes.toolbar, v),
+        "icons.sizes.small" => put!(r.icons.sizes.small, v),
+        "icons.sizes.large" => put!(r.icons.sizes.large, v),
+        "icons.sizes.dialog" => put!(r.icons.sizes.dialog, v),
+        "icons.sizes.panel" => put!(r.icons.sizes.panel, v),
+        "layout.widget_gap" => put!(r.layout.widget_gap, v),
+        "layout.container_margin" => put!(r.layout.container_margin, v),
+        "layout.window_margin" => put!(r.layout.window_margin, v),
+        "layout.section_gap" => put!(r.layout.section_gap, v),
+        "layout.corner_radius" => put!(r.layout.corner_radius, v),
+        "layout.corner_radius_lg" => put!(r.layout.corner_radius_lg, v),
+        "layout.border_width" => put!(r.layout.border_width, v),
+        "layout.shadow_enabled" => put!(r.layout.shadow_enabled, v),
+        "timings.tooltip_show_ms" => put!(r.timings.tooltip_show_ms, v),
+        "typography.line_height_multiplier" => put!(r.typography.line_height_multiplier, v),
+        _ => {
+            let Some(("typography", rest)) = field.split_once('.') else {
+                return Err(format!("`{field}`: T2 sets no such global"));
+            };
+            let (role, property) = rest
+                .split_once('.')
+                .ok_or_else(|| format!("`{field}`: no text style's property"))?;
+            let t = &mut r.typography;
+            let text = match role {
+                "body" => &mut t.body,
+                "monospace" => &mut t.monospace,
+                _ => match role {
+                    "display" => &mut t.display,
+                    "title1" => &mut t.title1,
+                    "title2" => &mut t.title2,
+                    "title3" => &mut t.title3,
+                    "title4" => &mut t.title4,
+                    "headline" => &mut t.headline,
+                    "callout" => &mut t.callout,
+                    "subheadline" => &mut t.subheadline,
+                    "caption" => &mut t.caption,
+                    _ => return Err(format!("`{field}`: no text style {role}")),
+                }
+                .as_mut()
+                .ok_or_else(|| format!("`{field}`: the theme states no {role}"))?,
+            };
+            let bit = match property {
+                "family" => {
+                    let family: String =
+                        serde_json::from_value(v.clone()).map_err(|e| format!("{e}"))?;
+                    text.family = family.into();
+                    TextStated::FAMILY
+                }
+                "color" => {
+                    put!(text.color, v);
+                    TextStated::COLOR
+                }
+                "size_px" => {
+                    put!(text.size_px, v);
+                    TextStated::SIZE_PX
+                }
+                "weight" => {
+                    put!(text.weight, v);
+                    TextStated::WEIGHT
+                }
+                "style" => {
+                    put!(text.style, v);
+                    TextStated::STYLE
+                }
+                "line_height" => {
+                    put!(text.line_height, v);
+                    TextStated::LINE_HEIGHT
+                }
+                _ => return Err(format!("`{field}`: T2 sets no such text property")),
+            };
+            text.stated |= bit;
+        }
+    }
+    Ok(())
+}
+
+/// Where a home is stated: `route` says what writes it, `key` the entry it states whole (a
+/// part's `stroke`, a widget's metric, a colour role, a global field), `entry` that entry's
+/// serialised value on the theme (`None` where it states none), and `rest` the home's
+/// component inside the entry (`.top`, `.color`, `[1]`, or empty).
+struct Located {
+    route: Route,
+    entry: Option<serde_json::Value>,
+    key: String,
+    rest: String,
+}
+
+impl Located {
+    /// The home's own serialised value, `None` where the theme states none.
+    fn value(&self) -> Option<&serde_json::Value> {
+        component(self.entry.as_ref()?, &self.rest)
+    }
+}
+
+enum Route {
+    /// `[[widgets.<widget>.rules]]`, its `part` table, under `query`.
+    Rule {
+        widget: String,
+        part: String,
+        query: String,
+    },
+    /// A TOML table, by its path (`["widgets", "tooltip", "panel"]`, `["colors", "window"]`).
+    Table(Vec<String>),
+    /// A global field: `key` is the field.
+    Global,
+    /// The window chrome.
+    Window,
+}
+
+/// `prop` split at its first `.` or `[`: the entry and the component inside it.
+fn split_prop(prop: &str) -> (String, String) {
+    match prop.find(['.', '[']) {
+        Some(i) => (prop[..i].to_owned(), prop[i..].to_owned()),
+        None => (prop.to_owned(), String::new()),
+    }
+}
+
+fn json_at<'a>(json: &'a serde_json::Value, path: &[&str]) -> &'a serde_json::Value {
+    path.iter().fold(json, |cur, s| {
+        cur.get(s).unwrap_or(&serde_json::Value::Null)
+    })
+}
+
+fn locate(c: &NextCombination, home: &str) -> Result<Located, String> {
+    if let Some([widget, part, query, prop]) = ruled_home(home) {
+        let (styled, route) = if widget == "window" {
+            let normal = native_theme::next::WindowState::default();
+            let w = &c.resolved.window;
+            let styled = match part {
+                "frame" => Styled::Part(w.frame(normal)),
+                "title_bar" => Styled::Part(w.title_bar(normal)),
+                "title" => Styled::Text(w.title(normal)),
+                other => return Err(format!("`window.{other}` is no getter of `WindowChrome`")),
+            };
+            (styled, Route::Window)
+        } else {
+            let (styled, _) = native_theme_showcase_support::next::values::ruled_style(
+                &c.resolved,
+                widget,
+                part,
+                query,
+            )?
+            .ok_or_else(|| format!("`{widget}.{part}` is no ruled part"))?;
+            let route = Route::Rule {
+                widget: widget.to_owned(),
+                part: part.to_owned(),
+                query: query.to_owned(),
+            };
+            (styled, route)
+        };
+        let whole = match styled {
+            Styled::Part(p) => serde_json::to_value(&p),
+            Styled::Text(t) => serde_json::to_value(&t),
+            Styled::Icon(i) => serde_json::to_value(&i),
+        }
+        .map_err(|e| e.to_string())?;
+        let (key, rest) = split_prop(prop);
+        return Ok(Located {
+            route,
+            entry: whole.get(&key).cloned(),
+            key,
+            rest,
+        });
+    }
+    let segments: Vec<&str> = home.split('.').collect();
+    let first = *segments.first().ok_or("an empty home")?;
+    if GLOBALS.contains(&first) {
+        let field = if home.starts_with("focus_ring.stroke.") {
+            "focus_ring.stroke"
+        } else {
+            home
+        };
+        let fs: Vec<&str> = field.split('.').collect();
+        let entry = json_at(&c.json, &fs);
+        return Ok(Located {
+            route: Route::Global,
+            entry: (!entry.is_null()).then(|| entry.clone()),
+            key: field.to_owned(),
+            rest: home[field.len()..].to_owned(),
+        });
+    }
+    // a colour role (`colors.caret`, `colors.window.background`), a static widget's part
+    // (`tooltip.panel.padding.top`) or a widget's direct metric (`button.disabled_opacity`)
+    let depth = if first == "colors" {
+        segments.len() - 1
+    } else if segments.len() >= 3 {
+        2
+    } else {
+        1
+    };
+    let (table, prop) = segments.split_at(depth);
+    let (key, rest) = split_prop(&prop.join("."));
+    let mut path: Vec<String> = table.iter().map(|s| (*s).to_owned()).collect();
+    if first != "colors" {
+        path.insert(0, "widgets".to_owned());
+    }
+    Ok(Located {
+        route: Route::Table(path),
+        entry: json_at(&c.json, table).get(&key).cloned(),
+        key,
+        rest,
+    })
+}
+
+/// The component `rest` of `entry`, `None` where the theme states none there.
+fn component<'a>(entry: &'a serde_json::Value, rest: &str) -> Option<&'a serde_json::Value> {
+    let mut cur = entry;
+    let mut rest = rest;
+    while !rest.is_empty() {
+        if let Some(r) = rest.strip_prefix('.') {
+            let end = r.find(['.', '[']).unwrap_or(r.len());
+            cur = cur.get(&r[..end])?;
+            rest = &r[end..];
+        } else {
+            let r = rest.strip_prefix('[')?;
+            let (i, r) = r.split_once(']')?;
+            cur = cur.get(i.parse::<usize>().ok()?)?;
+            rest = r;
+        }
+    }
+    (!cur.is_null() && cur.as_str() != Some("none")).then_some(cur)
+}
+
+/// `entry` with its component `rest` replaced by `value`: the entry a patch states whole. A size
+/// pair the theme leaves unstated is `["none", "none"]`; any other entry must be stated.
+fn merged(
+    entry: Option<&serde_json::Value>,
+    key: &str,
+    rest: &str,
+    value: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    if rest.is_empty() {
+        return Ok(value.clone());
+    }
+    let none_pair = serde_json::json!(["none", "none"]);
+    let mut out = match entry {
+        Some(e) if e.is_object() || e.is_array() => e.clone(),
+        None if key == "min_size" || key == "max_size" => none_pair,
+        _ => {
+            return Err(format!(
+                "`{key}` is not stated whole, so `{key}{rest}` cannot be"
+            ));
+        }
+    };
+    if let Some(field) = rest.strip_prefix('.') {
+        let obj = out
+            .as_object_mut()
+            .ok_or_else(|| format!("`{key}` is no table"))?;
+        obj.insert(field.to_owned(), value.clone());
+    } else if let Some(i) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+        let i: usize = i.parse().map_err(|e| format!("{e}"))?;
+        *out.get_mut(i)
+            .ok_or_else(|| format!("`{key}` has no item {i}"))? = value.clone();
+    } else {
+        return Err(format!("`{key}{rest}`: no component T2 states"));
+    }
+    Ok(out)
+}
+
+pub(super) fn to_toml(v: &serde_json::Value) -> Result<toml::Value, String> {
+    Ok(match v {
+        serde_json::Value::Null => return Err("a null has no TOML form".to_owned()),
+        serde_json::Value::Bool(b) => toml::Value::Boolean(*b),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(i) => toml::Value::Integer(i),
+            None => toml::Value::Float(n.as_f64().ok_or("a number out of range")?),
+        },
+        serde_json::Value::String(s) => toml::Value::String(s.clone()),
+        serde_json::Value::Array(a) => {
+            toml::Value::Array(a.iter().map(to_toml).collect::<Result<_, _>>()?)
+        }
+        serde_json::Value::Object(o) => toml::Value::Table(
+            o.iter()
+                .map(|(k, v)| Ok((k.clone(), to_toml(v)?)))
+                .collect::<Result<_, String>>()?,
+        ),
+    })
+}
+
+fn to_json(v: &toml::Value) -> serde_json::Value {
+    match v {
+        toml::Value::String(s) => serde_json::json!(s),
+        toml::Value::Integer(i) => serde_json::json!(i),
+        toml::Value::Float(f) => serde_json::json!(f),
+        toml::Value::Boolean(b) => serde_json::json!(b),
+        toml::Value::Datetime(d) => serde_json::json!(d.to_string()),
+        toml::Value::Array(a) => serde_json::Value::Array(a.iter().map(to_json).collect()),
+        toml::Value::Table(t) => {
+            serde_json::Value::Object(t.iter().map(|(k, v)| (k.clone(), to_json(v))).collect())
+        }
+    }
+}
+
+/// The rule a patch appends to state `entry` of `part` under exactly `query`: its states
+/// required, every other state forbidden (spec §9, step 3, `not_states`), and the matcher after
+/// a `;` (`variant=Primary`, `alternate=true`, `orientation=Vertical`); a button's or a list's
+/// home with none is the query's own (`ButtonVariant::Standard`, the rows that do not
+/// alternate), which a rule names, so it leaves the other variants and rows as they were.
+fn rule(
+    widget: &str,
+    query: &str,
+    part: &str,
+    key: &str,
+    entry: toml::Value,
+) -> Result<toml::Table, String> {
+    let mut rule = toml::Table::new();
+    let (states, matcher) = match query.split_once(';') {
+        Some((states, matcher)) => (states.trim(), Some(matcher.trim())),
+        None => (query.trim(), None),
+    };
+    match (matcher, widget) {
+        (None, "button") => {
+            rule.insert(
+                "variant".to_owned(),
+                toml::Value::String("standard".to_owned()),
+            );
+        }
+        (None, "list") => {
+            rule.insert("alternate".to_owned(), toml::Value::Boolean(false));
+        }
+        _ => {}
+    }
+    if let Some(matcher) = matcher {
+        let (axis, value) = matcher
+            .split_once('=')
+            .ok_or_else(|| format!("`{query}`: a matcher without `=`"))?;
+        let value = match value {
+            "true" => toml::Value::Boolean(true),
+            "false" => toml::Value::Boolean(false),
+            other => toml::Value::String(other.to_lowercase()),
+        };
+        rule.insert(axis.to_owned(), value);
+    }
+    let named: Vec<String> = states
+        .split('|')
+        .filter(|s| *s != "NONE")
+        .map(str::to_lowercase)
+        .collect();
+    // a query of `FOCUS_VISIBLE` holds `FOCUSED` too (`WidgetState::FOCUS_VISIBLE`)
+    let implied = named
+        .iter()
+        .any(|n| n == "focus_visible")
+        .then_some("focused");
+    let forbidden: Vec<toml::Value> = STATE_NAMES
+        .iter()
+        .filter(|s| !named.iter().any(|n| n == *s) && Some(**s) != implied)
+        .map(|s| toml::Value::String((*s).to_owned()))
+        .collect();
+    if !named.is_empty() {
+        rule.insert(
+            "states".to_owned(),
+            toml::Value::Array(named.into_iter().map(toml::Value::String).collect()),
+        );
+    }
+    rule.insert("not_states".to_owned(), toml::Value::Array(forbidden));
+    let mut table = toml::Table::new();
+    table.insert(key.to_owned(), entry);
+    rule.insert(part.to_owned(), toml::Value::Table(table));
+    Ok(rule)
+}
+
+/// The edit that states `value` as `home`'s component on `a`, located by `at`.
+fn edit_for(from: Option<&Base>, at: &Located, value: &serde_json::Value) -> Result<Edit, String> {
+    let entry = merged(at.entry.as_ref(), &at.key, &at.rest, value);
+    let nest = |path: &[String], leaf: toml::Value| -> toml::Value {
+        path.iter().rev().fold(leaf, |inner, seg| {
+            let mut t = toml::Table::new();
+            t.insert(seg.clone(), inner);
+            toml::Value::Table(t)
+        })
+    };
+    let patch = |root: toml::Value| -> Result<Edit, String> {
+        let text = toml::to_string(&root).map_err(|e| e.to_string())?;
+        ThemePatch::from_toml(&text)
+            .map(|p| Edit::Patch(Box::new(p)))
+            .map_err(|e| format!("{e:?} in\n{text}"))
+    };
+    match &at.route {
+        Route::Window => {
+            let b = from.ok_or("a window home has no probe route")?;
+            let [active, inactive] = b.slots();
+            Ok(Edit::Window(Box::new([
+                b.themes[active].clone(),
+                b.themes[inactive].clone(),
+            ])))
+        }
+        Route::Global => Ok(Edit::Global(at.key.clone(), entry?)),
+        Route::Table(path) => {
+            let mut leaf = toml::Table::new();
+            leaf.insert(at.key.clone(), to_toml(&entry?)?);
+            patch(nest(path, toml::Value::Table(leaf)))
+        }
+        Route::Rule {
+            widget,
+            part,
+            query,
+        } => {
+            let rule = rule(widget, query, part, &at.key, to_toml(&entry?)?)?;
+            let mut rules = toml::Table::new();
+            rules.insert(
+                "rules".to_owned(),
+                toml::Value::Array(vec![toml::Value::Table(rule)]),
+            );
+            patch(nest(
+                &["widgets".to_owned(), widget.clone()],
+                toml::Value::Table(rules),
+            ))
+        }
+    }
+}
+
+/// The homes a splice of `home` must leave as they were: every row's home of the same widget,
+/// role table or global, and every property of the part, text style or icon `home` is one of.
+fn neighbours(m: &Manifest, home: &str) -> BTreeSet<String> {
+    let first = |h: &str| h.split(['.', '(']).next().unwrap_or_default().to_owned();
+    let mine = first(home);
+    let mut out: BTreeSet<String> = m
+        .rows
+        .keys()
+        .filter(|h| first(h) == mine)
+        .cloned()
+        .collect();
+    let mut prefixes = Vec::new();
+    if let Some((head, after)) = home.split_once('(') {
+        let query = after.split_once(')').map_or(after, |(q, _)| q);
+        prefixes.push(format!("{head}({query})."));
+    }
+    if mine == "window" {
+        for part in ["frame", "title_bar", "title"] {
+            prefixes.push(format!("window.{part}(normal)."));
+        }
+    }
+    let segments: Vec<&str> = home.split('.').collect();
+    if segments.len() >= 3 && !home.contains('(') {
+        prefixes.push(format!("{}.{}.", segments[0], segments[1]));
+    }
+    for prefix in prefixes {
+        for property in PROPERTIES {
+            out.insert(format!("{prefix}{property}"));
+        }
+    }
+    out
+}
+
+/// What T2 reads at `home` on `c`: its value as T10 holds a sink to it ([`at_home`]) and its
+/// serialised form, which tells apart what `at_home` reads as one (a family, a style).
+type Reading = (Result<super::Native, String>, Option<serde_json::Value>);
+
+fn reading(c: &NextCombination, home: &str) -> Reading {
+    (
+        at_home(c, home),
+        locate(c, home).ok().and_then(|at| at.value().cloned()),
+    )
+}
+
+/// The entry a home is a component of (`menu.item(NONE).stroke` of its `.color`, a part's
+/// `padding` of a side, a size pair of an item), which a patch states whole; the home itself
+/// for any other.
+fn entry_of(home: &str) -> &str {
+    [
+        ".stroke.",
+        ".padding.",
+        ".margin.",
+        ".min_size[",
+        ".max_size[",
+    ]
+    .iter()
+    .filter_map(|key| home.rfind(key).map(|i| &home[..i + key.len() - 1]))
+    .next()
+    .unwrap_or(home)
+}
+
+/// Whether `spliced` states `home` alone against `a`: `home` moved (to `want`, where a preset's
+/// value was spliced) and every neighbour kept its value — but the point size a stated pixel
+/// size replaces (`TextStyle::defined_size`); the rows of the entry `home` is a component of,
+/// where the theme states the entry not (a stroke's colour stated where it states no stroke
+/// states its width too); and, for the window chrome, which T2 can only splice whole, the other
+/// rows' homes of the chrome, the title bar's read in the inactive window included
+/// (`next::build::frame_source`). The rows that moved are returned, `home` first; the reason
+/// where the splice does not state `home` so.
+fn guarded(
+    m: &Manifest,
+    a: &NextCombination,
+    spliced: &NextCombination,
+    (home, want): (&str, Option<&super::Native>),
+    neighbours: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let (before, after) = (reading(a, home), reading(spliced, home));
+    if before == after {
+        return Err(format!("`{home}` did not move ({after:?})"));
+    }
+    if let Some(want) = want
+        && after.0.as_ref() != Ok(want)
+    {
+        return Err(format!("`{home}` became {:?}, not {want:?}", after.0));
+    }
+    let replaced = home
+        .strip_suffix(".size_px")
+        .map(|text| format!("{text}.defined_size"));
+    let window = home.starts_with("window.");
+    let mut moved = vec![home.to_owned()];
+    for h in neighbours
+        .iter()
+        .filter(|h| *h != home && Some(*h) != replaced.as_ref())
+    {
+        let (x, y) = (reading(a, h), reading(spliced, h));
+        if x != y {
+            let together = window || (entry_of(h) == entry_of(home) && entry_of(h) != h);
+            if together && m.rows.contains_key(h) {
+                moved.push(h.clone());
+            } else {
+                return Err(format!("`{h}` moved too: {x:?} -> {y:?}"));
+            }
+        }
+    }
+    const TITLE_BAR: &str = "window.title_bar(normal).fill";
+    let normal = native_theme::next::WindowState::default();
+    if window
+        && !moved.iter().any(|h| h == TITLE_BAR)
+        && a.inactive.window.title_bar(normal) != spliced.inactive.window.title_bar(normal)
+    {
+        moved.push(TITLE_BAR.to_owned());
+    }
+    Ok(moved)
+}
+
+// ---- the inheritance of a sink (§13.1, *Inheritance*) ------------------------------------------
+
+/// How a location built from another one writes a field itself (§13.1, *Inheritance*).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Own {
+    /// Nothing declared there, or only sinks whose home the theme leaves unstated: the location
+    /// carries what it is built from.
+    Carries,
+    /// A `when` sink, or a stated and an unstated home together (§5's mean of two targets): the
+    /// starting value can still show through, so a change there is allowed, not required.
+    Partly,
+    /// Every sink declared there without a `when` has its home stated, or §6 writes the field
+    /// with no row: the location holds its own value.
+    Overrides,
+}
+
+/// `Own` from the sinks `at` selects, read against the base `a` the splice was made on.
+fn own_write(m: &Manifest, a: &Base, at: impl Fn(&Sink) -> bool) -> Own {
+    let (mut any_stated, mut any_unstated, mut any_when) = (false, false, false);
+    for (home, row) in &m.rows {
+        for s in row.sinks.iter().filter(|s| at(s)) {
+            if s.when.is_some() {
+                any_when = true;
+            } else if a.stated.contains(home) {
+                any_stated = true;
+            } else {
+                any_unstated = true;
+            }
+        }
+    }
+    match (any_stated, any_unstated, any_when) {
+        (false, _, false) => Own::Carries,
+        (true, false, _) => Own::Overrides,
+        _ => Own::Partly,
+    }
+}
+
+/// Whether the cell (`role`, `variant`) writes `path` itself: the sinks the manifest declares
+/// at that cell, or one of the no-row writes §6 makes there.
+fn cell_own(m: &Manifest, a: &Base, role: Role, variant: RoleVariant, path: &str) -> Own {
+    if no_row_write(role, variant, path) {
+        return Own::Overrides;
+    }
+    own_write(m, a, |s| {
+        s.scope.as_deref() == Some(role.key())
+            && s.variant.as_deref().unwrap_or("normal") == variant.key()
+            && covers(&s.path, path)
+    })
+}
+
+/// Whether `surface`'s frame writes `field` itself: the sinks the manifest declares there, or a
+/// popup surface's shadow, which its frame casts from egui's own popup shadow where its part
+/// states none (`style::frames::popup_like`), never from the base style's.
+fn frame_own(m: &Manifest, a: &Base, surface: Surface, field: &str) -> Own {
+    if matches!(
+        surface,
+        Surface::Dialog | Surface::Popover | Surface::Tooltip
+    ) && covers("shadow", field)
+    {
+        return Own::Overrides;
+    }
+    own_write(m, a, |s| {
+        s.surface.as_deref() == Some(surface.key()) && covers(&s.path, field)
+    })
+}
+
+/// Every location that carries one declared sink in the scheme of the base `a`, and whether a
+/// change of the home must move it there.
+fn carried_by(m: &Manifest, a: &Base, s: &Sink) -> Vec<(Location, String, bool)> {
+    let theme = a.combo.scheme;
+    let mut out = Vec::new();
+    let required = s.when.is_none();
+    match (s.scope.as_deref(), s.surface.as_deref()) {
+        (None, None) => {
+            out.push((Location::Base(theme), s.path.clone(), required));
+            for role in Role::all() {
+                let normal = cell_own(m, a, *role, RoleVariant::Normal, &s.path);
+                if normal == Own::Overrides {
+                    continue;
+                }
+                let at_normal = required && normal == Own::Carries;
+                carried_from_cell(
+                    m,
+                    a,
+                    (*role, RoleVariant::Normal),
+                    &s.path,
+                    at_normal,
+                    &mut out,
+                );
+            }
+            for surface in Surface::all() {
+                for (field, base_path) in preset_reads(*surface) {
+                    if let Some(rest) = below(base_path, &s.path) {
+                        let fp = format!("{field}{rest}");
+                        let own = frame_own(m, a, *surface, &fp);
+                        if own != Own::Overrides {
+                            out.push((
+                                Location::Frame(theme, *surface),
+                                fp,
+                                required && own == Own::Carries,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        (Some(scope), None) => {
+            let role = role_by_key(scope);
+            let variant = variant_by_key(s.variant.as_deref().unwrap_or("normal"));
+            carried_from_cell(m, a, (role, variant), &s.path, required, &mut out);
+        }
+        (None, Some(surface)) => {
+            out.push((
+                Location::Frame(theme, surface_by_key(surface)),
+                s.path.clone(),
+                required,
+            ));
+        }
+        (Some(scope), Some(surface)) => {
+            panic!("a sink names both a scope ({scope}) and a surface ({surface})")
+        }
+    }
+    out
+}
+
+/// The cell `at` carrying `path`, and every cell built from it (`built_from`) that does not
+/// write `path` itself, `required` there only where nothing between writes it either.
+fn carried_from_cell(
+    m: &Manifest,
+    a: &Base,
+    at: (Role, RoleVariant),
+    path: &str,
+    required: bool,
+    out: &mut Vec<(Location, String, bool)>,
+) {
+    let (role, variant) = at;
+    out.push((
+        Location::Cell(a.combo.scheme, role, variant),
+        path.to_owned(),
+        required,
+    ));
+    for v in RoleVariant::all() {
+        if built_from(role, *v) != Some(variant) {
+            continue;
+        }
+        let own = cell_own(m, a, role, *v, path);
+        if own != Own::Overrides {
+            carried_from_cell(m, a, (role, *v), path, required && own == Own::Carries, out);
+        }
+    }
+}
+
+fn loc_name(loc: Location) -> String {
+    match loc {
+        Location::Base(t) => format!("base[{t:?}]"),
+        Location::Cell(t, r, v) => format!("{}[{t:?},{}]", r.key(), v.key()),
+        Location::Frame(t, s) => format!("{}[{t:?}]", s.key()),
+    }
+}
+
+/// One splice of one row into `a`, which moved the homes `homes` (the row's alone, but for the
+/// window chrome): every change must be carried by a sink one of them declares (a `tested_by`
+/// row declares none), and the changes that are not are returned; each required location of
+/// the row's own sinks, keyed by its name and sink, is marked moved or not in `moved`.
+fn check_splice(
+    m: &Manifest,
+    (home, row): (&str, &Row),
+    homes: &[String],
+    a: &Base,
+    changes: &[Change],
+    ctx: &str,
+    moved: &mut BTreeMap<(String, String), bool>,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let allowed: Vec<(Location, String, bool)> = homes
+        .iter()
+        .filter_map(|h| m.rows.get(h))
+        .flat_map(|r| r.sinks.iter().flat_map(|s| carried_by(m, a, s)))
+        .collect();
+    if allowed.is_empty() {
+        for c in changes {
+            problems.push(format!(
+                "{ctx}: {home} is tested_by and moved {}:{}",
+                loc_name(c.location),
+                c.path
+            ));
+        }
+        return problems;
+    }
+    let carried: Vec<(Location, String, bool)> =
+        row.sinks.iter().flat_map(|s| carried_by(m, a, s)).collect();
+    for c in changes {
+        if !allowed
+            .iter()
+            .any(|(loc, sink, _)| *loc == c.location && covers(sink, &c.path))
+        {
+            problems.push(format!(
+                "{ctx}: {home} moved {}:{} which no declared sink carries",
+                loc_name(c.location),
+                c.path
+            ));
+        }
+    }
+    for (loc, sink, required) in carried {
+        if required {
+            let hit = changes
+                .iter()
+                .any(|c| c.location == loc && covers(&sink, &c.path));
+            *moved.entry((loc_name(loc), sink)).or_default() |= hit;
+        }
+    }
+    problems
+}
+
+/// The splice of `home` into `a`, from the preset `b`'s value there or from a `probe`, and the
+/// row homes it moved ([`guarded`]); the reason where it cannot be made or does not state the
+/// home alone.
+fn splice(
+    m: &Manifest,
+    home: &str,
+    a: &Base,
+    from: Result<&Base, &serde_json::Value>,
+    neighbours: &BTreeSet<String>,
+) -> Result<(NextCombination, Vec<String>), String> {
+    let mut at = locate(&a.combo, home)?;
+    let (value, want, b) = match from {
+        Ok(b) => {
+            let want = at_home(&b.combo, home)?;
+            if want == super::Native::Null {
+                return Err(format!("{} states no `{home}`", b.key));
+            }
+            let value = match &at.route {
+                Route::Window => serde_json::Value::Null,
+                _ => {
+                    let theirs = locate(&b.combo, home)?;
+                    let compound = |e: &Option<serde_json::Value>| {
+                        e.as_ref().is_some_and(|e| e.is_object() || e.is_array())
+                    };
+                    if !at.rest.is_empty() && !compound(&at.entry) && compound(&theirs.entry) {
+                        // `a` states the entry not: `b`'s whole ([`guarded`] lets its rows move)
+                        at.rest.clear();
+                        theirs.entry.clone().unwrap_or_default()
+                    } else {
+                        theirs
+                            .value()
+                            .ok_or_else(|| format!("{} states no `{home}` in its form", b.key))?
+                            .clone()
+                    }
+                }
+            };
+            (value, Some(want), Some(b))
+        }
+        Err(probe) => {
+            // a table probe of a component's home is its whole entry, which no preset states
+            if probe.is_object() && at.rest.starts_with('.') {
+                at.rest.clear();
+            }
+            (probe.clone(), None, None)
+        }
+    };
+    let edit = edit_for(b, &at, &value)?;
+    let spliced = a.with(&edit)?;
+    let moved = guarded(m, &a.combo, &spliced, (home, want.as_ref()), neighbours)?;
+    Ok((spliced, moved))
+}
+
+/// T2: for every row that is not `unmappable`, stating its home on a bundled preset — every
+/// pair whose other preset states it otherwise (or, where only that one states it, the other way
+/// round), in both schemes, and its `probe` — moves only sinks the row declares, at a location
+/// that carries them, and moves each required one under at least one splice (two presets can
+/// agree on a sink's value by chance); a row with no splice that states its home alone fails by
+/// name, with why each was refused.
+#[test]
+fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
+-> Result<(), Box<dyn std::error::Error>> {
+    let m = Manifest::load();
+    let mut bases: BTreeMap<(&str, usize), Box<Base>> = BTreeMap::new();
+    for (a, b) in PAIRS {
+        for name in [a, b] {
+            if bases.contains_key(&(name, 0)) {
+                continue;
+            }
+            let preset = Preset::from_name(name).ok_or_else(|| format!("no preset {name}"))?;
+            let [light, dark] = Base::of(&m, preset)?;
+            bases.insert((name, 0), light);
+            bases.insert((name, 1), dark);
+        }
+    }
+    let get = |name: &'static str, scheme: usize| -> &Base { &bases[&(name, scheme)] };
+
+    let mut problems: Vec<String> = Vec::new();
+    let mut unexercised = Vec::new();
+    for (home, row) in &m.rows {
+        if row.verdict == Verdict::Unmappable {
+            continue;
+        }
+        let near = neighbours(&m, home);
+        let mut moved: BTreeMap<(String, String), bool> = BTreeMap::new();
+        let mut splices = 0_usize;
+        let mut refused = BTreeSet::new();
+        let mut run = |a: &Base, (spliced, homes): (NextCombination, Vec<String>), ctx: String| {
+            let changes = atlas_diff(&a.combo.atlas, &spliced.atlas);
+            problems.extend(check_splice(
+                &m,
+                (home, row),
+                &homes,
+                a,
+                &changes,
+                &ctx,
+                &mut moved,
+            ));
+        };
+        for scheme in 0..SCHEMES.len() {
+            for (a_name, b_name) in PAIRS {
+                let (a, b) = (get(a_name, scheme), get(b_name, scheme));
+                if at_home(&a.combo, home) == at_home(&b.combo, home) {
+                    continue;
+                }
+                for (a, b) in [(a, b), (b, a)] {
+                    match splice(&m, home, a, Ok(b), &near) {
+                        Ok(done) => {
+                            let ctx = format!("{} <- {} [{}]", a.key, b.key, a.combo.label());
+                            run(a, done, ctx);
+                            splices += 1;
+                            break;
+                        }
+                        Err(why) => {
+                            refused.insert(format!("{} <- {}: {why}", a.key, b.key));
+                        }
+                    }
+                }
+            }
+        }
+        // the probe, on the first base (by `PAIRS`, light before dark) it states the home alone on
+        if let Some(probe) = &row.probe {
+            let probe = to_json(probe);
+            let mut on: Vec<&'static str> = Vec::new();
+            for name in PAIRS.iter().flat_map(|(a, b)| [*a, *b]) {
+                if !on.contains(&name) {
+                    on.push(name);
+                }
+            }
+            let tried = SCHEMES
+                .iter()
+                .enumerate()
+                .flat_map(|(scheme, _)| on.iter().map(move |name| get(name, scheme)))
+                .find_map(|a| match splice(&m, home, a, Err(&probe), &near) {
+                    Ok(done) => Some((a, done)),
+                    Err(why) => {
+                        refused.insert(format!("{} <- probe: {why}", a.key));
+                        None
+                    }
+                });
+            if let Some((a, done)) = tried {
+                run(a, done, format!("{} <- probe [{}]", a.key, a.combo.label()));
+                splices += 1;
+            }
+        }
+        if splices == 0 && !NO_ROUTE.contains(&home.as_str()) {
+            unexercised.push(format!("{home}: {refused:?}"));
+        }
+        if splices > 0 && NO_ROUTE.contains(&home.as_str()) {
+            problems.push(format!(
+                "{home} is in NO_ROUTE, yet {splices} splices state it"
+            ));
+        }
+        for ((loc, sink), hit) in moved {
+            if !hit {
+                problems.push(format!(
+                    "{home} did not move its declared sink {loc}:{sink} under any of its {splices} splices"
+                ));
+            }
+        }
+    }
+    assert!(
+        problems.is_empty() && unexercised.is_empty(),
+        "{} findings:\n{}\n{} rows no splice states alone; give each a `probe` in mapping.toml:\n{}",
+        problems.len(),
+        problems.join("\n"),
+        unexercised.len(),
+        unexercised.join("\n")
+    );
+    Ok(())
+}

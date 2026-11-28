@@ -10,17 +10,16 @@
 //! feeds** — `finite_or(x, <that value>)` — and never by `0.0` unless `0.0` is that value;
 //! the call site records a [`crate::Note::ValueSanitised`]. Every sink conversion that can know
 //! egui's value takes it as a `base` parameter and applies the rule itself
-//! ([`to_corner_radius`], [`to_margin`], [`to_stroke`]). Every layout length that survives
+//! ([`to_corner_radius`], [`to_margin`]). Every layout length that survives
 //! the rule then passes [`clamp_length`]; a finite value merely clamped into range is not a
 //! substitution and records nothing.
 //!
-//! This matters although native-theme's validation range-checks a widget border's
-//! `corner_radius`, `line_width` and every padding side it states (`check_widget_border`,
-//! `native-theme/src/resolve/validate_helpers.rs:517`, which the derived range checks call for
-//! each widget border): [`crate::ResolvedTheme`] derives `Deserialize` and has public fields
-//! (`native-theme/src/model/resolved.rs:161-163`), so a value can reach this crate without
-//! passing that validation — a hostile or buggy input really can put a non-finite number in
-//! `theme.button.border.corner_radius`, or in a padding side.
+//! This matters although the 0.8.0 resolve emits no value that is not finite and a patch leaves
+//! one out (`ResolvedTheme::apply_patch`, `native-theme/src/next/patch.rs`): a
+//! [`native_theme::next::ResolvedTheme`]'s global fields are public
+//! (`native-theme/src/next/widgets.rs`, `ResolvedTheme`), so a caller can put a non-finite
+//! number in one after the resolve — `theme.button.icon_text_gap`, or a gap of `theme.layout` —
+//! and hand the theme to this crate.
 
 /// Re-exported **here and not at the crate root**, because `egui::Rgba`
 /// (`egui/src/lib.rs:442` -> `ecolor/src/rgba.rs:3-10`) is *linear f32, premultiplied* while
@@ -191,7 +190,8 @@ pub fn to_corner_radius(base: egui::CornerRadius, radius_px: f32) -> egui::Corne
 
 /// `epaint::Margin` from a widget's per-side padding, over the sink's own margin.
 ///
-/// `ResolvedPadding` has one `Option<f32>` per side (`native-theme/src/model/border.rs:203-212`),
+/// `padding` is a part's padding as [`next::padding_of`](crate::next::padding_of) reads it:
+/// top, right, bottom, left, one `Option<f32>` per side, `None` where the theme states none,
 /// each a **per-side** value (`docs/platform-facts.md:914-930`) — do **not** halve. A stated,
 /// finite side (`Some(0.0)` included) is rounded to a whole point, saturating; an unstated
 /// side (`None`) and, by the non-finite rule, a `NaN` or `±∞` one keep `base`'s side, where
@@ -203,20 +203,18 @@ pub fn to_corner_radius(base: egui::CornerRadius, radius_px: f32) -> egui::Corne
 /// non-finite side, and a saturated one.
 #[inline]
 #[must_use]
-pub fn to_margin(
-    base: egui::Margin,
-    padding: &native_theme::theme::ResolvedPadding,
-) -> egui::Margin {
+pub fn to_margin(base: egui::Margin, padding: [Option<f32>; 4]) -> egui::Margin {
     let side = |stated: Option<f32>, own: i8| {
         stated
             .filter(|v| v.is_finite())
             .map_or(own, i8_from_f32_saturating)
     };
+    let [top, right, bottom, left] = padding;
     egui::Margin {
-        left: side(padding.left, base.left),
-        right: side(padding.right, base.right),
-        top: side(padding.top, base.top),
-        bottom: side(padding.bottom, base.bottom),
+        left: side(left, base.left),
+        right: side(right, base.right),
+        top: side(top, base.top),
+        bottom: side(bottom, base.bottom),
     }
 }
 
@@ -253,99 +251,46 @@ pub fn to_margin(
 /// width. A finite side plus a finite width can only overflow upwards, and core saturates that
 /// sum at `f32::MAX`, so [`to_margin`] saturates it rather than mistaking it for a non-finite
 /// side. A `None` or non-finite side stays `None`, which every consumer resolves to egui's own
-/// value.
-#[cfg(test)]
+/// value. The padding is given top, right, bottom, left, as [`to_margin`] takes it, and the line
+/// width apart.
 #[inline]
 #[must_use]
-pub(crate) fn padding_with_border(
-    border: &native_theme::theme::ResolvedWidgetBorder,
-) -> native_theme::theme::ResolvedPadding {
-    padding_with_line(&border.padding, border.line_width)
-}
-
-/// `padding_with_border` of a padding and a line width given apart: each stated, finite
-/// side plus `clamp_length(finite_or(line_width, 0.0))`, saturated at `f32::MAX` as core's
-/// `ResolvedWidgetBorder::padding_outside` saturates it.
-#[inline]
-#[must_use]
-pub(crate) fn padding_with_line(
-    padding: &native_theme::theme::ResolvedPadding,
-    line_width: f32,
-) -> native_theme::theme::ResolvedPadding {
+pub(crate) fn padding_with_line(padding: [Option<f32>; 4], line_width: f32) -> [Option<f32>; 4] {
     let width = clamp_length(finite_or(line_width, 0.0));
-    let side = |stated: Option<f32>| {
+    padding.map(|stated| {
         stated
             .filter(|v| v.is_finite())
             .map(|v| (v + width).min(f32::MAX))
-    };
-    native_theme::theme::ResolvedPadding {
-        top: side(padding.top),
-        right: side(padding.right),
-        bottom: side(padding.bottom),
-        left: side(padding.left),
-    }
+    })
 }
 
-/// The expander's border as its padding counts it: `expander.border` with its line width 0
-/// where `expander.frame_enabled` is not `Some(true)`. The header draws no outline of its own
-/// (ledger M9-178), so a stated padding side lies inside a border only where the companion
-/// crate's `Expander` draws its frame round header and body, as the iced connector pads the
-/// header by the stated sides alone since M9-176.
-#[cfg(test)]
-#[inline]
-#[must_use]
-pub(crate) fn expander_padding_border(
-    x: &native_theme::theme::ResolvedExpanderTheme,
-) -> native_theme::theme::ResolvedWidgetBorder {
-    let mut border = x.border.clone();
-    if x.frame_enabled != Some(true) {
-        border.line_width = 0.0;
-    }
-    border
-}
-
-/// `Spacing::button_padding` from a widget's resolved border, under spec §5's pair rule.
+/// `Spacing::button_padding` from a widget's padding (top, right, bottom, left) already
+/// measured from the outside of its border ([`padding_with_line`]), under spec §5's pair rule.
 ///
 /// `button_padding` is one `Vec2` (`egui/src/style.rs:398`) that `Button`, `ComboBox` and
 /// `CollapsingHeader` apply symmetrically, so left and right share `.x` and top and bottom
-/// share `.y`. Each component is the mean of its pair's two targets: a side of
-/// [`padding_with_border`] that is `Some` — the stated side plus the border's line width — is
-/// its own target, and a `None` side targets `base`'s component — the starting style's: egui's own default
+/// share `.y`. Each component is the mean of its pair's two targets: a side that is `Some` —
+/// the stated side plus the border's line width — is its own target, and a `None` side targets
+/// `base`'s component — the starting style's: egui's own default
 /// (`vec2(8.0, 2.0)`, `egui-0.37.0/src/style.rs:1568`) on the base style, the base style's in a role cell — exactly as [`to_margin`] keeps `base`'s side.
 /// With both sides stated the component is `(a + b) / 2 + line_width`: the one symmetric value
 /// that keeps the native outer size and moves the content off-centre by the least,
-/// `|a − b| / 2` (spec §5, §14 item 32). Filtering non-finite sides in [`padding_with_border`] is
+/// `|a − b| / 2` (spec §5, §14 item 32). Filtering non-finite sides in [`padding_with_line`] is
 /// what keeps a `NaN` out of the `Vec2` (spec §7.4). `f32::midpoint` (stable since Rust 1.85)
 /// never overflows for finite operands, returns an equal pair bit for bit, and equals
 /// `(a + b) / 2.0` wherever that is finite. `button_padding` is `f32`, so no integer
 /// saturation is needed here; [`clamp_length`] supplies the `0.0` floor (spec §6.17) and the layout
 /// cap. The expander reads `.x` on its trailing side only
 /// (`egui/src/containers/collapsing_header.rs:526`), so its call site takes `.y` from this
-/// function and writes `.x` from `padding_with_border(border).right` alone (spec §7.4).
-#[cfg(test)]
+/// function and writes `.x` from the trailing side alone (spec §7.4).
 #[inline]
 #[must_use]
-pub(crate) fn to_button_padding(
-    base: egui::Vec2,
-    border: &native_theme::theme::ResolvedWidgetBorder,
-) -> egui::Vec2 {
-    button_padding_outside(base, &padding_with_border(border))
-}
-
-/// `to_button_padding` of a padding already measured from the outside of its border.
-#[inline]
-#[must_use]
-pub(crate) fn button_padding_outside(
-    base: egui::Vec2,
-    padding: &native_theme::theme::ResolvedPadding,
-) -> egui::Vec2 {
+pub(crate) fn button_padding_outside(base: egui::Vec2, padding: [Option<f32>; 4]) -> egui::Vec2 {
     let pair = |a: Option<f32>, b: Option<f32>, own: f32| {
         clamp_length(f32::midpoint(a.unwrap_or(own), b.unwrap_or(own)))
     };
-    egui::vec2(
-        pair(padding.left, padding.right, base.x),
-        pair(padding.top, padding.bottom, base.y),
-    )
+    let [top, right, bottom, left] = padding;
+    egui::vec2(pair(left, right, base.x), pair(top, bottom, base.y))
 }
 
 /// A stated hover or pressed fill composited over the widget's idle fill (spec §6.1).
@@ -362,24 +307,6 @@ pub(crate) fn button_padding_outside(
 #[must_use]
 pub fn composite_over(layer: Rgba, idle: Rgba) -> egui::Color32 {
     to_color32(idle).blend(to_color32(layer))
-}
-
-/// `epaint::Stroke` from a native colour and a line width, over the sink's own stroke.
-///
-/// The width is `clamp_length(finite_or(line_width_px, base.width))`: a non-finite width keeps
-/// `base.width` — the width the starting `Style` has in that sink — per the non-finite rule
-/// (the call site reports it), a negative one is `0.0`, and a huge one is capped. That
-/// matters because `Stroke::is_empty` is `width <= 0.0 || color == TRANSPARENT`
-/// (`epaint/src/stroke.rs:35-37`) and `NaN <= 0.0` is `false`, so a `NaN` width would not be
-/// filtered and would reach the tessellator. Only the width falls back; the colour is always
-/// the theme's.
-#[inline]
-#[must_use]
-pub fn to_stroke(base: egui::Stroke, color: Rgba, line_width_px: f32) -> egui::Stroke {
-    egui::Stroke::new(
-        clamp_length(finite_or(line_width_px, base.width)),
-        to_color32(color),
-    )
 }
 
 /// `epaint::Shadow` from a native shadow colour, keeping `base`'s geometry. See spec §6.14.
@@ -412,23 +339,7 @@ pub(crate) fn to_shadow(base: egui::Shadow, color: Rgba, enabled: bool) -> egui:
 )]
 mod tests {
     use super::*;
-    use native_theme::theme::{ColorMode, ResolvedPadding, ResolvedWidgetBorder, Theme};
     use std::collections::HashSet;
-
-    fn border(line_width: f32, sides: [Option<f32>; 4]) -> ResolvedWidgetBorder {
-        ResolvedWidgetBorder {
-            color: Rgba::rgb(1, 2, 3),
-            corner_radius: 4.0,
-            line_width,
-            shadow_enabled: false,
-            padding: ResolvedPadding {
-                top: sides[0],
-                right: sides[1],
-                bottom: sides[2],
-                left: sides[3],
-            },
-        }
-    }
 
     const NON_FINITE: [f32; 3] = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
 
@@ -489,89 +400,54 @@ mod tests {
         assert_eq!(unit_interval(f32::INFINITY), 1.0);
     }
 
-    /// T17: a `NaN` or `±∞` side, width or radius keeps `base`'s value in that sink.
+    /// T17: a `NaN` or `±∞` side or radius keeps `base`'s value in that sink.
     #[test]
-    fn margins_paddings_strokes_and_radii_keep_the_base_for_non_finite_input() {
+    fn margins_paddings_and_radii_keep_the_base_for_non_finite_input() {
         let base_margin = egui::Margin::symmetric(8, 2);
         let base_padding = egui::vec2(4.0, 1.0);
-        let base_stroke = egui::Stroke::new(1.0, egui::Color32::RED);
         let base_radius = egui::CornerRadius::same(3);
         for v in NON_FINITE {
-            let m = to_margin(
-                base_margin,
-                &ResolvedPadding {
-                    top: Some(v),
-                    right: Some(1.0),
-                    bottom: None,
-                    left: Some(v),
-                },
-            );
+            let m = to_margin(base_margin, [Some(v), Some(1.0), None, Some(v)]);
             assert_eq!(m.top, base_margin.top, "{v}");
             assert_eq!(m.left, base_margin.left, "{v}");
             assert_eq!(m.right, 1, "{v}");
             assert_eq!(m.bottom, base_margin.bottom, "{v}");
             assert_eq!(
-                to_button_padding(base_padding, &border(1.0, [Some(v); 4])),
+                button_padding_outside(base_padding, padding_with_line([Some(v); 4], 1.0)),
                 base_padding,
                 "{v}"
             );
-            let s = to_stroke(base_stroke, Rgba::rgb(0, 0, 255), v);
-            assert_eq!(s.width, base_stroke.width, "{v}");
-            assert_eq!(s.color, egui::Color32::from_rgb(0, 0, 255), "{v}");
             assert_eq!(to_corner_radius(base_radius, v), base_radius, "{v}");
         }
-        assert_eq!(
-            to_stroke(base_stroke, Rgba::rgb(0, 0, 255), -2.0).width,
-            0.0
-        );
         assert_eq!(
             to_corner_radius(base_radius, 6.4),
             egui::CornerRadius::same(6)
         );
-        let m = to_margin(
-            base_margin,
-            &ResolvedPadding {
-                top: Some(0.0),
-                right: Some(300.0),
-                bottom: Some(-300.0),
-                left: None,
-            },
-        );
+        let m = to_margin(base_margin, [Some(0.0), Some(300.0), Some(-300.0), None]);
         assert_eq!(
             (m.top, m.right, m.bottom, m.left),
             (0, 127, -128, base_margin.left)
         );
     }
 
-    /// T17: `padding_with_border` adds the line width to each stated finite side, adds nothing
-    /// for a non-finite width, keeps `f32::MAX + width` finite, and `to_button_padding` of
-    /// line width `1.0` with sides 5 / 6 gives `.y = 6.5`.
+    /// T17: `padding_with_line` adds the line width to each stated finite side, adds nothing
+    /// for a non-finite width, keeps `f32::MAX + width` finite, and `button_padding_outside`
+    /// of line width `1.0` with sides 5 / 6 gives `.y = 6.5`.
     #[test]
-    fn padding_with_border_adds_the_width_to_stated_finite_sides_only() {
-        let p = padding_with_border(&border(
-            1.0,
-            [Some(5.0), None, Some(f32::MAX), Some(f32::NAN)],
-        ));
-        assert_eq!(p.top, Some(6.0));
-        assert_eq!(p.right, None);
-        assert!(p.bottom.unwrap().is_finite());
-        assert_eq!(p.left, None);
+    fn padding_with_line_adds_the_width_to_stated_finite_sides_only() {
+        let [top, right, bottom, left] =
+            padding_with_line([Some(5.0), None, Some(f32::MAX), Some(f32::NAN)], 1.0);
+        assert_eq!(top, Some(6.0));
+        assert_eq!(right, None);
+        assert!(bottom.is_some_and(f32::is_finite));
+        assert_eq!(left, None);
         for w in NON_FINITE {
-            let p = padding_with_border(&border(w, [Some(5.0); 4]));
-            assert_eq!(
-                p,
-                ResolvedPadding {
-                    top: Some(5.0),
-                    right: Some(5.0),
-                    bottom: Some(5.0),
-                    left: Some(5.0)
-                },
-                "{w}"
-            );
+            let p = padding_with_line([Some(5.0); 4], w);
+            assert_eq!(p, [Some(5.0); 4], "{w}");
         }
-        let p = to_button_padding(
+        let p = button_padding_outside(
             egui::vec2(4.0, 1.0),
-            &border(1.0, [Some(5.0), Some(6.0), Some(6.0), Some(5.0)]),
+            padding_with_line([Some(5.0), Some(6.0), Some(6.0), Some(5.0)], 1.0),
         );
         assert_eq!(p.y, 6.5);
         assert_eq!(p.x, 6.5);
@@ -600,8 +476,9 @@ mod tests {
     fn collect_colours(v: &serde_json::Value, out: &mut HashSet<Rgba>) {
         match v {
             serde_json::Value::String(s) => {
-                if let Ok(c) = s.parse::<Rgba>() {
-                    out.insert(c);
+                if let Ok(c) = s.parse::<native_theme::next::Color>() {
+                    let [r, g, b, a] = c.to_srgb8();
+                    out.insert(Rgba { r, g, b, a });
                 }
             }
             serde_json::Value::Object(m) => m.values().for_each(|v| collect_colours(v, out)),
@@ -611,20 +488,17 @@ mod tests {
     }
 
     /// T17: `composite_over` returns an opaque layer exactly and, for an `a == 0` layer, the
-    /// idle fill exactly, over every colour the seventeen presets state in both modes plus the
-    /// alpha edges (`0`, `1`, `254`, `255`) no preset states.
+    /// idle fill exactly, over every colour the bundled presets resolve to in both schemes (at
+    /// 8 bits) plus the alpha edges (`0`, `1`, `254`, `255`) no preset states.
     #[test]
-    fn composite_over_returns_an_opaque_layer_and_a_transparent_layers_idle_fill_exactly() {
+    fn composite_over_returns_an_opaque_layer_and_a_transparent_layers_idle_fill_exactly()
+    -> Result<(), serde_json::Error> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
         let mut colours = HashSet::new();
-        for info in Theme::list_presets() {
-            for mode in [ColorMode::Light, ColorMode::Dark] {
-                let resolved = Theme::preset(info.key)
-                    .unwrap()
-                    .into_variant(mode)
-                    .unwrap()
-                    .resolve_system()
-                    .unwrap();
-                collect_colours(&serde_json::to_value(&resolved).unwrap(), &mut colours);
+        for &preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let resolved = Theme::preset(preset).resolve(&ctx);
+                collect_colours(&serde_json::to_value(&resolved)?, &mut colours);
             }
         }
         for c in [
@@ -662,5 +536,6 @@ mod tests {
                 }
             }
         }
+        Ok(())
     }
 }

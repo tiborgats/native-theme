@@ -10,18 +10,16 @@
 //! keeps the preset's, and a stated one is rounded to a whole point, saturating
 //! (`convert::to_margin`, §7.2).
 //!
-//! The frames read a [`FrameSource`]: [`FrameSource::old`] fills it from the 0.7.2 model,
-//! `next::build::frame_source` from the 0.8.0 model's homes, each value `None` where the theme
+//! The frames read a [`FrameSource`], which `next::build::frame_source` fills from the 0.8.0
+//! model's homes, each value `None` where the theme
 //! states none, and the frame then keeps the preset's there (spec §10, rule 0). A stroke that
 //! lies over the frame's fill (`Inside`, `Center`) is drawn over that fill (`style::line`).
-
-use native_theme::theme::ResolvedWidgetBorder;
 
 use super::base::{DropShadow, Read, Sides, length, margin_of, radius};
 use super::line::{Line, LineAlign};
 use crate::convert::{Rgba, i8_from_f32_saturating, to_color32, to_shadow};
 use crate::style::{push_note, saturates_i8};
-use crate::{LayoutTheme, Note, PanelSide, ResolvedTheme, Surface};
+use crate::{Note, PanelSide, Surface};
 
 /// One surface's reads: its fill, its outline's colour, width and where it lies, its corner
 /// radius, its padding, whether it casts a shadow, and the shadow where the theme states one.
@@ -53,81 +51,6 @@ pub(crate) struct FrameSource {
     /// The central panel's inner margin on all four sides.
     pub window_margin: Option<f32>,
 }
-
-impl FrameSource {
-    /// The 0.7.2 model's reads, every value stated but the padding sides and the window
-    /// margin, which the 0.7.2 model leaves optional; every outline lies `Outside`.
-    pub(crate) fn old(t: &ResolvedTheme, layout: &LayoutTheme) -> Self {
-        Self {
-            window: old_surface(t.window.background_color, &t.window.border, &WINDOW),
-            title_bar: Some(t.window.inactive_title_bar_background),
-            dialog: old_surface(t.dialog.background_color, &t.dialog.border, &DIALOG),
-            popover: old_surface(t.popover.background_color, &t.popover.border, &POPOVER),
-            tooltip: old_surface(t.tooltip.background_color, &t.tooltip.border, &TOOLTIP),
-            card: old_surface(t.card.background_color, &t.card.border, &CARD),
-            sidebar: old_surface(t.sidebar.background_color, &t.sidebar.border, &SIDEBAR),
-            toolbar: old_surface(t.toolbar.background_color, &t.toolbar.border, &TOOLBAR),
-            status_bar: old_surface(
-                t.status_bar.background_color,
-                &t.status_bar.border,
-                &STATUS_BAR,
-            ),
-            shadow_color: t.defaults.shadow_color,
-            window_margin: layout.window_margin,
-        }
-    }
-}
-
-/// A 0.7.2 surface: its fill and its `<widget>.border.*` leaves.
-fn old_surface(fill: Rgba, border: &ResolvedWidgetBorder, paths: &BorderPaths) -> SurfaceSource {
-    let p = &border.padding;
-    SurfaceSource {
-        fill: Some(fill),
-        stroke: Some(border.color),
-        width: Some((border.line_width, paths.line_width)),
-        align: LineAlign::Outside,
-        radius: Some((border.corner_radius, paths.corner_radius)),
-        padding: Sides {
-            values: [p.top, p.right, p.bottom, p.left],
-            paths: paths.padding,
-        },
-        shadow: border.shadow_enabled,
-        drop: None,
-    }
-}
-
-/// The leaf paths of one widget's border, for `base`'s reporting helpers (§7.2's emission rule).
-struct BorderPaths {
-    line_width: &'static str,
-    corner_radius: &'static str,
-    /// top, right, bottom, left — `to_margin`'s order
-    padding: [&'static str; 4],
-}
-
-/// The paths of `<widget>.border.*`, spelled once.
-macro_rules! border_paths {
-    ($w:literal) => {
-        BorderPaths {
-            line_width: concat!($w, ".border.line_width"),
-            corner_radius: concat!($w, ".border.corner_radius"),
-            padding: [
-                concat!($w, ".border.padding.top"),
-                concat!($w, ".border.padding.right"),
-                concat!($w, ".border.padding.bottom"),
-                concat!($w, ".border.padding.left"),
-            ],
-        }
-    };
-}
-
-const WINDOW: BorderPaths = border_paths!("window");
-const DIALOG: BorderPaths = border_paths!("dialog");
-const POPOVER: BorderPaths = border_paths!("popover");
-const TOOLTIP: BorderPaths = border_paths!("tooltip");
-const CARD: BorderPaths = border_paths!("card");
-const SIDEBAR: BorderPaths = border_paths!("sidebar");
-const TOOLBAR: BorderPaths = border_paths!("toolbar");
-const STATUS_BAR: BorderPaths = border_paths!("status_bar");
 
 /// The surface's fill over the preset frame's, where stated.
 fn fill(f: &mut egui::Frame, s: &SurfaceSource) {
@@ -201,19 +124,6 @@ fn drop_shadow(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<Note>) {
     if let Some(d) = s.drop.filter(|_| s.shadow) {
         f.shadow = d.shadow(f.shadow, notes);
     }
-}
-
-/// The frame of `surface` for one colour scheme from the 0.7.2 model, over that scheme's base
-/// style.
-#[cfg(test)]
-pub(crate) fn surface_frame(
-    surface: Surface,
-    base: &egui::Style,
-    input: &crate::style::BuildInput<'_>,
-    notes: &mut Vec<Note>,
-) -> egui::Frame {
-    let src = FrameSource::old(input.theme, input.layout);
-    surface_frame_from(surface, base, &src, input.scheme, notes)
 }
 
 /// The frame of `surface` for one colour scheme, over that scheme's base style, from `src`
@@ -302,49 +212,60 @@ pub(crate) fn surface_frame_from(
     reason = "a test fails by panicking"
 )]
 mod tests {
-    use native_theme::theme::{ColorMode, ResolvedPadding, ResolvedTheme};
+    use native_theme::next::{
+        PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
+    };
 
     use super::*;
-    use crate::convert::{clamp_length, to_color32, to_shadow};
-    use crate::install_tests::resolved;
-    use crate::style::BuildInput;
-    use crate::{AccessibilityPreferences, LayoutTheme, Note, PanelSide, Surface};
+    use crate::convert::{clamp_length, to_shadow};
+    use crate::next::{fill_of, radius_of, stroke_color_of, stroke_color_over, stroke_width_of};
+    use crate::{Note, PanelSide, Surface};
 
-    fn theme() -> ResolvedTheme {
-        resolved("kde-breeze", ColorMode::Light)
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// kde-breeze light on the 0.8.0 model, for an active and for an inactive window.
+    fn themes() -> (ResolvedTheme, ResolvedTheme) {
+        let theme = Theme::preset(Preset::KdeBreeze);
+        (
+            theme.resolve(&ThemeContext::light()),
+            theme.resolve(&ThemeContext::light().with_window_active(false)),
+        )
+    }
+
+    /// The frames' sources the atlas reads of `themes()`.
+    fn source(r: &ResolvedTheme, inactive: &ResolvedTheme) -> FrameSource {
+        crate::next::build::frame_source(r, inactive, &mut Vec::new())
     }
 
     fn base() -> egui::Style {
         egui::Theme::Light.default_style()
     }
 
-    fn frame(
-        surface: Surface,
-        t: &ResolvedTheme,
-        layout: &LayoutTheme,
-    ) -> (egui::Frame, Vec<Note>) {
-        let prefs = AccessibilityPreferences::default();
-        let input = BuildInput {
-            scheme: egui::Theme::Light,
-            theme: t,
-            prefs: &prefs,
-            layout,
-            row_height: None,
-            defs: None,
-            patch: None,
-        };
+    fn frame(surface: Surface, src: &FrameSource) -> (egui::Frame, Vec<Note>) {
         let mut notes = Vec::new();
-        let f = surface_frame(surface, &base(), &input, &mut notes);
+        let f = surface_frame_from(surface, &base(), src, egui::Theme::Light, &mut notes);
         (f, notes)
     }
 
-    fn unstated() -> ResolvedPadding {
-        ResolvedPadding {
-            top: None,
-            right: None,
-            bottom: None,
-            left: None,
-        }
+    /// The part's fill, stated, as egui takes it.
+    fn stated_fill(part: &PartStyle, home: &'static str) -> Result<egui::Color32, String> {
+        fill_of(part, home)
+            .map_err(|e| e.to_string())?
+            .ok_or(format!("kde-breeze states {home}"))
+    }
+
+    /// The part's stroke colour, stated, as the connector hands it to egui over `fill`.
+    fn stated_stroke(part: &PartStyle, fill: egui::Color32) -> Result<egui::Color32, String> {
+        let color = stroke_color_of(part).ok_or("kde-breeze states the part's stroke")?;
+        Ok(stroke_color_over(part, color, Some(fill)))
+    }
+
+    /// The part's corner radius, stated, as egui rounds it.
+    fn stated_radius(part: &PartStyle) -> Result<egui::CornerRadius, String> {
+        let r = radius_of(part).ok_or("kde-breeze states the part's corners")?;
+        Ok(egui::CornerRadius::same(
+            crate::convert::u8_from_f32_saturating(r),
+        ))
     }
 
     fn sanitised(notes: &[Note], path: &str) -> usize {
@@ -365,21 +286,33 @@ mod tests {
     /// preset's, which reads the base style's `window_*` fields. The title-bar frame differs
     /// from it in its fill alone.
     #[test]
-    fn the_window_frames_write_fill_and_stroke_over_egui_s_window_preset() {
-        let t = theme();
+    fn the_window_frames_write_fill_and_stroke_over_egui_s_window_preset() -> TestResult {
+        let (r, inactive) = themes();
+        let src = source(&r, &inactive);
+        let part = r.window.frame(WindowState::default());
         let own = egui::Frame::window(&base());
-        let (f, notes) = frame(Surface::Window, &t, &LayoutTheme::default());
-        assert_eq!(f.fill, to_color32(t.window.background_color));
-        assert_eq!(f.stroke.color, to_color32(t.window.border.color));
-        assert_eq!(f.stroke.width, clamp_length(t.window.border.line_width));
+        let (f, notes) = frame(Surface::Window, &src);
+        let fill = stated_fill(&part, "window.frame(normal).fill")?;
+        assert_eq!(f.fill, fill);
+        assert_eq!(f.stroke.color, stated_stroke(&part, fill)?);
+        assert_eq!(
+            Some(f.stroke.width),
+            stroke_width_of(&part).map(clamp_length)
+        );
         assert_eq!(f.corner_radius, own.corner_radius);
         assert_eq!(f.inner_margin, own.inner_margin);
         assert_eq!(f.outer_margin, own.outer_margin);
         assert_eq!(f.shadow, own.shadow);
         assert!(notes.is_empty());
 
-        let (tb, _) = frame(Surface::WindowTitleBar, &t, &LayoutTheme::default());
-        assert_eq!(tb.fill, to_color32(t.window.inactive_title_bar_background));
+        let (tb, _) = frame(Surface::WindowTitleBar, &src);
+        assert_eq!(
+            tb.fill,
+            stated_fill(
+                &inactive.window.title_bar(WindowState::default()),
+                "window.title_bar(normal).fill"
+            )?
+        );
         assert_eq!(
             egui::Frame {
                 fill: own.fill,
@@ -387,31 +320,32 @@ mod tests {
             },
             own
         );
+        Ok(())
     }
 
     /// §5.2: the three popup-preset surfaces write fill, stroke, radius, the shadow gate and
     /// the padding; an unstated side keeps the preset's `menu_margin` side.
     #[test]
-    fn dialog_popover_and_tooltip_write_their_rows_over_egui_s_popup_preset() {
-        let mut t = theme();
+    fn dialog_popover_and_tooltip_write_their_rows_over_egui_s_popup_preset() -> TestResult {
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
         let own = egui::Frame::popup(&base());
-        t.dialog.border.padding = unstated();
-        t.dialog.border.shadow_enabled = true;
-        t.popover.border.shadow_enabled = false;
-        let (d, notes) = frame(Surface::Dialog, &t, &LayoutTheme::default());
-        assert_eq!(d.fill, to_color32(t.dialog.background_color));
-        assert_eq!(d.stroke.color, to_color32(t.dialog.border.color));
-        assert_eq!(d.stroke.width, clamp_length(t.dialog.border.line_width));
+        src.dialog.padding.values = [None; 4];
+        src.dialog.shadow = true;
+        src.dialog.drop = None;
+        src.popover.shadow = false;
+        let [sr, sg, sb, sa] = r.colors.shadow.to_srgb8();
+        assert_eq!(src.shadow_color, Rgba::new(sr, sg, sb, sa));
+        let (d, notes) = frame(Surface::Dialog, &src);
+        let fill = stated_fill(&r.dialog.panel, "dialog.panel.fill")?;
+        assert_eq!(d.fill, fill);
+        assert_eq!(d.stroke.color, stated_stroke(&r.dialog.panel, fill)?);
         assert_eq!(
-            d.corner_radius,
-            egui::CornerRadius::same(crate::convert::u8_from_f32_saturating(
-                t.dialog.border.corner_radius
-            ))
+            Some(d.stroke.width),
+            stroke_width_of(&r.dialog.panel).map(clamp_length)
         );
-        assert_eq!(
-            d.shadow,
-            to_shadow(own.shadow, t.defaults.shadow_color, true)
-        );
+        assert_eq!(d.corner_radius, stated_radius(&r.dialog.panel)?);
+        assert_eq!(d.shadow, to_shadow(own.shadow, src.shadow_color, true));
         assert_eq!(
             d.shadow.blur, own.shadow.blur,
             "only the colour is replaced"
@@ -423,32 +357,30 @@ mod tests {
         assert_eq!(d.outer_margin, own.outer_margin);
         assert!(notes.is_empty());
 
-        let (p, _) = frame(Surface::Popover, &t, &LayoutTheme::default());
-        assert_eq!(p.fill, to_color32(t.popover.background_color));
+        let (p, _) = frame(Surface::Popover, &src);
+        assert_eq!(p.fill, stated_fill(&r.popover.panel, "popover.panel.fill")?);
         assert_eq!(
             p.shadow,
             egui::Shadow::NONE,
             "the gate off is exactly no shadow"
         );
 
-        let (tt, _) = frame(Surface::Tooltip, &t, &LayoutTheme::default());
-        assert_eq!(tt.fill, to_color32(t.tooltip.background_color));
-        assert_eq!(tt.stroke.color, to_color32(t.tooltip.border.color));
+        let (tt, _) = frame(Surface::Tooltip, &src);
+        let fill = stated_fill(&r.tooltip.panel, "tooltip.panel.fill")?;
+        assert_eq!(tt.fill, fill);
+        assert_eq!(tt.stroke.color, stated_stroke(&r.tooltip.panel, fill)?);
+        Ok(())
     }
 
     /// §5.2: a stated side is rounded to a whole point and lands on its own side; the others
     /// keep the preset's.
     #[test]
     fn a_stated_padding_side_lands_on_its_side_alone() {
-        let mut t = theme();
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
         let own = egui::Frame::popup(&base());
-        t.popover.border.padding = ResolvedPadding {
-            top: Some(9.0),
-            right: None,
-            bottom: Some(2.4),
-            left: None,
-        };
-        let (p, notes) = frame(Surface::Popover, &t, &LayoutTheme::default());
+        src.popover.padding.values = [Some(9.0), None, Some(2.4), None];
+        let (p, notes) = frame(Surface::Popover, &src);
         assert_eq!(p.inner_margin.top, 9);
         assert_eq!(p.inner_margin.bottom, 2);
         assert_eq!(p.inner_margin.right, own.inner_margin.right);
@@ -460,38 +392,51 @@ mod tests {
     /// theme's fill, stroke, radius and padding are set, the shadow stays `NONE` (its row is
     /// UNMAPPABLE), and an unstated side keeps the preset's `6`.
     #[test]
-    fn the_card_writes_over_egui_s_group_preset_and_casts_no_shadow() {
-        let mut t = theme();
+    fn the_card_writes_over_egui_s_group_preset_and_casts_no_shadow() -> TestResult {
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
         let own = egui::Frame::group(&base());
-        t.card.border.padding = unstated();
-        t.card.border.shadow_enabled = true;
-        let (c, _) = frame(Surface::Card, &t, &LayoutTheme::default());
-        assert_eq!(c.fill, to_color32(t.card.background_color));
-        assert_eq!(c.stroke.color, to_color32(t.card.border.color));
-        assert_eq!(c.stroke.width, clamp_length(t.card.border.line_width));
+        src.card.padding.values = [None; 4];
+        src.card.shadow = true;
+        src.card.drop = None;
+        let part = r.card.container(WidgetState::NONE);
+        let (c, _) = frame(Surface::Card, &src);
+        let fill = stated_fill(&part, "card.container(NONE).fill")?;
+        assert_eq!(c.fill, fill);
+        assert_eq!(c.stroke.color, stated_stroke(&part, fill)?);
+        assert_eq!(
+            Some(c.stroke.width),
+            stroke_width_of(&part).map(clamp_length)
+        );
         assert_eq!(c.inner_margin, own.inner_margin);
         assert_eq!(c.shadow, egui::Shadow::NONE);
         assert_eq!(c.outer_margin, own.outer_margin);
+        Ok(())
     }
 
     /// §4.4, §5.6: the four panel sides are fed from sidebar, toolbar and status bar; a panel
     /// frame writes fill, radius and padding and no stroke — the separator line is the parent
     /// `Ui`'s style's, not the frame's.
     #[test]
-    fn the_panels_take_their_side_s_native_struct() {
-        let mut t = theme();
+    fn the_panels_take_their_side_s_native_struct() -> TestResult {
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
         let own = egui::Frame::side_top_panel(&base());
-        t.sidebar.border.padding = ResolvedPadding {
-            top: Some(4.0),
-            right: Some(6.0),
-            bottom: Some(4.0),
-            left: Some(6.0),
-        };
-        t.toolbar.border.padding = unstated();
-        t.status_bar.border.padding = unstated();
+        src.sidebar.padding.values = [Some(4.0), Some(6.0), Some(4.0), Some(6.0)];
+        src.sidebar.drop = None;
+        src.toolbar.padding.values = [None; 4];
+        src.status_bar.padding.values = [None; 4];
+        let sidebar = r.sidebar.container(WidgetState::NONE);
+        // kde-breeze's sidebar states no corners; a stated radius is written
+        assert_eq!(src.sidebar.radius.map(|(v, _)| v), radius_of(&sidebar));
+        src.sidebar.radius = Some((3.0, "sidebar.container(NONE).corners"));
         for side in [PanelSide::Left, PanelSide::Right] {
-            let (f, notes) = frame(Surface::Panel(side), &t, &LayoutTheme::default());
-            assert_eq!(f.fill, to_color32(t.sidebar.background_color), "{side:?}");
+            let (f, notes) = frame(Surface::Panel(side), &src);
+            assert_eq!(
+                f.fill,
+                stated_fill(&sidebar, "sidebar.container(NONE).fill")?,
+                "{side:?}"
+            );
             assert_eq!(
                 f.inner_margin,
                 egui::Margin {
@@ -501,26 +446,24 @@ mod tests {
                     bottom: 4
                 }
             );
-            assert_eq!(
-                f.corner_radius,
-                egui::CornerRadius::same(crate::convert::u8_from_f32_saturating(
-                    t.sidebar.border.corner_radius
-                ))
-            );
+            assert_eq!(f.corner_radius, egui::CornerRadius::same(3));
             assert_eq!(f.stroke, own.stroke);
             assert_eq!(f.shadow, own.shadow);
             assert!(notes.is_empty());
         }
-        let (top, _) = frame(Surface::Panel(PanelSide::Top), &t, &LayoutTheme::default());
-        assert_eq!(top.fill, to_color32(t.toolbar.background_color));
-        assert_eq!(top.inner_margin, own.inner_margin);
-        let (bottom, _) = frame(
-            Surface::Panel(PanelSide::Bottom),
-            &t,
-            &LayoutTheme::default(),
+        let (top, _) = frame(Surface::Panel(PanelSide::Top), &src);
+        assert_eq!(
+            top.fill,
+            stated_fill(&r.toolbar.bar(WidgetState::NONE), "toolbar.bar(NONE).fill")?
         );
-        assert_eq!(bottom.fill, to_color32(t.status_bar.background_color));
+        assert_eq!(top.inner_margin, own.inner_margin);
+        let (bottom, _) = frame(Surface::Panel(PanelSide::Bottom), &src);
+        assert_eq!(
+            bottom.fill,
+            stated_fill(&r.status_bar.bar, "status_bar.bar.fill")?
+        );
         assert_eq!(bottom.inner_margin, own.inner_margin);
+        Ok(())
     }
 
     /// §5.1: the central panel's inner margin is `layout.window_margin` on all four sides, and
@@ -528,33 +471,27 @@ mod tests {
     /// which carries the base style's `panel_fill`.
     #[test]
     fn the_central_panel_takes_the_layout_s_window_margin() {
-        let t = theme();
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
+        assert_eq!(src.window_margin, r.layout.window_margin);
         let own = egui::Frame::central_panel(&base());
-        let (f, notes) = frame(Surface::CentralPanel, &t, &LayoutTheme::default());
+        src.window_margin = None;
+        let (f, notes) = frame(Surface::CentralPanel, &src);
         assert_eq!(f, own, "nothing stated: egui's own frame");
         assert!(notes.is_empty());
 
-        let layout = LayoutTheme {
-            window_margin: Some(12.0),
-            ..LayoutTheme::default()
-        };
-        let (f, _) = frame(Surface::CentralPanel, &t, &layout);
+        src.window_margin = Some(12.0);
+        let (f, _) = frame(Surface::CentralPanel, &src);
         assert_eq!(f.inner_margin, egui::Margin::same(12));
         assert_eq!(f.fill, own.fill);
 
-        let layout = LayoutTheme {
-            window_margin: Some(f32::NAN),
-            ..LayoutTheme::default()
-        };
-        let (f, notes) = frame(Surface::CentralPanel, &t, &layout);
+        src.window_margin = Some(f32::NAN);
+        let (f, notes) = frame(Surface::CentralPanel, &src);
         assert_eq!(f.inner_margin, own.inner_margin);
         assert_eq!(sanitised(&notes, "layout.window_margin"), 1);
 
-        let layout = LayoutTheme {
-            window_margin: Some(300.0),
-            ..LayoutTheme::default()
-        };
-        let (f, notes) = frame(Surface::CentralPanel, &t, &layout);
+        src.window_margin = Some(300.0);
+        let (f, notes) = frame(Surface::CentralPanel, &src);
         assert_eq!(f.inner_margin, egui::Margin::same(127));
         assert_eq!(saturated(&notes, "layout.window_margin"), 1);
     }
@@ -562,22 +499,45 @@ mod tests {
     /// §6, §7.2: a non-finite width, radius or side keeps the preset's value and is reported for
     /// its leaf; a saturated side is reported as data loss.
     #[test]
-    fn hostile_border_values_keep_the_preset_s_and_are_reported() {
-        let mut t = theme();
+    fn hostile_border_values_keep_the_preset_s_and_are_reported() -> TestResult {
+        let (r, inactive) = themes();
+        let mut src = source(&r, &inactive);
         let own = egui::Frame::popup(&base());
-        t.dialog.border.line_width = f32::NAN;
-        t.dialog.border.corner_radius = f32::INFINITY;
-        t.dialog.border.padding = ResolvedPadding {
-            top: Some(f32::NEG_INFINITY),
-            right: Some(300.0),
-            bottom: Some(-300.0),
-            left: Some(3.0),
-        };
-        let (d, notes) = frame(Surface::Dialog, &t, &LayoutTheme::default());
+        assert_eq!(
+            (
+                src.dialog.width.map(|(_, path)| path),
+                src.dialog.radius.map(|(_, path)| path)
+            ),
+            (
+                Some("dialog.panel.stroke.width"),
+                Some("dialog.panel.corners")
+            ),
+            "kde-breeze states the dialog's width and corners"
+        );
+        src.dialog.width = Some((f32::NAN, "dialog.panel.stroke.width"));
+        src.dialog.radius = Some((f32::INFINITY, "dialog.panel.corners"));
+        src.dialog.padding.values = [
+            Some(f32::NEG_INFINITY),
+            Some(300.0),
+            Some(-300.0),
+            Some(3.0),
+        ];
+        assert_eq!(
+            src.dialog.padding.paths,
+            [
+                "dialog.panel.padding.top",
+                "dialog.panel.padding.right",
+                "dialog.panel.padding.bottom",
+                "dialog.panel.padding.left"
+            ]
+        );
+        src.dialog.drop = None;
+        let (d, notes) = frame(Surface::Dialog, &src);
         assert_eq!(d.stroke.width, own.stroke.width);
+        let fill = stated_fill(&r.dialog.panel, "dialog.panel.fill")?;
         assert_eq!(
             d.stroke.color,
-            to_color32(t.dialog.border.color),
+            stated_stroke(&r.dialog.panel, fill)?,
             "the colour is still written"
         );
         assert_eq!(d.corner_radius, own.corner_radius);
@@ -585,12 +545,13 @@ mod tests {
         assert_eq!(d.inner_margin.right, 127);
         assert_eq!(d.inner_margin.bottom, -128);
         assert_eq!(d.inner_margin.left, 3);
-        assert_eq!(sanitised(&notes, "dialog.border.line_width"), 1);
-        assert_eq!(sanitised(&notes, "dialog.border.corner_radius"), 1);
-        assert_eq!(sanitised(&notes, "dialog.border.padding.top"), 1);
-        assert_eq!(saturated(&notes, "dialog.border.padding.right"), 1);
-        assert_eq!(saturated(&notes, "dialog.border.padding.bottom"), 1);
-        assert_eq!(saturated(&notes, "dialog.border.padding.left"), 0);
+        assert_eq!(sanitised(&notes, "dialog.panel.stroke.width"), 1);
+        assert_eq!(sanitised(&notes, "dialog.panel.corners"), 1);
+        assert_eq!(sanitised(&notes, "dialog.panel.padding.top"), 1);
+        assert_eq!(saturated(&notes, "dialog.panel.padding.right"), 1);
+        assert_eq!(saturated(&notes, "dialog.panel.padding.bottom"), 1);
+        assert_eq!(saturated(&notes, "dialog.panel.padding.left"), 0);
         assert_eq!(notes.len(), 5);
+        Ok(())
     }
 }

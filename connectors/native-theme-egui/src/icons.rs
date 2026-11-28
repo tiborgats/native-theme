@@ -15,39 +15,24 @@ use native_theme::color::Rgba;
 use native_theme::icons::IconSet;
 use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, TransformAnimation};
 
-use crate::{ResolvedTheme, ThemeAtlas};
+use crate::ThemeAtlas;
 
 /// Which of native-theme's five per-context icon sizes to use
-/// (`ResolvedIconSizes`, `native-theme/src/model/resolved.rs:16-27`). egui has no icon-size
-/// vocabulary of its own (spec §9.4).
+/// ([`next::icon_size`](crate::next::icon_size), the theme's `icons.sizes`). egui has no
+/// icon-size vocabulary of its own (spec §9.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum IconContext {
-    /// Small icon size for inline use: `defaults.icon_sizes.small`.
+    /// Small icon size for inline use: `icons.sizes.small`.
     Small,
-    /// Icon size for toolbar buttons: `defaults.icon_sizes.toolbar`.
+    /// Icon size for toolbar buttons: `icons.sizes.toolbar`.
     Toolbar,
-    /// Icon size for panel headers: `defaults.icon_sizes.panel`.
+    /// Icon size for panel headers: `icons.sizes.panel`.
     Panel,
-    /// Icon size for dialog buttons: `defaults.icon_sizes.dialog`.
+    /// Icon size for dialog buttons: `icons.sizes.dialog`.
     Dialog,
-    /// Large icon size for menus and lists: `defaults.icon_sizes.large`.
+    /// Large icon size for menus and lists: `icons.sizes.large`.
     Large,
-}
-
-/// The icon size for a context, in logical pixels, for
-/// `Image::fit_to_exact_size(Vec2::splat(..))` (`egui/src/widgets/image.rs:177`). Do **not**
-/// pre-multiply by `Context::pixels_per_point`.
-#[must_use]
-pub fn icon_size(theme: &ResolvedTheme, context: IconContext) -> f32 {
-    let sizes = &theme.defaults.icon_sizes;
-    match context {
-        IconContext::Small => sizes.small,
-        IconContext::Toolbar => sizes.toolbar,
-        IconContext::Panel => sizes.panel,
-        IconContext::Dialog => sizes.dialog,
-        IconContext::Large => sizes.large,
-    }
 }
 
 const URI_PREFIX: &str = "bytes://native-theme/";
@@ -644,8 +629,8 @@ fn now_ms(ctx: &egui::Context) -> u128 {
 /// boundary (spec §9.4). The caller hands that frame's `IconData`, `frames[i]`, to
 /// [`to_image_source`] under the icon's one key, and the URI follows the frame's bytes (spec §9.2).
 /// `None`, scheduling nothing, when the icon is not `AnimatedIcon::Frames` or
-/// `reduced_motion` is `true` (pass `atlas.accessibility().reduce_motion` or
-/// [`crate::is_reduced_motion`]) — draw `AnimatedIcon::first_frame()` then.
+/// `reduced_motion` is `true` (pass `atlas.accessibility().reduce_motion`) — draw
+/// `AnimatedIcon::first_frame()` then.
 #[must_use]
 pub fn animated_frame_index(
     ctx: &egui::Context,
@@ -699,7 +684,6 @@ mod tests {
     use std::borrow::Cow;
 
     use egui::load::{LoadError, SizeHint};
-    use native_theme::AccessibilityPreferences;
 
     // `IconRole`, `IconSet`, `AnimatedIcon`, `TransformAnimation`, `ThemeAtlas` and `IconData`
     // come with the glob: `icons.rs` imports or re-exports each.
@@ -747,18 +731,13 @@ mod tests {
     /// adwaita's two variants, whose text colours differ (asserted). Only the
     /// `material-icons` test uses it, so it is compiled with that feature alone.
     #[cfg(feature = "material-icons")]
-    fn two_variant_atlas() -> ThemeAtlas {
-        use native_theme::ResolutionContext;
-        use native_theme::theme::{ColorMode, Theme};
-        let adwaita = Theme::preset("adwaita").unwrap();
-        let ctx = ResolutionContext::for_tests();
-        let light = adwaita
-            .resolve_with(ColorMode::Light, &ctx)
-            .unwrap()
-            .variant;
-        let dark = adwaita.resolve_with(ColorMode::Dark, &ctx).unwrap().variant;
-        assert_ne!(light.defaults.text_color, dark.defaults.text_color);
-        ThemeAtlas::builder("adwaita", &light, &dark).build()
+    fn two_variant_atlas() -> Result<ThemeAtlas, crate::next::Unmapped> {
+        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
+        assert_ne!(
+            atlas.text_color(egui::Theme::Light),
+            atlas.text_color(egui::Theme::Dark)
+        );
+        Ok(atlas)
     }
 
     #[derive(Debug)]
@@ -804,16 +783,14 @@ mod tests {
         assert!(!super::uri(&rgba(2)).contains('.'));
     }
 
-    /// T9, per-scheme icon theme (`native-theme/src/presets/kde-breeze.toml:16`, `:601`).
+    /// T9, per-scheme icon theme: kde-breeze names `breeze` for light and `breeze-dark` for
+    /// dark (its 0.8.0 builder, `icons.theme`).
     #[test]
-    fn the_icon_theme_is_per_scheme() {
-        for is_dark in [false, true] {
-            let (atlas, _) =
-                crate::from_preset("kde-breeze", is_dark, &AccessibilityPreferences::default())
-                    .unwrap();
-            assert_eq!(atlas.icon_theme(egui::Theme::Light), Some("breeze"));
-            assert_eq!(atlas.icon_theme(egui::Theme::Dark), Some("breeze-dark"));
-        }
+    fn the_icon_theme_is_per_scheme() -> Result<(), crate::next::Unmapped> {
+        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::KdeBreeze)?;
+        assert_eq!(atlas.icon_theme(egui::Theme::Light), Some("breeze"));
+        assert_eq!(atlas.icon_theme(egui::Theme::Dark), Some("breeze-dark"));
+        Ok(())
     }
 
     /// T9, tint: baked into a bundled `currentColor` icon's bytes; absent, the bytes are the payload's.
@@ -847,7 +824,7 @@ mod tests {
     /// a Breeze-style icon, a provider's differing bytes.
     #[cfg(feature = "material-icons")]
     #[test]
-    fn the_uri_follows_the_bytes() {
+    fn the_uri_follows_the_bytes() -> Result<(), crate::next::Unmapped> {
         let ctx = egui::Context::default();
 
         // Two frames of the Material indicator, `material_spinner` (`native-theme/src/spinners.rs:145-148`),
@@ -862,7 +839,7 @@ mod tests {
         assert_ne!(frame_0, frame_1);
 
         // The same freedesktop key under both schemes of a two-variant atlas.
-        let atlas = two_variant_atlas();
+        let atlas = two_variant_atlas()?;
         atlas.install(&ctx);
         let key = IconKey::name("edit-copy", IconSet::Freedesktop);
         ctx.set_theme(egui::Theme::Light);
@@ -912,6 +889,7 @@ mod tests {
         let (u1, _) = bytes_of(&custom_icon_to_image_source(&ctx, &first, &key).unwrap());
         let (u2, _) = bytes_of(&custom_icon_to_image_source(&ctx, &second, &key).unwrap());
         assert_ne!(u1, u2);
+        Ok(())
     }
 
     /// T9, provider: the provider's bytes are what the URI hashes.
@@ -1046,12 +1024,12 @@ mod tests {
     /// colour for. A bundled set's is untouched without a tint, as [`IconKey::tint`] says, and
     /// coloured with one.
     #[test]
-    fn a_providers_own_svg_takes_the_colour_its_set_loads_in() {
+    fn a_providers_own_svg_takes_the_colour_its_set_loads_in() -> Result<(), crate::next::Unmapped>
+    {
         const MONOCHROME: &[u8] =
             br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>"#;
         let ctx = egui::Context::default();
-        let (atlas, _) =
-            crate::from_preset("adwaita", false, &AccessibilityPreferences::default()).unwrap();
+        let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
         atlas.install(&ctx);
         ctx.set_theme(egui::Theme::Light);
         let text = atlas.text_color(egui::Theme::Light);
@@ -1099,6 +1077,7 @@ mod tests {
                 "{set:?}"
             );
         }
+        Ok(())
     }
 
     /// Names one freedesktop icon for every set, as [`Provider`] does, and has no SVG.
@@ -1128,8 +1107,7 @@ mod tests {
         const BARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12v12H2z"/></svg>"#;
         if crate::icon_fixture::in_child() {
             let ctx = egui::Context::default();
-            let (atlas, _) =
-                crate::from_preset("adwaita", false, &AccessibilityPreferences::default())?;
+            let atlas = crate::install_tests::next_atlas(native_theme::next::Preset::Adwaita)?;
             atlas.install(&ctx);
             ctx.set_theme(egui::Theme::Light);
             let text = hex_rgb(

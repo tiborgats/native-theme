@@ -11,12 +11,13 @@ use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
 use crate::fonts::WidestGlyph;
 use crate::style::base::Read;
 use crate::style::push_note;
-use crate::{ColorMode, Note, ResolvedTheme, ThemeAtlas};
+use native_theme::next::Scheme;
 
-/// What the focus ring reads, from either model: its colour, width and offset, each `None`
-/// where the theme states none, and whether it shows for the keyboard only.
-/// [`FocusRingSource::old`] fills it from the 0.7.2 model; `next::build::focus_ring_source`
-/// from the 0.8.0 model's `focus_ring`.
+use crate::{Note, ThemeAtlas};
+
+/// What the focus ring reads: its colour, width and offset, each `None` where the theme
+/// states none, and whether it shows for the keyboard only; `next::build::focus_ring_source`
+/// fills it from the 0.8.0 model's `focus_ring`.
 pub(crate) struct FocusRingSource {
     pub color: Option<Rgba>,
     pub width: Read<f32>,
@@ -88,28 +89,6 @@ pub(crate) enum RingCorners {
     Radii([f32; 4]),
     /// Half the ring's shorter side.
     Pill,
-}
-
-impl FocusRingSource {
-    /// The 0.7.2 model's `defaults.focus_ring_*`, which state no second ring and no corners.
-    pub(crate) fn old(theme: &ResolvedTheme) -> Self {
-        let d = &theme.defaults;
-        Self {
-            color: Some(d.focus_ring_color),
-            width: Some((d.focus_ring_width, "defaults.focus_ring_width")),
-            offset: Some((d.focus_ring_offset, "defaults.focus_ring_offset")),
-            keyboard_only: d.focus_ring_keyboard_only == Some(true),
-            inner: None,
-            corners: None,
-            corners_path: "focus_ring.corners",
-        }
-    }
-}
-
-/// [`build_focus_ring_from`] of the 0.7.2 model.
-#[cfg(test)]
-pub(crate) fn build_focus_ring(theme: &ResolvedTheme, notes: &mut Vec<Note>) -> Option<FocusRing> {
-    build_focus_ring_from(&FocusRingSource::old(theme), notes)
 }
 
 /// Spec §6.18: the ring from its colour, width and offset. A non-finite width or offset is
@@ -627,7 +606,7 @@ pub(crate) fn focus_origins(ctx: &Context) -> Vec<(egui::ViewportId, FocusOrigin
 }
 
 /// The atlas's OS mode, read from `Context` data (spec §10.3 step 3).
-fn os_mode(ctx: &Context) -> Option<ColorMode> {
+fn os_mode(ctx: &Context) -> Option<Scheme> {
     ThemeAtlas::from_ctx(ctx).and_then(|atlas| atlas.os_mode())
 }
 
@@ -659,7 +638,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             atlas.as_ref().and_then(ThemeAtlas::os_mode),
         ) {
             (None, Some(mode)) => {
-                input.system_theme = Some(if mode.is_dark() {
+                input.system_theme = Some(if mode == Scheme::Dark {
                     egui::Theme::Dark
                 } else {
                     egui::Theme::Light
@@ -736,7 +715,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// egui sends again only when the *preference* changes (spec §10.3).
     ///
     /// The inverse, under the same two conditions, once the atlas has no OS mode (a builder
-    /// atlas without [`Builder::os_mode`](crate::Builder::os_mode), [`to_theme`](crate::to_theme)'s,
+    /// atlas without [`NextBuilder::os_mode`](crate::NextBuilder::os_mode),
+    /// [`next::to_theme`](crate::next::to_theme)'s,
     /// or after [`ThemeAtlas::clear`]): a viewport this hook last told an explicit scheme gets
     /// `SetTheme(SystemTheme::SystemDefault)` once — the command egui believes it sent and will
     /// not send again — unless egui's own already rides in the output, and its `last_sent`
@@ -785,7 +765,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             }
             return;
         };
-        let want = if mode.is_dark() {
+        let want = if mode == Scheme::Dark {
             egui::SystemTheme::Dark
         } else {
             egui::SystemTheme::Light
@@ -955,52 +935,70 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
 mod tests {
     use super::*;
 
-    fn theme_with(width: f32, offset: f32) -> crate::ResolvedTheme {
-        let mut theme = native_theme::theme::Theme::preset("kde-breeze")
-            .expect("a bundled preset")
-            .resolve_with(
-                crate::ColorMode::Light,
-                &native_theme::ResolutionContext::for_tests(),
-            )
-            .expect("the light variant resolves")
-            .variant;
-        theme.defaults.focus_ring_width = width;
-        theme.defaults.focus_ring_offset = offset;
-        theme
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// kde-breeze light on the 0.8.0 model, its global ring's stroke at `width` (its own
+    /// colour kept) and its offset at `offset`.
+    fn theme_with(
+        width: f32,
+        offset: f32,
+    ) -> Result<native_theme::next::ResolvedTheme, Box<dyn std::error::Error>> {
+        use native_theme::next::{Preset, Stroke, Theme, ThemeContext};
+        let mut theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let Stroke::Uniform { color, align, .. } = theme.focus_ring.stroke else {
+            return Err("kde-breeze's ring is one stroke".into());
+        };
+        theme.focus_ring.stroke = Stroke::Uniform {
+            width,
+            color,
+            align,
+        };
+        theme.focus_ring.offset = offset;
+        Ok(theme)
+    }
+
+    /// [`build_focus_ring_from`] of the theme's global ring, as the atlas builds it.
+    fn build_focus_ring(
+        theme: &native_theme::next::ResolvedTheme,
+        notes: &mut Vec<Note>,
+    ) -> Result<Option<FocusRing>, crate::next::Unmapped> {
+        let src = crate::next::build::focus_ring_source(theme)?;
+        Ok(build_focus_ring_from(&src, notes))
     }
 
     #[test]
-    fn a_zero_negative_or_non_finite_ring_is_none() {
+    fn a_zero_negative_or_non_finite_ring_is_none() -> TestResult {
         let mut notes = Vec::new();
-        assert!(build_focus_ring(&theme_with(0.0, 2.0), &mut notes).is_none());
-        assert!(build_focus_ring(&theme_with(-1.0, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(0.0, 2.0)?, &mut notes)?.is_none());
+        assert!(build_focus_ring(&theme_with(-1.0, 2.0)?, &mut notes)?.is_none());
         assert!(
             notes.is_empty(),
             "a stated zero or negative width is no sanitised value"
         );
-        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_width"
+                path: "focus_ring.stroke.width"
             }]
         );
         // The other scheme's build reports the same leaf into the same `Vec`: once per atlas (§7.2).
-        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(f32::NAN, 2.0)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_width"
+                path: "focus_ring.stroke.width"
             }]
         );
         notes.clear();
-        assert!(build_focus_ring(&theme_with(1.0, f32::INFINITY), &mut notes).is_none());
+        assert!(build_focus_ring(&theme_with(1.0, f32::INFINITY)?, &mut notes)?.is_none());
         assert_eq!(
             notes,
             vec![Note::ValueSanitised {
-                path: "defaults.focus_ring_offset"
+                path: "focus_ring.offset"
             }]
         );
+        Ok(())
     }
 
     /// A widest glyph of `em` with no `FontTweak::scale`.
@@ -1078,16 +1076,20 @@ mod tests {
     }
 
     #[test]
-    fn a_stated_ring_keeps_its_signed_offset() {
+    fn a_stated_ring_keeps_its_signed_offset() -> TestResult {
         let mut notes = Vec::new();
-        let theme = theme_with(2.0, -2.0);
-        let ring = build_focus_ring(&theme, &mut notes).expect("a ring");
+        let theme = theme_with(2.0, -2.0)?;
+        let ring = build_focus_ring(&theme, &mut notes)?.ok_or("a ring")?;
+        let native_theme::next::Stroke::Uniform { color, .. } = theme.focus_ring.stroke else {
+            return Err("the ring is one stroke".into());
+        };
         assert_eq!(
             ring.stroke,
-            egui::Stroke::new(2.0, to_color32(theme.defaults.focus_ring_color))
+            egui::Stroke::new(2.0, crate::next::to_color32(color))
         );
         assert_eq!(ring.offset, -2.0);
         assert!(notes.is_empty());
+        Ok(())
     }
 
     fn key(key: egui::Key) -> egui::Event {

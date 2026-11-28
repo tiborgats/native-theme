@@ -44,7 +44,7 @@ egui's own types, and hands them to egui through egui's own seams:
    non-interactive stroke, which draws a separator and a group's frame, is
    `list.grid_color` at `list.border.line_width`; no `Surface` is a list's, so
    a list's own outline is a `Frame` the application builds from
-   `list.border`'s colour, width and corner radius (`convert::to_stroke`,
+   `list.border`'s colour, width and corner radius (`next::to_color32`,
    `convert::to_corner_radius`).
 3. **Surface frames.** One `egui::Frame` per `Surface` — window, title bar,
    dialog, popover, tooltip, card, side and central panels — from

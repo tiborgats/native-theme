@@ -15,39 +15,7 @@ pub(crate) use roles::menu_bar_titles;
 use std::sync::Arc;
 
 use crate::atlas::{Note, SchemeStyles};
-use crate::{AccessibilityPreferences, LayoutTheme, ResolvedTheme, Role, Surface};
-
-/// Everything one scheme's styles are built from, with the 0.7.2 model's theme.
-#[cfg(test)]
-pub(crate) struct BuildInput<'a> {
-    pub scheme: egui::Theme,
-    pub theme: &'a ResolvedTheme,
-    pub prefs: &'a AccessibilityPreferences,
-    pub layout: &'a LayoutTheme,
-    /// epaint's row height for the Body face at the scaled Body size (§6.15), measured by
-    /// `fonts::body_row_height`. `None` leaves egui's own `extra_text_line_spacing`.
-    pub row_height: Option<f32>,
-    /// The font definitions the atlas installs, which a role cell measures its Body row on
-    /// (`fonts::body_row_height`) to fit a stated row height (`roles::fit_row_padding`); `None`
-    /// fits nothing.
-    pub defs: Option<&'a egui::FontDefinitions>,
-    /// `Builder::style_patch`'s closure, applied last to every style (§4.3); `None` without one.
-    pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
-}
-
-#[cfg(test)]
-impl<'a> BuildInput<'a> {
-    /// What compiling the scheme takes beside the theme's sources.
-    pub(crate) fn scheme_input(&self) -> SchemeInput<'a> {
-        SchemeInput {
-            scheme: self.scheme,
-            prefs: self.prefs,
-            row_height: self.row_height,
-            defs: self.defs,
-            patch: self.patch,
-        }
-    }
-}
+use crate::{AccessibilityPreferences, Role, Surface};
 
 /// What one scheme's styles are compiled with beside the [`Sources`] read from its theme.
 pub(crate) struct SchemeInput<'a> {
@@ -58,8 +26,8 @@ pub(crate) struct SchemeInput<'a> {
     pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
 }
 
-/// What one scheme's styles are read from, filled from either model: [`Sources::old`] from
-/// the 0.7.2 model, `next::build::sources` from the 0.8.0 model's homes.
+/// What one scheme's styles are read from, filled from the 0.8.0 model's homes
+/// (`next::build::sources`).
 /// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
 /// no key press and for one that did.
 pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 25];
@@ -71,31 +39,11 @@ pub(crate) struct Sources {
     pub frames: frames::FrameSource,
     pub focus_ring: crate::plugin::FocusRingSource,
     /// `part_rings[role.index()][variant.index()]`: what the part each role's cell reads
-    /// states of its own ring, for a focus that followed no key press and for one that did; the
-    /// 0.7.2 model states none.
+    /// states of its own ring, for a focus that followed no key press and for one that did, at
+    /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
+    /// `next::build::part_ring_sources`);
+    /// `None` builds no part's own ring.
     pub part_rings: Option<PartRingSources>,
-    /// Whether a hover or press the sources leave `None` takes egui's own treatment (spec §10,
-    /// rule 0, the 0.8.0 model's) or the 0.7.2 model's copy (§6.1).
-    pub rule_0: bool,
-}
-
-impl Sources {
-    /// The 0.7.2 model's reads, the text sizes scaled by `prefs`.
-    pub(crate) fn old(
-        theme: &ResolvedTheme,
-        prefs: &AccessibilityPreferences,
-        layout: &LayoutTheme,
-    ) -> Self {
-        Self {
-            base: base::BaseSource::old(theme, prefs, layout),
-            cells: cells::CellSource::old(theme, prefs),
-            variants: variants::VariantSource::old(theme),
-            frames: frames::FrameSource::old(theme, layout),
-            focus_ring: crate::plugin::FocusRingSource::old(theme),
-            part_rings: None,
-            rule_0: false,
-        }
-    }
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -130,18 +78,10 @@ pub(crate) fn egui_preset(surface: Surface, base: &egui::Style) -> egui::Frame {
     }
 }
 
-/// One scheme's styles: the base style, every role cell and every surface frame start from
-/// egui's own style for the scheme and egui's own preset frame, so every value the theme does
-/// not supply keeps egui's by construction (§3.4); `base_style`, `role_cell` and
-/// `surface_frame` write the theme's values.
-#[cfg(test)]
-pub(crate) fn compile(input: &BuildInput<'_>, notes: &mut Vec<Note>) -> SchemeStyles {
-    let sources = Sources::old(input.theme, input.prefs, input.layout);
-    compile_from(&input.scheme_input(), &sources, notes)
-}
-
-/// One scheme's styles (`compile`, of the 0.7.2 model, in the tests) from the sources of
-/// either model.
+/// One scheme's styles from the sources of either model: the base style, every role cell and
+/// every surface frame start from egui's own style for the scheme and egui's own preset frame,
+/// so every value the theme does not supply keeps egui's by construction (§3.4);
+/// `base_style_from`, `role_cell_from` and `surface_frame_from` write the theme's values.
 pub(crate) fn compile_from(
     input: &SchemeInput<'_>,
     src: &Sources,
@@ -151,7 +91,6 @@ pub(crate) fn compile_from(
         input.scheme,
         input.row_height,
         &src.base,
-        src.rule_0,
         notes,
     ));
     let source = &src.cells;
@@ -159,7 +98,6 @@ pub(crate) fn compile_from(
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
-        rule_0: src.rule_0,
     };
     let variant_source = &src.variants;
     let mut cells: [[Arc<egui::Style>; 4]; 25] = std::array::from_fn(|_| {

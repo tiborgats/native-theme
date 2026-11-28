@@ -1,7 +1,5 @@
-//! The widgets on the 0.8.0 model ([`native_theme::next`](native_theme_egui::native_theme::next)),
-//! beside the 0.7.2 path until the 0.8.0 cut removes it: the reads each widget's `next_of`
-//! builds its look from, at the homes the table of homes (`native-theme/tests/next_homes.toml`)
-//! names for the 0.7.2 fields the widget's `of` reads.
+//! The widgets on the 0.8.0 model ([`native_theme::next`](native_theme_egui::native_theme::next)):
+//! the reads each widget's `next_of` builds its look from.
 //!
 //! A part's or a text style's value is read through the connector's own readers
 //! ([`native_theme_egui::next`]), so the widgets draw a stated value as the connector hands it
@@ -12,9 +10,6 @@
 //! [`crate::next_fills_unmapped`]; spec §10, rule 4). Kept here are only the reads the
 //! connector has no reader for: a state's value read where a rule for the state states it, the
 //! corners of a pill, and the colours no part's `stated` bits govern.
-
-#[cfg(test)]
-pub(crate) mod parity;
 
 pub(crate) use native_theme_egui::next::{
     disabled_text_color, fill_of, radius_of, state_text_color_of, stroke_color_of, stroke_width_of,

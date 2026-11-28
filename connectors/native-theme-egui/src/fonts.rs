@@ -1,11 +1,11 @@
 //! Font registration: a face enters epaint only as bytes, never by an OS family name (spec §8.2);
 //! this crate never emits a `FontFamily::Name`, so at most two faces are installed — the one
-//! matching `defaults.font` as `FontFamily::Proportional` and the one matching
-//! `defaults.mono_font` as `FontFamily::Monospace` — and one weight per family (spec §8.1, §8.3);
+//! matching `typography.body` as `FontFamily::Proportional` and the one matching
+//! `typography.monospace` as `FontFamily::Monospace` — and one weight per family (spec §8.1, §8.3);
 //! and every face is validated with epaint's own parse before epaint sees it, so epaint's
 //! release-mode parse panic is unreachable (spec §8.2). This crate reads no file itself: the bytes
 //! come from the application ([`FontPlan::face`]) or, with feature `system-fonts`, from
-//! native-theme (`FontPlan::from_system`, a plain name: an intra-doc link to a feature-gated
+//! native-theme (`next::font_plan_from_system`, a plain name: an intra-doc link to a feature-gated
 //! item breaks the documentation built without the feature).
 
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use egui::epaint::text::{Tag, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
 use native_theme::fonts::{FaceTraits, select_face};
-use native_theme::theme::{FontStyle, ResolvedFontSpec, ResolvedTheme};
+use native_theme::theme::FontStyle;
 
 use crate::Note;
 use crate::style::push_note;
@@ -28,7 +28,7 @@ pub enum FontBytes {
     Static(&'static [u8]),
     /// A shared owned buffer. Handed to epaint as a `Blob` that holds a clone of the `Arc`
     /// (`FontData::from_blob`, `epaint-0.37.0/src/text/font_data.rs:40`), so neither
-    /// [`font_definitions`] nor epaint's face store (`epaint-0.37.0/src/text/face_store.rs:69`)
+    /// [`crate::next::font_definitions`] nor epaint's face store (`epaint-0.37.0/src/text/face_store.rs:69`)
     /// copies the bytes. The `Arc` serves a [`FontPlan`] reused across rebuilds and
     /// `native_theme::fonts::SystemFace`'s `Arc<[u8]>`.
     Shared(std::sync::Arc<[u8]>),
@@ -73,7 +73,8 @@ impl PlannedFace {
 pub struct FontPlan {
     faces: Vec<PlannedFace>,
     base: Option<FontDefinitions>,
-    /// The lookup notes of [`FontPlan::from_system`], returned by [`font_definitions`].
+    /// The lookup notes of `next::font_plan_from_system`, returned by
+    /// [`crate::next::font_definitions`].
     notes: Vec<Note>,
 }
 
@@ -90,8 +91,9 @@ impl FontPlan {
 
     /// Register one face at its own `weight` (a CSS weight in `100..=900`,
     /// `native-theme/src/model/font.rs:280-281`; values outside that range are clamped into
-    /// it, never rejected) and `style`. `family` is matched against `ResolvedFontSpec::family`
-    /// (`native-theme/src/model/font.rs:257`) by the rule on [`FontPlan`].
+    /// it, never rejected) and `style`. `family` is matched against the family the theme's
+    /// text asks for (`typography.body.family`, `typography.monospace.family`) by the rule on
+    /// [`FontPlan`].
     pub fn face(self, family: &str, weight: u16, style: FontStyle, bytes: FontBytes) -> Self {
         // `100..=900`: values outside the range are clamped into it, never rejected (§4.9).
         self.face_at(family, Some(weight.clamp(100, 900)), style, bytes, 0)
@@ -108,7 +110,7 @@ impl FontPlan {
         self.face_at(family, None, style, bytes, 0)
     }
 
-    /// Register a face at a collection `index`; the route [`FontPlan::from_system`] takes for a
+    /// Register a face at a collection `index`; the route `next::font_plan_from_system` takes for a
     /// `SystemFace`, and the one T6 (b) uses to address a single face at index `1`.
     pub(crate) fn face_at(
         mut self,
@@ -134,39 +136,8 @@ impl FontPlan {
         self.faces.len()
     }
 
-    /// The OS's own faces for the theme's two families — `defaults.font` and
-    /// `defaults.mono_font`, each asked for at its `weight` and `style` — from
-    /// `native_theme::fonts::system_face` (spec §8.2), whose `SystemFace` carries the chosen face's
-    /// bytes, its index in a collection file, and its own `family`, `weight` and `style` as
-    /// fontdb records them; this crate reads the bytes, the weight and the style. Each face is registered at that weight and style — the face's own, not
-    /// the ones asked for. A face with a `wght` axis
-    /// gets the theme's weight as a coordinate (spec §8.3); a face whose weight differs from the
-    /// theme's and has no `wght` axis renders at its own weight and is a
-    /// [`crate::Note::FontWeightAxisUnsupported`]; a family the OS has no face of is a
-    /// [`crate::Note::FontFamilyUnavailable`]: it is drawn in the face `system_face` gives for
-    /// the family the platform draws in its place, `native_theme::fonts::substitute_family_cached`
-    /// (fontconfig's best match on Linux, what every native application there gets), which the
-    /// note names, and keeps egui's own face where there is no such family or face. The
-    /// platform is asked once per missing family and the answer kept for the process: the first
-    /// ask runs on the calling thread, on Linux and the other fontconfig platforms one `fc-match`
-    /// process with a 2 s timeout, and every later plan for that family starts none. The
-    /// substitute's face is registered as a direct one is: under the family the theme asked
-    /// for, at the face's own weight and style. The plan carries
-    /// these lookup notes, and [`font_definitions`] returns them with its own, so they reach
-    /// [`crate::ThemeAtlas::notes`] through [`crate::Builder::build`]. Feature
-    /// `system-fonts`, which enables native-theme's own `system-fonts` feature. That the names
-    /// the macOS and Windows readers report resolve is verified on those platforms' CI
-    /// runners (spec §8.2, §13).
-    ///
-    /// No `#[must_use]` of its own: `FontPlan` is `#[must_use]`, and a second one on a function
-    /// returning it trips `clippy::double_must_use`.
-    #[cfg(feature = "system-fonts")]
-    pub fn from_system(t: &ResolvedTheme) -> Self {
-        Self::from_system_for(&requests(t))
-    }
-
-    /// [`FontPlan::from_system`] for the faces `requests` asks for, after either model's read:
-    /// a chain asking for none is given none.
+    /// [`crate::next::font_plan_from_system`] for the two faces `requests` asks for: a chain
+    /// asking for none is given none.
     #[cfg(feature = "system-fonts")]
     pub(crate) fn from_system_for(requests: &FaceRequests<'_>) -> Self {
         let mut plan = Self::new();
@@ -207,7 +178,7 @@ impl FontPlan {
     }
 
     /// The `FontDefinitions` the plan's faces are prepended to — by [`crate::ThemeAtlas::install`]
-    /// (spec §10.3 step 1) and by [`crate::Builder::build`]'s row height (spec §6.15). Without this call:
+    /// (spec §10.3 step 1) and by [`crate::NextBuilder::build`]'s row height (spec §6.15). Without this call:
     /// `egui::FontDefinitions::default()` under the application's egui features (spec §8.1): egui
     /// 0.37 adds its two emoji faces to it only under `monochrome_emoji_fonts`
     /// (`epaint-0.37.0/src/text/font_definitions.rs:111-171`).
@@ -240,24 +211,6 @@ pub(crate) struct FaceRequest<'a> {
 /// `None` for a chain that keeps egui's own face.
 pub(crate) type FaceRequests<'a> = [Option<FaceRequest<'a>>; 2];
 
-impl<'a> FaceRequest<'a> {
-    fn of(spec: &'a ResolvedFontSpec) -> Self {
-        Self {
-            family: &spec.family,
-            weight: spec.weight,
-            style: spec.style,
-        }
-    }
-}
-
-/// The faces a 0.7.2 theme asks for: `defaults.font` and `defaults.mono_font`.
-fn requests(t: &ResolvedTheme) -> FaceRequests<'_> {
-    [
-        Some(FaceRequest::of(&t.defaults.font)),
-        Some(FaceRequest::of(&t.defaults.mono_font)),
-    ]
-}
-
 /// The face among `faces` that `select_face` picks for `spec`, by the rule on [`FontPlan`]:
 /// every face described at width `5`, its own weight, or the asked weight for a variable face.
 fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a PlannedFace> {
@@ -277,41 +230,8 @@ fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a P
         .copied()
 }
 
-/// Build a `FontDefinitions` that puts the theme's faces at the head of egui's `Proportional`
-/// and `Monospace` chains. Pure: needs no `Context`, so it is fully testable and the
-/// application may install the result itself. The starting point is the plan's base
-/// ([`FontPlan::with_base`]; without one, `FontDefinitions::default()` under the application's
-/// egui features, which holds egui's emoji faces only under `monochrome_emoji_fonts`,
-/// `epaint-0.37.0/src/text/font_definitions.rs:111-171`, spec §8.1). A family the plan has no
-/// usable face for keeps the base's chain.
-///
-/// **How a chain is reached is part of the contract**, because `FontDefinitions`'s two fields
-/// are both `pub` (`epaint/src/text/fonts.rs:435`, `:443`) and a plan may carry a base that
-/// binds neither family. Both chains are reached with
-/// `families.entry(family).or_default()` — **never** `get_mut` — before any face is looked
-/// at, so the result binds both `FontFamily::Proportional` and `FontFamily::Monospace` even
-/// when the base did not and no face of the plan is used, which is what keeps the
-/// unbound-family panic (`epaint/src/text/fonts.rs:1025`) unreachable. And
-/// every name prepended to a chain is inserted into `font_data` in the same call, which is
-/// what keeps the missing-font-data panic (`:1033`) unreachable. Both epaint constructors
-/// already bind both families — `default()` at `:534-550` and `empty()` at `:563-564`, the
-/// latter to empty chains, which lay text out without a panic — so the `or_default` only
-/// matters for a hand-built base.
-///
-/// Every face of the plan is validated before one is chosen (spec §8.2): a face whose bytes fail
-/// epaint's parse, or whose `head` states a zero `unitsPerEm`, is never a candidate, and the
-/// returned `Vec` carries a [`crate::Note::FontDataInvalid`] for its family, whether or not
-/// the theme asks for it; the choice is made among the faces that remain, and a family none
-/// of whose faces remains is left as the base had it. The `Vec` also carries the notes the plan
-/// holds from `FontPlan::from_system`. Faces already in the base are the caller's and are
-/// not checked.
-#[must_use]
-pub fn font_definitions(theme: &ResolvedTheme, plan: &FontPlan) -> (FontDefinitions, Vec<Note>) {
-    definitions_for(&requests(theme), plan)
-}
-
-/// [`font_definitions`] for the faces `requests` asks for, after either model's read: a chain
-/// asking for none keeps the base's.
+/// [`crate::next::font_definitions`] for the faces `requests` asks for: a chain whose request
+/// is `None` keeps the base's.
 pub(crate) fn definitions_for(
     requests: &FaceRequests<'_>,
     plan: &FontPlan,
@@ -683,7 +603,9 @@ mod tests {
     /// at every weight. A host with no such face checks only the equalities and says so.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location() {
+    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location()
+    -> Result<(), crate::next::Unmapped> {
+        use native_theme::next::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
         use skrifa::raw::TableProvider as _;
         #[derive(Default)]
@@ -726,13 +648,16 @@ mod tests {
             pen.0.map(|(lo, hi)| hi - lo)
         }
         let (mut checked, mut discriminating) = (0, 0);
-        for key in ["adwaita", "kde-breeze", "windows-11", "macos-tahoe"] {
-            let Ok(t) = native_theme::theme::Theme::preset(key)
-                .and_then(|p| p.resolve(native_theme::theme::ColorMode::Light))
-            else {
-                continue;
-            };
-            let (defs, _) = font_definitions(&t.variant, &FontPlan::from_system(&t.variant));
+        for preset in [
+            Preset::Adwaita,
+            Preset::KdeBreeze,
+            Preset::Windows11,
+            Preset::MacosTahoe,
+        ] {
+            let key = preset.as_str();
+            let t = Theme::preset(preset).resolve(&ThemeContext::light());
+            let (defs, _) =
+                crate::next::font_definitions(&t, &crate::next::font_plan_from_system(&t)?)?;
             for (name, plan_data) in &defs.font_data {
                 let parsed = skrifa::FontRef::from_index(plan_data.bytes(), plan_data.index);
                 assert!(parsed.is_ok(), "{name}: the plan's face parses");
@@ -797,6 +722,7 @@ mod tests {
         println!(
             "widest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
         );
+        Ok(())
     }
 
     /// `weight_coords` is the `wght` axis at the CSS weight, built independently here.
@@ -824,34 +750,32 @@ mod tests {
     }
 
     #[cfg(feature = "system-fonts")]
-    fn runner_themes() -> Vec<(String, native_theme::theme::ResolvedTheme)> {
-        use native_theme::theme::{ColorMode, Theme};
+    fn runner_themes() -> Result<Vec<(String, native_theme::next::ResolvedTheme)>, String> {
+        use native_theme::next::{Preset, Scheme, Theme, ThemeContext};
         let mut themes = Vec::new();
-        // The reader's path: the live theme, both modes. On Linux it is never an error: a
-        // desktop with no reader falls back to the platform preset (native-theme
-        // `pipeline.rs`, `linux_fallback`). Off Linux a build without a reader feature has
-        // none, and the run says so.
-        match native_theme::SystemTheme::from_system() {
+        // The reader's path: the live theme, both schemes, in the desktop's own context. On
+        // Linux it is never an error: a desktop with no reader is the `adwaita` preset alone
+        // (`next::Theme::from_system`, 0.7.2's `linux_fallback`). Off Linux a build without a
+        // reader feature has none, and the run says so.
+        match Theme::from_system() {
             Ok(sys) => {
-                themes.push(("system light".to_owned(), sys.light));
-                themes.push(("system dark".to_owned(), sys.dark));
+                for scheme in [Scheme::Light, Scheme::Dark] {
+                    let ctx = sys.context().clone().with_scheme(scheme);
+                    themes.push((format!("system {scheme:?}"), sys.resolve(&ctx)));
+                }
             }
             Err(e) if !cfg!(target_os = "linux") => {
                 eprintln!("no OS theme ({e}): the reader's path is not checked");
             }
-            Err(e) => panic!("Linux falls back to the platform preset: {e}"),
+            Err(e) => return Err(format!("Linux falls back to the platform preset: {e}")),
         }
-        // The platform's bundled preset, the running version's generation's, both modes.
-        let preset = native_theme::pipeline::platform_preset_name().name;
-        for mode in [ColorMode::Light, ColorMode::Dark] {
-            let t = Theme::preset(preset)
-                .unwrap()
-                .resolve(mode)
-                .unwrap()
-                .variant;
-            themes.push((format!("{preset} {mode:?}"), t));
+        // The platform's bundled preset, the running version's generation's, both schemes.
+        let preset = Preset::detect();
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            let t = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+            themes.push((format!("{} {scheme:?}", preset.as_str()), t));
         }
-        themes
+        Ok(themes)
     }
 
     /// The names the readers and the presets give resolve — by name through fontdb, and on
@@ -862,11 +786,11 @@ mod tests {
     #[cfg(feature = "system-fonts")]
     #[test]
     #[ignore = "runs on the macOS and Windows screenshot runners (`.github/workflows/screenshots.yml`)"]
-    fn system_faces_resolve() {
+    fn system_faces_resolve() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::Arc;
-        for (label, t) in runner_themes() {
-            let plan = FontPlan::from_system(&t);
-            let (_, notes) = font_definitions(&t, &plan);
+        for (label, t) in runner_themes()? {
+            let plan = crate::next::font_plan_from_system(&t)?;
+            let (_, notes) = crate::next::font_definitions(&t, &plan)?;
             let unavailable: Vec<Arc<str>> = notes
                 .iter()
                 .filter_map(|n| match n {
@@ -874,8 +798,8 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            let sans = &t.defaults.font.family;
-            let mono = &t.defaults.mono_font.family;
+            let sans = &t.typography.body.family;
+            let mono = &t.typography.monospace.family;
             assert!(
                 !unavailable.iter().any(|f| f == sans),
                 "{label}: {sans:?} has no system face; notes: {notes:?}"
@@ -894,8 +818,17 @@ mod tests {
             #[cfg(target_os = "macos")]
             if let Some(face) = native_theme::fonts::system_face(
                 sans,
-                t.defaults.font.weight,
-                t.defaults.font.style,
+                t.typography.body.weight,
+                match t.typography.body.style {
+                    native_theme::next::FontStyle::Italic => FontStyle::Italic,
+                    native_theme::next::FontStyle::Oblique => FontStyle::Oblique,
+                    native_theme::next::FontStyle::Normal => FontStyle::Normal,
+                    other => {
+                        return Err(
+                            format!("{label}: a slant egui has no face for: {other:?}").into()
+                        );
+                    }
+                },
             ) {
                 // skrifa's re-export of read-fonts: `FileRef` tells a collection from a single
                 // face (read-fonts 0.41.0 `src/lib.rs` lines 224–233), `CollectionRef::len` and
@@ -935,6 +868,7 @@ mod tests {
                 }
             }
         }
+        Ok(())
     }
 
     /// §6.15's `want − row` with the platform's own Body face, printed, and the atlas's built
@@ -942,21 +876,21 @@ mod tests {
     #[cfg(feature = "system-fonts")]
     #[test]
     #[ignore = "runs on the macOS and Windows screenshot runners (`.github/workflows/screenshots.yml`)"]
-    fn system_line_spacing() {
+    fn system_line_spacing() -> Result<(), Box<dyn std::error::Error>> {
         use egui::{FontId, TextStyle};
-        for (label, t) in runner_themes() {
-            let plan = FontPlan::from_system(&t);
-            let (defs, _) = font_definitions(&t, &plan);
-            let atlas = crate::ThemeAtlas::builder(&label, &t, &t)
+        for (label, t) in runner_themes()? {
+            let plan = crate::next::font_plan_from_system(&t)?;
+            let (defs, _) = crate::next::font_definitions(&t, &plan)?;
+            let atlas = crate::ThemeAtlas::next_builder(&t, &t, &t, &t)
                 .fonts(plan)
-                .build();
+                .build()?;
             let ctx = egui::Context::default();
             ctx.set_fonts(defs);
             let _ = pass(&ctx, egui::RawInput::default(), |_| {});
             let base = &atlas.scheme(egui::Theme::Light).base;
             let size = base.text_styles.get(&TextStyle::Body).unwrap().size;
             let row = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
-            let want = t.defaults.line_height * size;
+            let want = t.typography.line_height_multiplier * size;
             println!(
                 "system_line_spacing: {label}: size {size}, row {row}, want - row = {}",
                 want - row
@@ -967,5 +901,6 @@ mod tests {
                 "{label}"
             );
         }
+        Ok(())
     }
 }

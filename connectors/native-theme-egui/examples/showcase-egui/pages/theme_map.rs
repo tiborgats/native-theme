@@ -81,17 +81,44 @@ pub(crate) fn show(
             };
             let (value_floor, sinks_floor) =
                 (title_width(ui, TITLES[1]), title_width(ui, TITLES[3]));
-            // The leaf and the verdict as wide as their text, each frame's (egui_extras
-            // `table.rs:844-846`); the value and the sinks share what is left equally
-            // (`sizing.rs:141-166`), each at least its header's text (`Column::at_least`, a
-            // remainder's `range.min`, `:146-153`) and clipped, so a text too long for it is cut
-            // short and shown whole on hover (`super::data::one_line_cells`). A clipped
-            // remainder is sized from the room each frame, never from what its cells drew
-            // (`table.rs:617-646`), so a filter or a scroll never leaves it narrower than the
-            // room, as a clipped auto column would be (`:844-846`, its cells' widths). Where the
-            // columns are wider than the page, the rest is reached by scrolling across: the page
-            // itself scrolls only down, and the content of a horizontal `ScrollArea` is first
-            // given its width (`egui/src/containers/scroll_area.rs:784-798`).
+            // A body cell's text as drawn, in the font a label takes in the scope
+            // (`FontSelection::Default`), its width rounded up to a whole point, and the sides a
+            // body cell takes inside its column; the widest of `texts` and the header's `title`.
+            let font = egui::FontSelection::Default.resolve(ui.style());
+            let widest = |ui: &egui::Ui, title: &str, texts: &mut dyn Iterator<Item = &str>| {
+                texts
+                    .map(|text| {
+                        ui.fonts_mut(|f| {
+                            f.layout_no_wrap(text.to_string(), font.clone(), header_color)
+                        })
+                        .size()
+                        .x
+                        .ceil()
+                            + heights.sides.inside(false)
+                    })
+                    .fold(title_width(ui, title), f32::max)
+            };
+            let leaf_text = widest(ui, TITLES[0], &mut rows.iter().map(|r| r.home.as_str()));
+            let verdict = widest(ui, TITLES[2], &mut rows.iter().map(|r| r.verdict.name()));
+            // The leaf and the verdict as wide as their widest text among the rows the filter
+            // shows, its header's included, from those texts each frame, not from what the cells
+            // in view drew, so a scroll never moves them; the leaf at most the room the other
+            // three columns leave at their headers' widths, and clipped, as an exact column is
+            // (egui_extras `table.rs:72-76`), so a home too long for
+            // it is cut short and shown whole on hover (`super::data::one_line_cells`), as a
+            // value or a sink is: at a large text scale the longest homes are wider than the
+            // view. The value and the sinks share what is left equally (`sizing.rs:141-166`),
+            // each at least its header's text (`Column::at_least`, a remainder's `range.min`,
+            // `:146-153`) and clipped, so a text too long for it is cut short and shown whole on
+            // hover. A clipped remainder is sized from the room each frame, never from what its
+            // cells drew (`table.rs:617-646`), so a filter or a scroll never leaves it narrower
+            // than the room, as a clipped auto column would be (`:844-846`, its cells' widths).
+            // The room is the table's, its view's width less its scroll bar's
+            // (`table.rs:439-443`, `Table::available_width`), less the spacing between its four
+            // columns (`sizing.rs:139`). Where the headers alone are wider than the page,
+            // the rest is reached by scrolling across: the page itself scrolls only down, and
+            // the content of a horizontal `ScrollArea` is first given its width
+            // (`egui/src/containers/scroll_area.rs:784-798`).
             // nested in the page's scroll area (`demo::nested_scroll`), the table's own body in it
             let out = ui.scope(|ui| {
                 demo::nested_scroll(ui, |ui| {
@@ -99,16 +126,22 @@ pub(crate) fn show(
                         .id_salt("theme map/across")
                         .show(ui, |ui| {
                             heights.lay_out(ui);
+                            let room = ui.available_rect_before_wrap().width()
+                                - ui.spacing().scroll.allocated_width()
+                                - 3.0 * ui.spacing().item_spacing.x;
+                            let leaf = leaf_text
+                                .min(room - verdict - value_floor - sinks_floor)
+                                .max(title_width(ui, TITLES[0]));
                             egui_extras::TableBuilder::new(ui)
                                 .striped(true)
                                 .cell_layout(super::data::centred_cells())
-                                .column(egui_extras::Column::auto())
+                                .column(egui_extras::Column::exact(leaf))
                                 .column(
                                     egui_extras::Column::remainder()
                                         .clip(true)
                                         .at_least(value_floor),
                                 )
-                                .column(egui_extras::Column::auto())
+                                .column(egui_extras::Column::exact(verdict))
                                 .column(
                                     egui_extras::Column::remainder()
                                         .clip(true)

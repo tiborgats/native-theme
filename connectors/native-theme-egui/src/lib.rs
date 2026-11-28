@@ -200,27 +200,14 @@ mod style_diff;
 #[cfg(feature = "watch")]
 mod watch;
 
-pub use accessors::{
-    DefaultButton, border_color, border_corner_radius, border_corner_radius_lg, default_button,
-    dialog_button_order, disabled_opacity, disabled_text_color, expander_icon, focus_ring_color,
-    focus_ring_offset, focus_ring_width, font_family, font_size, font_weight, info_color,
-    info_text_color, input_frame, input_margin, is_high_contrast, is_reduced_motion,
-    is_reduced_transparency, line_height, list_header_active_background, list_header_font,
-    list_header_height, list_header_hover_background, mono_font_family, mono_font_size,
-    mono_font_weight, role_font_is_italic, role_font_weight, scaled_text_size,
-    scrollbar_groove_width, selection_inactive_background, selection_inactive_text_color,
-    text_area_frame, text_area_margin, text_role_font, text_role_line_height, text_role_weight,
-    text_scaling_factor, toolbar_button_checked_background, toolbar_button_checked_border_color,
-    tooltip_show_delay, warning_text_color, window_title_bar_font, window_title_bar_text_color,
-};
+pub use accessors::DefaultButton;
 pub use atlas::Note;
-pub use atlas::{Builder, NextBuilder, ThemeAtlas};
-pub use ext::{Loaded, SystemThemeExt, from_preset, from_system, to_theme};
+pub use atlas::{NextBuilder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use plugin::register_focus_shape;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 #[cfg(feature = "watch")]
-pub use watch::ThemeWatcher;
+pub use watch::{RebuildError, ThemeWatcher};
 #[cfg(test)]
 mod tripwires;
 
@@ -247,9 +234,7 @@ pub use native_theme;
 //                                         context.rs:252 and :2479)
 pub use native_theme::error::Error;
 pub use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, IconSet, TransformAnimation};
-pub use native_theme::theme::{
-    ColorMode, DialogButtonOrder, FontStyle, LayoutTheme, ResolvedTheme, ThemeMode,
-};
+pub use native_theme::theme::FontStyle;
 pub use native_theme::{AccessibilityPreferences, Result};
 
 #[cfg(target_os = "linux")]

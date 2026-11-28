@@ -3,10 +3,6 @@
 use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
-use native_theme::theme::ResolvedPadding;
-
-#[cfg(test)]
-use super::BuildInput;
 use super::base::{
     Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
 };
@@ -21,27 +17,12 @@ use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_li
 use crate::{Note, Role};
 
 /// What a role cell is built with besides its source: the scheme, epaint's Body row (§6.15),
-/// the font definitions a stated row height is fitted on ([`fit_row_padding`]), and whether a
-/// hover or press the source leaves `None` takes egui's own treatment (spec §10, rule 0, the
-/// 0.8.0 model's) or the 0.7.2 model's copy (§6.1).
+/// and the font definitions a stated row height is fitted on ([`fit_row_padding`]). A hover or
+/// press the source leaves `None` takes egui's own treatment (spec §10, rule 0).
 pub(crate) struct CellInput<'a> {
     pub scheme: egui::Theme,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
-    pub rule_0: bool,
-}
-
-impl<'a> CellInput<'a> {
-    /// The 0.7.2 model's: an unstated hover or press copies.
-    #[cfg(test)]
-    pub(crate) fn old(input: &BuildInput<'a>) -> Self {
-        Self {
-            scheme: input.scheme,
-            row_height: input.row_height,
-            defs: input.defs,
-            rule_0: false,
-        }
-    }
 }
 
 /// A [`CellInput`] with the treatment of an unstated state resolved.
@@ -53,18 +34,6 @@ struct Cx<'a> {
     unstated: Unstated<'a>,
     /// How a control's hovered, pressed and open fills reach their entries.
     layer: Layer,
-}
-
-/// One role's `Normal` cell from the 0.7.2 model.
-#[cfg(test)]
-pub(crate) fn role_cell(
-    role: Role,
-    base: &egui::Style,
-    input: &BuildInput<'_>,
-    notes: &mut Vec<Note>,
-) -> egui::Style {
-    let src = CellSource::old(input.theme, input.prefs);
-    role_cell_from(role, base, &src, &CellInput::old(input), notes)
 }
 
 /// One role's `Normal` cell: `base` copied, then the role's writes from `src` (§3.4).
@@ -81,12 +50,8 @@ pub(crate) fn role_cell_from(
         row_height: input.row_height,
         defs: input.defs,
         scaled_up: src.scaled_up,
-        unstated: if input.rule_0 {
-            Unstated::Egui(&own.visuals.widgets)
-        } else {
-            Unstated::Copy
-        },
-        layer: Layer::of_states(input.rule_0),
+        unstated: Unstated::Egui(&own.visuals.widgets),
+        layer: Layer::AsGiven,
     };
     let mut s = base.clone();
     match role {
@@ -473,17 +438,12 @@ fn menu(
     // where stated, the shortcut and a submenu's arrow then that far from the right edge too
     // (README, *Limits*); else the pair's mean
     let [top, right, bottom, left] = m.padding.values;
-    let items = ResolvedPadding {
-        top,
-        right: left.filter(|v| v.is_finite()).or(right),
-        bottom,
-        left,
-    };
+    let items = [top, left.filter(|v| v.is_finite()).or(right), bottom, left];
     let items = match m.outline.edge.width {
-        Some(width) => padding_with_line(&items, width),
-        None => padding_with_line(&items, 0.0),
+        Some(width) => padding_with_line(items, width),
+        None => padding_with_line(items, 0.0),
     };
-    s.spacing.button_padding.x = button_padding_outside(after_menu_style, &items).x;
+    s.spacing.button_padding.x = button_padding_outside(after_menu_style, items).x;
     // E4: a stated row height is drawn exactly and wins (S2); else a least height, which egui's
     // Button grows past (egui-0.37.0/src/theme/default_style.rs:97-101,
     // src/widgets/button.rs:351); else egui's own
@@ -992,7 +952,7 @@ fn toolbar(
             .map_or_else(|| cx.unstated.hovered(rest, own), to_color32);
         let pressed = active
             .color
-            .map_or_else(|| cx.unstated.active(rest, hovered, own), to_color32);
+            .map_or_else(|| cx.unstated.active(rest, own), to_color32);
         let own_width = |e: &egui::style::WidgetVisuals| e.bg_stroke.width;
         let mut width = |state: Read<f32>, entry: &egui::style::WidgetVisuals| {
             state.map(|(v, path)| {
@@ -1001,10 +961,10 @@ fn toolbar(
         };
         let hovered_width = width(hover.width, &w.hovered)
             .unwrap_or_else(|| cx.unstated.hovered(w.hovered.bg_stroke.width, own_width));
-        // the 0.7.2 model states no width: its entries keep their own, as before
+        // an unstated pressed width: what `unstated` gives over the active entry's own
         let resting = w.active.bg_stroke.width;
         let pressed_width = width(active.width, &w.active)
-            .unwrap_or_else(|| cx.unstated.active(resting, resting, own_width));
+            .unwrap_or_else(|| cx.unstated.active(resting, own_width));
         w.hovered.bg_stroke = egui::Stroke::new(hovered_width, hovered);
         w.active.bg_stroke = egui::Stroke::new(pressed_width, pressed);
     }
@@ -1175,10 +1135,10 @@ fn combo_box(
     );
     // E10: an open combo box, drawn from `open` under `ComboBox::CLASS_OPEN` whatever the
     // pointer does (egui-0.37.0/src/theme/default_style.rs:41-45), as Breeze draws it: the fill
-    // as the hover's reaches its entry (a 0.7.2 state layer over the idle fill, opaque is exact),
-    // the border at the width `write_states` put there. Unstated, `open` keeps the resting look.
+    // as the hover's reaches its entry, the border at the width `write_states` put there.
+    // Unstated, `open` keeps the resting look.
     if let Some(fill) = cb.open_fill {
-        s.visuals.widgets.open.weak_bg_fill = cx.layer.paint(fill, cb.fill[0].map(|(c, _)| c));
+        s.visuals.widgets.open.weak_bg_fill = cx.layer.paint(fill);
     }
     set_color(&mut s.visuals.widgets.open.bg_stroke.color, cb.open_border);
     set_length(
@@ -1310,9 +1270,10 @@ fn expander(
     // a stated side lies inside the border only where the frame is drawn (M9-178)
     let own_padding = own.spacing.button_padding;
     let padding = x.outside_padding();
+    let [_, outside_right, _, _] = padding;
     s.spacing.button_padding = egui::vec2(
-        padding.right.map_or(own_padding.x, clamp_length),
-        button_padding_outside(own_padding, &padding).y,
+        outside_right.map_or(own_padding.x, clamp_length),
+        button_padding_outside(own_padding, padding).y,
     );
     // the header's title is laid out in the Button font
     // (`egui/src/containers/collapsing_header.rs:518-523`)
@@ -1334,98 +1295,336 @@ fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
 )]
 mod tests {
     use egui::{FontFamily, FontId, TextStyle};
-    use native_theme::theme::ColorMode;
+    use native_theme::next::{
+        ButtonQuery, IconStated, PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TextStated,
+        TextStyle as NextText, Theme, ThemeContext, WidgetState as S,
+    };
 
     use super::*;
-    use crate::convert::{
-        clamp_length, composite_over, expander_padding_border, to_button_padding, to_color32,
-        to_corner_radius, unit_interval,
+    use crate::Note;
+    use crate::convert::{to_corner_radius, unit_interval};
+    use crate::next::build::{base_source, cell_source};
+    use crate::next::{
+        fill_of, padding_of as sides_of, radius_of, state_fill_of, state_text_color_of,
+        stroke_color_of, stroke_color_over, stroke_width_of, text_color_of, to_color32 as color32,
     };
-    use crate::install_tests::resolved;
-    use crate::style::BuildInput;
-    use crate::style::base::base_style;
-    use crate::{AccessibilityPreferences, LayoutTheme, Note, ResolvedTheme, Role};
+    use crate::style::base::base_style_from;
 
-    /// (cell, base, notes) of one role on one preset and mode.
-    fn cell(
-        preset: &str,
-        mode: ColorMode,
-        role: Role,
-    ) -> (egui::Style, egui::Style, ResolvedTheme, Vec<Note>) {
-        cell_of(resolved(preset, mode), mode, role)
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn resolved(preset: Preset, scheme: egui::Theme) -> ResolvedTheme {
+        Theme::preset(preset).resolve(&match scheme {
+            egui::Theme::Light => ThemeContext::light(),
+            egui::Theme::Dark => ThemeContext::dark(),
+        })
     }
 
-    /// [`cell`] of a resolved theme, which a test may have edited.
-    fn cell_of(
-        t: ResolvedTheme,
-        mode: ColorMode,
+    /// Every bundled preset in both schemes, so a row is met both stated and unstated.
+    fn every() -> impl Iterator<Item = (Preset, egui::Theme)> {
+        Preset::ALL
+            .iter()
+            .flat_map(|p| [(*p, egui::Theme::Light), (*p, egui::Theme::Dark)])
+    }
+
+    /// The base style of `r` on the 0.8.0 path (rule 0).
+    fn base_of(scheme: egui::Theme, r: &ResolvedTheme, notes: &mut Vec<Note>) -> egui::Style {
+        let src = base_source(r, notes);
+        base_style_from(scheme, None, &src, notes)
+    }
+
+    /// `role`'s cell over `base` from `src`, a source a test may have changed, on the 0.8.0
+    /// path (rule 0); `defs` the fonts a stated row height is fitted on.
+    fn cell_from(
+        scheme: egui::Theme,
         role: Role,
-    ) -> (egui::Style, egui::Style, ResolvedTheme, Vec<Note>) {
-        let scheme = if mode == ColorMode::Dark {
-            egui::Theme::Dark
-        } else {
-            egui::Theme::Light
-        };
-        let prefs = AccessibilityPreferences::default();
-        let layout = LayoutTheme::default();
-        let input = BuildInput {
+        base: &egui::Style,
+        src: &CellSource,
+        defs: Option<&egui::FontDefinitions>,
+        notes: &mut Vec<Note>,
+    ) -> egui::Style {
+        let input = CellInput {
             scheme,
-            theme: &t,
-            prefs: &prefs,
-            layout: &layout,
             row_height: None,
-            defs: None,
-            patch: None,
+            defs,
         };
+        role_cell_from(role, base, src, &input, notes)
+    }
+
+    /// (cell, base, notes) of one role on `r`, every note its reads and its build made.
+    fn cell(
+        r: &ResolvedTheme,
+        scheme: egui::Theme,
+        role: Role,
+    ) -> (egui::Style, egui::Style, Vec<Note>) {
         let mut notes = Vec::new();
-        let base = base_style(&input, &mut notes);
-        let c = role_cell(role, &base, &input, &mut notes);
-        (c, base, t, notes)
+        let base = base_of(scheme, r, &mut notes);
+        let src = cell_source(r, &mut notes);
+        let c = cell_from(scheme, role, &base, &src, None, &mut notes);
+        (c, base, notes)
+    }
+
+    /// What rule 0 gives an entry the theme states nothing for: egui's own where its entry
+    /// differs from its resting one, else `rest`.
+    fn by_rule_0<T: PartialEq + Copy>(own: T, own_rest: T, rest: T) -> T {
+        if own == own_rest { rest } else { own }
+    }
+
+    /// The `inactive`, `hovered` and `active` values of a property a role writes into its
+    /// states (§6.1): the stated rest, else the base's `base_rest`; a stated hover or press as
+    /// given, else egui's own `own` by rule 0 over the rest.
+    fn states<T: PartialEq + Copy>(stated: [Option<T>; 3], base_rest: T, own: [T; 3]) -> [T; 3] {
+        let [rest, hover, press] = stated;
+        let [own_rest, own_hover, own_press] = own;
+        let rest = rest.unwrap_or(base_rest);
+        [
+            rest,
+            hover.unwrap_or(by_rule_0(own_hover, own_rest, rest)),
+            press.unwrap_or(by_rule_0(own_press, own_rest, rest)),
+        ]
+    }
+
+    /// The `inactive`, `hovered` and `active` values of one property of `w`.
+    fn three<T>(w: &Widgets, f: impl Fn(&egui::style::WidgetVisuals) -> T) -> [T; 3] {
+        [f(&w.inactive), f(&w.hovered), f(&w.active)]
+    }
+
+    /// A part's stroke colour at rest, as the connector hands it to egui over `fill`.
+    fn line_over(part: &PartStyle, fill: egui::Color32) -> Option<egui::Color32> {
+        stroke_color_of(part).map(|c| stroke_color_over(part, c, Some(fill)))
+    }
+
+    /// The stroke colour a rule states for the queried state, over `fill` laid as `rest`'s:
+    /// transparent for a stroke stated as none (spec §10, rule 2).
+    fn state_line_over(
+        part: &PartStyle,
+        rest: &PartStyle,
+        fill: impl Into<Option<egui::Color32>>,
+    ) -> Option<egui::Color32> {
+        if !part.from_state.contains(PartStated::STROKE) {
+            return None;
+        }
+        let color = match part.stroke.prevailing() {
+            Stroke::None => egui::Color32::TRANSPARENT,
+            _ => stroke_color_of(part)?,
+        };
+        Some(stroke_color_over(rest, color, fill.into()))
+    }
+
+    /// The fill an entry paints under its stroke, as the role writes it.
+    fn painted_fill(
+        painted: Option<FillField>,
+        e: &egui::style::WidgetVisuals,
+    ) -> Option<egui::Color32> {
+        painted.map(|field| match field {
+            FillField::Weak => e.weak_bg_fill,
+            FillField::Bg => e.bg_fill,
+        })
+    }
+
+    /// The border a role writes from `rest` into its five entries (`border_all`), and its
+    /// hovered and pressed outline from `[hover, press]` where a rule states it, else egui's own
+    /// by rule 0 (`state_borders`), each colour laid over the entry's `painted` fill;
+    /// `keeps_base`: a colour or width stated at none of the three keeps the base's in
+    /// `hovered` and `active` (`role_state_borders`).
+    fn assert_borders(
+        at: &str,
+        scheme: egui::Theme,
+        (c, base): (&egui::Style, &egui::Style),
+        rest: &PartStyle,
+        [hover, press]: [&PartStyle; 2],
+        painted: Option<FillField>,
+        keeps_base: bool,
+    ) {
+        assert_borders_open(
+            at,
+            scheme,
+            (c, base),
+            rest,
+            [hover, press],
+            painted,
+            keeps_base,
+            None,
+        );
+    }
+
+    /// [`assert_borders`] of a role that writes the open entry's outline colour `open` where
+    /// the theme states one (the combo box, E10).
+    #[allow(clippy::too_many_arguments, reason = "one check's inputs")]
+    fn assert_borders_open(
+        at: &str,
+        scheme: egui::Theme,
+        (c, base): (&egui::Style, &egui::Style),
+        rest: &PartStyle,
+        [hover, press]: [&PartStyle; 2],
+        painted: Option<FillField>,
+        keeps_base: bool,
+        open: Option<egui::Color32>,
+    ) {
+        let w = &c.visuals.widgets;
+        let bw = &base.visuals.widgets;
+        let own = scheme.default_style().visuals.widgets;
+        let rest_color = |e: &egui::style::WidgetVisuals| {
+            stroke_color_of(rest).map(|col| stroke_color_over(rest, col, painted_fill(painted, e)))
+        };
+        let width = stroke_width_of(rest).map(clamp_length);
+        for (e, be, stated) in [
+            (&w.noninteractive, &bw.noninteractive, None),
+            (&w.inactive, &bw.inactive, None),
+            (&w.open, &bw.open, open),
+        ] {
+            assert_eq!(
+                e.bg_stroke.color,
+                stated
+                    .or_else(|| rest_color(e))
+                    .unwrap_or(be.bg_stroke.color),
+                "{at}"
+            );
+            assert_eq!(
+                e.bg_stroke.width,
+                width.unwrap_or(be.bg_stroke.width),
+                "{at}"
+            );
+        }
+        assert_eq!(
+            w.noninteractive.corner_radius,
+            corners_or(rest, bw.noninteractive.corner_radius),
+            "{at}"
+        );
+        for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
+            assert_eq!(
+                e.corner_radius,
+                corners_or(rest, bw.inactive.corner_radius),
+                "{at}"
+            );
+        }
+        let colors = [hover, press].map(|part| state_line_over(part, rest, None));
+        let no_color = stroke_color_of(rest).is_none() && colors.iter().all(Option::is_none);
+        let no_width = width.is_none() && [hover, press].iter().all(|p| state_width(p).is_none());
+        for (e, be, own_e, part) in [
+            (&w.hovered, &bw.hovered, &own.hovered, hover),
+            (&w.active, &bw.active, &own.active, press),
+        ] {
+            let color = if keeps_base && no_color {
+                be.bg_stroke.color
+            } else {
+                state_line_over(part, rest, painted_fill(painted, e)).unwrap_or(by_rule_0(
+                    own_e.bg_stroke.color,
+                    own.inactive.bg_stroke.color,
+                    rest_color(e).unwrap_or(be.bg_stroke.color),
+                ))
+            };
+            assert_eq!(e.bg_stroke.color, color, "{at}");
+            let stroke_width = if keeps_base && no_width {
+                be.bg_stroke.width
+            } else {
+                state_width(part).unwrap_or(by_rule_0(
+                    own_e.bg_stroke.width,
+                    own.inactive.bg_stroke.width,
+                    width.unwrap_or(be.bg_stroke.width),
+                ))
+            };
+            assert_eq!(e.bg_stroke.width, stroke_width, "{at}");
+        }
+    }
+
+    /// The stroke width a rule states for the queried state, as egui takes it.
+    fn state_width(part: &PartStyle) -> Option<f32> {
+        part.from_state
+            .contains(PartStated::STROKE)
+            .then(|| stroke_width_of(part).map(clamp_length))
+            .flatten()
+    }
+
+    /// A text style's size where stated.
+    fn size_of(text: &NextText) -> Option<f32> {
+        text.stated
+            .contains(TextStated::SIZE_PX)
+            .then_some(text.size_px)
+    }
+
+    /// B3's override of a stated size, else the base's.
+    fn font_or(text: &NextText, base: &egui::Style) -> Option<FontId> {
+        size_of(text)
+            .map(|size| FontId::new(size, FontFamily::Proportional))
+            .or_else(|| base.override_font_id.clone())
+    }
+
+    /// The size a `text_styles` slot holds.
+    fn slot(s: &egui::Style, slot: TextStyle) -> Option<f32> {
+        s.text_styles.get(&slot).map(|font| font.size)
+    }
+
+    /// A length where stated, clamped as the sink takes it, else `own`.
+    fn length_or(v: Option<f32>, own: f32) -> f32 {
+        v.map_or(own, clamp_length)
+    }
+
+    /// A part's corners where stated, as egui rounds them over `own`, else `own`.
+    fn corners_or(part: &PartStyle, own: egui::CornerRadius) -> egui::CornerRadius {
+        radius_of(part).map_or(own, |r| to_corner_radius(own, r))
+    }
+
+    /// `Spacing::button_padding` of a part's stated sides measured from the outside of its
+    /// stroke, over `own`.
+    fn padding_or(part: &PartStyle, own: egui::Vec2) -> egui::Vec2 {
+        padding_inside(part, part, own)
+    }
+
+    /// [`padding_or`] of `part`'s sides inside the stroke of `outline`.
+    fn padding_inside(part: &PartStyle, outline: &PartStyle, own: egui::Vec2) -> egui::Vec2 {
+        let sides = match stroke_width_of(outline) {
+            Some(width) => padding_with_line(sides_of(part), width),
+            None => sides_of(part),
+        };
+        button_padding_outside(own, sides)
     }
 
     /// The expander cell's padding counts the border's width inside a stated side only where
-    /// `expander.frame_enabled` is true, the frame the companion crate draws round header and
-    /// body; elsewhere the header draws no outline (M9-178), and the side is the padding alone,
-    /// as the iced connector's since M9-176 (round 4 review, item 17 minor 7): windows-11
-    /// states the left side 16 and the right 0, its border 1 wide.
+    /// a frame holds header and body (`expander.frame_enabled`), the frame the companion crate
+    /// draws round them; elsewhere the header draws no outline (M9-178), and the side is the
+    /// padding alone, as the iced connector's since M9-176 (round 4 review, item 17 minor 7):
+    /// windows-11 states the header's left and right sides and a container border with a width.
     #[test]
-    fn the_expander_padding_counts_the_border_only_where_the_frame_is_drawn() {
-        let t = resolved("windows-11", ColorMode::Light);
-        let width = t.expander.border.line_width;
+    fn the_expander_padding_counts_the_border_only_where_the_frame_is_drawn() -> TestResult {
+        let r = resolved(Preset::Windows11, egui::Theme::Light);
+        let x = &r.expander;
+        let width = stroke_width_of(&x.container(S::NONE)).ok_or("windows-11's border width")?;
         assert!(width > 0.0, "windows-11's expander border has a width");
-        let arrow = t.expander.arrow_icon_size;
-        for (frame, inside) in [(Some(true), width), (Some(false), 0.0), (None, 0.0)] {
-            let mut t = t.clone();
-            t.expander.frame_enabled = frame;
-            let prefs = AccessibilityPreferences::default();
-            let layout = LayoutTheme::default();
-            let input = BuildInput {
-                scheme: egui::Theme::Light,
-                theme: &t,
-                prefs: &prefs,
-                layout: &layout,
-                row_height: None,
-                defs: None,
-                patch: None,
-            };
-            let mut notes = Vec::new();
-            let base = base_style(&input, &mut notes);
-            let c = role_cell(Role::Expander, &base, &input, &mut notes);
-            let p = &t.expander.border.padding;
-            let (Some(left), Some(right)) = (p.left, p.right) else {
-                panic!("windows-11 states the expander's left and right padding");
-            };
+        let arrow = x.arrow(S::NONE);
+        assert!(arrow.stated.contains(IconStated::SIZE));
+        let [_, right, _, left] = sides_of(&x.header(S::NONE));
+        let (Some(left), Some(right)) = (left, right) else {
+            return Err("windows-11 states the expander header's left and right padding".into());
+        };
+        let mut notes = Vec::new();
+        let base = base_of(egui::Theme::Light, &r, &mut notes);
+        let mut src = cell_source(&r, &mut notes);
+        for (framed, inside) in [(true, width), (false, 0.0)] {
+            src.expander.framed = framed;
+            let c = cell_from(
+                egui::Theme::Light,
+                Role::Expander,
+                &base,
+                &src,
+                None,
+                &mut notes,
+            );
             assert_eq!(
                 c.spacing.indent,
-                clamp_length(2.0 * (left + inside) + arrow),
-                "frame_enabled {frame:?}: the leading padding"
+                clamp_length(2.0 * (left + inside) + arrow.size),
+                "framed {framed}: the leading padding"
             );
             assert_eq!(
                 c.spacing.button_padding.x,
                 clamp_length(right + inside),
-                "frame_enabled {frame:?}: the trailing padding"
+                "framed {framed}: the trailing padding"
             );
         }
+        assert_eq!(
+            cell_source(&r, &mut notes).expander.framed,
+            x.frame_enabled == Some(true)
+        );
+        Ok(())
     }
 
     /// The five entries, in `Widgets`' field order.
@@ -1441,188 +1640,253 @@ mod tests {
 
     /// §5.3, §6.1: egui's strong text is `widgets.active.text_color()` (`egui/src/style.rs:1147-1149`),
     /// so the base style writes the panel's text colour there; windows-11 light's pressed-button
-    /// text `#0000009e` (`native-theme/src/presets/windows-11.toml:132`), against its window text
-    /// `#000000e4`, stays in the Button cell.
+    /// label, a rule's for `PRESSED` and not its window text, stays in the Button cell.
     #[test]
-    fn strong_text_is_the_panel_text_and_the_button_cell_keeps_its_pressed_pair() {
-        let (c, base, t, _) = cell("windows-11", ColorMode::Light, Role::Button);
-        assert_ne!(t.defaults.text_color, t.button.active_text_color);
-        assert_eq!(
-            base.visuals.strong_text_color(),
-            to_color32(t.defaults.text_color)
-        );
-        assert_eq!(
-            base.visuals.widgets.active.fg_stroke.color,
-            to_color32(t.defaults.text_color)
-        );
-        assert_eq!(
-            c.visuals.widgets.active.fg_stroke.color,
-            to_color32(t.button.active_text_color)
-        );
+    fn strong_text_is_the_panel_text_and_the_button_cell_keeps_its_pressed_pair() -> TestResult {
+        let r = resolved(Preset::Windows11, egui::Theme::Light);
+        let (c, base, _) = cell(&r, egui::Theme::Light, Role::Button);
+        let text = r
+            .colors
+            .window
+            .foreground
+            .map(color32)
+            .ok_or("windows-11 states its window text")?;
+        let pressed = state_text_color_of(&r.button.label(S::PRESSED))
+            .ok_or("windows-11 states its pressed button label")?;
+        assert_ne!(text, pressed);
+        assert_eq!(base.visuals.strong_text_color(), text);
+        assert_eq!(base.visuals.widgets.active.fg_stroke.color, text);
+        assert_eq!(c.visuals.widgets.active.fg_stroke.color, pressed);
+        Ok(())
     }
 
-    /// §6.4: a transparent box fill is reported under the leaf whose value it is — the
-    /// widget's own `background_color` when `unchecked_background` is `None`.
+    /// §6.4: a transparent box fill is reported under the home whose value it is, the resting
+    /// indicator's, and not under the hovered or pressed box's, which kde-breeze states opaque.
     #[test]
-    fn a_transparent_checkbox_fill_names_the_leaf_it_came_from() {
-        let mut t = resolved("kde-breeze", ColorMode::Light);
-        t.checkbox.unchecked_background = None;
-        t.checkbox.background_color = Rgba {
-            a: 0,
-            ..t.checkbox.background_color
-        };
-        let prefs = AccessibilityPreferences::default();
-        let layout = LayoutTheme::default();
-        let input = BuildInput {
-            scheme: egui::Theme::Light,
-            theme: &t,
-            prefs: &prefs,
-            layout: &layout,
-            row_height: None,
-            defs: None,
-            patch: None,
-        };
+    fn a_transparent_checkbox_fill_names_the_leaf_it_came_from() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
         let mut notes = Vec::new();
-        let base = base_style(&input, &mut notes);
+        let base = base_of(egui::Theme::Light, &r, &mut notes);
+        let mut src = cell_source(&r, &mut notes);
+        let (rest, home) = src.checkbox.fill[0].ok_or("kde-breeze states its indicator fill")?;
+        assert_eq!(home, "checkbox.indicator(NONE).fill");
+        src.checkbox.fill[0] = Some((Rgba { a: 0, ..rest }, home));
         let mut notes = Vec::new();
-        let _ = role_cell(Role::Checkbox, &base, &input, &mut notes);
-        assert!(
-            notes.contains(&Note::TransparentFill {
-                path: "checkbox.background_color"
-            }),
-            "{notes:?}"
+        let _ = cell_from(
+            egui::Theme::Light,
+            Role::Checkbox,
+            &base,
+            &src,
+            None,
+            &mut notes,
         );
-        assert!(
-            !notes.contains(&Note::TransparentFill {
-                path: "checkbox.unchecked_background"
-            }),
-            "{notes:?}"
-        );
+        assert_eq!(notes, vec![Note::TransparentFill { path: home }]);
+        Ok(())
     }
 
-    /// The presets every per-role test reads: a light and a dark one from each platform
-    /// family, so a soft option is met both stated and `None`.
-    const PRESETS: [(&str, ColorMode); 6] = [
-        ("adwaita", ColorMode::Light),
-        ("kde-breeze", ColorMode::Dark),
-        ("windows-11", ColorMode::Light),
-        ("macos-monterey", ColorMode::Dark),
-        ("material-3", ColorMode::Light),
-        ("catppuccin-mocha", ColorMode::Dark),
-    ];
-
-    /// §5.3's Button rows, each at the entries §6.1 names, plus `selection.*` (§6.2) and B3.
+    /// §5.3's Button rows, each at the entries §6.1 names, plus `selection.*` (§6.2) and B3,
+    /// on every preset in both schemes: the fills, labels and borders of `button.body` and
+    /// `button.label` at rest, hovered and pressed (egui's `active` the `FOCUS_VISIBLE` border
+    /// where stated, else the `PRESSED` one), a state the theme leaves unstated egui's own
+    /// (rule 0); and a source that states the hover border alone, which no preset does:
+    /// `hovered` takes it, `active` egui's own.
     #[test]
-    fn button_cell_writes_its_rows() {
-        // a theme that states the hover border alone, which no preset does: `active` takes it
-        let mut hover_only = resolved("adwaita", ColorMode::Light);
-        hover_only.button.hover_border_color = Some(Rgba::rgb(255, 0, 0));
-        hover_only.button.focus_border_color = None;
-        for (preset, mode, t) in [
-            (
-                "adwaita",
-                ColorMode::Light,
-                resolved("adwaita", ColorMode::Light),
-            ),
-            (
-                "windows-11",
-                ColorMode::Dark,
-                resolved("windows-11", ColorMode::Dark),
-            ),
-            (
-                "kde-breeze",
-                ColorMode::Dark,
-                resolved("kde-breeze", ColorMode::Dark),
-            ),
-            (
-                "adwaita, the hover border alone",
-                ColorMode::Light,
-                hover_only,
-            ),
-        ] {
-            let (c, base, t, notes) = cell_of(t, mode, Role::Button);
-            let b = &t.button;
+    fn button_cell_writes_its_rows() -> TestResult {
+        let mut cases = Vec::new();
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
+            let mut notes = Vec::new();
+            let src = cell_source(&r, &mut notes);
+            assert!(notes.is_empty(), "{preset:?} {scheme:?}: {notes:?}");
+            cases.push((format!("{preset:?} {scheme:?}"), preset, scheme, r, src));
+        }
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let mut hover_only = cell_source(&r, &mut Vec::new());
+        let red = Rgba::rgb(255, 0, 0);
+        hover_only.button.states.state_border = [StateLine::colour(Some(red)), None];
+        cases.push((
+            "adwaita, the hover border alone".to_owned(),
+            Preset::Adwaita,
+            egui::Theme::Light,
+            r,
+            hover_only,
+        ));
+        for (at, preset, scheme, r, src) in &cases {
+            let (preset, scheme) = (*preset, *scheme);
+            let mut notes = Vec::new();
+            let base = base_of(scheme, r, &mut notes);
+            let c = cell_from(scheme, Role::Button, &base, src, None, &mut notes);
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            let b = &r.button;
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| b.body(s));
+            let focus = b.body(S::FOCUS_VISIBLE);
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
-            // fills: idle into {inactive,open}, layers composited into hovered/active (C17)
-            assert_eq!(w.inactive.weak_bg_fill, to_color32(b.background_color));
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            // fills: idle into {inactive,open}, a stated hover or press as given (C17)
+            let rest_fill = fill_of(&rest, "button.body(NONE).fill")?;
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "button.body(HOVER).fill")?,
+                    state_fill_of(&press, "button.body(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
+            );
+            assert_eq!(three(w, |e| e.weak_bg_fill), fills, "{at}");
             assert_eq!(
                 w.open.weak_bg_fill,
-                to_color32(b.background_color),
-                "open copies inactive here, not the title bar"
+                rest_fill.map_or(bw.open.weak_bg_fill, |_| fills[0]),
+                "{at}: open copies inactive here, not the title bar"
             );
+            // text: {noninteractive,inactive,open} the label at rest; hovered/active theirs
+            let rest_text = text_color_of(&b.label(S::NONE));
+            let texts = states(
+                [
+                    rest_text,
+                    state_text_color_of(&b.label(S::HOVER)),
+                    state_text_color_of(&b.label(S::PRESSED)),
+                ],
+                bw.inactive.fg_stroke.color,
+                three(&own, |e| e.fg_stroke.color),
+            );
+            assert_eq!(three(w, |e| e.fg_stroke.color), texts, "{at}");
+            assert_eq!(w.open.fg_stroke.color, texts[0], "{at}");
             assert_eq!(
-                w.hovered.weak_bg_fill,
-                composite_over(b.hover_background, b.background_color)
+                w.noninteractive.fg_stroke.color,
+                rest_text.map_or(bw.noninteractive.fg_stroke.color, |_| texts[0]),
+                "{at}"
             );
-            assert_eq!(
-                w.active.weak_bg_fill,
-                composite_over(
-                    b.active_background.unwrap_or(b.hover_background),
-                    b.background_color
-                )
-            );
-            // text: {noninteractive,inactive,open} ← font.color; hovered/active ← their leaves
-            for e in [&w.noninteractive, &w.inactive, &w.open] {
-                assert_eq!(e.fg_stroke.color, to_color32(b.font.color));
-            }
-            assert_eq!(w.hovered.fg_stroke.color, to_color32(b.hover_text_color));
-            assert_eq!(w.active.fg_stroke.color, to_color32(b.active_text_color));
-            // border in all five entries, colour as stated (§6.13 folds only `defaults.border.color`);
-            // hovered the hover border, active the focus border, else the hover border
-            let hover = b.hover_border_color.unwrap_or(b.border.color);
-            let focus = b
-                .focus_border_color
-                .or(b.hover_border_color)
-                .unwrap_or(b.border.color);
-            for (e, colour) in [
-                (&w.noninteractive, b.border.color),
-                (&w.inactive, b.border.color),
-                (&w.hovered, hover),
-                (&w.active, focus),
-                (&w.open, b.border.color),
+            // the border: the resting one in all five entries; hovered the hover border,
+            // active the focus border, else the pressed one, each where stated, else rule 0
+            let width = stroke_width_of(&rest).map(clamp_length);
+            for (e, be) in [
+                (&w.noninteractive, &bw.noninteractive),
+                (&w.inactive, &bw.inactive),
+                (&w.open, &bw.open),
             ] {
-                assert_eq!(e.bg_stroke.color, to_color32(colour), "{preset}");
-                assert_eq!(e.bg_stroke.width, clamp_length(b.border.line_width));
+                let fill = e.weak_bg_fill;
                 assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        b.border.corner_radius
-                    )
+                    e.bg_stroke.color,
+                    line_over(&rest, fill).unwrap_or(be.bg_stroke.color),
+                    "{at}"
+                );
+                assert_eq!(
+                    e.bg_stroke.width,
+                    width.unwrap_or(be.bg_stroke.width),
+                    "{at}"
                 );
             }
-            if preset == "kde-breeze" {
-                // Breeze's highlight (docs/platform-facts.md §2.3, `hover_border_color`)
+            // egui's `active` is press and keyboard focus alike: the focus border where
+            // stated, else the pressed one
+            let pressing = if focus.from_state.contains(PartStated::STROKE) {
+                &focus
+            } else {
+                &press
+            };
+            let alone = at.as_str() == "adwaita, the hover border alone";
+            let (hover_color, hover_width, focus_color, focus_width) = if alone {
+                (Some(to_color32(red)), None, None, None)
+            } else {
+                (
+                    state_line_over(&hover, &rest, w.hovered.weak_bg_fill),
+                    state_width(&hover),
+                    state_line_over(pressing, &rest, w.active.weak_bg_fill),
+                    state_width(pressing),
+                )
+            };
+            assert_eq!(
+                w.hovered.bg_stroke.color,
+                hover_color.unwrap_or(by_rule_0(
+                    own.hovered.bg_stroke.color,
+                    own.inactive.bg_stroke.color,
+                    line_over(&rest, w.hovered.weak_bg_fill).unwrap_or(bw.hovered.bg_stroke.color)
+                )),
+                "{at}"
+            );
+            assert_eq!(
+                w.active.bg_stroke.color,
+                focus_color.unwrap_or(by_rule_0(
+                    own.active.bg_stroke.color,
+                    own.inactive.bg_stroke.color,
+                    line_over(&rest, w.active.weak_bg_fill).unwrap_or(bw.active.bg_stroke.color)
+                )),
+                "{at}"
+            );
+            assert_eq!(
+                w.hovered.bg_stroke.width,
+                hover_width.unwrap_or(by_rule_0(
+                    own.hovered.bg_stroke.width,
+                    own.inactive.bg_stroke.width,
+                    width.unwrap_or(bw.hovered.bg_stroke.width)
+                )),
+                "{at}"
+            );
+            assert_eq!(
+                w.active.bg_stroke.width,
+                focus_width.unwrap_or(by_rule_0(
+                    own.active.bg_stroke.width,
+                    own.inactive.bg_stroke.width,
+                    width.unwrap_or(bw.active.bg_stroke.width)
+                )),
+                "{at}"
+            );
+            for (e, be) in [
+                (&w.noninteractive, &bw.noninteractive),
+                (&w.inactive, &bw.inactive),
+                (&w.hovered, &bw.inactive),
+                (&w.active, &bw.inactive),
+                (&w.open, &bw.inactive),
+            ] {
+                assert_eq!(e.corner_radius, corners_or(&rest, be.corner_radius), "{at}");
+            }
+            if preset == Preset::KdeBreeze {
+                // Breeze's highlight (docs/platform-facts.md §2.3), its hover and focus outline
                 let highlight = egui::Color32::from_rgb(0x3d, 0xae, 0xe9);
-                assert_eq!(w.hovered.bg_stroke.color, highlight);
-                assert_eq!(w.active.bg_stroke.color, highlight);
+                assert_eq!(w.hovered.bg_stroke.color, highlight, "{at}");
+                assert_eq!(w.active.bg_stroke.color, highlight, "{at}");
             }
             // the selected (primary) button (§6.2)
+            let primary = ButtonQuery::primary();
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(b.primary_background)
+                fill_of(&b.body(primary), "button.body(NONE; variant=Primary).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.color,
-                to_color32(b.primary_text_color)
+                text_color_of(&b.label(primary)).unwrap_or(base.visuals.selection.stroke.color),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.width,
                 base.visuals.selection.stroke.width
             );
             // sizes and gaps
-            assert_eq!(c.spacing.interact_size.y, clamp_length(b.min_height));
+            assert_eq!(
+                c.spacing.interact_size.y,
+                length_or(rest.min_size[1], base.spacing.interact_size.y),
+                "{at}"
+            );
             assert_eq!(c.spacing.icon_spacing, clamp_length(b.icon_text_gap));
             assert_eq!(
                 c.spacing.button_padding,
-                to_button_padding(base.spacing.button_padding, &b.border)
+                padding_or(&rest, base.spacing.button_padding),
+                "{at}"
             );
-            assert_eq!(c.visuals.disabled_alpha, unit_interval(b.disabled_opacity));
+            assert_eq!(
+                c.visuals.disabled_alpha,
+                b.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
+            );
             // B3: the font travels on override_font_id, never on text_styles[Button]
             assert_eq!(
                 c.override_font_id,
-                Some(FontId::new(b.font.size, FontFamily::Proportional))
+                font_or(&b.label(S::NONE), &base),
+                "{at}"
             );
             assert_eq!(c.text_styles, base.text_styles);
             // inherited from the base, untouched (§3.4)
@@ -1638,54 +1902,81 @@ mod tests {
                 "the thumb colour stays"
             );
         }
+        Ok(())
     }
 
     /// §5.2's Menu rows over `menu_style` (§3.4): the item's border, radius and padding, the
     /// hover highlight as given into {hovered,active,open}, its outline there where the theme
     /// states one (E1), and the frame left to the base.
     #[test]
-    fn menu_cell_applies_menu_style_then_its_rows() {
-        let (c, base, t, notes) = cell("kde-breeze", ColorMode::Light, Role::Menu);
-        let m = &t.menu;
+    fn menu_cell_applies_menu_style_then_its_rows() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
+        let m = &r.menu;
         let w = &c.visuals.widgets;
         assert!(notes.is_empty(), "{notes:?}");
         // menu_style's resting item stands: transparent, no outline unless the theme states one
         assert_eq!(w.inactive.weak_bg_fill, egui::Color32::TRANSPARENT);
         // the row highlight, as given (C17), in the three entries; open copies hovered
+        let hover = state_fill_of(&m.item(S::HOVER), "menu.item(HOVER).fill")?
+            .ok_or("kde-breeze states its hovered menu item")?;
+        let hover_text = state_text_color_of(&m.item_label(S::HOVER))
+            .ok_or("kde-breeze states its hovered menu label")?;
         for e in [&w.hovered, &w.active, &w.open] {
-            assert_eq!(e.weak_bg_fill, to_color32(m.hover_background));
-            assert_eq!(e.fg_stroke.color, to_color32(m.hover_text_color));
+            assert_eq!(e.weak_bg_fill, hover);
+            assert_eq!(e.fg_stroke.color, hover_text);
         }
+        let text = text_color_of(&m.item_label(S::NONE)).ok_or("kde-breeze's menu label")?;
         for e in [&w.noninteractive, &w.inactive] {
-            assert_eq!(e.fg_stroke.color, to_color32(m.font.color));
+            assert_eq!(e.fg_stroke.color, text);
         }
         // E1: the hovered, open and pressed item outlined in Breeze's `focusOutlineColor()`
-        // at `defaults.border.line_width` (docs/platform-facts.md §2.6), the resting item's
-        // border unchanged; the radius in the four interactive entries, 4.5 drawn 5
+        // at the line width (docs/platform-facts.md §2.6), the resting item's border
+        // unchanged; the radius in the four interactive entries, 4.5 drawn 5
         let outline = egui::Stroke::new(1.0, egui::Color32::from_rgb(0x39, 0x9a, 0xcc));
         for e in [&w.hovered, &w.open, &w.active] {
             assert_eq!(e.bg_stroke, outline);
         }
-        assert_eq!(w.inactive.bg_stroke.color, to_color32(m.border.color));
+        let mut styled = base.clone();
+        egui::containers::menu::menu_style(&mut styled);
+        let sw = &styled.visuals.widgets;
+        let item = m.item(S::NONE);
+        assert_eq!(
+            w.inactive.bg_stroke.color,
+            line_over(&item, w.inactive.weak_bg_fill).unwrap_or(sw.inactive.bg_stroke.color)
+        );
         assert_eq!(
             w.inactive.bg_stroke.width,
-            clamp_length(m.border.line_width)
+            stroke_width_of(&item).map_or(sw.inactive.bg_stroke.width, clamp_length)
         );
         for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
             assert_eq!(e.corner_radius, egui::CornerRadius::same(5));
         }
         assert_eq!(
-            w.noninteractive.bg_stroke.color,
-            to_color32(m.separator_color)
+            Some(w.noninteractive.bg_stroke.color),
+            fill_of(&m.separator(S::NONE), "menu.separator(NONE).fill")?
         );
         // E2 is not drawn (S6): the pressed item is the hovered one, outline included, though
         // the theme states Breeze's pressed look
-        assert!(m.active_background.is_some() && m.active_text_color.is_some());
-        assert_eq!(w.active, w.hovered);
+        assert!(m.item(S::PRESSED).from_state.contains(PartStated::FILL));
+        assert!(state_text_color_of(&m.item_label(S::PRESSED)).is_some());
+        // the text stroke's width, which the theme never states, is egui's own (rule 0)
+        let own = egui::Theme::Light.default_style().visuals.widgets;
+        assert_eq!(
+            w.active.fg_stroke.width,
+            by_rule_0(
+                own.active.fg_stroke.width,
+                own.inactive.fg_stroke.width,
+                w.inactive.fg_stroke.width
+            )
+        );
+        let mut active = w.active;
+        active.fg_stroke.width = w.hovered.fg_stroke.width;
+        assert_eq!(active, w.hovered);
         assert_eq!(c.spacing.icon_spacing, clamp_length(m.icon_text_gap));
         assert_eq!(
-            c.text_styles.get(&TextStyle::Body).unwrap().size,
-            m.font.size
+            slot(&c, TextStyle::Body),
+            size_of(&m.item_label(S::NONE)).or(slot(&base, TextStyle::Body))
         );
         assert_eq!(c.override_font_id, None, "menu items read Body (B3)");
         // the frame is the base style's (§5.2, §5.9), its items inset by the panel padding (E4)
@@ -1701,141 +1992,180 @@ mod tests {
         assert_eq!(c.spacing.interact_size.y, 29.0);
 
         // a theme that states no outline: the item's border, in the four interactive entries only
-        let (c, base, t, notes) = cell("adwaita", ColorMode::Light, Role::Menu);
-        let m = &t.menu;
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
+        let m = &r.menu;
         assert!(notes.is_empty(), "{notes:?}");
-        assert_eq!(m.hover_border_color, None);
+        assert!(
+            !m.item(S::HOVER).from_state.contains(PartStated::STROKE),
+            "adwaita states no hovered item outline"
+        );
+        let item = m.item(S::NONE);
         let w = &c.visuals.widgets;
-        for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
-            assert_eq!(e.bg_stroke.color, to_color32(m.border.color));
-            assert_eq!(e.bg_stroke.width, clamp_length(m.border.line_width));
+        let mut styled = base.clone();
+        egui::containers::menu::menu_style(&mut styled);
+        let sw = &styled.visuals.widgets;
+        for (e, se) in [
+            (&w.inactive, &sw.inactive),
+            (&w.hovered, &sw.hovered),
+            (&w.active, &sw.active),
+            (&w.open, &sw.open),
+        ] {
+            assert_eq!(
+                e.bg_stroke.color,
+                line_over(&item, e.weak_bg_fill).unwrap_or(se.bg_stroke.color)
+            );
+            assert_eq!(
+                e.bg_stroke.width,
+                stroke_width_of(&item).map_or(se.bg_stroke.width, clamp_length)
+            );
             assert_eq!(
                 e.corner_radius,
-                to_corner_radius(
-                    base.visuals.widgets.inactive.corner_radius,
-                    m.border.corner_radius
-                )
+                corners_or(&item, sw.inactive.corner_radius)
             );
         }
         assert_eq!(c.spacing.menu_margin, base.spacing.menu_margin);
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
         // (`egui/src/containers/menu.rs:23`), its `x` the stated left side on both sides (E4),
-        // else the pair's mean; the row `menu.row_height`, else the least height, else egui's
-        // own (§2 *Unstated sizes*), not the base's `button.min_height`
-        for preset in ["kde-breeze", "adwaita"] {
-            let (c, base, t, _) = cell(preset, ColorMode::Light, Role::Menu);
-            let m = &t.menu;
+        // else the pair's mean; the row the item's height it is held to, else its least
+        // height, else egui's own (§2 *Unstated sizes*), not the base's button height
+        for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+            let r = resolved(preset, egui::Theme::Light);
+            let (c, base, _) = cell(&r, egui::Theme::Light, Role::Menu);
+            let item = r.menu.item(S::NONE);
             let mut after_menu_style = base.clone();
             egui::containers::menu::menu_style(&mut after_menu_style);
-            let pair = to_button_padding(after_menu_style.spacing.button_padding, &m.border);
-            let x = match m.border.padding.left {
-                Some(left) => left + m.border.line_width,
-                None => pair.x,
+            let pair = padding_or(&item, after_menu_style.spacing.button_padding);
+            let [_, _, _, left] = sides_of(&item);
+            let x = match (left, stroke_width_of(&item)) {
+                (Some(left), Some(width)) => clamp_length(left + width),
+                (Some(left), None) => clamp_length(left),
+                (None, _) => pair.x,
             };
-            assert_eq!(c.spacing.button_padding.x, x, "{preset}");
-            if m.row_height.is_none() {
-                assert_eq!(c.spacing.button_padding.y, pair.y, "{preset}");
+            assert_eq!(c.spacing.button_padding.x, x, "{preset:?}");
+            if item.max_size[1].is_none() {
+                assert_eq!(c.spacing.button_padding.y, pair.y, "{preset:?}");
             }
             let own = egui::Theme::Light.default_style().spacing.interact_size.y;
-            let row = m.row_height.or(m.min_row_height).map_or(own, clamp_length);
-            assert_eq!(c.spacing.interact_size.y, row, "{preset}");
+            let row = item.max_size[1]
+                .or(item.min_size[1])
+                .map_or(own, clamp_length);
+            assert_eq!(c.spacing.interact_size.y, row, "{preset:?}");
         }
+        Ok(())
     }
 
     /// E4: `menu.min_row_height` is a least height in the menu cell's `interact_size.y`, which
     /// egui's `Button` grows past, and fits no padding; a stated `menu.row_height` wins over it
     /// (S2) and is fitted as today; with neither, egui's own.
     #[test]
-    fn the_menu_row_is_at_least_min_row_height_unless_a_row_height_is_stated() {
-        let built = |t: &ResolvedTheme| {
-            let atlas = crate::ThemeAtlas::builder("t", t, t).build();
-            let mut s = egui::Style::default();
-            atlas
-                .role_modifier(egui::Theme::Light, Role::Menu, crate::RoleVariant::Normal)
-                .apply(&mut s);
-            s
-        };
-        let mut t = crate::install_tests::resolved("kde-breeze", ColorMode::Light);
-        assert_eq!(
-            (t.menu.row_height, t.menu.min_row_height),
-            (None, Some(29.0))
-        );
-        let s = built(&t);
+    fn the_menu_row_is_at_least_min_row_height_unless_a_row_height_is_stated() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let item = r.menu.item(S::NONE);
+        assert_eq!((item.max_size[1], item.min_size[1]), (None, Some(29.0)));
+        let s = compiled(&r, Role::Menu, &src);
         assert_eq!(s.spacing.interact_size.y, 29.0);
         assert_eq!(s.spacing.button_padding.y, 4.0);
 
-        t.menu.row_height = Some(24.0);
-        let s = built(&t);
+        src.cells.menu.row_height = Some((24.0, "menu.item(NONE).max_size[1]"));
+        let s = compiled(&r, Role::Menu, &src);
         assert_eq!(s.spacing.interact_size.y, 24.0, "row_height wins");
         let defs = egui::FontDefinitions::default();
-        let size = s.text_styles.get(&TextStyle::Body).unwrap().size;
-        let label =
-            crate::fonts::body_row_height(&defs, size).unwrap() + s.spacing.extra_text_line_spacing;
+        let size = slot(&s, TextStyle::Body).ok_or("the cell's Body slot")?;
+        let label = crate::fonts::body_row_height(&defs, size).ok_or("a Body row")?
+            + s.spacing.extra_text_line_spacing;
         let fitted = ((24.0 - label) / 2.0).floor().max(0.0);
         assert!(fitted < 4.0, "the 24 px row narrows the padding: {label}");
         assert_eq!(s.spacing.button_padding.y, fitted);
 
-        t.menu.row_height = None;
-        t.menu.min_row_height = None;
-        let s = built(&t);
+        src.cells.menu.row_height = None;
+        src.cells.menu.min_row_height = None;
+        let s = compiled(&r, Role::Menu, &src);
         assert_eq!(
             s.spacing.interact_size.y,
             egui::Theme::Light.default_style().spacing.interact_size.y
         );
         assert_eq!(s.spacing.button_padding.y, 4.0);
+        Ok(())
     }
 
-    /// E4: a non-finite `menu.border.padding.left` is no stated left side, so the item's one
-    /// horizontal padding keeps the finite right side, as an unstated left does.
+    /// E4: a non-finite left side of the menu item's padding is no stated left side, so the
+    /// item's one horizontal padding keeps the finite right side, as an unstated left does.
     #[test]
-    fn a_non_finite_left_menu_padding_keeps_the_right_side() {
-        let x = |t: &ResolvedTheme| {
-            let atlas = crate::ThemeAtlas::builder("t", t, t).build();
-            let mut s = egui::Style::default();
-            atlas
-                .role_modifier(egui::Theme::Light, Role::Menu, crate::RoleVariant::Normal)
-                .apply(&mut s);
-            s.spacing.button_padding.x
-        };
-        let mut t = crate::install_tests::resolved("kde-breeze", ColorMode::Light);
-        assert!(t.menu.border.padding.right.is_some_and(f32::is_finite));
-        t.menu.border.padding.left = None;
-        let unstated = x(&t);
-        t.menu.border.padding.right = None;
-        let neither = x(&t);
+    fn a_non_finite_left_menu_padding_keeps_the_right_side() -> TestResult {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let stated = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let x =
+            |src: &crate::style::Sources| compiled(&r, Role::Menu, src).spacing.button_padding.x;
+        let [_, right, _, _] = stated.cells.menu.padding.values;
+        assert!(right.is_some_and(f32::is_finite));
+        let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+        let [_, _, _, left] = &mut src.cells.menu.padding.values;
+        *left = None;
+        let unstated = x(&src);
+        let [_, right, _, _] = &mut src.cells.menu.padding.values;
+        *right = None;
+        let neither = x(&src);
         assert_ne!(unstated, neither, "the right side counts");
-        t = crate::install_tests::resolved("kde-breeze", ColorMode::Light);
-        for left in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            t.menu.border.padding.left = Some(left);
-            assert_eq!(x(&t), unstated, "{left}");
+        for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut src = crate::next::build::sources(&r, &r, &mut Vec::new())?;
+            let [_, _, _, left] = &mut src.cells.menu.padding.values;
+            *left = Some(v);
+            assert_eq!(x(&src), unstated, "{v}");
         }
+        Ok(())
+    }
+
+    /// The `Normal` cell of `role` an atlas compiles of `src` for the light scheme, on egui's
+    /// own fonts, as `ThemeAtlas::next_builder` builds without a font plan.
+    fn compiled(r: &ResolvedTheme, role: Role, src: &crate::style::Sources) -> egui::Style {
+        let defs = egui::FontDefinitions::default();
+        let prefs = crate::next::accessibility_of(r);
+        let scheme = egui::Theme::Light;
+        let input = crate::style::SchemeInput {
+            scheme,
+            prefs: &prefs,
+            row_height: crate::atlas::row_height(scheme, src, &defs),
+            defs: Some(&defs),
+            patch: None,
+        };
+        let styles = crate::style::compile_from(&input, src, &mut Vec::new());
+        egui::Style::clone(styles.cell(role, crate::RoleVariant::Normal))
     }
 
     /// §6.1: `Window` and `Card` write no entry and no field; their cell is the base style.
     #[test]
     fn window_and_card_cells_equal_the_base() {
-        for role in [Role::Window, Role::Card] {
-            let (c, base, _, _) = cell("adwaita", ColorMode::Light, role);
-            assert_eq!(c, base, "{role:?}");
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
+            for role in [Role::Window, Role::Card] {
+                let (c, base, _) = cell(&r, scheme, role);
+                assert_eq!(c, base, "{preset:?} {scheme:?} {role:?}");
+            }
         }
     }
 
     /// §8.1, §7.5: no cell adds or removes a `text_styles` key, and none names a family.
     #[test]
     fn no_cell_changes_the_text_style_keys() {
-        for role in Role::all() {
-            let (c, base, _, _) = cell("macos-monterey", ColorMode::Dark, *role);
-            assert_eq!(c.text_styles.len(), base.text_styles.len(), "{role:?}");
-            for (slot, font) in &c.text_styles {
-                assert_eq!(
-                    font.family,
-                    base.text_styles.get(slot).unwrap().family,
-                    "{role:?} {slot:?}"
-                );
-            }
-            if let Some(f) = &c.override_font_id {
-                assert_eq!(f.family, FontFamily::Proportional, "{role:?}");
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
+            for role in Role::all() {
+                let at = format!("{preset:?} {scheme:?} {role:?}");
+                let (c, base, _) = cell(&r, scheme, *role);
+                assert_eq!(c.text_styles.len(), base.text_styles.len(), "{at}");
+                for (slot, font) in &c.text_styles {
+                    assert_eq!(
+                        Some(&font.family),
+                        base.text_styles.get(slot).map(|f| &f.family),
+                        "{at} {slot:?}"
+                    );
+                }
+                if let Some(f) = &c.override_font_id {
+                    assert_eq!(f.family, FontFamily::Proportional, "{at}");
+                }
             }
         }
     }
@@ -1844,59 +2174,64 @@ mod tests {
     /// border colour in {hovered,active} (§6.4), the placeholder, the text selection.
     #[test]
     fn input_cell_writes_its_rows() {
-        let (c, base, t, notes) = cell("windows-11", ColorMode::Light, Role::Input);
-        let i = &t.input;
-        let w = &c.visuals.widgets;
-        assert!(notes.is_empty(), "{notes:?}");
-        for e in [
-            &w.noninteractive,
-            &w.inactive,
-            &w.hovered,
-            &w.active,
-            &w.open,
-        ] {
-            assert_eq!(e.fg_stroke.color, to_color32(i.font.color));
-            assert_eq!(e.bg_stroke.width, clamp_length(i.border.line_width));
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Input);
+            let i = &r.input;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert_texts(
+                &at,
+                scheme,
+                (&c, &base),
+                [S::NONE, S::HOVER, S::PRESSED].map(|s| i.text(s)),
+            );
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| i.field(s));
+            assert_borders(
+                &at,
+                scheme,
+                (&c, &base),
+                &rest,
+                [&hover, &press],
+                None,
+                false,
+            );
             assert_eq!(
-                e.corner_radius,
-                to_corner_radius(
-                    base.visuals.widgets.inactive.corner_radius,
-                    i.border.corner_radius
-                )
+                c.visuals.weak_text_color,
+                text_color_of(&i.placeholder(S::NONE)).or(base.visuals.weak_text_color),
+                "{at}"
+            );
+            assert_eq!(
+                c.visuals.selection.bg_fill,
+                color32(r.colors.text_selection.background),
+                "{at}"
+            );
+            assert_eq!(
+                c.visuals.selection.stroke.color,
+                color32(r.colors.text_selection.foreground),
+                "{at}"
+            );
+            assert_eq!(
+                slot(&c, TextStyle::Body),
+                size_of(&i.text(S::NONE)).or(slot(&base, TextStyle::Body)),
+                "{at}"
+            );
+            assert_eq!(
+                c.visuals.disabled_alpha,
+                i.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
+            );
+            assert_eq!(
+                c.spacing.button_padding,
+                padding_or(&rest, base.spacing.button_padding),
+                "{at}"
+            );
+            assert_eq!(
+                c.visuals.text_edit_bg_color, base.visuals.text_edit_bg_color,
+                "the base owner's; the Disabled cell writes its own"
             );
         }
-        for e in [&w.noninteractive, &w.inactive, &w.open] {
-            assert_eq!(e.bg_stroke.color, to_color32(i.border.color));
-        }
-        let hover = i.hover_border_color.unwrap_or(i.border.color);
-        for e in [&w.hovered, &w.active] {
-            assert_eq!(e.bg_stroke.color, to_color32(hover));
-        }
-        assert_eq!(
-            c.visuals.weak_text_color,
-            Some(to_color32(i.placeholder_color))
-        );
-        assert_eq!(
-            c.visuals.selection.bg_fill,
-            to_color32(i.selection_background)
-        );
-        assert_eq!(
-            c.visuals.selection.stroke.color,
-            to_color32(i.selection_text_color)
-        );
-        assert_eq!(
-            c.text_styles.get(&TextStyle::Body).unwrap().size,
-            i.font.size
-        );
-        assert_eq!(c.visuals.disabled_alpha, unit_interval(i.disabled_opacity));
-        assert_eq!(
-            c.spacing.button_padding,
-            to_button_padding(base.spacing.button_padding, &i.border)
-        );
-        assert_eq!(
-            c.visuals.text_edit_bg_color, base.visuals.text_edit_bg_color,
-            "the base owner's; the Disabled cell writes its own"
-        );
     }
 
     /// §5.3's Checkbox rows: the box on `bg_fill` (idle `unchecked_background`, else
@@ -1904,128 +2239,164 @@ mod tests {
     /// `fg_stroke`, the unchecked border in all five but `hovered` and `active`, which take
     /// `hover_border_color` where stated, the label on `override_text_color` (B4).
     #[test]
-    fn checkbox_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Checkbox);
-            let k = &t.checkbox;
+    fn checkbox_cell_writes_its_rows() -> TestResult {
+        use crate::next::reads::{icon, state_icon};
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Checkbox);
+            let k = &r.checkbox;
             let w = &c.visuals.widgets;
-            // The one note a preset may cause here: material-3's unchecked box has no
-            // container (docs/platform-facts.md §2.5), a transparent fill written as given.
-            let transparent_box = k.unchecked_background.is_some_and(|c| c.a == 0);
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| k.indicator(s));
+            let rest_fill = fill_of(&rest, "checkbox.indicator(NONE).fill")?;
+            // The one note a preset may cause here: an unchecked box with no container
+            // (material-3, docs/platform-facts.md §2.5), a transparent fill written as given.
+            let transparent_box = rest_fill.is_some_and(|c| c.a() == 0);
             assert!(
                 notes.iter().all(|n| transparent_box
                     && *n
                         == Note::TransparentFill {
-                            path: "checkbox.unchecked_background"
+                            path: "checkbox.indicator(NONE).fill"
                         }),
-                "{preset}: {notes:?}"
+                "{at}: {notes:?}"
             );
-            let idle = k.unchecked_background.unwrap_or(k.background_color);
-            assert_eq!(w.inactive.bg_fill, to_color32(idle), "{preset}");
-            assert_eq!(w.open.bg_fill, to_color32(idle), "{preset}");
-            let hovered = match k.hover_background {
-                Some(h) => composite_over(h, idle),
-                None => to_color32(idle),
-            };
-            assert_eq!(w.hovered.bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.bg_fill, hovered, "{preset}");
-            let border = k.unchecked_border_color.unwrap_or(k.border.color);
-            let hover_border = k.hover_border_color.unwrap_or(border);
-            let mark = k
-                .check_mark_stroke_width
-                .map_or(base.visuals.widgets.inactive.fg_stroke.width, clamp_length);
-            for (e, outline) in
-                all5(w)
-                    .into_iter()
-                    .zip([border, border, hover_border, hover_border, border])
-            {
-                assert_eq!(e.fg_stroke.color, to_color32(k.indicator_color), "{preset}");
-                assert_eq!(e.fg_stroke.width, mark, "{preset}: the check mark's stroke");
-                assert_eq!(e.bg_stroke.color, to_color32(outline), "{preset}");
-                assert_eq!(
-                    e.bg_stroke.width,
-                    clamp_length(k.border.line_width),
-                    "{preset}"
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "checkbox.indicator(HOVER).fill")?,
+                    state_fill_of(&press, "checkbox.indicator(PRESSED).fill")?,
+                ],
+                bw.inactive.bg_fill,
+                three(&own, |e| e.bg_fill),
+            );
+            assert_eq!(three(w, |e| e.bg_fill), fills, "{at}");
+            assert_eq!(
+                w.open.bg_fill,
+                rest_fill.map_or(bw.open.bg_fill, |_| fills[0]),
+                "{at}"
+            );
+            // the check mark is `fg_stroke`: its colour and its width
+            let marks = [S::CHECKED, S::HOVER, S::PRESSED].map(|s| k.checkmark(s));
+            let [mark_rest, mark_hover, mark_press] = &marks;
+            let stated = [
+                icon(mark_rest).map(color32),
+                state_icon(mark_hover).map(color32),
+                state_icon(mark_press).map(color32),
+            ];
+            if stated.iter().any(Option::is_some) {
+                let colors = states(
+                    stated,
+                    bw.inactive.fg_stroke.color,
+                    three(&own, |e| e.fg_stroke.color),
                 );
-                assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        k.border.corner_radius
-                    ),
-                    "{preset}"
-                );
+                assert_eq!(three(w, |e| e.fg_stroke.color), colors, "{at}");
+                assert_eq!(w.open.fg_stroke.color, colors[0], "{at}");
             }
+            let state_mark = |s: S| {
+                let m = k.checkmark(s);
+                m.from_state
+                    .contains(IconStated::STROKE_WIDTH)
+                    .then_some(m.stroke_width)
+                    .flatten()
+                    .map(clamp_length)
+            };
+            let width_rest = k.checkmark(S::NONE).stroke_width.map(clamp_length);
+            let widths = match width_rest {
+                Some(width) => states(
+                    [Some(width), state_mark(S::HOVER), state_mark(S::PRESSED)],
+                    width,
+                    three(&own, |e| e.fg_stroke.width),
+                ),
+                None => [
+                    bw.inactive.fg_stroke.width,
+                    state_mark(S::HOVER).unwrap_or(bw.hovered.fg_stroke.width),
+                    state_mark(S::PRESSED).unwrap_or(bw.active.fg_stroke.width),
+                ],
+            };
+            assert_eq!(
+                three(w, |e| e.fg_stroke.width),
+                widths,
+                "{at}: the check mark's stroke"
+            );
+            assert_borders(
+                &at,
+                scheme,
+                (&c, &base),
+                &rest,
+                [&hover, &press],
+                Some(FillField::Bg),
+                false,
+            );
+            let label = k.label(S::NONE);
             assert_eq!(
                 c.visuals.override_text_color,
-                Some(to_color32(k.font.color)),
-                "{preset}"
+                text_color_of(&label).or(base.visuals.override_text_color),
+                "{at}"
             );
-            assert_eq!(
-                c.override_font_id,
-                Some(FontId::new(k.font.size, FontFamily::Proportional)),
-                "{preset}"
-            );
+            assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
+            // the row's floor is the indicator, not the base's button height
+            let indicator = rest.min_size[0].map(clamp_length);
             assert_eq!(
                 c.spacing.icon_width,
-                clamp_length(k.indicator_width),
-                "{preset}"
+                indicator.unwrap_or(base.spacing.icon_width),
+                "{at}"
             );
-            // the row's floor is the indicator, not the base's `button.min_height`
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(k.indicator_width),
-                "{preset}"
+                indicator.unwrap_or(base.spacing.interact_size.y),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.interact_size.x, base.spacing.interact_size.x,
-                "{preset}"
+                "{at}"
             );
-            assert_eq!(
-                c.spacing.icon_spacing,
-                clamp_length(k.label_gap),
-                "{preset}"
-            );
+            assert_eq!(c.spacing.icon_spacing, clamp_length(k.label_gap), "{at}");
             assert_eq!(
                 c.visuals.disabled_alpha,
-                unit_interval(k.disabled_opacity),
-                "{preset}"
+                k.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
             );
-            assert_eq!(c.text_styles, base.text_styles, "{preset}");
+            assert_eq!(c.text_styles, base.text_styles, "{at}");
         }
+        Ok(())
     }
 
     /// §5.2 and §6.1's surface roles: `Tooltip` and `Popover` write their text colour into
     /// `noninteractive` alone and their size into Body; the interactive entries stay the base's.
     #[test]
     fn tooltip_and_popover_cells_write_their_rows() {
-        for (preset, mode) in PRESETS {
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
             for role in [Role::Tooltip, Role::Popover] {
-                let (c, base, t, notes) = cell(preset, mode, role);
-                let font = if role == Role::Tooltip {
-                    &t.tooltip.font
+                let at = format!("{preset:?} {scheme:?} {role:?}");
+                let (c, base, notes) = cell(&r, scheme, role);
+                let text = if role == Role::Tooltip {
+                    &r.tooltip.text
                 } else {
-                    &t.popover.font
+                    &r.popover.text
                 };
-                assert!(notes.is_empty(), "{preset} {role:?}: {notes:?}");
+                assert!(notes.is_empty(), "{at}: {notes:?}");
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
                 assert_eq!(
                     w.noninteractive.fg_stroke.color,
-                    to_color32(font.color),
-                    "{preset} {role:?}"
+                    text_color_of(text).unwrap_or(bw.noninteractive.fg_stroke.color),
+                    "{at}"
                 );
                 assert_eq!(
                     (&w.inactive, &w.hovered, &w.active, &w.open),
                     (&bw.inactive, &bw.hovered, &bw.active, &bw.open),
-                    "{preset} {role:?}"
+                    "{at}"
                 );
                 assert_eq!(
-                    c.text_styles.get(&TextStyle::Body).unwrap().size,
-                    font.size,
-                    "{preset} {role:?}"
+                    slot(&c, TextStyle::Body),
+                    size_of(text).or(slot(&base, TextStyle::Body)),
+                    "{at}"
                 );
-                assert_eq!(c.override_font_id, None, "{preset} {role:?}");
+                assert_eq!(c.override_font_id, None, "{at}");
             }
         }
     }
@@ -2034,480 +2405,637 @@ mod tests {
     /// Heading, the button gap into `item_spacing.x`.
     #[test]
     fn dialog_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Dialog);
-            let d = &t.dialog;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Dialog);
+            let d = &r.dialog;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.noninteractive.fg_stroke.color,
-                to_color32(d.body_font.color),
-                "{preset}"
+                text_color_of(&d.body)
+                    .unwrap_or(base.visuals.widgets.noninteractive.fg_stroke.color),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.widgets.inactive, base.visuals.widgets.inactive,
-                "{preset}"
+                "{at}"
             );
             assert_eq!(
-                c.text_styles.get(&TextStyle::Body).unwrap().size,
-                d.body_font.size,
-                "{preset}"
+                slot(&c, TextStyle::Body),
+                size_of(&d.body).or(slot(&base, TextStyle::Body)),
+                "{at}"
             );
             assert_eq!(
-                c.text_styles.get(&TextStyle::Heading).unwrap().size,
-                d.title_font.size,
-                "{preset}"
+                slot(&c, TextStyle::Heading),
+                size_of(&d.title).or(slot(&base, TextStyle::Heading)),
+                "{at}"
             );
-            assert_eq!(
-                c.spacing.item_spacing.x,
-                clamp_length(d.button_gap),
-                "{preset}"
-            );
+            assert_eq!(c.spacing.item_spacing.x, clamp_length(d.button_gap), "{at}");
             assert_eq!(
                 c.spacing.item_spacing.y, base.spacing.item_spacing.y,
-                "{preset}"
+                "{at}"
             );
         }
     }
 
-    /// §5.5's Scrollbar rows: the base's own thumb and track values again; the pressed thumb
-    /// (D5) and the radius (§6.8) are `derived`'s, tested there.
+    /// §5.5's Scrollbar rows: the base's own thumb and track values again, the thumb at rest
+    /// the handle of a view without the focus; the pressed thumb (D5) and the radius (§6.8) are
+    /// `derived`'s, tested there.
     #[test]
-    fn scrollbar_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, _, t, notes) = cell(preset, mode, Role::Scrollbar);
-            let sb = &t.scrollbar;
+    fn scrollbar_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Scrollbar);
+            let sb = &r.scrollbar;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
-                c.visuals.extreme_bg_color,
-                to_color32(sb.track_color),
-                "{preset}"
+                Some(c.visuals.extreme_bg_color),
+                fill_of(&sb.track(S::NONE), "scrollbar.track(NONE).fill")?
+                    .or(Some(base.visuals.extreme_bg_color)),
+                "{at}"
             );
-            assert_eq!(w.inactive.bg_fill, to_color32(sb.thumb_color), "{preset}");
-            assert_eq!(w.open.bg_fill, to_color32(sb.thumb_color), "{preset}");
+            let rest = fill_of(
+                &sb.thumb(S::UNFOCUSED_VIEW),
+                "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+            )?;
+            let [idle, hovered, _] = states(
+                [
+                    rest,
+                    state_fill_of(&sb.thumb(S::HOVER), "scrollbar.thumb(HOVER).fill")?,
+                    None,
+                ],
+                bw.inactive.bg_fill,
+                three(&own, |e| e.bg_fill),
+            );
+            assert_eq!(w.inactive.bg_fill, idle, "{at}");
             assert_eq!(
-                w.hovered.bg_fill,
-                to_color32(sb.thumb_hover_color),
-                "{preset}"
+                w.open.bg_fill,
+                rest.map_or(bw.open.bg_fill, |_| idle),
+                "{at}"
             );
+            assert_eq!(w.hovered.bg_fill, hovered, "{at}");
             assert_eq!(
                 c.spacing.scroll.handle_min_length,
                 clamp_length(sb.min_thumb_length),
-                "{preset}"
+                "{at}"
             );
-            assert!(!c.spacing.scroll.foreground_color, "{preset}");
+            assert!(!c.spacing.scroll.foreground_color, "{at}");
         }
+        Ok(())
     }
 
     /// §5.5's Slider rows the role function writes: the fill colour on `selection.bg_fill`, the
     /// rail on {inactive,open} `bg_fill`; the handle's hover and press (D6) are `derived`'s.
     #[test]
-    fn slider_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, _, t, notes) = cell(preset, mode, Role::Slider);
-            let sl = &t.slider;
+    fn slider_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Slider);
+            let sl = &r.slider;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            let bw = &base.visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(sl.fill_color),
-                "{preset}"
+                fill_of(&sl.active_track(S::NONE), "slider.active_track(NONE).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
-            assert!(c.visuals.slider_trailing_fill, "{preset}");
+            assert!(c.visuals.slider_trailing_fill, "{at}");
             assert_eq!(
                 c.visuals.handle_shape,
                 egui::style::HandleShape::Circle,
-                "{preset}"
+                "{at}"
             );
-            assert_eq!(w.inactive.bg_fill, to_color32(sl.track_color), "{preset}");
-            assert_eq!(w.open.bg_fill, to_color32(sl.track_color), "{preset}");
+            let rail = fill_of(&sl.track(S::NONE), "slider.track(NONE).fill")?;
+            assert_eq!(
+                w.inactive.bg_fill,
+                rail.unwrap_or(bw.inactive.bg_fill),
+                "{at}"
+            );
+            assert_eq!(w.open.bg_fill, rail.unwrap_or(bw.open.bg_fill), "{at}");
             assert_eq!(
                 c.visuals.disabled_alpha,
-                unit_interval(sl.disabled_opacity),
-                "{preset}"
+                sl.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
             );
         }
+        Ok(())
     }
 
-    /// §5.5's ProgressBar rows: fill, track, height, and the label gap from the left padding.
+    /// §5.5's ProgressBar rows: fill, track, height, and the label gap from the track's left
+    /// padding.
     #[test]
-    fn progress_bar_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::ProgressBar);
-            let p = &t.progress_bar;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+    fn progress_bar_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::ProgressBar);
+            let p = &r.progress_bar;
+            let track = p.track(S::NONE);
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(p.fill_color),
-                "{preset}"
+                fill_of(&p.fill(S::NONE), "progress_bar.fill(NONE).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.extreme_bg_color,
-                to_color32(p.track_color),
-                "{preset}"
+                fill_of(&track, "progress_bar.track(NONE).fill")?
+                    .unwrap_or(base.visuals.extreme_bg_color),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(p.track_height),
-                "{preset}"
+                length_or(track.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
-            match p.border.padding.left {
-                Some(v) => assert_eq!(c.spacing.item_spacing.x, clamp_length(v), "{preset}"),
-                None => assert_eq!(
-                    c.spacing.item_spacing.x, base.spacing.item_spacing.x,
-                    "{preset}"
-                ),
-            }
+            let [_, _, _, left] = sides_of(&track);
+            assert_eq!(
+                c.spacing.item_spacing.x,
+                length_or(left, base.spacing.item_spacing.x),
+                "{at}"
+            );
         }
+        Ok(())
     }
 
     /// §5.6's Tab rows: the resting fill, the hover as given in its place (C17's row highlight), the
     /// hover text colour into {hovered,active}, the border in all five, the selected tab on
     /// `selection.*` (§6.2), the bar on `panel_fill`.
     #[test]
-    fn tab_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Tab);
-            let tb = &t.tab;
+    fn tab_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Tab);
+            let tb = &r.tab;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
-            assert_eq!(
-                w.inactive.weak_bg_fill,
-                to_color32(tb.background_color),
-                "{preset}"
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.tab(s));
+            let rest_fill = fill_of(&rest, "tab.tab(NONE).fill")?;
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "tab.tab(HOVER).fill")?,
+                    state_fill_of(&press, "tab.tab(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
             );
+            assert_eq!(three(w, |e| e.weak_bg_fill), fills, "{at}");
             assert_eq!(
                 w.open.weak_bg_fill,
-                to_color32(tb.background_color),
-                "{preset}"
+                rest_fill.map_or(bw.open.weak_bg_fill, |_| fills[0]),
+                "{at}"
             );
-            let hovered = to_color32(tb.hover_background.unwrap_or(tb.background_color));
-            assert_eq!(w.hovered.weak_bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.weak_bg_fill, hovered, "{preset}");
-            for e in [&w.noninteractive, &w.inactive, &w.open] {
-                assert_eq!(e.fg_stroke.color, to_color32(tb.font.color), "{preset}");
-            }
-            for e in [&w.hovered, &w.active] {
-                assert_eq!(
-                    e.fg_stroke.color,
-                    to_color32(tb.hover_text_color),
-                    "{preset}"
-                );
-            }
-            for e in all5(w) {
-                assert_eq!(e.bg_stroke.color, to_color32(tb.border.color), "{preset}");
-                assert_eq!(
-                    e.bg_stroke.width,
-                    clamp_length(tb.border.line_width),
-                    "{preset}"
-                );
-                assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        tb.border.corner_radius
-                    ),
-                    "{preset}"
-                );
-            }
+            let rest_text = text_color_of(&tb.label(S::NONE));
+            let texts = states(
+                [
+                    rest_text,
+                    state_text_color_of(&tb.label(S::HOVER)),
+                    state_text_color_of(&tb.label(S::PRESSED)),
+                ],
+                bw.inactive.fg_stroke.color,
+                three(&own, |e| e.fg_stroke.color),
+            );
+            assert_eq!(three(w, |e| e.fg_stroke.color), texts, "{at}");
+            assert_eq!(w.open.fg_stroke.color, texts[0], "{at}");
+            assert_eq!(
+                w.noninteractive.fg_stroke.color,
+                rest_text.map_or(bw.noninteractive.fg_stroke.color, |_| texts[0]),
+                "{at}"
+            );
+            // the selected tab's outline is the tab's (the table of homes' `tab.border` rows)
+            let selected = tb.tab(S::SELECTED);
+            assert_borders(
+                &at,
+                scheme,
+                (&c, &base),
+                &selected,
+                [&hover, &press],
+                Some(FillField::Weak),
+                true,
+            );
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(tb.active_background),
-                "{preset}"
+                state_fill_of(&selected, "tab.tab(SELECTED).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.color,
-                to_color32(tb.active_text_color),
-                "{preset}"
+                state_text_color_of(&tb.label(S::SELECTED))
+                    .unwrap_or(base.visuals.selection.stroke.color),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.panel_fill,
-                to_color32(tb.bar_background),
-                "{preset}"
+                fill_of(&tb.bar(S::NONE), "tab.bar(NONE).fill")?.unwrap_or(base.visuals.panel_fill),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(tb.min_height),
-                "{preset}"
+                length_or(rest.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.button_padding,
-                to_button_padding(base.spacing.button_padding, &tb.border),
-                "{preset}"
+                padding_inside(&rest, &selected, base.spacing.button_padding),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.item_spacing.x,
-                tb.item_gap
-                    .map_or(base.spacing.item_spacing.x, clamp_length),
-                "{preset}: tab.item_gap, egui's own where unstated"
+                length_or(tb.item_gap, base.spacing.item_spacing.x),
+                "{at}: tab.item_gap, egui's own where unstated"
             );
             assert_eq!(
-                c.text_styles.get(&TextStyle::Body).unwrap().size,
-                tb.font.size,
-                "{preset}"
+                slot(&c, TextStyle::Body),
+                size_of(&tb.label(S::NONE)).or(slot(&base, TextStyle::Body)),
+                "{at}"
             );
         }
+        Ok(())
     }
 
     /// §5.6's three panel roles and §6.1's container-edge rule: the panel fill, the text colour
     /// in all five entries, the border stroke into `noninteractive` alone, no radius (§5.6).
     #[test]
     fn panel_role_cells_write_their_rows() {
-        for (preset, mode) in PRESETS {
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
             for role in [Role::Sidebar, Role::Toolbar, Role::StatusBar] {
-                let (c, base, t, notes) = cell(preset, mode, role);
-                let (bg, font, border) = match role {
+                let at = format!("{preset:?} {scheme:?} {role:?}");
+                let (c, base, notes) = cell(&r, scheme, role);
+                let (panel, text, [hover, press]) = match role {
                     Role::Sidebar => (
-                        t.sidebar.background_color,
-                        &t.sidebar.font,
-                        &t.sidebar.border,
+                        r.sidebar.container(S::NONE),
+                        r.sidebar.item_label(S::NONE),
+                        [S::HOVER, S::PRESSED]
+                            .map(|s| state_text_color_of(&r.sidebar.item_label(s))),
                     ),
                     Role::Toolbar => (
-                        t.toolbar.background_color,
-                        &t.toolbar.font,
-                        &t.toolbar.border,
+                        r.toolbar.bar(S::NONE),
+                        r.toolbar.button_label(S::NONE),
+                        [S::HOVER, S::PRESSED]
+                            .map(|s| state_text_color_of(&r.toolbar.button_label(s))),
                     ),
                     _ => (
-                        t.status_bar.background_color,
-                        &t.status_bar.font,
-                        &t.status_bar.border,
+                        r.status_bar.bar.clone(),
+                        r.status_bar.label.clone(),
+                        [None, None],
                     ),
                 };
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
-                assert!(notes.is_empty(), "{preset} {role:?}: {notes:?}");
-                assert_eq!(c.visuals.panel_fill, to_color32(bg), "{preset} {role:?}");
-                for e in all5(w) {
-                    assert_eq!(
-                        e.fg_stroke.color,
-                        to_color32(font.color),
-                        "{preset} {role:?}"
+                let own = scheme.default_style().visuals.widgets;
+                assert!(notes.is_empty(), "{at}: {notes:?}");
+                assert_eq!(
+                    Ok(Some(c.visuals.panel_fill)),
+                    fill_of(&panel, "the panel's fill")
+                        .map(|f| f.or(Some(base.visuals.panel_fill))),
+                    "{at}"
+                );
+                let rest = text_color_of(&text);
+                if rest.is_some() || hover.is_some() || press.is_some() {
+                    let texts = states(
+                        [rest, hover, press],
+                        bw.inactive.fg_stroke.color,
+                        three(&own, |e| e.fg_stroke.color),
                     );
+                    assert_eq!(three(w, |e| e.fg_stroke.color), texts, "{at}");
+                    assert_eq!(w.open.fg_stroke.color, texts[0], "{at}");
                 }
                 assert_eq!(
+                    w.noninteractive.fg_stroke.color,
+                    rest.unwrap_or(bw.noninteractive.fg_stroke.color),
+                    "{at}"
+                );
+                assert_eq!(
                     w.noninteractive.bg_stroke.color,
-                    to_color32(border.color),
-                    "{preset} {role:?}"
+                    stroke_color_of(&panel).unwrap_or(bw.noninteractive.bg_stroke.color),
+                    "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.bg_stroke.width,
-                    clamp_length(border.line_width),
-                    "{preset} {role:?}"
+                    length_or(stroke_width_of(&panel), bw.noninteractive.bg_stroke.width),
+                    "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.corner_radius, bw.noninteractive.corner_radius,
-                    "{preset} {role:?}: the radius is the Panel frame's"
+                    "{at}: the radius is the Panel frame's"
                 );
-                // hovered and active keep the base's resting stroke, not the button's hover
-                // and focus border; a toolbar's take its buttons' outline where stated (D7)
-                let edge = match role {
-                    Role::Toolbar => t.toolbar.button_hover_border_color,
-                    _ => None,
-                };
-                for (e, be, pointer) in [
-                    (&w.inactive, &bw.inactive, false),
-                    (&w.hovered, &bw.inactive, true),
-                    (&w.active, &bw.inactive, true),
-                    (&w.open, &bw.open, false),
+                // hovered and active keep the base's resting stroke colour, not the button's
+                // hover and focus border; a toolbar's take its buttons' outline where stated
+                // (D7, `toolbar_writes_its_buttons`)
+                let outlined = role == Role::Toolbar
+                    && [S::HOVER, S::PRESSED]
+                        .iter()
+                        .any(|s| r.toolbar.button(*s).from_state.contains(PartStated::STROKE));
+                assert_eq!(w.inactive.bg_stroke, bw.inactive.bg_stroke, "{at}");
+                assert_eq!(w.open.bg_stroke, bw.open.bg_stroke, "{at}");
+                if !outlined {
+                    for (e, be) in [(&w.hovered, &bw.hovered), (&w.active, &bw.active)] {
+                        assert_eq!(
+                            e.bg_stroke,
+                            egui::Stroke::new(be.bg_stroke.width, bw.inactive.bg_stroke.color),
+                            "{at}: no outline on the panel's buttons but the toolbar's"
+                        );
+                    }
+                }
+                // a tool button's corners where the theme states them, in the four entries
+                let button = r.toolbar.button(S::NONE);
+                for (e, be) in [
+                    (&w.inactive, &bw.inactive),
+                    (&w.hovered, &bw.hovered),
+                    (&w.active, &bw.active),
+                    (&w.open, &bw.open),
                 ] {
-                    let want = match edge {
-                        Some(edge) if pointer => {
-                            egui::Stroke::new(be.bg_stroke.width, to_color32(edge))
+                    let want = match radius_of(&button) {
+                        Some(radius) if role == Role::Toolbar => {
+                            to_corner_radius(bw.inactive.corner_radius, radius)
                         }
-                        _ => be.bg_stroke,
+                        _ => be.corner_radius,
                     };
-                    assert_eq!(
-                        e.bg_stroke, want,
-                        "{preset} {role:?}: no outline on the panel's buttons but the toolbar's"
-                    );
-                    assert_eq!(e.corner_radius, be.corner_radius, "{preset} {role:?}");
+                    assert_eq!(e.corner_radius, want, "{at}");
                 }
                 assert_eq!(
-                    c.text_styles.get(&TextStyle::Body).unwrap().size,
-                    font.size,
-                    "{preset} {role:?}"
+                    slot(&c, TextStyle::Body),
+                    size_of(&text).or(slot(&base, TextStyle::Body)),
+                    "{at}"
                 );
             }
         }
     }
 
     /// The panel roles' own rows beyond the shared ones: the sidebar's hover highlight and
-    /// selection, the toolbar's item gap and its buttons' hover and pressed fills and hover
-    /// outline (`toolbar.button_hover_background`, `.button_active_background`,
-    /// `.button_hover_border_color`), with `inactive` left the base's.
+    /// selection; the toolbar's item gap, its buttons' fill and corners at rest, their hover
+    /// and pressed fills as given and their hover and pressed outline (D7), each where
+    /// stated.
     #[test]
-    fn sidebar_and_toolbar_write_their_own_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, _) = cell(preset, mode, Role::Sidebar);
-            let sb = &t.sidebar;
+    fn sidebar_and_toolbar_write_their_own_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, _) = cell(&r, scheme, Role::Sidebar);
+            let sb = &r.sidebar;
             let w = &c.visuals.widgets;
-            assert_eq!(
-                w.hovered.weak_bg_fill,
-                to_color32(sb.hover_background),
-                "{preset}"
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            let [_, hovered, active] = states(
+                [
+                    None,
+                    state_fill_of(&sb.item(S::HOVER), "sidebar.item(HOVER).fill")?,
+                    state_fill_of(&sb.item(S::PRESSED), "sidebar.item(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
             );
-            assert_eq!(
-                w.active.weak_bg_fill,
-                to_color32(sb.hover_background),
-                "{preset}"
-            );
-            assert_eq!(
-                w.inactive.weak_bg_fill, base.visuals.widgets.inactive.weak_bg_fill,
-                "{preset}"
-            );
+            assert_eq!(w.hovered.weak_bg_fill, hovered, "{at}");
+            assert_eq!(w.active.weak_bg_fill, active, "{at}");
+            assert_eq!(w.inactive.weak_bg_fill, bw.inactive.weak_bg_fill, "{at}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(sb.selection_background),
-                "{preset}"
+                state_fill_of(&sb.item(S::SELECTED), "sidebar.item(SELECTED).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.color,
-                to_color32(sb.selection_text_color),
-                "{preset}"
+                state_text_color_of(&sb.item_label(S::SELECTED))
+                    .unwrap_or(base.visuals.selection.stroke.color),
+                "{at}"
             );
-            let (c, base, t, _) = cell(preset, mode, Role::Toolbar);
-            match t.toolbar.item_gap {
-                Some(g) => assert_eq!(c.spacing.item_spacing.x, clamp_length(g), "{preset}"),
-                None => assert_eq!(
-                    c.spacing.item_spacing.x, base.spacing.item_spacing.x,
-                    "{preset}"
-                ),
-            }
+            let (c, base, _) = cell(&r, scheme, Role::Toolbar);
+            let tb = &r.toolbar;
+            assert_eq!(
+                c.spacing.item_spacing.x,
+                length_or(tb.item_gap, base.spacing.item_spacing.x),
+                "{at}"
+            );
             // D7: a flat tool button's hover and pressed fills and its outline as given where
-            // stated; the button at rest is the caller's, so `inactive` is the base's
-            let tb = &t.toolbar;
+            // stated
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.button(s));
+            assert_eq!(
+                w.inactive.weak_bg_fill,
+                fill_of(&rest, "toolbar.button(NONE).fill")?.unwrap_or(bw.inactive.weak_bg_fill),
+                "{at}"
+            );
             assert_eq!(
                 w.hovered.weak_bg_fill,
-                tb.button_hover_background
-                    .map_or(bw.hovered.weak_bg_fill, to_color32),
-                "{preset}"
+                state_fill_of(&hover, "toolbar.button(HOVER).fill")?
+                    .unwrap_or(bw.hovered.weak_bg_fill),
+                "{at}"
             );
             assert_eq!(
                 w.active.weak_bg_fill,
-                tb.button_active_background
-                    .map_or(bw.active.weak_bg_fill, to_color32),
-                "{preset}"
+                state_fill_of(&press, "toolbar.button(PRESSED).fill")?
+                    .unwrap_or(bw.active.weak_bg_fill),
+                "{at}"
             );
-            let edge = tb
-                .button_hover_border_color
-                .map_or(w.inactive.bg_stroke.color, to_color32);
-            assert_eq!(w.hovered.bg_stroke.color, edge, "{preset}");
-            assert_eq!(w.active.bg_stroke.color, edge, "{preset}");
-            assert_eq!(
-                w.inactive.weak_bg_fill, bw.inactive.weak_bg_fill,
-                "{preset}"
-            );
-            assert_eq!(w.inactive.bg_fill, bw.inactive.bg_fill, "{preset}");
-            assert_eq!(w.inactive.bg_stroke, bw.inactive.bg_stroke, "{preset}");
+            let stated = |p: &PartStyle| {
+                if !p.from_state.contains(PartStated::STROKE) {
+                    return None;
+                }
+                match p.stroke.prevailing() {
+                    Stroke::None => Some(egui::Color32::TRANSPARENT),
+                    _ => stroke_color_of(p),
+                }
+            };
+            if [&hover, &press]
+                .iter()
+                .any(|p| p.from_state.contains(PartStated::STROKE))
+            {
+                let rest_color = w.inactive.bg_stroke.color;
+                let hovered = stated(&hover).unwrap_or(by_rule_0(
+                    own.hovered.bg_stroke.color,
+                    own.inactive.bg_stroke.color,
+                    rest_color,
+                ));
+                let pressed = stated(&press).unwrap_or(by_rule_0(
+                    own.active.bg_stroke.color,
+                    own.inactive.bg_stroke.color,
+                    rest_color,
+                ));
+                assert_eq!(w.hovered.bg_stroke.color, hovered, "{at}");
+                assert_eq!(w.active.bg_stroke.color, pressed, "{at}");
+                assert_eq!(
+                    w.hovered.bg_stroke.width,
+                    state_width(&hover).unwrap_or(by_rule_0(
+                        own.hovered.bg_stroke.width,
+                        own.inactive.bg_stroke.width,
+                        bw.hovered.bg_stroke.width
+                    )),
+                    "{at}"
+                );
+                assert_eq!(
+                    w.active.bg_stroke.width,
+                    state_width(&press).unwrap_or(by_rule_0(
+                        own.active.bg_stroke.width,
+                        own.inactive.bg_stroke.width,
+                        bw.active.bg_stroke.width
+                    )),
+                    "{at}"
+                );
+            } else {
+                assert_eq!(
+                    w.hovered.bg_stroke.color, w.inactive.bg_stroke.color,
+                    "{at}"
+                );
+                assert_eq!(w.active.bg_stroke.color, w.inactive.bg_stroke.color, "{at}");
+            }
+            assert_eq!(w.inactive.bg_fill, bw.inactive.bg_fill, "{at}");
+            assert_eq!(w.inactive.bg_stroke, bw.inactive.bg_stroke, "{at}");
             assert_eq!(
                 w.inactive.fg_stroke.color,
-                to_color32(tb.font.color),
-                "{preset}"
+                text_color_of(&tb.button_label(S::NONE)).unwrap_or(bw.inactive.fg_stroke.color),
+                "{at}"
             );
         }
-        let breeze = resolved("kde-breeze", ColorMode::Dark).toolbar;
+        let breeze = resolved(Preset::KdeBreeze, egui::Theme::Dark).toolbar;
         assert!(
-            breeze.button_hover_background.is_some()
-                && breeze.button_hover_border_color.is_some()
-                && breeze.button_active_background.is_some(),
-            "kde-breeze, one of PRESETS, states the three, so the stated paths are met"
+            breeze
+                .button(S::HOVER)
+                .from_state
+                .contains(PartStated::FILL)
+                && breeze
+                    .button(S::HOVER)
+                    .from_state
+                    .contains(PartStated::STROKE)
+                && breeze
+                    .button(S::PRESSED)
+                    .from_state
+                    .contains(PartStated::FILL),
+            "kde-breeze states the three, so the stated paths are met"
         );
+        Ok(())
     }
 
     /// §5.4's List rows: the grid line on `noninteractive.bg_stroke` as given, the row height,
     /// the hover highlight on {hovered,active} `bg_fill`, the cell and header text colours.
     #[test]
-    fn list_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::List);
-            let l = &t.list;
+    fn list_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::List);
+            let l = &r.list;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            let highlight = [
+                state_fill_of(&l.highlight(S::HOVER), "list.highlight(HOVER).fill")?,
+                state_fill_of(&l.highlight(S::PRESSED), "list.highlight(PRESSED).fill")?,
+            ];
+            // The notes a preset may cause here: a clear row highlight (macos-monterey's
+            // hovered row), a transparent fill written as given.
+            let clear: Vec<Note> = highlight
+                .iter()
+                .zip(["list.highlight(HOVER).fill", "list.highlight(PRESSED).fill"])
+                .filter(|(fill, _)| fill.is_some_and(|f| f.a() == 0))
+                .map(|(_, path)| Note::TransparentFill { path })
+                .collect();
+            assert_eq!(notes, clear, "{at}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(l.selection_background),
-                "{preset}"
+                state_fill_of(&l.highlight(S::SELECTED), "list.highlight(SELECTED).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.color,
-                to_color32(l.selection_text_color),
-                "{preset}"
+                state_text_color_of(&l.item_label(S::SELECTED))
+                    .unwrap_or(base.visuals.selection.stroke.color),
+                "{at}"
             );
             assert_eq!(
                 w.noninteractive.bg_stroke.color,
-                to_color32(l.grid_color),
-                "{preset}"
+                color32(l.grid_color),
+                "{at}"
             );
+            let container = l.container(S::NONE);
             assert_eq!(
                 w.noninteractive.bg_stroke.width,
-                clamp_length(l.border.line_width),
-                "{preset}"
+                length_or(
+                    stroke_width_of(&container),
+                    bw.noninteractive.bg_stroke.width
+                ),
+                "{at}"
             );
             assert_eq!(
                 w.noninteractive.corner_radius,
-                to_corner_radius(
-                    base.visuals.widgets.noninteractive.corner_radius,
-                    l.border.corner_radius
-                ),
-                "{preset}"
+                corners_or(&container, bw.noninteractive.corner_radius),
+                "{at}"
             );
             // §2 *Unstated sizes*: egui's own row where the theme states none
-            match l.row_height {
-                Some(h) => assert_eq!(c.spacing.interact_size.y, clamp_length(h), "{preset}"),
-                None => assert_eq!(
-                    c.spacing.interact_size.y,
-                    egui::Theme::Light.default_style().spacing.interact_size.y,
-                    "{preset}"
+            assert_eq!(
+                c.spacing.interact_size.y,
+                length_or(
+                    l.row(S::NONE).min_size[1],
+                    scheme.default_style().spacing.interact_size.y
                 ),
-            }
-            assert_eq!(
-                w.hovered.bg_fill,
-                to_color32(l.hover_background),
-                "{preset}"
+                "{at}"
             );
-            assert_eq!(w.active.bg_fill, to_color32(l.hover_background), "{preset}");
-            assert_eq!(
-                w.inactive.bg_fill, base.visuals.widgets.inactive.bg_fill,
-                "{preset}"
+            let [hover, press] = highlight;
+            let [_, hovered, active] = states(
+                [None, hover, press],
+                bw.inactive.bg_fill,
+                three(&own, |e| e.bg_fill),
             );
+            assert_eq!(w.hovered.bg_fill, hovered, "{at}");
+            assert_eq!(w.active.bg_fill, active, "{at}");
+            assert_eq!(w.inactive.bg_fill, bw.inactive.bg_fill, "{at}");
             assert_eq!(
                 w.noninteractive.fg_stroke.color,
-                to_color32(l.item_font.color),
-                "{preset}"
+                text_color_of(&l.item_label(S::NONE)).unwrap_or(bw.noninteractive.fg_stroke.color),
+                "{at}"
             );
             assert_eq!(
                 w.active.fg_stroke.color,
-                to_color32(l.header_font.color),
-                "{preset}"
+                text_color_of(&l.header_label(S::NONE)).unwrap_or(bw.active.fg_stroke.color),
+                "{at}"
             );
             assert_eq!(
-                c.text_styles.get(&TextStyle::Body).unwrap().size,
-                l.item_font.size,
-                "{preset}"
+                slot(&c, TextStyle::Body),
+                size_of(&l.item_label(S::NONE)).or(slot(&base, TextStyle::Body)),
+                "{at}"
             );
         }
+        Ok(())
     }
 
     /// §5.5's Separator rows: the line's own colour, no opacity fold (§5.1), and its width.
     #[test]
     fn separator_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Separator);
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Separator);
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             let e = &c.visuals.widgets.noninteractive;
             assert_eq!(
                 e.bg_stroke,
                 egui::Stroke::new(
-                    clamp_length(t.separator.line_width),
-                    to_color32(t.separator.line_color)
+                    clamp_length(r.separator.thickness),
+                    color32(r.separator.color)
                 ),
-                "{preset}"
+                "{at}"
             );
             assert_eq!(
                 c.visuals.widgets.inactive, base.visuals.widgets.inactive,
-                "{preset}"
+                "{at}"
             );
         }
     }
@@ -2515,83 +3043,88 @@ mod tests {
     /// §5.3's Switch rows: the checked track on `selection.bg_fill` (§6.2), the unchecked
     /// track with its hover layer composited (C17), the track radius in all five entries.
     #[test]
-    fn switch_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Switch);
-            let sw = &t.switch;
+    fn switch_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Switch);
+            let sw = &r.switch;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(sw.checked_background),
-                "{preset}"
+                state_fill_of(&sw.track(S::CHECKED), "switch.track(CHECKED).fill")?
+                    .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke, base.visuals.selection.stroke,
-                "{preset}"
+                "{at}"
             );
-            assert_eq!(
-                w.inactive.weak_bg_fill,
-                to_color32(sw.unchecked_background),
-                "{preset}"
+            let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| sw.track(s));
+            let rest_fill = fill_of(&rest, "switch.track(NONE).fill")?;
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "switch.track(HOVER).fill")?,
+                    state_fill_of(&press, "switch.track(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
             );
+            assert_eq!(three(w, |e| e.weak_bg_fill), fills, "{at}");
             assert_eq!(
                 w.open.weak_bg_fill,
-                to_color32(sw.unchecked_background),
-                "{preset}"
+                rest_fill.map_or(bw.open.weak_bg_fill, |_| fills[0]),
+                "{at}"
             );
-            let hovered = match sw.hover_unchecked_background {
-                Some(h) => composite_over(h, sw.unchecked_background),
-                None => to_color32(sw.unchecked_background),
-            };
-            assert_eq!(w.hovered.weak_bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.weak_bg_fill, hovered, "{preset}");
-            let bw = &base.visuals.widgets;
-            // hovered and active keep the base's resting stroke, not the button's hover and
-            // focus border
+            // hovered and active keep the base's resting stroke colour, not the button's hover
+            // and focus border
             let strokes = [
                 bw.noninteractive.bg_stroke,
                 bw.inactive.bg_stroke,
-                bw.inactive.bg_stroke,
-                bw.inactive.bg_stroke,
+                egui::Stroke::new(bw.hovered.bg_stroke.width, bw.inactive.bg_stroke.color),
+                egui::Stroke::new(bw.active.bg_stroke.width, bw.inactive.bg_stroke.color),
                 bw.open.bg_stroke,
             ];
             for ((e, be), stroke) in all5(w).into_iter().zip(all5(bw)).zip(strokes) {
-                assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(be.corner_radius, sw.track_radius),
-                    "{preset}"
-                );
-                assert_eq!(e.bg_stroke, stroke, "{preset}: the switch states no border");
+                assert_eq!(e.corner_radius, corners_or(&rest, be.corner_radius), "{at}");
+                assert_eq!(e.bg_stroke, stroke, "{at}: the switch draws no border");
             }
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(sw.track_height),
-                "{preset}"
+                length_or(rest.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.disabled_alpha,
-                unit_interval(sw.disabled_opacity),
-                "{preset}"
+                sw.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
             );
         }
+        Ok(())
     }
 
     /// §5.5's Spinner row the role function writes: the arc on `active.fg_stroke.color` (I2); the
     /// size (D3) is `derived`'s.
     #[test]
     fn spinner_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Spinner);
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Spinner);
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.active.fg_stroke.color,
-                to_color32(t.spinner.fill_color),
-                "{preset}"
+                color32(r.spinner.color),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.widgets.inactive, base.visuals.widgets.inactive,
-                "{preset}"
+                "{at}"
             );
         }
     }
@@ -2600,248 +3133,351 @@ mod tests {
     /// hover layer composited (C17), its text in all five entries, its border in all five, a
     /// combo box's `hovered` and `active` taking `combo_box.hover_border_color` where stated.
     #[test]
-    fn combo_box_and_segmented_control_cells_write_their_rows() {
+    fn combo_box_and_segmented_control_cells_write_their_rows() -> TestResult {
         // E10: kde-breeze light draws an open combo box as Breeze's pressed button, `Button`
         // mixed 0.3 towards `Highlight`, framed in `Highlight` (docs/platform-facts.md §2.24);
         // adwaita states neither, and its open box is its resting one
-        let (c, _, _, _) = cell("kde-breeze", ColorMode::Light, Role::ComboBox);
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let (c, _, _) = cell(&r, egui::Theme::Light, Role::ComboBox);
         let open = &c.visuals.widgets.open;
         assert_eq!(open.weak_bg_fill, egui::Color32::from_rgb(0xc3, 0xe5, 0xf6));
         assert_eq!(
             open.bg_stroke.color,
             egui::Color32::from_rgb(0x3d, 0xae, 0xe9)
         );
-        let (c, _, _, _) = cell("adwaita", ColorMode::Light, Role::ComboBox);
+        let r = resolved(Preset::Adwaita, egui::Theme::Light);
+        let (c, _, _) = cell(&r, egui::Theme::Light, Role::ComboBox);
         assert_eq!(c.visuals.widgets.open, c.visuals.widgets.inactive);
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::ComboBox);
-            let cb = &t.combo_box;
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::ComboBox);
+            let cb = &r.combo_box;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
-            let hovered = match cb.hover_background {
-                Some(h) => composite_over(h, cb.background_color),
-                None => to_color32(cb.background_color),
-            };
-            assert_eq!(
-                w.inactive.weak_bg_fill,
-                to_color32(cb.background_color),
-                "{preset}"
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            let [rest, hover, press, opened] =
+                [S::NONE, S::HOVER, S::PRESSED, S::OPEN].map(|s| cb.field(s));
+            let rest_fill = fill_of(&rest, "combo_box.field(NONE).fill")?;
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "combo_box.field(HOVER).fill")?,
+                    state_fill_of(&press, "combo_box.field(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
             );
-            let open = match cb.open_background {
-                Some(o) => composite_over(o, cb.background_color),
-                None => to_color32(cb.background_color),
-            };
-            assert_eq!(w.open.weak_bg_fill, open, "{preset}");
-            assert_eq!(w.hovered.weak_bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.weak_bg_fill, hovered, "{preset}");
-            let border = cb.border.color;
-            let hover_border = cb.hover_border_color.unwrap_or(border);
-            let open_border = cb.open_border_color.unwrap_or(border);
-            for (e, outline) in
-                all5(w)
-                    .into_iter()
-                    .zip([border, border, hover_border, hover_border, open_border])
-            {
-                assert_eq!(e.fg_stroke.color, to_color32(cb.font.color), "{preset}");
-                assert_eq!(e.bg_stroke.color, to_color32(outline), "{preset}");
-                assert_eq!(
-                    e.bg_stroke.width,
-                    clamp_length(cb.border.line_width),
-                    "{preset}"
-                );
-                assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        cb.border.corner_radius
-                    ),
-                    "{preset}"
-                );
-            }
+            assert_eq!(three(w, |e| e.weak_bg_fill), fills, "{at}");
+            // E10: the open field as given where stated, else the resting one
+            assert_eq!(
+                w.open.weak_bg_fill,
+                state_fill_of(&opened, "combo_box.field(OPEN).fill")?
+                    .unwrap_or(rest_fill.map_or(bw.open.weak_bg_fill, |_| fills[0])),
+                "{at}"
+            );
+            assert_texts(
+                &at,
+                scheme,
+                (&c, &base),
+                [S::NONE, S::HOVER, S::PRESSED].map(|s| cb.label(s)),
+            );
+            let open_border = opened
+                .from_state
+                .contains(PartStated::STROKE)
+                .then(|| stroke_color_of(&opened))
+                .flatten();
+            assert_borders_open(
+                &at,
+                scheme,
+                (&c, &base),
+                &rest,
+                [&hover, &press],
+                Some(FillField::Weak),
+                false,
+                open_border,
+            );
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(cb.min_height),
-                "{preset}"
+                length_or(rest.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
+            let chevron = cb.chevron(S::NONE);
             assert_eq!(
                 c.spacing.icon_width,
-                clamp_length(cb.arrow_icon_size),
-                "{preset}"
+                length_or(
+                    chevron
+                        .stated
+                        .contains(IconStated::SIZE)
+                        .then_some(chevron.size),
+                    base.spacing.icon_width
+                ),
+                "{at}"
             );
             assert_eq!(
                 c.override_font_id,
-                Some(FontId::new(cb.font.size, FontFamily::Proportional)),
-                "{preset}"
+                font_or(&cb.label(S::NONE), &base),
+                "{at}"
             );
-            assert_eq!(c.text_styles, base.text_styles, "{preset}");
+            assert_eq!(c.text_styles, base.text_styles, "{at}");
             assert_eq!(
                 c.spacing.button_padding,
-                to_button_padding(base.spacing.button_padding, &cb.border),
-                "{preset}"
+                padding_or(&rest, base.spacing.button_padding),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.disabled_alpha,
-                unit_interval(cb.disabled_opacity),
-                "{preset}"
+                cb.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
             );
 
-            let (c, base, t, notes) = cell(preset, mode, Role::SegmentedControl);
-            let sc = &t.segmented_control;
+            let (c, base, notes) = cell(&r, scheme, Role::SegmentedControl);
+            let sc = &r.segmented_control;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
-            let hovered = match sc.hover_background {
-                Some(h) => composite_over(h, sc.background_color),
-                None => to_color32(sc.background_color),
-            };
-            assert_eq!(
-                w.inactive.weak_bg_fill,
-                to_color32(sc.background_color),
-                "{preset}"
+            let bw = &base.visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            let track = sc.track(S::NONE);
+            let [segment, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| sc.segment(s));
+            let rest_fill = fill_of(&track, "segmented_control.track(NONE).fill")?;
+            let fills = states(
+                [
+                    rest_fill,
+                    state_fill_of(&hover, "segmented_control.segment(HOVER).fill")?,
+                    state_fill_of(&press, "segmented_control.segment(PRESSED).fill")?,
+                ],
+                bw.inactive.weak_bg_fill,
+                three(&own, |e| e.weak_bg_fill),
             );
-            assert_eq!(w.hovered.weak_bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.weak_bg_fill, hovered, "{preset}");
-            for e in all5(w) {
-                assert_eq!(e.fg_stroke.color, to_color32(sc.font.color), "{preset}");
-                assert_eq!(e.bg_stroke.color, to_color32(sc.border.color), "{preset}");
-                assert_eq!(
-                    e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        sc.border.corner_radius
-                    ),
-                    "{preset}"
-                );
-            }
+            assert_eq!(three(w, |e| e.weak_bg_fill), fills, "{at}");
+            assert_texts(
+                &at,
+                scheme,
+                (&c, &base),
+                [S::NONE, S::HOVER, S::PRESSED].map(|s| sc.label(s)),
+            );
+            assert_borders(
+                &at,
+                scheme,
+                (&c, &base),
+                &track,
+                [&hover, &press],
+                Some(FillField::Weak),
+                true,
+            );
             assert_eq!(
                 c.visuals.selection.bg_fill,
-                to_color32(sc.active_background),
-                "{preset}"
+                state_fill_of(
+                    &sc.segment(S::SELECTED),
+                    "segmented_control.segment(SELECTED).fill"
+                )?
+                .unwrap_or(base.visuals.selection.bg_fill),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.selection.stroke.color,
-                to_color32(sc.active_text_color),
-                "{preset}"
+                state_text_color_of(&sc.label(S::SELECTED))
+                    .unwrap_or(base.visuals.selection.stroke.color),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(sc.segment_height),
-                "{preset}"
+                length_or(segment.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.item_spacing.x,
                 clamp_length(sc.separator_width),
-                "{preset}"
+                "{at}"
             );
             assert_eq!(
                 c.override_font_id,
-                Some(FontId::new(sc.font.size, FontFamily::Proportional)),
-                "{preset}"
+                font_or(&sc.label(S::NONE), &base),
+                "{at}"
             );
             assert_eq!(
                 c.spacing.button_padding,
-                to_button_padding(base.spacing.button_padding, &sc.border),
-                "{preset}"
+                padding_inside(&segment, &track, base.spacing.button_padding),
+                "{at}"
             );
             assert_eq!(
                 c.visuals.disabled_alpha,
-                unit_interval(sc.disabled_opacity),
-                "{preset}"
+                sc.disabled_opacity
+                    .map_or(base.visuals.disabled_alpha, unit_interval),
+                "{at}"
             );
         }
+        Ok(())
+    }
+
+    /// A role's text colours (`text_states`): where any of rest, hover and press is stated, the
+    /// three states by [`states`], `open` and, where the rest is stated, `noninteractive` the
+    /// resting one; else the base's.
+    fn assert_texts(
+        at: &str,
+        scheme: egui::Theme,
+        (c, base): (&egui::Style, &egui::Style),
+        [rest, hover, press]: [NextText; 3],
+    ) {
+        let w = &c.visuals.widgets;
+        let bw = &base.visuals.widgets;
+        let own = scheme.default_style().visuals.widgets;
+        let stated = [
+            text_color_of(&rest),
+            state_text_color_of(&hover),
+            state_text_color_of(&press),
+        ];
+        if stated.iter().all(Option::is_none) {
+            assert_eq!(
+                three(w, |e| e.fg_stroke),
+                three(bw, |e| e.fg_stroke),
+                "{at}"
+            );
+            return;
+        }
+        let texts = states(
+            stated,
+            bw.inactive.fg_stroke.color,
+            three(&own, |e| e.fg_stroke.color),
+        );
+        assert_eq!(three(w, |e| e.fg_stroke.color), texts, "{at}");
+        assert_eq!(w.open.fg_stroke.color, texts[0], "{at}");
+        assert_eq!(
+            w.noninteractive.fg_stroke.color,
+            stated[0].map_or(bw.noninteractive.fg_stroke.color, |_| texts[0]),
+            "{at}"
+        );
     }
 
     /// §5.6's Expander rows: the header frame on, no resting fill, the hover fill as given,
     /// the text and border in all five entries, the header height, the trailing padding.
     #[test]
-    fn expander_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Expander);
-            let x = &t.expander;
+    fn expander_cell_writes_its_rows() -> TestResult {
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Expander);
+            let x = &r.expander;
             let w = &c.visuals.widgets;
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
-            assert!(c.visuals.collapsing_header_frame, "{preset}");
-            assert_eq!(
-                w.inactive.weak_bg_fill,
-                egui::Color32::TRANSPARENT,
-                "{preset}"
+            let bw = &base.visuals.widgets;
+            let own = scheme.default_style().visuals.widgets;
+            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(c.visuals.collapsing_header_frame, "{at}");
+            let clear = egui::Color32::TRANSPARENT;
+            assert_eq!(w.inactive.weak_bg_fill, clear, "{at}");
+            assert_eq!(w.open.weak_bg_fill, clear, "{at}");
+            let [_, hovered, active] = states(
+                [
+                    None,
+                    state_fill_of(&x.header(S::HOVER), "expander.header(HOVER).fill")?,
+                    state_fill_of(&x.header(S::PRESSED), "expander.header(PRESSED).fill")?,
+                ],
+                clear,
+                three(&own, |e| e.weak_bg_fill),
             );
-            let hovered = x
-                .hover_background
-                .map_or(egui::Color32::TRANSPARENT, to_color32);
-            assert_eq!(w.hovered.weak_bg_fill, hovered, "{preset}");
-            assert_eq!(w.active.weak_bg_fill, hovered, "{preset}");
-            for e in all5(w) {
-                assert_eq!(e.fg_stroke.color, to_color32(x.font.color), "{preset}");
-                assert_eq!(e.bg_stroke.color, to_color32(x.border.color), "{preset}");
+            assert_eq!(w.hovered.weak_bg_fill, hovered, "{at}");
+            assert_eq!(w.active.weak_bg_fill, active, "{at}");
+            assert_texts(
+                &at,
+                scheme,
+                (&c, &base),
+                [S::NONE, S::HOVER, S::PRESSED].map(|s| x.header_label(s)),
+            );
+            let container = x.container(S::NONE);
+            for (e, be) in all5(w).into_iter().zip(all5(bw)) {
+                assert_eq!(
+                    e.bg_stroke.color,
+                    line_over(&container, e.weak_bg_fill).unwrap_or(be.bg_stroke.color),
+                    "{at}"
+                );
+            }
+            assert_eq!(
+                w.noninteractive.corner_radius,
+                corners_or(&container, bw.noninteractive.corner_radius),
+                "{at}"
+            );
+            for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
                 assert_eq!(
                     e.corner_radius,
-                    to_corner_radius(
-                        base.visuals.widgets.inactive.corner_radius,
-                        x.border.corner_radius
-                    ),
-                    "{preset}"
+                    corners_or(&container, bw.inactive.corner_radius),
+                    "{at}"
                 );
             }
             // the header draws no outline; the companion crate's frame keeps the width
             for e in [&w.inactive, &w.hovered, &w.active, &w.open] {
-                assert_eq!(e.bg_stroke.width, 0.0, "{preset}");
+                assert_eq!(e.bg_stroke.width, 0.0, "{at}");
             }
+            let width = stroke_width_of(&container);
             assert_eq!(
                 w.noninteractive.bg_stroke.width,
-                clamp_length(x.border.line_width),
-                "{preset}"
+                length_or(width, bw.noninteractive.bg_stroke.width),
+                "{at}"
             );
+            let header = x.header(S::NONE);
             assert_eq!(
                 c.spacing.interact_size.y,
-                clamp_length(x.header_height),
-                "{preset}"
+                length_or(header.min_size[1], base.spacing.interact_size.y),
+                "{at}"
             );
             assert_eq!(
-                c.text_styles.get(&TextStyle::Button).unwrap().size,
-                x.font.size,
-                "{preset}"
+                slot(&c, TextStyle::Button),
+                size_of(&x.header_label(S::NONE)).or(slot(&base, TextStyle::Button)),
+                "{at}"
             );
+            // a stated side lies inside the border only where the frame is drawn (M9-178)
+            let outside = match width {
+                Some(width) if x.frame_enabled == Some(true) => {
+                    padding_with_line(sides_of(&header), width)
+                }
+                _ => padding_with_line(sides_of(&header), 0.0),
+            };
             assert_eq!(
                 c.spacing.button_padding.y,
-                to_button_padding(base.spacing.button_padding, &expander_padding_border(x)).y,
-                "{preset}"
+                button_padding_outside(base.spacing.button_padding, outside).y,
+                "{at}"
             );
-            let right = crate::convert::padding_with_border(&expander_padding_border(x)).right;
+            let [_, right, _, left] = outside;
             assert_eq!(
                 c.spacing.button_padding.x,
-                right.map_or(base.spacing.button_padding.x, clamp_length),
-                "{preset}"
+                length_or(right, base.spacing.button_padding.x),
+                "{at}"
             );
             // the leading padding: the arrow, centred on `indent / 2`, starts it plus the
-            // border's width in; egui's own indent where the side is unstated
-            let left = crate::convert::padding_with_border(&expander_padding_border(x)).left;
+            // border's width in; egui's own indent where the side or the arrow is unstated
+            let arrow = x.arrow(S::NONE);
+            let arrow = arrow
+                .stated
+                .contains(IconStated::SIZE)
+                .then_some(arrow.size);
             assert_eq!(
                 c.spacing.indent,
-                left.map_or(base.spacing.indent, |l| clamp_length(
-                    2.0 * l + x.arrow_icon_size
-                )),
-                "{preset}"
+                match (left, arrow) {
+                    (Some(l), Some(a)) => clamp_length(2.0 * l + a),
+                    _ => base.spacing.indent,
+                },
+                "{at}"
             );
         }
+        Ok(())
     }
 
     /// §5.3's Link rows: the colour on `hyperlink_color`, the size on the override (B3).
     #[test]
     fn link_cell_writes_its_rows() {
-        for (preset, mode) in PRESETS {
-            let (c, base, t, notes) = cell(preset, mode, Role::Link);
-            assert!(notes.is_empty(), "{preset}: {notes:?}");
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, base, notes) = cell(&r, scheme, Role::Link);
+            let label = r.link.label(S::NONE);
+            assert!(notes.is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.hyperlink_color,
-                to_color32(t.link.font.color),
-                "{preset}"
+                text_color_of(&label).unwrap_or(base.visuals.hyperlink_color),
+                "{at}"
             );
-            assert_eq!(
-                c.override_font_id,
-                Some(FontId::new(t.link.font.size, FontFamily::Proportional)),
-                "{preset}"
-            );
-            assert_eq!(c.visuals.widgets, base.visuals.widgets, "{preset}");
+            assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
+            assert_eq!(c.visuals.widgets, base.visuals.widgets, "{at}");
         }
     }
 }

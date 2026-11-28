@@ -1,16 +1,12 @@
 //! [`Expander`]: a disclosure header and the body it reveals, laid out as `expander.*` states.
 
-use native_theme_egui::convert::{to_color32, to_margin};
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::next::{
     ArrowSide as NextArrowSide, IconStated, ResolvedTheme as NextResolvedTheme, TextStated,
     WidgetState,
 };
-use native_theme_egui::native_theme::theme::{ArrowSide, ResolvedPadding, ResolvedTheme};
 use native_theme_egui::next::{expander_icon as next_expander_icon, padding_of};
-use native_theme_egui::{
-    AccessibilityPreferences, NativeThemeUiExt as _, Role, ThemeAtlas, expander_icon,
-};
+use native_theme_egui::{NativeThemeUiExt as _, Role, ThemeAtlas};
 
 use crate::next;
 use crate::parts::Parts;
@@ -103,13 +99,6 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    pub(crate) fn of(t: &ResolvedTheme) -> Self {
-        Self {
-            arrow_color: t.expander.arrow_color.map(to_color32),
-            frame: Some(to_color32(t.expander.border.color)),
-        }
-    }
-
     /// The colours of an expander of a 0.8.0 theme: `expander.arrow(NONE)`'s and the frame's,
     /// `expander.container(NONE)`'s stroke colour, where stated. The frame is that colour as
     /// stated, not the scope's `noninteractive` stroke: the connector composites a translucent
@@ -134,32 +123,27 @@ pub(crate) struct Layout {
     pub(crate) content_indent: Option<f32>,
     /// `expander.frame_enabled`.
     pub(crate) frame_enabled: Option<bool>,
-    /// `expander.border.padding`.
-    pub(crate) padding: ResolvedPadding,
+    /// `expander.header(NONE)`'s padding.
+    pub(crate) padding: Padding,
     /// `expander.arrow_icon_size`: the arrow's box.
     pub(crate) arrow_size: Option<f32>,
-    /// The header's line box above a text scale of 1 ([`scaled_line`]).
+    /// The header's line box above a text scale of 1 ([`next_line`]).
     pub(crate) line: Option<f32>,
 }
 
-impl Layout {
-    pub(crate) fn of(t: &ResolvedTheme, prefs: &AccessibilityPreferences) -> Self {
-        let e = &t.expander;
-        Self {
-            trailing: e.arrow_side.map(|side| side == ArrowSide::Trailing),
-            arrow_gap: e.arrow_gap,
-            content_indent: e.content_indent,
-            frame_enabled: e.frame_enabled,
-            padding: e.border.padding,
-            arrow_size: Some(e.arrow_icon_size),
-            line: scaled_line(t, prefs),
-        }
-    }
+/// A part's padding, each side where stated.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Padding {
+    pub(crate) top: Option<f32>,
+    pub(crate) right: Option<f32>,
+    pub(crate) bottom: Option<f32>,
+    pub(crate) left: Option<f32>,
+}
 
-    /// The layout of an expander of a 0.8.0 theme, at the homes of the 0.7.2 fields `of`
-    /// reads: `expander.arrow_side`, `arrow_gap`, `content_indent` and `frame_enabled`,
-    /// `expander.header(NONE)`'s padding and `expander.arrow(NONE)`'s size, and the line box
-    /// ([`next_line`]).
+impl Layout {
+    /// The layout of an expander of a 0.8.0 theme: `expander.arrow_side`, `arrow_gap`,
+    /// `content_indent` and `frame_enabled`, `expander.header(NONE)`'s padding and
+    /// `expander.arrow(NONE)`'s size, and the line box ([`next_line`]).
     pub(crate) fn next_of(r: &NextResolvedTheme) -> Self {
         let e = &r.expander;
         let arrow = e.arrow(WidgetState::NONE);
@@ -169,7 +153,7 @@ impl Layout {
             arrow_gap: e.arrow_gap,
             content_indent: e.content_indent,
             frame_enabled: e.frame_enabled,
-            padding: ResolvedPadding {
+            padding: Padding {
                 top,
                 right,
                 bottom,
@@ -191,13 +175,6 @@ impl Layout {
             || self.content_indent.is_some()
             || self.frame_enabled.is_some()
     }
-}
-
-/// The theme an expander reads, of either model.
-#[derive(Clone, Copy)]
-enum Model<'a> {
-    Old(&'a ResolvedTheme),
-    Next(&'a NextResolvedTheme),
 }
 
 impl Expander {
@@ -266,16 +243,9 @@ impl Expander {
             add_body(ui)
         };
         let theme = ui.ctx().theme();
-        let read = match atlas.resolved_for(theme) {
-            Some(t) => Some((
-                Layout::of(t, atlas.accessibility()),
-                Look::of(t),
-                Model::Old(t),
-            )),
-            None => atlas
-                .next_resolved_for(theme)
-                .map(|r| (Layout::next_of(r), Look::next_of(r), Model::Next(r))),
-        };
+        let read = atlas
+            .next_resolved_for(theme)
+            .map(|r| (Layout::next_of(r), Look::next_of(r), r));
         // An atlas with no theme for the scheme: the role's cell, egui's own header in it.
         let Some((layout, look, model)) = read else {
             return scope::open(ui, Role::Expander, enabled, |ui| {
@@ -295,22 +265,14 @@ impl Expander {
 
 /// The header's line box above a text scale of 1, by the rule every stated row height takes
 /// (ledger M9-150; the showcases' `rows::scaled_height`, the gpui connector's
-/// `geometry::with_height_rule`): the title's font at its scaled size (`expander.font.size`)
-/// times `defaults.line_height`, rounded up. `None` at a factor of 1 or less, where the stated
-/// height is the header's. The egui showcase's
-/// `the_expander_header_is_its_stated_height_by_the_row_rule` is its drift gate against
-/// `rows::scaled_height`: it holds the header this draws and the ones the showcase grows by that
-/// function to one expected height.
-fn scaled_line(t: &ResolvedTheme, prefs: &AccessibilityPreferences) -> Option<f32> {
-    (prefs.text_scale_factor() > 1.0)
-        .then(|| (prefs.scaled(t.expander.font.size) * t.defaults.line_height).ceil())
-}
-
-/// [`scaled_line`] of a 0.8.0 theme, resolved for a text scale above 1: the title's line box,
-/// `expander.header_label(NONE)`'s own `line_height` where the theme states one, else its size
-/// times `typography.line_height_multiplier`, each of which holds the text scale already,
-/// rounded up. `None` at a text scale of 1 or less, and where the theme states neither the
-/// title's line height nor its size.
+/// `geometry::with_height_rule`), of a 0.8.0 theme resolved for a text scale above 1: the
+/// title's line box, `expander.header_label(NONE)`'s own `line_height` where the theme states
+/// one, else its size times `typography.line_height_multiplier`, each of which holds the text
+/// scale already, rounded up. `None` at a text scale of 1 or less, where the stated height is
+/// the header's, and where the theme states neither the title's line height nor its size. The
+/// egui showcase's `the_expander_header_is_its_stated_height_by_the_row_rule` is its drift gate
+/// against `rows::scaled_height`: it holds the header this draws and the ones the showcase
+/// grows by that function to one expected height.
 fn next_line(r: &NextResolvedTheme) -> Option<f32> {
     if r.context.text_scale <= 1.0 {
         return None;
@@ -332,7 +294,7 @@ enum Within<'a> {
     /// The expander's scope, which `scope::open` has disabled already where the expander is,
     /// with the theme whose arrow the header draws, `None` for an atlas with no theme for the
     /// scheme, whose header keeps egui's own arrow.
-    Scope(Option<Model<'a>>),
+    Scope(Option<&'a NextResolvedTheme>),
 }
 
 /// egui's own `CollapsingHeader`, with the connector's arrow where a theme is given; above a
@@ -383,8 +345,7 @@ fn own<R>(
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
     let header = match within {
         Within::NoAtlas => header.enabled(enabled),
-        Within::Scope(Some(Model::Old(t))) => header.icon(expander_icon(t)),
-        Within::Scope(Some(Model::Next(r))) => header.icon(next_expander_icon(r)),
+        Within::Scope(Some(r)) => header.icon(next_expander_icon(r)),
         Within::Scope(None) => header,
     };
     let out = header.show(ui, add_body);
@@ -421,7 +382,7 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
 }
 
 /// The expander laid out as `layout` states it, its header's height by its line box
-/// ([`scaled_line`]).
+/// ([`next_line`]).
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
@@ -457,14 +418,14 @@ fn painted<R>(
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
         let body = state.show_body_unindented(ui, |ui| {
-            let inset = ResolvedPadding {
-                top: None,
-                right: None,
-                bottom: None,
-                left: Some(indent),
+            // `indent` is finite and at least 0 (`stated_or`); the cast saturates at `i8::MAX`,
+            // rounded to a whole point as the connector's margins are.
+            let inset = egui::Margin {
+                left: indent.round() as i8,
+                ..egui::Margin::ZERO
             };
             egui::Frame::NONE
-                .inner_margin(to_margin(egui::Margin::ZERO, &inset))
+                .inner_margin(inset)
                 .show(ui, add_body)
                 .inner
         });
@@ -488,7 +449,7 @@ fn painted<R>(
 /// The header row: allocated, sensed and painted, toggling `state` on a click, or to `open`
 /// where that is given; with the `header`, `arrow` and `title` [`Parts`] it painted. Its height
 /// is the scope's `interact_size.y`, the stated one, where the layout's `line` is `None`, a
-/// text scale of 1 or less; else at least `line` and the padding ([`scaled_line`]).
+/// text scale of 1 or less; else at least `line` and the padding ([`next_line`]).
 fn header(
     ui: &mut egui::Ui,
     state: &mut egui::collapsing_header::CollapsingState,

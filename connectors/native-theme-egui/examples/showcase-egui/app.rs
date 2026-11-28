@@ -8,7 +8,7 @@ use native_theme::next::{
     Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext,
 };
 use native_theme::{AccessibilityPreferences, icons::IconSet};
-use native_theme_egui::{ColorMode, ThemeAtlas};
+use native_theme_egui::ThemeAtlas;
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
 use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows};
@@ -478,7 +478,7 @@ pub(crate) fn next_context(
 /// (`next::font_plan_from_system`).
 fn next_atlas(
     [light, light_inactive, dark, dark_inactive]: [&native_theme::next::ResolvedTheme; 4],
-    os_mode: ColorMode,
+    os_mode: Scheme,
 ) -> Result<ThemeAtlas, BuildError> {
     let builder =
         ThemeAtlas::next_builder(light, light_inactive, dark, dark_inactive).os_mode(os_mode);
@@ -942,11 +942,7 @@ impl App {
             Some(base) => base.scheme == Scheme::Dark,
             None => native_theme::detect::system_is_dark(),
         };
-        let os_mode = if os_dark {
-            ColorMode::Dark
-        } else {
-            ColorMode::Light
-        };
+        let os_mode = if os_dark { Scheme::Dark } else { Scheme::Light };
         let atlas = next_atlas([&light, &light_inactive, &dark, &dark_inactive], os_mode)?;
         let pair = OldAtlas {
             atlas,

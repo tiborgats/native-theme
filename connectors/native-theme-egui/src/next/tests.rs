@@ -5,7 +5,16 @@ use native_theme::next::{
     ThemePatch, WidgetState,
 };
 
-use super::root_parity::PRESETS;
+/// The presets the tests run on, each by its key.
+const PRESETS: &[(&str, Preset)] = &[
+    ("kde-breeze", Preset::KdeBreeze),
+    ("adwaita", Preset::Adwaita),
+    ("windows-11", Preset::Windows11),
+    ("macos-monterey", Preset::MacosMonterey),
+    ("macos-tahoe", Preset::MacosTahoe),
+    ("material-3", Preset::Material3),
+    ("ios-13", Preset::Ios13),
+];
 
 const STROKE: Color = Color::new(0.1, 0.2, 0.9, 0.5);
 
@@ -508,7 +517,6 @@ fn to_theme_builds_each_scheme_from_its_own_theme() -> Result<(), super::Unmappe
         ] {
             let at = format!("{key} {scheme:?}");
             assert_eq!(atlas.next_resolved_for(scheme), Some(r), "{at}");
-            assert!(atlas.resolved_for(scheme).is_none(), "{at}");
             let ring = crate::plugin::build_focus_ring_from(
                 &super::build::focus_ring_source(r)?,
                 &mut Vec::new(),
@@ -1998,10 +2006,10 @@ fn the_next_builder_takes_fonts_os_mode_and_a_style_patch() -> Result<(), Box<dy
 
     // the OS colour mode is reported; the style patch reaches every style
     let atlas = builder()
-        .os_mode(crate::ColorMode::Dark)
+        .os_mode(native_theme::next::Scheme::Dark)
         .style_patch(|s| s.spacing.indent = 77.0)
         .build()?;
-    assert_eq!(atlas.os_mode(), Some(crate::ColorMode::Dark));
+    assert_eq!(atlas.os_mode(), Some(native_theme::next::Scheme::Dark));
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
         let styles = atlas.scheme(scheme);
         assert_eq!(styles.base.spacing.indent, 77.0);
@@ -2791,5 +2799,51 @@ fn a_checked_tool_buttons_states_take_a_rule_for_their_state_with_checked()
         )?;
     }
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// `icon_size` is the size the theme states for each context, as it is, and `Unmapped` at
+/// the context's home where the theme states none, on every
+/// preset in both schemes; one context stated apart from the others moves its own size alone.
+#[test]
+fn icon_size_is_each_contexts_stated_size() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::icons::IconContext as C;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let s = &r.icons.sizes;
+            for (context, size, home) in [
+                (C::Small, s.small, "icons.sizes.small"),
+                (C::Toolbar, s.toolbar, "icons.sizes.toolbar"),
+                (C::Panel, s.panel, "icons.sizes.panel"),
+                (C::Dialog, s.dialog, "icons.sizes.dialog"),
+                (C::Large, s.large, "icons.sizes.large"),
+            ] {
+                assert_eq!(
+                    super::icon_size(&r, context),
+                    size.ok_or(super::Unmapped(home)),
+                    "{preset:?} {context:?}"
+                );
+            }
+        }
+    }
+    let r = Theme::preset(Preset::Windows11)
+        .with_transform(|r| {
+            r.icons.sizes.small = Some(13.5);
+            r.icons.sizes.large = None;
+        })
+        .resolve(&ThemeContext::dark());
+    assert_eq!(super::icon_size(&r, C::Small), Ok(13.5));
+    assert_eq!(
+        super::icon_size(&r, C::Large),
+        Err(super::Unmapped("icons.sizes.large"))
+    );
+    assert_eq!(
+        super::icon_size(&r, C::Toolbar),
+        r.icons
+            .sizes
+            .toolbar
+            .ok_or(super::Unmapped("icons.sizes.toolbar"))
+    );
     Ok(())
 }

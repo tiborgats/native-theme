@@ -3,10 +3,13 @@
 
 /// A widget role: the *content* style for one kind of widget.
 ///
-/// **Exactly one variant per widget field of [`ResolvedTheme`](crate::ResolvedTheme)**
-/// (`native-theme/src/model/resolved.rs:171-221`), in declaration order, `text_area` aside:
-/// a multi-line `TextEdit` is drawn in `Role::Input`, and its own border reaches it through
-/// [`text_area_margin`](crate::text_area_margin) and [`text_area_frame`](crate::text_area_frame).
+/// **Exactly one variant per widget field of
+/// [`ResolvedTheme`](native_theme::next::ResolvedTheme)**, `text_area`, `radio` and
+/// `menu_bar` aside: a multi-line `TextEdit` is drawn in `Role::Input`, and its own border
+/// reaches it through [`text_area_margin`](crate::next::text_area_margin) and
+/// [`text_area_frame`](crate::next::text_area_frame); a `RadioButton` is drawn in its
+/// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
+/// fields.
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
 /// grows one section; nothing else in this crate's API changes.
 ///
@@ -188,7 +191,9 @@ pub enum Surface {
     /// `Panel::{left,right,top,bottom}(..).frame(..)` (`egui/src/containers/panel.rs:413`).
     Panel(PanelSide),
     /// `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`): `defaults` chrome with
-    /// `layout.window_margin` ([`Builder::layout`](crate::Builder::layout)) as its inner margin on all four sides —
+    /// `layout.window_margin`
+    /// ([`LayoutMetrics::window_margin`](native_theme::next::LayoutMetrics::window_margin))
+    /// as its inner margin on all four sides —
     /// the gap between the window's edge and its content, which is what the application's
     /// `CentralPanel` is. Where `window_margin` is `None` (spec §2, *Unstated sizes*) the inner
     /// margin stays `Frame::central_panel`'s own `8` (`egui/src/containers/frame.rs:192`).
@@ -209,17 +214,19 @@ pub enum PanelSide {
     Bottom,
 }
 
-/// One of native-theme's four text-scale roles (`native-theme/src/model/resolved.rs:57-66`).
+/// One of four text roles, each a style of the 0.8.0 model's typography
+/// (`native_theme::next::Typography`), laid over the body's, or the body's where the theme
+/// defines no such style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TextRole {
-    /// Caption / small label text: `text_scale.caption`.
+    /// Caption / small label text: `typography.caption`.
     Caption,
-    /// Section heading text: `text_scale.section_heading`.
+    /// Section heading text: `typography.headline`.
     SectionHeading,
-    /// Dialog title text: `text_scale.dialog_title`.
+    /// Dialog title text: `typography.title1`.
     DialogTitle,
-    /// Large display / hero text: `text_scale.display`.
+    /// Large display / hero text: `typography.display`.
     Display,
 }
 
@@ -261,7 +268,8 @@ impl Role {
     }
 
     /// The stable identifier used in `mapping.toml` and the generated `src/mapping.md`, e.g.
-    /// `"combo_box"`. Equals the corresponding [`ResolvedTheme`](crate::ResolvedTheme) field name.
+    /// `"combo_box"`. Equals the corresponding
+    /// [`ResolvedTheme`](native_theme::next::ResolvedTheme) field name.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -414,30 +422,76 @@ impl Surface {
 )]
 mod tests {
     use super::*;
-    use native_theme::theme::{ColorMode, Theme};
+    use native_theme::next::{Preset, Theme, ThemeContext};
     use std::collections::BTreeSet;
 
-    /// §4.4: exactly one `Role` per widget field of `ResolvedTheme`, and `key()` is that
-    /// field's name. `serde_json`'s object keys are sorted, so the set is compared; the order
-    /// is `ROLES`'s by construction. `text_area` is no role of its own: a multi-line `TextEdit`
-    /// is drawn in `Role::Input`, and the one thing it does not share with the single-line
-    /// field, its border, reaches it through `text_area_margin` and `text_area_frame`
-    /// (`docs/platform-facts.md` §2.29).
+    /// The fields of the 0.8.0 `ResolvedTheme` that are no widget: the theme's identity and
+    /// context, its global tokens and the application's own tokens.
+    const GLOBAL_FIELDS: [&str; 14] = [
+        "name",
+        "preset",
+        "context",
+        "colors",
+        "typography",
+        "icons",
+        "layout",
+        "timings",
+        "motion_tokens",
+        "focus_ring",
+        "caret",
+        "elevations",
+        "custom_colors",
+        "custom_metrics",
+    ];
+
+    /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
+    /// the cell that draws it.
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 3] = [
+        (
+            "text_area",
+            "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
+             through `next::text_area_margin` and `next::text_area_frame`",
+        ),
+        (
+            "radio",
+            "egui has no radio role: a `RadioButton` is drawn in its scope's cell and takes \
+             its scope's ring; a ring the radio's indicator states is noted unmapped \
+             (`next::build`)",
+        ),
+        (
+            "menu_bar",
+            "a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own fields \
+             (`MenuBarTitles`, `ThemeAtlas::menu_bar_modifier`)",
+        ),
+    ];
+
+    /// §4.4: exactly one `Role` per widget field of the 0.8.0 `ResolvedTheme`, and `key()` is
+    /// that field's name; a widget field with no role is one of [`WIDGETS_WITHOUT_A_ROLE`],
+    /// with the cell that draws it, so a widget the model gains fails here until it has a
+    /// role or a reason. `serde_json`'s object keys are sorted, so the set is compared; the
+    /// order is `ROLES`'s by construction.
     #[test]
-    fn roles_are_the_widget_fields_of_resolved_theme() {
-        let resolved = Theme::preset("kde-breeze")
-            .unwrap()
-            .into_variant(ColorMode::Light)
-            .unwrap()
-            .resolve_system()
-            .unwrap();
-        let value = serde_json::to_value(&resolved).unwrap();
-        let fields: BTreeSet<&str> = value
+    fn roles_are_the_widget_fields_of_resolved_theme() -> Result<(), Box<dyn std::error::Error>> {
+        let resolved = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let value = serde_json::to_value(&resolved)?;
+        let all: BTreeSet<&str> = value
             .as_object()
-            .unwrap()
+            .ok_or("a resolved theme serialises to an object")?
             .keys()
             .map(String::as_str)
-            .filter(|k| *k != "defaults" && *k != "text_scale" && *k != "text_area")
+            .collect();
+        for global in GLOBAL_FIELDS {
+            assert!(all.contains(global), "{global} is a field of ResolvedTheme");
+        }
+        let without: BTreeSet<&str> = WIDGETS_WITHOUT_A_ROLE.iter().map(|(f, _)| *f).collect();
+        for (field, reason) in WIDGETS_WITHOUT_A_ROLE {
+            assert!(all.contains(field), "{field} is a field of ResolvedTheme");
+            assert!(!reason.is_empty(), "{field} has its reason");
+        }
+        let fields: BTreeSet<&str> = all
+            .iter()
+            .copied()
+            .filter(|k| !GLOBAL_FIELDS.contains(k) && !without.contains(k))
             .collect();
         let keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
         assert_eq!(keys, fields);
@@ -447,6 +501,7 @@ mod tests {
             assert_eq!(r.index(), i, "{r:?}");
             assert_eq!(ROLES[i], *r);
         }
+        Ok(())
     }
 
     #[test]

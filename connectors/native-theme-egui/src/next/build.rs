@@ -1560,7 +1560,6 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: Some(part_ring_sources(r, notes)),
-        rule_0: true,
     })
 }
 
