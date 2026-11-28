@@ -1,7 +1,8 @@
 //! The mapping document (spec §5.7, §5.9): `src/mapping.md`, rendered from `mapping.toml`,
 //! so the rows, the totals and the base-owner table the rustdoc shows cannot drift from the
 //! manifest. `mapping_md_is_current` fails when the committed file differs from the render;
-//! `regenerate_mapping_md` (ignored) rewrites it.
+//! `regenerate_mapping_md` (ignored) rewrites it. The typed reader of `mapping.toml`
+//! ([`Manifest`]) and the location keys it names live here, beside the file.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -13,10 +14,186 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::mapping_tests::{Manifest, Sink, Verdict, below, preset_reads, surface_by_key};
+use crate::Surface;
 
 const CURRENT: &str = include_str!("mapping.md");
 const REGENERATE: &str = "cargo test -p native-theme-egui --lib -- --ignored regenerate_mapping_md";
+
+/// The manifest, parsed. `include_str!` binds the test to the committed file.
+pub(crate) fn manifest() -> toml::Table {
+    toml::from_str(include_str!("../mapping.toml")).expect("mapping.toml parses")
+}
+
+/// A row's verdict (§2, §13.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Direct,
+    Scoped,
+    Derived,
+    Unmappable,
+}
+
+/// One sink of a row (§13.1): `{ path, scope?, variant?, surface?, when? }`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Sink {
+    pub(crate) path: String,
+    pub(crate) scope: Option<String>,
+    pub(crate) variant: Option<String>,
+    pub(crate) surface: Option<String>,
+    pub(crate) when: Option<String>,
+}
+
+/// One row of the manifest, keyed by its leaf path in [`Manifest::rows`].
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Row {
+    pub(crate) verdict: Verdict,
+    pub(crate) sinks: Vec<Sink>,
+    pub(crate) tested_by: Option<String>,
+    pub(crate) probe: Option<toml::Value>,
+    pub(crate) sub_tag: Option<String>,
+    pub(crate) upstream: Option<String>,
+    pub(crate) exceptions: Vec<(String, String)>,
+    pub(crate) note: Option<String>,
+}
+
+/// `mapping.toml`, typed: the rows by leaf path and the `[unwritten]` table (§13.1).
+pub(crate) struct Manifest {
+    pub(crate) rows: BTreeMap<String, Row>,
+    pub(crate) unwritten: BTreeMap<String, String>,
+}
+
+impl Manifest {
+    /// The committed manifest, typed. A row it cannot type fails the calling test; T3 reports
+    /// every such row with its reason.
+    pub(crate) fn load() -> Manifest {
+        fn text(table: &toml::Table, key: &str) -> Option<String> {
+            table
+                .get(key)
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned)
+        }
+        let mut rows = BTreeMap::new();
+        let mut unwritten = BTreeMap::new();
+        for (key, value) in &manifest() {
+            let Some(row) = value.as_table() else {
+                panic!("{key}: a row is a table")
+            };
+            if key == "unwritten" {
+                for (path, reason) in row {
+                    let reason = reason.as_str().expect("an [unwritten] reason is a string");
+                    unwritten.insert(path.clone(), reason.to_owned());
+                }
+                continue;
+            }
+            let verdict = match row.get("verdict").and_then(toml::Value::as_str) {
+                Some("direct") => Verdict::Direct,
+                Some("scoped") => Verdict::Scoped,
+                Some("derived") => Verdict::Derived,
+                Some("unmappable") => Verdict::Unmappable,
+                other => panic!("{key}: verdict {other:?}"),
+            };
+            let sinks = row
+                .get("sinks")
+                .and_then(toml::Value::as_array)
+                .map_or_else(Vec::new, |sinks| {
+                    sinks
+                        .iter()
+                        .map(|sink| {
+                            let sink = sink.as_table().expect("a sink is an inline table");
+                            Sink {
+                                path: text(sink, "path").expect("a sink names its path"),
+                                scope: text(sink, "scope"),
+                                variant: text(sink, "variant"),
+                                surface: text(sink, "surface"),
+                                when: text(sink, "when"),
+                            }
+                        })
+                        .collect()
+                });
+            let exceptions = row
+                .get("exceptions")
+                .and_then(toml::Value::as_array)
+                .map_or_else(Vec::new, |pairs| {
+                    pairs
+                        .iter()
+                        .map(|pair| match pair.as_array().map(Vec::as_slice) {
+                            Some([preset, reason]) => (
+                                preset
+                                    .as_str()
+                                    .expect("an exception's preset is a string")
+                                    .to_owned(),
+                                reason
+                                    .as_str()
+                                    .expect("an exception's reason is a string")
+                                    .to_owned(),
+                            ),
+                            _ => panic!("{key}: an exception is [preset, reason]"),
+                        })
+                        .collect()
+                });
+            rows.insert(
+                key.clone(),
+                Row {
+                    verdict,
+                    sinks,
+                    tested_by: text(row, "tested_by"),
+                    probe: row.get("probe").cloned(),
+                    sub_tag: text(row, "sub_tag"),
+                    upstream: text(row, "upstream"),
+                    exceptions,
+                    note: text(row, "note"),
+                },
+            );
+        }
+        Manifest { rows, unwritten }
+    }
+}
+
+/// Which frame field each surface's preset reads from which base-style field (§3.2;
+/// `egui/src/containers/frame.rs:178-221`).
+pub(crate) fn preset_reads(surface: Surface) -> &'static [(&'static str, &'static str)] {
+    match surface {
+        Surface::Window | Surface::WindowTitleBar => &[
+            ("inner_margin", "spacing.window_margin"),
+            ("corner_radius", "visuals.window_corner_radius"),
+            ("shadow", "visuals.window_shadow"),
+            ("fill", "visuals.window_fill"),
+            ("stroke", "visuals.window_stroke"),
+        ],
+        Surface::Dialog | Surface::Popover | Surface::Tooltip => &[
+            ("inner_margin", "spacing.menu_margin"),
+            ("corner_radius", "visuals.menu_corner_radius"),
+            ("shadow", "visuals.popup_shadow"),
+            ("fill", "visuals.window_fill"),
+            ("stroke", "visuals.window_stroke"),
+        ],
+        Surface::Card => &[
+            (
+                "corner_radius",
+                "visuals.widgets.noninteractive.corner_radius",
+            ),
+            ("stroke", "visuals.widgets.noninteractive.bg_stroke"),
+        ],
+        Surface::Panel(_) | Surface::CentralPanel => &[("fill", "visuals.panel_fill")],
+    }
+}
+
+/// The rest of `path` below `prefix`: `""` when equal, `.x` when a field inside it.
+pub(crate) fn below<'a>(prefix: &str, path: &'a str) -> Option<&'a str> {
+    if path == prefix {
+        Some("")
+    } else {
+        path.strip_prefix(prefix)
+            .filter(|rest| rest.starts_with('.'))
+    }
+}
+
+pub(crate) fn surface_by_key(key: &str) -> Surface {
+    *Surface::all()
+        .iter()
+        .find(|s| s.key() == key)
+        .unwrap_or_else(|| panic!("no surface {key}"))
+}
 
 /// §5's six groups, by a leaf's first path segment (§5.1–§5.6), in §5.7's order.
 const GROUPS: &[(&str, &[&str])] = &[

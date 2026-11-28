@@ -12,179 +12,34 @@ use std::sync::Arc;
 
 use native_theme::theme::{ColorMode, Theme};
 
-use crate::install_tests::pass;
+use crate::install_tests::{pass, resolved};
+use crate::mapping_doc::{
+    Manifest, Row, Sink, Verdict, below, manifest, preset_reads, surface_by_key,
+};
 use crate::style_diff::{Change, Location, all_frames, all_styles, atlas_diff, self_equal};
 use crate::{LayoutTheme, Note, ThemeAtlas};
 use crate::{ResolvedTheme, Role, RoleVariant, Surface};
 
-/// The crate's one `resolved`, re-exported so a module reading the manifest takes
-/// both from here.
-pub(crate) use crate::install_tests::resolved;
-
-/// The manifest, parsed. `include_str!` binds the test to the committed file.
-pub(crate) fn manifest() -> toml::Table {
-    toml::from_str(include_str!("../mapping.toml")).expect("mapping.toml parses")
-}
-
-/// A row's verdict (§2, §13.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Verdict {
-    Direct,
-    Scoped,
-    Derived,
-    Unmappable,
-}
-
-/// One sink of a row (§13.1): `{ path, scope?, variant?, surface?, when? }`.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Sink {
-    pub(crate) path: String,
-    pub(crate) scope: Option<String>,
-    pub(crate) variant: Option<String>,
-    pub(crate) surface: Option<String>,
-    pub(crate) when: Option<String>,
-}
-
-/// One row of the manifest, keyed by its leaf path in [`Manifest::rows`].
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Row {
-    pub(crate) verdict: Verdict,
-    pub(crate) sinks: Vec<Sink>,
-    pub(crate) tested_by: Option<String>,
-    pub(crate) probe: Option<toml::Value>,
-    pub(crate) sub_tag: Option<String>,
-    pub(crate) upstream: Option<String>,
-    pub(crate) exceptions: Vec<(String, String)>,
-    pub(crate) note: Option<String>,
-}
-
-/// `mapping.toml`, typed: the rows by leaf path and the `[unwritten]` table (§13.1).
-pub(crate) struct Manifest {
-    pub(crate) rows: BTreeMap<String, Row>,
-    pub(crate) unwritten: BTreeMap<String, String>,
-}
-
-impl Manifest {
-    /// The committed manifest, typed. A row it cannot type fails the calling test; T3 reports
-    /// every such row with its reason.
-    pub(crate) fn load() -> Manifest {
-        fn text(table: &toml::Table, key: &str) -> Option<String> {
-            table
-                .get(key)
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned)
-        }
-        let mut rows = BTreeMap::new();
-        let mut unwritten = BTreeMap::new();
-        for (key, value) in &manifest() {
-            let Some(row) = value.as_table() else {
-                panic!("{key}: a row is a table")
-            };
-            if key == "unwritten" {
-                for (path, reason) in row {
-                    let reason = reason.as_str().expect("an [unwritten] reason is a string");
-                    unwritten.insert(path.clone(), reason.to_owned());
-                }
-                continue;
-            }
-            let verdict = match row.get("verdict").and_then(toml::Value::as_str) {
-                Some("direct") => Verdict::Direct,
-                Some("scoped") => Verdict::Scoped,
-                Some("derived") => Verdict::Derived,
-                Some("unmappable") => Verdict::Unmappable,
-                other => panic!("{key}: verdict {other:?}"),
-            };
-            let sinks = row
-                .get("sinks")
-                .and_then(toml::Value::as_array)
-                .map_or_else(Vec::new, |sinks| {
-                    sinks
-                        .iter()
-                        .map(|sink| {
-                            let sink = sink.as_table().expect("a sink is an inline table");
-                            Sink {
-                                path: text(sink, "path").expect("a sink names its path"),
-                                scope: text(sink, "scope"),
-                                variant: text(sink, "variant"),
-                                surface: text(sink, "surface"),
-                                when: text(sink, "when"),
-                            }
-                        })
-                        .collect()
-                });
-            let exceptions = row
-                .get("exceptions")
-                .and_then(toml::Value::as_array)
-                .map_or_else(Vec::new, |pairs| {
-                    pairs
-                        .iter()
-                        .map(|pair| match pair.as_array().map(Vec::as_slice) {
-                            Some([preset, reason]) => (
-                                preset
-                                    .as_str()
-                                    .expect("an exception's preset is a string")
-                                    .to_owned(),
-                                reason
-                                    .as_str()
-                                    .expect("an exception's reason is a string")
-                                    .to_owned(),
-                            ),
-                            _ => panic!("{key}: an exception is [preset, reason]"),
-                        })
-                        .collect()
-                });
-            rows.insert(
-                key.clone(),
-                Row {
-                    verdict,
-                    sinks,
-                    tested_by: text(row, "tested_by"),
-                    probe: row.get("probe").cloned(),
-                    sub_tag: text(row, "sub_tag"),
-                    upstream: text(row, "upstream"),
-                    exceptions,
-                    note: text(row, "note"),
-                },
-            );
-        }
-        Manifest { rows, unwritten }
-    }
-}
-
-/// Every leaf path of `serde_json::to_value(resolved)` plus the four `layout.` leaves
-/// (§13.1): the walk descends into objects, stops at a `defined_size` — an externally tagged
-/// `FontSize`, `{"Pt": ..}` or `{"Px": ..}` (`native-theme/src/model/font.rs:78-89`) — and
-/// counts a `null` as a leaf (an unstated padding side, a `None` soft option).
-pub(crate) fn leaf_paths(resolved: &ResolvedTheme) -> BTreeSet<String> {
-    fn walk(prefix: &str, value: &serde_json::Value, out: &mut BTreeSet<String>) {
-        match value {
-            serde_json::Value::Object(map) if !prefix.ends_with(".defined_size") => {
-                for (key, child) in map {
-                    let path = if prefix.is_empty() {
-                        key.clone()
-                    } else {
-                        format!("{prefix}.{key}")
-                    };
-                    walk(&path, child, out);
-                }
-            }
-            _ => {
-                out.insert(prefix.to_owned());
-            }
-        }
-    }
-    let value = serde_json::to_value(resolved).expect("ResolvedTheme serialises");
+/// The 0.7.2 leaves `mapping.toml` keys its rows by: the keys of the table of homes
+/// (`native-theme/tests/next_homes.toml`), one row per 0.7.2 field as `serde_json` serialised
+/// 0.7.2's `ResolvedTheme`, checked against that serialisation by native-theme's
+/// `next::parity`, less its rows written by hand (`hand = true`, fields that did not serialise)
+/// but the four `layout.` ones, the builder's `LayoutTheme` (§13.1).
+fn leaf_paths(
+    table: &BTreeMap<String, toml::Table>,
+) -> Result<BTreeSet<String>, Box<dyn std::error::Error>> {
     let mut out = BTreeSet::new();
-    walk("", &value, &mut out);
-    for leaf in [
-        "widget_gap",
-        "container_margin",
-        "window_margin",
-        "section_gap",
-    ] {
-        out.insert(format!("layout.{leaf}"));
+    for (key, row) in table {
+        let hand = match row.get("hand") {
+            None => false,
+            Some(toml::Value::Boolean(hand)) => *hand,
+            Some(other) => return Err(format!("next_homes.toml: {key}: hand = {other}").into()),
+        };
+        if !hand || key.starts_with("layout.") {
+            out.insert(key.clone());
+        }
     }
-    out
+    Ok(out)
 }
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
@@ -233,9 +88,10 @@ fn rows(manifest: &toml::Table) -> impl Iterator<Item = (&String, &toml::Table)>
 /// §13 T3: every leaf has exactly one row, every row is a leaf, and each row has the
 /// schema's shape (§13.1).
 #[test]
-fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed() {
+fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed()
+-> Result<(), Box<dyn std::error::Error>> {
     let manifest = manifest();
-    let leaves = leaf_paths(&resolved("adwaita", ColorMode::Light));
+    let leaves = leaf_paths(&table_of_homes()?)?;
     assert_eq!(
         leaves.len(),
         555,
@@ -273,7 +129,10 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed() {
     .iter()
     .map(|v| v.key())
     .collect();
-    let presets: BTreeSet<&str> = Theme::list_presets().iter().map(|p| p.key).collect();
+    let presets: BTreeSet<&str> = native_theme::next::Preset::ALL
+        .iter()
+        .map(|p| p.as_str())
+        .collect();
     let sub_tags = [
         "egui-limited",
         "widgets-crate",
@@ -447,6 +306,7 @@ fn every_leaf_has_exactly_one_row_and_every_row_is_well_formed() {
     }
 
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
 }
 
 /// §5.7: the verdicts per group, the specification's table grown by the leaves added since,
@@ -952,51 +812,12 @@ const MENU_STYLE_PATHS: [&str; 6] = [
     "visuals.widgets.inactive.bg_stroke",
 ];
 
-/// Which frame field each surface's preset reads from which base-style field (§3.2;
-/// `egui/src/containers/frame.rs:178-221`).
-pub(crate) fn preset_reads(surface: Surface) -> &'static [(&'static str, &'static str)] {
-    match surface {
-        Surface::Window | Surface::WindowTitleBar => &[
-            ("inner_margin", "spacing.window_margin"),
-            ("corner_radius", "visuals.window_corner_radius"),
-            ("shadow", "visuals.window_shadow"),
-            ("fill", "visuals.window_fill"),
-            ("stroke", "visuals.window_stroke"),
-        ],
-        Surface::Dialog | Surface::Popover | Surface::Tooltip => &[
-            ("inner_margin", "spacing.menu_margin"),
-            ("corner_radius", "visuals.menu_corner_radius"),
-            ("shadow", "visuals.popup_shadow"),
-            ("fill", "visuals.window_fill"),
-            ("stroke", "visuals.window_stroke"),
-        ],
-        Surface::Card => &[
-            (
-                "corner_radius",
-                "visuals.widgets.noninteractive.corner_radius",
-            ),
-            ("stroke", "visuals.widgets.noninteractive.bg_stroke"),
-        ],
-        Surface::Panel(_) | Surface::CentralPanel => &[("fill", "visuals.panel_fill")],
-    }
-}
-
 /// `path` is `sink` itself or a field inside it.
 pub(crate) fn covers(sink: &str, path: &str) -> bool {
     path == sink
         || path
             .strip_prefix(sink)
             .is_some_and(|rest| rest.starts_with('.'))
-}
-
-/// The rest of `path` below `prefix`: `""` when equal, `.x` when a field inside it.
-pub(crate) fn below<'a>(prefix: &str, path: &'a str) -> Option<&'a str> {
-    if path == prefix {
-        Some("")
-    } else {
-        path.strip_prefix(prefix)
-            .filter(|rest| rest.starts_with('.'))
-    }
 }
 
 pub(crate) fn role_by_key(key: &str) -> Role {
@@ -1024,13 +845,6 @@ pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant
         RoleVariant::SelectedDisabled => Some(RoleVariant::Disabled),
         _ => None,
     }
-}
-
-pub(crate) fn surface_by_key(key: &str) -> Surface {
-    *Surface::all()
-        .iter()
-        .find(|s| s.key() == key)
-        .unwrap_or_else(|| panic!("no surface {key}"))
 }
 
 /// One preset in one mode, as T2 splices into it.

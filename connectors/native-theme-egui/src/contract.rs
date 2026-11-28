@@ -17,10 +17,8 @@ use native_theme::theme::{ColorMode, ResolvedTheme, Theme as NativeTheme};
 
 use crate::convert::{self, Rgba};
 use crate::install_tests::resolved;
-use crate::mapping_tests::{
-    Manifest, Row, Sink, Verdict, built_from, covers, no_row_write, role_by_key, surface_by_key,
-    variant_by_key,
-};
+use crate::mapping_doc::{Manifest, Row, Sink, Verdict, surface_by_key};
+use crate::mapping_tests::{built_from, covers, no_row_write, role_by_key, variant_by_key};
 use crate::style_diff::{
     all_frame_paths, all_frames, all_style_paths, all_styles, frame_diff, self_equal, style_diff,
 };
@@ -116,6 +114,44 @@ fn combinations() -> Vec<Combination> {
     }
     assert_eq!(out.len(), 34, "C6's 34 combinations");
     out
+}
+
+/// One bundled preset in one scheme on the 0.8.0 path: the atlas `ThemeAtlas::next_builder`
+/// builds from the preset resolved in both schemes, for an active and an inactive window, with
+/// no plan; and the theme the scheme draws.
+struct NextCombination {
+    key: &'static str,
+    scheme: Theme,
+    atlas: ThemeAtlas,
+}
+
+/// Every bundled preset (`Preset::ALL`) in both schemes, one atlas per preset carrying both.
+fn next_combinations() -> Result<Vec<NextCombination>, Box<dyn std::error::Error>> {
+    use native_theme::next::{Preset, Theme as NextTheme, ThemeContext};
+    let mut out = Vec::new();
+    for preset in Preset::ALL {
+        let theme = NextTheme::preset(*preset);
+        let [light, light_inactive, dark, dark_inactive] = [
+            ThemeContext::light(),
+            ThemeContext::light().with_window_active(false),
+            ThemeContext::dark(),
+            ThemeContext::dark().with_window_active(false),
+        ]
+        .map(|ctx| theme.resolve(&ctx));
+        let atlas =
+            ThemeAtlas::next_builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+        for scheme in [Theme::Light, Theme::Dark] {
+            out.push(NextCombination {
+                key: preset.as_str(),
+                scheme,
+                atlas: atlas.clone(),
+            });
+        }
+    }
+    if out.len() != 2 * Preset::ALL.len() {
+        return Err(format!("{} combinations, two per preset", out.len()).into());
+    }
+    Ok(out)
 }
 
 /// `json` with the four `layout.` leaves under the manifest's names, as T3's `leaf_paths` adds
@@ -1549,14 +1585,17 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() {
     );
 }
 
-/// T10's `NaN` sweep over the 34 combinations: `Style` derives `PartialEq` (`egui/src/style.rs:241`)
+/// T10's `NaN` sweep over the 0.8.0 path's combinations (`next_combinations`): `Style` derives `PartialEq` (`egui/src/style.rs:241`)
 /// and one `NaN` anywhere makes a value unequal to itself; `number_formatter` compares by
 /// `Arc::ptr_eq` (`:57-62`) and always equals itself. `self_equal` spells `v == v` so
 /// that `clippy::eq_op`, deny-by-default, does not fire on it. One atlas per preset holds both
 /// schemes, so the even combinations cover every style.
 #[test]
-fn t10_every_style_equals_itself() {
-    for c in combinations().iter().filter(|c| c.mode == ColorMode::Light) {
+fn t10_every_style_equals_itself() -> Result<(), Box<dyn std::error::Error>> {
+    for c in next_combinations()?
+        .iter()
+        .filter(|c| c.scheme == Theme::Light)
+    {
         for (loc, s) in all_styles(&c.atlas) {
             assert!(self_equal(&*s), "{}: {loc:?} is not equal to itself", c.key);
         }
@@ -1568,6 +1607,7 @@ fn t10_every_style_equals_itself() {
             );
         }
     }
+    Ok(())
 }
 
 // ---- T12 (C8) ---------------------------------------------------------------------------------
