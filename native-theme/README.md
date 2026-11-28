@@ -342,7 +342,7 @@ A resolved theme's context says the same for the theme it was resolved for
 
 ```toml
 [dependencies]
-native-theme = { version = "0.8", features = ["native"] }
+native-theme = { version = "0.7", features = ["native"] }
 ```
 
 `native` is a meta-feature enabling every OS reader for the current target
