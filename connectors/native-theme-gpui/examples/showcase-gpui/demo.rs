@@ -3100,7 +3100,9 @@ pub(crate) fn segmented_width(
 /// `label(SELECTED).color`; the others filled with `segment(HOVER).fill`
 /// and labelled in `label(HOVER).color` under the pointer; neighbours
 /// parted by a `separator_width` line in `separator(NONE).fill` where the
-/// theme states it, by none where it does not; each segment rounded by
+/// theme states it, a box of its own between them over the track, so no
+/// segment's fill lies under a translucent line, by none where it does
+/// not; each segment rounded by
 /// `segment(NONE).corners`, else an end segment's outer corners concentric
 /// with the track's ([`SegmentedLook::segment_corners`]); the whole padded
 /// by `track(NONE)`'s padding ([`SegmentedLook::drawn_track_padding`]) and
@@ -3139,12 +3141,31 @@ pub(crate) fn segmented(
         .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
     let count = labels.len();
     let on_click = Rc::new(on_click);
-    let segments = labels.iter().enumerate().map(|(ix, &label)| {
+    let segments = labels.iter().enumerate().flat_map(|(ix, &label)| {
         let on_click = on_click.clone();
         let active = ix == selected;
+        let listed = elements::segment_of(id, ix);
+        // The line before a segment after the first, `separator_width` wide,
+        // a box of its own as tall as the row: a segment's fill painted under
+        // its own border would lie under a translucent line, where the line
+        // lies on the track between the two.
+        let line = separator.filter(|_| ix > 0).map(|(line, width)| {
+            div()
+                .relative()
+                .flex_none()
+                .self_stretch()
+                .w(px(width))
+                .bg(line)
+                .children(
+                    listed
+                        .and_then(|(_, divider)| divider)
+                        .map(|divider| elements::record(ui, divider)),
+                )
+                .into_any_element()
+        });
         let [top_left, top_right, bottom_right, bottom_left] =
             look.segment_corners(f32::from(radius), ix, count).map(px);
-        padded(
+        let segment = padded(
             div().id((id, ix)),
             look.padding,
             Some(SEGMENT_PADDING),
@@ -3158,9 +3179,6 @@ pub(crate) fn segmented(
         .flex_none()
         .items_center()
         .min_h(segment_height)
-        .when_some(separator.filter(|_| ix > 0), |segment, (line, width)| {
-            segment.border_l(px(width)).border_color(line)
-        })
         .map(|segment| match (active, look.hover) {
             (true, _) => segment.bg(selected_fill).text_color(selected_text),
             (false, Some(hover)) => segment
@@ -3171,28 +3189,26 @@ pub(crate) fn segmented(
                 .hover(move |style| style.text_color(hover_text)),
         })
         .child(segment_label(&r.typography, &look, label))
-        // The segment inside its dividing line -- an absolute child is
-        // laid out inside the border -- and the line, the segment's left
-        // border, `separator_width` wide, out over it; where no line is
-        // drawn, the divider is the segment's left edge, no width.
-        .children(elements::segment_of(id, ix).map(|(segment, divider)| {
+        // The segment; where no line is drawn, the divider is the segment's
+        // left edge, no width.
+        .children(listed.map(|(segment, divider)| {
             div()
                 .absolute()
                 .inset_0()
                 .child(elements::record(ui, segment))
-                .children(divider.map(|divider| {
+                .children(divider.filter(|_| separator.is_none()).map(|divider| {
                     div()
                         .absolute()
                         .top_0()
                         .bottom_0()
-                        .map(|edge| match separator {
-                            Some((_, width)) => edge.left(px(-width)).w(px(width)),
-                            None => edge.left_0().w_0(),
-                        })
+                        .left_0()
+                        .w_0()
                         .child(elements::record(ui, divider))
                 }))
         }))
         .on_click(move |_, window, cx| on_click(&ix, window, cx))
+        .into_any_element();
+        line.into_iter().chain(std::iter::once(segment))
     });
     // The segments stay on one row at their own widths, as the platforms'
     // segmented controls do; the Basic page's column count gives the control
@@ -6722,7 +6738,8 @@ fn hover_edge(cx: &App, edge: Hsla, width: Pixels, group: &'static str) -> Div {
         .group_hover(group, move |style| style.border_color(edge))
 }
 
-/// A List or Tree row's `ListItem` after `geometry::list_item`: lettered by
+/// A Tree row's `ListItem` after `geometry::list_item` (a List row's is
+/// lettered and kept clear alike, by `ListRow::render`): lettered by
 /// `selected_text` where the row is selected, clear of the scrollbar its view
 /// lays over the rows, and the `LIST_ROW_GROUP` its label's hover colour
 /// follows.
@@ -6791,6 +6808,84 @@ pub(crate) fn list_inner_radius(r: &native_theme::ResolvedTheme) -> Option<Pixel
     Some(px((radius - width).max(0.0)))
 }
 
+/// How a List row's `ListItem` lies in the row's rectangle under the
+/// installed 0.8.0 theme (spec §5, the list's `row` and `highlight`: a
+/// connector draws `highlight` inset by its margin). gpui-component's
+/// `ListItem` paints a hovered and a selected row's fill over its whole box
+/// (list/list_item.rs, `RenderOnce for ListItem`), so its box is the
+/// highlight: inset from the row's rectangle by
+/// `list.highlight(<state>).margin` on each side the theme states it, and
+/// rounded by `list.highlight(<state>).corners` where stated, the state
+/// `SELECTED` on a selected row and `HOVER` on another, which only the
+/// pointer fills. The content keeps `list.row(NONE)`'s stated padding from
+/// the rectangle, so on a side with a margin the box is padded by that
+/// padding less the margin, and it is that much lower than
+/// `list.row(NONE).min_size[1]`, which `geometry::list_item` gives it.
+struct RowBox {
+    margin: [Option<f32>; 4],
+    padding: [Option<f32>; 4],
+    height: Option<f32>,
+    text_scale: f32,
+    corners: Option<f32>,
+}
+
+impl RowBox {
+    fn of(r: &native_theme::ResolvedTheme, selected: bool) -> Self {
+        use native_theme::PartStated;
+        let state = if selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::HOVER
+        };
+        let highlight = r.list.highlight(state);
+        let side = |bit: PartStated, v: f32| highlight.stated.contains(bit).then_some(v);
+        let m = &highlight.margin;
+        let margin = [
+            side(PartStated::MARGIN_TOP, m.top),
+            side(PartStated::MARGIN_RIGHT, m.right),
+            side(PartStated::MARGIN_BOTTOM, m.bottom),
+            side(PartStated::MARGIN_LEFT, m.left),
+        ];
+        let row = r.list.row(WidgetState::NONE);
+        let [pt, pr, pb, pl] = native_theme_gpui::padding_of(&row);
+        let [mt, mr, mb, ml] = margin;
+        let less = |p: Option<f32>, m: Option<f32>| p.zip(m).map(|(p, m)| (p - m).max(0.0));
+        let vertical: f32 = mt.into_iter().chain(mb).sum();
+        Self {
+            margin,
+            padding: [less(pt, mt), less(pr, mr), less(pb, mb), less(pl, ml)],
+            height: row.min_size[1]
+                .filter(|_| mt.is_some() || mb.is_some())
+                .map(|height| (height - vertical).max(0.0)),
+            text_scale: r.context.text_scale,
+            corners: info::radius_of(&highlight),
+        }
+    }
+
+    /// `item`, a row's `ListItem` after `geometry::list_item`, inset and
+    /// rounded so in the row's rectangle.
+    fn inset(&self, item: ListItem) -> ListItem {
+        let [mt, mr, mb, ml] = self.margin.map(|m| m.map(px));
+        let [pt, pr, pb, pl] = self.padding.map(|p| p.map(px));
+        item.when_some(mt, |item, m| item.mt(m))
+            .when_some(mr, |item, m| item.mr(m))
+            .when_some(mb, |item, m| item.mb(m))
+            .when_some(ml, |item, m| item.ml(m))
+            .when_some(pt, |item, p| item.pt(p))
+            .when_some(pr, |item, p| item.pr(p))
+            .when_some(pb, |item, p| item.pb(p))
+            .when_some(pl, |item, p| item.pl(p))
+            .when_some(self.height.map(px), |item, height| {
+                if self.text_scale <= 1.0 {
+                    item.h(height)
+                } else {
+                    item.min_h(height)
+                }
+            })
+            .when_some(self.corners.map(px), |item, corners| item.rounded(corners))
+    }
+}
+
 impl RenderOnce for ListRow {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = format!("{}-{}", self.prefix, self.ix);
@@ -6819,6 +6914,8 @@ impl RenderOnce for ListRow {
             .flatten();
         let edge = list_hover_edge(cx, !self.selected && !self.right_clicked, &mut row_info);
         let inner = value(cx, list_inner_radius).flatten();
+        let row_box = value(cx, |r| RowBox::of(r, self.selected));
+        let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
         let [first, last] = self.edges;
         let item = native_info(
             ListItem::new(SharedString::from(id.clone())),
@@ -6827,13 +6924,16 @@ impl RenderOnce for ListRow {
             "list_item",
             &mut row_info,
         )
-        .map(|item| list_row_item(item, cx, selected_text.as_ref()))
+        // Clear of the scrollbar by the row's rectangle ([`list_row_item`]'s
+        // gutter, below), the row's own box inside it.
+        .map(|item| refined(item, selected_text.as_ref()).group(LIST_ROW_GROUP))
         .when_some(inner.filter(|_| first), |item, r| {
             item.rounded_tl(r).rounded_tr(r)
         })
         .when_some(inner.filter(|_| last), |item, r| {
             item.rounded_bl(r).rounded_br(r)
         })
+        .when_some(row_box, |item, b| b.inset(item))
         // The outline on the row's corners: `ListItem` puts the suffix into
         // its `relative()` root (list/list_item.rs, `RenderOnce for
         // ListItem`), as upstream lays a right-clicked row's outline.
@@ -6844,6 +6944,7 @@ impl RenderOnce for ListRow {
                         b.rounded_tl(r).rounded_tr(r)
                     })
                     .when_some(inner.filter(|_| last), |b, r| b.rounded_bl(r).rounded_br(r))
+                    .when_some(corners, |b, r| b.rounded(r))
             })
         })
         .child({
@@ -6862,7 +6963,16 @@ impl RenderOnce for ListRow {
         })
         .selected(self.selected)
         .secondary_selected(self.right_clicked);
-        item.info(&self.ui, SharedString::from(id.clone()), row_info)
+        // The row's rectangle, clear of the scrollbar as [`list_row_item`]
+        // keeps a Tree row, which the item lies in inset by the highlight's
+        // margin ([`RowBox`]): a flex column, whose item keeps its margins
+        // inside it.
+        div()
+            .flex()
+            .flex_col()
+            .when_some(list_gutter(cx), |row, gutter| row.mr(gutter))
+            .child(item)
+            .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
             .debug_selector(move || id)
     }

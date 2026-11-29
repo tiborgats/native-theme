@@ -2285,7 +2285,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "list.highlight(NONE).margin.bottom",
             "list.highlight(NONE).margin.left",
         ],
-        "not drawn: the highlight's inset from the row's rectangle; a ListItem's selected and hovered fill covers the whole row (list/list_item.rs, RenderOnce for ListItem), and the margin is no padding of the row's content, which list.row(NONE).padding holds",
+        "gpui: the highlight's inset from the row's rectangle, the ListItem's margin on the stated side, as its selected and hovered fill covers its whole box (list/list_item.rs, RenderOnce for ListItem); its padding there list.row(NONE).padding less the margin, so the content keeps its place (demo::RowBox)",
     ),
     (
         "",
