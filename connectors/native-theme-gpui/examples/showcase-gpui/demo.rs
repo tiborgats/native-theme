@@ -6876,10 +6876,10 @@ impl RowBox {
     /// where the item is the row's only box ([`list_row_item`]): the
     /// right margin is the gutter and the highlight's together.
     fn inset(&self, item: ListItem, gutter: Option<Pixels>) -> ListItem {
-        let [mt, mr, mb, ml] = self.margin.map(|m| m.map(px));
-        let mr = match (mr, gutter) {
-            (Some(m), Some(gutter)) => Some(m + gutter),
-            (m, gutter) => m.or(gutter),
+        let [mt, _, mb, ml] = self.margin.map(|m| m.map(px));
+        let mr = match (self.margin[1], gutter) {
+            (Some(m), Some(gutter)) => Some(px(m + f32::from(gutter))),
+            (m, gutter) => m.map(px).or(gutter),
         };
         let [pt, pr, pb, pl] = self.padding.map(|p| p.map(px));
         item.when_some(mt, |item, m| item.mt(m))
@@ -7066,9 +7066,7 @@ fn tree_row(
     let edge = list_hover_edge(cx, !selected, &mut row_info);
     let row_box = value(cx, |r| RowBox::of(r, selected));
     let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
-    let [mt, mr, mb, ml] = row_box
-        .as_ref()
-        .map_or([None; 4], |b| b.margin.map(|m| m.map(px)));
+    let [mt, mr, mb, ml] = row_box.as_ref().map_or([None; 4], |b| b.margin);
     let item = native_info(
         ListItem::new(SharedString::from(id.clone())),
         cx,
@@ -7093,17 +7091,17 @@ fn tree_row(
                 .info(&ui, SharedString::from(id.clone()), row_info.clone())
                 .absolute()
                 .inset_0()
-                .when_some(mt, |target, m| target.top(-m))
-                .when_some(mr, |target, m| target.right(-m))
-                .when_some(mb, |target, m| target.bottom(-m))
-                .when_some(ml, |target, m| target.left(-m))
+                .when_some(mt, |target, m| target.top(px(-m)))
+                .when_some(mr, |target, m| target.right(px(-m)))
+                .when_some(mb, |target, m| target.bottom(px(-m)))
+                .when_some(ml, |target, m| target.left(px(-m)))
                 .when_some(edge, |target, (edge, width)| {
                     target.child(
                         hover_edge(cx, edge, width, LIST_ROW_GROUP)
-                            .when_some(mt, |b, m| b.top(m))
-                            .when_some(mr, |b, m| b.right(m))
-                            .when_some(mb, |b, m| b.bottom(m))
-                            .when_some(ml, |b, m| b.left(m))
+                            .when_some(mt, |b, m| b.top(px(m)))
+                            .when_some(mr, |b, m| b.right(px(m)))
+                            .when_some(mb, |b, m| b.bottom(px(m)))
+                            .when_some(ml, |b, m| b.left(px(m)))
                             .when_some(corners, |b, r| b.rounded(r)),
                     )
                 })
