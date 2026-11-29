@@ -5520,17 +5520,60 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
 
 ### 0.8.0's presets: values and their sources (2026-11-24)
 
-- [ ] [0.8.x] `scripts/check_preset_citations.py` on 2026-11-28 (after the cut) counts, per
-      builder in `native-theme/src/presets/` (citations; of them `platform-facts.md`, `0.7.2
-      <file> (uncited)`, another source): `adwaita.rs` 263 (100, 146, 17), `ios.rs` 220 (1, 125,
-      94), `kde.rs` 438 (300, 122, 16), `macos.rs` 499 (222, 144, 133), `material.rs` 352 (169,
-      143, 40), `windows.rs` 398 (174, 130, 94); `helpers.rs` none. A value cited `(uncited)` is
-      0.7.2's, carried for parity and not verified (`docs/archive/v0.8.0-plan.md` §1, rules 3
-      and 4). For each, look its kind up in the facts verified on `v0.8.0-rc1` (`docs/facts/`),
-      matched through the upstream source, not by key; a fact that agrees replaces `(uncited)`
-      by the citation of the source it names, one that differs is recorded here with both
-      values and the versions they were read at. These counts supersede the KDE entry's of
-      2026-11-23 (*KDE: what 0.8.0's KDE unit left open*).
+- [ ] [0.8.x] `scripts/check_preset_citations.py` on 2026-11-29, after the look-ups of plan rule 4 (M5.R4), counts
+      per builder in `native-theme/src/presets/` (citations; of them `platform-facts.md`, `0.7.2 <file> (uncited)`,
+      another source): `adwaita.rs` 271 (100, 120, 51), `ios.rs` 223 (1, 116, 106), `kde.rs` 438 (300, 100, 38),
+      `macos.rs` 499 (222, 93, 184), `material.rs` 352 (169, 129, 54), `windows.rs` 398 (174, 103, 121);
+      `helpers.rs` none (2026-11-28: 146, 125, 122, 144, 143, 130 uncited). A value still cited `(uncited)` is 0.7.2's,
+      carried for parity and not verified (`docs/archive/v0.8.0-plan.md` §1, rules 3 and 4): rc1's facts
+      (`docs/facts/` at `v0.8.0-rc1`) do not cover its kind (a widget other than the button; KDE's, GNOME's and
+      Material's layout and corner radii), state it as pending, or name another upstream source. The values below
+      differ from rc1's facts and are not applied; each names the builder's key and value (0.7.2's TOML, uncited),
+      rc1's fact, its value and source. Settle each by the upstream source at the release's pin, then cite or change it.
+  - kde-breeze: `defaults.border.color` #bcc0bf / #4d545b, `role.window.border` = KColorUtils::mix(Window, WindowText,
+    frame contrast 0.2) = #c6c8c9 / #4c4e51 (breeze 6.8.2 `kstyle/breezehelper.cpp:142-144`, kguiaddons 6.31.0 by
+    `tests/vectors/kcu_mix.tsv`); `dark.defaults.icon_theme` "breeze-dark", `token.icons.theme` "breeze" for both
+    schemes ([Icons] Theme's default, plasma-integration 6.8.2 `khintssettings.cpp:92`); `button.border.padding.top`
+    6, Button_MarginWidth 6 + Frame_FrameWidth 2 − the shadow margin 1.001 − the stroke 1.001 = 5.998 from the
+    stroke's inner edge (breeze 6.8.2 `breezestyle.cpp:3555-3564`, `breezemetrics.h`; the cited horizontal 6 has the
+    same gap).
+  - adwaita (libadwaita 1.10.0, GTK 4.24.1): light `button.{font,hover_text,active_text,checked_text}_color`,
+    `popover.font.color`, `sidebar.font.color`, `window.title_bar_font.color` #2e3436, the inherited window or
+    surface foreground #000006cc (`_colors.scss:33`, `:71`, `:49`, `:41`); dark `defaults.muted_color` #929292,
+    `role.window.foreground_inactive` #ffffff8c (`_labels.scss:13-15`); dark `defaults.selection_background` #3584e4,
+    `role.selection.background` #3584e440 (`_views.scss:11-13`); dark `defaults.info_color` #3584e4 and
+    `info_text_color` #ffffff, no info colour in libadwaita; dark `defaults.link_color` #5b9bf8, the dark standalone
+    accent #81d0ff (`_colors.scss:265`, as `doc/css-variables.md:137-140` gives it); dark `defaults.shadow_color`
+    #00000040, `shade_color` #00000640 (`_colors.scss:141`); `defaults.line_height` 1.21, `.body` 1.4
+    (`_labels.scss:59-62`); `text_scale.caption.size` 9, 0.82 × 11 = 9.02 pt (`:69-73`); `dialog_title.size` 15,
+    `.title-2` 14.96 pt (`:40-43`); `display.size` 20, `.title-1` 19.91 pt (`:35-38`); `icon_sizes.dialog` 22 and
+    `.panel` 20, none in GTK (`gtkenums.h:216-238`); `button.min_width` 64, 16 + 17 + 17 = 50 px
+    (`_buttons.scss:21`, `:72-74`); `button.icon_text_gap` 8, 6 px with an icon (`_buttons.scss:626-628`).
+  - macos-monterey / macos-tahoe: `icon_theme` "sf-symbols", `token.icons.theme` absent (AppKit has none; Xcode 16.4,
+    26.6); monterey `button.min_width` 64, measured 16 px regular and large (os-probe run 41006842699, macOS 15.7.9,
+    `geometry.toml`); monterey `button.icon_text_gap` 4, measured 2 px (same run).
+  - windows-11 (microsoft-ui-xaml 2.5.1): `defaults.font.family` "Segoe UI", Body's "Segoe UI Variable"
+    (`TextBlock_themeresources.xaml:11`); `defaults.line_height` 1.43, Body's from the font
+    (`TextBlock_themeresources.xaml:16`); `button.min_width` 64 and `min_height` 32, WinUI states none (0, the
+    FrameworkElement defaults).
+  - material-3 (material-web 2.5.0, Compose Material 3 1.5.0-beta02 at androidx e4d933c9; 0.7.2's tokens were
+    material-web cbd34a89): `defaults.font.size` 14 and `mono_font.size` 14, body-large 16 (`MaterialTheme.kt:113`,
+    `TypeScaleTokens.kt:30-31`); `mono_font.family` "Roboto Mono", Android's "monospace" (android-17.0.0_r1
+    `data/fonts/fonts.xml:253-255`); `button.min_width` 64, 58 dp (`Button.kt:1053`); `button.border.padding` top and
+    bottom 10, 8 dp (`Button.kt:915`); `defaults.{info,warning,success}_color` and their text colours, which Material
+    has no role for (`_md-sys-color.scss`); `defaults.border.color` outline #79747e / #938f99, where rc1's window
+    border is outline-variant (`_md-comp-divider.scss:23`).
+  - ios-13 (iOS 18.6 simulator, ios-host runs at `v0.8.0-rc1`): dark `defaults.link_color` #0a84ff,
+    `UIColor.linkColor` #0984ff; `defaults.selection_background` #007aff / #0a84ff, a selected cell's #d1d1d6 /
+    #3a3a3c (the text selection #0055a533 / #0053a659); light `defaults.selection_text_color` #ffffff, #000000;
+    `defaults.border.color` the opaque separator (cited), where rc1's window border is `separatorColor` #3c3c434a /
+    #54545899; `text_scale.section_heading.weight` 600, Headline's 590 (UIFont weight 0.3); `focus_ring_width` 2,
+    measured 3; `focus_ring_offset` 1, measured −1.5; `icon_sizes.toolbar` 24, a toolbar symbol's 17.
+  - Pending in rc1, so still uncited: KDE none; adwaita none; ios `accent_text_color`, `warning_text_color`,
+    `shadow_color`, `disabled_opacity`, the mono font, `icon_theme` and four icon sizes; macos the icon sizes, the
+    default and mono fonts, monterey `combo_box.min_width`; windows the mono font, `icon_theme`, four icon sizes,
+    `button.icon_text_gap`, `shadow_enabled`; material the section heading's style, `icon_theme`, two icon sizes and
+    every colour (the seed `input.accent` is pending). The look-ups' records: `.superpowers/sdd/v0.8.0-plan/M5/R4/`.
 - [ ] [0.8.x] kde-breeze states two line boxes for one 10 pt font: `typography.body` states
       `line_height` 18.133 px, 1.36 × 10 pt before whole-pixel rounding (`line_height_px` in
       `native-theme/src/presets/kde.rs`, 0.7.2's text-scale rule), and a widget's label built

@@ -429,9 +429,14 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #B3FFFFFF; over
     // background_color #fbfbfb
     view_background: srgb8(0xffff_ffb3),
-    // `defaults.accent_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
+    // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
+    // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
+    // [windows.ui_settings.GetColorValue])
     accent: srgb8(0x0078_d4ff),
-    // `defaults.accent_text_color`, `button.checked_text_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.accent_text_color`, `button.checked_text_color`: TextOnAccentFillColorPrimary
+    // #FFFFFF (Common_themeresources_any.xaml:302, :216 at microsoft-ui-xaml 2.5.1), which
+    // ToggleButtonForegroundChecked names (ToggleButton_themeresources.xaml:139)
     // `switch.thumb_background`: platform-facts.md (§2.21): ToggleSwitchKnobFillOn =
     // TextOnAccentFillColorPrimary #FFFFFF
     accent_foreground: srgb8(0xffff_ffff),
@@ -514,18 +519,24 @@ const LIGHT: SchemeColors = SchemeColors {
     // (#00000033) on the high one (dialogs); the connectors draw popup and window shadows in this
     // one colour, so no layer is the source
     shadow: srgb8(0x0000_0018),
-    // `defaults.danger_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.danger_color`: SystemFillColorCritical #C42B1C (Common_themeresources_any.xaml:372,
+    // :282 at microsoft-ui-xaml 2.5.1)
     error: srgb8(0xc42b_1cff),
-    // `defaults.warning_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.warning_color`: SystemFillColorCaution #9D5D00 (Common_themeresources_any.xaml:371,
+    // :281 at microsoft-ui-xaml 2.5.1)
     warning: srgb8(0x9d5d_00ff),
-    // `defaults.success_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.success_color`: SystemFillColorSuccess #0F7B0F (Common_themeresources_any.xaml:370,
+    // :280 at microsoft-ui-xaml 2.5.1)
     success: srgb8(0x0f7b_0fff),
-    // `defaults.info_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.info_color`: SystemFillColorAttention = SystemAccentColor
+    // (Common_themeresources_any.xaml:369 at microsoft-ui-xaml 2.5.1), the accent above
     info: srgb8(0x0078_d4ff),
     // `defaults.danger_text_color`: platform-facts.md (§2.1.4): InfoBar *SeverityIconForeground =
     // TextFillColorInverse #FFFFFF
     // `defaults.warning_text_color`, `defaults.success_text_color`, `defaults.info_text_color`:
-    // 0.7.2 windows-11.toml (uncited)
+    // InfoBar{Warning,Success,Informational}SeverityIconForeground = TextFillColorInverseBrush
+    // (InfoBar_themeresources.xaml:14-16, :33-35), TextFillColorInverse #FFFFFF
+    // (Common_themeresources_any.xaml:296, :213 at microsoft-ui-xaml 2.5.1)
     status_foreground: srgb8(0xffff_ffff),
     // `button.background_color`: platform-facts.md (§2.3): ButtonBackground =
     // ControlFillColorDefault #B3FFFFFF
@@ -826,9 +837,14 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.surface_color`: platform-facts.md: CardBackgroundFillColorDefault #0DFFFFFF; over
     // background_color #2b2b2b
     view_background: srgb8(0xffff_ff0d),
-    // `defaults.accent_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.accent_color`: SystemAccentColor, UISettings' Accent (SystemThemingInterop.cpp:262,
+    // :295 at microsoft-ui-xaml 2.5.1), #0078d4 on Windows 11 25H2 (OS probe,
+    // `docs/evidence/os-probe/2026-10-26-run-40348854007`, probe.toml
+    // [windows.ui_settings.GetColorValue])
     accent: srgb8(0x0078_d4ff),
-    // `defaults.accent_text_color`, `button.checked_text_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.accent_text_color`, `button.checked_text_color`: TextOnAccentFillColorPrimary
+    // #000000 (Common_themeresources_any.xaml:98, :12 at microsoft-ui-xaml 2.5.1), which
+    // ToggleButtonForegroundChecked names (ToggleButton_themeresources.xaml:23)
     // `switch.thumb_background`: platform-facts.md (§2.21): ToggleSwitchKnobFillOn =
     // TextOnAccentFillColorPrimary #000000
     accent_foreground: srgb8(0x0000_00ff),
@@ -909,11 +925,14 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.shadow_color`: no source ❓: as the light variant; platform-facts.md's dark ambient
     // layer is 14% (#00000024) low and 20% (#00000033) high
     shadow: srgb8(0x0000_0040),
-    // `defaults.danger_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.danger_color`: SystemFillColorCritical #FF99A4 (Common_themeresources_any.xaml:168,
+    // :78 at microsoft-ui-xaml 2.5.1)
     error: srgb8(0xff99_a4ff),
-    // `defaults.warning_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.warning_color`: SystemFillColorCaution #FCE100 (Common_themeresources_any.xaml:167,
+    // :77 at microsoft-ui-xaml 2.5.1)
     warning: srgb8(0xfce1_00ff),
-    // `defaults.success_color`: 0.7.2 windows-11.toml (uncited)
+    // `defaults.success_color`: SystemFillColorSuccess #6CCB5F (Common_themeresources_any.xaml:166,
+    // :76 at microsoft-ui-xaml 2.5.1)
     success: srgb8(0x6ccb_5fff),
     // `defaults.info_color`: platform-facts.md: SystemFillColorAttention = SystemAccentColorLight2,
     // UISettings AccentLight2 for the accent above (OS probe, Windows 11 25H2)
@@ -921,7 +940,9 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.danger_text_color`: platform-facts.md (§2.1.4): InfoBar *SeverityIconForeground =
     // TextFillColorInverse #E4000000
     // `defaults.warning_text_color`, `defaults.success_text_color`, `defaults.info_text_color`:
-    // 0.7.2 windows-11.toml (uncited)
+    // InfoBar{Warning,Success,Informational}SeverityIconForeground = TextFillColorInverseBrush
+    // (InfoBar_themeresources.xaml:14-16, :33-35), TextFillColorInverse #E4000000
+    // (Common_themeresources_any.xaml:92, :9 at microsoft-ui-xaml 2.5.1)
     status_foreground: srgb8(0x0000_00e4),
     // `button.background_color`: platform-facts.md (§2.3): ButtonBackground =
     // ControlFillColorDefault #0FFFFFFF
@@ -1157,7 +1178,9 @@ const FONT_FAMILY: &str = "Segoe UI";
 // `defaults.font.size`, `defaults.font.defined_size`: platform-facts.md (§2.1.1): WinUI3
 // ControlContentThemeFontSize 14px; lfMessageFont is 9pt
 const FONT_SIZE_PT: f32 = 10.5;
-// `defaults.font.weight`: 0.7.2 windows-11.toml (uncited)
+// `defaults.font.weight`: BodyTextBlockStyle's FontWeight Normal (TextBlock_themeresources.xaml:24
+// at microsoft-ui-xaml 2.5.1), 400 (microsoft.ui.text/fontweights_normal.md:14 at
+// winapps-winrt-api 554b7e3a)
 const FONT_WEIGHT: u16 = 400;
 // `defaults.mono_font.family`: 0.7.2 windows-11.toml (uncited)
 const MONO_FAMILY: &str = "Cascadia Mono";
@@ -1167,42 +1190,56 @@ const MONO_SIZE_PT: f32 = 10.5;
 const MONO_WEIGHT: u16 = 400;
 // `defaults.line_height`: 0.7.2 windows-11.toml (uncited)
 const LINE_HEIGHT: f32 = 1.43;
-// `text_scale.caption.size`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.caption.size`: CaptionTextBlockFontSize 12px, 9pt at 96 DPI
+// (TextBlock_themeresources.xaml:3, :20 at microsoft-ui-xaml 2.5.1)
 const CAPTION_SIZE_PT: f32 = 9.0;
 // `text_scale.caption.line_height`: platform-facts.md (§1.2.1): the Fluent type ramp's Caption
 // 12px, line height 16px
 const CAPTION_LINE_HEIGHT_PX: f32 = 16.0;
-// `text_scale.section_heading.size`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.section_heading.size`: SubtitleTextBlockFontSize 20px, 15pt at 96 DPI
+// (TextBlock_themeresources.xaml:6, :37 at microsoft-ui-xaml 2.5.1)
 const HEADLINE_SIZE_PT: f32 = 15.0;
-// `text_scale.section_heading.weight`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.section_heading.weight`: SubtitleTextBlockStyle's FontWeight SemiBold, from
+// BaseTextBlockStyle (TextBlock_themeresources.xaml:36, :13 at microsoft-ui-xaml 2.5.1), 600
+// (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const HEADLINE_WEIGHT: u16 = 600;
 // `text_scale.section_heading.line_height`: platform-facts.md (§1.2.1): the Fluent type ramp's
 // Subtitle 20px, line height 28px
 const HEADLINE_LINE_HEIGHT_PX: f32 = 28.0;
-// `text_scale.dialog_title.size`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.dialog_title.size`: TitleTextBlockFontSize 28px, 21pt at 96 DPI
+// (TextBlock_themeresources.xaml:7, :41 at microsoft-ui-xaml 2.5.1)
 const TITLE1_SIZE_PT: f32 = 21.0;
-// `text_scale.dialog_title.weight`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.dialog_title.weight`: TitleTextBlockStyle's FontWeight SemiBold, from
+// BaseTextBlockStyle (TextBlock_themeresources.xaml:40, :13 at microsoft-ui-xaml 2.5.1), 600
+// (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const TITLE1_WEIGHT: u16 = 600;
 // `text_scale.dialog_title.line_height`: platform-facts.md (§1.2.1): the Fluent type ramp's Title
 // 28px, line height 36px
 const TITLE1_LINE_HEIGHT_PX: f32 = 36.0;
-// `text_scale.display.size`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.display.size`: DisplayTextBlockFontSize 68px, 51pt at 96 DPI
+// (TextBlock_themeresources.xaml:9, :49 at microsoft-ui-xaml 2.5.1)
 const DISPLAY_SIZE_PT: f32 = 51.0;
-// `text_scale.display.weight`: 0.7.2 windows-11.toml (uncited)
+// `text_scale.display.weight`: DisplayTextBlockStyle's FontWeight SemiBold, from
+// BaseTextBlockStyle (TextBlock_themeresources.xaml:48, :13 at microsoft-ui-xaml 2.5.1), 600
+// (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const DISPLAY_WEIGHT: u16 = 600;
 // `text_scale.display.line_height`: platform-facts.md (§1.2.1): the Fluent type ramp's Display
 // 68px, line height 92px
 const DISPLAY_LINE_HEIGHT_PX: f32 = 92.0;
 
-// `defaults.border.corner_radius`: 0.7.2 windows-11.toml (uncited)
+// `defaults.border.corner_radius`: ControlCornerRadius 4,4,4,4 (CornerRadius_themeresources.xaml:5,
+// :9, :13 at microsoft-ui-xaml 2.5.1)
 const CORNER_RADIUS: f32 = 4.0;
-// `defaults.border.corner_radius_lg`: 0.7.2 windows-11.toml (uncited)
+// `defaults.border.corner_radius_lg`: OverlayCornerRadius 8,8,8,8
+// (CornerRadius_themeresources.xaml:6, :10, :14 at microsoft-ui-xaml 2.5.1)
 const CORNER_RADIUS_LG: f32 = 8.0;
 // `defaults.border.line_width`: 0.7.2 windows-11.toml (uncited)
 const BORDER_WIDTH: f32 = 1.0;
-// `defaults.border.opacity`: 0.7.2 windows-11.toml (uncited)
+// `defaults.border.opacity`: CardStrokeColorDefault #0F000000's alpha, 15/255, 0.059 to three
+// places (Common_themeresources_any.xaml:250, :340 at microsoft-ui-xaml 2.5.1)
 const BORDER_OPACITY_LIGHT: f32 = 0.059;
-// `defaults.border.opacity`: 0.7.2 windows-11.toml (uncited)
+// `defaults.border.opacity`: CardStrokeColorDefault #19000000's alpha, 25/255, 0.098 to three
+// places (Common_themeresources_any.xaml:46, :136 at microsoft-ui-xaml 2.5.1)
 const BORDER_OPACITY_DARK: f32 = 0.098;
 // `defaults.border.shadow_enabled`: 0.7.2 windows-11.toml (uncited)
 const SHADOW_ENABLED: bool = true;
@@ -1236,7 +1273,8 @@ const FOCUS_RING_OFFSET: f32 = 1.0;
 // microsoft-ui-xaml 2.5.1)
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 
-// `Resolved.icon_set`: 0.7.2 windows-11.toml (uncited)
+// `Resolved.icon_set`: SymbolThemeFontFamily "Segoe Fluent Icons,Segoe MDL2 Assets"
+// (dxaml/xcp/dxaml/themes/generic.xaml:20 at microsoft-ui-xaml 2.5.1)
 const ICON_SET: IconSet = IconSet::SegoeFluent;
 // `Resolved.icon_theme`: 0.7.2 windows-11.toml (uncited)
 const ICON_THEME: &str = "segoe-fluent";
@@ -1276,12 +1314,15 @@ const BUTTON_MIN_WIDTH: f32 = 64.0;
 const BUTTON_MIN_HEIGHT: f32 = 32.0;
 // `button.icon_text_gap`: 0.7.2 windows-11.toml (uncited)
 const BUTTON_ICON_TEXT_GAP: f32 = 8.0;
-// `button.border.padding.top`: 0.7.2 windows-11.toml (uncited)
+// `button.border.padding.top`: ButtonPadding 11,5,11,6 (Button_themeresources.xaml:152, :160 at
+// microsoft-ui-xaml 2.5.1), inside the border's 1px, which Border.cpp:349-350 deflates first
+// and the body strokes outside
 const BUTTON_PADDING_TOP: f32 = 5.0;
 // `button.border.padding.left`, `button.border.padding.right`: platform-facts.md (§2.3): WinUI3
 // ButtonPadding=11,5,11,6
 const BUTTON_PADDING_HORIZONTAL: f32 = 11.0;
-// `button.border.padding.bottom`: 0.7.2 windows-11.toml (uncited)
+// `button.border.padding.bottom`: ButtonPadding 11,5,11,6 (Button_themeresources.xaml:152, :160
+// at microsoft-ui-xaml 2.5.1), inside the border's 1px as the top
 const BUTTON_PADDING_BOTTOM: f32 = 6.0;
 
 // `checkbox.indicator_width`: 0.7.2 windows-11.toml (uncited)

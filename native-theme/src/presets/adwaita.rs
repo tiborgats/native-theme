@@ -366,7 +366,7 @@ const LIGHT: SchemeColors = SchemeColors {
     placeholder: srgb8(0x9295_95ff),
     // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
     menu_hover: srgb8(0xe8e8_e8ff),
-    // `popover.background_color`: 0.7.2 adwaita.toml (uncited)
+    // `popover.background_color`: popover_bg_color #ffffff (libadwaita 1.10.0 _colors.scss:70)
     popover_background: srgb8(0xffff_ffff),
     // `scrollbar.thumb_hover_color`: 0.7.2 adwaita.toml (uncited)
     scrollbar_thumb_hover: srgb8(0x6e6e_6eff),
@@ -378,7 +378,7 @@ const LIGHT: SchemeColors = SchemeColors {
     segment_selected: srgb8(0xffff_ffff),
     // `segmented_control.active_text_color`: 0.7.2 adwaita.toml (uncited)
     segment_selected_foreground: srgb8(0x3333_38ff),
-    // `sidebar.background_color`: 0.7.2 adwaita.toml (uncited)
+    // `sidebar.background_color`: sidebar_bg_color #ebebed (libadwaita 1.10.0 _colors.scss:48)
     sidebar_background: srgb8(0xebeb_edff),
     // `sidebar.hover_background`: 0.7.2 adwaita.toml (uncited)
     sidebar_hover: srgb8(0xe0e0_e2ff),
@@ -408,21 +408,29 @@ const LIGHT: SchemeColors = SchemeColors {
 
 /// The dark scheme's constants.
 const DARK: SchemeColors = SchemeColors {
-    // `defaults.background_color`, `tab.active_background`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.background_color`: window_bg_color #222226 (libadwaita 1.10.0 _colors.scss:95)
+    // `tab.active_background`: 0.7.2 adwaita.toml (uncited)
     // `window.inactive_title_bar_background`: platform-facts.md (§2.2): headerbar:backdrop fills
     // --headerbar-backdrop-color = @window_bg_color #222226 (libadwaita 1.10.0
     // _header-bar.scss:41-42, _colors.scss:43, :95)
     window_background: srgb8(0x2222_26ff),
-    // `defaults.text_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.text_color`: window_fg_color white (libadwaita 1.10.0 _colors.scss:96)
     // `defaults.disabled_text_color`: platform-facts.md (§2.1.3): the normal text colour;
     // libadwaita dims a disabled widget by opacity alone
     // `input.caret_color`: platform-facts.md (§2.4): caret-color currentColor, the entry's text
     // colour, input.font.color (libadwaita 1.10.0 _entries.scss:11)
     // `button.font.color`, `button.hover_text_color`, `button.active_text_color`,
-    // `button.checked_text_color`, `input.font.color`, `list.hover_text_color`,
-    // `menu.hover_text_color`, `popover.font.color`, `sidebar.font.color`,
-    // `tab.active_text_color`, `tab.hover_text_color`, `window.title_bar_font.color`,
-    // `expander.arrow_color`: 0.7.2 adwaita.toml (uncited)
+    // `button.checked_text_color`: the plain button sets no colour (libadwaita 1.10.0
+    // _buttons.scss:19-27), so its label takes the inherited `color` (GTK 4.24.1
+    // gtk/gtkcssstylepropertyimpl.c:874-879), on the window window_fg_color white (libadwaita
+    // 1.10.0 _colors.scss:96)
+    // `popover.font.color`: popover_fg_color white (libadwaita 1.10.0 _colors.scss:133)
+    // `sidebar.font.color`: sidebar_fg_color white (libadwaita 1.10.0 _colors.scss:111)
+    // `window.title_bar_font.color`: headerbar_fg_color white (libadwaita 1.10.0
+    // _colors.scss:104)
+    // `input.font.color`, `list.hover_text_color`, `menu.hover_text_color`,
+    // `tab.active_text_color`, `tab.hover_text_color`, `expander.arrow_color`: 0.7.2
+    // adwaita.toml (uncited)
     window_foreground: srgb8(0xffff_ffff),
     // `switch.label`: window_fg_color, view_fg_color and card_fg_color white (_colors.scss:96,
     // :100, :124 at libadwaita 1.10.0)
@@ -438,13 +446,18 @@ const DARK: SchemeColors = SchemeColors {
     // (_column-view.scss:12-13) over the column view's .view fill, --view-bg-color #1d1d20
     // (_column-view.scss:72-76, _views.scss:1-4, _colors.scss:99, libadwaita 1.10.0)
     view_background: srgb8(0x1d1d_20ff),
-    // `defaults.accent_color`, `defaults.selection_background`, `defaults.info_color`: 0.7.2
-    // adwaita.toml (uncited)
+    // `defaults.accent_color`: accent-color's default 'blue' (gsettings-desktop-schemas 51.0
+    // org.gnome.desktop.interface.gschema.xml.in:314-315), #3584e4 (libadwaita 1.10.0
+    // adw-accent-color.c:53-54)
+    // `defaults.selection_background`, `defaults.info_color`: 0.7.2 adwaita.toml (uncited)
     // `tab.active_indicator_color`: platform-facts.md (§2.11): a checked notebook tab is inset 0
     // -4px var(--accent-bg-color) (_notebook.scss:19)
     accent: srgb8(0x3584_e4ff),
-    // `defaults.accent_text_color`, `defaults.selection_text_color`, `defaults.info_text_color`:
-    // 0.7.2 adwaita.toml (uncited)
+    // `defaults.accent_text_color`: accent_fg_color white (libadwaita 1.10.0
+    // adw-style-manager.c:161)
+    // `defaults.selection_text_color`: a selected view row's text, --view-fg-color, white
+    // (libadwaita 1.10.0 _views.scss:3, :11-17; _colors.scss:100)
+    // `defaults.info_text_color`: 0.7.2 adwaita.toml (uncited)
     accent_foreground: srgb8(0xffff_ffff),
     // `defaults.focus_ring_color`: platform-facts.md §2.1.5 focus_ring_color: $focus_border_color,
     // the standalone accent #81d0ff at 50 % (libadwaita 1.10.0 _drawing.scss:20, _colors.scss:260,
@@ -459,20 +472,22 @@ const DARK: SchemeColors = SchemeColors {
     link: srgb8(0x5b9b_f8ff),
     // `defaults.shadow_color`: 0.7.2 adwaita.toml (uncited)
     shadow: srgb8(0x0000_0040),
-    // `defaults.danger_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.danger_color`: destructive_bg_color @red_4 #c01c28 (libadwaita 1.10.0
+    // _colors.scss:83, _palette.scss:24)
     error: srgb8(0xc01c_28ff),
-    // `defaults.danger_text_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.danger_text_color`: destructive_fg_color white (libadwaita 1.10.0 _colors.scss:13)
     error_foreground: srgb8(0xffff_ffff),
-    // `defaults.warning_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.warning_color`: warning_bg_color #cd9309 (libadwaita 1.10.0 _colors.scss:85)
     warning: srgb8(0xcd93_09ff),
     // `defaults.warning_text_color`: ❓ platform-facts.md (§2.1.4): no source for #ffffff at
     // libadwaita 1.10.0, whose warning_fg_color is RGB(0 0 0 / 80%) in both schemes
     // (_colors.scss:20; the dark block, :82-143, does not redefine it) (docs/todo.md, "Presets:
     // colours with no reproducible source")
     warning_foreground: srgb8(0xffff_ffff),
-    // `defaults.success_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.success_color`: success_bg_color @green_5 #26a269 (libadwaita 1.10.0
+    // _colors.scss:84, _palette.scss:10)
     success: srgb8(0x26a2_69ff),
-    // `defaults.success_text_color`: 0.7.2 adwaita.toml (uncited)
+    // `defaults.success_text_color`: success_fg_color white (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
     // `checkbox.unchecked_background`: no disabled_background / disabled_text_color:
     // platform-facts.md (§2.1.6), a disabled check is its enabled self at disabled_opacity
@@ -505,7 +520,7 @@ const DARK: SchemeColors = SchemeColors {
     placeholder: srgb8(0x8b8b_8bff),
     // `menu.hover_background`: 0.7.2 adwaita.toml (uncited)
     menu_hover: srgb8(0x3a3a_3eff),
-    // `popover.background_color`: 0.7.2 adwaita.toml (uncited)
+    // `popover.background_color`: popover_bg_color #36363a (libadwaita 1.10.0 _colors.scss:132)
     popover_background: srgb8(0x3636_3aff),
     // `scrollbar.thumb_hover_color`: 0.7.2 adwaita.toml (uncited)
     scrollbar_thumb_hover: srgb8(0xa0a0_a0ff),
@@ -519,7 +534,7 @@ const DARK: SchemeColors = SchemeColors {
     segment_selected: Color::new(1.0, 1.0, 1.0, 0.2),
     // `segmented_control.active_text_color`: 0.7.2 adwaita.toml (uncited)
     segment_selected_foreground: srgb8(0xffff_ffff),
-    // `sidebar.background_color`: 0.7.2 adwaita.toml (uncited)
+    // `sidebar.background_color`: sidebar_bg_color #2e2e32 (libadwaita 1.10.0 _colors.scss:110)
     sidebar_background: srgb8(0x2e2e_32ff),
     // `sidebar.hover_background`: 0.7.2 adwaita.toml (uncited)
     sidebar_hover: srgb8(0x3636_3aff),
@@ -595,27 +610,38 @@ const EXPANDER_SHADOWS: [ShadowLayer; 2] = [
 const LINK_BACKGROUND: Color = srgb8(0x0000_0000);
 
 /// The UI font's family.
-// `defaults.font.family`: 0.7.2 adwaita.toml (uncited)
+// `defaults.font.family`: font-name's default 'Adwaita Sans 11' (gsettings-desktop-schemas 51.0
+// org.gnome.desktop.interface.gschema.xml.in:107-108)
 const FONT_FAMILY: &str = "Adwaita Sans";
 
 /// The UI font's size, in points.
-// `defaults.font.size`, `defaults.font.defined_size`: 0.7.2 adwaita.toml (uncited)
+// `defaults.font.size`, `defaults.font.defined_size`: font-name's default 'Adwaita Sans 11'
+// (gsettings-desktop-schemas 51.0 org.gnome.desktop.interface.gschema.xml.in:107-108)
 const FONT_SIZE_PT: f32 = 11.0;
 
 /// The UI font's weight.
-// `defaults.font.weight`: 0.7.2 adwaita.toml (uncited)
+// `defaults.font.weight`: .body { font-weight: 400 } (libadwaita 1.10.0 _labels.scss:59-62)
 const FONT_WEIGHT: u16 = 400;
 
 /// The monospace font's family.
-// `defaults.mono_font.family`: 0.7.2 adwaita.toml (uncited)
+// `defaults.mono_font.family`: monospace-font-name's default 'Adwaita Mono 11'
+// (gsettings-desktop-schemas 51.0 org.gnome.desktop.interface.gschema.xml.in:165-166), the
+// family libadwaita's --monospace-font-family takes (libadwaita 1.10.0
+// adw-style-manager.c:198-200, _labels.scss:81-84)
 const MONO_FAMILY: &str = "Adwaita Mono";
 
 /// The monospace font's size, in points.
-// `defaults.mono_font.size`, `defaults.mono_font.defined_size`: 0.7.2 adwaita.toml (uncited)
+// `defaults.mono_font.size`, `defaults.mono_font.defined_size`: monospace-font-name's default
+// 'Adwaita Mono 11' (gsettings-desktop-schemas 51.0
+// org.gnome.desktop.interface.gschema.xml.in:165-166), the size libadwaita's
+// --monospace-font-size takes (libadwaita 1.10.0 adw-style-manager.c:205-214, _labels.scss:81-84)
 const MONO_SIZE_PT: f32 = 11.0;
 
 /// The monospace font's weight.
-// `defaults.mono_font.weight`: 0.7.2 adwaita.toml (uncited)
+// `defaults.mono_font.weight`: .monospace sets no weight (libadwaita 1.10.0 _labels.scss:81-84)
+// and libadwaita's font CSS none (adw-style-manager.c:169-225), so CSS's initial font-weight,
+// PANGO_WEIGHT_NORMAL = 400 (GTK 4.24.1 gtk/gtkcssstylepropertyimpl.c:921-926; pango 1.58.2
+// pango/pango-font.h:136)
 const MONO_WEIGHT: u16 = 400;
 
 /// The line height, a multiple of the font size.
@@ -629,7 +655,8 @@ const CAPTION_SIZE_PT: f32 = 9.0;
 
 /// The section heading's weight; its size is the UI font's (0.7.2's
 /// `resolve_text_scale_entry`).
-// `text_scale.section_heading.weight`: 0.7.2 adwaita.toml (uncited)
+// `text_scale.section_heading.weight`: .heading { font-weight: 700 } (libadwaita 1.10.0
+// _labels.scss:55-57), the preferences group's title (adw-preferences-group.ui:26)
 const HEADLINE_WEIGHT: u16 = 700;
 
 /// The dialog title's text style's size, in points.
@@ -637,7 +664,8 @@ const HEADLINE_WEIGHT: u16 = 700;
 const TITLE1_SIZE_PT: f32 = 15.0;
 
 /// The dialog title's text style's weight.
-// `text_scale.dialog_title.weight`: 0.7.2 adwaita.toml (uncited)
+// `text_scale.dialog_title.weight`: .title-2 { font-weight: 800 } (libadwaita 1.10.0
+// _labels.scss:40-43), the alert dialog's heading (adw-alert-dialog.ui:46)
 const TITLE1_WEIGHT: u16 = 800;
 
 /// The display style's size, in points.
@@ -645,7 +673,8 @@ const TITLE1_WEIGHT: u16 = 800;
 const DISPLAY_SIZE_PT: f32 = 20.0;
 
 /// The display style's weight.
-// `text_scale.display.weight`: 0.7.2 adwaita.toml (uncited)
+// `text_scale.display.weight`: .title-1 { font-weight: 800 } (libadwaita 1.10.0
+// _labels.scss:35-38)
 const DISPLAY_WEIGHT: u16 = 800;
 
 /// The default corner radius.
@@ -661,7 +690,8 @@ const CORNER_RADIUS_LG: f32 = 15.0;
 const BORDER_WIDTH: f32 = 1.0;
 
 /// The border opacity.
-// `defaults.border.opacity`: 0.7.2 adwaita.toml (uncited)
+// `defaults.border.opacity`: $border_opacity 15%, --border-opacity (libadwaita 1.10.0
+// _colors.scss:257, :318)
 const BORDER_OPACITY: f32 = 0.15;
 
 /// Whether surfaces cast shadows.
@@ -830,23 +860,28 @@ const FOCUS_RING_ALPHA: f32 = 0.5;
 const FOCUS_RING_ALPHA_HIGH: f32 = 0.8;
 
 /// The icon set.
-// `Resolved.icon_set`: 0.7.2 adwaita.toml (uncited)
+// `Resolved.icon_set`: GtkIconTheme follows the freedesktop Icon Theme Specification (GTK 4.24.1
+// gtk/gtkicontheme.c:75)
 const ICON_SET: IconSet = IconSet::Freedesktop;
 
 /// The icon theme.
-// `Resolved.icon_theme`: 0.7.2 adwaita.toml (uncited)
+// `Resolved.icon_theme`: icon-theme's default 'Adwaita' (gsettings-desktop-schemas 51.0
+// org.gnome.desktop.interface.gschema.xml.in:86-87)
 const ICON_THEME: &str = "Adwaita";
 
 /// A toolbar icon's size.
-// `defaults.icon_sizes.toolbar`: 0.7.2 adwaita.toml (uncited)
+// `defaults.icon_sizes.toolbar`: -gtk-icon-size's initial value, 16px (GTK 4.24.1
+// gtk/gtkcssstylepropertyimpl.c:1285-1290)
 const ICON_TOOLBAR: f32 = 16.0;
 
 /// A small icon's size.
-// `defaults.icon_sizes.small`: 0.7.2 adwaita.toml (uncited)
+// `defaults.icon_sizes.small`: .normal-icons { -gtk-icon-size: 16px } (libadwaita 1.10.0
+// _common.scss:34-36)
 const ICON_SMALL: f32 = 16.0;
 
 /// A large icon's size.
-// `defaults.icon_sizes.large`: 0.7.2 adwaita.toml (uncited)
+// `defaults.icon_sizes.large`: .large-icons { -gtk-icon-size: 32px } (libadwaita 1.10.0
+// _common.scss:38-41)
 const ICON_LARGE: f32 = 32.0;
 
 /// A dialog icon's size.
@@ -897,7 +932,9 @@ const CARET_BLINK_TIMEOUT_MS: u32 = 10_000;
 const BUTTON_MIN_WIDTH: f32 = 64.0;
 
 /// The push button's least height.
-// `button.min_height`: 0.7.2 adwaita.toml (uncited)
+// `button.min_height`: min-height 24px (libadwaita 1.10.0 _buttons.scss:20) plus the padding
+// above and below, 5 + 5 (_buttons.scss:22), which GTK adds to the CSS minimum (GTK 4.24.1
+// gtk/gtksizerequest.c:194-197, :297)
 const BUTTON_MIN_HEIGHT: f32 = 34.0;
 
 /// The push button's padding left and right.
@@ -906,7 +943,8 @@ const BUTTON_MIN_HEIGHT: f32 = 34.0;
 const BUTTON_PADDING_HORIZONTAL: f32 = 17.0;
 
 /// The push button's padding above and below.
-// `button.border.padding.top`, `button.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
+// `button.border.padding.top`, `button.border.padding.bottom`: padding: 5px 10px (libadwaita
+// 1.10.0 _buttons.scss:22), which a label-only button keeps above and below (:72-74)
 const BUTTON_PADDING_VERTICAL: f32 = 5.0;
 
 /// The push button's outline width.
@@ -1265,7 +1303,8 @@ const DIALOG_CORNER_RADIUS: f32 = 18.0;
 const DIALOG_TITLE_SIZE_PT: f32 = 15.0;
 
 /// The dialog title's weight.
-// `dialog.title_font.weight`: 0.7.2 adwaita.toml (uncited)
+// `dialog.title_font.weight`: the alert dialog's heading is .title-2 (libadwaita 1.10.0
+// adw-alert-dialog.ui:46), { font-weight: 800 } (_labels.scss:40-43)
 const DIALOG_TITLE_WEIGHT: u16 = 800;
 
 /// The window title's weight.

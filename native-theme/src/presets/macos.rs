@@ -478,7 +478,10 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // on it, selectedTextBackgroundColor and selectedTextColor, probe; labelColor's measured on
     // macOS 15 (os-probe run 42215651196)
     selection_background: srgb8(0x0064_e1ff),
-    // `defaults.selection_text_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.selection_text_color`: alternateSelectedControlTextColor (measured, os-probe run
+    // 41006842699, macOS 15.7.9, probe.toml `macos.colors.aqua.alternateSelectedControlTextColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.selection.foreground`
+    // scheme:light)
     selection_foreground: srgb8(0xffff_ffff),
     // `defaults.selection_inactive_background`: platform-facts.md (§2.1.3),
     // unemphasizedSelectedContentBackgroundColor, the drawn row measured on macOS 15 and 26
@@ -486,9 +489,15 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `defaults.selection_inactive_text_color`: platform-facts.md (§2.1.3), labelColor, the
     // unemphasized row's label measured on macOS 15 and 26
     selection_inactive_foreground: srgb8(0x0000_00d8),
-    // `defaults.text_selection_background`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.text_selection_background`: selectedTextBackgroundColor, which AppKit's
+    // NSColor.h:222 in Xcode 16.4's macOS 15.5 SDK (`xcode@16.4`) declares and
+    // `role.global.selection_text_background` takes (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.aqua.selectedTextBackgroundColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `input.highlight` scheme:light)
     text_selection_background: srgb8(0xb3d7_ffff),
-    // `defaults.text_selection_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.text_selection_color`: selectedTextColor (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.aqua.selectedTextColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.global.selection_text_foreground` scheme:light)
     text_selection_foreground: srgb8(0x0000_00ff),
     // `text_selection.unfocused_background` and `unfocused_foreground`: the named system colours
     // unemphasizedSelectedTextBackgroundColor and unemphasizedSelectedTextColor, probe (os-probe
@@ -505,13 +514,22 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // systemGreenColor and systemBlueColor, probe; each text colour is labelColor (probe), the body
     // text beside a status mark, not text on the status fill (footnote 1)
     error: srgb8(0xff3b_30ff),
-    // `defaults.warning_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.warning_color`: systemOrangeColor (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.aqua.systemOrangeColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_orange` scheme:light)
     warning: srgb8(0xff95_00ff),
-    // `defaults.success_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.success_color`: systemGreenColor (measured, os-probe run 41006842699, macOS 15.7.9,
+    // probe.toml `macos.colors.aqua.systemGreenColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_green` scheme:light)
     success: srgb8(0x28cd_41ff),
-    // `defaults.info_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.info_color`: systemBlueColor (measured, os-probe run 41006842699, macOS 15.7.9,
+    // probe.toml `macos.colors.aqua.systemBlueColor`; `docs/facts/macos/roles.toml` on `v0.8.0-rc1`
+    // at `78ee0efd`, `role.@system_blue` scheme:light)
     info: srgb8(0x007a_ffff),
-    // `defaults.{danger,warning,success,info}_text_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.{danger,warning,success,info}_text_color`: labelColor (measured, os-probe run
+    // 41006842699, macOS 15.7.9, probe.toml `macos.colors.aqua.labelColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.window.foreground`
+    // scheme:light)
     status_foreground: srgb8(0x0000_00d8),
     // `button.background_color`: platform-facts.md (§2.3): controlColor, probe
     button_background: srgb8(0xffff_ffff),
@@ -832,7 +850,10 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // on it, selectedTextBackgroundColor and selectedTextColor, probe; labelColor's measured on
     // macOS 15 (os-probe run 42215651196)
     selection_background: srgb8(0x0059_d1ff),
-    // `defaults.selection_text_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.selection_text_color`: alternateSelectedControlTextColor (measured, os-probe run
+    // 41006842699, macOS 15.7.9, probe.toml
+    // `macos.colors.darkAqua.alternateSelectedControlTextColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.selection.foreground` scheme:dark)
     selection_foreground: srgb8(0xffff_ffff),
     // `defaults.selection_inactive_background`: platform-facts.md (§2.1.3),
     // unemphasizedSelectedContentBackgroundColor, the drawn row measured on macOS 15 and 26
@@ -840,9 +861,15 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `defaults.selection_inactive_text_color`: platform-facts.md (§2.1.3), labelColor, the
     // unemphasized row's label measured on macOS 15 and 26
     selection_inactive_foreground: srgb8(0xffff_ffd8),
-    // `defaults.text_selection_background`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.text_selection_background`: selectedTextBackgroundColor, which AppKit's
+    // NSColor.h:222 in Xcode 16.4's macOS 15.5 SDK (`xcode@16.4`) declares and
+    // `role.global.selection_text_background` takes (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.darkAqua.selectedTextBackgroundColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `input.highlight` scheme:dark)
     text_selection_background: srgb8(0x3f63_8bff),
-    // `defaults.text_selection_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.text_selection_color`: selectedTextColor (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.darkAqua.selectedTextColor`; `docs/facts/macos/roles.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `role.global.selection_text_foreground` scheme:dark)
     text_selection_foreground: srgb8(0xffff_ffff),
     // `text_selection.unfocused_background` and `unfocused_foreground`: the named system colours
     // unemphasizedSelectedTextBackgroundColor and unemphasizedSelectedTextColor, probe (os-probe
@@ -859,13 +886,22 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // systemGreenColor and systemBlueColor, probe; each text colour is labelColor (probe), the body
     // text beside a status mark, not text on the status fill (footnote 1)
     error: srgb8(0xff45_3aff),
-    // `defaults.warning_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.warning_color`: systemOrangeColor (measured, os-probe run 41006842699, macOS
+    // 15.7.9, probe.toml `macos.colors.darkAqua.systemOrangeColor`; `docs/facts/macos/roles.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `role.@system_orange` scheme:dark)
     warning: srgb8(0xff9f_0aff),
-    // `defaults.success_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.success_color`: systemGreenColor (measured, os-probe run 41006842699, macOS 15.7.9,
+    // probe.toml `macos.colors.darkAqua.systemGreenColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_green` scheme:dark)
     success: srgb8(0x32d7_4bff),
-    // `defaults.info_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.info_color`: systemBlueColor (measured, os-probe run 41006842699, macOS 15.7.9,
+    // probe.toml `macos.colors.darkAqua.systemBlueColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_blue` scheme:dark)
     info: srgb8(0x0a84_ffff),
-    // `defaults.{danger,warning,success,info}_text_color`: 0.7.2 macos-monterey.toml (uncited)
+    // `defaults.{danger,warning,success,info}_text_color`: labelColor (measured, os-probe run
+    // 41006842699, macOS 15.7.9, probe.toml `macos.colors.darkAqua.labelColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.window.foreground`
+    // scheme:dark)
     status_foreground: srgb8(0xffff_ffd8),
     // `button.background_color`: platform-facts.md (§2.3): controlColor, probe; over the window
     // background #656565
@@ -1186,7 +1222,10 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // on it, selectedTextBackgroundColor and selectedTextColor, probe; labelColor's measured on
     // macOS 26 (os-probe run 41195846264)
     selection_background: srgb8(0x0064_e1ff),
-    // `defaults.selection_text_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.selection_text_color`: alternateSelectedControlTextColor (measured, os-probe run
+    // 40969040283, macOS 26.6.2, probe.toml `macos.colors.aqua.alternateSelectedControlTextColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.selection.foreground`
+    // scheme:light)
     selection_foreground: srgb8(0xffff_ffff),
     // `defaults.selection_inactive_background`: platform-facts.md (§2.1.3),
     // unemphasizedSelectedContentBackgroundColor, the drawn row measured on macOS 15 and 26
@@ -1194,9 +1233,15 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `defaults.selection_inactive_text_color`: platform-facts.md (§2.1.3), labelColor, the
     // unemphasized row's label measured on macOS 15 and 26
     selection_inactive_foreground: srgb8(0x0000_00d8),
-    // `defaults.text_selection_background`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.text_selection_background`: selectedTextBackgroundColor, which AppKit's
+    // NSColor.h:233 in Xcode 26.6's macOS SDK (`xcode@26.6`) declares and
+    // `role.global.selection_text_background` takes (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.aqua.selectedTextBackgroundColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `input.highlight` scheme:light)
     text_selection_background: srgb8(0xb3d7_ffff),
-    // `defaults.text_selection_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.text_selection_color`: selectedTextColor (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.aqua.selectedTextColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.global.selection_text_foreground` scheme:light)
     text_selection_foreground: srgb8(0x0000_00ff),
     // `text_selection.unfocused_background` and `unfocused_foreground`: the named system colours
     // unemphasizedSelectedTextBackgroundColor and unemphasizedSelectedTextColor, probe (os-probe
@@ -1213,13 +1258,22 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // systemGreenColor and systemBlueColor, probe; each text colour is labelColor (probe), the body
     // text beside a status mark, not text on the status fill (footnote 1)
     error: srgb8(0xff38_3cff),
-    // `defaults.warning_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.warning_color`: systemOrangeColor (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.aqua.systemOrangeColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_orange` scheme:light)
     warning: srgb8(0xff8d_28ff),
-    // `defaults.success_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.success_color`: systemGreenColor (measured, os-probe run 40969040283, macOS 26.6.2,
+    // probe.toml `macos.colors.aqua.systemGreenColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_green` scheme:light)
     success: srgb8(0x34c7_59ff),
-    // `defaults.info_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.info_color`: systemBlueColor (measured, os-probe run 40969040283, macOS 26.6.2,
+    // probe.toml `macos.colors.aqua.systemBlueColor`; `docs/facts/macos/roles.toml` on `v0.8.0-rc1`
+    // at `78ee0efd`, `role.@system_blue` scheme:light)
     info: srgb8(0x0088_ffff),
-    // `defaults.{danger,warning,success,info}_text_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.{danger,warning,success,info}_text_color`: labelColor (measured, os-probe run
+    // 40969040283, macOS 26.6.2, probe.toml `macos.colors.aqua.labelColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.window.foreground`
+    // scheme:light)
     status_foreground: srgb8(0x0000_00d8),
     // `button.background_color`: platform-facts.md (§2.3): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #ebebeb
@@ -1534,7 +1588,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // on it, selectedTextBackgroundColor and selectedTextColor, probe; labelColor's measured on
     // macOS 26 (os-probe run 41195846264)
     selection_background: srgb8(0x0059_d1ff),
-    // `defaults.selection_text_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.selection_text_color`: alternateSelectedControlTextColor (measured, os-probe run
+    // 40969040283, macOS 26.6.2, probe.toml
+    // `macos.colors.darkAqua.alternateSelectedControlTextColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.selection.foreground` scheme:dark)
     selection_foreground: srgb8(0xffff_ffff),
     // `defaults.selection_inactive_background`: platform-facts.md (§2.1.3),
     // unemphasizedSelectedContentBackgroundColor, the drawn row measured on macOS 15 and 26
@@ -1542,9 +1599,15 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `defaults.selection_inactive_text_color`: platform-facts.md (§2.1.3), labelColor, the
     // unemphasized row's label measured on macOS 15 and 26
     selection_inactive_foreground: srgb8(0xffff_ffd8),
-    // `defaults.text_selection_background`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.text_selection_background`: selectedTextBackgroundColor, which AppKit's
+    // NSColor.h:233 in Xcode 26.6's macOS SDK (`xcode@26.6`) declares and
+    // `role.global.selection_text_background` takes (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.darkAqua.selectedTextBackgroundColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `input.highlight` scheme:dark)
     text_selection_background: srgb8(0x3f63_8bff),
-    // `defaults.text_selection_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.text_selection_color`: selectedTextColor (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.darkAqua.selectedTextColor`; `docs/facts/macos/roles.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `role.global.selection_text_foreground` scheme:dark)
     text_selection_foreground: srgb8(0xffff_ffff),
     // `text_selection.unfocused_background` and `unfocused_foreground`: the named system colours
     // unemphasizedSelectedTextBackgroundColor and unemphasizedSelectedTextColor, probe (os-probe
@@ -1561,13 +1624,22 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // systemGreenColor and systemBlueColor, probe; each text colour is labelColor (probe), the body
     // text beside a status mark, not text on the status fill (footnote 1)
     error: srgb8(0xff42_45ff),
-    // `defaults.warning_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.warning_color`: systemOrangeColor (measured, os-probe run 40969040283, macOS
+    // 26.6.2, probe.toml `macos.colors.darkAqua.systemOrangeColor`; `docs/facts/macos/roles.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `role.@system_orange` scheme:dark)
     warning: srgb8(0xff92_30ff),
-    // `defaults.success_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.success_color`: systemGreenColor (measured, os-probe run 40969040283, macOS 26.6.2,
+    // probe.toml `macos.colors.darkAqua.systemGreenColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_green` scheme:dark)
     success: srgb8(0x30d1_58ff),
-    // `defaults.info_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.info_color`: systemBlueColor (measured, os-probe run 40969040283, macOS 26.6.2,
+    // probe.toml `macos.colors.darkAqua.systemBlueColor`; `docs/facts/macos/roles.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `role.@system_blue` scheme:dark)
     info: srgb8(0x0091_ffff),
-    // `defaults.{danger,warning,success,info}_text_color`: 0.7.2 macos-tahoe.toml (uncited)
+    // `defaults.{danger,warning,success,info}_text_color`: labelColor (measured, os-probe run
+    // 40969040283, macOS 26.6.2, probe.toml `macos.colors.darkAqua.labelColor`;
+    // `docs/facts/macos/roles.toml` on `v0.8.0-rc1` at `78ee0efd`, `role.window.foreground`
+    // scheme:dark)
     status_foreground: srgb8(0xffff_ffd8),
     // `button.background_color`: platform-facts.md (§2.3): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #303030
@@ -2018,7 +2090,9 @@ const MONTEREY: Generation = Generation {
     preset: Preset::MacosMonterey,
     light: MONTEREY_LIGHT,
     dark: MONTEREY_DARK,
-    // `Resolved.icon_set`: 0.7.2 macos-monterey.toml (uncited)
+    // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 16.4's macOS 15.5 SDK
+    // (`xcode@16.4`), whose system images are named from the SF Symbols catalog;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
     icon_set: IconSet::SfSymbols,
     // `Resolved.icon_theme`: 0.7.2 macos-monterey.toml (uncited)
     icon_theme: "sf-symbols",
@@ -2074,30 +2148,63 @@ const MONTEREY: Generation = Generation {
     window_margin: 20.0,
     // `layout.section_gap`: 0.7.2 macos-monterey.toml (uncited)
     section_gap: Some(20.0),
-    // `text_scale.caption.size`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.caption.size`: `.caption1`, the style platform-facts.md (§2.19) names, 10pt
+    // (measured, os-probe run 41006842699, macOS 15.7.9, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.caption1.pointSize`; `docs/facts/macos/tokens.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.caption_1.font.size`)
     caption_size_pt: 10.0,
-    // `text_scale.caption.weight`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.caption.weight`: `.caption1`'s weight, 400 (measured, os-probe run 42215651196,
+    // macOS 15, probe.toml `macos.fonts.preferredFontForTextStyle.caption1.descriptor`, its
+    // `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.caption_1.font.weight`)
     caption_weight: 400,
-    // `text_scale.section_heading.size`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.section_heading.size`: `.headline`, the style platform-facts.md (§2.19) names,
+    // 13pt (measured, os-probe run 41006842699, macOS 15.7.9, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.headline.pointSize`; `docs/facts/macos/tokens.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.headline.font.size`)
     section_heading_size_pt: 13.0,
-    // `text_scale.section_heading.weight`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.section_heading.weight`: `.headline`'s weight, 700 (measured, os-probe run
+    // 42215651196, macOS 15, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.headline.descriptor.CTFontCopyVariation.2003265652`,
+    // the face's `wght` coordinate; `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.headline.font.weight`)
     section_heading_weight: 700,
-    // `text_scale.dialog_title.size`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.dialog_title.size`: `.title1`, the style platform-facts.md (§2.19) names, 22pt
+    // (measured, os-probe run 41006842699, macOS 15.7.9, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.title1.pointSize`; `docs/facts/macos/tokens.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.title_1.font.size`)
     dialog_title_size_pt: 22.0,
-    // `text_scale.dialog_title.weight`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.dialog_title.weight`: `.title1`'s weight, 400 (measured, os-probe run
+    // 42215651196, macOS 15, probe.toml `macos.fonts.preferredFontForTextStyle.title1.descriptor`,
+    // its `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.title_1.font.weight`)
     dialog_title_weight: 400,
-    // `text_scale.display.size`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.display.size`: `.largeTitle`, the style platform-facts.md (§2.19) names, 26pt
+    // (measured, os-probe run 41006842699, macOS 15.7.9, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.largeTitle.pointSize`; `docs/facts/macos/tokens.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.large_title.font.size`)
     display_size_pt: 26.0,
-    // `text_scale.display.weight`: 0.7.2 macos-monterey.toml (uncited)
+    // `text_scale.display.weight`: `.largeTitle`'s weight, 400 (measured, os-probe run 42215651196,
+    // macOS 15, probe.toml `macos.fonts.preferredFontForTextStyle.largeTitle.descriptor`, its
+    // `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.large_title.font.weight`)
     display_weight: 400,
     // `button.min_width`: 0.7.2 macos-monterey.toml (uncited)
     button_min_width: 64.0,
     // `button.min_height`: platform-facts.md (§2.3): NSButton intrinsicContentSize 20 (macOS 14.8.9
     // probe)
     button_min_height: 20.0,
-    // `button.border.padding.top`: 0.7.2 macos-monterey.toml (uncited)
+    // `button.border.padding.top`: 1, the regular push button's alignment rect to its title rect
+    // (measured, os-probe run 41006842699, macOS 15.7.9, geometry.toml
+    // `geometry.push.regular-plain.padding_top`; `docs/facts/macos/button.toml` on `v0.8.0-rc1` at
+    // `78ee0efd`, `button.body.padding.top` sizes [regular])
     button_padding_top: 1.0,
-    // `button.border.padding.bottom`: 0.7.2 macos-monterey.toml (uncited)
+    // `button.border.padding.bottom`: 3, the same (measured, the same run, geometry.toml
+    // `geometry.push.regular-plain.padding_bottom`; `docs/facts/macos/button.toml` on `v0.8.0-rc1`
+    // at `78ee0efd`, `button.body.padding.bottom` sizes [regular])
     button_padding_bottom: 3.0,
     // `button.border.padding.left`, `button.border.padding.right`: platform-facts.md (§2.3):
     // NSButton ~8 (WebKit); 1 top / 3 bottom (API, macOS 14.8.9 probe)
@@ -2285,9 +2392,16 @@ const MONTEREY: Generation = Generation {
     // `combo_box.arrow_icon_size`: no source: platform-facts.md measures the chevron 6 x 10, which
     // a square icon size cannot carry
     combo_arrow_size: 17.0,
-    // `combo_box.border.padding.top`: 0.7.2 macos-monterey.toml (uncited)
+    // `combo_box.border.padding.top`: 1, the regular bordered pop-up's alignment rect to its title
+    // rect (measured, os-probe run 42215651196, macOS 15, controls.toml
+    // `controls.main.aqua.regular.pop_up_button.padding_top`, darkAqua the same;
+    // `docs/facts/macos/combo_box.toml` on `v0.8.0-rc1` at `78ee0efd`, `combo_box.body.padding.top`
+    // sizes [regular])
     combo_padding_top: 1.0,
-    // `combo_box.border.padding.bottom`: 0.7.2 macos-monterey.toml (uncited)
+    // `combo_box.border.padding.bottom`: 3, the same (measured, the same run, controls.toml
+    // `controls.main.aqua.regular.pop_up_button.padding_bottom`, darkAqua the same;
+    // `docs/facts/macos/combo_box.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `combo_box.body.padding.bottom` sizes [regular])
     combo_padding_bottom: 3.0,
     // `combo_box.border.padding.left`: platform-facts.md (§2.24): 8 left, 1 top / 3 bottom (API,
     // the title rect, probe), from the bezel's outer edge; the right side holds the arrow
@@ -2338,7 +2452,9 @@ const TAHOE: Generation = Generation {
     preset: Preset::MacosTahoe,
     light: TAHOE_LIGHT,
     dark: TAHOE_DARK,
-    // `Resolved.icon_set`: 0.7.2 macos-tahoe.toml (uncited)
+    // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 26.6's macOS SDK
+    // (`xcode@26.6`), whose system images are named from the SF Symbols catalog;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
     icon_set: IconSet::SfSymbols,
     // `Resolved.icon_theme`: 0.7.2 macos-tahoe.toml (uncited)
     icon_theme: "sf-symbols",
@@ -2404,27 +2520,57 @@ const TAHOE: Generation = Generation {
     section_gap: None,
     // `text_scale.caption.size`: platform-facts.md (§2.19): the HIG's macOS text styles (probe)
     caption_size_pt: 10.0,
-    // `text_scale.caption.weight`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.caption.weight`: `.caption1`'s weight, 400 (measured, os-probe run 41195846264,
+    // macOS 26, probe.toml `macos.fonts.preferredFontForTextStyle.caption1.descriptor`, its
+    // `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.caption_1.font.weight`)
     caption_weight: 400,
-    // `text_scale.section_heading.size`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.section_heading.size`: `.headline`, the style platform-facts.md (§2.19) names,
+    // 13pt (measured, os-probe run 40969040283, macOS 26.6.2, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.headline.pointSize`; `docs/facts/macos/tokens.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.headline.font.size`)
     section_heading_size_pt: 13.0,
-    // `text_scale.section_heading.weight`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.section_heading.weight`: `.headline`'s weight, 700 (measured, os-probe run
+    // 41195846264, macOS 26, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.headline.descriptor.CTFontCopyVariation.2003265652`,
+    // the face's `wght` coordinate; `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.headline.font.weight`)
     section_heading_weight: 700,
-    // `text_scale.dialog_title.size`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.dialog_title.size`: `.title1`, the style platform-facts.md (§2.19) names, 22pt
+    // (measured, os-probe run 40969040283, macOS 26.6.2, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.title1.pointSize`; `docs/facts/macos/tokens.toml` on
+    // `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.title_1.font.size`)
     dialog_title_size_pt: 22.0,
-    // `text_scale.dialog_title.weight`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.dialog_title.weight`: `.title1`'s weight, 400 (measured, os-probe run
+    // 41195846264, macOS 26, probe.toml `macos.fonts.preferredFontForTextStyle.title1.descriptor`,
+    // its `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.title_1.font.weight`)
     dialog_title_weight: 400,
-    // `text_scale.display.size`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.display.size`: `.largeTitle`, the style platform-facts.md (§2.19) names, 26pt
+    // (measured, os-probe run 40969040283, macOS 26.6.2, probe.toml
+    // `macos.fonts.preferredFontForTextStyle.largeTitle.pointSize`; `docs/facts/macos/tokens.toml`
+    // on `v0.8.0-rc1` at `78ee0efd`, `token.text.keyed.large_title.font.size`)
     display_size_pt: 26.0,
-    // `text_scale.display.weight`: 0.7.2 macos-tahoe.toml (uncited)
+    // `text_scale.display.weight`: `.largeTitle`'s weight, 400 (measured, os-probe run 41195846264,
+    // macOS 26, probe.toml `macos.fonts.preferredFontForTextStyle.largeTitle.descriptor`, its
+    // `CTFontCopyVariationAxes.3.NSCTVariationAxisDefaultValue`, the `wght` axis's default;
+    // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `token.text.keyed.large_title.font.weight`)
     display_weight: 400,
     // `button.min_width`: no macOS 26 source (platform-facts.md, (none)): macos-monterey's value
     button_min_width: 64.0,
     // `button.min_height`: platform-facts.md (§2.3): NSButton intrinsicContentSize 24 (probe)
     button_min_height: 24.0,
-    // `button.border.padding.top`: 0.7.2 macos-tahoe.toml (uncited)
+    // `button.border.padding.top`: 4, the regular push button's alignment rect to its title rect
+    // (measured, os-probe run 41006842699, macOS 26.6.2, geometry.toml
+    // `geometry.push.regular-plain.padding_top`; `docs/facts/macos/button.toml` on `v0.8.0-rc1` at
+    // `78ee0efd`, `button.body.padding.top` sizes [regular])
     button_padding_top: 4.0,
-    // `button.border.padding.bottom`: 0.7.2 macos-tahoe.toml (uncited)
+    // `button.border.padding.bottom`: 4, the same (measured, the same run, geometry.toml
+    // `geometry.push.regular-plain.padding_bottom`; `docs/facts/macos/button.toml` on `v0.8.0-rc1`
+    // at `78ee0efd`, `button.body.padding.bottom` sizes [regular])
     button_padding_bottom: 4.0,
     // `button.border.padding.left`, `button.border.padding.right`: platform-facts.md (§2.3): the
     // title rect [12, 4, 41, 16] in the 65 x 24 bezel (probe), from its outer edge
@@ -2610,9 +2756,16 @@ const TAHOE: Generation = Generation {
     // `combo_box.arrow_icon_size`: no macOS 26 source (platform-facts.md: the chevron is 7 x 10.5,
     // which a square icon size cannot carry): macos-monterey's value
     combo_arrow_size: 17.0,
-    // `combo_box.border.padding.top`: 0.7.2 macos-tahoe.toml (uncited)
+    // `combo_box.border.padding.top`: 4, the regular bordered pop-up's alignment rect to its title
+    // rect (measured, os-probe run 41195846264, macOS 26, controls.toml
+    // `controls.main.aqua.regular.pop_up_button.padding_top`, darkAqua the same;
+    // `docs/facts/macos/combo_box.toml` on `v0.8.0-rc1` at `78ee0efd`, `combo_box.body.padding.top`
+    // sizes [regular])
     combo_padding_top: 4.0,
-    // `combo_box.border.padding.bottom`: 0.7.2 macos-tahoe.toml (uncited)
+    // `combo_box.border.padding.bottom`: 4, the same (measured, the same run, controls.toml
+    // `controls.main.aqua.regular.pop_up_button.padding_bottom`, darkAqua the same;
+    // `docs/facts/macos/combo_box.toml` on `v0.8.0-rc1` at `78ee0efd`,
+    // `combo_box.body.padding.bottom` sizes [regular])
     combo_padding_bottom: 4.0,
     // `combo_box.border.padding.left`: platform-facts.md (§2.24): the title rect [12, 4, 41, 16] in
     // the 89 x 24 frame (probe), from its outer edge; the right side holds the arrow

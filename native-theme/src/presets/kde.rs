@@ -423,7 +423,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // focus_border_color: a non-flat button's pen turns Highlight, [Colors:Selection]
     // BackgroundNormal 61,174,233 (BreezeLight.colors:87, breeze v6.7.5), while hovered, pressed
     // or keyboard-focused (breezehelper.cpp:710-712 at breeze f0b1d75)
-    // `button.focus_border_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.focus_border_color`: a keyboard-focused button's pen is Highlight, [Colors:Selection]
+    // BackgroundNormal 61,174,233 (breezehelper.cpp:710-712, breeze v6.8.2; BreezeLight.colors:87,
+    // breeze v6.8.2)
     // `checkbox.border.color`: platform-facts.md (§2.5): checked, palette.highlight(),
     // [Colors:Selection] BackgroundNormal
     // `tab.active_indicator_color`: platform-facts.md (§2.11): renderTabBarTab fills a
@@ -497,11 +499,13 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.info_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundActive
     // 61,174,233 (BreezeLight.colors:118, breeze v6.7.5)
     info: srgb8(0x3dae_e9ff),
-    // `light.defaults.icon_theme`: 0.7.2 kde-breeze.toml (uncited)
+    // `light.defaults.icon_theme`: [Icons] Theme's default, breeze (khintssettings.cpp:92,
+    // plasma-integration v6.8.2; kicontheme.cpp:686, kiconthemes v6.31.0)
     icon_theme: "breeze",
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): [Colors:Button] BackgroundNormal
     // 252,252,252
-    // `button.background_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.background_color`: [Colors:Button] BackgroundNormal 252,252,252, a push button's fill
+    // (BreezeLight.colors:31, breeze v6.8.2)
     // `button.hover_background`: platform-facts.md (§2.3): ← background_color, no hover fill: a
     // non-flat button's fill is palette.button() unless it is down, checked or the default
     // button, and hover only sets the pen to Highlight (breezehelper.cpp:693-707, :710-712)
@@ -519,7 +523,9 @@ const LIGHT: SchemeColors = SchemeColors {
     button_background: srgb8(0xfcfc_fcff),
     // `button.font.color`: platform-facts.md (§2.3): [Colors:Button] ForegroundNormal 35,38,41
     // (BreezeLight.colors:39, breeze v6.7.5)
-    // `button.hover_text_color`, `button.checked_text_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.hover_text_color`, `button.checked_text_color`: a push button's label is ButtonText
+    // in every enabled state, [Colors:Button] ForegroundNormal 35,38,41 (breezestyle.cpp:5349-5362,
+    // breeze v6.8.2; BreezeLight.colors:39, breeze v6.8.2)
     // `button.default_button_text_color`: platform-facts.md (§2.3): default_button_text_color,
     // [Colors:Button] ForegroundNormal 35,38,41 (BreezeLight.colors:39, breeze v6.7.5)
     // `list.header_font.color`: platform-facts.md (§2.15): [Colors:Button] ForegroundNormal
@@ -581,7 +587,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // `combo_box.disabled_background`: platform-facts.md (§2.1.6): Disabled [Colors:Button]
     // BackgroundNormal / ForegroundNormal, KColorScheme 6.31.0
     button_disabled_background: srgb8(0xf0f0_f0ff),
-    // `button.disabled_text_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.disabled_text_color`: Disabled [Colors:Button] ForegroundNormal,
+    // [ColorEffects:Disabled] ContrastEffect Fade 0.65 and IntensityEffect Darken 0.1
+    // (BreezeLight.colors:13-16, breeze v6.8.2; kcolorscheme.cpp:41-46, kcolorscheme v6.31.0)
     // `combo_box.disabled_text_color`: 0.7.2 kde-breeze.toml (uncited)
     button_disabled_foreground: srgb8(0xa8a9_aaff),
     // `checkbox.checked_background`: platform-facts.md (§2.5): Button #fcfcfc under Selection
@@ -872,7 +880,9 @@ const DARK: SchemeColors = SchemeColors {
     // focus_border_color: a non-flat button's pen turns Highlight, [Colors:Selection]
     // BackgroundNormal 61,174,233 (BreezeDark.colors:88, breeze v6.7.5), while hovered, pressed
     // or keyboard-focused (breezehelper.cpp:710-712 at breeze f0b1d75)
-    // `button.focus_border_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.focus_border_color`: a keyboard-focused button's pen is Highlight, [Colors:Selection]
+    // BackgroundNormal 61,174,233 (breezehelper.cpp:710-712, breeze v6.8.2; BreezeDark.colors:88,
+    // breeze v6.8.2)
     // `checkbox.border.color`: platform-facts.md (§2.5): checked, palette.highlight(),
     // [Colors:Selection] BackgroundNormal
     // `tab.active_indicator_color`: platform-facts.md (§2.11): renderTabBarTab fills a
@@ -950,7 +960,8 @@ const DARK: SchemeColors = SchemeColors {
     icon_theme: "breeze-dark",
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): [Colors:Button] BackgroundNormal
     // 41,44,48 (BreezeDark.colors:32)
-    // `button.background_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.background_color`: [Colors:Button] BackgroundNormal 41,44,48, a push button's fill
+    // (BreezeDark.colors:32, breeze v6.8.2)
     // `button.hover_background`: platform-facts.md (§2.3): ← background_color, no hover fill: a
     // non-flat button's fill is palette.button() unless it is down, checked or the default
     // button, and hover only sets the pen to Highlight (breezehelper.cpp:693-707, :710-712)
@@ -968,7 +979,9 @@ const DARK: SchemeColors = SchemeColors {
     button_background: srgb8(0x292c_30ff),
     // `button.font.color`: platform-facts.md (§2.3): [Colors:Button] ForegroundNormal 252,252,252
     // (BreezeDark.colors:40, breeze v6.7.5)
-    // `button.hover_text_color`, `button.checked_text_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.hover_text_color`, `button.checked_text_color`: a push button's label is ButtonText
+    // in every enabled state, [Colors:Button] ForegroundNormal 252,252,252
+    // (breezestyle.cpp:5349-5362, breeze v6.8.2; BreezeDark.colors:40, breeze v6.8.2)
     // `button.default_button_text_color`: platform-facts.md (§2.3): default_button_text_color,
     // [Colors:Button] ForegroundNormal 252,252,252 (BreezeDark.colors:40, breeze v6.7.5)
     // `list.header_font.color`: platform-facts.md (§2.15): [Colors:Button] ForegroundNormal
@@ -1030,7 +1043,9 @@ const DARK: SchemeColors = SchemeColors {
     // `combo_box.disabled_background`: platform-facts.md (§2.1.6): Disabled [Colors:Button]
     // BackgroundNormal / ForegroundNormal, KColorScheme 6.31.0
     button_disabled_background: srgb8(0x272a_2eff),
-    // `button.disabled_text_color`: 0.7.2 kde-breeze.toml (uncited)
+    // `button.disabled_text_color`: Disabled [Colors:Button] ForegroundNormal,
+    // [ColorEffects:Disabled] ContrastEffect Fade 0.65 and IntensityEffect Darken 0.1
+    // (BreezeDark.colors:14-17, breeze v6.8.2; kcolorscheme.cpp:41-46, kcolorscheme v6.31.0)
     // `combo_box.disabled_text_color`: 0.7.2 kde-breeze.toml (uncited)
     button_disabled_foreground: srgb8(0x6d6f_72ff),
     // `checkbox.checked_background`: platform-facts.md (§2.5): Button #292c30 under Selection
@@ -1291,11 +1306,13 @@ const DARK: SchemeColors = SchemeColors {
 const FONT_FAMILY: &str = "Noto Sans";
 
 /// The UI font's size, in points.
-// `defaults.font.size`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.font.size`: [General] font's default, 10pt (kfontsettingsdata.cpp:47,
+// plasma-integration v6.8.2)
 const FONT_SIZE_PT: f32 = 10.0;
 
 /// The UI font's weight.
-// `defaults.font.weight`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.font.weight`: [General] font's default, QFont::Normal, 400 (kfontsettingsdata.cpp:47,
+// plasma-integration v6.8.2; qfont.h:69, qtbase v6.12.0)
 const FONT_WEIGHT: u16 = 400;
 
 /// The monospace font's family.
@@ -1304,11 +1321,13 @@ const FONT_WEIGHT: u16 = 400;
 const MONO_FAMILY: &str = "Hack";
 
 /// The monospace font's size, in points.
-// `defaults.mono_font.size`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.mono_font.size`: [General] fixed's default, 10pt (kfontsettingsdata.cpp:48,
+// plasma-integration v6.8.2)
 const MONO_SIZE_PT: f32 = 10.0;
 
 /// The monospace font's weight.
-// `defaults.mono_font.weight`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.mono_font.weight`: [General] fixed's default, QFont::Normal, 400
+// (kfontsettingsdata.cpp:48, plasma-integration v6.8.2; qfont.h:69, qtbase v6.12.0)
 const MONO_WEIGHT: u16 = 400;
 
 /// The line height, a multiple of the font size.
@@ -1326,7 +1345,8 @@ const FONT_WHOLE_PIXELS: bool = true;
 const CAPTION_SIZE_PT: f32 = 8.0;
 
 /// The caption's weight.
-// `text_scale.caption.weight`: 0.7.2 kde-breeze.toml (uncited)
+// `text_scale.caption.weight`: [General] smallestReadableFont's default, QFont::Normal, 400
+// (kfontsettingsdata.cpp:53, plasma-integration v6.8.2; qfont.h:69, qtbase v6.12.0)
 const CAPTION_WEIGHT: u16 = 400;
 
 /// A section heading's size, in points.
@@ -1335,7 +1355,8 @@ const CAPTION_WEIGHT: u16 = 400;
 const HEADLINE_SIZE_PT: f32 = 12.0;
 
 /// A section heading's weight.
-// `text_scale.section_heading.weight`: 0.7.2 kde-breeze.toml (uncited)
+// `text_scale.section_heading.weight`: Kirigami Heading's Font.Normal, 400, for its default
+// Heading.Type.Normal (controls/Heading.qml:35, templates/Heading.qml:89, kirigami v6.31.0)
 const HEADLINE_WEIGHT: u16 = 400;
 
 /// A dialog title's size, in points.
@@ -1344,7 +1365,8 @@ const HEADLINE_WEIGHT: u16 = 400;
 const TITLE1_SIZE_PT: f32 = 13.5;
 
 /// A dialog title's weight.
-// `text_scale.dialog_title.weight`: 0.7.2 kde-breeze.toml (uncited)
+// `text_scale.dialog_title.weight`: Kirigami Heading's Font.Normal, 400, for its default
+// Heading.Type.Normal (controls/Heading.qml:35, templates/Heading.qml:89, kirigami v6.31.0)
 const TITLE1_WEIGHT: u16 = 400;
 
 /// Kirigami `Heading` level 1 (the default level): the body font's point size
@@ -1405,7 +1427,7 @@ const FOCUS_RING_OFFSET: f32 = -1.0;
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 
 /// The icon set.
-// `icon_set`: 0.7.2 kde-breeze.toml (uncited)
+// `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
 const ICON_SET: IconSet = IconSet::Freedesktop;
 
 /// A toolbar icon's size.
@@ -1414,19 +1436,20 @@ const ICON_SET: IconSet = IconSet::Freedesktop;
 const ICON_TOOLBAR: f32 = 22.0;
 
 /// A small icon's size.
-// `defaults.icon_sizes.small`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.icon_sizes.small`: SmallDefault=16 (commonthemeinfo.theme.in:14, breeze-icons v6.31.0)
 const ICON_SMALL: f32 = 16.0;
 
 /// A large icon's size.
-// `defaults.icon_sizes.large`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.icon_sizes.large`: DesktopDefault=48 (commonthemeinfo.theme.in:8, breeze-icons v6.31.0)
 const ICON_LARGE: f32 = 48.0;
 
 /// A dialog icon's size.
-// `defaults.icon_sizes.dialog`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.icon_sizes.dialog`: DialogDefault=32 (commonthemeinfo.theme.in:18, breeze-icons
+// v6.31.0)
 const ICON_DIALOG: f32 = 32.0;
 
 /// A panel icon's size.
-// `defaults.icon_sizes.panel`: 0.7.2 kde-breeze.toml (uncited)
+// `defaults.icon_sizes.panel`: PanelDefault=48 (commonthemeinfo.theme.in:16, breeze-icons v6.31.0)
 const ICON_PANEL: f32 = 48.0;
 
 /// The space between widgets.
@@ -1475,7 +1498,8 @@ const BUTTON_PADDING_HORIZONTAL: f32 = 6.0;
 const BUTTON_PADDING_VERTICAL: f32 = 6.0;
 
 /// The space between a button's icon and its label.
-// `button.icon_text_gap`: 0.7.2 kde-breeze.toml (uncited)
+// `button.icon_text_gap`: Button_ItemSpacing 4 between a push button's icon and its text
+// (breezemetrics.h:76, breezestyle.cpp:5404-5409, breeze v6.8.2)
 const BUTTON_ICON_TEXT_GAP: f32 = 4.0;
 
 /// The side of a check box's box and of a radio button's circle (0.7.2:

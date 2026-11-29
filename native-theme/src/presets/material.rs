@@ -708,17 +708,21 @@ const DARK: SchemeColors = SchemeColors {
 // container colour, the box is transparent (_md-comp-checkbox.scss:118-120)
 const TRANSPARENT: Color = srgb8(0x0000_0000);
 
-// `defaults.font.family`: 0.7.2 material-3.toml (uncited)
+// `defaults.font.family`: md.ref.typeface.plain Roboto, the body styles' font (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-ref-typeface.scss:21; _md-sys-typescale.scss:385, :389)
 const FONT_FAMILY: &str = "Roboto";
 // `defaults.font.size`, `defaults.font.defined_size`: 0.7.2 material-3.toml (uncited)
 const FONT_SIZE_PX: f32 = 14.0;
-// `defaults.font.weight`: 0.7.2 material-3.toml (uncited)
+// `defaults.font.weight`: the body styles' weight-regular 400 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-sys-typescale.scss:387, :391; _md-ref-typeface.scss:27)
 const FONT_WEIGHT: u16 = 400;
 // `defaults.mono_font.family`: 0.7.2 material-3.toml (uncited)
 const MONO_FAMILY: &str = "Roboto Mono";
 // `defaults.mono_font.size`, `defaults.mono_font.defined_size`: 0.7.2 material-3.toml (uncited)
 const MONO_SIZE_PX: f32 = 14.0;
-// `defaults.mono_font.weight`: 0.7.2 material-3.toml (uncited)
+// `defaults.mono_font.weight`: Compose's text takes body-large (MaterialTheme.kt:113 at androidx
+// e4d933c9), weight-regular 400 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-sys-typescale.scss:387; _md-ref-typeface.scss:27)
 const MONO_WEIGHT: u16 = 400;
 // `defaults.line_height`: platform-facts.md (§2.1.1): body-medium-line-height 20 /
 // body-medium-size 14 (_md-sys-typescale.scss:55-56)
@@ -726,9 +730,11 @@ const LINE_HEIGHT: f32 = 1.43;
 // `text_scale.caption.size`: platform-facts.md (§2.19): md.sys.typescale.body-small, 12 / 400,
 // line 16 (material-web cbd34a8, tokens/versions/v0_192/_md-sys-typescale.scss:72-75)
 const CAPTION_SIZE_PX: f32 = 12.0;
-// `text_scale.caption.weight`: 0.7.2 material-3.toml (uncited)
+// `text_scale.caption.weight`: body-small-weight = weight-regular 400 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-sys-typescale.scss:395; _md-ref-typeface.scss:27)
 const CAPTION_WEIGHT: u16 = 400;
-// `text_scale.caption.line_height`: 0.7.2 material-3.toml (uncited)
+// `text_scale.caption.line_height`: BodySmallLineHeight 16 (TypeScaleTokens.kt:57-58 at androidx
+// e4d933c9)
 const CAPTION_LINE_HEIGHT_PX: f32 = 16.0;
 // `text_scale.section_heading.size`: 0.7.2 material-3.toml (uncited)
 const HEADLINE_SIZE_PX: f32 = 16.0;
@@ -736,17 +742,23 @@ const HEADLINE_SIZE_PX: f32 = 16.0;
 const HEADLINE_WEIGHT: u16 = 500;
 // `text_scale.section_heading.line_height`: 0.7.2 material-3.toml (uncited)
 const HEADLINE_LINE_HEIGHT_PX: f32 = 24.0;
-// `text_scale.dialog_title.size`: 0.7.2 material-3.toml (uncited)
+// `text_scale.dialog_title.size`: Compose's dialog headline is HeadlineSmall (DialogTokens.kt:51-52
+// at androidx e4d933c9), HeadlineSmallSize 24 (TypeScaleTokens.kt:150-151)
 const TITLE1_SIZE_PX: f32 = 24.0;
-// `text_scale.dialog_title.weight`: 0.7.2 material-3.toml (uncited)
+// `text_scale.dialog_title.weight`: headline-small-weight = weight-regular 400 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-sys-typescale.scss:419; _md-ref-typeface.scss:27)
 const TITLE1_WEIGHT: u16 = 400;
-// `text_scale.dialog_title.line_height`: 0.7.2 material-3.toml (uncited)
+// `text_scale.dialog_title.line_height`: HeadlineSmallLineHeight 32 (TypeScaleTokens.kt:147-148 at
+// androidx e4d933c9)
 const TITLE1_LINE_HEIGHT_PX: f32 = 32.0;
-// `text_scale.display.size`: 0.7.2 material-3.toml (uncited)
+// `text_scale.display.size`: display-small, DisplaySmallSize 36 (TypeScaleTokens.kt:105-106 at
+// androidx e4d933c9)
 const DISPLAY_SIZE_PX: f32 = 36.0;
-// `text_scale.display.weight`: 0.7.2 material-3.toml (uncited)
+// `text_scale.display.weight`: display-small-weight = weight-regular 400 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-sys-typescale.scss:407; _md-ref-typeface.scss:27)
 const DISPLAY_WEIGHT: u16 = 400;
-// `text_scale.display.line_height`: 0.7.2 material-3.toml (uncited)
+// `text_scale.display.line_height`: DisplaySmallLineHeight 44 (TypeScaleTokens.kt:102-103 at
+// androidx e4d933c9)
 const DISPLAY_LINE_HEIGHT_PX: f32 = 44.0;
 
 // `defaults.border.corner_radius`: 0.7.2 material-3.toml (uncited)
@@ -775,11 +787,13 @@ const FOCUS_RING_OFFSET: f32 = 2.0;
 // androidx e4d933c9)
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 
-// `Resolved.icon_set`: 0.7.2 material-3.toml (uncited)
+// `Resolved.icon_set`: Material Symbols, md-icon's font 'Material Symbols Outlined' (material-web
+// 2.5.0, tokens/_md-comp-icon.scss:23)
 const ICON_SET: IconSet = IconSet::Material;
 // `Resolved.icon_theme`: 0.7.2 material-3.toml (uncited)
 const ICON_THEME: &str = "material";
-// `defaults.icon_sizes.toolbar`: 0.7.2 material-3.toml (uncited)
+// `defaults.icon_sizes.toolbar`: md.comp.app-bar.icon.size 24 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-comp-app-bar.scss:26-27)
 const ICON_TOOLBAR: f32 = 24.0;
 // `defaults.icon_sizes.small`: 0.7.2 material-3.toml (uncited)
 const ICON_SMALL: f32 = 16.0;
@@ -812,9 +826,11 @@ const CARET_BLINK_OFF_MS: u32 = 500;
 
 // `button.min_width`: 0.7.2 material-3.toml (uncited)
 const BUTTON_MIN_WIDTH: f32 = 64.0;
-// `button.min_height`: 0.7.2 material-3.toml (uncited)
+// `button.min_height`: md.comp.button container-height 40 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-comp-button.scss:27; Button.kt:1064 at androidx e4d933c9)
 const BUTTON_MIN_HEIGHT: f32 = 40.0;
-// `button.icon_text_gap`: 0.7.2 material-3.toml (uncited)
+// `button.icon_text_gap`: md.comp.button icon-label-space 8 (material-web 2.5.0,
+// tokens/versions/latest/sass/_md-comp-button.scss:35)
 const BUTTON_ICON_TEXT_GAP: f32 = 8.0;
 // `button.font.weight`: platform-facts.md (§2.3): label-text = label-large, weight 500
 // (_md-comp-filled-tonal-button.scss:80; _md-sys-typescale.scss:195)

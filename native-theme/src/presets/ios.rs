@@ -357,7 +357,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.info_color`: systemBlue, the macOS column's info_color role
     // (docs/platform-facts.md)
     system_blue: srgb8(0x007a_ffff),
-    // `defaults.link_color`, `link.hover_text_color`: 0.7.2 ios-13.toml (uncited)
+    // `defaults.link_color`: UIColor.linkColor, light (measured, ios-host run 41020880059, iOS
+    // 18.6, `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/run1/index.toml`
+    // color 304)
+    // `link.hover_text_color`: 0.7.2 ios-13.toml (uncited)
     link: srgb8(0x007a_ffff),
     // `defaults.selection_background`, `menu.hover_background`: 0.7.2 ios-13.toml (uncited)
     selection_background: srgb8(0x007a_ffff),
@@ -514,8 +517,11 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.muted_color`: secondaryLabel rgba(235,235,245,0.6) (ios-18 expected.txt:147), the
     // macOS column's muted_color role (docs/platform-facts.md); #8d8d93 over black
     muted: srgb8(0xebeb_f599),
-    // `defaults.border.color`, `separator.line_color`, `checkbox.unchecked_border_color`: 0.7.2
-    // ios-13.toml (uncited)
+    // `defaults.border.color`: UIColor.opaqueSeparatorColor, dark (measured, ios-host run
+    // 41020880059, iOS 18.6,
+    // `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/run1/index.toml`
+    // color 332)
+    // `separator.line_color`, `checkbox.unchecked_border_color`: 0.7.2 ios-13.toml (uncited)
     separator: srgb8(0x3838_3aff),
     // `defaults.accent_color`: systemBlue (HIG color 2025-06-07, Blue; ios-18 expected.txt:15)
     // `input.focus_border_color`, `input.hover_border_color`,
@@ -540,7 +546,11 @@ const DARK: SchemeColors = SchemeColors {
     link: srgb8(0x0a84_ffff),
     // `defaults.selection_background`, `menu.hover_background`: 0.7.2 ios-13.toml (uncited)
     selection_background: srgb8(0x0a84_ffff),
-    // `defaults.selection_text_color`, `menu.hover_text_color`: 0.7.2 ios-13.toml (uncited)
+    // `defaults.selection_text_color`: a selected cell's text, dark (measured, ios-host run
+    // 42269041636, iOS 18.6,
+    // `docs/evidence/ios-host/2026-11-06-run-42269041636/ios-host-macos-15/measure1/index.toml`
+    // scene_read 30, selected_text_color)
+    // `menu.hover_text_color`: 0.7.2 ios-13.toml (uncited)
     selection_foreground: srgb8(0xffff_ffff),
     // `defaults.disabled_text_color`: (WebKit) tertiaryLabel rgba(235,235,245,0.298), the text of
     // a disabled button or select (html.css:996-1003; ios-18 expected.txt:183); #464649 over black
@@ -674,9 +684,14 @@ const TRANSPARENT: Color = srgb8(0x0000_0000);
 
 // `defaults.font.family`: SF Pro, Body: Regular 17 pt (HIG typography 2025-05-23)
 const FONT_FAMILY: &str = "SF Pro";
-// `defaults.font.size`, `defaults.font.defined_size`: 0.7.2 ios-13.toml (uncited)
+// `defaults.font.size`, `defaults.font.defined_size`: UIFontTextStyleBody at the default (Large)
+// content size, 17 pt (measured, ios-host run 41020880059, iOS 18.6,
+// `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/run1/index.toml`
+// text_style 150)
 const FONT_SIZE_PT: f32 = 17.0;
-// `defaults.font.weight`: 0.7.2 ios-13.toml (uncited)
+// `defaults.font.weight`: Body's regular weight, 400 (measured, ios-host run 42275185017,
+// `docs/evidence/ios-host/2026-11-06-run-42275185017/ios-host-macos-15/fonts_read.toml`
+// styles.body.regular)
 const FONT_WEIGHT: u16 = 400;
 // `defaults.mono_font.family`: 0.7.2 ios-13.toml (uncited)
 const MONO_FAMILY: &str = "SF Mono";
@@ -690,30 +705,48 @@ const MONO_WEIGHT: u16 = 400;
 const LINE_HEIGHT: f32 = 1.19;
 // `text_scale.caption.size`: Caption 1: Regular 12 pt, leading 16 (HIG typography 2025-05-23)
 const CAPTION_SIZE_PT: f32 = 12.0;
-// `text_scale.caption.weight`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.caption.weight`: Caption 1's regular weight, 400 (measured, ios-host run
+// 42275185017, `docs/evidence/ios-host/2026-11-06-run-42275185017/ios-host-macos-15/fonts_read.toml`
+// styles.caption1.regular)
 const CAPTION_WEIGHT: u16 = 400;
-// `text_scale.caption.line_height`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.caption.line_height`: Caption 1's line height, 16 pt (measured, ios-host run
+// 41020880059, iOS 18.6,
+// `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/analysis.toml`
+// text_styles.caption1.regular)
 const CAPTION_LINE_HEIGHT_PT: f32 = 16.0;
 // `text_scale.section_heading.size`: Headline: Semibold 17 pt, leading 22 (HIG typography
 // 2025-05-23); the macOS column's role, .headline (docs/platform-facts.md)
 const HEADLINE_SIZE_PT: f32 = 17.0;
 // `text_scale.section_heading.weight`: 0.7.2 ios-13.toml (uncited)
 const HEADLINE_WEIGHT: u16 = 600;
-// `text_scale.section_heading.line_height`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.section_heading.line_height`: Headline's line height, 22 pt (measured, ios-host
+// run 41020880059, iOS 18.6,
+// `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/analysis.toml`
+// text_styles.headline.regular)
 const HEADLINE_LINE_HEIGHT_PT: f32 = 22.0;
 // `text_scale.dialog_title.size`: Title 1: Regular 28 pt, leading 34 (HIG typography 2025-05-23);
 // the macOS column's role, .title1 (docs/platform-facts.md)
 const TITLE1_SIZE_PT: f32 = 28.0;
-// `text_scale.dialog_title.weight`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.dialog_title.weight`: Title 1's regular weight, 400 (measured, ios-host run
+// 42275185017, `docs/evidence/ios-host/2026-11-06-run-42275185017/ios-host-macos-15/fonts_read.toml`
+// styles.title1.regular)
 const TITLE1_WEIGHT: u16 = 400;
-// `text_scale.dialog_title.line_height`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.dialog_title.line_height`: Title 1's line height, 34 pt (measured, ios-host run
+// 41020880059, iOS 18.6,
+// `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/analysis.toml`
+// text_styles.title1.regular)
 const TITLE1_LINE_HEIGHT_PT: f32 = 34.0;
 // `text_scale.display.size`: Large Title: Regular 34 pt, leading 41 (HIG typography 2025-05-23);
 // the macOS column's role, .largeTitle (docs/platform-facts.md)
 const DISPLAY_SIZE_PT: f32 = 34.0;
-// `text_scale.display.weight`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.display.weight`: Large Title's regular weight, 400 (measured, ios-host run
+// 42275185017, `docs/evidence/ios-host/2026-11-06-run-42275185017/ios-host-macos-15/fonts_read.toml`
+// styles.large_title.regular)
 const DISPLAY_WEIGHT: u16 = 400;
-// `text_scale.display.line_height`: 0.7.2 ios-13.toml (uncited)
+// `text_scale.display.line_height`: Large Title's line height, 41 pt (measured, ios-host run
+// 41020880059, iOS 18.6,
+// `docs/evidence/ios-host/2026-10-30-run-41020880059/ios-host-macos-15/analysis.toml`
+// text_styles.large_title.regular)
 const DISPLAY_LINE_HEIGHT_PT: f32 = 41.0;
 
 // `defaults.border.corner_radius`: 0.7.2 ios-13.toml (uncited)
