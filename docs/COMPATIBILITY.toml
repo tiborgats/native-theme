@@ -15,9 +15,9 @@
 # Do not edit by hand.
 
 [native-theme-gpui]
-commit = "412a8e809605bf164a2da997afcd6bcbbeaf6943"
+commit = "0eea87eea421c93d89116f1f605396ef7e0bd6ad"
 generated = "2026-11-29"
-sources = "eab991b5cafc5b8fa423b3595ea3b3e2cecaa82a5cd327a6c460e143b947867a"
+sources = "80bf371719d3e88c15995a75c9315901dd17f15968fc6e4ad0d32cb71f8ab0f3"
 
 [native-theme-gpui.verified]
 gpui-base = "0.10.0"
