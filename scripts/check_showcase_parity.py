@@ -242,9 +242,8 @@ The key is `[<run>@][<preset>[/<variant>]:]<element id>.<property>`:
 - `<run>@` (`rest`, `hover` or `menu`) scopes it to that run (see Inputs);
   without it the exception holds in every run.
 
-The preset is a name `Preset::as_str` gives (native-theme/src/preset.rs)
-or a bundled palette's (`Palette::BUNDLED_NAMES`, which the capture lists
-still run until the cut's step 6). Two
+The preset is a name `Preset::as_str` gives (native-theme/src/preset.rs);
+a run under a palette is keyed by the preset the palette runs over. Two
 keys for the same element property whose scopes overlap (`x.w` and
 `material-3:x.w`; `hover@x.w` and `material-3:x.w`) are an error, so at most one
 exception holds for a difference; so is a key naming no element, property,
@@ -313,7 +312,6 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 ELEMENTS = os.path.join(PROJECT_ROOT, "docs", "showcase-elements.toml")
 EXCEPTIONS = os.path.join(PROJECT_ROOT, "docs", "showcase-exceptions.toml")
 PRESETS = os.path.join(PROJECT_ROOT, "native-theme", "src", "preset.rs")
-PALETTES = os.path.join(PROJECT_ROOT, "native-theme", "src", "palette.rs")
 
 KINDS = ("gpui", "iced", "egui")
 VARIANTS = ("light", "dark")
@@ -496,37 +494,23 @@ def load_elements(path):
     return elements
 
 
-def preset_names(source=PRESETS, palettes=PALETTES):
+def preset_names(source=PRESETS):
     """The theme names a run is keyed by: the presets native-theme ships, the
     names `Preset::as_str` gives (`Self::KdeBreeze => "kde-breeze",`, each
-    arm on its line), and its bundled palettes' names
-    (`Palette::BUNDLED_NAMES`), which 0.7.2's community presets were. The
-    capture lists run a palette over a preset since the cut's step 6, and a
-    0.8.0 dump names its preset only, so no run is keyed by a palette's name;
-    the names stay valid until the release asset run rewrites the [parity]
-    section of docs/showcase-exceptions.toml without the keys 0.7.2's runs
-    left under them, and leave this set in that commit."""
+    arm on its line). A run under a palette is keyed by the preset the
+    palette runs over: a dump names its preset only."""
 
-    def read(path):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return f.read()
-        except OSError as err:
-            raise Failure(f"could not read {path}: {err}") from err
-
-    text = read(source)
+    try:
+        with open(source, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as err:
+        raise Failure(f"could not read {source}: {err}") from err
     start = text.find("pub fn as_str(self) -> &'static str {")
     body = text[start : text.find("\n    }\n", start)] if start >= 0 else ""
     names = set(re.findall(r'Self::\w+ => "([a-z0-9-]+)",', body))
     if not names:
         raise Failure(f"{source}: no `Preset::as_str` arm names a preset")
-    text = read(palettes)
-    start = text.find("pub const BUNDLED_NAMES: &'static [&'static str] = &[")
-    body = text[start : text.find("];", start)] if start >= 0 else ""
-    bundled = set(re.findall(r'"([a-z0-9-]+)",', body))
-    if not bundled:
-        raise Failure(f"{palettes}: `Palette::BUNDLED_NAMES` names no palette")
-    return names | bundled
+    return names
 
 
 class BadKey(Exception):
@@ -544,8 +528,7 @@ def parse_key(key, elements, presets):
         raise BadKey(f"`{run}` is not a run ({', '.join(RUNS)})")
     if preset is not None and preset not in presets:
         raise BadKey(
-            f"`{preset}` is not a preset or bundled palette of native-theme "
-            "(`Preset::as_str`, `Palette::BUNDLED_NAMES`)"
+            f"`{preset}` is not a preset of native-theme (`Preset::as_str`)"
         )
     if variant is not None and variant not in VARIANTS:
         raise BadKey(f"`{variant}` is not a variant ({', '.join(VARIANTS)})")
