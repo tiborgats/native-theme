@@ -64,8 +64,8 @@
 //! of the slider's groove, no control size, and the contrast levels `Normal`
 //! and `High`. `High` states two values of its own, the focus ring's alpha
 //! 0.8, which the focused text field's outline takes too
-//! ([`FOCUS_RING_ALPHA_HIGH`]), and the disabled opacity 0.4, which the
-//! disabled switch's label takes too ([`DISABLED_OPACITY_HIGH`]); every other
+//! ([`FOCUS_RING_ALPHA_HIGH`]), and the disabled opacity 0.4, which every
+//! widget's `disabled_opacity` takes ([`DISABLED_OPACITY_HIGH`]); every other
 //! value at `High` is `Normal`'s, as no source the builder reads states it. A query for anything else returns
 //! the part's base style. A maximized or full-screen window has no data of
 //! its own: its frame and title bar are the normal window's.
@@ -3290,7 +3290,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
         WidgetOrigin::Native,
         track,
         thumb,
-        switch_label(c, typography, roles.disabled_opacity),
+        switch_label(c, typography),
         // `label_side`, `label_gap_stretches`: libadwaita's labelled switch is `AdwSwitchRow`, its
         // title first and expanding (adw-action-row.ui:40-43), the switch a suffix at the row's
         // end (adw-switch-row.c:161; adw-action-row.ui:91-94, at libadwaita 1.10.0).
@@ -3309,27 +3309,19 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
 /// body font, whose family, size and weight its rule leaves (:146-151); a
 /// hovered, pressed or on row changes only its background and the switch's
 /// (:75-78, :592-601; _switch.scss:8-9, :36-55; adw-switch-row.c:217-227);
-/// insensitive, on or off, the title fades to `disabled_opacity`, the
-/// contrast's (`label:disabled { filter: Opacity(var(--disabled-opacity)) }`,
+/// insensitive, on or off, the row's text too, which the switch's
+/// `disabled_opacity` fades once with the whole switch, as libadwaita fades the
+/// title once (`label:disabled { filter: Opacity(var(--disabled-opacity)) }`,
 /// _labels.scss:8-10; _colors.scss:320, :327).
-fn switch_label(
-    c: &SchemeColors,
-    typography: &Typography,
-    disabled_opacity: f32,
-) -> RuleSet<TextStyle, TextProp> {
+fn switch_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, TextProp> {
     let same = [
         RuleSelector::on(WidgetState::HOVER),
         RuleSelector::on(WidgetState::PRESSED),
         RuleSelector::on(WidgetState::CHECKED),
+        RuleSelector::on(WidgetState::DISABLED),
     ];
     RuleBuilder::new(label(&typography.body, Some(c.row_foreground)))
         .rules(same, [TextProp::Color(c.row_foreground)])
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED),
-            [TextProp::Color(
-                c.row_foreground.mul_alpha(disabled_opacity),
-            )],
-        )
         .build()
 }
 

@@ -48,11 +48,12 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         );
         assert_eq!(normal.colors.disabled_opacity, DISABLED_OPACITY);
         assert_eq!(high.colors.disabled_opacity, DISABLED_OPACITY_HIGH);
-        let rest = high.switch.label(WidgetState::NONE).color;
-        assert_eq!(
-            high.switch.label(WidgetState::DISABLED).color,
-            rest.mul_alpha(DISABLED_OPACITY_HIGH)
-        );
+        for theme in [&normal, &high] {
+            assert_eq!(
+                theme.switch.label(WidgetState::DISABLED).color,
+                theme.switch.label(WidgetState::NONE).color
+            );
+        }
         let opacities = |t: &ResolvedTheme| {
             [
                 t.button.disabled_opacity,
@@ -73,7 +74,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.checkbox.disabled_opacity = normal.checkbox.disabled_opacity;
         same.radio.disabled_opacity = normal.radio.disabled_opacity;
         same.slider.disabled_opacity = normal.slider.disabled_opacity;
-        same.switch = normal.switch.clone();
+        same.switch.disabled_opacity = normal.switch.disabled_opacity;
         same.combo_box.disabled_opacity = normal.combo_box.disabled_opacity;
         same.segmented_control.disabled_opacity = normal.segmented_control.disabled_opacity;
         same.colors.focus_ring = normal.colors.focus_ring;
@@ -112,6 +113,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
                     normal.segmented_control.segment(state),
                 ),
                 (high.expander.header(state), normal.expander.header(state)),
+                (high.switch.track(state), normal.switch.track(state)),
             ];
             for (high_part, normal_part) in pairs {
                 assert_eq!(unringed(high_part), unringed(normal_part), "{state:?}");
@@ -121,6 +123,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() {
         same.slider.thumb = normal.slider.thumb.clone();
         same.segmented_control.segment = normal.segmented_control.segment.clone();
         same.expander.header = normal.expander.header.clone();
+        same.switch.track = normal.switch.track.clone();
         same.input = normal.input.clone();
         same.text_area = normal.text_area.clone();
         same.context = normal.context.clone();
