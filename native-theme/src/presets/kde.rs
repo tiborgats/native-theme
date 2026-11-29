@@ -56,9 +56,10 @@
 //!   the selection of a view without the focus (`SELECTED | UNFOCUSED_VIEW`)
 //!   over both, and its hovered selection over that, as such a view draws its
 //!   rows from the Inactive group (L2), whose Highlight is the inactive
-//!   selection; a table's square corners over the highlight's radius, the
-//!   table's rule last (E5: "Breeze rounds a list's highlight 4.5 and draws a
-//!   table's square"). The row's label: the text of a view without the focus's
+//!   selection; a table's square corners and no margin over the highlight's
+//!   radius and margins, the table's rule last (E5: "Breeze rounds a list's
+//!   highlight 4.5 and draws a table's square"; spec §5: a `QTableView`'s
+//!   highlight covers the full cell). The row's label: the text of a view without the focus's
 //!   selection over the selection's, the disabled colour over both;
 //! - the scroll bar's handle: the handle of a view without the focus with the
 //!   pointer on the bar but off the handle (`HOVER_WITHIN | UNFOCUSED_VIEW`)
@@ -3845,7 +3846,16 @@ fn list(
                 LIST_SELECTED_HOVER_LIGHTER,
             ))],
         )
-        .rule(table, [PartProp::Corners(Corners::NONE)])
+        // A table's highlight covers the whole cell with square corners: Breeze insets a
+        // `QListView`'s and a `QTreeView`'s by `itemViewItemMargins` and a `QTableView`'s by none
+        // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75).
+        .rule(
+            table,
+            [
+                PartProp::Corners(Corners::NONE),
+                PartProp::Margin(Edges::ZERO),
+            ],
+        )
         .build();
     // `list.hover_text_color`: platform-facts.md (§2.15), "← item_font.color, `[Colors:View]`
     // ForegroundNormal: a hovered row is lettered QPalette::Text", stated for `HOVER` (spec §2,

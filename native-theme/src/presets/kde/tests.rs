@@ -845,7 +845,9 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
 /// `docs/issues/0004_kde-leftovers-rationale.md` (E5, L4): "Breeze rounds a
 /// list's highlight 4.5 and draws a table's square", so a highlight at rest,
 /// an alternate row's too, states no corners; the highlight's margins as
-/// before (`list.border.padding`, platform-facts.md (§2.15)). The row itself
+/// before (`list.border.padding`, platform-facts.md (§2.15)), and a table's
+/// none, its highlight covering the whole cell (spec §5, "The list's `row`
+/// and `highlight`": Breeze's `QTableView`). The row itself
 /// keeps the stripe and states neither margins nor corners nor the hover and
 /// selection fills (spec §5, "The list's `row` and `highlight`").
 #[test]
@@ -909,6 +911,8 @@ fn a_row_s_highlight_is_rounded_4_5_and_a_table_row_is_square() {
                 .highlight(ListQuery::from(ListVariant::Table).state(state));
             assert_eq!(table.corners, Corners::NONE, "{scheme:?} {state:?}");
             assert!(table.stated.contains(PartStated::CORNERS));
+            assert_eq!(table.margin, Edges::ZERO, "{scheme:?} {state:?}");
+            assert!(table.stated.contains(PartStated::MARGIN_TOP));
         }
     }
 }
