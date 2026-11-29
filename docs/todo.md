@@ -5284,13 +5284,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       (`style/roles.rs`). kde-breeze states none, though §2.6 gives KDE 4.5. A
       field per meaning, or one meaning and the other derived, is a model
       decision.
-- [ ] [v0.7.x] `DetectionContext::invalidate_font_dpi` does nothing since 0.7.1
-      (the font DPI is a per-platform constant); `#[deprecated]` would tell users
-      at compile time (an attribute change, with the workspace's own uses
-      checked under `-D warnings`).
-- [ ] [v0.7.x] The `kde` module is public on Linux with the `kde` feature, so
-      docs.rs shows a page with only its module doc, and the crate's *Modules*
-      list omits it: `#[doc(hidden)]`, or a module doc a user can use.
 - [ ] [v0.7.x] The egui connector's generated `src/mapping.md` shows test ids a
       user cannot follow ("→ T18(a)", from `mapping.toml`'s `tested_by` through
       `mapping_doc::render`): the generator should render the test's meaning or

@@ -206,6 +206,8 @@ impl Theme {
     /// palette's colours and the accent included); [`Error::UnknownPreset`],
     /// [`Error::UnknownPalette`], or [`Error::FeatureDisabled`] for a
     /// palette's name without the `palettes` feature.
+    ///
+    /// Requires the `toml` feature.
     pub fn from_toml(text: &str) -> Result<Self, Error> {
         let file: ThemeFile = parse(text)?;
         let preset = if file.base == AUTO {
@@ -264,6 +266,8 @@ impl ThemePatch {
     /// for an unknown key (`name`, `base` and the palettes among them), a
     /// value of the wrong form, or a value that fails
     /// [`validate`](Self::validate).
+    ///
+    /// Requires the `toml` feature.
     pub fn from_toml(text: &str) -> Result<Self, Error> {
         let patch: ThemePatch = parse(text)?;
         patch.validate()?;
@@ -280,6 +284,8 @@ impl Palette {
     /// [`Error::Toml`] where `text` is not TOML; [`Error::InvalidTheme`]
     /// for an unknown or missing key, a value of the wrong form, or a colour
     /// whose channels are not finite or whose alpha is outside `0.0..=1.0`.
+    ///
+    /// Requires the `toml` feature.
     pub fn from_toml(text: &str) -> Result<Self, Error> {
         let palette: Palette = parse(text)?;
         check_palette("", &palette)?;

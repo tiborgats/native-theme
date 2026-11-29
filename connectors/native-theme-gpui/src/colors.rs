@@ -20,7 +20,7 @@ pub(crate) fn rgba_to_hsla(rgba: [u8; 4]) -> Hsla {
     channels_to_hsla(rgba.map(|v| f32::from(v) / 255.0))
 }
 
-/// `[r, g, b, a]`, each clamped to [0.0, 1.0], as `gpui::Hsla`, for both models.
+/// `[r, g, b, a]`, each clamped to [0.0, 1.0], as `gpui::Hsla`.
 pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
     let gpui_rgba = gpui::Rgba {
         r: r.clamp(0.0, 1.0),

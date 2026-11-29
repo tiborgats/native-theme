@@ -69,7 +69,7 @@ pub enum Error {
         /// What is wrong with it.
         reason: String,
     },
-    /// The text is not TOML.
+    /// The text is not TOML. Exists with the `toml` feature only.
     #[cfg(feature = "toml")]
     Toml(toml::de::Error),
     /// A file could not be read.

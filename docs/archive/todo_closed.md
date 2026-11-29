@@ -3158,3 +3158,15 @@ platform (`native-theme/src/watch/`).
       layer is, `layer_of(c.row_foreground, TOOLBAR_BUTTON_PRESSED_ALPHA)` (the same 16 %), with the palette test and
       the module documentation's list of fixed layers.
   *Closed 2026-11-27 in d03da5f4a:* the pressed toggle fills with `layer_of(c.row_foreground, TOOLBAR_BUTTON_PRESSED_ALPHA)`, the same 8-bit values unpatched (`#00000621` / `#ffffff29`), and a palette's foreground recolours it; the palette test and the module documentation's list of fixed layers follow.
+
+### Closed items from the documentation audit of 0.7.1: what needs more than a text edit
+
+- [x] [v0.7.x] `DetectionContext::invalidate_font_dpi` does nothing since 0.7.1
+      (the font DPI is a per-platform constant); `#[deprecated]` would tell users
+      at compile time (an attribute change, with the workspace's own uses
+      checked under `-D warnings`).
+  *Closed 2026-11-29 in d159b9f94:* 0.8.0's cut removed `invalidate_font_dpi` (CHANGELOG 0.8.0, *Breaking Changes*).
+- [x] [v0.7.x] The `kde` module is public on Linux with the `kde` feature, so
+      docs.rs shows a page with only its module doc, and the crate's *Modules*
+      list omits it: `#[doc(hidden)]`, or a module doc a user can use.
+  *Closed 2026-11-29 in adf82f5f9:* the `kde` module is crate-private in 0.8.0.
