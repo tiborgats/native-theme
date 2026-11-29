@@ -6741,16 +6741,25 @@ fn hover_edge(cx: &App, edge: Hsla, width: Pixels, group: &'static str) -> Div {
 /// A Tree row's `ListItem` after `geometry::list_item` (a List row's is
 /// lettered and kept clear alike, by `ListRow::render`): lettered by
 /// `selected_text` where the row is selected, clear of the scrollbar its view
-/// lays over the rows, and the `LIST_ROW_GROUP` its label's hover colour
-/// follows.
+/// lays over the rows, inset in the row's rectangle by `row_box`
+/// ([`RowBox`]), and the `LIST_ROW_GROUP` its label's hover colour follows.
+/// The item is the row's only box (`tree_row`), so the gutter is its own
+/// right margin, the highlight's added to it.
 ///
 /// Clear of the scrollbar where the theme's is not an overlay: the List and
 /// the Tree draw their bar over their rows (list/list.rs, `List::render`;
 /// tree.rs, `RenderOnce for Tree`), where a scrollbar that is not an overlay
 /// takes the room beside them (`scrollbar.overlay_mode`, its `groove_width`).
-fn list_row_item(item: ListItem, cx: &App, selected_text: Option<&StyleRefinement>) -> ListItem {
+fn list_row_item(
+    item: ListItem,
+    cx: &App,
+    selected_text: Option<&StyleRefinement>,
+    row_box: Option<RowBox>,
+) -> ListItem {
+    let gutter = list_gutter(cx);
     refined(item, selected_text)
-        .when_some(list_gutter(cx), |item, gutter| item.mr(gutter))
+        .when_some(gutter, |item, gutter| item.mr(gutter))
+        .when_some(row_box, |item, b| b.inset(item, gutter))
         .group(LIST_ROW_GROUP)
 }
 
@@ -6808,7 +6817,7 @@ pub(crate) fn list_inner_radius(r: &native_theme::ResolvedTheme) -> Option<Pixel
     Some(px((radius - width).max(0.0)))
 }
 
-/// How a List row's `ListItem` lies in the row's rectangle under the
+/// How a List or a Tree row's `ListItem` lies in the row's rectangle under the
 /// installed 0.8.0 theme (spec §5, the list's `row` and `highlight`: a
 /// connector draws `highlight` inset by its margin). gpui-component's
 /// `ListItem` paints a hovered and a selected row's fill over its whole box
@@ -6863,9 +6872,15 @@ impl RowBox {
     }
 
     /// `item`, a row's `ListItem` after `geometry::list_item`, inset and
-    /// rounded so in the row's rectangle.
-    fn inset(&self, item: ListItem) -> ListItem {
+    /// rounded so in the row's rectangle, and clear of `gutter` beside it
+    /// where the item is the row's only box ([`list_row_item`]): the
+    /// right margin is the gutter and the highlight's together.
+    fn inset(&self, item: ListItem, gutter: Option<Pixels>) -> ListItem {
         let [mt, mr, mb, ml] = self.margin.map(|m| m.map(px));
+        let mr = match (mr, gutter) {
+            (Some(m), Some(gutter)) => Some(m + gutter),
+            (m, gutter) => m.or(gutter),
+        };
         let [pt, pr, pb, pl] = self.padding.map(|p| p.map(px));
         item.when_some(mt, |item, m| item.mt(m))
             .when_some(mr, |item, m| item.mr(m))
@@ -6933,7 +6948,7 @@ impl RenderOnce for ListRow {
         .when_some(inner.filter(|_| last), |item, r| {
             item.rounded_bl(r).rounded_br(r)
         })
-        .when_some(row_box, |item, b| b.inset(item))
+        .when_some(row_box, |item, b| b.inset(item, None))
         // The outline on the row's corners: `ListItem` puts the suffix into
         // its `relative()` root (list/list_item.rs, `RenderOnce for
         // ListItem`), as upstream lays a right-clicked row's outline.
@@ -7017,7 +7032,8 @@ pub(crate) fn tree(
 /// around the row. Its info target is its suffix instead: `ListItem` puts
 /// the suffix straight into its root, which is `relative()`
 /// (list/list_item.rs:199, 233), so an absolute box there covers the
-/// whole row. It takes no pointer from the row: an ordinary hitbox blocks
+/// item's box, and reaching out by the highlight's margin ([`RowBox`])
+/// the row's rectangle. It takes no pointer from the row: an ordinary hitbox blocks
 /// nothing under it.
 fn tree_row(
     ui: &Entity<InfoRegistry>,
@@ -7048,6 +7064,11 @@ fn tree_row(
     // out a right-clicked row, which does not hover.
     let hover_text = list_hover_text(cx, selected, &mut row_info);
     let edge = list_hover_edge(cx, !selected, &mut row_info);
+    let row_box = value(cx, |r| RowBox::of(r, selected));
+    let corners = row_box.as_ref().and_then(|b| b.corners).map(px);
+    let [mt, mr, mb, ml] = row_box
+        .as_ref()
+        .map_or([None; 4], |b| b.margin.map(|m| m.map(px)));
     let item = native_info(
         ListItem::new(SharedString::from(id.clone())),
         cx,
@@ -7055,7 +7076,7 @@ fn tree_row(
         "list_item",
         &mut row_info,
     )
-    .map(|item| list_row_item(item, cx, selected_text.as_ref()));
+    .map(|item| list_row_item(item, cx, selected_text.as_ref(), row_box));
     let ui = ui.clone();
     let label = row_label(label, hover_text);
     #[cfg(test)]
@@ -7066,14 +7087,25 @@ fn tree_row(
             let id = id.clone();
             // The outline is a child of the wrapper `info` makes, which
             // the size is set on: the bare `div()` inside it has no height.
+            // The wrapper reaches out by the highlight's margin to the
+            // row's rectangle, and the outline back in to the item's box.
             div()
                 .info(&ui, SharedString::from(id.clone()), row_info.clone())
                 .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
+                .inset_0()
+                .when_some(mt, |target, m| target.top(-m))
+                .when_some(mr, |target, m| target.right(-m))
+                .when_some(mb, |target, m| target.bottom(-m))
+                .when_some(ml, |target, m| target.left(-m))
                 .when_some(edge, |target, (edge, width)| {
-                    target.child(hover_edge(cx, edge, width, LIST_ROW_GROUP))
+                    target.child(
+                        hover_edge(cx, edge, width, LIST_ROW_GROUP)
+                            .when_some(mt, |b, m| b.top(m))
+                            .when_some(mr, |b, m| b.right(m))
+                            .when_some(mb, |b, m| b.bottom(m))
+                            .when_some(ml, |b, m| b.left(m))
+                            .when_some(corners, |b, r| b.rounded(r)),
+                    )
                 })
                 .debug_selector(move || id)
         })

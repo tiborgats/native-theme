@@ -12962,7 +12962,9 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
 
 /// The Data page's unselected Tree row under the pointer is outlined in
 /// `list.highlight(HOVER)`'s stroke, a box in its suffix
-/// (`demo::tree_row`), and at rest it is not, under kde-breeze light.
+/// (`demo::tree_row`) over the highlight, the row inset by
+/// `list.highlight(HOVER).margin` (`demo::RowBox`), and at rest it is not,
+/// under kde-breeze light.
 #[gpui::test]
 fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -12995,11 +12997,35 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
         edge,
         "the hovered tree row is not outlined in list.highlight(HOVER)'s stroke"
     );
-    if let Some((edge, _)) = edge {
+    let margin = r
+        .as_ref()
+        .map(|r| r.list.highlight(WidgetState::HOVER).margin);
+    if let (Some((edge, _)), Some(m)) = (edge, margin) {
+        let bounds = bounds_of(&mut cx, row);
+        let scale = cx.update(|window, _| window.scale_factor());
+        let outlined = quads_inside(&mut cx, row)
+            .into_iter()
+            .filter(|q| q.border_widths.top.0 > 0. && q.border_color == edge)
+            .max_by_key(|q| q.order)
+            .map(|q| {
+                [
+                    q.bounds.left().0,
+                    q.bounds.top().0,
+                    q.bounds.right().0,
+                    q.bounds.bottom().0,
+                ]
+                .map(|v| v / scale)
+            });
         assert_eq!(
-            painted_edges(&mut cx, row).last(),
-            Some(&edge),
-            "the tree row's outline does not lie over the whole row"
+            outlined,
+            Some([
+                bounds.left().as_f32() + m.left,
+                bounds.top().as_f32() + m.top,
+                bounds.right().as_f32() - m.right,
+                bounds.bottom().as_f32() - m.bottom,
+            ]),
+            "the tree row's outline does not lie over its highlight, the row inset by \
+             list.highlight(HOVER).margin"
         );
     }
 }
