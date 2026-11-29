@@ -8429,17 +8429,22 @@ fn splitter_colour(r: &native_theme::ResolvedTheme, hovered: bool) -> Option<Col
 
 /// The status bar's environment (spec §2.7), the three showcases' items, on
 /// the installed 0.8.0 theme (`status::environment_drawn`): the
-/// desktop, the preset and colour mode, `typography.body` by what iced draws
-/// it in ([`family_drawing`]) in the unit its source stated, the text
-/// scale the theme was resolved for, and each accessibility preference its
-/// context sets, by 0.7.2's field name.
+/// desktop, the preset with the palette laid over it (`kde-breeze +
+/// dracula`, as the gpui and egui showcases name it) and colour mode,
+/// `typography.body` by what iced draws it in ([`family_drawing`]) in the
+/// unit its source stated, the text scale the theme was resolved for, and
+/// each accessibility preference its context sets, by 0.7.2's field name.
 fn status_environment(state: &State) -> Vec<String> {
     let mode = if state.is_dark { "dark" } else { "light" };
     let r = state.shown();
     let font = &r.typography.body;
     let drawn = themed_font_from_database(font, false);
+    let preset = match state.theme_palette {
+        Some(palette) => format!("{} + {palette}", state.preset_label()),
+        None => state.preset_label(),
+    };
     support_status::environment_drawn(
-        &state.preset_label(),
+        &preset,
         mode,
         font,
         family_drawing(drawn.as_ref()),
@@ -14992,7 +14997,8 @@ fn aw_selection_list_inks(s: &iced_aw::style::selection_list::Style) -> Vec<(&'s
 // ---------------------------------------------------------------------------
 
 /// The width of the Basic tab's text fields, drop-down, slider and progress
-/// bar. The model states no such width; it is the Basic page's own, the gpui
+/// bar, and of a switch whose label and track lie at its ends
+/// (`switch.label_gap_stretches`, [`switch_row`]). The model states no such width; it is the Basic page's own, the gpui
 /// and egui showcases' `BASIC_WIDTH` too, so the three pages lay the same
 /// controls out alike.
 const BASIC_WIDTH: f32 = 140.0;
