@@ -529,14 +529,14 @@ moves = [
 leaves = ["checkbox.border.color"]
 moves = [
   { row = "styles::checkbox.border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: true }"], except = ["adwaita/light", "adwaita/dark"] },
 ]
 
 [homes."checkbox.indicator(DISABLED).fill"]
 leaves = ["checkbox.disabled_background"]
 moves = [
   { row = "styles::checkbox.background", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
@@ -772,7 +772,7 @@ leaves = ["defaults.surface_color"]
 moves = [
   { row = "extended.background.weak.color" },
   { row = "styles::checkbox.background", statuses = ["Hovered { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.border", statuses = ["Hovered { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::toggler.foreground", statuses = ["Hovered { is_toggled: false }"] },
 ]
@@ -801,8 +801,7 @@ moves = [
   { row = "palette.background" },
   { row = "styles::aw::selection_list.background", statuses = ["Focused", "Pressed"] },
   { row = "styles::checkbox.background", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.icon_color", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.text_color", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::radio.background", statuses = ["Hovered { is_selected: false }", "Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
