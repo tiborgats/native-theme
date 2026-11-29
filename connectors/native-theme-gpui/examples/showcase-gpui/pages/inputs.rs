@@ -231,6 +231,7 @@ impl Showcase {
                         "Feature toggle",
                         self.switch_on,
                         Some(on_switch),
+                        None,
                     ))
                     .child(demo::switch(
                         ui,
@@ -239,6 +240,7 @@ impl Showcase {
                         "Disabled",
                         true,
                         None::<fn(&bool, &mut Window, &mut gpui::App)>,
+                        None,
                     )),
             )
             .child(demo::heading(

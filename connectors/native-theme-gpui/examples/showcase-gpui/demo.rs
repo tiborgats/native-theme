@@ -5714,7 +5714,9 @@ pub(crate) fn radio_column(
 /// A `Switch` reading `label`, `checked` or not, its checked track in the
 /// installed 0.8.0 theme's `switch.track(CHECKED).fill` through
 /// `Switch::color` and `native_theme_gpui::variants::switch_color`. A disabled one takes
-/// no `on_click`.
+/// no `on_click`. The theme-drawn switch is laid out `stretched` wide where
+/// `switch.label_gap_stretches` is true, the label and the track at its ends; elsewhere it
+/// is no wider than its content.
 pub(crate) fn switch(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5722,15 +5724,18 @@ pub(crate) fn switch(
     label: &'static str,
     checked: bool,
     on_click: Option<impl Fn(&bool, &mut Window, &mut App) + 'static>,
+    stretched: Option<Pixels>,
 ) -> Stateful<Div> {
     let disabled = on_click.is_none();
     #[cfg(feature = "widgets")]
     if let Some(r) = resolved(cx) {
         let switch_info = info::inputs::native_switch(r, label, checked, disabled);
+        let width = stretched.filter(|_| r.switch.label_gap_stretches == Some(true));
         return widgets::Switch::new(id)
             .label(label)
             .checked(checked)
             .disabled(disabled)
+            .when_some(width, |switch, width| switch.w(width))
             .when_some(on_click, |switch, on_click| switch.on_change(on_click))
             .when_some(elements::part_observer(ui, id), |switch, observer| {
                 switch.on_part_bounds(observer)
@@ -5738,6 +5743,8 @@ pub(crate) fn switch(
             .info(ui, id, switch_info)
             .debug_selector(move || id.into());
     }
+    #[cfg(not(feature = "widgets"))]
+    let _ = stretched;
     let theme = resolved(cx);
     let checked_background = theme.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
     Switch::new(id)

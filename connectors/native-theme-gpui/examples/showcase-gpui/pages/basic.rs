@@ -29,7 +29,8 @@ use crate::elements;
 use crate::support::{metric, value, with_gap, with_padding};
 
 /// The width, in logical pixels, of the Basic page's text fields, drop-down,
-/// number input, slider and progress bar. The model states no such width;
+/// number input, slider and progress bar, and of a switch whose label and
+/// track lie at its ends (`switch.label_gap_stretches`). The model states no such width;
 /// it is the Basic page's own, the iced and egui showcases' `BASIC_WIDTH`
 /// too, so the three pages lay the same controls out alike.
 const BASIC_WIDTH: f32 = 140.0;
@@ -446,6 +447,10 @@ impl Showcase {
             table,
         ] = BASIC_GROUPS;
         let no_click = None::<fn(&bool, &mut Window, &mut gpui::App)>;
+        // A switch whose label and track lie at the row's ends
+        // (`switch.label_gap_stretches`) is laid out `BASIC_WIDTH` wide, as the
+        // iced and egui Basic pages lay theirs.
+        let stretched = Some(width);
 
         let column1 = vec![
             group(
@@ -623,11 +628,28 @@ impl Showcase {
         let g_switches = group(
             switches,
             vec![
-                demo::switch(ui, cx, "basic-switch-off", "Off", false, Some(held))
+                demo::switch(
+                    ui,
+                    cx,
+                    "basic-switch-off",
+                    "Off",
+                    false,
+                    Some(held),
+                    stretched,
+                )
+                .into_any_element(),
+                demo::switch(ui, cx, "basic-switch-on", "On", true, Some(held), stretched)
                     .into_any_element(),
-                demo::switch(ui, cx, "basic-switch-on", "On", true, Some(held)).into_any_element(),
-                demo::switch(ui, cx, "basic-switch-disabled", "Disabled", true, no_click)
-                    .into_any_element(),
+                demo::switch(
+                    ui,
+                    cx,
+                    "basic-switch-disabled",
+                    "Disabled",
+                    true,
+                    no_click,
+                    stretched,
+                )
+                .into_any_element(),
             ],
         );
         let g_number = group(
