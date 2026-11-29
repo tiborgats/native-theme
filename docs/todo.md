@@ -736,6 +736,28 @@ not look for one.
       presets above only ios-13 (0.3, `ios-13.toml` `[light.defaults] disabled_opacity`,
       `[dark.defaults] disabled_opacity`) and the ten
       community presets (0.5) still state both.
+      0.8.0 (2026-11-29, M5 P3): the community presets are palettes now; adwaita's
+      switch label stated its `DISABLED` colour already faded by the switch's
+      `disabled_opacity`, which the connectors apply again (fixed: the label's
+      `DISABLED` colour is the row's text). ios-13 still states both: a disabled
+      button's and combo box's label is `tertiaryLabel` (alpha 0.298, WebKit's
+      colour) and their `disabled_opacity` is 0.3, uncited (0.7.2's `ios-13.toml`);
+      it needs a source for iOS's disabled opacity.
+
+### Lists: the selection of a view without the keyboard focus, and Breeze's outline
+
+- [ ] [0.8.x] Spec §3 (`WidgetState::UNFOCUSED_VIEW`) marks a view without the keyboard
+      focus; the three showcases ask the Basic list's rows by the window's activity, so
+      under kde-breeze a list that has no keyboard focus still draws the focused view's
+      selection (the three agree, so no parity row shows it). The scroll bars already ask
+      `UNFOCUSED_VIEW` (0.8.0 M5 P2). Ask the rows by the view's own focus where the
+      toolkit reports it.
+- [ ] [0.8.x] Breeze outlines a selected row 1 px in the selection fill's own colour at
+      full opacity (`breezestyle.cpp`:4880-4884, :4888-4893; `breezehelper.cpp`:1705-1709,
+      :369-401, at f0b1d753); kde-breeze states no `list.highlight(SELECTED)` stroke, so
+      egui keeps its own resting widget line on a selected row (parity exception
+      `rest@kde-breeze/light:basic.table.row_2.text`). Stating the stroke would let egui
+      draw Breeze's.
 
 ### KDE: the live reader's disabled text colour
 
