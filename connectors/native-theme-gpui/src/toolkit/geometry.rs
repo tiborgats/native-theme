@@ -2140,13 +2140,10 @@ mod tests {
         Ok(())
     }
 
-    /// The row's inset as [`crate::geometry::list_item`] reads it, the
-    /// highlight's stated margin plus the row's stated padding per side.
+    /// The row's inset as [`crate::geometry::list_item`] reads it, the row's
+    /// stated padding per side: the highlight's margin is not the content's.
     fn list_row_inset(r: &NtResolved) -> [Option<f32>; 4] {
-        crate::builders::row_inset(
-            &r.list.row(WidgetState::NONE),
-            &r.list.highlight(WidgetState::NONE),
-        )
+        crate::padding_of(&r.list.row(WidgetState::NONE))
     }
 
     #[test]

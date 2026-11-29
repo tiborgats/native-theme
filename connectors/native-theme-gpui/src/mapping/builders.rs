@@ -185,41 +185,17 @@ pub(crate) fn table(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// The row's inset that 0.7.2's `list.border.padding` holds: per side, the
-/// highlight's stated margin plus the row's stated padding, an unstated one
-/// counting as none, and unset where neither is stated on that side. The
-/// table of homes places the field at the highlight's margin on kde-breeze
-/// (Breeze's highlight margins, spec §5, L4) and at the row's padding
-/// elsewhere, so the sum is 0.7.2's value on every preset without naming
-/// one; whether a margin is drawn as a margin rather than as padding is
-/// decided with captures in a later milestone.
-pub(crate) fn row_inset(row: &PartStyle, highlight: &PartStyle) -> [Option<f32>; 4] {
-    let side = |bit: PartStated, v: f32| highlight.stated.contains(bit).then_some(v);
-    let m = &highlight.margin;
-    let [mt, mr, mb, ml] = [
-        side(PartStated::MARGIN_TOP, m.top),
-        side(PartStated::MARGIN_RIGHT, m.right),
-        side(PartStated::MARGIN_BOTTOM, m.bottom),
-        side(PartStated::MARGIN_LEFT, m.left),
-    ];
-    let [pt, pr, pb, pl] = padding_of(row);
-    let sum = |m: Option<f32>, p: Option<f32>| match (m, p) {
-        (Some(m), Some(p)) => Some(m + p),
-        (Some(v), None) | (None, Some(v)) => Some(v),
-        (None, None) => None,
-    };
-    [sum(mt, pt), sum(mr, pr), sum(mb, pb), sum(ml, pl)]
-}
-
 /// [`super::geometry::list_item`]: `list.row_height` at the row's height,
-/// `list.border.padding` as [`row_inset`] reads it, `list.item_font` at the
-/// item label.
+/// `list.row(NONE)`'s stated padding round the content, `list.item_font` at
+/// the item label. The highlight's margin is the highlight's inset from the
+/// row's rectangle (spec §5, L4), not the content's: kde-breeze's row
+/// padding holds that margin already.
 pub(crate) fn list_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let l = &r.list;
     let row = l.row(WidgetState::NONE);
     Ok(geometry::list_item_from(
         row.min_size[1],
-        row_inset(&row, &l.highlight(WidgetState::NONE)),
+        padding_of(&row),
         &font(&l.item_label(WidgetState::NONE), "list.item_label(NONE)")?,
         line_height(r),
         r.context.text_scale,

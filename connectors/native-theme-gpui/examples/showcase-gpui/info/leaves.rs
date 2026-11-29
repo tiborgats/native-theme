@@ -2120,33 +2120,21 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "basic.table",
         &[
             "list.row(NONE).padding.top",
-            "list.highlight(NONE).margin.top",
-        ],
-        "gpui: list.row(NONE).padding with list.highlight(NONE).margin, as native_theme_gpui::geometry::list_item pads a List row, pads each cell, gpui-component's own table cell padding where unstated (demo::files_table)",
-    ),
-    (
-        "basic.table",
-        &[
             "list.row(NONE).padding.right",
-            "list.highlight(NONE).margin.right",
-        ],
-        "gpui: list.row(NONE).padding with list.highlight(NONE).margin, as native_theme_gpui::geometry::list_item pads a List row, pads each cell, gpui-component's own table cell padding where unstated (demo::files_table)",
-    ),
-    (
-        "basic.table",
-        &[
             "list.row(NONE).padding.bottom",
-            "list.highlight(NONE).margin.bottom",
+            "list.row(NONE).padding.left",
         ],
-        "gpui: list.row(NONE).padding with list.highlight(NONE).margin, as native_theme_gpui::geometry::list_item pads a List row, pads each cell, gpui-component's own table cell padding where unstated (demo::files_table)",
+        "gpui: list.row(NONE).padding, as native_theme_gpui::geometry::list_item pads a List row, pads each cell, gpui-component's own table cell padding where unstated (demo::files_table)",
     ),
     (
         "basic.table",
         &[
-            "list.row(NONE).padding.left",
+            "list.highlight(NONE).margin.top",
+            "list.highlight(NONE).margin.right",
+            "list.highlight(NONE).margin.bottom",
             "list.highlight(NONE).margin.left",
         ],
-        "gpui: list.row(NONE).padding with list.highlight(NONE).margin, as native_theme_gpui::geometry::list_item pads a List row, pads each cell, gpui-component's own table cell padding where unstated (demo::files_table)",
+        "not drawn: the highlight's inset from the row's rectangle; a row's fill covers the whole row (demo::files_table), and the margin is no padding of the cells, which list.row(NONE).padding holds",
     ),
     (
         "basic.table",
@@ -2283,33 +2271,21 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "",
         &[
             "list.row(NONE).padding.top",
-            "list.highlight(NONE).margin.top",
-        ],
-        "gpui: list.row(NONE).padding, with list.highlight(NONE)'s margin, native_theme_gpui::geometry::list_item pads each row by the stated side",
-    ),
-    (
-        "",
-        &[
             "list.row(NONE).padding.right",
-            "list.highlight(NONE).margin.right",
-        ],
-        "gpui: list.row(NONE).padding, with list.highlight(NONE)'s margin, native_theme_gpui::geometry::list_item pads each row by the stated side",
-    ),
-    (
-        "",
-        &[
             "list.row(NONE).padding.bottom",
-            "list.highlight(NONE).margin.bottom",
+            "list.row(NONE).padding.left",
         ],
-        "gpui: list.row(NONE).padding, with list.highlight(NONE)'s margin, native_theme_gpui::geometry::list_item pads each row by the stated side",
+        "gpui: list.row(NONE).padding, native_theme_gpui::geometry::list_item pads each row by the stated side",
     ),
     (
         "",
         &[
-            "list.row(NONE).padding.left",
+            "list.highlight(NONE).margin.top",
+            "list.highlight(NONE).margin.right",
+            "list.highlight(NONE).margin.bottom",
             "list.highlight(NONE).margin.left",
         ],
-        "gpui: list.row(NONE).padding, with list.highlight(NONE)'s margin, native_theme_gpui::geometry::list_item pads each row by the stated side",
+        "not drawn: the highlight's inset from the row's rectangle; a ListItem's selected and hovered fill covers the whole row (list/list_item.rs, RenderOnce for ListItem), and the margin is no padding of the row's content, which list.row(NONE).padding holds",
     ),
     (
         "",

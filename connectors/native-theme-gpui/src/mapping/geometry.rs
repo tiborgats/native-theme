@@ -264,8 +264,8 @@ builders! {
     /// `menu.item(NONE).min_size[1]` where that is stated.
     menu_item -> StyleRefinement;
     /// `ListItem` (`src/list/list_item.rs:201-203` → `:209`): the row's inset
-    /// (the highlight's stated margin plus `list.row(NONE)`'s stated padding,
-    /// per side) and `list.item_label(NONE)`'s font, its colour included.
+    /// (`list.row(NONE)`'s stated padding per side; the highlight's margin is
+    /// the highlight's inset, not the content's) and `list.item_label(NONE)`'s font, its colour included.
     ///
     /// The colour is carried because upstream labels the row with
     /// `foreground` (`:205`) one line before it applies this refinement; it is

@@ -207,7 +207,7 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         "card.container(NONE).stroke.color",
         stroke_color_of(&r.card.container(WidgetState::NONE)),
         Some(width),
-        "native-theme-gpui/mapping/builders.rs:777",
+        "native-theme-gpui/mapping/builders.rs:753",
     ))
     .config("edge", match (width > 0.0, outline) {
         (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
@@ -272,7 +272,7 @@ pub fn group_box(
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:779",
+                "native-theme-gpui/mapping/builders.rs:755",
             )),
             t,
             r,
@@ -483,7 +483,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:779",
+                "native-theme-gpui/mapping/builders.rs:755",
             )),
             t,
             r,
