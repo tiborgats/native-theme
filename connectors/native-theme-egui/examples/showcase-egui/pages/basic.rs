@@ -34,7 +34,8 @@ use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
 /// The width of the Basic page's text fields, drop-down, number input, slider and progress
-/// bar. The model states no such width; it is the Basic page's own, the gpui showcase's and
+/// bar, and of a switch whose label and track lie at its ends (`switch.label_gap_stretches`).
+/// The model states no such width; it is the Basic page's own, the gpui showcase's and
 /// the iced showcase's `BASIC_WIDTH` too, so the three pages lay the same controls out alike.
 pub(crate) const BASIC_WIDTH: f32 = 140.0;
 
@@ -1019,9 +1020,12 @@ pub(crate) fn note_switch(reg: &mut Registry, r: Option<&ResolvedTheme>) {
 /// The Switches group: the companion crate's switch (docs/archive/todo_egui-widgets-spec.md §4.1),
 /// `switch.*`'s track and thumb, which no egui widget draws, the label beside it on
 /// `switch.label_side`'s side; `.enabled(false)` is the platform's disabled switch. Each is held
-/// in its state, as the check boxes are.
+/// in its state, as the check boxes are. Where `switch.label_gap_stretches` is true a switch is
+/// laid out `BASIC_WIDTH` wide, the label and the track at its ends, as the gpui and iced
+/// showcases lay theirs; elsewhere it is no wider than its content.
 fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let theme = atlas.shown(ui.ctx());
+    let stretches = theme.is_some_and(|r| r.switch.label_gap_stretches == Some(true));
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.switches.heading", "Switches");
     for (label, on, enabled, kind, id) in [
@@ -1043,7 +1047,15 @@ fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
         let mut value = on;
         let r = demo::widget(reg, ui, Role::Switch, variant, kind, |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
-            ui.add(Switch::new(&mut value).label(text).enabled(enabled))
+            let switch = Switch::new(&mut value).label(text).enabled(enabled);
+            if stretches {
+                let size = egui::vec2(BASIC_WIDTH, ui.spacing().interact_size.y);
+                let layout = egui::Layout::top_down_justified(egui::Align::Min);
+                ui.allocate_ui_with_layout(size, layout, |ui| ui.add(switch))
+                    .inner
+            } else {
+                ui.add(switch)
+            }
         });
         note_switch(reg, theme);
         reg.tag(id, &r);
