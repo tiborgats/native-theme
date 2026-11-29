@@ -122,5 +122,5 @@ test = true
 winit = { version = "0.30.13", default-features = false }
 # Off: muda's default `gtk3` is Linux/BSD-only (its `Cargo.toml` lines 52-56, 102-105),
 # changes nothing on macOS, and would add the gtk-rs 0.18 stack to `Cargo.lock`.
-muda = { version = "0.21.2", default-features = false }
+muda = { version = "0.22.0", default-features = false }
 

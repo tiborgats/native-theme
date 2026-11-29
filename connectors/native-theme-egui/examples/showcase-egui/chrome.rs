@@ -2799,7 +2799,7 @@ pub(crate) mod system_menu {
             window.set_as_windows_menu_for_nsapp();
         }
         let ctx = ctx.clone();
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             if let Some(action) = event
                 .id()
                 .0
@@ -2810,7 +2810,7 @@ pub(crate) mod system_menu {
                 let _ = tx.send(action);
                 ctx.request_repaint();
             }
-        }));
+        })));
         Ok(SystemMenu { _menu: menu })
     }
 }

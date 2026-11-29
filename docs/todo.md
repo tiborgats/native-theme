@@ -1821,6 +1821,25 @@ model, the platform presets and the three connectors
       brings ashpd 0.14 and zbus 6 into `Cargo.lock` for Linux alone, where
       `tools/showcase-support` does not take xcap, so neither is built.
 
+      *At 0.8.0's release (2026-11-29):* `Cargo.lock` took toml 1.2.3 and
+      xcap 0.9.11, and both showcases' muda moved to 0.22.0 (2026-11-25; its
+      `MenuEvent::set_event_handler` takes the handler in an `Arc`; a
+      macOS-only dev-dependency, so its Rust 1.92 is outside the MSRV job).
+      Three more stay listed, new since 0.7.2: notify 9.0.0 (2026-11-21; it
+      requires Rust 1.91, above the MSRV 1.88, so it waits for the MSRV
+      decision with windows-version), GPUI Kit 0.11.0 (gpui-base,
+      gpui-component, gpui-kit; the entry below) and gpui-pre 0.3.14 (GPUI Kit
+      0.10.0 requires `=0.3.12`). The other five stay for the reasons above.
+
+### GPUI Kit 0.11.0 (released 2026-11-23)
+
+- [ ] [v0.7.x] The gpui connector is built and verified against GPUI Kit
+      0.10.0 (`docs/COMPATIBILITY.toml`, 2026-11-29). 0.11.0 came out while
+      0.8.0 was being built. Supporting it means its new widgets and drawn
+      parts themed by the connector and shown in the showcase, not a green
+      build alone, so it is a release of its own after 0.8.0, as GPUI Kit
+      0.9.x was 0.7.1's. It moves gpui-pre past 0.3.12 too.
+
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
 - [ ] [v0.7.x] From M4's final review (P2-2, 2026-10-13):
