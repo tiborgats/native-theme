@@ -2022,10 +2022,11 @@ fn switch_label(typography: &Typography) -> RuleSet<TextStyle, TextProp> {
         .build()
 }
 
-/// The check box: [`indicator`] with its own corners, a check mark in the
-/// accent's text colour (0.7.2: `checkbox.indicator_color` is
-/// `defaults.accent_text_color` where unstated) at its own stroke width,
-/// [`check_label`].
+/// The check box: [`indicator`] with its own corners, no outline where
+/// checked, transparent in the disabled outline where disabled and
+/// unchecked; a check mark in the accent's text colour (0.7.2:
+/// `checkbox.indicator_color` is `defaults.accent_text_color` where
+/// unstated) at its own stroke width, [`check_label`].
 fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> CheckboxWidget {
     // Hovered and pressed, the mark as at rest: selected-hover-icon-color and
     // selected-pressed-icon-color = selected-icon-color = on-primary
@@ -2053,6 +2054,23 @@ fn checkbox(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Ch
         WidgetOrigin::Native,
         indicator(c, roles, CHECKBOX_INDICATOR_SIZE, true)
             .base([corners(CHECKBOX_CORNER_RADIUS)])
+            // Checked, no outline, enabled or disabled: selected-outline-width and
+            // selected-disabled-container-outline-width 0 (_md-comp-checkbox.scss:80, :48-49,
+            // v0_192), the disabled box its container alone.
+            .rule(
+                RuleSelector::on(WidgetState::CHECKED),
+                [PartProp::Stroke(Stroke::None)],
+            )
+            // Disabled and unchecked, the box transparent as at rest in its outline, 2 wide, in
+            // on-surface at 0.38: unselected-disabled-outline-color, -outline-width and
+            // -container-opacity (_md-comp-checkbox.scss:91-96).
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED).except(WidgetState::CHECKED),
+                [
+                    fill(TRANSPARENT),
+                    stroke(CHECKBOX_BORDER_WIDTH, c.disabled_content),
+                ],
+            )
             .build(),
         checkmark,
         check_label(typography),

@@ -800,6 +800,29 @@
           "indicator": {
             "fill": "#e6e0e961"
           }
+        },
+        {
+          "states": [
+            "checked"
+          ],
+          "indicator": {
+            "stroke": "none"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "not_states": [
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#00000000",
+            "stroke": {
+              "width": 2.0,
+              "color": "#e6e0e961"
+            }
+          }
         }
       ]
     },
