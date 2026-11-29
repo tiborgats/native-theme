@@ -3608,7 +3608,7 @@ fn content_panel(state: &State) -> Element<'_, Message> {
                     native_theme_iced::styles::scrollbar(r),
                 ))
                 .themed_style(
-                    native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
+                    native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
                     |bar, style| bar.style(style),
                 )
                 .height(Fill),
@@ -5818,6 +5818,15 @@ fn view_focus(window_active: bool) -> WidgetState {
     }
 }
 
+/// The state bit a view an iced scrollable scrolls is asked with besides
+/// its own, its scroll bar's: `UNFOCUSED_VIEW` in an active window too. The
+/// bit marks a view that lacks the keyboard focus (spec §3, `WidgetState`),
+/// and iced's scrollable never takes it: of iced_widget 0.14.2's widgets
+/// `text_input` and `text_editor` alone are focusable, and a scrollable
+/// operates as a scrollable alone (`src/scrollable.rs:539-560`). So its
+/// handle is the one of a view without the focus (spec §5, S3).
+const SCROLLED_VIEW: WidgetState = WidgetState::UNFOCUSED_VIEW;
+
 /// What a list row in `state` is drawn in where a rule states it for the
 /// state (spec §2, `from_state`): `list.highlight(state).fill`, its stroke
 /// as iced draws it over that fill ([`part_border`]), and
@@ -6132,8 +6141,8 @@ fn list_bar_corner(inner: f32, inset: f32, width: f32, own: f32) -> f32 {
     own.max(inner - inset).min(width / 2.0).max(0.0)
 }
 
-/// The Basic list's scrollbar's style: `native_theme_iced::styles::scrollable`'s in
-/// a window `window_active` or not ([`view_focus`]),
+/// The Basic list's scrollbar's style: `native_theme_iced::styles::scrollable`'s of
+/// a view without the keyboard focus ([`SCROLLED_VIEW`]),
 /// iced's own (`scrollable::default`) where the theme lacks a value it
 /// needs, its vertical rail's and scroller's right-hand corners rounded by
 /// [`list_bar_corner`], so that both keep inside the frame's rounded inside;
@@ -6141,9 +6150,8 @@ fn list_bar_corner(inner: f32, inset: f32, width: f32, own: f32) -> f32 {
 /// (`src/scrollable.rs:1993-2010`).
 fn list_bar_style(
     r: &native_theme::ResolvedTheme,
-    window_active: bool,
 ) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style + use<> {
-    let mapped = native_theme_iced::styles::scrollable(r, view_focus(window_active)).ok();
+    let mapped = native_theme_iced::styles::scrollable(r, SCROLLED_VIEW).ok();
     let style = move |theme: &Theme, status| match &mapped {
         Some(style) => style(theme, status),
         None => scrollable::default(theme, status),
@@ -7615,7 +7623,7 @@ fn side_panel(state: &State) -> Element<'_, Message> {
                         native_theme_iced::styles::scrollbar(r),
                     ))
                     .themed_style(
-                        native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
+                        native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
                         |bar, style| bar.style(style),
                     )
                     .width(Fill)
@@ -8131,7 +8139,7 @@ fn tab_row<'a>(
                     .scroller_width(0.0),
             ))
             .themed_style(
-                native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
+                native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
                 |bar, style| bar.style(style),
             )
             .width(whole_tabs_width(&widths, gap, room, size.width, start))
@@ -9250,16 +9258,13 @@ const AW_TAB_BAR: &[&str] = &[
 
 /// What the drawing of a listed element depends on in the state shown: the
 /// installed 0.8.0 theme ([`State::shown`]), whether the Basic page's
-/// edit-mode switch is on, whether the window is active, and, where
-/// iced_aw's `TabBar` draws the Basic page's tabs, which of them is open.
+/// edit-mode switch is on, and, where iced_aw's `TabBar` draws the Basic
+/// page's tabs, which of them is open.
 #[derive(Clone, Copy)]
 struct Shown<'a> {
     resolved: &'a native_theme::ResolvedTheme,
     /// [`State::basic_edit`]: whether the edit-mode switch is checked.
     basic_edit: bool,
-    /// [`State::window_active`]: whether the window has the focus, which
-    /// the list's scroll bar is drawn by ([`list_bar_style`]).
-    window_active: bool,
     /// [`State::basic_tab`]: the index of the open tab in [`BASIC_TABS`].
     #[cfg(feature = "iced_aw")]
     basic_tab: usize,
@@ -9270,20 +9275,18 @@ impl<'a> Shown<'a> {
         Self {
             resolved: state.shown(),
             basic_edit: state.basic_edit,
-            window_active: state.window_active,
             #[cfg(feature = "iced_aw")]
             basic_tab: state.basic_tab,
         }
     }
 
     /// `resolved` as the showcase opens: the edit-mode switch on, the
-    /// window active, the first tab open.
+    /// first tab open.
     #[cfg(test)]
     fn opening(resolved: &'a native_theme::ResolvedTheme) -> Self {
         Self {
             resolved,
             basic_edit: true,
-            window_active: true,
             #[cfg(feature = "iced_aw")]
             basic_tab: 0,
         }
@@ -9474,14 +9477,10 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         }
         _ if under("basic.segmented") => Drawing::enabled(SEGMENT).not(&["true"]),
         // The list's scroll bar is vertical, and its rows overflow it; it
-        // is drawn as an unfocused view's while the window is inactive
-        // ([`list_bar_style`]).
+        // is drawn as the bar of a view without the focus
+        // ([`list_bar_style`], [`SCROLLED_VIEW`]).
         _ if under("basic.list.scrollbar") => Drawing::only(
-            if shown.window_active {
-                &["styles::scrollable.vertical_rail."]
-            } else {
-                &["styles::scrollable(UNFOCUSED_VIEW).vertical_rail."]
-            },
+            &["styles::scrollable(UNFOCUSED_VIEW).vertical_rail."],
             &["is_vertical_scrollbar_disabled: false"],
             &[],
         ),
@@ -12563,7 +12562,7 @@ fn switch_route(home: &str) -> Option<String> {
         "switch.label(DISABLED|CHECKED).color" => {
             "switch_label_colour: the label's colour, switch.label(DISABLED|CHECKED).color \
              where the theme states it for DISABLED, by a rule for DISABLED alone or for \
-             DISABLED with CHECKED, else switch.label(CHECKED).color \
+             DISABLED with CHECKED, else switch.label(CHECKED).color, either \
              times switch.disabled_opacity where stated"
         }
         "switch.track(NONE).min_size[0]" => {
@@ -12607,9 +12606,7 @@ fn switch_route(home: &str) -> Option<String> {
         }
         "switch.disabled_opacity" => {
             "styles::toggler: the Disabled colours' alpha times switch.disabled_opacity; \
-             switch_label_colour: the label faded alike where the theme states no \
-             switch.label(DISABLED).color for DISABLED, by a rule for DISABLED or for \
-             DISABLED with the switch's other state"
+             switch_label_colour: the label faded alike, the whole switch faded as one"
         }
         _ => return None,
     };
@@ -13626,15 +13623,16 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
             "not reachable: iced's scroller has no minimum length setter".into()
         }
         (None, "scrollbar.thumb(NONE).corners") if under("basic.list.scrollbar") => {
-            "native_theme_iced::styles::scrollable: the scroller's border.radius in an active window, \
-             scrollbar.thumb(NONE).corners, iced's own where unstated; list_bar_style: its \
-             right-hand corners kept inside the frame (list_bar_corner)"
+            "not drawn: iced's scrollable takes no keyboard focus, so list_bar_style draws the \
+             scroller of a view without the focus, scrollbar.thumb(UNFOCUSED_VIEW).corners \
+             (SCROLLED_VIEW)"
                 .into()
         }
         (None, "scrollbar.thumb(UNFOCUSED_VIEW).corners") if under("basic.list.scrollbar") => {
-            "native_theme_iced::styles::scrollable: the scroller's border.radius in an inactive window, \
-             scrollbar.thumb(UNFOCUSED_VIEW).corners, iced's own where unstated; \
-             list_bar_style: its right-hand corners kept inside the frame (list_bar_corner)"
+            "native_theme_iced::styles::scrollable: the scroller's border.radius, \
+             scrollbar.thumb(UNFOCUSED_VIEW).corners, iced's own where unstated, iced's \
+             scrollable taking no keyboard focus (SCROLLED_VIEW); list_bar_style: its \
+             right-hand corners kept inside the frame (list_bar_corner)"
                 .into()
         }
         (None, "layout.corner_radius") if under("basic.list.scrollbar") => {
@@ -14149,7 +14147,7 @@ fn command_palette(state: &State) -> Element<'_, Message> {
                 native_theme_iced::styles::scrollbar(r)
             ))
             .themed_style(
-                native_theme_iced::styles::scrollable(r, view_focus(state.window_active)),
+                native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
                 |bar, style| bar.style(style),
             )
             .height(Length::Shrink),
@@ -16792,7 +16790,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             container(Underlay::new(
                 scrollable(column(rows))
                     .direction(scrollable::Direction::Vertical(list_bar(next)))
-                    .style(list_bar_style(next, state.window_active))
+                    .style(list_bar_style(next))
                     .height(Length::Fixed(BASIC_LIST_VISIBLE * row_height)),
                 Box::new(
                     move |_: &mut iced::Renderer,
@@ -17394,17 +17392,22 @@ fn switch_query(on: bool, enabled: bool) -> WidgetState {
 }
 
 /// The colour of the label of a switch in `state` on the installed 0.8.0
-/// theme: `switch.label(state).color`. Disabled where the theme states no
-/// `switch.label(DISABLED).color` for `DISABLED` by the spec's two queries
-/// (`switch.label(DISABLED)`, or `switch.label(state)` asking `DISABLED`;
-/// spec §2, `from_state`; §10 rule 0a), the enabled label's colour faded with the switch by
-/// `switch.disabled_opacity` where stated, which iced's toggler, whose
-/// label keeps its colour disabled (iced_widget 0.14.2 `src/toggler.rs`,
-/// `default`: `text_color: None`), does not fade by itself; iced's own text
-/// colour where the theme states none.
+/// theme: `switch.label(state).color`. Disabled, the label's colour faded
+/// with the switch by `switch.disabled_opacity` where stated, the opacity of
+/// the whole disabled switch drawn as one group, its label a part of it
+/// (spec §5, `disabled_opacity`), which iced's toggler, whose label keeps
+/// its colour disabled (iced_widget 0.14.2 `src/toggler.rs`, `default`:
+/// `text_color: None`), does not fade by itself: the colour the theme states
+/// for `DISABLED` by the spec's two queries (`switch.label(DISABLED)`, or
+/// `switch.label(state)` asking `DISABLED`; spec §2, `from_state`; §10 rule
+/// 0a), else the enabled label's; iced's own text colour where the theme
+/// states none.
 fn switch_label_colour(r: &native_theme::ResolvedTheme, state: WidgetState) -> LabelInk {
     let s = &r.switch;
-    let disabled = state.contains(WidgetState::DISABLED);
+    if !state.contains(WidgetState::DISABLED) {
+        return native_theme_iced::text_color_of(&s.label(state))
+            .map_or(LabelInk::Own, LabelInk::Stated);
+    }
     let ruled = s
         .label(WidgetState::DISABLED)
         .from_state
@@ -17413,23 +17416,24 @@ fn switch_label_colour(r: &native_theme::ResolvedTheme, state: WidgetState) -> L
                 .from_state,
         )
         .contains(TextStated::COLOR);
-    if disabled && !ruled {
-        let enabled = state.difference(WidgetState::DISABLED);
-        return unruled_disabled_label_ink(
-            native_theme_iced::text_color_of(&s.label(enabled)),
-            s.disabled_opacity,
-        );
-    }
-    native_theme_iced::text_color_of(&s.label(state)).map_or(LabelInk::Own, LabelInk::Stated)
+    let drawn = if ruled {
+        state
+    } else {
+        state.difference(WidgetState::DISABLED)
+    };
+    disabled_label_ink(
+        native_theme_iced::text_color_of(&s.label(drawn)),
+        s.disabled_opacity,
+    )
 }
 
-/// The colour of a disabled switch's label where no rule states
-/// `switch.label(DISABLED).color` ([`switch_label_colour`]), from what the
-/// theme states: the enabled label's colour `enabled` faded by the
-/// switch's `opacity`, `switch.disabled_opacity`, where stated; iced's own
-/// text colour, faded so, where the theme states no colour.
-fn unruled_disabled_label_ink(enabled: Option<Color>, opacity: Option<f32>) -> LabelInk {
-    match (enabled, opacity) {
+/// The colour of a disabled switch's label ([`switch_label_colour`]), from
+/// what the theme states: the label's colour `colour`, the disabled one
+/// where a rule states it, else the enabled one, faded by the switch's
+/// `opacity`, `switch.disabled_opacity`, where stated; iced's own text
+/// colour, faded so, where the theme states no colour.
+fn disabled_label_ink(colour: Option<Color>, opacity: Option<f32>) -> LabelInk {
+    match (colour, opacity) {
         (Some(colour), Some(opacity)) => LabelInk::Stated(Color {
             a: colour.a * opacity,
             ..colour
@@ -18198,11 +18202,15 @@ fn switch_label_rows(
                  switch.disabled_opacity is unstated"
             .to_owned(),
     };
+    let faded = match s.disabled_opacity {
+        Some(opacity) => format!(" at {opacity} opacity, switch.disabled_opacity"),
+        None => String::new(),
+    };
     let disabled = match (alone, checked) {
-        (true, _) => "switch.label(DISABLED).color".to_owned(),
+        (true, _) => format!("switch.label(DISABLED).color{faded}"),
         (false, true) => format!(
-            "switch.label(DISABLED|CHECKED).color while checked, a rule for DISABLED with \
-             CHECKED stating it; not checked, {unruled}"
+            "switch.label(DISABLED|CHECKED).color{faded} while checked, a rule for DISABLED \
+             with CHECKED stating it; not checked, {unruled}"
         ),
         (false, false) => unruled,
     };
@@ -29173,7 +29181,7 @@ mod tests {
         ),
         (
             "basic.list.scrollbar",
-            "native_theme_iced::styles::scrollable(r, view_focus(window_active))",
+            "native_theme_iced::styles::scrollable(r, SCROLLED_VIEW)",
             "scrollable",
         ),
         (
@@ -31960,7 +31968,7 @@ mod tests {
         assert_eq!(bar_widths(&r), (6.0, 10.0), "the groove and the thumb");
         let margin = list_bar_margin(&r);
         assert_eq!(margin, 4.0, "the margin the thumb, the wider part, needs");
-        let style = list_bar_style(&r, true)(
+        let style = list_bar_style(&r)(
             &theme,
             scrollable::Status::Active {
                 is_horizontal_scrollbar_disabled: false,
@@ -33955,13 +33963,13 @@ mod tests {
     /// first where it trails; `switch.show_state_glyphs` true is reported
     /// not mapped, and iced's own Toggler reports a leading or stretching
     /// label not mapped. The label's colour is the rule's where a rule
-    /// states `switch.label(DISABLED).color` (kde-breeze's, not faded again
-    /// by `switch.disabled_opacity`), else the enabled colour faded by
-    /// `switch.disabled_opacity`, or iced's own faded where the theme states
-    /// no colour; a patch stating the disabled colour is drawn as stated.
+    /// states `switch.label(DISABLED).color` (kde-breeze's), else the
+    /// enabled colour, or iced's own where the theme states no colour, each
+    /// faded by `switch.disabled_opacity`, the whole switch faded as one; a
+    /// patch stating the disabled colour is drawn as stated, faded so.
     /// Every bundled preset states the disabled colour, so the enabled
     /// colour faded is read on each with its disabled rule patched away,
-    /// and iced's own on the stated input ([`unruled_disabled_label_ink`]).
+    /// and iced's own on the stated input ([`disabled_label_ink`]).
     #[test]
     fn the_switch_label_takes_its_side_stretch_glyphs_and_colour() -> Result<(), String> {
         use native_theme::LabelSide;
@@ -34059,7 +34067,7 @@ mod tests {
             pair => faults.push(format!("the Basic leading label and track: {pair:?}")),
         }
 
-        // The colour: kde-breeze's rule, not faded again.
+        // The colour: kde-breeze's rule, faded with the switch.
         let kde = base.shown();
         let disabled = WidgetState::DISABLED.union(WidgetState::CHECKED);
         let ruled = native_theme_iced::text_color_of(&kde.switch.label(disabled))
@@ -34068,10 +34076,15 @@ mod tests {
         faded.switch.disabled_opacity = Some(0.5);
         for r in [kde, &faded] {
             let ink = switch_label_colour(r, switch_query(true, false));
-            if ink != LabelInk::Stated(ruled) {
-                faults.push(format!(
-                    "kde-breeze's disabled label {ink:?}, not {ruled:?}"
-                ));
+            let want = match r.switch.disabled_opacity {
+                Some(opacity) => LabelInk::Stated(Color {
+                    a: ruled.a * opacity,
+                    ..ruled
+                }),
+                None => LabelInk::Stated(ruled),
+            };
+            if ink != want {
+                faults.push(format!("kde-breeze's disabled label {ink:?}, not {want:?}"));
             }
         }
         // A theme with no disabled rule: the enabled colour, or iced's own,
@@ -34141,7 +34154,11 @@ mod tests {
             }
             r.apply_patch(&patch);
             let ink = switch_label_colour(&r, switch_query(true, false));
-            if ink != LabelInk::Stated(Color::from_rgb8(0x13, 0x57, 0x9b)) {
+            let patched = Color {
+                a: 0.5,
+                ..Color::from_rgb8(0x13, 0x57, 0x9b)
+            };
+            if ink != LabelInk::Stated(patched) {
                 faults.push(format!("{label}: the patched disabled label {ink:?}"));
             }
         }
@@ -34157,10 +34174,10 @@ mod tests {
             ),
         ] {
             own += usize::from(enabled.is_none());
-            let ink = unruled_disabled_label_ink(enabled, opacity);
+            let ink = disabled_label_ink(enabled, opacity);
             if ink != want {
                 faults.push(format!(
-                    "the unruled disabled label of {enabled:?} at {opacity:?}: {ink:?}, \
+                    "the disabled label of {enabled:?} at {opacity:?}: {ink:?}, \
                      not {want:?}"
                 ));
             }
@@ -34185,10 +34202,10 @@ mod tests {
     /// requires no state stating the label at rest, which clears the
     /// `from_state` bit of `switch.label(DISABLED)`), at a disabled opacity
     /// of 0.5, (i) a rule for `DISABLED | CHECKED` alone states the label
-    /// of the disabled checked switch, drawn as stated; (ii) a rule for
-    /// `CHECKED` alone states it for no `DISABLED`, so the disabled checked
-    /// label is that colour faded by the opacity
-    /// ([`unruled_disabled_label_ink`]).
+    /// of the disabled checked switch, drawn as stated, faded by the
+    /// opacity with the whole switch; (ii) a rule for `CHECKED` alone
+    /// states it for no `DISABLED`, so the disabled checked label is that
+    /// colour faded by the opacity ([`disabled_label_ink`]).
     #[test]
     fn a_disabled_checked_switch_label_takes_a_two_flag_rule() -> Result<(), String> {
         use native_theme::{SwitchRule, TextPatch, ThemePatch};
@@ -34221,16 +34238,16 @@ mod tests {
             let mut two = r.clone();
             two.apply_patch(&both);
             let ink = switch_label_colour(&two, state);
-            if ink != LabelInk::Stated(Color::from_rgb8(0x13, 0x57, 0x9b)) {
+            let want = disabled_label_ink(Some(Color::from_rgb8(0x13, 0x57, 0x9b)), Some(0.5));
+            if ink != want {
                 faults.push(format!(
-                    "{label}: a DISABLED|CHECKED rule's label drawn {ink:?}, not as stated"
+                    "{label}: a DISABLED|CHECKED rule's label drawn {ink:?}, not {want:?}"
                 ));
             }
             let mut one = r;
             one.apply_patch(&checked);
             let ink = switch_label_colour(&one, state);
-            let want =
-                unruled_disabled_label_ink(Some(Color::from_rgb8(0x24, 0x68, 0xac)), Some(0.5));
+            let want = disabled_label_ink(Some(Color::from_rgb8(0x24, 0x68, 0xac)), Some(0.5));
             if ink != want {
                 faults.push(format!(
                     "{label}: a CHECKED rule's label, disabled, drawn {ink:?}, not {want:?}"
@@ -36981,22 +36998,22 @@ mod tests {
         ),
         (
             "basic.list.scrollbar",
-            "scrollbar.thumb(UNFOCUSED_VIEW).fill",
-            UNFOCUSED_LIST_BAR,
+            "scrollbar.thumb(NONE).fill",
+            FOCUSED_LIST_BAR,
         ),
         (
             "basic.list.scrollbar.thumb",
-            "scrollbar.thumb(UNFOCUSED_VIEW).fill",
-            UNFOCUSED_LIST_BAR,
+            "scrollbar.thumb(NONE).fill",
+            FOCUSED_LIST_BAR,
         ),
     ];
 
-    /// Why the list's scroll bar draws no unfocused view's thumb as the
-    /// showcase opens.
-    const UNFOCUSED_LIST_BAR: &str = "\
-         list_bar_style draws the bar in native_theme_iced::styles::scrollable at view_focus of the \
-         window's focus: the UNFOCUSED_VIEW rows only while the window is inactive, and the \
-         showcase opens active, its bar in styles::scrollable's own rows";
+    /// Why the list's scroll bar draws no thumb of a view that has the
+    /// focus.
+    const FOCUSED_LIST_BAR: &str = "\
+         list_bar_style draws the bar in native_theme_iced::styles::scrollable of a view without \
+         the keyboard focus (SCROLLED_VIEW), as iced's scrollable takes none: the \
+         UNFOCUSED_VIEW rows, never the thumb of the view that has the focus";
 
     /// Why the edit switch's rest fill moves no row it draws as it opens.
     const EDIT_ON_REST_FILL: &str = "\
@@ -37315,44 +37332,35 @@ mod tests {
         );
     }
 
-    /// The list's scroll bar is routed by the window's focus, as
-    /// [`list_bar_style`] draws it: while the window is active by
-    /// `styles::scrollable`'s own rows, the unfocused view's thumb not drawn
-    /// there; while it is inactive by the `UNFOCUSED_VIEW` rows, which the
-    /// unfocused view's thumb moves in a platform theme, and no focused-view
-    /// row.
+    /// The list's scroll bar is routed as the bar of a view without the
+    /// focus, as [`list_bar_style`] draws it whatever the window's focus
+    /// ([`SCROLLED_VIEW`]: iced's scrollable takes no keyboard focus): by
+    /// the `UNFOCUSED_VIEW` rows, which the unfocused view's thumb moves in a
+    /// platform theme, and no focused-view row.
     #[test]
-    fn the_list_bar_is_routed_by_the_windows_focus() -> Result<(), String> {
+    fn the_list_bar_is_routed_as_a_view_without_the_focus() -> Result<(), String> {
         let element = elements::element("basic.list.scrollbar.thumb")
             .ok_or("basic.list.scrollbar.thumb is not listed")?;
         let (_, r) = combinations()
             .into_iter()
             .next()
             .ok_or("no 0.8.0 combination")?;
-        let route = |home: &str, window_active: bool| {
-            let shown = Shown {
-                window_active,
-                ..Shown::opening(&r)
-            };
-            colour_home_route(element, home, shown, None)
-                .ok_or(format!("{home}: no route (window active {window_active})"))
+        let route = |home: &str| {
+            colour_home_route(element, home, Shown::opening(&r), None)
+                .ok_or(format!("{home}: no route"))
         };
         let (focused, unfocused) = (
             "styles::scrollable.vertical_rail.",
             "styles::scrollable(UNFOCUSED_VIEW).vertical_rail.",
         );
         let mut failures = Vec::new();
-        let active = route("scrollbar.thumb(UNFOCUSED_VIEW).fill", true)?;
-        if active.contains(unfocused) || !active.starts_with("not drawn") {
-            failures.push(format!("active, the unfocused thumb: {active}"));
+        let thumb = route("scrollbar.thumb(UNFOCUSED_VIEW).fill")?;
+        if !thumb.contains(unfocused) || thumb.contains(focused) {
+            failures.push(format!("the unfocused thumb: {thumb}"));
         }
-        let inactive = route("scrollbar.thumb(UNFOCUSED_VIEW).fill", false)?;
-        if !inactive.contains(unfocused) || inactive.contains(focused) {
-            failures.push(format!("inactive, the unfocused thumb: {inactive}"));
-        }
-        let rest = route("scrollbar.thumb(NONE).fill", false)?;
+        let rest = route("scrollbar.thumb(NONE).fill")?;
         if rest.contains(focused) {
-            failures.push(format!("inactive, the thumb at rest: {rest}"));
+            failures.push(format!("the thumb at rest: {rest}"));
         }
         if failures.is_empty() {
             Ok(())
