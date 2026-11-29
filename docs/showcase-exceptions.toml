@@ -380,6 +380,21 @@ keys = [
     "kde-breeze:chrome.info.hint.h",
     "kde-breeze:chrome.side_panel.settings.theme.y",
     "kde-breeze:chrome.side_panel.settings.theme_label.h",
+    "adwaita:chrome.info.hint.h",
+    "adwaita:basic.buttons.dialog_default.label.h",
+    "adwaita:basic.list.row_2.text.h",
+    "adwaita:basic.list.row_3.text.h",
+    "kde-breeze:chrome.side_panel.settings.icon_theme_label.h",
+    "kde-breeze:chrome.side_panel.settings.icon_theme.y",
+    "kde-breeze:basic.buttons.toggle_off.h",
+    "kde-breeze:basic.buttons.toggle_on.h",
+    "kde-breeze:basic.buttons.dialog_default.y",
+    "kde-breeze:basic.checkboxes.heading.y",
+    "kde-breeze:basic.drop_down.heading.h",
+    "kde-breeze:basic.drop_down.trigger.y",
+    "kde-breeze:basic.drop_down.trigger.text.h",
+    "kde-breeze:basic.list.row_3.h",
+    "kde-breeze:basic.list.row_3.text.h",
 ]
 
 [[parity.group]]
@@ -388,6 +403,7 @@ keys = [
     "kde-breeze:basic.page.h",
     "kde-breeze:basic.column_5.h",
     "kde-breeze:basic.expander.heading.y",
+    "adwaita:basic.expander.heading.y",
 ]
 
 [[parity.group]]
@@ -438,6 +454,8 @@ keys = [
     "rest@kde-breeze/light:basic.segmented.day.text",
     "rest@kde-breeze/light:basic.table.header.name.text",
     "rest@kde-breeze/light:basic.table.header.size.text",
+    "adwaita:basic.buttons.dialog_default.label.text",
+    "rest@material-3/light:basic.segmented.day.text",
 ]
 
 [[parity.group]]
@@ -602,6 +620,8 @@ keys = [
     "kde-breeze:basic.text_inputs.disabled.text.y",
     "kde-breeze:basic.text_inputs.filled.text.y",
     "kde-breeze:basic.text_inputs.focused.text.y",
+    "adwaita:basic.buttons.dialog_default.label.y",
+    "kde-breeze:basic.drop_down.trigger.text.y",
 ]
 
 [[parity.group]]
@@ -668,18 +688,13 @@ keys = [
 [[parity.group]]
 reason = "the model has no switch label gap (SwitchTheme has no such leaf, docs/property-registry.toml [switch]): each toolkit keeps its own (iced: Toggler::DEFAULT_SIZE / 2, iced_widget 0.14.2 src/toggler.rs, Toggler::new) | theme silence: the registry has no switch label gap (switch.* states the track and thumb only; checkbox.label_gap_px belongs to the check box), so the label's place after the track is each toolkit's own (egui: spacing.icon_spacing, egui-0.37.0/src/style.rs:1578), and the switch's width follows | toolkit limit, sub-pixel phase: the exact layouts agree within a pixel and their edges round apart. egui lays a text row out a whole number of pixels tall (epaint 0.36.2 src/text/text_layout.rs:971) on its 1/32-point grid (emath 0.36.2 src/gui_rounding.rs:18) and paints rectangles and text on the pixel each edge rounds to, ties away from zero (src/gui_rounding.rs:68-70; epaint src/tessellator.rs:2024-2025); iced keeps the stated fractional line box (the font size times defaults.line_height: 14 x 1.2 = 16.8, 13 x 1.36 = 17.68, 14.67 x 1.21 = 17.75) wherever its layout puts it (cosmic-text 0.15.0 src/layout.rs:84 truncates a glyph's y); gpui rounds each line box and then each edge, ties toward zero (gpui-pre src/style.rs:554-556, src/util.rs:128-132). So a fraction the theme states (a line box, a row of line box and padding, a centring offset such as (40 - 16.8) / 2 = 11.6) paints on one pixel or the next by where the box sits and whose rounding applies; R-snap compares the rounded edges"
 keys = [
-    "adwaita:basic.switches.off.w",
     "kde-breeze:basic.switches.off.w",
 ]
 
 [[parity.group]]
 reason = "the model has no switch label gap (SwitchTheme has no such leaf, docs/property-registry.toml [switch]): each toolkit keeps its own (iced: Toggler::DEFAULT_SIZE / 2, iced_widget 0.14.2 src/toggler.rs, Toggler::new) | theme silence: the registry has no switch label gap (switch.* states the track and thumb only; checkbox.label_gap_px belongs to the check box), so the label's place after the track is each toolkit's own (egui: spacing.icon_spacing, egui-0.37.0/src/style.rs:1578), and the switch's width follows"
 keys = [
-    "basic.switches.off.label.x",
-    "adwaita:basic.switches.on.w",
     "kde-breeze:basic.switches.on.w",
-    "basic.switches.on.label.x",
-    "basic.switches.disabled.label.x",
 ]
 
 [[parity.group]]
@@ -694,13 +709,11 @@ keys = [
     "kde-breeze:basic.switches.disabled.label.y",
     "kde-breeze:basic.switches.off.label.y",
     "kde-breeze:basic.switches.on.label.y",
-    "kde-breeze:basic.table.row_2.h",
 ]
 
 [[parity.group]]
 reason = "theme silence: the registry has no switch label gap (switch.* states the track and thumb only; checkbox.label_gap_px belongs to the check box), so the label's place after the track is each toolkit's own (egui: spacing.icon_spacing, egui-0.37.0/src/style.rs:1578), and the switch's width follows"
 keys = [
-    "adwaita:basic.switches.disabled.w",
     "kde-breeze:basic.switches.disabled.w",
 ]
 
@@ -815,6 +828,13 @@ keys = [
 ]
 
 [[parity.group]]
+reason = "theme silence: kde-breeze and material-3 state no segmented_control.track(NONE).padding (adwaita states it), so each toolkit lays the segments inside the outline by its own: gpui at upstream's segmented TabBar's 4 px left and right (gpui-component 0.10.0 src/tab/tab_bar.rs:398-408; demo::SEGMENTED_TRACK_PADDING), iced at its container's none (iced_widget 0.14.2 src/container.rs:95, Padding::ZERO) and egui at none, as its own row of buttons lies (native-theme-egui-widgets, segmented_control.rs, Look::track_padding), so the first segment lies 4 px further in in gpui"
+keys = [
+    "kde-breeze:basic.segmented.day.x",
+    "material-3:basic.segmented.day.x",
+]
+
+[[parity.group]]
 reason = "glyph coverage: catppuccin-mocha's caption is 9 px (text_scale.caption), drawn in Noto Sans, fontconfig's substitute for the Inter the capture machine lacks; iced places the Typography column at a fractional x (898.4, five Fill columns; its layout keeps fractions) and cosmic-text rasterises each glyph at its subpixel offset (cosmic-text 0.15.0 src/glyph_cache.rs:35-58, SubpixelBin), so every 9 px stem spreads over two pixels and no pixel reaches defaults.font.color (#64667d / #b3bbd7 against #4c4f69 / #cdd6f4); gpui's darkest pixel misses it as well (#635878 / #bacee7) | the theme states no text antialiasing: gpui-pre-wgpu's Linux text system asks subpixel (LCD) coverage for every font (src/cosmic_text_system.rs:277-283; drawn at :502-548) wherever the window is opaque (gpui-pre src/window.rs:5149-5166), which iced's and egui's renderers do not draw; the glyph's extreme pixel carries a colour fringe past R-glyph's 8 per channel, in the same stated colour"
 keys = [
     "kde-breeze:basic.typography.caption.text",
@@ -924,6 +944,15 @@ keys = [
 ]
 
 [[parity.group]]
+reason = "theme silence: material-3 states no list.row(NONE).padding above or below and no list.row(NONE).min_size[1] (only the left and right sides, 16), so a table row is its line box and each toolkit's own cell padding above and below it: gpui-component's table cell padding at the default size, 4 (gpui-component 0.10.0 src/sizing.rs:89-94; demo::files_table), half the scope's item_spacing.y in egui, as egui_extras lays its cells item_spacing apart (egui_extras 0.37.0 src/layout.rs:98-104; 3 on material-3, whose layout.widget_gap is 6), and none in iced, whose Basic table is built of containers, which pad nothing (iced_widget 0.14.2 src/container.rs:95); the frame and the rows below follow"
+keys = [
+    "material-3:basic.table.frame.h",
+    "material-3:basic.table.row_1.h",
+    "material-3:basic.table.row_2.y",
+    "material-3:basic.table.row_2.h",
+]
+
+[[parity.group]]
 reason = "toolkit limit: iced_aw's TabBar gives the bar, each tab and its label's column one fixed height, takes the tab's padding and a hard-coded 5 px label padding off it, lays the label out on its text size plus one at iced's 1.3 in what is left, and draws it at its text size clipped to that node (iced_aw 0.14.1 src/widget/tab_bar.rs:418-420, :491-509, :696, :901-918; iced_core 0.14.0 src/layout/limits.rs:79-85, :122-133), so the iced showcase lays its bars out at the label's line inside those paddings where that is taller than tab.min_height (aw_tab_height): under every bundled preset but material-3 (48) it is (kde-breeze 18.6 + 10 + its padding 8 = 37 where it states 30, macos-tahoe 23.8 + 10 + 10 = 44 where it states 24), so iced's tabs are taller than gpui's and egui's, which are at least tab.min_height and hold the label inside the tab's padding alone"
 keys = [
     "adwaita:basic.tabs.bar.h",
@@ -932,4 +961,22 @@ keys = [
     "kde-breeze:basic.tabs.one.h",
     "adwaita:basic.tabs.two.h",
     "kde-breeze:basic.tabs.two.h",
+]
+
+[[parity.group]]
+reason = "theme silence: material-3 states no tab.item_gap (adwaita and kde-breeze state 0), so each toolkit keeps its own space between neighbouring tabs: none in gpui, whose widgets::TabBar lays its tabs as gpui-component lays its default variant's (gpui-component 0.10.0 src/tab/tab_bar.rs:386-389), none in iced (iced_aw 0.14.1 src/widget/tab_bar.rs:43, DEFAULT_SPACING; a Row's own spacing, none, for the page and inspector tabs), and egui's item_spacing.x, the space it leaves after every widget (egui-0.37.0 src/style.rs:393), which the egui connector keeps in the tab scope where tab.item_gap is unstated (layout.widget_gap, 6 on material-3); the bar's width and every later tab's place follow"
+keys = [
+    "material-3:chrome.side_panel.inspector_tabs.theme.x",
+    "material-3:chrome.page_tabs.buttons.x",
+    "material-3:basic.tabs.bar.w",
+    "material-3:basic.tabs.two.x",
+]
+
+[[parity.group]]
+reason = "toolkit limit: iced_aw's TabBar lays a text tab's label out on its text size plus one inside a hard-coded 5 px padding on every side, inside the tab's own padding (iced_aw 0.14.1 src/widget/tab_bar.rs:418-420), so the iced showcase gives every tab the one width that holds the wider label so (aw_tab_width), where gpui and egui hold the label at its text size inside the tab's padding alone; under adwaita, whose tab.tab(NONE).min_size[0] is 64 and padding 12 at each side, that is wider than the least width (66 against 64), and the bar and the second tab's place follow"
+keys = [
+    "adwaita:basic.tabs.bar.w",
+    "adwaita:basic.tabs.one.w",
+    "adwaita:basic.tabs.two.x",
+    "adwaita:basic.tabs.two.w",
 ]
