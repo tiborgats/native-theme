@@ -15,7 +15,9 @@ use super::presets::kde;
 #[cfg(target_os = "linux")]
 use super::query::MotionPreference;
 use super::query::{Contrast, Scheme, ThemeContext, sanitized_text_scale};
-use super::reader::{DiagnosticEntry, OsColors, SystemOverrides, SystemSnapshot};
+use super::reader::{
+    DiagnosticEntry, OS_VERSION_SOURCE, OsColors, SystemOverrides, SystemSnapshot,
+};
 use super::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -371,25 +373,40 @@ impl Theme {
     }
 
     /// The theme [`from_system`](Self::from_system) reads, with `preset` in
-    /// place of the snapshot's.
+    /// place of the snapshot's. The OS-version diagnostic (spec §8) is then
+    /// `preset`'s: on macOS and Windows, where `preset` is one of the
+    /// running platform's generations, the running version against that
+    /// generation's verified versions, as 0.7.2's `pinned_pipeline` matched
+    /// the pinned row; for any other preset none.
     ///
     /// # Errors
     ///
     /// As [`from_system`](Self::from_system).
     pub fn from_system_with_preset(preset: Preset) -> Result<Self, Error> {
-        Self::from_read(Self::read_system_cached(Preset::detect()), Some(preset))
+        Self::from_read(
+            Self::read_system_cached(Preset::detect()),
+            Some((preset, pinned_version_diagnostic(preset))),
+        )
     }
 
-    /// [`read_system`](Self::read_system), whose context fills the cache of
+    /// [`read_system`](Self::read_system) through
+    /// [`read_cached`](Self::read_cached) into the process-wide cache.
+    fn read_system_cached(detected: Preset) -> Result<SystemRead, Error> {
+        Self::read_cached(crate::detect::system(), || Self::read_system(detected))
+    }
+
+    /// `read`, whose context fills `detection`'s cache of
     /// [`crate::detect::accessibility_preferences`] where the read succeeds
     /// ([`crate::detect::accessibility_from_context`]), as 0.7.2's
-    /// `SystemTheme::from_system` filled it: a later
-    /// `accessibility_preferences()` does not run the reader again. A read
-    /// the cache was invalidated or filled during is not stored.
-    fn read_system_cached(detected: Preset) -> Result<SystemRead, Error> {
-        let detection = crate::detect::system();
+    /// `SystemTheme::from_system` filled it (`read_through_pipeline`): a
+    /// later `accessibility_preferences()` does not run the reader again. A
+    /// read the cache was invalidated or filled during is not stored.
+    fn read_cached(
+        detection: &crate::detect::DetectionContext,
+        read: impl FnOnce() -> Result<SystemRead, Error>,
+    ) -> Result<SystemRead, Error> {
         let fill = detection.begin_reader_accessibility();
-        let read = Self::read_system(detected);
+        let read = read();
         if let Ok(read) = &read {
             let context = match read {
                 SystemRead::Snapshot(snapshot) => &snapshot.context,
@@ -410,36 +427,62 @@ impl Theme {
         Self::from_system().unwrap_or_else(|_| Self::for_current_platform())
     }
 
-    /// The theme of `read`, a reader's snapshot or the preset alone, with
-    /// `preset` in place of its preset where given; `read`'s error where it
-    /// failed.
-    fn from_read(read: Result<SystemRead, Error>, preset: Option<Preset>) -> Result<Self, Error> {
+    /// The theme of `read`, a reader's snapshot or the preset alone; `read`'s
+    /// error where it failed. Where `pin` gives a preset
+    /// ([`from_system_with_preset`](Self::from_system_with_preset)), that
+    /// preset stands in place of the read's, and the OS-version diagnostic
+    /// `pin` gives for it in place of the reader's, which is made for the
+    /// read's preset.
+    fn from_read(
+        read: Result<SystemRead, Error>,
+        pin: Option<(Preset, Option<DiagnosticEntry>)>,
+    ) -> Result<Self, Error> {
         match read? {
             SystemRead::Snapshot(snapshot) => {
-                let snapshot = *snapshot;
-                Ok(Self::preset(preset.unwrap_or(snapshot.preset))
-                    .with_context(snapshot.context)
-                    .with_system_overrides(snapshot.overrides))
+                let SystemSnapshot {
+                    preset,
+                    context,
+                    mut overrides,
+                } = *snapshot;
+                let preset = match pin {
+                    Some((pinned, version_diagnostic)) => {
+                        overrides
+                            .diagnostics
+                            .retain(|entry| entry.source != OS_VERSION_SOURCE);
+                        overrides.diagnostics.extend(version_diagnostic);
+                        pinned
+                    }
+                    None => preset,
+                };
+                Ok(Self::preset(preset)
+                    .with_context(context)
+                    .with_system_overrides(overrides))
             }
             SystemRead::PresetOnly(read_preset, context) => {
-                Ok(Self::preset(preset.unwrap_or(read_preset)).with_context(context))
+                Ok(Self::preset(pin.map_or(read_preset, |(pinned, _)| pinned))
+                    .with_context(context))
             }
         }
     }
 
     /// The system's settings, read by the reader of `detected`, the
-    /// platform's preset: KDE's for `kde-breeze`; for `adwaita` the reader
-    /// of the desktop `read_linux_desktop` chooses; macOS' for
+    /// platform's preset: for `kde-breeze` and `adwaita` the reader of the
+    /// desktop [`read_desktop`](Self::read_desktop) chooses; macOS' for
     /// `macos-monterey` and `macos-tahoe`; Windows' for `windows-11`. The
     /// other platforms' readers are not written yet (plan, M2):
     /// `PlatformUnsupported`.
+    ///
+    /// A `kde-breeze` detection is not read by the KDE reader directly:
+    /// [`Preset::detect`] refines without the portal
+    /// (`refined_linux_desktop_sync`), so with `XDG_CURRENT_DESKTOP` unset, a
+    /// GNOME portal backend and a `kdeglobals` file it gives `kde-breeze`,
+    /// where 0.7.2's `select_reader`, asking the portal's backend, ran the
+    /// GNOME reader; reading both desktop presets by the refined desktop
+    /// keeps the result independent of whether the desktop cache was filled
+    /// before.
     fn read_system(detected: Preset) -> Result<SystemRead, Error> {
-        if Self::reads_by_the_refined_desktop(detected) {
-            return Self::read_adwaita_desktop();
-        }
         match detected {
-            Preset::KdeBreeze => Self::read_kde().map(SystemRead::from),
-            Preset::Adwaita => Self::read_adwaita_desktop(),
+            Preset::KdeBreeze | Preset::Adwaita => Self::read_desktop(),
             Preset::MacosMonterey | Preset::MacosTahoe => Self::read_macos().map(SystemRead::from),
             Preset::Windows11 => Self::read_windows().map(SystemRead::from),
             _ => Err(Error::PlatformUnsupported {
@@ -448,32 +491,17 @@ impl Theme {
         }
     }
 
-    /// Whether the reader of `detected`, the platform's preset, is chosen by
-    /// the desktop the refinement that asks the portal gives
-    /// ([`read_adwaita_desktop`](Self::read_adwaita_desktop)): on Linux,
-    /// for both desktop presets. [`Preset::detect`] refines without the
-    /// portal (`refined_linux_desktop_sync`), so with `XDG_CURRENT_DESKTOP`
-    /// unset, a GNOME portal backend and a `kdeglobals` file it gives
-    /// `kde-breeze`, where 0.7.2's `select_reader`, asking the portal's
-    /// backend, ran the GNOME reader; so a `kde-breeze` detection is not
-    /// read by the KDE reader directly, and the result does not depend on
-    /// whether the desktop cache was filled before.
-    const fn reads_by_the_refined_desktop(detected: Preset) -> bool {
-        cfg!(target_os = "linux") && matches!(detected, Preset::KdeBreeze | Preset::Adwaita)
-    }
-
-    /// The read of a desktop whose preset is `adwaita` or, on Linux,
-    /// `kde-breeze` ([`reads_by_the_refined_desktop`](Self::reads_by_the_refined_desktop)): on Linux, by the
-    /// desktop 0.7.2's pipeline refines (`refined_linux_desktop`, which asks
-    /// the portal's backend where `XDG_CURRENT_DESKTOP` names none), as
+    /// The read of a desktop whose preset is `kde-breeze` or `adwaita`: on
+    /// Linux, by the desktop 0.7.2's pipeline refines
+    /// (`refined_linux_desktop`, which asks the portal's backend where
+    /// `XDG_CURRENT_DESKTOP` names none), as
     /// [`read_linux_desktop`](Self::read_linux_desktop) chooses; elsewhere
     /// the GNOME reader's error.
-    fn read_adwaita_desktop() -> Result<SystemRead, Error> {
+    fn read_desktop() -> Result<SystemRead, Error> {
         #[cfg(target_os = "linux")]
         {
-            let refined = crate::detect::system().refined_linux_desktop();
             Self::read_linux_desktop(
-                refined.desktop,
+                crate::detect::system().refined_linux_desktop(),
                 Self::read_gnome,
                 Self::read_kde,
                 readerless_context,
@@ -485,23 +513,26 @@ impl Theme {
         }
     }
 
-    /// The read on the Linux desktop `desktop`, by 0.7.2's choice of reader
-    /// (`pipeline::linux_reader_kind`): `gnome` on GNOME and Budgie, `kde`
-    /// on KDE, and on every other desktop no reader, the `adwaita` preset
-    /// alone in the context `readerless` gives (0.7.2's `linux_fallback`:
-    /// the preset in the scheme and with the reduced motion detected without
-    /// a reader).
+    /// The read on the refined Linux desktop `refined`, by 0.7.2's choice of
+    /// reader (`pipeline::linux_reader_kind`): `gnome` on GNOME and Budgie;
+    /// `kde` on KDE, with the portal's accent (`true`) unless `kdeglobals`
+    /// alone named the desktop (`by_kdeglobals`: no portal backend answered,
+    /// so an accent read would ask a portal that is not KDE's, or wait out a
+    /// second deadline); and on every other desktop no reader, the `adwaita`
+    /// preset alone in the context `readerless` gives (0.7.2's
+    /// `linux_fallback`: the preset in the scheme and with the reduced
+    /// motion detected without a reader).
     #[cfg(target_os = "linux")]
     fn read_linux_desktop(
-        desktop: crate::detect::LinuxDesktop,
+        refined: crate::detect::RefinedDesktop,
         gnome: impl FnOnce() -> Result<SystemSnapshot, Error>,
-        kde: impl FnOnce() -> Result<SystemSnapshot, Error>,
+        kde: impl FnOnce(bool) -> Result<SystemSnapshot, Error>,
         readerless: impl FnOnce() -> ThemeContext,
     ) -> Result<SystemRead, Error> {
         use crate::detect::LinuxDesktop;
-        match desktop {
+        match refined.desktop {
             LinuxDesktop::Gnome | LinuxDesktop::Budgie => gnome().map(SystemRead::from),
-            LinuxDesktop::Kde => kde().map(SystemRead::from),
+            LinuxDesktop::Kde => kde(!refined.by_kdeglobals).map(SystemRead::from),
             _ => Ok(SystemRead::PresetOnly(Preset::Adwaita, readerless())),
         }
     }
@@ -529,25 +560,21 @@ impl Theme {
         }
     }
 
-    /// The KDE reader's snapshot (`reader::kde::read`): on Linux with the
-    /// `kde` feature; `FeatureDisabled` on Linux without it,
-    /// `PlatformUnsupported` elsewhere.
-    fn read_kde() -> Result<SystemSnapshot, Error> {
-        #[cfg(all(target_os = "linux", feature = "kde"))]
+    /// The KDE reader's snapshot (`reader::kde::read`), with the portal's
+    /// accent where `with_portal_accent`: with the `kde` feature;
+    /// `FeatureDisabled` without it.
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(not(feature = "kde"), allow(unused_variables))]
+    fn read_kde(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
+        #[cfg(feature = "kde")]
         {
-            super::reader::kde::read()
+            super::reader::kde::read(with_portal_accent)
         }
-        #[cfg(all(target_os = "linux", not(feature = "kde")))]
+        #[cfg(not(feature = "kde"))]
         {
             Err(Error::FeatureDisabled {
                 feature: "kde",
                 needed_for: "reading the KDE desktop's settings",
-            })
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            Err(Error::PlatformUnsupported {
-                platform: std::env::consts::OS,
             })
         }
     }
@@ -861,6 +888,37 @@ fn readerless_context() -> ThemeContext {
         context.motion = MotionPreference::Reduced;
     }
     context
+}
+
+/// The OS-version diagnostic of `preset` pinned on the running OS
+/// ([`Theme::from_system_with_preset`]): on macOS and Windows with their
+/// reader's feature, the running version against `preset`'s generation where
+/// `preset` is one of the platform's (`reader::macos::pinned_version_diagnostic`,
+/// `reader::windows::pinned_version_diagnostic`); `None` for any other preset
+/// and on every other platform.
+#[cfg_attr(
+    not(any(
+        all(target_os = "macos", feature = "macos"),
+        all(target_os = "windows", feature = "windows")
+    )),
+    allow(unused_variables)
+)]
+fn pinned_version_diagnostic(preset: Preset) -> Option<DiagnosticEntry> {
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    {
+        super::reader::macos::pinned_version_diagnostic(crate::macos::os_version(), preset)
+    }
+    #[cfg(all(target_os = "windows", feature = "windows"))]
+    {
+        super::reader::windows::pinned_version_diagnostic(crate::windows::os_version(), preset)
+    }
+    #[cfg(not(any(
+        all(target_os = "macos", feature = "macos"),
+        all(target_os = "windows", feature = "windows")
+    )))]
+    {
+        None
+    }
 }
 
 /// The preset's builder run for `context` and `inputs`: for a preset whose
@@ -1260,7 +1318,7 @@ mod tests {
             assert_eq!(theme.resolve_current(), expected, "{path:?}");
             let pinned = Theme::from_read(
                 Ok(SystemRead::from(snapshot.clone())),
-                Some(Preset::Adwaita),
+                Some((Preset::Adwaita, None)),
             )?;
             assert_eq!(pinned.preset_id(), Preset::Adwaita, "{path:?}");
             assert_eq!(pinned.context(), &snapshot.context, "{path:?}");
@@ -1312,8 +1370,8 @@ mod tests {
                 ),
                 "{preset:?}: {read:?}"
             );
-            for pinned in [None, Some(Preset::KdeBreeze)] {
-                let theme = Theme::from_read(Theme::read_system(*preset), pinned);
+            for pinned in [None, Some((Preset::KdeBreeze, None))] {
+                let theme = Theme::from_read(Theme::read_system(*preset), pinned.clone());
                 assert!(
                     matches!(theme, Err(Error::PlatformUnsupported { .. })),
                     "{preset:?}, {pinned:?}: {theme:?}"
@@ -1394,7 +1452,7 @@ mod tests {
     #[test]
     fn the_reader_is_chosen_by_the_desktop_as_0_7_2_chooses_it()
     -> Result<(), Box<dyn std::error::Error>> {
-        use crate::detect::LinuxDesktop;
+        use crate::detect::{LinuxDesktop, RefinedDesktop};
         use std::cell::Cell;
 
         let gnome_context = ThemeContext::light().with_contrast(Contrast::High);
@@ -1409,7 +1467,10 @@ mod tests {
                 runs.set(counts);
             };
             let read = Theme::read_linux_desktop(
-                desktop,
+                RefinedDesktop {
+                    desktop,
+                    by_kdeglobals: false,
+                },
                 || {
                     ran(0);
                     Ok(SystemSnapshot::new(
@@ -1418,7 +1479,7 @@ mod tests {
                         SystemOverrides::default(),
                     ))
                 },
-                || {
+                |_| {
                     ran(1);
                     Ok(SystemSnapshot::new(
                         Preset::KdeBreeze,
@@ -1474,7 +1535,10 @@ mod tests {
         #[cfg(not(feature = "portal"))]
         {
             let read = Theme::read_linux_desktop(
-                LinuxDesktop::Gnome,
+                RefinedDesktop {
+                    desktop: LinuxDesktop::Gnome,
+                    by_kdeglobals: false,
+                },
                 Theme::read_gnome,
                 Theme::read_kde,
                 ThemeContext::light,
@@ -1496,8 +1560,8 @@ mod tests {
     /// RV-C2a MF1: with `XDG_CURRENT_DESKTOP` unset, a GNOME portal backend and a `kdeglobals`
     /// file, the refinement without the portal (`Preset::detect`'s) names KDE, the one that asks
     /// the portal names GNOME, and the GNOME reader runs, as 0.7.2's `select_reader` chose: on
-    /// Linux both desktop presets are read by the refined desktop, never by the KDE reader
-    /// straight from the detection.
+    /// Linux both desktop presets are read by the refined desktop (`read_system`'s
+    /// `read_desktop`), never by the KDE reader straight from the detection.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_gnome_portal_with_kdeglobals_reads_gnome() -> Result<(), Box<dyn std::error::Error>> {
@@ -1509,10 +1573,8 @@ mod tests {
         );
         let refined = refine_desktop(LinuxDesktop::Unknown, Some(LinuxDesktop::Gnome), || true);
         assert_eq!(refined.desktop, LinuxDesktop::Gnome);
-        assert!(Theme::reads_by_the_refined_desktop(Preset::KdeBreeze));
-        assert!(Theme::reads_by_the_refined_desktop(Preset::Adwaita));
         let read = Theme::read_linux_desktop(
-            refined.desktop,
+            refined,
             || {
                 Ok(SystemSnapshot::new(
                     Preset::Adwaita,
@@ -1520,7 +1582,7 @@ mod tests {
                     SystemOverrides::default(),
                 ))
             },
-            || {
+            |_| {
                 Err(Error::ReaderFailed {
                     reader: "kde",
                     message: "the KDE reader must not run".to_string(),
@@ -1531,6 +1593,220 @@ mod tests {
         assert!(
             matches!(&read, SystemRead::Snapshot(snapshot) if snapshot.preset == Preset::Adwaita),
             "the GNOME reader's snapshot"
+        );
+        Ok(())
+    }
+
+    /// 0.7.2's `an_unknown_desktop_without_a_portal_answer` and its neighbours
+    /// (`pipeline::linux_reader_kind`'s tests): on an unrecognised desktop with no portal answer,
+    /// `kdeglobals` gets the KDE reader without the portal's accent (0.7.2's plain `KdeReader`);
+    /// a KDE named by `XDG_CURRENT_DESKTOP` or by a KDE portal backend, `kdeglobals` or not, gets
+    /// it with the accent (`GnomePortalKdeReader`); with neither there is no reader.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_unknown_desktop_without_a_portal_answer() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::detect::{LinuxDesktop, RefinedDesktop, refine_desktop};
+        use std::cell::Cell;
+
+        // The read on `refined`, and whether the KDE reader was asked for the portal's accent
+        // (`None` where it did not run).
+        let read_on = |refined: RefinedDesktop| {
+            let accent = Cell::new(None);
+            let read = Theme::read_linux_desktop(
+                refined,
+                || {
+                    Err(Error::ReaderFailed {
+                        reader: "gnome",
+                        message: "the GNOME reader must not run".to_string(),
+                    })
+                },
+                |with_portal_accent| {
+                    accent.set(Some(with_portal_accent));
+                    Ok(SystemSnapshot::new(
+                        Preset::KdeBreeze,
+                        ThemeContext::light(),
+                        SystemOverrides::default(),
+                    ))
+                },
+                ThemeContext::dark,
+            );
+            (read, accent.get())
+        };
+        let (read, accent) = read_on(refine_desktop(LinuxDesktop::Unknown, None, || true));
+        assert_eq!(accent, Some(false), "kdeglobals alone: no portal accent");
+        assert_eq!(Theme::from_read(read, None)?.preset_id(), Preset::KdeBreeze);
+        for kdeglobals in [false, true] {
+            let (read, accent) = read_on(refine_desktop(
+                LinuxDesktop::Unknown,
+                Some(LinuxDesktop::Kde),
+                || kdeglobals,
+            ));
+            assert_eq!(accent, Some(true), "a KDE portal backend, {kdeglobals}");
+            assert_eq!(Theme::from_read(read, None)?.preset_id(), Preset::KdeBreeze);
+        }
+        let (_, accent) = read_on(refine_desktop(LinuxDesktop::Kde, None, || false));
+        assert_eq!(accent, Some(true), "XDG_CURRENT_DESKTOP=KDE");
+        let (read, accent) = read_on(refine_desktop(LinuxDesktop::Unknown, None, || false));
+        assert_eq!(accent, None);
+        assert!(
+            matches!(read, Ok(SystemRead::PresetOnly(Preset::Adwaita, _))),
+            "no reader: {read:?}"
+        );
+        Ok(())
+    }
+
+    /// A snapshot of `adwaita` whose context states a text scale of 1.5, standing in for any
+    /// platform reader's (0.7.2's `ScaledTextReader` in `pipeline.rs`).
+    fn scaled_text_read() -> Result<SystemRead, Error> {
+        Ok(SystemRead::from(SystemSnapshot::new(
+            Preset::Adwaita,
+            ThemeContext::default().with_text_scale(1.5),
+            SystemOverrides::default(),
+        )))
+    }
+
+    /// How many times `detection`'s accessibility cache runs its read where nothing is cached,
+    /// and the block it returns.
+    fn cached_accessibility(
+        detection: &crate::detect::DetectionContext,
+    ) -> (u8, crate::AccessibilityPreferences) {
+        let runs = std::cell::Cell::new(0u8);
+        let cached = detection.reader_accessibility_with(|| {
+            runs.set(runs.get().saturating_add(1));
+            crate::AccessibilityPreferences::default()
+        });
+        (runs.get(), cached)
+    }
+
+    /// 0.7.2's `the_system_read_fills_the_accessibility_cache` (`pipeline.rs`): the system read
+    /// stores the accessibility block its context states, so the cache does not run the reader
+    /// again.
+    #[test]
+    fn the_system_read_fills_the_accessibility_cache() -> Result<(), Box<dyn std::error::Error>> {
+        let detection = crate::detect::DetectionContext::new();
+        let theme = Theme::from_read(Theme::read_cached(&detection, scaled_text_read), None)?;
+        let (runs, cached) = cached_accessibility(&detection);
+        assert_eq!(runs, 0, "the cache was empty after the system read");
+        assert_eq!(
+            cached,
+            crate::detect::accessibility_from_context(theme.context())
+        );
+        assert_eq!(cached.text_scaling_factor.to_bits(), 1.5f32.to_bits());
+        Ok(())
+    }
+
+    /// 0.7.2's `a_system_read_across_an_invalidation_leaves_the_cache_empty` (`pipeline.rs`): a
+    /// read the cache is invalidated during, as a watcher does when the OS changes mid-read, is
+    /// not stored.
+    #[test]
+    fn a_system_read_across_an_invalidation_leaves_the_cache_empty()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let detection = crate::detect::DetectionContext::new();
+        Theme::read_cached(&detection, || {
+            detection.invalidate_accessibility_preferences();
+            scaled_text_read()
+        })?;
+        let (runs, _) = cached_accessibility(&detection);
+        assert_eq!(runs, 1, "a block read before the invalidation was cached");
+        Ok(())
+    }
+
+    /// 0.7.2's `a_pinned_older_generation_reports_preset_older` (`pipeline.rs`): a pinned preset's
+    /// OS-version diagnostic is its own generation's (spec §8), in place of the reader's, which is
+    /// made for the read's preset, which an unpinned read keeps. `macos-monterey` pinned on macOS
+    /// 26, whose read is `macos-tahoe` and verified, is older than the OS; on macOS 27 the
+    /// reader's `macos-tahoe` entry gives way
+    /// to `macos-monterey`'s, and to none for a preset of no generation (`adwaita`) or of the
+    /// other platform; the reader's other entries stay. Windows 10 with `windows-11` pinned is
+    /// newer than the OS.
+    #[test]
+    fn a_pinned_older_generation_reports_preset_older() -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::reader::{macos, os_version_diagnostic, windows};
+        use crate::detect::OsVersion;
+
+        let other = DiagnosticEntry::new("macos", "a colour was not read".to_owned());
+        let entry = |message: &str| DiagnosticEntry::new("OS version", message.to_owned());
+        // The macOS reader's read on `version`, with its own OS-version entry (as
+        // `reader::macos::snapshot_from_settings` makes it), pinned to `preset` where given, with
+        // the diagnostic `from_system_with_preset` computes for it there.
+        let read_on = |version: OsVersion, pin: Option<Preset>| {
+            let (generation, matched) = crate::detect::macos_generation(version);
+            let overrides = SystemOverrides {
+                diagnostics: std::iter::once(other.clone())
+                    .chain(os_version_diagnostic(version, generation.name, matched))
+                    .collect(),
+                ..SystemOverrides::default()
+            };
+            let snapshot =
+                SystemSnapshot::new(macos::preset_of(version), ThemeContext::dark(), overrides);
+            Theme::from_read(
+                Ok(SystemRead::from(snapshot)),
+                pin.map(|preset| (preset, macos::pinned_version_diagnostic(version, preset))),
+            )
+        };
+        let pinned_on = |version, preset| read_on(version, Some(preset));
+        let macos_26 = OsVersion::new(26, 0, 0);
+        let macos_27 = OsVersion::new(27, 0, 0);
+        let theme = read_on(macos_26, None)?;
+        assert_eq!(theme.preset_id(), Preset::MacosTahoe);
+        assert_eq!(theme.diagnostics(), [other.clone()].as_slice());
+        assert_eq!(
+            read_on(macos_27, None)?.diagnostics(),
+            [
+                other.clone(),
+                entry("27.0.0 (macos-tahoe, preset older than the OS)")
+            ]
+            .as_slice()
+        );
+
+        let theme = pinned_on(macos_26, Preset::MacosMonterey)?;
+        assert_eq!(theme.preset_id(), Preset::MacosMonterey);
+        assert_eq!(
+            theme.diagnostics(),
+            [
+                other.clone(),
+                entry("26.0.0 (macos-monterey, preset older than the OS)")
+            ]
+            .as_slice()
+        );
+        assert_eq!(
+            pinned_on(macos_27, Preset::MacosMonterey)?.diagnostics(),
+            [
+                other.clone(),
+                entry("27.0.0 (macos-monterey, preset older than the OS)")
+            ]
+            .as_slice()
+        );
+        assert_eq!(
+            pinned_on(macos_27, Preset::MacosTahoe)?.diagnostics(),
+            [
+                other.clone(),
+                entry("27.0.0 (macos-tahoe, preset older than the OS)")
+            ]
+            .as_slice()
+        );
+        for preset in [Preset::Adwaita, Preset::Windows11] {
+            assert_eq!(
+                pinned_on(macos_27, preset)?.diagnostics(),
+                [other.clone()].as_slice(),
+                "{preset:?}"
+            );
+        }
+        assert_eq!(
+            macos::pinned_version_diagnostic(OsVersion::new(14, 8, 9), Preset::MacosMonterey),
+            None
+        );
+        assert_eq!(
+            windows::pinned_version_diagnostic(OsVersion::new(10, 0, 19045), Preset::Windows11),
+            Some(entry("10.0.19045 (windows-11, preset newer than the OS)"))
+        );
+        assert_eq!(
+            windows::pinned_version_diagnostic(OsVersion::new(10, 0, 26200), Preset::Windows11),
+            None
+        );
+        assert_eq!(
+            windows::pinned_version_diagnostic(OsVersion::new(10, 0, 19045), Preset::MacosTahoe),
+            None
         );
         Ok(())
     }

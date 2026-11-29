@@ -8,7 +8,7 @@
 //!   handles) and an observer that keeps what the theme's `ThemeConfig`
 //!   cannot carry installed across gpui-component's own light/dark switch;
 //! - **per-widget geometry and colours** that `ThemeColor` cannot carry: the
-//!   [`toolkit::geometry`] builders and the [`toolkit::variants`];
+//!   [`geometry`] builders and the [`variants`];
 //! - **icons** in the theme's icon set, gpui-component's widgets' too:
 //!   [`icons`];
 //! - **theme-drawn controls** for the parts gpui-component draws from literals

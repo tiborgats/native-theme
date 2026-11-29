@@ -39,16 +39,22 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `KdeReader`), the named icon theme's default sizes from its `index.theme`
 /// (`kde::parse_icon_sizes_from_index_theme`) and, with `portal`, the XDG
 /// portal's accent (`gnome::portal_accent`, 0.7.2's
-/// `GnomePortalKdeReader`), as [`snapshot_from_kdeglobals`] takes them. An
+/// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
+/// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them. An
 /// icon theme whose `index.theme` is not found states no sizes. No read
 /// fails: what cannot be read is not stated.
-pub(crate) fn read() -> Result<SystemSnapshot, Error> {
+#[cfg_attr(not(feature = "portal"), allow(unused_variables))]
+pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
     let icon_sizes = icon_theme(&ini)
         .map(|theme| parse_icon_sizes_from_index_theme(&theme))
         .filter(|sizes| *sizes != IconSizes::default());
     #[cfg(feature = "portal")]
-    let portal_accent = pollster::block_on(crate::gnome::portal_accent());
+    let portal_accent = if with_portal_accent {
+        pollster::block_on(crate::gnome::portal_accent())
+    } else {
+        None
+    };
     #[cfg(not(feature = "portal"))]
     let portal_accent = None;
     Ok(snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent))

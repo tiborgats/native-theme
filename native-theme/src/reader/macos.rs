@@ -75,6 +75,19 @@ pub(crate) fn snapshot_from_settings(settings: &MacosSettings) -> SystemSnapshot
     )
 }
 
+/// The OS-version diagnostic of `preset` pinned on the running version
+/// `version` (`Theme::from_system_with_preset`): `version` against
+/// `preset`'s generation ([`super::os_version_diagnostic`]), as 0.7.2's
+/// `pinned_pipeline` matched the pinned row; `None` where `preset` is no
+/// macOS generation's or the match is exact.
+pub(crate) fn pinned_version_diagnostic(
+    version: OsVersion,
+    preset: Preset,
+) -> Option<super::DiagnosticEntry> {
+    let (generation, matched) = crate::detect::pinned_macos_generation(preset.as_str(), version)?;
+    super::os_version_diagnostic(version, generation.name, matched)
+}
+
 /// The context the system is in by the settings `settings` states (spec §8,
 /// "The macOS part", *Context*): the scheme of `AppleInterfaceStyle`;
 /// `Contrast::Increased` where `accessibilityDisplayShouldIncreaseContrast`,

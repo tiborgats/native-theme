@@ -686,9 +686,16 @@ pub(crate) fn os_version_diagnostic(
     preset: &str,
     matched: crate::detect::VersionMatch,
 ) -> Option<DiagnosticEntry> {
-    (matched != crate::detect::VersionMatch::Exact)
-        .then(|| DiagnosticEntry::new("OS version", format!("{version} ({preset}, {matched})")))
+    (matched != crate::detect::VersionMatch::Exact).then(|| {
+        DiagnosticEntry::new(
+            OS_VERSION_SOURCE,
+            format!("{version} ({preset}, {matched})"),
+        )
+    })
 }
+
+/// The source of [`os_version_diagnostic`]'s entry.
+pub(crate) const OS_VERSION_SOURCE: &str = "OS version";
 
 #[cfg(test)]
 pub(crate) mod cases;

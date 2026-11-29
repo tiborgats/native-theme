@@ -36,17 +36,28 @@ const SOURCE: &str = "windows";
 /// cannot be read, as 0.7.2's reader fails.
 #[cfg(all(target_os = "windows", feature = "windows"))]
 pub(crate) fn read() -> Result<SystemSnapshot, Error> {
-    let mut snapshot = crate::windows::read_windows_settings()
-        .map(|settings| snapshot_from_settings(&settings))
+    crate::windows::read_windows_settings()
+        .map(|settings| snapshot_on_version(&settings, crate::windows::os_version()))
         .map_err(|error| Error::ReaderFailed {
             reader: SOURCE,
             message: error.to_string(),
-        })?;
+        })
+}
+
+/// The snapshot of the settings `settings` states on the running Windows
+/// build `version`: [`snapshot_from_settings`], with
+/// [`version_diagnostic`]'s entry where `version` lies outside its
+/// generation's verified builds.
+pub(crate) fn snapshot_on_version(
+    settings: &WindowsSettings,
+    version: crate::detect::OsVersion,
+) -> SystemSnapshot {
+    let mut snapshot = snapshot_from_settings(settings);
     snapshot
         .overrides
         .diagnostics
-        .extend(version_diagnostic(crate::windows::os_version()));
-    Ok(snapshot)
+        .extend(version_diagnostic(version));
+    snapshot
 }
 
 /// The OS-version diagnostic of the running Windows build `version`
@@ -61,6 +72,23 @@ pub(crate) fn version_diagnostic(
     version: crate::detect::OsVersion,
 ) -> Option<super::DiagnosticEntry> {
     let (generation, matched) = crate::detect::windows_generation(version);
+    super::os_version_diagnostic(version, generation.name, matched)
+}
+
+/// The OS-version diagnostic of `preset` pinned on the running Windows build
+/// `version` (`Theme::from_system_with_preset`): `version` against
+/// `preset`'s generation ([`super::os_version_diagnostic`]), as 0.7.2's
+/// `pinned_pipeline` matched the pinned row; `None` where `preset` is no
+/// Windows generation's or the match is exact.
+#[cfg_attr(
+    not(any(test, all(target_os = "windows", feature = "windows"))),
+    allow(dead_code)
+)]
+pub(crate) fn pinned_version_diagnostic(
+    version: crate::detect::OsVersion,
+    preset: Preset,
+) -> Option<super::DiagnosticEntry> {
+    let (generation, matched) = crate::detect::pinned_windows_generation(preset.as_str(), version)?;
     super::os_version_diagnostic(version, generation.name, matched)
 }
 

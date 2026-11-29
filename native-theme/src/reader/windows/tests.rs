@@ -275,6 +275,38 @@ fn a_build_outside_windows_11s_is_diagnosed() {
     assert_eq!(message(OsVersion::new(10, 0, 22000)), None);
 }
 
+/// `read`'s snapshot of a read on a running build (`snapshot_on_version`)
+/// carries that build's OS-version diagnostic after the settings' own
+/// entries, and nothing more on a verified build.
+#[test]
+fn the_read_carries_the_os_version_diagnostic() {
+    use crate::detect::OsVersion;
+    let settings = WindowsSettings {
+        accessibility: Some(AccessibilityData {
+            text_scaling_factor: Some(0.0),
+            ..accessibility(None)
+        }),
+        ..light_read()
+    };
+    let own = snapshot_from_settings(&settings).overrides.diagnostics;
+    assert_eq!(own.len(), 1, "the settings' own entry: {own:?}");
+    assert_eq!(
+        snapshot_on_version(&settings, OsVersion::new(10, 0, 26200))
+            .overrides
+            .diagnostics,
+        own
+    );
+    let diagnostics = snapshot_on_version(&settings, OsVersion::new(10, 0, 19045))
+        .overrides
+        .diagnostics;
+    let mut want = own;
+    want.push(DiagnosticEntry::new(
+        "OS version",
+        "10.0.19045 (windows-11, preset newer than the OS)".to_string(),
+    ));
+    assert_eq!(diagnostics, want);
+}
+
 /// The reader maps the system's blink time: its settings state what the
 /// value just read gives, whatever it is (0.7.2's
 /// `the_windows_reader_maps_the_systems_blink_time` in `windows.rs`).

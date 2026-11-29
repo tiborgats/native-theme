@@ -126,11 +126,24 @@ pub(crate) struct GenerationTable {
     pub(crate) newer: &'static [Generation],
 }
 
-#[cfg(test)]
+#[cfg_attr(
+    not(any(
+        test,
+        all(target_os = "macos", feature = "macos"),
+        all(target_os = "windows", feature = "windows")
+    )),
+    allow(dead_code)
+)]
 impl GenerationTable {
     /// The rows, oldest first.
     fn rows(&self) -> impl Iterator<Item = Generation> + '_ {
         std::iter::once(self.oldest).chain(self.newer.iter().copied())
+    }
+
+    /// The row whose preset is `preset`, as 0.7.2's `GenerationTable::row`
+    /// finds a pinned preset's.
+    fn row(&self, preset: &str) -> Option<Generation> {
+        self.rows().find(|row| row.preset == preset)
     }
 }
 
@@ -244,6 +257,57 @@ pub(crate) fn macos_generation(running: OsVersion) -> (PlatformPreset, VersionMa
 #[cfg_attr(not(all(target_os = "windows", feature = "windows")), allow(dead_code))]
 pub(crate) fn windows_generation(running: OsVersion) -> (PlatformPreset, VersionMatch) {
     preset_for_version(&WINDOWS_GENERATIONS, running)
+}
+
+/// The generation of `table` whose preset is `preset`, pinned, with how
+/// `running` relates to it, as 0.7.2's `pinned_pipeline` matched the pinned
+/// row; `None` where no row's preset is `preset`.
+#[cfg_attr(
+    not(any(
+        test,
+        all(target_os = "macos", feature = "macos"),
+        all(target_os = "windows", feature = "windows")
+    )),
+    allow(dead_code)
+)]
+fn pinned_generation(
+    table: &GenerationTable,
+    preset: &str,
+    running: OsVersion,
+) -> Option<(PlatformPreset, VersionMatch)> {
+    let row = table.row(preset)?;
+    Some((
+        PlatformPreset { name: row.preset },
+        version_match(&row, running),
+    ))
+}
+
+/// The macOS generation whose preset is `preset`, with how a running macOS
+/// version relates to it by its major version; `None` where `preset` is no
+/// macOS generation's.
+#[cfg_attr(
+    not(any(test, all(target_os = "macos", feature = "macos"))),
+    allow(dead_code)
+)]
+pub(crate) fn pinned_macos_generation(
+    preset: &str,
+    running: OsVersion,
+) -> Option<(PlatformPreset, VersionMatch)> {
+    pinned_generation(&MACOS_GENERATIONS, preset, macos_major(running))
+}
+
+/// The Windows generation whose preset is `preset`, with how a running
+/// Windows build relates to it; `None` where `preset` is no Windows
+/// generation's.
+#[cfg_attr(
+    not(any(test, all(target_os = "windows", feature = "windows"))),
+    allow(dead_code)
+)]
+pub(crate) fn pinned_windows_generation(
+    preset: &str,
+    running: OsVersion,
+) -> Option<(PlatformPreset, VersionMatch)> {
+    pinned_generation(&WINDOWS_GENERATIONS, preset, running)
 }
 
 /// The generation tables (M1-T1-01): pure functions of the version, tested on
