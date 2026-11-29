@@ -421,6 +421,7 @@ keys = [
 [[parity.group]]
 reason = "the theme states no text antialiasing: gpui-pre-wgpu's Linux text system asks subpixel (LCD) coverage for every font (src/cosmic_text_system.rs:277-283; drawn at :502-548) wherever the window is opaque (gpui-pre src/window.rs:5149-5166), which iced's and egui's renderers do not draw; the glyph's extreme pixel carries a colour fringe past R-glyph's 8 per channel, in the same stated colour"
 keys = [
+    "rest@kde-breeze/light:chrome.side_panel.settings.palette.text",
     "hover@chrome.side_panel.settings.mode_label.text",
     "menu@kde-breeze/light:chrome.side_panel.settings.mode_label.text",
     "rest@kde-breeze/light:chrome.side_panel.settings.mode_label.text",
@@ -515,6 +516,12 @@ reason = "the theme states no button.border.padding_* on catppuccin-mocha (the s
 keys = [
     "adwaita:chrome.status_bar.toggle.w",
     "adwaita:chrome.status_bar.environment.x",
+]
+
+[[parity.group]]
+reason = "theme silence: material-3 states no fill of a checked flat button for CHECKED (spec §2, from_state: the flat button's rule for every state, transparent, comes after the push button's CHECKED rule and clears its bit; M3's text button has no selected form, native-theme/src/presets/material.rs, fn button), so the side-panel toggle that is on takes each toolkit's own selected look (spec §10, rule 0a): gpui-component's selected Ghost button in secondary_active (gpui-component 0.10.0 src/button/button.rs:1332-1353), egui's selected button in visuals.selection.bg_fill (egui 0.37.0 src/style.rs:360-369, Style::interact_selectable), iced, whose button has no checked status, the primary button's fill (the showcase's ghost_button over iced_widget 0.14.2 src/button.rs, button::primary)"
+keys = [
+    "material-3:chrome.status_bar.toggle.fill",
 ]
 
 [[parity.group]]
@@ -686,6 +693,18 @@ keys = [
 ]
 
 [[parity.group]]
+reason = "toolkit limit: the inner edge of material-3's radio ring is anti-aliased by each renderer on its own. The ring is 2 px wide (checkbox.indicator(NONE).stroke.width, CHECKBOX_BORDER_WIDTH in native-theme/src/presets/material.rs), so the fill sample 2.5 px below the circle's top lies half a pixel inside the ring's inner edge, where coverage mixes the ring's colour with the transparent fill's ground: egui feathers every shape edge over 1 px (epaint 0.37.0 src/tessellator.rs:739, feathering_size_in_pixels 1.0), iced and gpui by their SDF shaders"
+keys = [
+    "material-3:basic.radios.option_a.indicator.fill",
+]
+
+[[parity.group]]
+reason = "theme silence: material-3 states no outline of a disabled check box for DISABLED (spec §2, from_state: its DISABLED rule states the fill alone, so the checked box's primary outline reaches the disabled one from the CHECKED rule; native-theme/src/presets/material.rs, fn indicator), so each toolkit draws its own disabled outline (spec §10, rule 0): gpui-component's checked colour at half opacity (gpui-component 0.10.0 src/checkbox.rs:285-289, :359-363), iced's own disabled checked box in background.strong (iced_widget 0.14.2 src/checkbox.rs:587-593, :684-704), egui, which changes no outline for a disabled widget and fades it by disabled_alpha alone (egui 0.37.0 src/ui.rs:523-528; checkbox.disabled_opacity 1.0 on material-3), the checked outline"
+keys = [
+    "material-3:basic.checkboxes.disabled.indicator.border",
+]
+
+[[parity.group]]
 reason = "the model has no switch label gap (SwitchTheme has no such leaf, docs/property-registry.toml [switch]): each toolkit keeps its own (iced: Toggler::DEFAULT_SIZE / 2, iced_widget 0.14.2 src/toggler.rs, Toggler::new) | theme silence: the registry has no switch label gap (switch.* states the track and thumb only; checkbox.label_gap_px belongs to the check box), so the label's place after the track is each toolkit's own (egui: spacing.icon_spacing, egui-0.37.0/src/style.rs:1578), and the switch's width follows | toolkit limit, sub-pixel phase: the exact layouts agree within a pixel and their edges round apart. egui lays a text row out a whole number of pixels tall (epaint 0.36.2 src/text/text_layout.rs:971) on its 1/32-point grid (emath 0.36.2 src/gui_rounding.rs:18) and paints rectangles and text on the pixel each edge rounds to, ties away from zero (src/gui_rounding.rs:68-70; epaint src/tessellator.rs:2024-2025); iced keeps the stated fractional line box (the font size times defaults.line_height: 14 x 1.2 = 16.8, 13 x 1.36 = 17.68, 14.67 x 1.21 = 17.75) wherever its layout puts it (cosmic-text 0.15.0 src/layout.rs:84 truncates a glyph's y); gpui rounds each line box and then each edge, ties toward zero (gpui-pre src/style.rs:554-556, src/util.rs:128-132). So a fraction the theme states (a line box, a row of line box and padding, a centring offset such as (40 - 16.8) / 2 = 11.6) paints on one pixel or the next by where the box sits and whose rounding applies; R-snap compares the rounded edges"
 keys = [
     "kde-breeze:basic.switches.off.w",
@@ -753,6 +772,12 @@ reason = "toolkit limit, with a trade-off: gpui-component draws a focused Input 
 keys = [
     "rest@adwaita:basic.text_inputs.focused.border",
     "rest@adwaita:basic.text_inputs.focused.text.x",
+]
+
+[[parity.group]]
+reason = "toolkit limit, the caret's blink phase: the focused field's caret blinks in each showcase from the moment the field took the focus or its last edit (egui 0.37.0 src/text_selection/visuals.rs:291-311, the visuals' text_cursor on and off durations over the time since the last interaction; iced_widget 0.14.2 src/text_input.rs:515-518, its 500 ms phases since the focus; gpui-base 0.10.0 src/input/base/blink_cursor.rs:29, CursorBlink::blinking), and a capture is taken at no set moment of it, so the caret shows in one capture and not in another. The text sample takes the pixel of the line box that differs most from its ground (scripts/check_showcase_parity.py, sample_colour), which is the caret where it shows and outshines the text: catppuccin-mocha's caret #f5e0dc against its text #cdd6f4"
+keys = [
+    "rest@adwaita/dark:basic.text_inputs.focused.text.text",
 ]
 
 [[parity.group]]
