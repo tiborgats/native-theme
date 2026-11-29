@@ -1417,15 +1417,28 @@ mod tests {
         }
     }
 
-    /// On Linux without the `kde` feature, the KDE desktop's reader is a disabled feature.
+    /// On Linux without the `kde` feature, the KDE desktop's reader is a disabled feature, with
+    /// or without the portal's accent; the desktop is given, not read from the machine, so the
+    /// result does not depend on the desktop the test runs on.
     #[cfg(all(target_os = "linux", not(feature = "kde")))]
     #[test]
     fn kde_without_its_feature_is_a_disabled_feature() {
-        let read = Theme::read_system(Preset::KdeBreeze);
-        assert!(
-            matches!(read, Err(Error::FeatureDisabled { feature: "kde", .. })),
-            "{read:?}"
-        );
+        use crate::detect::{LinuxDesktop, RefinedDesktop};
+        for by_kdeglobals in [false, true] {
+            let read = Theme::read_linux_desktop(
+                RefinedDesktop {
+                    desktop: LinuxDesktop::Kde,
+                    by_kdeglobals,
+                },
+                Theme::read_gnome,
+                Theme::read_kde,
+                ThemeContext::light,
+            );
+            assert!(
+                matches!(read, Err(Error::FeatureDisabled { feature: "kde", .. })),
+                "{by_kdeglobals}: {read:?}"
+            );
+        }
     }
 
     /// On Linux without the `portal` feature, the GNOME desktop's reader is a disabled feature.
