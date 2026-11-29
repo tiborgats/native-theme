@@ -32,6 +32,33 @@ const ACCENT: Color = Color::rgb(0.2, 0.4, 0.8);
 /// The resolved theme's heap budget (spec §11, item 1).
 const HEAP_BUDGET_BYTES: usize = 256 * 1024;
 
+/// How many times a window that allocated is measured, at most.
+const ATTEMPTS: usize = 3;
+
+/// The blocks `work` allocates and the change of the live bytes over it,
+/// measured up to [`ATTEMPTS`] times until a window allocates nothing: dhat
+/// counts the allocations of every thread of the process, and another
+/// thread (the test harness's) can allocate while this one measures (CI run
+/// 46273731332's macOS job counted one block in the query window, its
+/// re-run none). A query that allocates does so on every call, so its own
+/// allocation is counted in every attempt and the test still fails.
+fn allocated_by(mut work: impl FnMut()) -> (u64, usize) {
+    let mut last = (0, 0);
+    for _ in 0..ATTEMPTS {
+        let before = dhat::HeapStats::get();
+        work();
+        let after = dhat::HeapStats::get();
+        last = (
+            after.total_blocks.abs_diff(before.total_blocks),
+            after.curr_bytes.abs_diff(before.curr_bytes),
+        );
+        if last == (0, 0) {
+            break;
+        }
+    }
+    last
+}
+
 /// The states every getter is queried with: rest, hover, pressed,
 /// focus-visible, disabled, checked, selected, and two combinations.
 const STATES: [WidgetState; 9] = [
@@ -305,13 +332,12 @@ fn queries_and_clones_allocate_nothing_and_the_theme_fits_its_budget() {
         dhat::assert!(heap_bytes < HEAP_BUDGET_BYTES);
 
         for state in STATES {
-            let before = dhat::HeapStats::get();
-            query_every_part(black_box(&theme), state);
-            query_menus_tabs_and_bars(black_box(&theme), state);
-            query_controls(black_box(&theme), state);
-            let after = dhat::HeapStats::get();
-            dhat::assert_eq!(after.total_blocks, before.total_blocks);
-            dhat::assert_eq!(after.curr_bytes, before.curr_bytes);
+            let allocated = allocated_by(|| {
+                query_every_part(black_box(&theme), state);
+                query_menus_tabs_and_bars(black_box(&theme), state);
+                query_controls(black_box(&theme), state);
+            });
+            dhat::assert_eq!(allocated, (0, 0), "{state:?}");
         }
 
         // The queries did their work: the builder's rules apply.
@@ -351,12 +377,14 @@ fn queries_and_clones_allocate_nothing_and_the_theme_fits_its_budget() {
 
     // The clone of a style holding every `Arc`-carrying property.
     let style = full_style();
-    let before = dhat::HeapStats::get();
-    let cloned = black_box(&style).clone();
-    let after = dhat::HeapStats::get();
-    dhat::assert_eq!(after.total_blocks, before.total_blocks);
-    dhat::assert_eq!(after.curr_bytes, before.curr_bytes);
-    dhat::assert_eq!(&cloned, &style);
+    let mut cloned = None;
+    let allocated = allocated_by(|| {
+        // The previous attempt's clone is dropped before the window closes,
+        // as it is assigned over: the live bytes are compared alike.
+        cloned = Some(black_box(&style).clone());
+    });
+    dhat::assert_eq!(allocated, (0, 0));
+    dhat::assert_eq!(cloned.as_ref(), Some(&style));
 
     // A known allocation is counted: one block, its bytes live until dropped.
     let before = dhat::HeapStats::get();
