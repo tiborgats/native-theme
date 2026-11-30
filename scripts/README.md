@@ -383,6 +383,54 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh
 ```
 
+## publish_release.sh
+
+Releases the workspace version from its release commit (titled
+`chore(release): vX.Y.Z`, after the full `check_release.sh` run and CI passed
+on it). The version comes from `Cargo.toml`; each release passes only the
+GitHub release's title and notes. In order:
+
+1. Fast-forwards `main` to the commit, locally and on origin.
+2. Pushes the tag `vX.Y.Z`, which starts `publish.yml`.
+3. Watches that run.
+4. Checks every publishable crate on crates.io.
+5. Creates the GitHub release.
+6. Deletes the release branch, locally and on origin, unless a pull request
+   from it is still open.
+7. Waits for docs.rs to build every crate (`--docsrs-wait`, 60 minutes by
+   default).
+
+Before changing anything it checks what `publish.yml`'s gate would refuse,
+and more:
+
+- a tree with no tracked changes;
+- the commit's title;
+- the CHANGELOG entry, dated today, and its link;
+- the commit on origin, with `main` able to fast-forward to it;
+- both stamps;
+- a successful CI run on the commit.
+
+It then asks for the tag to be typed. Each step skips itself once it is done,
+so after a failure the same command resumes. `--dry-run` runs the checks only.
+
+The publish run can fail through no fault of the commit, and both of these
+happened while 0.8.0 was released:
+
+- GitHub cancels a job it found no runner for;
+- crates.io answers an upload with a server error (5xx).
+
+For these two the script offers to rerun the failed jobs (type `rerun`); an
+upload that already went through is skipped. Any other failure stops it with
+the run to read. The script retries the reads it makes of the GitHub API,
+which now and then answers with a 5xx too.
+
+Requires: git, gh (logged in), jq, curl, cargo
+
+```sh
+./scripts/publish_release.sh --dry-run --title "native-theme v0.8.0 — …" --notes notes.md
+./scripts/publish_release.sh --title "native-theme v0.8.0 — …" --notes notes.md
+```
+
 ## step_cache.sh
 
 The step cache of `check_release.sh --commit` and `--quick`, sourced by it in

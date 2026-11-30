@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Development**: `scripts/publish_release.sh` releases the workspace version from its `chore(release): vX.Y.Z` commit:
+  - it fast-forwards `main` and pushes the tag;
+  - it watches the publish workflow, then checks every crate on crates.io;
+  - it creates the GitHub release from a notes file;
+  - it deletes the release branch and waits for docs.rs.
+
+  Before changing anything it checks the tree, the commit's title, the CHANGELOG entry dated today, the commit on origin, both stamps and CI. Each step skips itself once done, so the same command resumes after a failure. It offers to rerun the jobs GitHub found no runner for and an upload crates.io answered with a server error.
+
 ## [0.8.0] - 2026-11-30
 
 0.8.0 replaces the theme model: compiled platform presets, a layered `Theme`
@@ -2012,6 +2024,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
+[Unreleased]: https://github.com/tiborgats/native-theme/compare/v0.8.0...HEAD
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tiborgats/native-theme/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/tiborgats/native-theme/compare/v0.7.0...v0.7.1
