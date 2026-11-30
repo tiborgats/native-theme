@@ -74,17 +74,17 @@ impl Preset {
         Self::Ios13,
     ];
 
-    /// The preset of the platform this runs on, without a reader feature
-    /// (spec §6): Linux by the desktop (KDE → `KdeBreeze`, else `Adwaita`),
-    /// macOS by its generation (≥ 26 → `MacosTahoe`, else `MacosMonterey`),
-    /// Windows → `Windows11`, iOS → `Ios13`, Android → `Material3`, any other
-    /// target → `Adwaita`.
+    /// The preset of the platform this runs on: Linux by the desktop
+    /// (KDE → `KdeBreeze`, else `Adwaita`), macOS by its generation
+    /// (≥ 26 → `MacosTahoe`, else `MacosMonterey`), Windows → `Windows11`,
+    /// iOS → `Ios13`, Android → `Material3`, any other target → `Adwaita`.
     ///
-    /// The Linux, macOS and Windows answers are 0.7.2's
-    /// `platform_preset_name`'s: the
-    /// desktop the last system read refined (before one, `XDG_CURRENT_DESKTOP`
-    /// and, with the `kde` feature, a `kdeglobals` file), and the macOS
-    /// version read through the `macos` feature, `MacosMonterey` without it.
+    /// Works without any reader feature enabled: on Linux it takes the
+    /// desktop the last system read refined, or before one
+    /// `XDG_CURRENT_DESKTOP` (and, with the `kde` feature, a `kdeglobals`
+    /// file where that names no known desktop); on macOS it checks the OS
+    /// version when the `macos` feature is enabled and returns
+    /// `MacosMonterey` otherwise.
     #[must_use]
     pub fn detect() -> Self {
         #[cfg(target_os = "linux")]
@@ -136,8 +136,8 @@ impl Preset {
         Self::ALL.iter().copied().find(|p| p.as_str() == name)
     }
 
-    /// The machine-readable name, as 0.7.2's preset keys spell it
-    /// (`src/presets.rs`, the bundled presets' table).
+    /// The kebab-case identifier of this preset (for example `"kde-breeze"`),
+    /// accepted by [`Preset::from_name`] and TOML `base` fields.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -151,8 +151,8 @@ impl Preset {
         }
     }
 
-    /// The human-readable name, as 0.7.2's display names spell it
-    /// (`src/presets.rs`, the bundled presets' table).
+    /// The human-readable display name of this preset (for example
+    /// `"KDE Breeze"`).
     #[must_use]
     pub fn display_name(self) -> &'static str {
         match self {
@@ -167,17 +167,15 @@ impl Preset {
     }
 
     /// The presets meant for the platform this runs on, in [`Preset::ALL`]'s
-    /// order: 0.7.2's `Theme::list_presets_for_platform` filter
-    /// (`native-theme/src/presets.rs`, the platform tags of its
-    /// `PRESET_INFOS` and its `detect_platform`) without the community
-    /// presets, whose colours are palettes in the 0.8.0 model
-    /// ([`Palette::BUNDLED_NAMES`]). A preset is offered where the platform's
-    /// tag starts with one of its tags, or everywhere where it has none
-    /// (Material 3): `KdeBreeze` on a KDE desktop, `Adwaita` on Linux,
-    /// `Windows11` on Windows, the two macOS presets on macOS, `Ios13` on
-    /// macOS and iOS. The tag is the target OS's, and on Linux `linux-kde`
-    /// where the desktop read at run time
-    /// (`detect::detect_linux_desktop`, Linux only) is KDE.
+    /// order: `Adwaita`, `KdeBreeze` and `Material3` on KDE Linux; `Adwaita`
+    /// and `Material3` on other Linux desktops and on any target other than
+    /// Linux, Windows, macOS and iOS; `Windows11` and `Material3` on Windows;
+    /// `MacosMonterey`, `MacosTahoe`, `Material3` and `Ios13` on macOS;
+    /// `Material3` and `Ios13` on iOS.
+    ///
+    /// Community colour schemes (Catppuccin, Nord, Dracula, …) are
+    /// [`Palette`]s layered over any preset rather than presets of their own
+    /// (see [`Palette::BUNDLED_NAMES`]).
     #[must_use]
     pub fn list_for_platform() -> Vec<Self> {
         Self::for_platform_tag(platform_tag())
@@ -280,14 +278,23 @@ impl Palettes {
     }
 }
 
-/// A theme to resolve: a preset, the context it resolves for by default, the
-/// system's settings, a name, palettes, an accent, patches and transforms,
-/// each where given (spec §6).
+/// A configurable theme recipe that resolves into a [`ResolvedTheme`] for a
+/// given [`ThemeContext`].
 ///
-/// [`resolve`](Self::resolve) runs the preset's builder. Only `kde-breeze`'s
-/// is written, and it does not apply the palette or the accent yet; every
-/// other preset resolves to a theme that states nothing (plan, M1, M2):
-/// scaffolding until each preset's builder lands, not a theme to draw with.
+/// A `Theme` layers its inputs from lowest to highest precedence:
+///
+/// 1. Base [`Preset`] (one of the seven compiled platform presets)
+/// 2. Optional live OS settings ([`SystemOverrides`], populated by
+///    [`Theme::from_system`])
+/// 3. Optional [`Palette`] (single or light/dark pair) and explicit accent
+///    [`Color`]
+/// 4. Optional [`ThemePatch`]es and post-resolve transform closures
+///
+/// Nothing is resolved until you call [`resolve`](Self::resolve) or
+/// [`resolve_current`](Self::resolve_current). Start from
+/// [`Theme::from_system`], [`Theme::from_system_or_default`],
+/// [`Theme::preset`], [`Theme::for_current_platform`], or (with the `toml`
+/// feature) `Theme::from_toml`.
 #[derive(Clone)]
 pub struct Theme {
     preset: Preset,
@@ -345,43 +352,37 @@ impl Theme {
         Self::preset(Preset::detect())
     }
 
-    /// The theme of the system's settings (spec §8): the platform's preset
-    /// ([`Preset::detect`]) read by that platform's reader, and the theme of
-    /// the snapshot it returns: the snapshot's preset, its context as the
-    /// theme's [context](Self::context) and its settings as the theme's
-    /// [system settings](Self::system_overrides), whose non-fatal fallbacks
-    /// [`diagnostics`](Self::diagnostics) returns.
+    /// Read the running OS's theme and lay it over the platform's preset.
     ///
-    /// The KDE reader (the `kde` feature) and the GNOME reader (the `portal`
-    /// feature) are written, on Linux, the macOS reader (the `macos`
-    /// feature), for the generation's preset, and the Windows reader (the
-    /// `windows` feature); each other platform's comes with its preset's
-    /// builder (plan, M2). On Linux the reader is chosen as 0.7.2's
-    /// pipeline chooses it, by the desktop it refines (`linux_reader_kind`):
-    /// the GNOME reader on GNOME and Budgie, the KDE reader on KDE, and on any
-    /// other desktop no reader: the theme is then the `adwaita` preset alone,
-    /// with no system settings, in the scheme and the motion level the system
-    /// is in (0.7.2's `linux_fallback`).
+    /// Uses the platform reader for the running environment: KDE Plasma
+    /// (`kde`), GNOME and Budgie (`portal`), macOS (`macos`), or Windows
+    /// (`windows`). On other Linux desktops, returns the `adwaita` preset with
+    /// the detected light/dark scheme and reduced-motion preference.
+    ///
+    /// The returned theme carries the OS's [`ThemeContext`] (readable via
+    /// [`context`](Self::context)), the live [`SystemOverrides`] (readable via
+    /// [`system_overrides`](Self::system_overrides)), and any non-fatal reader
+    /// fallbacks (readable via [`diagnostics`](Self::diagnostics)).
     ///
     /// # Errors
     ///
-    /// [`Error::FeatureDisabled`] where the platform's reader feature is off,
-    /// [`Error::PlatformUnsupported`] where the platform has no reader yet,
-    /// and the reader's error where it fails.
+    /// Returns [`Error::FeatureDisabled`] when the platform's reader feature
+    /// is disabled, [`Error::PlatformUnsupported`] on operating systems
+    /// without a reader, or [`Error::ReaderFailed`] when the reader fails.
     pub fn from_system() -> Result<Self, Error> {
         Self::from_read(Self::read_system_cached(Preset::detect()), None)
     }
 
-    /// The theme [`from_system`](Self::from_system) reads, with `preset` in
-    /// place of the snapshot's. The OS-version diagnostic (spec §8) is then
-    /// `preset`'s: on macOS and Windows, where `preset` is one of the
-    /// running platform's generations, the running version against that
-    /// generation's verified versions, as 0.7.2's `pinned_pipeline` matched
-    /// the pinned row; for any other preset none.
+    /// Like [`from_system`](Self::from_system), but lays the OS's live
+    /// settings over `preset` instead of the detected platform preset.
+    ///
+    /// On macOS and Windows, if `preset` belongs to one of that platform's
+    /// visual generations, [`diagnostics`](Self::diagnostics) reports any
+    /// mismatch between the running OS version and `preset`'s verified range.
     ///
     /// # Errors
     ///
-    /// As [`from_system`](Self::from_system).
+    /// Same as [`from_system`](Self::from_system).
     pub fn from_system_with_preset(preset: Preset) -> Result<Self, Error> {
         Self::from_read(
             Self::read_system_cached(Preset::detect()),
@@ -625,8 +626,8 @@ impl Theme {
         }
     }
 
-    /// This theme with the explicit name `name`, which names every resolved
-    /// theme (spec §6, resolution step 2).
+    /// This theme with the explicit display name `name`, which names every
+    /// resolved theme.
     #[must_use]
     pub fn with_name(mut self, name: impl Into<Arc<str>>) -> Self {
         self.name = Some(name.into());
@@ -700,37 +701,43 @@ impl Theme {
         self
     }
 
-    /// This theme keeping its palette and its explicit accent in a resolve
-    /// for `Contrast::High` where `preserve` is true. Where it is false (the
-    /// default), a resolve for `High` passes neither on where `High` is
-    /// available for the context's scheme, and does not take `High` while
-    /// either is active: the nearest available level below it is resolved
-    /// with them (spec §6, resolution step 1).
+    /// Control whether a custom [`Palette`] or explicit accent stays active
+    /// when resolving for [`Contrast::High`].
+    ///
+    /// By default (`false`), requesting `Contrast::High` suspends any palette
+    /// and explicit accent where the preset or the OS supplies high-contrast
+    /// colours for the context's scheme, so the accessibility colours win;
+    /// where neither does, the palette and accent stay and the nearest
+    /// available contrast level below `High` is resolved with them. Pass
+    /// `true` to keep the palette and accent under `Contrast::High` as well:
+    /// `High` is then resolved with them where it is available for the
+    /// effective scheme.
     #[must_use]
     pub fn preserve_palette_in_high_contrast(mut self, preserve: bool) -> Self {
         self.preserve_palette_in_high_contrast = preserve;
         self
     }
 
-    /// This theme with the explicit accent `accent`, laid over the
-    /// palette's (spec §6, resolution step 2).
+    /// This theme with the explicit accent `accent`, layered over any
+    /// palette's accent and recolouring the preset using its platform's own
+    /// accent derivation rules.
     #[must_use]
     pub fn with_accent(mut self, accent: Color) -> Self {
         self.accent = Some(accent);
         self
     }
 
-    /// This theme with `patch` applied onto every resolved theme, after the
-    /// patches given before it and before the transforms (spec §6,
-    /// resolution step 3; [`ResolvedTheme::apply_patch`]).
+    /// This theme with `patch` applied onto every resolved theme, after any
+    /// earlier patches and before transforms (see
+    /// [`ResolvedTheme::apply_patch`]).
     #[must_use]
     pub fn with_patch(mut self, patch: ThemePatch) -> Self {
         self.patches.push(patch);
         self
     }
 
-    /// This theme with `f` run on every resolved theme, after the transforms
-    /// given before it (spec §6, resolution step 4).
+    /// This theme with `f` run on every resolved theme, after all patches and
+    /// earlier transforms.
     #[must_use]
     pub fn with_transform(
         mut self,
@@ -755,14 +762,18 @@ impl Theme {
             .map_or(&[], |system| system.diagnostics.as_slice())
     }
 
-    /// The theme resolved for `ctx` (spec §6, "Resolution Algorithm"): the
-    /// effective context and the active palette (step 1), the preset's
-    /// builder run with them (step 2), then the patches (step 3) and the
-    /// transforms (step 4), each in the order given.
+    /// Resolve this theme for `ctx`:
     ///
-    /// The name is the explicit name, else the active palette's, else the
-    /// system's theme name unless the system was read in the other scheme
-    /// than the effective one, else the preset's display name.
+    /// 1. Compute the effective [`ThemeContext`] and active [`Palette`].
+    /// 2. Build the base [`ResolvedTheme`] from the preset, system overrides,
+    ///    palette, and accent.
+    /// 3. Apply each [`ThemePatch`] in insertion order.
+    /// 4. Run each transform closure in insertion order.
+    ///
+    /// The resolved theme's `name` is the explicit name (`with_name`), else
+    /// the active palette's name, else the system theme name (when the
+    /// effective scheme matches the one read from the OS), else the preset's
+    /// display name.
     #[must_use]
     pub fn resolve(&self, ctx: &ThemeContext) -> ResolvedTheme {
         let (effective, inputs) = self.effective_inputs(ctx);

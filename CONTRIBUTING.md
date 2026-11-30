@@ -222,9 +222,11 @@ CI sets `RUSTFLAGS=-Dwarnings`, so any clippy warning is treated as an error.
 
 ## Feature flags
 
-The core `native-theme` crate has several feature flags:
+The core `native-theme` crate has the following feature flags:
 
-- **Platform readers:** `kde`, `portal`, `windows`, `macos`, `linux` (meta: kde+portal), `native` (meta: all); `linux-kde` and `linux-portal` are aliases of `kde` and `portal`
+- **Default:** `palettes` (15 bundled community colour palettes)
+- **Serialization & theme files:** `serde` (`Serialize`/`Deserialize` on inputs, `Serialize` on `ResolvedTheme`), `toml` (`Theme::from_toml`, `Palette::from_toml`, `ThemePatch::from_toml`; implies `serde`)
+- **Platform readers:** `kde`, `portal`, `windows`, `macos`, `linux` (meta: `kde` + `portal`), `native` (meta: all); `linux-kde` and `linux-portal` are aliases of `kde` and `portal`
 - **Icons:** `system-icons`, `material-icons`, `lucide-icons`
 - **Watching:** `watch` (runtime theme change notifications)
 - **Rendering:** `svg-rasterize` (resvg-backed SVG→RGBA rasterisation)
@@ -259,8 +261,8 @@ git log --oneline -30
 ```
 
 Pre-1.0, breaking changes in minor versions are allowed and expected — just
-ensure they appear in `CHANGELOG.md` under the `[Unreleased]` section (create it above the latest release if there
-is none).
+ensure they appear in `CHANGELOG.md` under the unreleased version's section at the top
+(`## [X.Y.Z] - unreleased`; create it above the latest release if there is none).
 
 ## Pull request workflow
 

@@ -14,52 +14,36 @@ use crate::scope;
 const ARROW_WIDTH: f32 = 0.7;
 const ARROW_HEIGHT: f32 = 0.45;
 
-/// A drop-down: egui's own `ComboBox` in the combo-box scope, as tall as its text and padding
-/// make it — `combo_box.*`.
+/// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
+/// its text and theme padding (`combo_box`).
 ///
-/// **Tier W.** One `egui::ComboBox` (`egui/src/containers/combo_box.rs`) in the
-/// `Role::ComboBox` scope, whose cell carries `combo_box.*` — its fill, hover fill, hover
-/// outline, the fill and border while its popup is open, font, border, padding, `min_height` as `interact_size.y`, `arrow_icon_size` as
-/// `icon_width` and `arrow_area_width` as `icon_width + icon_spacing` — and its popup in that
-/// role's style (`ComboBox::popup_style`, `:199`), with one per-instance change to the scope:
+/// **Tier W.** Wraps `egui::ComboBox` in the `Role::ComboBox` scope (which
+/// carries the theme's fill, hover fill, open fill/border, font, border,
+/// padding, minimum height, and arrow geometry) and styles its popup with that
+/// role, adding two adjustments:
 ///
-/// **The arrow is an open chevron.** KDE, GNOME and Windows draw the drop-down's arrow as a
-/// chevron (`docs/platform-facts.md` §2.24, `arrow_icon_size`), where egui fills a triangle
-/// (`paint_default_icon`, `:472-486`); the drop-down paints, through `ComboBox::icon`
-/// (`:155`), a chevron over the rectangle egui's triangle spans — `0.7` of its box wide and
-/// `0.45` tall — stroked in the interaction state's `fg_stroke`, colour and width.
+/// * **Open chevron arrow.** KDE, GNOME, and Windows draw a stroked chevron
+///   (`docs/platform-facts.md` §2.24) where egui fills a triangle; this widget
+///   paints a chevron over the rectangle egui's triangle spans, in the
+///   interaction state's `fg_stroke`. egui makes the arrow's box square and the
+///   content as tall as the taller of the text and that box, so where the
+///   theme's arrow size is taller than the selected text's line, the box is
+///   that line's height and the spacing before it grows by the difference: the
+///   arrow's column keeps its stated width, the drop-down its text's height, and
+///   the chevron is painted at the stated size.
+/// * **Theme side padding.** egui pads its button by one `button_padding.x` on
+///   both sides; here the text starts `combo_box.field(NONE)`'s left padding
+///   inside the border, and where the field's right padding and
+///   `combo_box.arrow_area_width` are stated, the chevron is centred in a
+///   column that wide, ending that padding inside the border.
 ///
-/// egui makes the arrow's box square, `Vec2::splat(icon_width)` (`:342`), and the content as
-/// tall as the taller of the text and that box (`:361`), so an `arrow_icon_size` taller than
-/// the text would raise the drop-down above its text and padding, and above `min_height`
-/// where those meet it. A platform's arrow sits in its own column the drop-down's full height
-/// and sets no height of its own: Breeze's `SC_ComboBoxArrow` is a `MenuButton_IndicatorWidth`
-/// column, WinUI's a 38px column (`docs/platform-facts.md` §2.24). So where `icon_width` is
-/// taller than the selected text's line, this scope's `icon_width` is that line's height and
-/// its `icon_spacing` grows by the difference, which keeps the arrow's column as wide as the
-/// theme states, and the chevron is painted in a box of the stated `icon_width`, centred on
-/// its height, so it is the size the theme states. Where the text is as tall as the arrow's box
-/// or taller, egui's own layout stands.
+/// Layout, interaction, popup management, keyboard handling, and accessibility
+/// (`Role::ComboBox`) are handled by egui. Show it with [`ComboBox::show_ui`].
 ///
-/// **The sides are the theme's.** egui pads its button by one `button_padding.x` on both sides
-/// (`combo_box_dyn`), where a platform pads the text and places the arrow's column apart:
-/// Breeze pads the text 6 and puts its 20px column flush at the frame, the arrow centred in it
-/// (`docs/platform-facts.md` §2.24). So where the theme states `border.padding.left`, the
-/// scope's `button_padding.x` is that side plus the border's width, which starts the text
-/// there; and where it states `border.padding.right` and `arrow_area_width`, the chevron is
-/// centred in a column that wide ending that padding and the border inside the frame's right
-/// edge.
+/// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
+/// scope and fades the control by `combo_box.disabled_opacity`.
 ///
-/// Everything else is egui's: layout, interaction, the popup, keyboard and accessibility
-/// (`Role::ComboBox`). `Ui::add` takes an `egui::Widget`, and a drop-down's contents are
-/// a closure, so this, like egui's own, is shown with [`ComboBox::show_ui`].
-///
-/// `.enabled(false)`, or a disabled calling `Ui`, opens the role's `Disabled` scope, whose
-/// cell carries `combo_box.disabled_background` and `disabled_text_color`, and disables the
-/// drop-down, which egui then fades by the cell's `disabled_alpha`,
-/// `combo_box.disabled_opacity`.
-///
-/// With no atlas installed, it is `egui::ComboBox` with no change.
+/// With no atlas installed, it behaves identically to `egui::ComboBox`.
 #[must_use = "You should call .show_ui()"]
 pub struct ComboBox {
     id_salt: egui::IdSalt,
@@ -171,9 +155,9 @@ impl ComboBox {
             let border = sides
                 .and_then(|s| s.border)
                 .unwrap_or(ui.visuals().widgets.inactive.bg_stroke.width);
-            // The text `combo_box.border.padding.left` inside the border: egui pads its button by
-            // one `button_padding.x` on both sides (`combo_box_dyn`), which the scope holds as
-            // the pair's single value.
+            // The text `combo_box.field(NONE)`'s left padding inside the border: egui pads its
+            // button by one `button_padding.x` on both sides (`combo_box_dyn`), which the scope
+            // holds as the pair's single value.
             if let Some(left) = sides.and_then(|s| s.left) {
                 ui.spacing_mut().button_padding.x = left + border;
             }
@@ -291,7 +275,7 @@ impl ComboBox {
     }
 }
 
-/// The drop-down's stated sides, from `combo_box`: its `border.padding` left and right, its
+/// The drop-down's stated sides, from `combo_box`: its field's padding left and right, its
 /// border's width, and its arrow column's width (`arrow_area_width`), each `None` where the
 /// theme states none and egui's own stays (the border's, the scope's resting outline's width).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -325,7 +309,7 @@ impl Sides {
     }
 
     /// Where the arrow's column is centred: the column `arrow_area_width` wide, at the button's
-    /// right edge inside its border and `border.padding.right` — Breeze centres its arrow in
+    /// right edge inside its border and the field's right padding — Breeze centres its arrow in
     /// its `MenuButton_IndicatorWidth` column (`docs/platform-facts.md` §2.24). `icon` is the
     /// box egui hands the icon, flush right in the content, which ends `margin` (the frame's
     /// total right margin) inside the button's edge (`combo_box_dyn`), and `border` the border's

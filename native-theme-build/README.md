@@ -1,30 +1,38 @@
 # native-theme-build
 
-Build-time code generation for [native-theme](https://crates.io/crates/native-theme)
-custom icon roles.
+Build-time code generator for custom icon roles in
+[native-theme](https://crates.io/crates/native-theme).
+
+[What it does](#what-it-does) · [Quick start](#quick-start) · [Core concepts](#core-concepts) · [Directory layout & mappings](#directory-layout--mappings) · [Multi-file builder](#multi-file-builder) · [Compile-time checks](#compile-time-checks)
 
 ## What it does
 
-Reads a TOML file describing your app's custom icon roles at build time and
-generates a Rust enum that implements `native_theme::icons::IconProvider`. The
-generated enum maps each role to its platform-specific identifier (SF Symbols,
-Segoe Fluent, freedesktop, Material, Lucide) and optionally embeds bundled SVG
-data via `include_bytes!`.
+Reads a TOML manifest of your app's custom icon roles in `build.rs` and
+generates a Rust enum implementing `native_theme::icons::IconProvider`:
 
-Use this when your app needs domain-specific icons (for example `PlayPause`,
-`SkipForward`, `GitBranch`) that aren't in `native-theme`'s built-in `IconRole`.
-If the bundled `IconRole` variants cover your needs, you don't need this crate.
+```text
+icons/icons.toml + */mapping.toml + *.svg
+                  │
+                  ▼  build.rs (native-theme-build)
+         $OUT_DIR/app_icon.rs
+                  │  include!
+                  ▼  runtime (native-theme only)
+       enum AppIcon: IconProvider
+```
 
-## How it fits
+Each generated variant maps to its platform-specific identifier (SF Symbols,
+Segoe Fluent, freedesktop, Material, Lucide) and optionally embeds bundled SVGs
+via `include_bytes!`. Your final binary links against `native-theme` only —
+nothing from `native-theme-build` ships at runtime.
 
-This crate is a *build-time* dependency. Your final binary links against
-`native-theme` only — nothing from `native-theme-build` is linked into it. You add
-it to `[build-dependencies]` and call it from `build.rs`. It builds with Rust
-1.88 or newer, the workspace's `rust-version`.
+Use this crate when you need domain-specific icons (e.g. `PlayPause`,
+`SkipForward`, `GitBranch`) beyond `native-theme`'s built-in `IconRole`.
+**MSRV:** Rust 1.88.0.
 
 ## Quick start
 
-Add the build dependency, and native-theme, which the generated code names:
+Add `native-theme-build` under `[build-dependencies]` and `native-theme` (with
+the icon set features you use) under `[dependencies]`:
 
 ```toml
 [build-dependencies]
@@ -34,12 +42,12 @@ native-theme-build = "0.8"
 native-theme = { version = "0.8", features = ["material-icons"] }
 ```
 
-native-theme's loaders give `None` without their set's feature, for a
-generated enum too: `material-icons` for a bundled `material` theme,
-`lucide-icons` for `lucide`, and `system-icons` for the `sf-symbols`,
-`segoe-fluent` and `freedesktop` names.
+> Enable the runtime feature matching each icon set you load: `material-icons`
+> for `material`, `lucide-icons` for `lucide`, and `system-icons` for
+> `sf-symbols`, `segoe-fluent`, and `freedesktop`. Loaders return `None` when
+> their feature is disabled.
 
-Describe your icons in TOML:
+1. Describe your roles and themes in `icons/icons.toml`:
 
 ```toml
 # icons/icons.toml
@@ -49,11 +57,11 @@ bundled-themes = ["material"]
 system-themes = ["sf-symbols", "segoe-fluent", "freedesktop"]
 ```
 
-A theme name is one of `material`, `lucide`, `sf-symbols`, `segoe-fluent` and
-`freedesktop`. Each listed theme needs its own `mapping.toml` in a folder of
-that name next to the TOML file (see [Directory layout](#directory-layout)).
+Valid theme names are `material`, `lucide`, `sf-symbols`, `segoe-fluent`, and
+`freedesktop`. Each listed theme needs a `<theme>/mapping.toml` beside the
+master TOML (see [Directory layout & mappings](#directory-layout--mappings)).
 
-Generate the enum in `build.rs`:
+2. Generate the enum in `build.rs`:
 
 ```rust,no_run
 use native_theme_build::UnwrapOrExit;
@@ -66,17 +74,13 @@ fn main() {
 }
 ```
 
-The generated file is named after `name` in snake_case (`app_icon.rs`), or
-after the `.enum_name()` override when the builder sets one. Include it in your
-app:
+3. Include the generated file (named `<name>.rs` in snake_case, or after
+   `.enum_name()` when overridden) and load icons:
 
-<!-- `ignore`: `OUT_DIR` exists only in a crate with a build script, and a
-doctest has none, so this line cannot compile on its own. -->
+<!-- `ignore`: `OUT_DIR` exists only in a crate with a build script. -->
 ```rust,ignore
 include!(concat!(env!("OUT_DIR"), "/app_icon.rs"));
 ```
-
-and use it:
 
 ```rust,no_run
 use native_theme::icons::MaterialLoader;
@@ -93,42 +97,45 @@ use native_theme::icons::MaterialLoader;
 let icon = MaterialLoader::new(&AppIcon::PlayPause).load();
 ```
 
-An application that depends on a connector alone generates the enum with the
-connector's re-export of native-theme as its crate path,
+If your app depends only on a connector crate, point the generator at the
+connector's re-export instead:
 `IconGenerator::new().crate_path("native_theme_iced::native_theme")` (or
-`native_theme_gpui::native_theme`, `native_theme_egui::native_theme`), and
-names the loaders through it.
+`native_theme_gpui::native_theme`, `native_theme_egui::native_theme`), and name
+the loaders through it (`native_theme_iced::native_theme::icons::MaterialLoader`).
 
 ## Core concepts
 
-- **Role** — a semantic name (`PlayPause`). Declared in `roles = [...]`; becomes a PascalCase enum variant.
-- **Bundled theme** — SVG assets that ship inside your binary via `include_bytes!`. Declared in `bundled-themes`.
-- **System theme** — identifier-only mapping. The actual icon is looked up at runtime by the OS (SF Symbols on macOS, Segoe Fluent on Windows, freedesktop on Linux). Declared in `system-themes`.
-- **Generated enum** — produced at build time into `$OUT_DIR`. Implements `native_theme::icons::IconProvider`, so it plugs into every per-set loader (`MaterialLoader::new(&icon)`, `FreedesktopLoader::new(&icon)`, …).
+- **Role** — a kebab-case name in `roles = [...]` that becomes a PascalCase enum
+  variant (`"play-pause"` → `PlayPause`).
+- **Bundled theme** (`bundled-themes`) — embeds local SVG files into your binary
+  with `include_bytes!`.
+- **System theme** (`system-themes`) — maps roles to OS icon identifiers looked
+  up at runtime (SF Symbols on macOS, Segoe Fluent on Windows, freedesktop on
+  Linux).
+- **Generated enum** — written into `$OUT_DIR`, implementing
+  `native_theme::icons::IconProvider` for use with every per-set loader.
 
-## Common recipes
-
-### Directory layout
+## Directory layout & mappings
 
 ```text
 icons/
-  icons.toml           # master TOML passed to generate_icons()
+  icons.toml           # master manifest passed to generate_icons()
   material/
-    mapping.toml       # role → SVG filename
+    mapping.toml       # role → SVG filename (without .svg)
     play_pause.svg
     skip_next.svg
     volume_up.svg
   sf-symbols/
     mapping.toml       # role → SF Symbol name
   segoe-fluent/
-    mapping.toml       # role → Segoe Fluent glyph (see Mapping format)
+    mapping.toml       # role → Segoe Fluent codepoint/name or stock icon
   freedesktop/
-    mapping.toml       # role → freedesktop icon name
+    mapping.toml       # role → freedesktop icon name (supports DE overrides)
 ```
 
 ### Mapping format
 
-Simple form:
+Simple mapping:
 
 ```toml
 play-pause = "play_pause"
@@ -136,28 +143,25 @@ skip-forward = "skip_next"
 volume-up = "volume_up"
 ```
 
-DE-aware form, for freedesktop, where different desktop environments use
-different names:
+Desktop-environment-aware mapping, for freedesktop, where desktops name icons
+differently (a bundled theme rejects it, as it embeds one SVG per role):
 
 ```toml
 play-pause = { kde = "media-playback-start", default = "media-play" }
 ```
 
-A `default` key is required for every DE-aware entry; it is the name on every
-other desktop and on every other platform, as the desktop is read on Linux
-only. A bundled theme rejects the form, since it embeds one SVG per role. The
-desktop keys are `kde`, `gnome`, `xfce`, `cinnamon`, `mate`, `lxqt`, `budgie`,
-`hyprland`, `sway`, `river`, `niri`, `wayfire` and `cosmic`; an unknown key is a
-warning.
+- Every DE-aware table requires a `default` key (used on unlisted Linux desktops
+  and non-Linux platforms).
+- Recognized desktop keys: `kde`, `gnome`, `xfce`, `cinnamon`, `mate`, `lxqt`,
+  `budgie`, `hyprland`, `sway`, `river`, `niri`, `wayfire`, `cosmic`. Unknown
+  keys emit a `cargo::warning`.
+- `segoe-fluent` values accept a hex codepoint (`"0xE8BB"`), a known Segoe
+  Fluent glyph name (`"ChromeClose"`), or a Windows stock icon (`"SIID_*"`,
+  `"IDI_QUESTION"`). Other names return `None` from `SegoeFluentLoader`.
 
-A `segoe-fluent` value is a codepoint written `0x…` (`0xE8BB`), a Segoe Fluent
-glyph name native-theme knows (`ChromeClose`), or a Windows stock icon
-(`SIID_*`, `IDI_QUESTION`); native-theme's `SegoeFluentLoader` loads nothing
-for any other name.
+## Multi-file builder
 
-### Multi-file builder
-
-For projects with several TOML files or a custom enum name:
+Combine multiple manifests or customize the enum name:
 
 ```rust,no_run
 use native_theme_build::UnwrapOrExit;
@@ -174,41 +178,41 @@ fn main() {
 }
 ```
 
-Paths are resolved relative to `CARGO_MANIFEST_DIR`. Both APIs emit
-`cargo::rerun-if-changed` directives so edits to any TOML or SVG trigger a
-rebuild.
+Paths resolve relative to `CARGO_MANIFEST_DIR`, and `emit_cargo_directives()`
+emits `cargo::rerun-if-changed` for every TOML and SVG file.
 
-### What compile-time validation catches
+## Compile-time checks
 
-- A role is missing from a mapping file (every role must be present in every theme)
-- An SVG file is missing for a bundled theme
-- A role name appears in a mapping file but is not declared in the master TOML
-- A role is declared in two TOML files (multi-source builder), or twice in one
-- A DE-aware entry is missing its `default` key, or sits in a bundled theme
-- An unknown theme name, or a theme listed twice or in both lists
-- A role or enum name that makes no Rust identifier, or two roles that make the
-  same variant
-- An icon name that is empty, or holds control or invisible characters, a path
-  separator or `..`
-- A `.crate_path()` or `.derive()` value that is not a Rust path
+`native-theme-build` fails the build with `cargo::error` (via
+`.unwrap_or_exit()`, naming the file involved where there is one) when:
 
-With `.unwrap_or_exit()`, each is printed as a `cargo::error` that names the
-file involved where there is one. Warnings, such as an SVG no mapping names, an
-unknown desktop key or a config with no roles or no themes, go out as
-`cargo::warning` lines from `.emit_cargo_directives()`.
+- Any declared role is missing from a theme's `mapping.toml`, or a mapping
+  references an undeclared role
+- A bundled theme's SVG file is missing on disk
+- A role is duplicated within a manifest or across multi-source manifests
+- A DE-aware mapping lacks `default` or appears in a bundled theme
+- A theme name is unknown, duplicated, or listed in both `bundled-themes` and
+  `system-themes`
+- A role, enum name, `.crate_path()`, or `.derive()` is not a valid Rust
+  identifier/path, or two roles collide onto the same PascalCase variant
+- An icon name is empty, contains control/invisible characters, path separators,
+  or `..`
+
+Non-fatal issues (unused SVG files, unknown desktop keys, empty role/theme
+lists) are reported as `cargo::warning` lines by `.emit_cargo_directives()`.
 
 ## Links
 
 - [API reference on docs.rs](https://docs.rs/native-theme-build)
-- [`native-theme` crate](../native-theme/) — the runtime side
+- [`native-theme` crate](../native-theme/)
 - [CHANGELOG](../CHANGELOG.md)
 
 ## License
 
 Licensed under any of
 
-- [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
-- [MIT License](http://opensource.org/licenses/MIT)
+- [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+- [MIT License](https://opensource.org/licenses/MIT)
 - [0BSD License](https://opensource.org/license/0bsd)
 
 at your option.

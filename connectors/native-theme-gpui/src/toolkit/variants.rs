@@ -26,7 +26,7 @@
 //! [`crate::variants::switch_color`]
 //! reads the platform's from the model.
 //!
-//! Upstream citations are gpui-component 0.9.1's, but where one names its version.
+//! Upstream citations are gpui-component 0.9.1's, unless a citation names another version.
 
 use gpui::{App, Hsla};
 use gpui_component::ActiveTheme as _;

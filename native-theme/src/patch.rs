@@ -1908,22 +1908,26 @@ trait RescaledWidget {
 }
 
 impl ResolvedTheme {
-    /// `patch` applied onto this theme (spec §6, resolution step 3), as
-    /// [`Theme::with_patch`](super::Theme::with_patch) applies it; for use
-    /// inside a transform. In order: the colour roles it states (only the
-    /// roles: the parts derived from them keep their colours); the font
-    /// families, in the typography slots and in every text part and rule
-    /// whose family is the one replaced; the corner radii and the spacing
-    /// (never a stroke width, `border_width`, `border_opacity` or a
-    /// `min_size`); the widgets' rules, appended after the preset's, the
-    /// static widgets' part patches and the direct metrics; the custom
-    /// tokens, merged. A patch's scales therefore leave the rules it
-    /// appends as they are written.
+    /// Apply `patch` onto this resolved theme, in the same way
+    /// [`Theme::with_patch`](super::Theme::with_patch) does (useful inside a
+    /// transform closure).
     ///
-    /// It does not validate ([`ThemePatch::validate`] is the strict path): a
-    /// value of the patch that is not finite is not applied and the rest is,
-    /// each scale is clamped as the setters clamp it, and every scaled value
-    /// is kept finite.
+    /// Application order:
+    /// 1. `color_overrides` (colour roles only; already-derived widget parts
+    ///    keep their colours)
+    /// 2. `font_family` / `monospace_family` replacements and `corner_scale` /
+    ///    `spacing_scale` rescaling (stroke widths, `border_width`,
+    ///    `border_opacity`, and `min_size` are never rescaled)
+    /// 3. `widget_rules` (appended after the preset's rules), static widget
+    ///    part patches, and direct widget metrics
+    /// 4. `custom_colors` and `custom_metrics`
+    ///
+    /// Because scales run before widget rules, a patch's scales do not rescale
+    /// the rules it appends.
+    ///
+    /// This method does not return validation errors ([`ThemePatch::validate`]
+    /// is the strict check): non-finite values are ignored, scales are clamped
+    /// to their valid bounds, and scaled results stay finite.
     pub fn apply_patch(&mut self, patch: &ThemePatch) {
         patch.color_overrides.apply_to(&mut self.colors);
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
@@ -1951,23 +1955,32 @@ impl ResolvedTheme {
 // ThemePatch
 // ---------------------------------------------------------------------------
 
-/// Sparse changes laid over a resolved theme (spec §7, Tier 2), applied by
-/// [`Theme::with_patch`](super::Theme::with_patch) after the preset's
-/// builder and before the transforms, or by
-/// [`ResolvedTheme::apply_patch`] inside
-/// a transform. Within a patch the fields apply in the order they are
-/// declared here (spec §6, resolution step 3), so a patch's scales do not
-/// touch the rules it appends.
+/// Sparse overrides layered over a resolved theme.
 ///
-/// `with_patch` does not validate ([`validate`](Self::validate) and, with
-/// the `toml` feature, `from_toml` are the strict path): a value that is not
-/// finite is not applied and the rest of the patch is, so a resolve never
-/// emits `NaN`. A rule appended to a part is evaluated under the part's
-/// exclusive groups as the preset declared them: a rule meant only for an
-/// enabled widget says so with `not_states(DISABLED)`.
+/// Applied by [`Theme::with_patch`](super::Theme::with_patch) after the preset
+/// builder and before transforms, or directly via
+/// [`ResolvedTheme::apply_patch`]. Within a patch, colour overrides apply
+/// first, then font families and corner/spacing scales, then widget rules and
+/// metrics, and finally custom tokens — so a patch's scales do not rescale the
+/// widget rules it appends.
 ///
-/// ```text
-/// ThemePatch::new().button(ButtonRule::new().variant(Primary).states(HOVER).body(PartPatch::new().fill(..)))
+/// `with_patch` skips non-finite values silently so resolution never emits
+/// `NaN`. Call [`validate`](Self::validate) (or `ThemePatch::from_toml` with
+/// the `toml` feature) for strict validation. Appended rules share the target
+/// widget's exclusive state groups: for a rule that should apply only when
+/// enabled, add `.not_states(WidgetState::DISABLED)`.
+///
+/// ```rust
+/// use native_theme::{ButtonRule, ButtonVariant, Color, Paint, PartPatch, ThemePatch, WidgetState};
+///
+/// let orange = Color::from_srgb8(0xff, 0x66, 0x00, 0xff);
+/// let patch = ThemePatch::new().button(
+///     ButtonRule::new()
+///         .variant(ButtonVariant::Primary)
+///         .states(WidgetState::HOVER)
+///         .body(PartPatch::new().fill(Paint::Solid(orange))),
+/// );
+/// assert!(patch.validate().is_ok());
 /// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(

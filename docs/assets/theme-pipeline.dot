@@ -1,0 +1,80 @@
+// native-theme v0.8.0 — Theme resolution pipeline
+//
+// Rendered by ./scripts/generate_diagrams.sh (Graphviz `dot -Tsvg`).
+// Visualises how a `Theme` recipe layers inputs and resolves against a
+// `ThemeContext` into a `ResolvedTheme` for connectors and UI code.
+
+digraph theme_pipeline {
+    rankdir=LR;
+    bgcolor="transparent";
+    pad=0.3;
+    nodesep=0.28;
+    ranksep=0.65;
+    splines=spline;
+    compound=true;
+    newrank=true;
+    fontname="sans-serif";
+
+    node [shape=box, style="rounded,filled", fontname="sans-serif", fontsize=13,
+          penwidth=1.6, margin="0.22,0.11"];
+    edge [color="#64748b", fontname="sans-serif", fontsize=11, fontcolor="#475569",
+          penwidth=1.7, arrowsize=0.75, arrowhead=vee];
+
+    subgraph cluster_recipe {
+        label=<<FONT POINT-SIZE="12" COLOR="#2563eb"><B>Theme</B> <I>(layered recipe, lowest first)</I></FONT>>;
+        labeljust=l;
+        style="rounded,dashed";
+        color="#60a5fa";
+        penwidth=1.4;
+        margin=12;
+
+        preset [label=<<FONT FACE="monospace"><B>1. Preset</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">7 compiled platform presets</FONT>>,
+                width=2.9, fillcolor="#eff6ff", color="#2563eb", fontcolor="#1e3a8a"];
+
+        os [label=<<FONT FACE="monospace"><B>2. SystemOverrides</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">optional · live OS settings (<FONT FACE="monospace">from_system</FONT>)</FONT>>,
+            width=2.9, style="rounded,filled,dashed",
+            fillcolor="#f8fafc", color="#64748b", fontcolor="#1e293b"];
+
+        palette [label=<<FONT FACE="monospace"><B>3. Palette &amp; Accent</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">optional · palette (or light + dark) · accent</FONT>>,
+                 width=2.9, style="rounded,filled,dashed",
+                 fillcolor="#f8fafc", color="#64748b", fontcolor="#1e293b"];
+
+        patch [label=<<FONT FACE="monospace"><B>4. ThemePatch &amp; Transform</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569">optional · patches (code or TOML) · transforms</FONT>>,
+               width=2.9, style="rounded,filled,dashed",
+               fillcolor="#f8fafc", color="#64748b", fontcolor="#1e293b"];
+
+        { rank=same; preset -> os -> palette -> patch [color="#94a3b8", penwidth=1.2, arrowsize=0.55]; }
+    }
+
+    context [label=<<FONT FACE="monospace"><B>ThemeContext</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#78350f">scheme (Light / Dark) · contrast<BR/>motion · text_scale · LTR / RTL<BR/>window_active · reduced transparency</FONT>>,
+             width=2.9, fillcolor="#fffbeb", color="#d97706", fontcolor="#78350f"];
+
+    resolve [label=<<FONT FACE="monospace"><B>theme.resolve(&amp;ctx)</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#475569"><I>or resolve_current()</I></FONT>>,
+             shape=box, style="rounded,filled",
+             fillcolor="#f1f5f9", color="#475569", fontcolor="#0f172a", margin="0.20,0.14"];
+
+    subgraph cluster_resolved {
+        label=<<FONT POINT-SIZE="12" COLOR="#059669"><B>ResolvedTheme</B> <I>(ready to draw)</I></FONT>>;
+        labeljust=l;
+        style="rounded";
+        color="#34d399";
+        penwidth=1.5;
+        margin=12;
+
+        tokens [label=<<FONT FACE="monospace"><B>Global tokens</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#065f46">colors · typography · icons · layout<BR/>timings · motion_tokens · focus_ring<BR/>caret · elevations · window</FONT>>,
+                width=2.9, fillcolor="#ecfdf5", color="#059669", fontcolor="#064e3b"];
+
+        widgets [label=<<FONT FACE="monospace"><B>27 Widgets</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#065f46">queried by <FONT FACE="monospace">WidgetState</FONT> / variant / size<BR/><FONT FACE="monospace">button.body(HOVER)</FONT> → <FONT FACE="monospace">PartStyle</FONT><BR/><I>unstated: the toolkit's own look</I></FONT>>,
+                 width=2.9, fillcolor="#ecfdf5", color="#059669", fontcolor="#064e3b"];
+
+        { rank=same; widgets -> tokens [style=invis]; }
+    }
+
+    // Keep context in column 1 below the recipe cluster
+    { rank=same; context; preset; }
+    context -> preset [style=invis];
+
+    os -> resolve [ltail=cluster_recipe];
+    context -> resolve;
+    resolve -> tokens [lhead=cluster_resolved];
+}

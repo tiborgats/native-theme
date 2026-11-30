@@ -257,10 +257,11 @@ impl Color {
         [r, g, b, self.a]
     }
 
-    /// `self` composited over `backdrop` by Porter-Duff source-over, in
-    /// gamma-encoded sRGB on premultiplied values (the module's sources); a
-    /// result of alpha 0 is [`Color::TRANSPARENT`]. A colour of weight zero
-    /// contributes nothing, whatever its channels hold; a result channel that
+    /// `self` composited over `backdrop` by Porter-Duff source-over
+    /// (W3C Compositing and Blending Level 1), in gamma-encoded sRGB on
+    /// premultiplied values; a result of alpha 0 is [`Color::TRANSPARENT`].
+    /// A colour of weight zero contributes nothing, whatever its channels
+    /// hold; a result channel that
     /// is NaN (infinite terms of opposite sign) gives 0.0.
     #[must_use]
     pub fn composite_over(self, backdrop: Self) -> Self {
@@ -278,8 +279,8 @@ impl Color {
         }
     }
 
-    /// CSS `color-mix(in srgb, self (1 − t), other t)` on premultiplied
-    /// values (the module's sources): `t = 0.0` gives `self`, `t = 1.0`
+    /// CSS `color-mix(in srgb, self (1 − t), other t)` (CSS Color Module
+    /// Level 5) on premultiplied values: `t = 0.0` gives `self`, `t = 1.0`
     /// gives `other`. `t` is clamped to `0.0..=1.0`; a non-finite `t` gives
     /// 0.0. A colour of weight zero contributes nothing, whatever its
     /// channels hold; a result channel that is NaN (infinite terms of

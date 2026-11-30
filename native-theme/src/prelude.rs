@@ -15,11 +15,9 @@
 //! ([`ThemeContext`]), the result ([`ResolvedTheme`]) and the queries most
 //! drawing asks it ([`WidgetState`], [`ButtonQuery`], [`ControlSize`]), the
 //! user's accessibility settings ([`AccessibilityPreferences`]), and the
-//! crate's [`Error`] and [`Result`]: what the crate's smoke target,
-//! `tests/prelude_smoke.rs`, needs, and what of 0.7.2's prelude is still
-//! there. `Result` here takes one parameter, the value, so a glob import of
-//! the prelude hides the standard library's two-parameter `Result` in that
-//! scope.
+//! crate's [`Error`] and [`Result`]. `Result` here takes one parameter, the
+//! value, so a glob import of the prelude hides the standard library's
+//! two-parameter `Result` in that scope.
 
 pub use crate::{
     AccessibilityPreferences, ButtonQuery, Color, ControlSize, Error, Palette, Preset,

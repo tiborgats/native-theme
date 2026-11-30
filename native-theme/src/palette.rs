@@ -9,7 +9,8 @@ use super::query::Scheme;
 #[cfg(feature = "palettes")]
 mod bundled;
 
-/// The colours a theme is recoloured with, for one scheme (spec §7).
+/// Twenty colour slots used to recolour a platform preset for one colour
+/// scheme while keeping the preset's geometry, fonts, and materials.
 ///
 /// [`Theme::with_palette`](crate::Theme::with_palette) locks a theme
 /// to the palette's scheme; [`Theme::with_palettes`](crate::Theme::with_palettes)
@@ -23,9 +24,8 @@ mod bundled;
 /// [`from_name`](Self::from_name) finds one by its name in
 /// [`BUNDLED_NAMES`](Self::BUNDLED_NAMES). Every slot holds a colour the
 /// upstream defines; where the upstream states an opacity, the colour carries
-/// it as alpha (spec §7, "How a bundled palette's slots are filled"). Each
-/// constructor's documentation names, per slot, the upstream's colour and the
-/// rule that filled the slot:
+/// it as alpha. Each constructor's documentation names, per slot, the
+/// upstream's colour and the rule that filled the slot:
 ///
 /// - `U`: the upstream assigns the role (its words quoted).
 /// - `G1` to `G7`: the fallbacks for a slot no upstream role and no family
@@ -95,8 +95,8 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// The names [`from_name`](Self::from_name) knows, in the order of spec
-    /// §7's list; empty without the `palettes` feature.
+    /// The names accepted by [`from_name`](Self::from_name); empty without the
+    /// `palettes` feature.
     #[cfg(feature = "palettes")]
     pub const BUNDLED_NAMES: &'static [&'static str] = &[
         "catppuccin-latte",
@@ -116,8 +116,8 @@ impl Palette {
         "one-light",
     ];
 
-    /// The names [`from_name`](Self::from_name) knows, in the order of spec
-    /// §7's list; empty without the `palettes` feature.
+    /// The names accepted by [`from_name`](Self::from_name); empty without the
+    /// `palettes` feature.
     #[cfg(not(feature = "palettes"))]
     pub const BUNDLED_NAMES: &'static [&'static str] = &[];
 

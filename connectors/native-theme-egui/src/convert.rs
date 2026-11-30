@@ -345,16 +345,13 @@ pub(crate) fn button_padding_outside(base: egui::Vec2, padding: [Option<f32>; 4]
     egui::vec2(pair(left, right, base.x), pair(top, bottom, base.y))
 }
 
-/// A stated hover or pressed fill composited over the widget's idle fill (spec §6.1).
+/// Composite `layer` over `idle` using premultiplied gamma-space source-over
+/// (`layer + idle · (1 − layer.a)` via `egui::Color32::blend`).
 ///
-/// Source-over in premultiplied gamma space, `layer + idle · (1 − layer.a)`, done by
-/// ecolor's own `Color32::blend` (`ecolor/src/color32.rs:343-345`): an integer
-/// `gamma_multiply_u8` (`:289-298`) plus a saturating add, so it is total, panic-free and
-/// divides by no runtime value. An opaque layer returns itself exactly and an `a == 0` layer
-/// returns the idle fill exactly. Gamma space rather than linear light, as native-theme's
-/// straight-alpha composite argues (`native_theme::color::composite_over`). The result is
-/// rounded to `u8` in premultiplied space, so where the layer is translucent it can differ in
-/// rounding from that `f32` composite, which iced's and gpui's connectors use.
+/// An opaque `layer` returns itself and an `a == 0` layer returns `idle`.
+/// Because `ecolor` blends in premultiplied `u8` gamma space, translucent
+/// layers may differ slightly in rounding from
+/// [`native_theme::Color::composite_over`], which blends in `f32`.
 #[inline]
 #[must_use]
 pub fn composite_over(layer: Rgba, idle: Rgba) -> egui::Color32 {

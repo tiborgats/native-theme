@@ -1,31 +1,18 @@
-//! **Tier W**: egui's `Link` and `Hyperlink` in `link.*`'s state and visited colours.
+//! **Tier W**: egui's `Link` and `Hyperlink` in the theme's `link` colours.
 //!
-//! The connector grades `link.hover_text_color`, `link.active_text_color`,
-//! `link.hover_background` and `link.visited_text_color` DERIVED: a per-call colour egui's
-//! own `Link` takes. These functions are the ready-made form of that call.
+//! The text takes `link.label`'s colour for the link's state, each where the theme states
+//! it: disabled in a disabled `Ui`; else, by the link's interaction in the previous pass,
+//! pressed or hovered; else visited for a visited [`hyperlink`], else at rest. The scope's
+//! `hyperlink_color` is set to the same colour, so egui's own hover underline matches it. The
+//! text is underlined at rest where `link.label(NONE)`'s stated decoration is an underline,
+//! and its background is `link.container(NONE)`'s fill, `link.container(HOVER)`'s while
+//! hovered where a rule for `HOVER` states it.
 //!
-//! `Link` paints in `visuals.hyperlink_color` (`egui/src/widgets/hyperlink.rs:47`) only as a
-//! fallback, which `TextShape` puts in place of `Color32::PLACEHOLDER` alone
-//! (`epaint/src/shapes/text_shape.rs:25`), the colour of text with none of its own
-//! (`egui/src/widget_text.rs:423`). So the text is coloured with `WidgetText::color`: in a
-//! disabled `Ui` `link.disabled_text_color`; else, by the link's interaction in the previous
-//! pass (`Context::read_response`), `link.active_text_color` while pressed and
-//! `link.hover_text_color` while hovered; else `link.visited_text_color` for a visited
-//! [`hyperlink`] and `link.font.color` otherwise. The scope's `hyperlink_color` is set to the
-//! same colour, so egui's own hover underline matches it. `link.underline_enabled` underlines
-//! the text at rest (`WidgetText::underline`, drawn in the text's colour), and
-//! `link.background_color`, with `link.hover_background` composited over it while hovered, is
-//! the text's background (`WidgetText::background_color`); under the 0.8.0 model the hovered
-//! container's stated fill is that background, taken as it is (spec §9, step 2).
+//! What stays egui's: `Link` underlines itself on hover or focus whatever the resting
+//! underline states, a bare [`link`] carries no URL, so it has no visited colour, and a link
+//! wrapped over several rows answers on its first row only.
 //!
-//! A link wrapped over several rows answers on its first row only: a wrapped `Label` gives
-//! each further row an id of its own (`egui/src/widgets/label.rs:219-227`).
-//!
-//! What stays egui's: `Link` underlines itself on hover or focus
-//! (`egui/src/widgets/hyperlink.rs:50-54`) whatever `link.underline_enabled` states, and a
-//! bare [`link`] carries no URL, so it has no visited colour.
-//!
-//! With no atlas installed, both add egui's own widget unchanged.
+//! With no atlas installed, both render egui's own widget unchanged.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -55,7 +42,7 @@ fn visited_key() -> egui::Id {
 /// underline egui's own (spec §10, rule 0).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
-    /// `link.font.color`: the text at rest.
+    /// `link.label(NONE)`'s colour: the text at rest.
     pub(crate) text_color: Option<egui::Color32>,
     pub(crate) background_color: Option<egui::Color32>,
     /// The hovered background's whole fill: the theme's stated fill as it is.
@@ -147,7 +134,7 @@ pub fn link<'a>(ui: &egui::Ui, text: impl Into<egui::WidgetText>) -> impl egui::
     }
 }
 
-/// egui's `Hyperlink` in `link.*`'s colours, with `link.visited_text_color` at rest once this
+/// egui's `Hyperlink` in `link.*`'s colours, with `link.label(VISITED)`'s at rest once this
 /// `Context` has seen it clicked, and its AccessKit node marked visited then. `ui` is read for
 /// the atlas and the scheme only.
 pub fn hyperlink<'a>(

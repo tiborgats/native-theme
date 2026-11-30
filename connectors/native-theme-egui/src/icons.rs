@@ -325,12 +325,13 @@ fn remember_uri(ctx: &egui::Context, uri: &str) {
     });
 }
 
-/// Convert a decoded RGBA icon into an `egui::ColorImage`; `None`, never a panic, for a zero
-/// side, an overflowing `width * height * 4` or a buffer of another length (spec §9.3), and for
-/// an `IconData` variant this crate does not know (`IconData` is `#[non_exhaustive]`,
-/// `native-theme/src/model/icons.rs:295`), and for an `IconData::Svg`, which this crate never
-/// decodes (spec §9.1). The
-/// oversize test needs a `Context` and lives in [`to_image_source`] and [`to_image`].
+/// Convert a decoded RGBA icon into an `egui::ColorImage`.
+///
+/// Returns `None` (never panics) for a zero side, an overflowing
+/// `width * height * 4` or mismatched buffer length, an unknown
+/// `#[non_exhaustive]` `IconData` variant, or `IconData::Svg` (which this
+/// crate does not decode). Oversize texture checks require an `egui::Context`
+/// and live in [`to_image_source`] and [`to_image`].
 #[must_use]
 pub fn to_color_image(icon: &IconData) -> Option<egui::ColorImage> {
     let IconData::Rgba(rgba) = icon else {
@@ -352,17 +353,15 @@ pub fn to_color_image(icon: &IconData) -> Option<egui::ColorImage> {
 /// Build an `egui::ImageSource` for an icon and register its URI for [`forget_icons`]:
 /// `IconData::Svg` → `ImageSource::Bytes` under the `.svg` URI of its final bytes — for a
 /// bundled set, coloured with the key's tint when it has one ([`IconKey::tint`]); for an
-/// `IconSet::Freedesktop` key, a `currentColor` the document sets no `color` for filled in
-/// with the `#rrggbb` of the tint, else of `defaults.text_color` of the installed atlas's
-/// `ResolvedTheme` for `ctx.theme()` (`native_theme::icons::fill_current_color`; the bytes
-/// as they are where no atlas is installed); a full-colour icon, and one whose stylesheet
-/// sets its `color`, untouched (spec §9.2). A freedesktop icon the application loads itself is
-/// best loaded with `FreedesktopLoader::color` in the same colour, so a symbolic icon's
-/// placeholders take it too (spec §9.2); [`custom_icon_to_image_source`] loads a provider's icon
-/// that way and passes it through no colouring here. `IconData::Rgba` →
-/// `ImageSource::Texture`, uploaded once via `Context::load_texture`
-/// (`egui/src/context.rs:2390`) under the same URI and reused afterwards. `None` for an
-/// image with a side above `max_texture_side` — rejected, never resampled (spec §9.3) — and for
+/// `IconSet::Freedesktop` key, any `currentColor` without an explicit `color` filled in with
+/// the `#rrggbb` of the tint, else `colors.window.foreground` of the installed atlas's
+/// `ResolvedTheme` for `ctx.theme()` (`native_theme::icons::fill_current_color`; unchanged
+/// where no atlas is installed); full-colour icons and stylesheet-coloured icons are untouched.
+/// A freedesktop icon loaded directly is best loaded with `FreedesktopLoader::color` in the
+/// same colour so symbolic placeholders take it too; [`custom_icon_to_image_source`] loads a
+/// provider's icon that way. `IconData::Rgba` → `ImageSource::Texture`, uploaded once via
+/// `Context::load_texture` under the same URI and reused afterwards. `None` for an image with
+/// a side above `max_texture_side` — rejected, never resampled — and for
 /// an `IconData` variant this crate does not know.
 ///
 /// **Texture ownership is part of the contract.** `egui::TextureHandle` frees its texture on
@@ -434,12 +433,10 @@ fn raster_source(ctx: &egui::Context, icon: &IconData) -> Option<egui::ImageSour
     ))
 }
 
-/// [`to_image_source`], with its colouring and its URI, wrapped in an `egui::Image` with
-/// `alt_text` from the key's role,
-/// `IconRole::name()` (`native-theme/src/model/icons.rs:164`), or the key's name, which feeds
-/// `WidgetInfo.label` (`egui/src/widgets/image.rs:406-410`) and is shown on load failure
-/// (`:678-703`). `None` where [`to_image_source`] gives
-/// `None`, an `IconData` variant this crate does not know included.
+/// [`to_image_source`], with its colouring and URI, wrapped in an `egui::Image`
+/// with `alt_text` from the key's role (`IconRole::name()`) or key name, which
+/// feeds egui's `WidgetInfo` label and is shown when the image fails to load.
+/// Returns `None` whenever [`to_image_source`] returns `None`.
 #[must_use]
 pub fn to_image(
     ctx: &egui::Context,
@@ -450,24 +447,20 @@ pub fn to_image(
     Some(egui::Image::new(source).alt_text(key.alt_text()))
 }
 
-/// [`to_image_source`] for an [`IconProvider`]: an application-supplied one, or an [`IconRole`], which is
-/// one (`native-theme/src/model/icons.rs:547`), so a role's icon from the installed theme's
-/// set and icon theme at its size is one call ([`custom_icon_to_image`] gives it as an
-/// `egui::Image` with its alt text). Loads the key's set through
-/// [`native_theme::icons::load_custom_icon_in`], which tries `provider.icon_name(set)` through
-/// the set's loader, then the provider's own `icon_svg(set)`, and no other set: a freedesktop
-/// icon from the key's icon theme ([`IconKey::icon_theme`]; the system's without one), and
-/// every system set at the key's size ([`IconKey::size`]). A freedesktop icon, an SF Symbol
-/// and a Segoe glyph are loaded in the colour [`to_image_source`] gives a freedesktop icon:
-/// the tint, else `defaults.text_color` of the installed atlas's theme for `ctx.theme()`. A
-/// freedesktop icon takes it where its foreground is left to the caller (a symbolic icon's
-/// placeholders, a `currentColor` the document sets no `color` for); one whose own
-/// stylesheet sets its colour (Breeze's `current-color-scheme`) and a full-colour one keep
-/// theirs. The provider's own SVG for a system set, freedesktop included, is coloured in it
-/// too, as a monochrome icon (`native_theme::icons::colorize_monochrome_svg`, an implicit or
-/// black fill as well as a `currentColor`), on every platform (an SF Symbol's on Linux and
-/// Windows as well), so give a system set a monochrome SVG. A size a system set's loader
-/// does not accept, and a raster with a side above `max_texture_side`, give `None`, never a
+/// [`to_image_source`] for an [`IconProvider`] (either a custom enum or an
+/// [`IconRole`]), loading from the key's icon set and theme at its requested
+/// size ([`custom_icon_to_image`] wraps it in an `egui::Image` with alt text).
+///
+/// Loads via [`native_theme::icons::load_custom_icon_in`], trying
+/// `provider.icon_name(set)` through the set's loader, then
+/// `provider.icon_svg(set)`, with no cross-set fallback. Freedesktop, SF
+/// Symbols, and Segoe glyphs use the key's tint, or `colors.window.foreground`
+/// from the installed atlas for `ctx.theme()` when untinted. Full-colour and
+/// stylesheet-coloured freedesktop icons keep their own colours. The provider's
+/// own SVG for a system set, freedesktop included, is coloured the same way as a
+/// monochrome icon (`native_theme::icons::colorize_monochrome_svg`), on every
+/// platform, so give a system set a monochrome SVG. Returns `None`
+/// for an unsupported size or a raster exceeding `max_texture_side`, never a
 /// resampled raster (spec §9.3; [`IconKey::size`]). A Material or Lucide icon, and the
 /// provider's own SVG for one, take the tint alone and are untouched without one
 /// ([`IconKey::tint`]). The loaded bytes are keyed as [`to_image_source`] keys an icon, with

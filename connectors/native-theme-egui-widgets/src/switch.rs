@@ -10,8 +10,8 @@ use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
 use crate::parts::Parts;
 use crate::{reads, scope};
 
-/// A two-state switch: `switch.*`'s track and thumb, the label after it (or before it, on a
-/// 0.8.0 theme that says so).
+/// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
+/// theme states `switch.label_side` `Leading`.
 ///
 /// **Tier P.** `egui/src/widgets/` has no switch or toggle module (`button`, `checkbox`,
 /// `color_picker`, `drag_value`, `hyperlink`, `image`, `label`, `progress_bar`,
@@ -20,61 +20,49 @@ use crate::{reads, scope};
 /// shows the track colours as a button's fill and no thumb.
 ///
 /// Built as egui's own `Checkbox` is (`egui-0.37.0/src/widgets/checkbox.rs`, `Checkbox::ui`):
-/// a `WidgetAtom` whose first atom is the track, the label after it at egui's own
-/// `Spacing::icon_spacing`, sensing `Sense::click()`; a click flips the value and marks the
-/// response changed.
+/// a `WidgetAtom` of the track and the label, sensing `Sense::click()`; a click flips the value
+/// and marks the response changed.
 ///
-/// * The track is `switch.track_width` × `switch.track_height` at `switch.track_radius`, in
-///   `checked_background` or `unchecked_background`, with `hover_checked_background` or
-///   `hover_unchecked_background` composited over it while hovered. Under the 0.8.0 model a
-///   hovered track's stated fill is the whole fill it shows, taken as it is (spec §9, step 2).
-/// * The thumb is a `switch.thumb_diameter` circle in `thumb_background`, centred on the
-///   track's axis and inset `0.5 · (track_height − thumb_diameter)` from its ends; a thumb
-///   taller than its track overhangs it above and below and sits flush with its ends, as
-///   qqc2-desktop-style's handle does (docs/platform-facts.md §2.21). While off it is
-///   `unchecked_thumb_diameter` across in `unchecked_thumb_background` where the theme
-///   states them (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
+/// * The track is `switch.track(NONE)`'s minimum size, rounded by its corners (a pill: half
+///   its height), filled with `switch.track(CHECKED)`'s or `switch.track(NONE)`'s fill. While
+///   hovered it is filled with `switch.track(HOVER)`'s fill (on a checked switch, read at
+///   `HOVER|CHECKED`) where a rule for `HOVER` states it: the whole fill it shows, taken as it
+///   is (spec §9, step 2).
+/// * The thumb is a circle `switch.thumb(CHECKED)`'s minimum width across, in its fill, centred
+///   on the track's axis and inset `0.5 · (track height − thumb diameter)` from its ends; a
+///   thumb taller than its track overhangs it above and below and sits flush with its ends, as
+///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
+///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
+///   checked thumb's (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
 ///   grows or shrinks, over the scope's `Style::animation_time`, which the connector sets to
 ///   `0.0` under reduced motion.
-/// * The track is outlined inside its edge, `track_border_line_width` wide, in
-///   `checked_track_border_color` or `unchecked_track_border_color`, and the thumb inside its
-///   edge, `thumb_border_line_width` wide, in `thumb_border_color`, where the theme states the
-///   colour and the width (docs/platform-facts.md §2.21).
-/// * The label is text of no widget font of its own, so in `defaults.font.color`: the switch
-///   role's cell carries no text colour of the switch's.
-/// * `.enabled(false)` paints `disabled_checked_background`, `disabled_unchecked_background`,
-///   `disabled_thumb_color` and the tracks' `disabled_*_track_border_color` (a `None` copies
-///   the colour it stands for) and the label in
-///   `defaults.disabled_text_color`, faded by `switch.disabled_opacity` as one widget over
-///   the backdrop (the crate's *Disabled*): the thumb on the track, the pair over
+/// * The track is outlined inside its edge in `switch.track`'s stroke at the switch's state,
+///   and the thumb inside its edge in `switch.thumb(NONE)`'s or `switch.thumb(CHECKED)`'s
+///   stroke, where the theme states the colour and the width; a stroke stated as none is no
+///   outline (`docs/platform-facts.md` §2.21).
+/// * The label is in `switch.label`'s colour at the switch's state where the theme states it,
+///   else in the body text's (`typography.body.color`); hovered and pressed, where no rule
+///   for the state states one, in egui's own hovered and pressed label colours. Its size is
+///   `switch.label(NONE)`'s where stated, in egui's `Proportional` family (the crate's README,
+///   *Rendering notes*); it lies `switch.label_gap` from the track (egui's
+///   `Spacing::icon_spacing` where unstated), and where `switch.label_gap_stretches` states
+///   `true`, a switch laid out wider than its content puts the label and the track at its ends.
+/// * `.enabled(false)` paints `switch.track` and `switch.thumb` at `DISABLED` (and
+///   `DISABLED|CHECKED`), each fill and outline colour the enabled one's where unstated, and
+///   the label in `switch.label(DISABLED)`'s colour where a rule states it, else
+///   `colors.disabled_text`, faded by `switch.disabled_opacity` as one widget over the
+///   backdrop (the crate's *Disabled*): the thumb on the track, the pair over
 ///   [`Switch::backdrop`]. Under `ui.add_enabled(false, ..)` it is faded as one by the
 ///   calling `Ui`'s `disabled_alpha`, the fade egui gave the painter taken back.
 ///
 /// The focus ring surrounds the track (`register_focus_shape`). AccessKit sees a
-/// `Role::Switch`, toggled as the value is.
+/// `Role::Switch`, toggled as the value is. The on and off glyphs `switch.show_state_glyphs`
+/// asks for are not drawn ([`Switch::glyphs_unmapped`]).
 ///
-/// Under an atlas of the 0.8.0 model each of these is read at its home: `switch.track` and
-/// `switch.thumb` at the switch's state, the label in `switch.label`'s colour where stated, else
-/// the body text's, hovered and pressed in `switch.label(HOVER)`'s and `switch.label(PRESSED)`'s
-/// where a rule for the state states it, else in egui's own hovered and pressed label colours,
-/// `widgets.hovered.fg_stroke` and `widgets.active.fg_stroke`, as egui's `Checkbox` letters its
-/// label where `override_text_color` is unset (spec §10 rule 0), an on switch's at
-/// `switch.label(CHECKED)` where a rule for `CHECKED` states it and hovered, pressed or disabled
-/// at `switch.label(<state>|CHECKED)` where the theme states it for the state (spec §2,
-/// `from_state`, the two queries), at `switch.label(NONE)`'s size where stated, else
-/// egui's own, in egui's `Proportional` family as the connector's role fonts are (a family,
-/// weight or slant the label states is not drawn: the crate's README, *Limits under the 0.8.0
-/// model*), `switch.label_gap` from the track where stated, else egui's own `icon_spacing`,
-/// before the track where `switch.label_side` states `Leading`, else after it, and at the far
-/// end of a switch laid out wider than its content where `switch.label_gap_stretches` states
-/// `true`, the gap the least space between them, else together at the gap; a track or thumb
-/// stroke stated as none is no outline. The on and off glyphs `switch.show_state_glyphs` asks
-/// for are not drawn ([`Switch::glyphs_unmapped`]).
-///
-/// With no atlas installed, a switch size that is not finite, or a 0.8.0 theme that states no
-/// track size, checked thumb size, track or checked thumb fill, or corners egui can draw, or
-/// states a label size that is not a positive finite number, it adds `egui::Checkbox`, egui's
-/// own two-state control.
+/// With no atlas installed, a switch size that is not finite, or a theme that states no
+/// track size, checked thumb size, track or checked thumb fill (or one egui cannot paint), or
+/// track corners egui can draw as one radius, or that states a label size that is not a
+/// positive finite number, it adds `egui::Checkbox`, egui's own two-state control.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Switch<'a> {
     on: &'a mut bool,
@@ -94,15 +82,15 @@ impl<'a> Switch<'a> {
         }
     }
 
-    /// The text beside the track, after it or where a 0.8.0 theme says so before it, which also
-    /// names the switch for assistive technology.
+    /// The text beside the track, after it or, where the theme states `switch.label_side`
+    /// `Leading`, before it, which also names the switch for assistive technology.
     pub fn label(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.label = Some(text.into());
         self
     }
 
-    /// `false` shows the platform's disabled switch, its disabled colours faded by its
-    /// `disabled_opacity` as one widget over its backdrop ([`Self::backdrop`]), and takes no
+    /// `false` shows the platform's disabled switch, its disabled colours faded by
+    /// `switch.disabled_opacity` as one widget over its backdrop ([`Self::backdrop`]), and takes no
     /// input.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -111,13 +99,13 @@ impl<'a> Switch<'a> {
 
     /// The colour under the switch, which a disabled one is faded over as one widget: the thumb
     /// on its track, the pair over the backdrop ([`crate::fade::fade_as_one`]); the window's,
-    /// `defaults.background_color`, where not given.
+    /// `colors.window.background`, where not given.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
         self
     }
 
-    /// Where the 0.8.0 theme `r` states that the track shows on and off glyphs
+    /// Where the theme `r` states that the track shows on and off glyphs
     /// (`switch.show_state_glyphs`, spec §5), a [`Note::Unmapped`] at that home,
     /// `"switch.show_state_glyphs"`, which the switch does not draw (spec §10, rule 2): the
     /// model states no glyph, nor its size, colour or place on the track, and egui's own
@@ -136,14 +124,14 @@ pub(crate) struct Geometry {
     pub(crate) track: egui::Vec2,
     pub(crate) radius: f32,
     pub(crate) thumb: f32,
-    /// The thumb while off: `unchecked_thumb_diameter`, or `thumb`.
+    /// The thumb while off: `switch.thumb(NONE)`'s minimum width, or `thumb`.
     pub(crate) unchecked_thumb: f32,
-    /// `track_border_line_width`; `None` draws no track outline.
+    /// `switch.track(NONE)`'s stroke width; `None` draws no track outline.
     pub(crate) track_border: Option<f32>,
-    /// `thumb_border_line_width`; `None` draws no thumb outline.
+    /// `switch.thumb(NONE)`'s stroke width; `None` draws no thumb outline.
     pub(crate) thumb_border: Option<f32>,
-    /// The checked thumb's outline width: `thumb_border_line_width`, the 0.8.0 theme's
-    /// `switch.thumb(CHECKED)`'s; `None` draws no outline on a checked thumb.
+    /// The checked thumb's outline width, `switch.thumb(CHECKED)`'s stroke width; `None` draws
+    /// no outline on a checked thumb.
     pub(crate) checked_thumb_border: Option<f32>,
     /// The space between the track and the label; `None`, egui's own `Spacing::icon_spacing`.
     pub(crate) label_gap: Option<f32>,
@@ -235,18 +223,17 @@ pub(crate) struct Look {
     pub(crate) thumb_background: egui::Color32,
     pub(crate) unchecked_thumb_background: Option<egui::Color32>,
     pub(crate) disabled_thumb_color: Option<egui::Color32>,
-    /// A disabled checked switch's thumb: `disabled_thumb_color`, the 0.8.0 theme's
-    /// `switch.thumb(DISABLED|CHECKED)`'s fill.
+    /// A disabled checked switch's thumb: `switch.thumb(DISABLED|CHECKED)`'s fill.
     pub(crate) disabled_checked_thumb_color: Option<egui::Color32>,
     pub(crate) unchecked_track_border_color: Option<egui::Color32>,
     pub(crate) checked_track_border_color: Option<egui::Color32>,
     pub(crate) disabled_unchecked_track_border_color: Option<egui::Color32>,
     pub(crate) disabled_checked_track_border_color: Option<egui::Color32>,
     pub(crate) thumb_border_color: Option<egui::Color32>,
-    /// A checked switch's thumb outline: `thumb_border_color`, the 0.8.0 theme's
-    /// `switch.thumb(CHECKED)`'s stroke colour.
+    /// A checked switch's thumb outline: `switch.thumb(CHECKED)`'s stroke colour.
     pub(crate) checked_thumb_border_color: Option<egui::Color32>,
-    /// `defaults.font.color`: the label; `None`, egui's own.
+    /// The label: `switch.label(NONE)`'s colour, else `typography.body.color`; `None`, egui's
+    /// own.
     pub(crate) text: Option<egui::Color32>,
     /// A hovered switch's label: the 0.8.0 theme's `switch.label(HOVER)` colour where a rule
     /// for `HOVER` states it; `None`, egui's own hovered label colour,
@@ -258,7 +245,8 @@ pub(crate) struct Look {
     /// the scope's `widgets.active.fg_stroke.color` (egui 0.37.0
     /// `src/theme/default_style.rs:172-186`, `src/widget_style/mod.rs:44-50`).
     pub(crate) pressed_text: Option<egui::Color32>,
-    /// `defaults.disabled_text_color`: a disabled switch's label; `None`, egui's own.
+    /// A disabled switch's label: `switch.label(DISABLED)`'s colour where a rule states it, else
+    /// `colors.disabled_text` ([`Look::label_colors`]).
     pub(crate) disabled_text: Option<egui::Color32>,
     /// An on switch's label: the 0.8.0 theme's `switch.label(CHECKED)` colour where a rule for
     /// `CHECKED` states it, else as [`Self::text`].
@@ -274,7 +262,7 @@ pub(crate) struct Look {
     /// A disabled on switch's label: the 0.8.0 theme's `switch.label(DISABLED|CHECKED)` colour
     /// where it states one for `DISABLED`, else as [`Self::disabled_text`].
     pub(crate) checked_disabled_text: Option<egui::Color32>,
-    /// `defaults.background_color`: the colour faded over where no backdrop is given; `None`,
+    /// `colors.window.background`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
     pub(crate) background: Option<egui::Color32>,
 }

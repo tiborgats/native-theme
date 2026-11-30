@@ -23,29 +23,29 @@
 //! separator joins them because gpui-component's draws its line a literal
 //! `px(1.)` thick (`separator.rs:78-82`).
 //!
-//! Each widget reads the variant [`apply`](crate::apply)
-//! installed for the current mode at render (`ThemeSource`). With none
-//! installed, a length
-//! that is not finite, or a value the look needs that a 0.8.0 theme leaves
-//! unstated, it renders gpui-component's own control instead, so nothing here
-//! ever paints a value no source gives.
+//! Each widget reads the [`ResolvedTheme`](native_theme::ResolvedTheme)
+//! [`apply`](crate::apply) installed for the current colour mode as it
+//! renders, through [`NativeTheme::resolved`](crate::NativeTheme::resolved)
+//! (`ThemeSource`). With none installed, a length that is not finite, or a
+//! value the look needs that the theme leaves unstated or states in a form
+//! gpui cannot draw, it renders gpui-component's own control instead, so
+//! nothing here ever paints a value no source gives.
 //!
-//! Rules, from `docs/archive/todo_gpui-widgets-spec.md`:
+//! Rules (first set out in `docs/archive/todo_gpui-widgets-spec.md`):
 //!
-//! * a hover colour is a layer composited over the idle fill, source-over
-//!   (`colors::over`); a `None` soft option leaves the part at rest, which
-//!   the colour it would cover, laid over a translucent part, would not (a
-//!   tab's hover takes the place of its fill, over the bar, as Breeze paints
-//!   it: docs/platform-facts.md §2.11);
+//! * a hover fill is the fill the theme states for the hovered state, as
+//!   it is; an unstated hover leaves the part at rest. A tab's hover takes
+//!   the place of its fill and is composited over the bar, source-over
+//!   (`colors::over`), as Breeze paints it (docs/platform-facts.md §2.11),
+//!   so a translucent one shows the bar under it, not the idle fill;
 //! * a disabled control paints its stated disabled colours and is faded by
 //!   its `disabled_opacity` on top: a platform dims by one of the two, and
 //!   its data makes the other an identity (docs/platform-facts.md §2.1.6);
-//!   a disabled soft fill that is `None` is the enabled one;
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
 //! Upstream citations are verified against gpui-component 0.9.1, gpui-base
-//! 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! 0.9.1 and gpui-pre 0.3.12, unless a citation names another version.
 
 /// `IntoElement` for a `RenderOnce` widget, as gpui's `#[derive(IntoElement)]`
 /// writes it (gpui-pre-macros `derive_into_element.rs`). Written out, so the

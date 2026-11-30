@@ -485,8 +485,8 @@ impl Palette {
     /// - `foreground_muted`: base1; U: base 1 – comments / secondary content
     /// - `border`: base0; S3: exe "hi! VertSplit" .s:fmt_none .s:fg_base00 .s:bg_base00
     /// - `divider`: base0; G3: = `border`
-    /// - `accent`: blue; S4: this crate's choice among the eight accents (0.7.2's); the README
-    ///   leaves the accent to the designer
+    /// - `accent`: blue; S4: this crate's default choice among Solarized's eight accents
+    ///   (upstream leaves the accent to the designer)
     /// - `accent_fg`: base3; G6: = `window_bg` (3.41:1 on the accent; `foreground` 1.21:1)
     /// - `selection_bg`: base1; S2: exe "hi! PmenuSel" .s:fmt_none .s:fg_base01 .s:bg_base2
     ///   .s:fmt_revbb (drawn reversed: the block is base01); Visual has the same block
@@ -554,8 +554,8 @@ impl Palette {
     /// - `foreground_muted`: base01; U: base 01 – comments / secondary content
     /// - `border`: base00; S3: exe "hi! VertSplit" .s:fmt_none .s:fg_base00 .s:bg_base00
     /// - `divider`: base00; G3: = `border`
-    /// - `accent`: blue; S4: this crate's choice among the eight accents (0.7.2's); the README
-    ///   leaves the accent to the designer
+    /// - `accent`: blue; S4: this crate's default choice among Solarized's eight accents
+    ///   (upstream leaves the accent to the designer)
     /// - `accent_fg`: base03; G6: = `window_bg` (4.08:1 on the accent; `foreground` 1.16:1)
     /// - `selection_bg`: base01; S2: exe "hi! PmenuSel" .s:fmt_none .s:fg_base01 .s:bg_base2
     ///   .s:fmt_revbb (drawn reversed: the block is base01); Visual has the same block

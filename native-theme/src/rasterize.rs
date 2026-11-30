@@ -15,15 +15,15 @@ use resvg::usvg;
 /// `1..=`[`MAX_ICON_SIZE`](crate::icons::MAX_ICON_SIZE) first: 0 draws one
 /// pixel, and a size above 512 draws at 512.
 ///
+/// For safety, `<image>` elements are rendered only from inline `data:` URLs;
+/// external file `href`s are never read from disk.
+///
 /// # Errors
 ///
 /// Returns [`crate::Error::ReaderFailed`] with reader `"svg-rasterizer"`,
 /// whose [`kind`](crate::Error::kind) is
 /// [`ErrorKind::Platform`](crate::ErrorKind::Platform), if the SVG
 /// cannot be parsed or its `size × size` RGBA buffer cannot be allocated.
-///
-/// An `<image>` is drawn only from an inline `data:` URL; an `href` naming a
-/// file is not read.
 ///
 /// # Examples
 ///

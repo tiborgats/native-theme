@@ -89,11 +89,10 @@ impl FontPlan {
         Self::default()
     }
 
-    /// Register one face at its own `weight` (a CSS weight in `100..=900`,
-    /// `native-theme/src/model/font.rs:280-281`; values outside that range are clamped into
-    /// it, never rejected) and `style`. `family` is matched against the family the theme's
-    /// text asks for (`typography.body.family`, `typography.monospace.family`) by the rule on
-    /// [`FontPlan`].
+    /// Register one face at its CSS `weight` (`100..=900`; values outside that
+    /// range are clamped, never rejected) and `style`. `family` is matched
+    /// against the theme's requested families (`typography.body.family`,
+    /// `typography.monospace.family`) by the rule on [`FontPlan`].
     pub fn face(self, family: &str, weight: u16, style: FontStyle, bytes: FontBytes) -> Self {
         // `100..=900`: values outside the range are clamped into it, never rejected (§4.9).
         self.face_at(family, Some(weight.clamp(100, 900)), style, bytes, 0)

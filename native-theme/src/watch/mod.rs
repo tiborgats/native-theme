@@ -394,10 +394,9 @@ impl Debounce {
 /// The callback then runs on a private serial queue, never on the main
 /// thread and never twice at once.
 ///
-/// The watcher observes what the platform's reader reads (each reader
-/// module lists its sources): on KDE `kdeglobals` and `kdedefaults/kdeglobals`
-/// in the config directory; on GNOME and Budgie the
-/// portal's `SettingChanged` for the `org.freedesktop.appearance` settings
+/// The watcher observes what the platform's reader reads: on KDE `kdeglobals`
+/// and `kdedefaults/kdeglobals` in the config directory; on GNOME and Budgie
+/// the portal's `SettingChanged` for the `org.freedesktop.appearance` settings
 /// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`
 /// and `org.gnome.desktop.a11y.interface` keys the reader reads; on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
@@ -422,20 +421,21 @@ impl Debounce {
 ///
 /// # Errors
 ///
-/// Returns [`Error::WatchUnavailable`](crate::Error::WatchUnavailable) if no
-/// platform-specific backend is available for the current desktop
-/// environment or platform, and
-/// [`Error::ReaderFailed`](crate::Error::ReaderFailed) if the backend could
-/// not start: KDE, the config directory is unresolved (`$XDG_CONFIG_HOME` is
-/// not an absolute path and `$HOME` is unset or empty) or cannot be watched
-/// (it does not exist, or the inotify limits are reached); GNOME and Budgie,
-/// the watcher thread could not connect to the session bus or subscribe to
-/// the portal's `SettingChanged` signal; Windows, the watcher thread did not
-/// start or could not subscribe to `UISettings::ColorValuesChanged` or
-/// `TextScaleFactorChanged`. The KDE backend sets up its watch on the
-/// calling thread, and the GNOME and Windows backends return only once their
-/// thread is subscribed; the macOS backend registers its observer on the
-/// calling thread and does not fail.
+/// - [`Error::PlatformUnsupported`](crate::Error::PlatformUnsupported) on
+///   targets other than Linux, macOS, and Windows.
+/// - [`Error::WatchUnavailable`](crate::Error::WatchUnavailable) if no watcher
+///   backend is available for the current desktop environment, or if the
+///   platform's reader feature (`kde`, `portal`, `macos`, or `windows`) is not
+///   enabled.
+/// - [`Error::ReaderFailed`](crate::Error::ReaderFailed) if the backend could
+///   not start: on KDE, the config directory is unresolved or cannot be
+///   watched (missing directory or inotify limit reached); on GNOME and
+///   Budgie, the watcher thread could not connect to the session bus or
+///   subscribe to `SettingChanged`; on Windows, the watcher thread failed to
+///   start or subscribe to `UISettings` events. The KDE backend sets up its
+///   watch on the calling thread, the GNOME and Windows backends return once
+///   subscribed, and the macOS backend registers its observer on the calling
+///   thread without failing.
 pub fn on_theme_change(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
 ) -> crate::Result<ThemeSubscription> {

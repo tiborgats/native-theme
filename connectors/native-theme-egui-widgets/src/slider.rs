@@ -18,63 +18,53 @@ const KEY_STEP: f32 = 1.0;
 /// `egui-0.37.0/src/widgets/slider_core.rs`).
 const EGUI_HANDLE_DIVISOR: f32 = 2.5;
 
-/// A horizontal slider over a linear range: `slider.*`'s rail, trailing fill and knob.
+/// A horizontal slider over a linear range: `slider`'s rail, trailing fill and knob.
 ///
 /// **Tier P.** egui paints the rail in `widgets.inactive.bg_fill`
 /// (`egui/src/widgets/slider.rs:774-775`) and the resting knob in the fill of the widget's
 /// interaction state (`:766`, `:813-818`), which at rest is that same `inactive.bg_fill`, so
 /// in any `Style` knob and rail are one colour at rest, while the platform presets state a
-/// knob colour (`slider.thumb_color`) distinct from the rail's (`slider.track_color`).
+/// knob fill distinct from the rail's.
 ///
-/// * The rail is `slider.track_height` tall across the widget in `track_color`, at the
-///   slider scope's `widgets.inactive.corner_radius` (egui's own rail radius, `:772`; the
-///   theme states none); the trailing fill runs from its start to the knob's centre in
-///   `fill_color`.
-/// * The knob is a `slider.thumb_diameter` circle, its outline included, in `thumb_color`,
-///   with `thumb_hover_color` composited over it while hovered (under the 0.8.0 model the
-///   hovered thumb's stated fill, taken as it is, spec §9, step 2). Where the theme states
-///   `slider.thumb_border_line_width`, the outline is that wide inside the knob: at rest in
-///   `thumb_border_color`, with the pointer on the knob or while it is dragged in
-///   `thumb_hover_border_color`, while the slider has the focus in `thumb_focus_border_color`
-///   (hover wins over focus; each `None` is the rest colour), a disabled knob in the rest
-///   colour, faded as the slider is; a stated 0, or a width with no rest colour at rest, draws
-///   no line, the knob whole at its diameter. egui gives a slider the focus by keyboard only,
-///   so the focus colour shows after Tab, not after a click. Where the width is unstated the
-///   outline is egui's, the interaction state's `fg_stroke` (`:817`). Its centre travels
-///   the width less one knob radius at each end, as egui's `position_range` does
-///   (`:853-865`).
-/// * The width is egui's `Spacing::slider_width` (`egui/src/style.rs:412`) of the `Ui` it is
-///   added to, read before the slider scope opens, so an application sizes it as it sizes
-///   egui's own; the height is the larger of `thumb_diameter` and `track_height`. No tick marks
-///   and no value field are drawn.
-/// * `.enabled(false)` paints `disabled_track_color`, `disabled_fill_color` and
-///   `disabled_thumb_color` (a `None` copies the colour it stands for), faded by
-///   `slider.disabled_opacity` as one widget over its backdrop ([`Self::backdrop`]), as
-///   libadwaita fades the whole widget (the crate's *Disabled*): the rail over the backdrop,
-///   the trailing fill over the rail, the knob and its outline over the backdrop, each faded
-///   over the backdrop and painted at the opacity the `Ui` had, so no part shows another
-///   through it. The knob is taken over the backdrop, where a knob taller than the rail
-///   mostly lies; where it overlaps the rail and the fill, a translucent knob
-///   (macos-monterey's dark `thumb_color` `#ffffff80`, macos-tahoe's dark `#ffffffd9`,
-///   material-3's `disabled_thumb_color` at alpha `0x61`) shows the backdrop's composite
-///   there, not the rail's or the fill's; an opaque knob is exact everywhere. Under
-///   `ui.add_enabled(false, ..)` it is faded as one by the calling `Ui`'s `disabled_alpha`,
-///   the fade egui gave the painter taken back.
+/// * The rail is `slider.track(NONE)`'s minimum height tall across the widget, in its fill, at
+///   the slider scope's `widgets.inactive.corner_radius` (egui's own rail radius); the
+///   trailing fill runs from its start to the knob's centre in `slider.active_track(NONE)`'s
+///   fill.
+/// * The knob is a circle `slider.thumb(NONE)`'s minimum width across, its outline included,
+///   in its fill; while hovered in `slider.thumb(HOVER)`'s fill where a rule for `HOVER`
+///   states it, taken as it is. Where the theme states the thumb's stroke width, the outline
+///   is that wide inside the knob: at rest in `slider.thumb(NONE)`'s stroke colour, with the
+///   pointer on the knob or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
+///   has the focus in `slider.thumb(FOCUSED)`'s (each where a rule states it, else the rest
+///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
+///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
+///   the focus colour shows after Tab, not after a click. Where the width is unstated the
+///   outline is egui's, the interaction state's `fg_stroke`. The knob's centre travels the
+///   width less one knob radius at each end.
+/// * The width is egui's `Spacing::slider_width` of the `Ui` it is added to, read before the
+///   slider scope opens, so an application sizes it as it sizes egui's own; the height is the
+///   larger of the knob's and the rail's. No tick marks and no value field are drawn.
+/// * `.enabled(false)` paints `slider.track`, `slider.active_track` and `slider.thumb`'s fills
+///   at `DISABLED` where a rule states them (else the enabled ones), faded as one widget over
+///   its backdrop ([`Self::backdrop`]) by `slider.disabled_opacity`, or under
+///   `ui.add_enabled(false, ..)` by the calling `Ui`'s `disabled_alpha` (the crate's
+///   *Disabled*): the rail over the backdrop, the trailing fill over the rail, the knob and
+///   its outline over the backdrop, where a knob taller than the rail mostly lies. A
+///   translucent knob therefore shows the backdrop's composite where it overlaps the rail,
+///   not the rail's; an opaque knob is exact everywhere.
 ///
-/// Interaction is egui's on a linear range: it senses `Sense::drag()` (`:655`); a drag sets
-/// the value from the pointer (`:666-678`); while focused, the arrow keys along the rail move
-/// it one point per press (`:722`) and do not move focus (`:684-698`); AccessKit's
-/// `Increment`, `Decrement` and `SetValue` act as in egui (`:713-717`, `:753-760`). The value
-/// is kept inside the range. `label` is shown after the rail and names the slider
-/// (`WidgetInfo::slider`, `:967`).
+/// Interaction is egui's on a linear range: a drag sets the value from the pointer; while
+/// focused, the arrow keys along the rail move the knob one point per press and do not move
+/// focus; AccessKit's `Increment`, `Decrement` and `SetValue` act as in egui. The value is
+/// kept inside the range.
 ///
 /// With no atlas installed, or a slider size that is not finite, it adds `egui::Slider`
-/// without its value field. Under an atlas of the 0.8.0 model each fill and size the theme
-/// leaves unstated, or states in a form egui cannot paint as one colour, is egui's own
-/// (`egui-0.37.0/src/widgets/slider_core.rs`): the rail `Spacing::slider_rail_height` tall in
-/// `inactive.bg_fill`, the trailing fill in `selection.bg_fill` where `slider_trailing_fill`
-/// is on, else none, and the knob in its interaction state's fill, its radius the slider's
-/// height over 2.5, that height the body text's row, at least `interact_size.y`.
+/// without its value field. Each fill and size the theme leaves unstated, or states in a form
+/// egui cannot paint as one colour, is egui's own (`egui-0.37.0/src/widgets/slider_core.rs`):
+/// the rail `Spacing::slider_rail_height` tall in `inactive.bg_fill`, the trailing fill in
+/// `selection.bg_fill` where `slider_trailing_fill` is on, else none, and the knob in its
+/// interaction state's fill, its radius the slider's height over 2.5, that height the body
+/// text's row, at least `interact_size.y`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Slider<'a> {
     value: &'a mut f64,
@@ -110,8 +100,8 @@ impl<'a> Slider<'a> {
         self
     }
 
-    /// The colour under the slider, which a disabled one is faded over as one widget; the
-    /// window's, `defaults.background_color`, where not given.
+    /// The colour under the slider, which a disabled one is faded over as one widget; defaults
+    /// to `colors.window.background` when omitted.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
         self
@@ -174,7 +164,7 @@ pub(crate) struct Look {
     pub(crate) thumb_border_color: Option<egui::Color32>,
     pub(crate) thumb_hover_border_color: Option<egui::Color32>,
     pub(crate) thumb_focus_border_color: Option<egui::Color32>,
-    /// `defaults.background_color`: the colour faded over where no backdrop is given; `None`,
+    /// `colors.window.background`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
     pub(crate) background: Option<egui::Color32>,
 }
@@ -244,7 +234,7 @@ impl Look {
 }
 
 /// The knob and rail sizes, the slider's width, and the knob's outline width where the theme
-/// states one (`slider.thumb_border_line_width`), every one finite; a knob or rail size `None`
+/// states one (`slider.thumb(NONE)`'s stroke width), every one finite; a knob or rail size `None`
 /// is egui's own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Geometry {

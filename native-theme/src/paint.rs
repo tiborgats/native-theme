@@ -184,20 +184,20 @@ pub struct MaterialSpec {
     pub blur_radius: f32,
     /// The tint laid over the blurred backdrop.
     pub tint: Color,
-    /// The backdrop's saturation factor.
-    pub saturation: f32, // 1.0 = neutral
-    /// The luminosity layer's opacity.
-    pub luminosity_opacity: f32, // 0.0..=1.0 (WinUI Acrylic/Mica)
-    /// The noise texture's opacity.
-    pub noise_opacity: f32, // 0.0..=1.0
+    /// The backdrop's saturation factor (`1.0` = neutral).
+    pub saturation: f32,
+    /// The luminosity layer's opacity (`0.0..=1.0`, used by WinUI Acrylic/Mica).
+    pub luminosity_opacity: f32,
+    /// The noise texture's opacity (`0.0..=1.0`).
+    pub noise_opacity: f32,
     /// The opaque colour a toolkit without backdrop blur draws instead.
-    pub fallback: Color, // opaque fallback for toolkits without backdrop blur
+    pub fallback: Color,
 }
 
 impl MaterialSpec {
-    /// A material of every field stated (spec §1, "Constructors"): no source
-    /// states a blur, tint or opacity for a material in general, so none is
-    /// assumed.
+    /// Construct a material with every field explicitly specified: no source
+    /// states a blur, tint or opacity for a material in general, so there is
+    /// no default.
     #[must_use]
     pub fn new(
         kind: MaterialKind,

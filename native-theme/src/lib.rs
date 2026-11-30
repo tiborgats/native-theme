@@ -185,17 +185,17 @@ pub mod fonts;
 pub(crate) mod gnome;
 /// Icon loading.
 ///
-/// - The semantic roles, [`IconRole`], and the icon data, [`IconData`] and
-///   [`AnimatedIcon`].
-/// - A typed loader per icon set ([`IconSet`]): [`MaterialLoader`] and
-///   [`LucideLoader`] for the bundled sets, [`FreedesktopLoader`] (Linux),
-///   [`SfSymbolsLoader`] (macOS) and [`SegoeFluentLoader`] (Windows) for the
-///   platform sets. Each needs its set's feature, `material-icons`,
-///   `lucide-icons` or `system-icons`, and gives `None` without it.
-/// - [`load_icon`] and [`load_icon_indicator`], which load from whichever set
-///   they are given.
-/// - The icon-set choice of a settings UI,
-///   [`IconSetChoice`](icons::IconSetChoice).
+/// - The semantic roles, [`icons::IconRole`], and the icon data,
+///   [`icons::IconData`] and [`icons::AnimatedIcon`].
+/// - A typed loader per icon set ([`icons::IconSet`]):
+///   [`icons::MaterialLoader`] and [`icons::LucideLoader`] for the bundled
+///   sets, [`icons::FreedesktopLoader`] (Linux), [`icons::SfSymbolsLoader`]
+///   (macOS), and [`icons::SegoeFluentLoader`] (Windows) for the platform
+///   sets. Each needs its set's feature (`material-icons`, `lucide-icons`, or
+///   `system-icons`) and returns `None` without it.
+/// - [`icons::load_icon`] and [`icons::load_icon_indicator`], which load from
+///   whichever set they are given.
+/// - The icon-set choice of a settings UI, [`icons::IconSetChoice`].
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(crate) mod kde;
@@ -342,28 +342,25 @@ pub use window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome, Wind
 
 /// OS-detected accessibility preferences.
 ///
-/// What [`AccessibilityPreferences::from_system`] and
-/// [`detect::accessibility_preferences`] read. These are runtime values
-/// detected from the OS -- not stored in TOML presets. Outside this crate,
-/// start from [`AccessibilityPreferences::DEFAULT`] (or `default()`) and set
-/// fields.
+/// Returned by [`AccessibilityPreferences::from_system`] and
+/// [`detect::accessibility_preferences`]. These are runtime values detected
+/// from the OS — not part of bundled presets. Outside this crate, start from
+/// [`AccessibilityPreferences::DEFAULT`] (or `default()`) and set fields.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct AccessibilityPreferences {
-    /// Text scaling factor (1.0 = no scaling): the factor of the user's
-    /// preference for larger text that the toolkit has not applied. Multiply
-    /// font sizes by it ([`scaled`](Self::scaled)) to honour the preference.
-    /// Where the toolkit's own scale factor carries the preference, it is
-    /// 1.0: on a GNOME or Budgie X11 session, where winit and gpui take their
+    /// Text scaling factor (`1.0` = no scaling): the user's preference for
+    /// larger text that the windowing toolkit has not already applied.
+    /// Multiply unscaled font sizes by it ([`scaled`](Self::scaled)) to honour
+    /// the preference; note that [`Theme::resolve`] already applies
+    /// [`ThemeContext::text_scale`] to every text size in [`ResolvedTheme`].
+    ///
+    /// On a GNOME or Budgie X11 session it is `1.0`: winit and gpui take their
     /// scale factor from the `Xft.dpi` gnome-settings-daemon writes as
-    /// 96 × `text-scaling-factor` × the window scale (gnome-settings-daemon
-    /// 51.0 `plugins/xsettings/gsd-xsettings-manager.c:666-668`, `:742`,
-    /// `:797-798`; winit 0.30.13 `src/platform_impl/linux/x11/util/randr.rs:41-53`,
-    /// `:145-146`; gpui-pre-linux 0.3.12 `src/linux/x11/client.rs:2674-2681`).
-    /// They do so only while `WINIT_X11_SCALE_FACTOR` and
-    /// `GPUI_X11_SCALE_FACTOR` are unset (`randr.rs:112-154`,
-    /// `client.rs:2623-2669`); with an override the application owns the
-    /// scale, and the factor is applied nowhere.
+    /// 96 × `text-scaling-factor` × the window scale, so the toolkit applies
+    /// the preference. Where `WINIT_X11_SCALE_FACTOR` or
+    /// `GPUI_X11_SCALE_FACTOR` overrides that scale, the application owns the
+    /// scale and the factor is applied nowhere.
     pub text_scaling_factor: f32,
     /// Whether the user has requested reduced motion.
     pub reduce_motion: bool,
@@ -416,14 +413,13 @@ impl AccessibilityPreferences {
         if s.is_finite() && s > 0.0 { s } else { 1.0 }
     }
 
-    /// A text size times [`text_scale_factor`](Self::text_scale_factor).
+    /// Multiply a font size by [`text_scale_factor`](Self::text_scale_factor).
     ///
-    /// For every text size alike: a widget's font, a `text_scale` role's
-    /// size, the default fonts. No other length is scaled. Where the product
-    /// is not a normal positive number (a finite factor large enough to
-    /// overflow `f32`, or one small enough to make it subnormal or zero),
-    /// `size` is returned unscaled, as for a factor that is not finite and
-    /// positive.
+    /// Applies to font sizes only (typography slots or widget text styles) —
+    /// never to layout geometry. Note that [`Theme::resolve`] already applies
+    /// [`ThemeContext::text_scale`] to every text size in [`ResolvedTheme`], so do
+    /// not scale resolved sizes a second time. Returns `size` unchanged if the
+    /// product is not a normal positive number (overflow, subnormal, or zero).
     #[must_use]
     pub fn scaled(&self, size: f32) -> f32 {
         let product = size * self.text_scale_factor();

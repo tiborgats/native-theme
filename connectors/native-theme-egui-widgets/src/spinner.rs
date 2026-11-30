@@ -29,30 +29,32 @@ const MAX_POINTS: u8 = 128;
 /// **The icon set's indicator first.** Where the atlas's icon set
 /// ([`ThemeAtlas::icon_set`]) has an animated indicator —
 /// `native_theme::icons::load_icon_indicator`, and for a freedesktop set
-/// `FreedesktopLoader::load_indicator` of the icon theme the atlas names for the scheme being
-/// drawn ([`ThemeAtlas::icon_theme`]) — that indicator is drawn, at `spinner.diameter`,
-/// tinted `spinner.fill_color` for the monochrome bundled sets (Material, Lucide) and, for a
-/// freedesktop set, with its `currentColor` filled in with `defaults.text_color` where the
-/// document sets no `color` of its own (`native_theme::icons::fill_current_color`), animated by
-/// [`icons::animated_frame_index`] or [`icons::spin_angle`] and drawn still on its first frame
-/// under reduced motion. It is an SVG or RGBA image: an application draws SVGs with the
-/// image loaders it installs (`egui_extras::install_image_loaders`), as for every icon of the
-/// connector.
+/// `FreedesktopLoader::load_indicator` of the icon theme the atlas names for
+/// the active scheme ([`ThemeAtlas::icon_theme`]) — that indicator is drawn at
+/// `spinner.diameter`, tinted `spinner.color` for the monochrome bundled sets
+/// (Material, Lucide) and, for a freedesktop set, with its `currentColor`
+/// filled in with `colors.window.foreground` (egui's own text colour where
+/// unstated) where the document sets no `color` of its own
+/// (`native_theme::icons::fill_current_color`), animated by
+/// [`icons::animated_frame_index`] or [`icons::spin_angle`] and held still on
+/// its first frame under the atlas's reduced motion. It is an SVG or RGBA
+/// image: an application draws SVGs with the image loaders it installs
+/// (`egui_extras::install_image_loaders`), as for every icon of the connector.
 ///
-/// **Tier P.** Where the set has none (`SfSymbols`, `SegoeFluent`, or its icon feature is
-/// off), it paints an arc, because `egui::Spinner` exposes only `.size()` and `.color()`
-/// (`egui/src/widgets/spinner.rs:25`, `:32`): its stroke is hardcoded
-/// `Stroke::new(3.0, color)` (`:58`) and its radius inset by a literal `- 2.0` (`:45`), so
-/// `spinner.stroke_width` cannot reach it. The arc is `spinner.diameter` across its outer
-/// edge, in `spinner.fill_color` at `spinner.stroke_width`, the stroke centred on a path of
-/// radius `0.5 · (diameter − stroke_width)`. It turns as egui's does, from `time · TAU`
-/// (`:48`), and always sweeps egui's widest arc, 240° (`:49`): egui's `240° · sin(time)` shrinks
-/// it to nothing twice a cycle, which a still frame catches as a dot. Under reduced motion it
+/// **Tier P: the arc.** Where the set has none (`SfSymbols`, `SegoeFluent`, or
+/// its icon feature is off), it paints an arc, because `egui::Spinner`
+/// hardcodes its stroke width, so `spinner.stroke_width` cannot reach it. The
+/// arc is `spinner.diameter` across its outer edge, in `spinner.color` at
+/// `spinner.stroke_width`. It turns as egui's does, one turn a second, and
+/// always sweeps egui's widest arc, 240°: egui's own sweep shrinks to nothing
+/// twice a cycle, which a still frame catches as a dot. Under reduced motion it
 /// is drawn still from angle 0.
 ///
-/// `spinner.min_diameter` is not read: the spinner offers no size of its own for it to bound.
+/// `spinner.min_diameter` is not read: the spinner offers no size of its own
+/// for it to bound.
 ///
-/// With no atlas installed, or a spinner size that is not finite, it adds `egui::Spinner`.
+/// With no atlas installed, or a non-finite spinner size, falls back to
+/// `egui::Spinner`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Spinner {}
@@ -68,9 +70,9 @@ impl Spinner {
 /// colour-leaf coverage test sees the widget's reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
-    /// `spinner.fill_color`: the arc, and a Material or Lucide indicator's tint.
+    /// `spinner.color`: the arc, and a Material or Lucide indicator's tint.
     pub(crate) fill_color: egui::Color32,
-    /// `defaults.text_color`: a freedesktop indicator's `currentColor`; `None`, egui's own
+    /// `colors.window.foreground`: a freedesktop indicator's `currentColor`; `None`, egui's own
     /// text colour.
     pub(crate) text_color: Option<egui::Color32>,
     /// `spinner.diameter`.
@@ -151,7 +153,7 @@ struct Indicator {
 /// The image sources of an indicator's frames, by frame index, for the key and scheme they
 /// were made under: one key at a time, as every spinner of a `Context` draws the indicator of
 /// its entry under the one key the installed atlas and egui's scheme give in a pass (set, icon
-/// theme, `spinner.diameter`, `spinner.fill_color`). A new key, from a scheme switch or another
+/// theme, `spinner.diameter`, `spinner.color`). A new key, from a scheme switch or another
 /// atlas, drops the frames kept for the old one, and its frames are made once each.
 #[derive(Default)]
 struct Sources {

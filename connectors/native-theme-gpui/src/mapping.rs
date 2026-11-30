@@ -60,17 +60,17 @@ use crate::toolkit::base_layer::{
 use crate::toolkit::geometry::Font;
 use crate::{AccessibilityPreferences, ThemeScalars, apply_scalars, caret_blink_of, font_family};
 
-/// A source a value needs that the theme leaves unstated, or states in a
-/// form the connector cannot hand to gpui (a gradient fill, a per-side
-/// stroke not reduced, a pill): its place in the 0.8.0 model, as a query and a property
-/// (`button.body(NONE).stroke.width`). The 0.7.2 path has no such case, its
-/// resolved fields being always set; the 0.8.0 path reports it rather than
-/// inventing the value.
+/// A value the connector needs that the [`ResolvedTheme`] leaves unstated, or
+/// states in a form gpui cannot take (an all-gradient fill, a per-side stroke
+/// that does not reduce to one, a concentric corner radius).
+/// [`home`](Self::home) names its place in the theme model, a query and a
+/// property (`button.body(NONE).stroke.width`); the connector reports it
+/// rather than inventing the value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unmapped(pub(crate) &'static str);
 
 impl Unmapped {
-    /// The source's place in the 0.8.0 model.
+    /// The query and property path in the theme model that could not be mapped.
     #[must_use]
     pub fn home(&self) -> &'static str {
         self.0
@@ -85,7 +85,7 @@ impl fmt::Display for Unmapped {
 
 impl std::error::Error for Unmapped {}
 
-/// A value of the 0.8.0 mapping, or the source it lacks.
+/// A mapped GPUI value, or the [`Unmapped`] theme property it required.
 pub type Mapped<T> = Result<T, Unmapped>;
 
 /// A colour of the model as gpui's: the connector's conversion

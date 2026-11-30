@@ -1,5 +1,5 @@
 //! OS detection: dark mode, reduced motion, accessibility preferences, icon
-//! theme and set, desktop environment, OS generations.
+//! theme and set, and desktop environment.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -225,8 +225,9 @@ pub fn system_is_dark() -> bool {
 /// [`prefers_reduced_motion()`], [`accessibility_preferences()`], or
 /// [`system_icon_theme()`] re-queries the OS; a cached failure to detect the
 /// icon theme is cleared too, and so, on Linux, is the detected desktop
-/// environment, with the desktop refined from it. The font DPI is not cached:
-/// since 0.7.1 it is a constant per platform.
+/// environment, with the desktop refined from it. Font DPI is a fixed
+/// per-platform constant (`96.0` on Linux/Windows, `72.0` on macOS) and is
+/// not cached.
 ///
 /// Call this when you detect that the user has changed system settings (e.g.,
 /// dark mode toggle, icon theme switch, accessibility preferences).
@@ -645,8 +646,9 @@ fn detect_is_dark_inner() -> bool {
 ///
 /// The result is cached after the first call and reused on subsequent calls.
 /// Call [`invalidate_caches()`] to clear the cached value so the next call
-/// re-queries the OS. For live accessibility-change tracking, subscribe to
-/// OS accessibility events and call `invalidate_caches()` when notified.
+/// re-queries the OS. For live theme and accessibility tracking, use
+/// `watch::on_theme_change` (with the `watch` feature), which invalidates
+/// caches automatically before invoking your callback.
 ///
 /// # Platform Behavior
 ///

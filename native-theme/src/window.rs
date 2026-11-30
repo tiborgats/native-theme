@@ -68,9 +68,10 @@ impl CaptionLayout {
     }
 }
 
-/// Geometry-only window presentation state (spec §4). Active or inactive
-/// comes from `ThemeContext::window_active`, which keeps window chrome,
-/// selections and controls coherent without a second `active` flag.
+/// Geometry-only window presentation state. Active vs. inactive comes from
+/// [`ThemeContext::window_active`](crate::ThemeContext::window_active), which
+/// keeps window chrome, selections, and controls coherent without a separate
+/// `active` flag.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct WindowState {
@@ -113,9 +114,8 @@ type CaptionPartRules = RuleSet<PartStyle, PartProp, Option<CaptionButtonKind>>;
 /// A rule set of icon styles keyed by a caption button's kind.
 type CaptionIconRules = RuleSet<IconStyle, IconProp, Option<CaptionButtonKind>>;
 
-/// A window's chrome: its frame, title bar, title and caption buttons
-/// (spec §4). The modal backdrop's dimming lives once on
-/// `ColorRoles::scrim`.
+/// A window's chrome: its frame, title bar, title, and caption buttons.
+/// Modal backdrop dimming lives on [`ColorRoles::scrim`](crate::ColorRoles::scrim).
 ///
 /// It holds the frame and title bar resolved for a normal window and for a
 /// maximized or full-screen one; `frame(state)` squares the corners that

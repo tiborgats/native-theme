@@ -110,4 +110,10 @@ for src in "${dot_files[@]}"; do
     embed_fuzzy_bubbles "$out"
 done
 
+# native-theme's README embeds the pipeline diagram from inside its own crate
+# (native-theme/docs/assets/), so the published package carries it; keep that
+# copy identical to the rendering.
+cp "$ASSETS_DIR/theme-pipeline.svg" "$PROJECT_ROOT/native-theme/docs/assets/theme-pipeline.svg"
+echo "→ copied theme-pipeline.svg into native-theme/docs/assets/"
+
 echo "Done."

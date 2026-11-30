@@ -5,7 +5,7 @@ use crate::style::{PartStyle, TextStyle};
 
 /// A popover: a panel anchored to a control, with an arrow pointing at it.
 /// A menu's popup is framed by `panel` where the menu states no frame of its
-/// own (spec §5, notes to the table, "the menu's popup frame").
+/// own.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

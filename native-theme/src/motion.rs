@@ -55,20 +55,19 @@ pub enum Timing {
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct CaretSpec {
-    /// The width, in logical pixels; `None` where unstated (0.7.2 has none).
-    pub width: Option<f32>, // None where unstated (0.7.2 has none)
+    /// The width, in logical pixels; `None` where unstated.
+    pub width: Option<f32>,
     /// How long the caret shows in a blink, in milliseconds; at least 1
-    /// where `Some`; `None` where unstated (the toolkit's default applies,
-    /// as in 0.7.2).
-    pub blink_on_ms: Option<u32>, // >= 1 when Some; None = unstated (toolkit default applies, as in 0.7.2)
+    /// where `Some`; `None` where unstated (the toolkit's default applies).
+    pub blink_on_ms: Option<u32>,
     /// How long it hides in a blink, in milliseconds, stated together with
     /// `blink_on_ms`; `Some(0)` is a steady caret that does not blink.
-    pub blink_off_ms: Option<u32>, // stated together with `blink_on_ms`; Some(0) = steady (does not blink)
+    pub blink_off_ms: Option<u32>,
     /// After how long it stops blinking, in milliseconds; at least 1 where
     /// `Some`; `None` where it blinks indefinitely or this is unstated.
-    pub blink_timeout_ms: Option<u32>, // >= 1 when Some; None = blinks indefinitely or unstated
-    /// The shape; `None` where unstated (0.7.2 has none).
-    pub shape: Option<CaretShape>, // None where unstated (0.7.2 has none)
+    pub blink_timeout_ms: Option<u32>,
+    /// The shape; `None` where unstated.
+    pub shape: Option<CaretShape>,
 }
 
 /// The shape of the text caret.
@@ -116,8 +115,8 @@ pub struct UiTimings {
     pub key_repeat_interval_ms: Option<u32>,
 }
 
-/// The motion tokens of a theme. 0.7.2 has no motion data beyond the
-/// dialog's entrance: each is `None` until a source states it.
+/// Global motion tokens of a theme. Each field is `None` where neither the
+/// preset nor the platform states a value.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

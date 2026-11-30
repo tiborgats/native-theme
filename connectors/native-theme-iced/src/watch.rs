@@ -11,16 +11,13 @@ use std::sync::{Mutex, PoisonError};
 /// application's `subscription()` and map it to a message.
 ///
 /// Each item is `Ok` with a [`ThemeChangeEvent`] when the OS theme changed.
-/// On one, call [`native_theme::detect::invalidate_caches()`], then read the
-/// theme again with the entry point the application used
-/// ([`Theme::from_system`](native_theme::Theme::from_system), or
+/// `native-theme`'s watcher clears its detection caches (dark mode, reduced
+/// motion, accessibility preferences, icon theme, and Linux desktop) before
+/// delivering each event, so on each change you can directly call
+/// [`Theme::from_system`](native_theme::Theme::from_system) (or
 /// [`Theme::from_system_with_preset`](native_theme::Theme::from_system_with_preset)
-/// for a pinned preset), resolve it and build the iced theme
-/// ([`crate::to_theme`]) again, then rebuild what was built from the old theme, such as a
-/// `Spinner`: the detection values (dark mode, reduced motion, the
-/// accessibility preferences, the icon theme and, on Linux, the desktop)
-/// stay cached until the caches are cleared, and the OS read takes its icon
-/// theme and desktop from them.
+/// for a pinned preset), resolve it, rebuild the iced theme via
+/// [`crate::to_theme`], and rebuild any derived state such as a `Spinner`.
 ///
 /// The watcher starts when iced first runs the subscription and stops when
 /// `subscription()` no longer returns it. If it cannot start
@@ -45,6 +42,8 @@ use std::sync::{Mutex, PoisonError};
 /// event means "read the theme again".
 ///
 /// ```rust,ignore
+/// use native_theme_iced::native_theme::Theme;
+///
 /// fn subscription(_state: &State) -> iced::Subscription<Message> {
 ///     // A watcher that cannot start yields its error once; this drops it.
 ///     native_theme_iced::theme_changes()
@@ -53,10 +52,18 @@ use std::sync::{Mutex, PoisonError};
 ///
 /// // In update():
 /// Message::ThemeChanged => {
-///     native_theme_iced::native_theme::detect::invalidate_caches();
-///     if let Ok(loaded) = native_theme_iced::from_system() {
-///         state.spinner = Spinner::new(&loaded.resolved, loaded.icon_set, loaded.icon_theme.as_deref());
-///         state.loaded = loaded;
+///     if let Ok(theme) = Theme::from_system() {
+///         let resolved = theme.resolve_current();
+///         if let Ok(iced_theme) = native_theme_iced::to_theme(&resolved) {
+///             state.spinner = native_theme_iced::spinner(
+///                 &resolved,
+///                 resolved.icons.set,
+///                 resolved.icons.theme.as_deref(),
+///             )
+///             .ok();
+///             state.theme = iced_theme;
+///             state.resolved = resolved;
+///         }
 ///     }
 /// }
 /// ```

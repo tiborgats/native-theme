@@ -94,7 +94,7 @@
 //! set that lacks one of the essential icons, a set that gives nothing, and SF
 //! Symbols and Segoe Fluent are not served, so the widgets keep
 //! gpui-component's glyphs, and an icon a served set lacks is drawn empty. The
-//! handle's documentation and the README's *The widgets' own icons* say how
+//! handle's documentation and the README's *Widget icons* say how
 //! to install it and what its report tells.
 
 use gpui::{
@@ -1345,12 +1345,12 @@ pub fn load_gpui_icon(
 /// pixels; `None` for an SVG without the `svg-rasterize` feature, which has no
 /// rasteriser to judge it. The test is by what the icon paints, not by its
 /// text: an icon may set its colours through a stylesheet, as Breeze's do. For
-/// an application that draws an icon it loaded itself (by a role, through
-/// `SystemTheme::icon` or a loader) as an `Icon`, a mask in the widget's text
-/// colour: where this is `Some(false)`, draw it with `gpui::img` instead, in
-/// its own colours (see [`to_image_source`]), or not at all where the widget
-/// takes an `Icon` alone. [`load_gpui_icon`] gives the same answer in
-/// [`GpuiIcon::mask`].
+/// an application that draws an icon it loaded itself (by role, through
+/// [`native_theme::icons::load_custom_icon_in`], or by a loader) as an
+/// `Icon`, a mask in the widget's text colour: where this is `Some(false)`,
+/// draw it with `gpui::img` instead, in its own colours (see
+/// [`to_image_source`]), or not at all where the widget takes an `Icon`
+/// alone. [`load_gpui_icon`] gives the same answer in [`GpuiIcon::mask`].
 #[must_use]
 pub fn mask_drawable(data: &IconData) -> Option<bool> {
     match data {

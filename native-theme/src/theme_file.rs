@@ -188,7 +188,7 @@ fn location(text: &str, offset: usize) -> String {
 }
 
 impl Theme {
-    /// The theme of a standalone theme file (spec §7): `name`, `base`
+    /// Parse a standalone theme file: `name`, `base`
     /// (`"auto"` for [`Preset::detect`], or a preset's
     /// [`as_str`](Preset::as_str) name), an optional `accent`, an optional
     /// `palette` (a bundled palette's name or an inline table) or `[palettes]`
@@ -252,7 +252,7 @@ impl Theme {
 }
 
 impl ThemePatch {
-    /// The patch of a file of the base-independent patch sections (spec §7):
+    /// Parse a patch file containing any of the base-independent sections:
     /// `[metrics]` (`corner_scale`, `spacing_scale`), `[typography]`
     /// (`font_family`, `monospace_family`), `[colors]` (any
     /// [`ColorRoles`](super::ColorRoles) field), `[widgets]` (per widget its

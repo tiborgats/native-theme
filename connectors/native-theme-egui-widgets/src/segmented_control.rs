@@ -10,73 +10,38 @@ use crate::expander::Padding;
 use crate::parts::Parts;
 use crate::reads;
 
-/// One control of joined segments, one of them selected: `segmented_control.*`.
+/// One control of joined segments, one of them selected (`segmented_control`).
 ///
-/// **Tier C.** One horizontal row of `Button::new(label).selected(i == *selected)`
-/// (`egui/src/widgets/button.rs:270`) in one `Role::SegmentedControl` scope for the whole row.
-/// The scope's `Normal` cell carries `segmented_control.background_color`, `hover_background`,
-/// `font` and `border.*`, `active_background` and `active_text_color` in `selection.*`, which
-/// egui paints only on the selected button (`egui/src/widget_style.rs:150-155`),
-/// `segment_height` and the segments' padding, and `separator_width` as the gap between the
-/// segments (`spacing.item_spacing.x`). Each segment is a framed button whose resting fill
-/// the widget clears, so the group fill shows through it (*Joined*). A click on a segment
-/// selects it.
+/// **Tier C.** Composes a horizontal row of `egui::Button`s inside a single
+/// `egui::Frame` in the `Role::SegmentedControl` scope:
 ///
-/// **Joined.** A segmented control is one control parted by dividers on every platform the
-/// presets model (`docs/platform-facts.md` §2.25: `separator_width` is "the width of the
-/// divider line between segments"). The row sits in one `egui::Frame` — the non-interactive
-/// decoration of a composed widget — filled with the group fill,
-/// `segmented_control.background_color`, rounded to the scope's `border.corner_radius` and
-/// stroked inside its edge with the outline, the border's colour as wide as the border in
-/// whole points, which insets the row by as much; over the group the widget paints the line
-/// colour wherever no segment covers the inside -- a divider in each `separator_width` gap
-/// between two segments of one row, and, wrapped, the gap between the rows and the room a
-/// shorter row leaves, as the frame filled with that colour showed there -- the one thing it
-/// paints itself: in the dividers' own colour, `segmented_control.separator(NONE).fill`, where
-/// a 0.8.0 theme states it; else the one line colour the control states. A segment lays only its own
-/// fill over the group: none at rest, `hover_background` as given under the pointer and
-/// pressed, `active_background` while selected, so a translucent group fill, as windows-11
-/// states, shows once, over what lies under the control, as gpui's showcase draws it. The
-/// segments paint no stroke of their own (`Button::stroke`,
-/// `egui/src/widgets/button.rs:151`). The row lies `segmented_control.track(NONE).padding` in
-/// from the outline on each side the theme states (adwaita's 3,
-/// `docs/platform-facts.md` §2.25), none on a side it leaves unstated. Each segment is rounded
-/// on every corner by
-/// `segmented_control.segment(NONE).corners` where the theme states them (adwaita's 6, every
-/// toggle's); else it rounds only the corners it shares with the outline, concentric with it,
-/// `border.corner_radius` less the border's width and the track's padding there.
+/// * The frame carries the scope's resting fill, corner radius and border
+///   (`segmented_control.track(NONE)`'s, as the connector maps them), the border
+///   stroked inside its edge in whole points, and `segmented_control.track(NONE)`'s
+///   padding round the segments on each side the theme states (none elsewhere).
+/// * Wherever no segment covers the frame's inside (each `separator_width` gap
+///   between two segments of a row, and, wrapped, the gaps between and beside
+///   rows), the control paints a line in `segmented_control.separator(NONE).fill`,
+///   else in the border's colour: the one thing it paints itself.
+/// * A segment paints no stroke and, at rest, no fill, so a translucent track
+///   fill shows once; hovered and pressed it lays `segmented_control.segment(HOVER)`'s
+///   fill over the track where a rule for `HOVER` states it, and selected the
+///   scope's selection fill.
+/// * Each segment is rounded by `segmented_control.segment(NONE)`'s corners
+///   where stated, else only on the corners it shares with the frame,
+///   concentric with it. Where `segmented_control.segment(NONE)` states neither
+///   its top nor its bottom padding, the vertical padding is narrowed, never
+///   widened, until a one-line segment is the scope's segment height tall.
+/// * The row is a `RadioGroup` for AccessKit and each segment a `RadioButton`;
+///   it returns the control's `Response`, the frame's rect, marked changed when
+///   a click moved the selection.
+/// * It has no `.enabled(..)`: under `ui.add_enabled(false, ..)` it is faded as
+///   one widget by `segmented_control.disabled_opacity` over [`Self::backdrop`]
+///   (the crate's *Disabled*); with no backdrop and no window background, by
+///   egui's own fade.
 ///
-/// `segment_height` is each segment's height (`docs/platform-facts.md`, "height of each
-/// segment button"), a button's minimum height there (`egui/src/widgets/button.rs:307-309`),
-/// which the text and its padding can exceed; the outline adds its width above and below.
-/// A segment's padding is `segmented_control.border.padding` inside the outline: the scope's
-/// `button_padding` holds the stated side plus the border's width, which the button takes off
-/// again for the stroke it no longer paints (`egui/src/widget_style.rs:163-165`), in every
-/// state the resting stroke's width, so a segment keeps its size hovered and pressed. Where
-/// `segmented_control.border.padding` states neither its top nor its bottom, the scope's
-/// vertical padding is one the theme does not state for this widget, so it is narrowed, never
-/// widened, until a one-line segment is `segment_height` tall: `0.5 · (segment_height − the
-/// tallest label's height)`, its text in the style's `override_font_id`, else its Body font
-/// (`:137`). A stated padding is kept as stated.
-///
-/// It returns the control's `Response`, the outline's rect, marked changed when a click moved
-/// the selection. The row inside the outline is a `RadioGroup` for AccessKit and each segment
-/// a `RadioButton`, toggled when selected.
-///
-/// It has no `enabled`: `segmented_control` states no disabled colour, so under
-/// `ui.add_enabled(false, ..)` it is its enabled self faded as one widget by its own
-/// `segmented_control.disabled_opacity` (the scope's `disabled_alpha`) over its backdrop
-/// ([`Self::backdrop`]), as the model defines the opacity, for the entire widget
-/// (`docs/platform-facts.md` §2.1.6): the group fill over the backdrop, the outline and the
-/// lines over the group, the selected segment's fill over the group, each label over its
-/// segment, each faded over the backdrop and painted at the opacity the calling `Ui` had before
-/// egui faded it by its own `disabled_alpha` (`Ui::disable` multiplies the painter's opacity by
-/// it, `egui/src/ui.rs:497-502`, `:1588-1592`). Only that one level of disabling is taken back:
-/// a `Ui` disabled twice (a nested `add_enabled_ui(false, ..)`), or restyled after it was
-/// disabled, keeps the rest of its fade. Where the opacity is 1 the colours are as stated.
-///
-/// With no atlas installed, it adds the same buttons in the calling `Ui`'s style, in a row
-/// with no outline.
+/// With no atlas installed, it adds the same buttons in the calling `Ui`'s
+/// style, in a row with no frame.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct SegmentedControl<'a> {
     selected: &'a mut usize,
@@ -117,7 +82,7 @@ impl<'a> SegmentedControl<'a> {
     }
 
     /// The colour under the control, which a disabled one is faded over as one widget; the
-    /// window's, `defaults.background_color`, where not given.
+    /// window's, `colors.window.background`, where not given.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
         self
@@ -128,14 +93,14 @@ impl<'a> SegmentedControl<'a> {
 /// colour-leaf coverage test sees the widget's reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
-    /// `defaults.background_color`: the colour faded over where no backdrop is given; `None`,
+    /// `colors.window.background`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
     pub(crate) background: Option<egui::Color32>,
-    /// `segmented_control.hover_background`: what a hovered unselected segment lays over the
-    /// group fill, as given; `None`, nothing.
+    /// `segmented_control.segment(HOVER)`'s fill: what a hovered unselected segment lays over
+    /// the group fill, as given; `None`, nothing.
     pub(crate) hover: Option<egui::Color32>,
-    /// Whether `segmented_control.border.padding` states its top or its bottom side: where it
-    /// states neither, the segments are fitted to their text.
+    /// Whether `segmented_control.segment(NONE)`'s padding states its top or its bottom side:
+    /// where it states neither, the segments are fitted to their text.
     pub(crate) padded: bool,
     /// The dividers' colour, `segmented_control.separator(NONE).fill` of a 0.8.0 theme; `None`,
     /// the outline's.
@@ -355,7 +320,7 @@ fn dividers(segments: &[egui::Rect]) -> Vec<(usize, egui::Rect)> {
 }
 
 /// The joined control, from the segmented control scope's own resting cell: its group fill,
-/// `segmented_control.background_color`, its outline's colour and width, the colour of its
+/// `segmented_control.track(NONE)`'s fill, its outline's colour and width, the colour of its
 /// dividers and of whatever of the frame's inside no segment covers (the outline's, at rest,
 /// where the theme states the dividers no colour of their own), and its corner radius; the
 /// track's padding round the segments and the segments' own corners, where the theme states
@@ -554,9 +519,9 @@ fn margin_of(
 
 /// The scope's segment colours as what a segment lays over the group fill: an unselected
 /// segment paints no fill at rest (`inactive` and `open`, egui's resting cells for a button) and
-/// `hover`, `segmented_control.hover_background` as given, hovered and pressed (the model states
-/// no pressed segment), nothing where that soft option is `None`; the selected one paints
-/// `selection.bg_fill`, `active_background`, which already lies over the group
+/// `hover`, `segmented_control.segment(HOVER)`'s fill as given, hovered and pressed, nothing
+/// where it is `None`; the selected one paints `selection.bg_fill`, the connector's
+/// `segmented_control.segment(SELECTED)` fill, which already lies over the group
 /// (`egui/src/widget_style.rs:150-155`). The group fill itself is the frame's ([`Outline`]).
 fn lay_over_group(v: &mut egui::Visuals, hover: Option<egui::Color32>) {
     let w = &mut v.widgets;
@@ -679,7 +644,8 @@ fn uncovered(inside: egui::Rect, rects: &[egui::Rect]) -> Vec<egui::Rect> {
 }
 
 /// Narrow the scope's vertical button padding until the tallest one-line segment is the
-/// scope's `interact_size.y` (`segment_height`) tall; never widen it. Each label is laid out
+/// scope's `interact_size.y` (`segmented_control.segment(NONE)`'s minimum height) tall; never
+/// widen it. Each label is laid out
 /// as the button lays it out (`egui/src/atomics/atom_kind.rs:134-135`): unwrapped, in the
 /// style's `override_font_id`, else its Body font.
 fn fit_height(ui: &mut egui::Ui, segments: &[egui::WidgetText]) {

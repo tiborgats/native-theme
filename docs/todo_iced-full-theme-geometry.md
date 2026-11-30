@@ -5,7 +5,8 @@ Status: partly implemented (2026-10-17). v0.5.9 shipped Option A as
 `ResolvedTheme` (the `ThemeVariant` this document names is now `ThemeMode`),
 which read the theme's corner radii and line widths. The padding helpers are
 functions at the crate root (`native_theme_iced::button_padding`,
-`input_padding`, `padding_or`, ...). The code review's M5
+`input_padding`, `padding_or`, ...; 0.8.0 removed `padding_or`, and a part's
+padding is read from its `PartStyle`). The code review's M5
 (2026-10-14) added `styles::pane_grid`, `styles::button_toggle` and
 `styles::expander_frame`, and made `styles::text_editor` frame the field in
 `text_area.border`. What remains is ROADMAP.md's *Full theme geometry in the

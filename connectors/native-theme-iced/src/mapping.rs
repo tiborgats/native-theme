@@ -67,17 +67,19 @@ use crate::extended::OverrideColors;
 #[cfg(feature = "widgets")]
 pub use crate::focus_ring::RingLook;
 
-/// A source a value needs that the theme leaves unstated, or states in a
-/// form the connector cannot hand to iced (a gradient fill, a per-side
-/// stroke not reduced, a concentric radius): its place in the 0.8.0 model,
-/// as a query and a property (`button.body(NONE).stroke.width`). The 0.7.2
-/// path has no such case, its resolved fields being always set; the 0.8.0
-/// path reports it rather than inventing the value.
+/// A theme property required by the connector that is either unstated in the
+/// [`ResolvedTheme`] or stated in a form iced cannot represent (such as a
+/// gradient-only fill, an irreducible per-side stroke, or a concentric corner
+/// radius).
+///
+/// [`home`](Self::home) names the query and property in the theme model (for
+/// example `"button.body(NONE).stroke.width"`). The connector reports this
+/// error rather than inventing a fallback value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unmapped(pub(crate) &'static str);
 
 impl Unmapped {
-    /// The source's place in the 0.8.0 model.
+    /// The query and property path in the theme model that could not be mapped.
     #[must_use]
     pub fn home(&self) -> &'static str {
         self.0
@@ -92,7 +94,7 @@ impl fmt::Display for Unmapped {
 
 impl std::error::Error for Unmapped {}
 
-/// A value of the 0.8.0 mapping, or the source it lacks.
+/// A mapped iced value, or the [`Unmapped`] theme property it required.
 pub type Mapped<T> = Result<T, Unmapped>;
 
 /// Where a border's stroke lies against the widget's edge, as the 0.8.0

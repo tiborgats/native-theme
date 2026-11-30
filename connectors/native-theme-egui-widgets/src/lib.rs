@@ -38,13 +38,11 @@
 //!
 //! Everything it draws is driven by the `ResolvedTheme` of the atlas the
 //! connector installed ([`ThemeAtlas::from_ctx`](native_theme_egui::ThemeAtlas::from_ctx)),
-//! in the colour scheme egui is drawing. Under an atlas of the 0.8.0 model
-//! ([`to_theme`](native_theme_egui::to_theme)) every widget reads the 0.8.0
-//! theme, each value where the theme states it and egui's own where it does not (the README's
-//! section "Under an atlas of the 0.8.0 model" lists what each reads). It contains no colour,
-//! no radius and no metric of its own: a size the theme leaves unstated is the value egui
-//! itself uses there. **With no atlas installed, every widget renders as
-//! egui's own counterpart** — [`switch::Switch`] as `egui::Checkbox`,
+//! in the colour scheme egui is drawing: each value where the theme states it,
+//! and egui's own where it does not (see the README's *What each widget reads*
+//! section). It contains no colour, no radius, and no metric of its own.
+//! **With no atlas installed, every widget renders as egui's own
+//! counterpart** — [`switch::Switch`] as `egui::Checkbox`,
 //! [`slider::Slider`] as `egui::Slider`, [`spinner::Spinner`] as
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
@@ -73,10 +71,13 @@
 //!
 //! # Spec citations
 //!
-//! A `spec §N` in these docs cites section N of the crate's design specification,
-//! [`docs/archive/todo_egui-widgets-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/todo_egui-widgets-spec.md)
-//! in the repository, which the published crate does not include; a citation of another
-//! document, such as `docs/platform-facts.md`, names it.
+//! A `spec §N` in these docs cites section N of the 0.8.0 design specification,
+//! [`docs/archive/v0.8.0-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/v0.8.0-spec.md)
+//! in the repository, which the published crate does not include; its section 10 holds the
+//! connector rules (`spec §10, rule 0` and the others). The crate's own design, its tiers
+//! among it, is
+//! [`docs/archive/todo_egui-widgets-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/todo_egui-widgets-spec.md).
+//! A citation of another document, such as `docs/platform-facts.md`, names it.
 //!
 //! # Tiers
 //!
@@ -100,7 +101,7 @@
 //!
 //! A [`switch::Switch`], [`radio_button::RadioButton`] or [`slider::Slider`]
 //! built with `.enabled(false)` or added to a disabled `Ui` is faded as one
-//! widget over its backdrop, the window's `defaults.background_color` unless
+//! widget over its backdrop, the window's `colors.window.background` unless
 //! `.backdrop(..)` names another ([`fade::fade_as_one`]): its thumb or dot
 //! keeps its colour on the track or circle, a knob its own over the backdrop,
 //! and the whole fades, as libadwaita's `filter: Opacity(..)` does, where
@@ -111,10 +112,10 @@
 //! [`segmented_control::SegmentedControl`] (which has no `.enabled(..)`) added
 //! to a disabled `Ui` is faded as one widget the same way, over its backdrop,
 //! but by its own `segmented_control.disabled_opacity`, the `Ui`'s fade taken
-//! back. A checked radio button opens the connector's
-//! `SelectedDisabled` scope: where
-//! the theme states no `checkbox.disabled_background` it is its checked self,
-//! the checked fill and its dot, faded.
+//! back. A disabled checked radio button opens the connector's
+//! `SelectedDisabled` scope: where the theme states no disabled fill for the
+//! checked circle (`checkbox.indicator`, or `radio.indicator` laid over it), it
+//! is its checked self, the checked fill and its dot, faded.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -143,7 +144,7 @@ mod scope;
 
 pub use native_theme_egui as connector;
 
-/// The fills the crate's widgets read of the 0.8.0 theme `r` that egui cannot paint, each a
+/// The fills the crate's widgets read of the theme `r` that egui cannot paint, each a
 /// [`Note::Unmapped`](connector::Note::Unmapped) at its home, the channel the atlas reports its
 /// own on ([`ThemeAtlas::notes`](connector::ThemeAtlas::notes)): a fill the theme states as
 /// layers that are all gradients, which have no single colour for egui to paint

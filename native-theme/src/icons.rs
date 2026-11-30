@@ -1137,15 +1137,14 @@ pub fn colorize_monochrome_svg(svg: &[u8], color: Color) -> Vec<u8> {
 /// Fill a symbolic icon's `currentColor` in with `color`, in its bytes.
 ///
 /// A symbolic freedesktop icon, the `process-working-symbolic` spinner among
-/// them, comes back from [`FreedesktopLoader`] without a colour of its own
-/// with its foreground as `currentColor`, and a rasteriser resolves
-/// `currentColor` from the nearest `color` property, black where the
-/// document sets none (usvg 0.45.1 `src/parser/style.rs:170-173`). This
-/// replaces every `currentColor` with the colour's `#rrggbb` where the
-/// document sets no `color` property or attribute of its own; one that does,
-/// as Breeze's stylesheet does per colour scheme, keeps the colour it states.
-/// `color` is what `currentColor` stands for: a theme's
-/// `defaults.text_color`.
+/// them, comes back from [`FreedesktopLoader`] without a colour of its own,
+/// with its foreground as `currentColor`. An SVG rasteriser resolves
+/// `currentColor` from the nearest `color` property (defaulting to black where
+/// the document sets none). This replaces every `currentColor` with `#rrggbb`
+/// where the document sets no `color` property or attribute of its own; one
+/// that does, as Breeze's stylesheet does per colour scheme, keeps its own
+/// colour. Pass the colour the icon's text would have, for example
+/// `resolved.typography.body.color`.
 ///
 /// The bytes come back borrowed and unchanged where they hold no
 /// `currentColor`, set a `color` of their own, or are not UTF-8. The
@@ -1551,17 +1550,16 @@ impl IconSetChoice {
 
 /// Determine the default icon set choice for a theme.
 ///
-/// When the TOML specifies `icon_theme` (`Some`) and the theme is
-/// available, returns
+/// When `icon_theme` is `Some` (e.g., from `resolved.icons.theme.as_deref()`)
+/// and the set/theme is available, returns
 /// [`IconSetChoice::Default(icon_theme)`](IconSetChoice::Default). Material
 /// and Lucide are always available; SF Symbols only on macOS and Segoe
 /// Fluent only on Windows, each with the `system-icons` feature, where its
 /// loader is compiled; a freedesktop theme when
 /// [`is_freedesktop_theme_available`] says so.
 ///
-/// When the TOML does not specify `icon_theme` (`None`), or the
-/// specified set or theme is not available, returns
-/// [`IconSetChoice::System`].
+/// When `icon_theme` is `None`, or the specified set or theme is not
+/// available, returns [`IconSetChoice::System`].
 #[must_use]
 pub fn default_icon_choice(icon_set: IconSet, icon_theme: Option<&str>) -> IconSetChoice {
     let Some(theme) = icon_theme else {

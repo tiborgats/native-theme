@@ -9,10 +9,9 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`
 /// equal to it where the platform's row height is exact.
 ///
-/// `panel` holds the menu's own values (its fill, the padding the theme
-/// states for it); the popup frame a connector draws where the menu states
-/// none is `popover.panel`'s (spec §5, notes to the table, "the menu's popup
-/// frame").
+/// `panel` holds the menu's own values (its fill and any stated padding);
+/// connectors fall back to `popover.panel` for the popup frame when the menu
+/// states none.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MenuWidget {

@@ -1,7 +1,6 @@
-//! egui toolkit connector for native-theme.
-//!
-//! Target: **egui 0.37.0**. In this crate's documentation and comments, an egui-family line
-//! cited without a version, written before 0.7.2, is egui 0.36.2's.
+//! egui toolkit connector for native-theme (target: **egui 0.37.0**). In this crate's
+//! documentation and comments, an egui-family line cited without a version, written before
+//! 0.7.2, is egui 0.36.2's.
 //!
 //! `native-theme-egui` themes an egui application from a [`native_theme`] theme: the OS's
 //! own, read at run time, or one of native-theme's bundled presets. One call,
@@ -127,16 +126,11 @@ pub use native_theme;
 
 // ---- convenience re-exports ------------------------------------------------
 // RULE: the crate root re-exports no name that also exists at `egui`'s root.
-// Four native-theme names are therefore deliberately NOT here:
+// Three native-theme names are therefore deliberately NOT here:
 //   * the 8-bit colour `convert::Rgba` stays in `convert` (egui/src/lib.rs:442, opposite colour space)
 //   * `native_theme::icons::IconData` -> `icons::IconData` (egui/src/viewport.rs:183)
-//   * `native_theme::theme::Theme`    -> reachable as `native_theme::theme::Theme`
+//   * `native_theme::Theme`           -> reachable as `native_theme::Theme`
 //                                        (egui/src/lib.rs:483 already exports `Theme`)
-//   * `native_theme::SystemTheme`     -> reachable as `native_theme::SystemTheme`
-//                                        (egui/src/viewport.rs:1036, re-exported to egui's
-//                                         root by `viewport::*` at egui/src/lib.rs:493;
-//                                         it resolves as `crate::SystemTheme` inside egui at
-//                                         context.rs:252 and :2479)
 pub use native_theme::AccessibilityPreferences;
 pub use native_theme::icons::{AnimatedIcon, IconProvider, IconRole, IconSet, TransformAnimation};
 pub use native_theme::{Error, FontStyle, Result};

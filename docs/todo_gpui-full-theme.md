@@ -744,7 +744,7 @@ gpui-pre 0.3.9 or GPUI Fast 0.1.10, and the citations below are at 0.8.0.
   build target, on macOS, iOS and Android (`scroll_bounce.rs:170-178`), and
   never under reduce motion (`:551`), which the connector forwards from the
   OS; no platform documents a user setting for it, and neither egui nor iced
-  has a receiver. The README's *What gets mapped* says so.
+  has a receiver. The README's *Limits* says so.
 - **One upstream-PR item is resolved upstream:** gpui-kit 0.8.0's `GPUI_FAST`
   (`src/lib.rs:122`) is the gpui-fast marker constant the list asked for, and
   `ROADMAP.md` drops it. The others were re-read at 0.8.0 and re-cited where

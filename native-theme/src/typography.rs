@@ -8,22 +8,20 @@ use super::style::{TextStated, TextStyle};
 /// The text styles of a resolved theme.
 ///
 /// `body` and `monospace` are always present. Every other slot is `None` on a
-/// platform that defines no such style: no size is invented for it, and a
-/// caller falls back to `body`. The slots are content roles, not a platform's
-/// own style names. 0.7.2's four `text_scale` roles (`platform-facts.md`
-/// §2.19): `caption` is `caption`, `section_heading` is `headline`,
-/// `dialog_title` is `title1`, `display` is `display` (so libadwaita's
-/// `.title-2` is `title1` and its `.title-1` is `display`). A slot's
-/// `line_height`, where its source states none, is `line_height_multiplier`
-/// times the slot's size before whole-pixel rounding (0.7.2's rule for a
-/// `text_scale` entry); `body` follows it too.
+/// platform that defines no such style: no size is invented for it, and
+/// callers can fall back to `body` via [`over_body`](Self::over_body). The
+/// slots represent semantic content roles rather than platform-specific style
+/// names (so libadwaita's `.title-2` is `title1` and its `.title-1` is
+/// `display`). When a slot's source does not state a `line_height`, it is computed
+/// as `line_height_multiplier` times the slot's size before whole-pixel
+/// rounding (`body` follows the same rule).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Typography {
     /// The largest display text.
     pub display: Option<TextStyle>,
-    /// A first-level title (0.7.2's `text_scale.dialog_title`).
+    /// A first-level title (such as a dialog or page title).
     pub title1: Option<TextStyle>,
     /// A second-level title.
     pub title2: Option<TextStyle>,
@@ -31,7 +29,7 @@ pub struct Typography {
     pub title3: Option<TextStyle>,
     /// A fourth-level title.
     pub title4: Option<TextStyle>,
-    /// A headline (0.7.2's `text_scale.section_heading`).
+    /// A section headline.
     pub headline: Option<TextStyle>,
     /// Body text; always present.
     pub body: TextStyle,
@@ -39,43 +37,40 @@ pub struct Typography {
     pub callout: Option<TextStyle>,
     /// A subheadline.
     pub subheadline: Option<TextStyle>,
-    /// A caption (0.7.2's `text_scale.caption`).
+    /// A caption or small label.
     pub caption: Option<TextStyle>,
     /// Monospaced text; always present.
     pub monospace: TextStyle,
-    /// The global default line-height multiplier (0.7.2's
-    /// `defaults.line_height`).
-    pub line_height_multiplier: f32, // global default multiplier (0.7.2's `defaults.line_height`)
+    /// The global default line-height multiplier.
+    pub line_height_multiplier: f32,
     /// The fallback font families, in order.
     pub fallbacks: Arc<[Arc<str>]>,
-    /// The emoji font family; 0.7.2 has none.
-    pub emoji_family: Option<Arc<str>>, // 0.7.2 has none
+    /// The emoji font family, when stated.
+    pub emoji_family: Option<Arc<str>>,
     /// How text is rendered.
     pub rendering: TextRendering,
-    /// The font DPI: 72.0 on Apple platforms, 96.0 by default on Windows and
-    /// Linux, or KDE's live `Xft.dpi`.
-    pub font_dpi: f32, // 72.0 Apple, 96.0 default Windows/Linux, or live KDE Xft.dpi
+    /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
+    /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
+    /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
+    pub font_dpi: f32,
     /// Whether font sizes are rounded to whole pixels: `Some(true)` on
-    /// Qt/KDE; `None` where unstated (as in 0.7.2).
-    pub font_whole_pixels: Option<bool>, // Some(true) on Qt/KDE; None where unstated (as in 0.7.2)
+    /// Qt/KDE, `None` where unstated.
+    pub font_whole_pixels: Option<bool>,
 }
 
 impl Typography {
     /// The text style a slot's text is drawn in: `slot` (one of the optional
-    /// slots, `self.caption.as_ref()`) laid over `body`; `body` where `slot`
-    /// is `None`.
+    /// slots, such as `self.caption.as_ref()`) laid over `body`, or `body`
+    /// itself when `slot` is `None`.
     ///
-    /// A slot states only what its source states for that style (0.7.2's
-    /// `text_scale` entry: a size, a weight and a line height). A property it
-    /// leaves unstated is `body`'s, property by property, as 0.7.2 drew a
-    /// role in `defaults.font`'s family, style and colour. The properties
-    /// that belong to a size (`line_height`, `letter_spacing`,
-    /// `optical_size`, and `defined_size` with `size_px`) are `body`'s only
-    /// where the slot states no size; beside a size of its own they stay the
-    /// slot's, stated or not. The returned style's `stated` bits are the
-    /// slot's and those taken from `body`; a property neither states stays
-    /// unstated, and `from_state` is the slot's. The slot itself is not
-    /// changed, and `monospace` is never laid over `body`.
+    /// Optional slots typically state only the properties that differ from
+    /// `body` (such as size, weight, and line height). Every property `slot`
+    /// leaves unstated is inherited from `body`, except size-dependent
+    /// properties (`line_height`, `letter_spacing`, `optical_size`, and
+    /// `defined_size`), which are inherited only when `slot` does not state
+    /// `size_px`. The returned style's `stated` bits are the union of `slot`'s
+    /// and the inherited bits from `body`; `from_state` is `slot`'s.
+    /// `monospace` is never laid over `body`.
     #[must_use]
     pub fn over_body(&self, slot: Option<&TextStyle>) -> TextStyle {
         let Some(slot) = slot else {

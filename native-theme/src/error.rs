@@ -10,8 +10,9 @@ pub enum ErrorKind {
     /// A platform reader or watcher is unavailable or failed, or a needed
     /// Cargo feature is off.
     Platform,
-    /// Text that names or states something could not be read: a colour
-    /// literal, a preset or palette name.
+    /// Text that names or states something could not be parsed: a colour
+    /// literal, a preset or palette name, or invalid TOML syntax (feature
+    /// `toml`).
     Parse,
     /// A theme was read but its content is not valid.
     Validation,
@@ -19,7 +20,11 @@ pub enum ErrorKind {
     Io,
 }
 
-/// An error of the theme model.
+/// Errors returned by fallible `native-theme` operations.
+///
+/// Use [`Error::kind`] for coarse category dispatch without matching every
+/// variant. This enum is `#[non_exhaustive]` so new variants can be added
+/// without breaking callers.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
@@ -80,18 +85,14 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
-    /// The coarse category of this error.
+    /// The coarse category of this error:
     ///
-    /// Where 0.7.2's `Error` has a corresponding variant, its kind is taken:
-    /// `FeatureDisabled`, `PlatformUnsupported`, `ReaderFailed` and
-    /// `WatchUnavailable` are `Platform`, `UnknownPreset` is `Parse`, `Io` is
-    /// `Io`, and `InvalidTheme` (0.7.2's `ResolutionInvalid` and
-    /// `ResolutionIncomplete`, whose kind `Resolution` this model names
-    /// `Validation`) is `Validation`. Without a 0.7.2 precedent:
-    /// `UnknownPalette` is `Parse`, as `UnknownPreset` (a name that is not
-    /// found), and `InvalidColor` is `Parse` (0.7.2's `Rgba::from_str`
-    /// returns a `ParseColorError` of its own, outside `Error`; in a TOML
-    /// file a bad colour is a TOML error, which is `Parse`).
+    /// - [`ErrorKind::Platform`] — `FeatureDisabled`, `PlatformUnsupported`,
+    ///   `ReaderFailed`, `WatchUnavailable`
+    /// - [`ErrorKind::Parse`] — `UnknownPreset`, `UnknownPalette`,
+    ///   `InvalidColor`, `Toml` (feature `toml`)
+    /// - [`ErrorKind::Validation`] — `InvalidTheme`
+    /// - [`ErrorKind::Io`] — `Io`
     #[must_use]
     pub fn kind(&self) -> ErrorKind {
         match self {

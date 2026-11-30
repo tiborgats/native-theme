@@ -310,28 +310,31 @@ impl ThemeAtlas {
         &self.0.name
     }
 
-    /// The source [`ResolvedTheme`] for an `egui::Theme`: pass `ctx.theme()` for the scheme
-    /// egui is drawing. Always `Some`: every atlas is built from the 0.8.0 model
-    /// ([`Builder`]); the `Option` stands until the cut's renames settle this function's
-    /// name and type.
+    /// The source [`ResolvedTheme`] for an `egui::Theme`: pass `ctx.theme()`
+    /// for the colour scheme egui is currently drawing. Always returns `Some`
+    /// for any atlas built with [`to_theme`](crate::to_theme) or [`Builder`].
     #[must_use]
     pub fn resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
         Some(self.0.source(theme))
     }
 
-    /// The accessibility preferences of the light theme's context the atlas was built from
-    /// (`text_scaling_factor` its `text_scale`), whose text sizes the theme's resolve has
-    /// already scaled: a size read with a `next` accessor (`font_size`,
-    /// `text_role_font`) is the installed size as it is, and scaling it again by these
-    /// preferences scales it twice.
+    /// The accessibility preferences derived from the light theme's
+    /// [`ThemeContext`](native_theme::ThemeContext).
+    ///
+    /// Every text size returned by crate-root accessors (such as
+    /// [`font_size`](crate::font_size) and
+    /// [`text_role_font`](crate::text_role_font)) is already scaled by
+    /// `text_scaling_factor` during theme resolution — do not scale those
+    /// sizes a second time.
     #[must_use]
     pub fn accessibility(&self) -> &AccessibilityPreferences {
         &self.0.accessibility
     }
 
-    /// The layout metrics of the light theme the atlas was built from (its `layout`). Read
-    /// `container_margin` and `section_gap` here, the two per-call values no `Style` field
-    /// carries (spec §5.1), so an atlas of the OS's theme needs no second detection of the OS.
+    /// The layout metrics of the light theme the atlas was built from (its
+    /// `layout`). Read `container_margin` and `section_gap` here — the two
+    /// per-call values no `egui::Style` field carries — so an atlas of the OS
+    /// theme needs no second OS read.
     #[must_use]
     pub fn layout(&self) -> &LayoutMetrics {
         &self.0.layout
@@ -419,15 +422,16 @@ impl ThemeAtlas {
         })
     }
 
-    /// A menu bar's style, for `MenuBar::style` (`egui-0.37.0/src/containers/menu.rs:345`): the
-    /// `Role::Menu` cell as [`ThemeAtlas::role_modifier`] gives it, then the theme's menu-bar
-    /// title fields (`menu.bar_hover_background`, `bar_open_background`,
-    /// `bar_hover_text_color`, `bar_padding_horizontal`, `bar_padding_vertical`): a title
-    /// under the pointer, or keyboard-focused, takes the hover fill, an open title the open
-    /// fill, and no title draws the item outline. A field the theme leaves unstated keeps the
-    /// cell's look, and a padding side that is not finite keeps the cell's padding and is
-    /// reported when the atlas is built ([`Note::ValueSanitised`]). The menus the bar opens stay
-    /// [`ThemeAtlas::role_modifier`]'s, through `MenuConfig::style`.
+    /// A menu bar's style, for `MenuBar::style`: starts from the `Role::Menu`
+    /// cell ([`ThemeAtlas::role_modifier`]) and applies the theme's menu-bar
+    /// titles (`menu_bar.item(HOVER)`'s and `(OPEN)`'s fills,
+    /// `menu_bar.item_label(HOVER)`'s and `(OPEN)`'s colours, `menu_bar.item(NONE)`'s
+    /// padding): a title under the pointer or keyboard-focused takes the hover look, an
+    /// open title the open look, and no title draws the item outline. Unstated
+    /// properties keep the cell's look, and non-finite padding sides keep the
+    /// cell's padding and are reported via [`Note::ValueSanitised`]. Menus
+    /// opened from the bar still use [`ThemeAtlas::role_modifier`] via
+    /// `MenuConfig::style`.
     ///
     /// The titles touch only where the application sets `spacing.item_spacing.x` and
     /// `spacing.interact_size.y` to 0 over this style, as the showcase does: the modifier leaves

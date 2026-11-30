@@ -41,10 +41,10 @@
 //! afterwards switches the theme to light mode and resets the scroll bar mode.
 //!
 //! The crate's README covers the rest: the OS theme in both schemes with the
-//! widgets' own icons, the per-widget geometry, the theme-drawn widgets, how
-//! re-application works, the limits, the features, accessibility, the
-//! runtime theme change, custom and animated icons, the GPUI backends, and
-//! what gets mapped.
+//! widgets' own icons, the core API, the per-widget geometry and button
+//! variants, the theme-drawn widgets, the widget icons, the features, the
+//! GPUI backends and accessibility, the runtime theme change, role, custom
+//! and animated icons, and the limits.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -119,9 +119,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 /// The values of the global theme beside its colours that [`to_theme`]
-/// writes onto the theme and its `ThemeConfig`, read from the 0.8.0 model by
-/// the connector's `next` module: the families as [`font_family`] gives
-/// them, the sizes already scaled.
+/// writes onto the theme and its `ThemeConfig`: the families as
+/// [`font_family`] gives them, with sizes already scaled.
 pub(crate) struct ThemeScalars {
     pub(crate) is_dark: bool,
     pub(crate) font_family: SharedString,
@@ -209,19 +208,17 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     theme.highlight_theme = std::sync::Arc::new(highlight);
 }
 
-/// `layer` composited over `base` as the connector composites a theme's
-/// state layers: source-over with straight alpha in sRGB, so the result
-/// covers `layer.a + base.a × (1 − layer.a)`
-/// ([`Color::composite_over`], called on the layer, through `gpui::Rgba`). The filled buttons' hover and pressed fills of a
-/// 0.7.2 theme, whose model states them as layers
-/// (`ThemeColor::button_hover`, `button_active`, …), and the widgets' hover
-/// states are this composite of the theme's layer over the fill it covers,
-/// so an application drawing a layered state of its own — a stated
-/// `hover_background` over a control's fill — matches them through it. An
-/// opaque layer, and any layer over a transparent base, comes back as it
-/// is, and a transparent one gives `base`. Where `base` or `layer` is opaque this equals `Hsla::blend`;
-/// where both are translucent `blend` keeps `base`'s alpha, and this does
-/// not.
+/// Composite `layer` over `base` using straight-alpha Porter-Duff source-over
+/// in sRGB (`layer.a + base.a × (1 − layer.a)`, via
+/// [`Color::composite_over`]).
+///
+/// The theme-drawn widgets fade a disabled control over its ground, and the
+/// tab bar lays a tab's hover over the bar, by this composite, so a state an
+/// application draws itself matches theirs through it. An opaque `layer`
+/// (or any layer over a transparent `base`) returns `layer` unchanged, and a
+/// transparent `layer` returns `base`. Where `base` or `layer` is opaque this matches `Hsla::blend`;
+/// where both are translucent, `Hsla::blend` keeps `base`'s alpha while this
+/// combines both alphas.
 #[must_use]
 pub fn layer_over(base: Hsla, layer: Hsla) -> Hsla {
     colors::over(base, layer)
@@ -282,21 +279,18 @@ pub(crate) fn ui_font_family(family: &std::sync::Arc<str>, macos: bool) -> Share
     }
 }
 
-/// The family gpui is asked to draw a theme's `family` in: the macOS alias
-/// of `ui_font_family`; with feature `system-fonts`, where the system
-/// lacks `family`, the family the platform substitutes for it
-/// (`native_theme::fonts::substitute_family_cached`: fontconfig's match on
-/// Linux and the other non-Apple, non-Android unix systems, the font every
-/// native application of the system gets); else `family` as
-/// stated. gpui's own answer to a family its text system cannot find is a
-/// list of its own, `.ZedMono` first (gpui-pre 0.3.12 `src/text_system.rs`
-/// lines 261-272, 604-614), not the platform's. The platform is asked once
-/// per family and the answer kept for the process, so a caller may ask
-/// every frame. The first ask for a family runs on the calling thread: on
-/// Linux and the other non-Apple, non-Android unix systems one `fc-match`
-/// process, about 12.5 ms measured on one Linux machine, with a 2 s timeout.
-/// A thread asking for another family, or for one already answered, does
-/// not wait for it.
+/// The family gpui is asked to draw a theme's `family` in.
+///
+/// On macOS, "SF Pro" and "SF Mono" (caselessly) become gpui's names of the
+/// system fonts, `.SystemUIFont` and `.AppleSystemUIFontMonospaced`. With
+/// feature `system-fonts`, a family the system lacks becomes the family the
+/// platform substitutes for it (`native_theme::fonts::substitute_family_cached`:
+/// fontconfig's match on Linux and the other fontconfig platforms), not gpui's
+/// own fallback list. Every other family is passed as stated.
+///
+/// The platform is asked once per family and the answer kept for the
+/// process, so a caller may ask every frame. The first ask for a family runs
+/// on the calling thread: one `fc-match` process, with a 2 s timeout.
 #[must_use]
 pub fn font_family(family: &std::sync::Arc<str>) -> SharedString {
     let alias = ui_font_family(family, cfg!(target_os = "macos"));
@@ -413,15 +407,16 @@ impl NativeTheme {
         self.stored(is_dark).map(|stored| &*stored.installed)
     }
 
-    /// The 0.8.0 theme [`apply`] stored for the styled theme's current
-    /// mode, if any.
+    /// The [`ResolvedTheme`](native_theme::ResolvedTheme) stored by [`apply`]
+    /// for the styled theme's current colour mode, if any.
     #[must_use]
     pub fn resolved(&self, cx: &App) -> Option<&native_theme::ResolvedTheme> {
         self.source(self.is_dark(cx))
             .map(|installed| &installed.resolved)
     }
 
-    /// The preferences `apply` / `apply_accessibility` last installed.
+    /// The accessibility preferences last installed by [`apply`] or
+    /// [`apply_accessibility`].
     #[must_use]
     pub fn accessibility(&self) -> &AccessibilityPreferences {
         &self.accessibility
@@ -440,13 +435,15 @@ impl ActiveNativeTheme for App {
     }
 }
 
-/// Apply a runtime change of the accessibility preferences (a portal signal,
-/// a settings toggle): stores `prefs` in [`NativeTheme`], where one is
-/// installed, and forwards their reduced motion. The installed theme is not
-/// rebuilt: a 0.8.0 theme is resolved for its context (text scale, reduced
-/// transparency), so to follow a change of those, resolve the theme again
-/// for the new context and [`apply`] it. It leaves `cursor_blink` as it
-/// is installed.
+/// Apply a runtime change of accessibility preferences (a portal signal or
+/// settings toggle): stores `prefs` in [`NativeTheme`], when installed, and
+/// forwards `reduce_motion` to GPUI.
+///
+/// This does not rebuild the installed theme: because text scaling and
+/// reduced transparency are baked into [`ResolvedTheme`](native_theme::ResolvedTheme)
+/// at resolve time, follow changes to those by resolving the theme again with
+/// the new [`ThemeContext`](native_theme::ThemeContext) and calling [`apply`].
+/// Leaves `cursor_blink` unchanged.
 pub fn apply_accessibility(prefs: &AccessibilityPreferences, cx: &mut App) {
     if cx.has_global::<NativeTheme>() {
         cx.global_mut::<NativeTheme>().accessibility = prefs.clone();

@@ -99,7 +99,7 @@ pub enum BuildError {
         /// The source file where the collision was detected, if known.
         source_file: Option<String>,
     },
-    /// A theme name appears in both `bundled_themes` and `system_themes`.
+    /// A theme name appears in both `bundled-themes` and `system-themes`.
     ThemeOverlap {
         /// The overlapping theme name.
         theme: String,

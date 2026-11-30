@@ -167,7 +167,9 @@ Renders the Graphviz `.dot` sources in `docs/assets/` to matching `.svg`
 files with Graphviz's `dot` binary.
 
 Run after editing any `.dot` file. The generated `.svg` is checked into
-git so contributors don't need Graphviz installed to view diagrams.
+git so contributors don't need Graphviz installed to view diagrams. It also
+copies `theme-pipeline.svg` into `native-theme/docs/assets/`, where
+native-theme's README embeds it from inside its own crate.
 
 Requires: Graphviz (`pacman -S graphviz`, `apt install graphviz` or
 `brew install graphviz`). To embed the "Your app" label font: fontconfig

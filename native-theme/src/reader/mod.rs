@@ -1,12 +1,12 @@
 //! What the live OS readers carry: the system's settings as read, each
 //! optional, for the platform builders to lay over a preset.
 //!
-//! `SystemOverrides` holds everything the four 0.7.2 readers read (KDE, the
-//! XDG portal for GNOME, macOS, Windows); what a 0.7.2 reader derives from its
-//! reads for the widgets is its preset's builder's. A slot that more than one
-//! system can fill is named for what it holds (`alternate_row_background`,
+//! `SystemOverrides` holds everything the four platform readers read (KDE, the
+//! XDG portal for GNOME, macOS, Windows); per-widget derivation from those
+//! readings is handled by the active preset's builder. Slots shared by
+//! multiple platforms are named generically (`alternate_row_background`,
 //! `title_bar`, `button`, `menu_font`, `icon_sizes`, `disabled_text`,
-//! `scrollbar_width_px`); one whose notion is KDE's own is named `kde_…`.
+//! `scrollbar_width_px`); KDE-specific fields are prefixed `kde_`.
 
 use std::sync::Arc;
 
@@ -50,35 +50,31 @@ impl SystemSnapshot {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct SystemOverrides {
-    // Context-scoped color overrides (0–4 entries; applied ONLY when matching effective `(Scheme, Contrast)`).
-    // KDE populates the scheme it read, at `Normal`; macOS `(Light, Normal)` and `(Dark, Normal)`, the two appearances the
-    // 0.7.2 reader reads; Windows `(scheme, High)`, and only under high contrast; the portal reader none.
     /// The colours per `(Scheme, Contrast)`, 0 to 4 entries, each applied
     /// only where the effective scheme and contrast match it. KDE fills the
-    /// scheme it read, at `Normal`; macOS `(Light, Normal)` and `(Dark,
-    /// Normal)`, the two appearances the 0.7.2 reader reads; Windows
-    /// `(scheme, High)`, and only under high contrast; the portal reader
-    /// none.
+    /// scheme it read at `Normal`; macOS populates `(Light, Normal)` and
+    /// `(Dark, Normal)`; Windows populates `(scheme, High)` under high
+    /// contrast; the XDG portal reader leaves this empty.
     pub color_schemes: Vec<((Scheme, Contrast), OsColors)>,
     // Scheme-independent OS overrides
     /// The scheme the system was in when read; every reader sets it.
-    pub scheme: Option<Scheme>, // the scheme the system was in when read; every reader sets it
+    pub scheme: Option<Scheme>,
     /// The theme's name, e.g. the KDE colour scheme's display name.
-    pub theme_name: Option<Arc<str>>, // e.g. KDE color scheme display name
+    pub theme_name: Option<Arc<str>>,
     /// The accent setting that is one value for every scheme (the XDG
     /// portal's `accent-color`, Windows' `UIColorType::Accent`); the fallback
     /// where the active [`OsColors::accent`] is `None`.
-    pub accent: Option<Color>, // the accent setting that is one value for every scheme (the XDG portal's `accent-color`, Windows' `UIColorType::Accent`); fallback when active OsColors.accent is None
+    pub accent: Option<Color>,
     /// Windows' accent shades, `AccentLight1..3` and `AccentDark1..3`, each
     /// shade `None` where its read failed.
-    pub windows_accent_ramp: Option<WindowsAccentRamp>, // AccentLight1..3, AccentDark1..3, each shade `None` where its read failed
+    pub windows_accent_ramp: Option<WindowsAccentRamp>,
     /// The user interface font.
     pub ui_font: Option<OsFont>,
     /// The monospace font.
     pub monospace_font: Option<OsFont>,
     /// The caption font (KDE `[General] smallestReadableFont`): its size and
-    /// weight are `typography.caption`'s, as in 0.7.2.
-    pub caption_font: Option<OsFont>, // KDE `[General] smallestReadableFont`: its size and weight are `typography.caption`'s, as in 0.7.2
+    /// weight become `typography.caption`'s.
+    pub caption_font: Option<OsFont>,
     /// The menu font (KDE `[General] menuFont`, Windows `lfMenuFont`, macOS
     /// `NSFont.menuFontOfSize`).
     pub menu_font: Option<OsFont>, // KDE `[General] menuFont`, Windows `lfMenuFont`, macOS `NSFont.menuFontOfSize`
@@ -122,16 +118,14 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
-    /// The user's scroller style (macOS
-    /// `NSScroller.preferredScrollerStyle`, GNOME's overlay setting as its
-    /// 0.7.2 reader reads it); it overrides the preset's
+    /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
+    /// GNOME's overlay-scrolling setting); overrides the preset's
     /// `scrollbar.overlay_mode`.
-    pub overlay_scrollbars: Option<bool>, // the user's scroller style (macOS `NSScroller.preferredScrollerStyle`, GNOME's overlay setting as its 0.7.2 reader reads it); overrides the preset's `scrollbar.overlay_mode`
+    pub overlay_scrollbars: Option<bool>,
     /// The scroll bar's thickness as the system states it (Windows
-    /// `SM_CXVSCROLL`; macOS the scroller's width at the regular size and
-    /// the preferred style, the one width the 0.7.2 reader reads); the
-    /// groove's exact thickness.
-    pub scrollbar_width_px: Option<f32>, // the scroll bar's thickness as the system states it (Windows `SM_CXVSCROLL`; macOS the scroller's width at the regular size and the preferred style, the one width the 0.7.2 reader reads); the groove's exact thickness
+    /// `SM_CXVSCROLL`; macOS regular scroller width at the preferred style);
+    /// sets the groove's exact thickness.
+    pub scrollbar_width_px: Option<f32>,
     /// The scroll bar handle's least length (Windows `SM_CYVTHUMB`);
     /// `scrollbar.min_thumb_length`.
     pub scrollbar_min_thumb_length_px: Option<f32>, // Windows `SM_CYVTHUMB`; `scrollbar.min_thumb_length`
@@ -194,8 +188,8 @@ pub struct OsColors {
     pub kde_decoration_focus: Option<Color>, // KDE `[Colors:View] DecorationFocus`
     /// KDE `[Colors:View] DecorationHover`.
     pub kde_decoration_hover: Option<Color>, // KDE `[Colors:View] DecorationHover`
-    /// KDE `[KDE] frameContrast` clamped to `0.0..=1.0`, a `qreal` as 0.7.2
-    /// reads it; `None` (unset or not a number): KColorScheme's default 0.2.
+    /// KDE `[KDE] frameContrast` clamped to `0.0..=1.0`; `None` (unset or
+    /// unparseable) falls back to KColorScheme's default `0.2`.
     pub kde_frame_contrast: Option<f64>, // KDE `[KDE] frameContrast` clamped to 0.0..=1.0, a `qreal` as 0.7.2 reads it; `None` (unset or not a number): KColorScheme's default 0.2
     /// KDE `[KDE] contrast`; `None` (unset or not an integer):
     /// KColorScheme's default 7.
@@ -306,7 +300,8 @@ impl OsColors {
     }
 }
 
-/// `SelectionColors` with every colour optional: a system may state one colour of a pair (0.7.2 takes each alone).
+/// [`SelectionColors`](crate::SelectionColors) with every colour optional: a
+/// system may state only a subset of the four colours.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct OsSelectionColors {
@@ -479,15 +474,15 @@ impl OsSurfaceOverrides {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KdeColorEffects {
-    /// The effects of `[ColorEffects:Inactive]`; `None` where the group's
-    /// effect keys were not read (the 0.7.2 reader reads none): no effect is
+    /// The effects of `[ColorEffects:Inactive]`; `None` when the group's
+    /// effect keys were not read (the KDE reader reads none): no effect is
     /// applied.
-    pub inactive: Option<KdeStateEffects>, // `None` where the group's effect keys were not read (the 0.7.2 reader reads none): no effect is applied
-    /// The effects of `[ColorEffects:Disabled]`, as `inactive`.
-    pub disabled: Option<KdeStateEffects>, // as `inactive`
-    /// `[ColorEffects:Inactive] ChangeSelectionColor`, else the group's
-    /// `Enable`, else true, as KColorScheme and the 0.7.2 reader resolve it.
-    pub change_selection_color: bool, // `[ColorEffects:Inactive] ChangeSelectionColor`, else the group's `Enable`, else true, as KColorScheme and the 0.7.2 reader resolve it
+    pub inactive: Option<KdeStateEffects>,
+    /// The effects of `[ColorEffects:Disabled]`; `None` when not read.
+    pub disabled: Option<KdeStateEffects>,
+    /// `[ColorEffects:Inactive] ChangeSelectionColor`, falling back to the
+    /// group's `Enable` key and then `true` (matching `KColorScheme`).
+    pub change_selection_color: bool,
 }
 
 impl KdeColorEffects {
@@ -598,24 +593,26 @@ pub enum KdeContrastEffect {
     Tint,
 }
 
-/// A font as the system's setting gives it (0.7.2's `FontSpec` without the colour). Each field is `None`
-/// where the setting does not give it; the preset's value for that field then stays, as in 0.7.2's merge.
+/// A font as reported by the operating system. Each field is `None` when the
+/// OS setting omits it, leaving the preset's value intact.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct OsFont {
     /// The family.
     pub family: Option<Arc<str>>,
-    /// The size in the unit the system states, unscaled (KDE: a `QFont` string's pixel size where positive,
-    /// else its point size). The builder converts it via `font_dpi`, rounds it where `font_whole_pixels`,
-    /// applies `ctx.text_scale`, and keeps it as the text's `defined_size`; what 0.7.2 derives from the
-    /// unrounded size (the Kirigami headings, the line heights) is derived from this value.
+    /// The size in the unit the system states, unscaled (KDE: a `QFont`
+    /// string's pixel size where positive, else its point size). The builder
+    /// converts it via `font_dpi`, rounds it when `font_whole_pixels` is set,
+    /// applies `ctx.text_scale`, and preserves this value as `defined_size`;
+    /// proportional headings and line heights derive from the unrounded value.
     pub size: Option<FontSize>,
     /// The weight, CSS `100..=900`.
     pub weight: Option<u16>,
     /// The slant.
     pub style: Option<FontStyle>,
-    /// The width; no 0.7.2 reader gives one.
-    pub width: Option<FontWidth>, // no 0.7.2 reader gives one
+    /// The font width class, if reported by the OS; none of the platform
+    /// readers reports one.
+    pub width: Option<FontWidth>,
 }
 
 impl OsFont {
@@ -641,11 +638,10 @@ impl OsFont {
 /// Windows' accent shades.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowsAccentRamp {
-    /// `AccentLight1..3`; a shade is `None` where its read failed (0.7.2
-    /// reads each shade alone).
-    pub light: [Option<Color>; 3], // AccentLight1..3; a shade is `None` where its read failed (0.7.2 reads each shade alone)
-    /// `AccentDark1..3`.
-    pub dark: [Option<Color>; 3], // AccentDark1..3
+    /// `AccentLight1..3`; a shade is `None` when its individual read failed.
+    pub light: [Option<Color>; 3],
+    /// `AccentDark1..3`; a shade is `None` when its individual read failed.
+    pub dark: [Option<Color>; 3],
 }
 
 /// A non-fatal partial fallback of a read.

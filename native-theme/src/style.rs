@@ -19,16 +19,20 @@ use super::paint::{BlendMode, Paint};
 pub struct FocusIndicator {
     /// The indicator's shape.
     pub kind: FocusKind,
-    /// Its stroke.
+    /// Its primary stroke.
     pub stroke: Stroke,
-    /// A second stroke inside the first.
-    pub inner_stroke: Stroke, // e.g. WinUI dual white/black focus ring; Stroke::None when unused
-    /// Its distance from the part's edge, in logical pixels.
-    pub offset: f32, // positive = outside part, negative = inside
-    /// Its corners.
-    pub corners: Option<Corners>, // None = concentric with part corners
-    /// When it is shown.
-    pub trigger: Option<FocusTrigger>, // None where the theme states no keyboard-only vs always rule (0.7.2's `focus_ring_keyboard_only: Option<bool>`)
+    /// A second stroke inside the first (for example, WinUI's dual white/black
+    /// focus ring); [`Stroke::None`] when unused.
+    pub inner_stroke: Stroke,
+    /// Distance from the part's edge in logical pixels: positive lies outside
+    /// the part, negative lies inside.
+    pub offset: f32,
+    /// Explicit ring corners; `None` means concentric with the part's
+    /// corners.
+    pub corners: Option<Corners>,
+    /// When the indicator is shown; `None` when the theme states no rule and
+    /// the toolkit's own focus trigger applies.
+    pub trigger: Option<FocusTrigger>,
 }
 
 impl FocusIndicator {
@@ -124,46 +128,46 @@ impl RippleSpec {
     }
 }
 
-/// The style of a drawn part of a widget.
+/// The resolved visual style of a single drawn widget part.
 ///
-/// A property whose bit in [`stated`](Self::stated) is clear is not stated by
-/// the theme: it holds its neutral default and a connector keeps the
-/// toolkit's own value.
+/// Always check [`stated`](Self::stated) before reading non-`Option` fields:
+/// a property whose bit is clear is not stated by the theme (it holds a
+/// neutral default, and connectors keep their toolkit's own value). For
+/// `Option` fields with a `stated` bit (`shadows`, `focus`, `ripple`,
+/// `transition`), a set bit with `None` means the theme explicitly states
+/// "none" (for example, no shadow).
 ///
-/// For a query that asks about no flag ([`StyleQuery::asked`] empty, the
-/// default), a property whose bit in [`from_state`](Self::from_state) is set
-/// got its value from a rule whose `required_states` is not empty, i.e. a
-/// value the theme states *for this state*. A query returns the resting value
-/// for a state without a rule, and a value stated equal to the resting one
-/// looks the same, so the bit says which it is. A rule that matches by
-/// variant, size, surface, position or orientation alone sets no bit.
+/// # State provenance (`from_state`)
 ///
-/// The bit says that a rule for some flag of the query wrote the value, not
-/// for which flag: `indicator(CHECKED | HOVER)` has `FILL` set by the
-/// `CHECKED` rule. A query can ask about flags ([`StyleQuery::asking`]): then
-/// only a rule that requires every asked flag sets the bit, a matching rule
-/// that requires states but not every asked flag leaves it, and one without
-/// required states clears it. The bit of an asking query says that the theme
-/// states the property for the asked flags in this query, not that their
-/// rule wrote last.
+/// Querying a state without a dedicated rule returns the resting value, which
+/// can look identical to a rule that explicitly sets that same value.
+/// [`from_state`](Self::from_state) tells the two apart:
+///
+/// - With default queries ([`StyleQuery::asked`] empty), a property's
+///   `from_state` bit is set when a rule with non-empty required states wrote
+///   it (a rule matching only by variant, size, surface, position, or
+///   orientation clears the bit). The bit does not say which flag's rule
+///   wrote the value: `indicator(CHECKED | HOVER)` has `FILL` set by the
+///   `CHECKED` rule.
+/// - With [`StyleQuery::asking`], a matching rule that requires *every* asked
+///   flag sets the bit, one that requires other states leaves it, and one
+///   without required states clears it: the bit says that the theme states
+///   the property for the asked flags in this query.
 ///
 /// A connector that keeps its own treatment of one flag `S` (a pressed fill,
 /// a hover outline, a disabled fade) on a part it draws at the state `Q` asks
 /// two queries:
 /// - the part's query with `S` as its only state flag
-///   (`indicator(HOVER).from_state`): a rule for `S` states the property, and
-///   with it for every combination with `S`; which value a combination draws
-///   is the preset's order, exceptions and exclusive groups;
+///   (`indicator(HOVER).from_state`): a rule for `S` states the property for
+///   every combination with `S`;
 /// - the part's own query asking `S`
 ///   (`indicator(StyleQuery::new(DISABLED | CHECKED).asking(DISABLED)).from_state`):
-///   a rule that requires `S` together with other flags of `Q` states it, for
+///   a rule that requires `S` together with other flags of `Q` states it for
 ///   that combination.
 ///
-/// Where the property's bit is set in either, the theme's value, the own
-/// query's, is drawn; where it is clear in both, the theme states nothing for
-/// `S` and the toolkit's own treatment stays, exactly as for an unstated
-/// property. Where `Q` is `S` alone the two are one query: asking a query's
-/// only flag changes nothing.
+/// Where the property's bit is set in either, the theme's value (the own
+/// query's) is drawn; where it is clear in both, the theme states nothing for
+/// `S` and the toolkit's own treatment stays, as for an unstated property.
 ///
 /// [`StyleQuery::asked`]: crate::StyleQuery::asked
 /// [`StyleQuery::asking`]: crate::StyleQuery::asking
@@ -315,8 +319,7 @@ pub struct TextStyle {
     /// The font size, in logical pixels.
     pub size_px: f32,
     /// The size in its source's unit, before `font_dpi`, whole-pixel
-    /// rounding and `text_scale` (0.7.2's `defined_size`); `None` where the
-    /// source gives none.
+    /// rounding, and `text_scale`; `None` where the source gives none.
     ///
     /// It is what a display of the size shows and what an application
     /// re-derives the size from at its own DPI: `size_px` cannot give it back
@@ -459,8 +462,8 @@ pub enum FontStyle {
     Oblique,
 }
 
-/// A font size in the unit its source states (0.7.2's `FontSize`): a
-/// preset's point or pixel constant, a `QFont` string's point or pixel size.
+/// A font size in the unit its source states: a preset's point or pixel
+/// constant, or a `QFont` string's point or pixel size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[cfg_attr(

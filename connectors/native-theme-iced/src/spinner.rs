@@ -30,33 +30,29 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// A loading indicator `spinner.diameter` across.
 ///
 /// **The icon set's indicator first.** Where the icon set has an animated
-/// indicator -- `native_theme::icons::load_icon_indicator`, for a freedesktop
-/// set of the icon theme given (the system's where `None`) -- that indicator
-/// is drawn at `spinner.diameter`, recoloured `spinner.fill_color` for the
+/// indicator — `native_theme::icons::load_icon_indicator`, for a freedesktop
+/// set of the icon theme given (the system's where `None`) — that indicator
+/// is drawn at `spinner.diameter`, recoloured `spinner.color` for the
 /// monochrome bundled sets (Material, Lucide). A freedesktop indicator keeps
 /// its own colours, except that its `currentColor` is filled in with
-/// `defaults.text_color` where the document sets no `color` of its own
+/// `colors.window.foreground` where the document sets no `color` of its own
 /// (`native_theme::icons::fill_current_color`): a symbolic
-/// `process-working-symbolic`, GNOME's spinner, is drawn in the text colour,
-/// and Breeze's, whose stylesheet states its colour, as Breeze colours it.
-/// It is shown one frame per `frame_duration_ms` or turned once per
-/// `TransformAnimation::Spin` period, and still on its first frame under
+/// `process-working-symbolic` (GNOME's spinner) is drawn in the text colour,
+/// while Breeze's (whose stylesheet states its colour) keeps Breeze's colours.
+/// It plays one frame per `frame_duration_ms` or rotates once per
+/// `TransformAnimation::Spin` period, and holds on its first frame under
 /// reduced motion.
 ///
 /// **An arc otherwise.** Where the set has none (`SfSymbols`, `SegoeFluent`,
 /// or its icon feature is off), where no frame of a frame sequence is SVG (its
 /// frames go through `icons::animated_frames_to_svg_handles_for`, which
 /// leaves RGBA frames out), or where a turned image is neither SVG nor RGBA,
-/// it draws an arc on a canvas: `spinner.diameter` across its outer edge, in
-/// `spinner.fill_color` at `spinner.stroke_width`, the stroke centred on a
-/// circle of radius `0.5 · (diameter − stroke_width)`. It sweeps 240°,
-/// egui's `Spinner`'s widest sweep (egui 0.36.2
-/// `src/widgets/spinner.rs:47-49`), and turns once per `spinner.period_ms`
-/// where the 0.8.0 model states it (the crate root's `spinner`), else a turn a second,
-/// egui's speed; under reduced motion it stands still from angle 0. The
-/// period turns the arc alone: an icon set's indicator keeps its own frame
-/// duration or turn. iced has no spinner, and `iced_aw`'s paints one
-/// orbiting dot (iced_aw 0.14.1 `src/widget/spinner.rs`), no arc.
+/// it draws a 240° arc on a canvas: `spinner.diameter` across its outer edge,
+/// in `spinner.color` at `spinner.stroke_width`, rotating once per
+/// `spinner.period_ms` where the theme states it, else once a second (the
+/// widest sweep of egui's `Spinner` and its speed). Under reduced motion it
+/// stands still at angle 0. The period turns the arc alone: an icon set's
+/// indicator keeps its own frame duration or turn.
 ///
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
@@ -171,8 +167,8 @@ impl Spinner {
         !matches!(self.drawn, Drawn::Arc)
     }
 
-    /// The spinner `elapsed` into its animation, or still where
-    /// `reduce_motion` is `true` (pass `AccessibilityPreferences::reduce_motion`).
+    /// Render the spinner `elapsed` into its animation, or hold it still when
+    /// `reduce_motion` is `true` (pass `resolved.context.motion != MotionPreference::Full`).
     #[must_use]
     pub fn view<'a, Message, Renderer>(
         &self,

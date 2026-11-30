@@ -89,7 +89,7 @@
 //! their doc comments.
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! gpui-base 0.9.1 and gpui-pre 0.3.12, unless a citation names another version.
 
 use gpui::{Hsla, Pixels, StyleRefinement};
 use gpui_component::Size;

@@ -8,7 +8,7 @@ use std::borrow::Cow;
 ///
 /// Each variant represents a conceptual icon role (not a specific icon image).
 /// Platform-specific icon identifiers are resolved via
-/// [`icon_name()`](crate::icon_name) using an [`IconSet`].
+/// [`icon_name()`](crate::icons::icon_name) using an [`IconSet`].
 ///
 /// # Categories
 ///

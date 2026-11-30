@@ -244,9 +244,9 @@ pub(crate) fn record_scope(
 /// [`NativeThemeUiExt::native_set_style_with_ring`](crate::NativeThemeUiExt::native_set_style_with_ring)), or outside any the
 /// radius of the root `Ui`'s style at the end of the pass, normally the base style's (spec §6.18).
 /// `rect` is the shape the ring surrounds (the ring is still offset from it by
-/// `defaults.focus_ring_offset`) and `corner_radius` its radius. Call it after the
-/// widget's `Response` exists, in the same pass, from outside any other `Context` accessor
-/// closure (the lock discipline of spec §10.3).
+/// `focus_ring.offset`) and `corner_radius` its radius. Call it after the
+/// widget's `Response` exists, in the same pass, outside any other `Context`
+/// accessor closure.
 ///
 /// Stored in the viewport's one temporary focus entry (`IdTypeMap::insert_temp`,
 /// `egui/src/util/id_type_map.rs:425`), keyed `Id::unique(("native-theme-egui/focus",

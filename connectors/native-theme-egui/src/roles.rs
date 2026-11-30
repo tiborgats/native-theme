@@ -92,65 +92,44 @@ pub enum RoleVariant {
     /// Resting appearance.
     #[default]
     Normal,
-    /// The checked appearance of a `Checkbox` or `RadioButton`, which takes no selected flag
-    /// of its own: `checkbox.checked_background` and `checkbox.border.color` (spec §6.2). A
-    /// button's suggested action, the active tab and segment and the switched-on switch are
-    /// carried by their `Normal` cells, which the `Button`'s own `.selected(..)` flag picks
-    /// from; their `Selected` cell is the `Normal` one. A checked control that is disabled
-    /// takes [`SelectedDisabled`](Self::SelectedDisabled).
+    /// The checked appearance of a `Checkbox` or `RadioButton` (which takes no
+    /// selected flag of its own), drawn from `checkbox.indicator(CHECKED)`.
+    /// Primary buttons, active tabs/segments, and on switches use their
+    /// `Normal` cells via `Button::selected(..)`; every role but `Checkbox`
+    /// has its `Normal` cell as its `Selected` one. A disabled checked control
+    /// uses [`SelectedDisabled`](Self::SelectedDisabled).
     Selected,
-    /// The platform's disabled appearance, written into the `inactive` entry, with the role's
-    /// `disabled_opacity` as `Visuals::disabled_alpha`, which `Ui::disable` fades the widget by
-    /// on top of those colours. A platform dims by one of the two, and its data makes the other
-    /// an identity (docs/platform-facts.md §2.1.6). See spec §6.3.
+    /// The platform's disabled appearance, written into `inactive` alongside
+    /// the role's `disabled_opacity` as `Visuals::disabled_alpha`, which
+    /// `Ui::disable` fades on top of those colours. Platforms dim by either
+    /// disabled colours or opacity (leaving the other an identity).
     Disabled,
-    /// The disabled appearance of a checked `Checkbox` or `RadioButton`, beside `Selected`: the
-    /// checked box, its outline `checkbox.border.color`, and the label in
-    /// `checkbox.disabled_text_color`. Where the theme states no `checkbox.disabled_background`
-    /// the platform dims by opacity alone, and the box keeps its checked fill and its
-    /// `indicator_color` mark, which `disabled_alpha` fades; where it states one, the box takes
-    /// that fill and the mark `disabled_text_color`, as the `Disabled` cell's box does
-    /// (docs/platform-facts.md §2.1.6). Every other role's is its `Disabled` cell.
+    /// The disabled appearance of a checked `Checkbox` or `RadioButton`:
+    /// `checkbox.indicator(DISABLED | CHECKED)` and
+    /// `checkbox.label(DISABLED)`. Where the theme states no disabled fill for
+    /// a checked box, it keeps its checked fill and checkmark faded by
+    /// `disabled_alpha`; where it states one, the box takes that fill and the
+    /// checkmark the label's disabled colour (or a disabled checkmark colour the
+    /// theme states). Every other role's `SelectedDisabled` cell is its
+    /// `Disabled` one.
     SelectedDisabled,
 }
 
-/// A container surface: the *chrome* (fill, stroke, corner radius, margins, shadow) of one
-/// egui container.
+/// A container surface: the chrome (fill, stroke, corner radius, margins,
+/// shadow) of one egui container.
 ///
-/// A surface's frame is egui's own default frame for that container, built from the base
-/// style of the same colour scheme, with the fields the theme states for that surface set on
-/// it; every field the theme does not state keeps the preset's value (spec §3.4). The preset for
-/// each surface is the one [`NativeThemeUiExt::native_frame`](crate::NativeThemeUiExt::native_frame) names.
+/// Each surface frame starts from egui's default frame for that container
+/// (built from the base style of the same colour scheme) and overrides only
+/// the fields the theme states for that surface.
 ///
-/// The rule: **exactly one variant per container chrome in egui 0.37.0 to which an
-/// application can attach an [`egui::Frame`]**. `Popover` and `Tooltip`
-/// are two chromes behind one attachment point, `Popup::frame`, fed from different native
-/// widgets. Two `Frame` setters are deliberately not surfaces, because they belong to widgets,
-/// not containers: `TextEdit::frame` (`egui/src/widgets/text_edit/builder.rs:306`), whose
-/// custom frame replaces egui's whole per-state painting — no hover or focus stroke
-/// (`:734-735`) — and `WidgetAtom::frame` (`egui-0.37.0/src/atomics/container_atom.rs:334`),
-/// the layout engine `Button` and `TextEdit` build on. egui has one `Panel` type
-/// (`egui/src/containers/panel.rs:206`) with
-/// four constructors (`left` `:249`, `right` `:256`, `top` `:265`, `bottom` `:274`), so the
-/// panel case is one variant carrying the side. `egui::SidePanel` and `egui::TopBottomPanel`
-/// **do not exist** in 0.37.0 and must never be named in this crate or its docs.
-///
-/// Menu chrome has no variant, because no menu builder takes a frame: `MenuButton`,
-/// `SubMenuButton` and `MenuBar` have no `.frame(..)`, and `MenuConfig` carries no frame field
-/// (`egui/src/containers/menu.rs:65-76`). egui builds the frame itself, after applying the
-/// menu's `StyleModifier`: a top-level menu is a `Popup::menu` with no frame (`:325-331`), so
-/// `Popup::show` applies the modifier and then builds `Frame::popup(ui.style())`
-/// (`egui-0.37.0/src/containers/popup.rs:650-651`); a submenu is a `Popup` given the menu's
-/// `MenuConfig::style` and no frame too (`egui-0.37.0/src/containers/menu.rs:707-720`), framed
-/// the same way (`Frame::menu` at `:598` only measures its offset). The popup frame reads five
-/// `Style` fields (spec §3.2), and the base style carries all five for every menu, which the
-/// `Role::Menu` cell inherits: `window_fill` from `menu.background_color`, `window_stroke`,
-/// `menu_corner_radius` and the `popup_shadow` gate from `defaults.border`, and `menu_margin`,
-/// egui's own (spec §5.9) where the menu states no `menu.panel_padding_horizontal` or
-/// `panel_padding_vertical`, which the cell writes there.
-/// What [`ThemeAtlas::role_modifier`](crate::ThemeAtlas::role_modifier) for `Role::Menu`, fed to `MenuConfig::style`
-/// (`:107`), adds is the items' look: `menu.border`'s item border, radius and padding over
-/// `menu_style`'s (spec §5.2, §6.1), and the panel padding.
+/// There is one variant per egui container chrome that accepts an
+/// [`egui::Frame`] (`Popover` and `Tooltip` both attach to `Popup::frame` with
+/// distinct native widgets). `TextEdit::frame` and `WidgetAtom::frame` are
+/// widget-level rather than container surfaces, and menus are styled via
+/// [`ThemeAtlas::role_modifier`](crate::ThemeAtlas::role_modifier) for
+/// [`Role::Menu`] (which configures `menu.panel` and `menu.item` visuals on
+/// the popup's `Style`). `Surface::Panel` carries a [`PanelSide`] matching
+/// egui 0.37's unified `egui::Panel`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Surface {

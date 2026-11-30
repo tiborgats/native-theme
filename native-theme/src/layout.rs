@@ -8,31 +8,26 @@ use std::sync::Arc;
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct LayoutMetrics {
-    // The four gaps are 0.7.2's `layout.*`: each `None` where neither the platform nor the preset states it
-    // (`platform-facts.md` §2.20; `macos-tahoe` states two of the four).
-    /// The gap between adjacent widgets (0.7.2's `layout.widget_gap`);
-    /// `None` where neither the platform nor the preset states it
-    /// (`platform-facts.md` §2.20), as for the other three gaps.
+    /// The gap between adjacent widgets, in logical pixels; `None` where
+    /// neither the platform nor the preset states it (same for the other three
+    /// layout gaps).
     pub widget_gap: Option<f32>,
-    /// The margin inside a container (0.7.2's `layout.container_margin`).
+    /// The margin inside a container, in logical pixels.
     pub container_margin: Option<f32>,
-    /// The margin inside a window (0.7.2's `layout.window_margin`).
+    /// The margin inside a window, in logical pixels.
     pub window_margin: Option<f32>,
-    /// The gap between sections (0.7.2's `layout.section_gap`).
+    /// The gap between sections, in logical pixels.
     pub section_gap: Option<f32>,
-    // Global default geometry (0.7.2's `defaults.border`, used by connectors for toolkit-wide theme structs)
-    /// The default corner radius (0.7.2's `defaults.border.corner_radius`),
-    /// for a connector's toolkit-wide theme structs.
+    /// The default corner radius in logical pixels, for toolkit-wide theme
+    /// structs.
     pub corner_radius: f32,
-    /// The default large corner radius (0.7.2's
-    /// `defaults.border.corner_radius_lg`).
+    /// The default large corner radius, in logical pixels.
     pub corner_radius_lg: f32,
-    /// The default border width (0.7.2's `defaults.border.line_width`).
+    /// The default border width, in logical pixels.
     pub border_width: f32,
-    /// The default border opacity (0.7.2's `defaults.border.opacity`).
+    /// The default border opacity (`0.0..=1.0`).
     pub border_opacity: f32,
-    /// Whether shadows are drawn by default (0.7.2's
-    /// `defaults.border.shadow_enabled`).
+    /// Whether shadows are drawn by default.
     pub shadow_enabled: bool,
     /// The pointer cursor's size, in logical pixels.
     pub cursor_size_px: Option<f32>,
@@ -55,9 +50,8 @@ pub enum DialogButtonOrder {
     PrimaryLeft,
 }
 
-/// Which end of an expander's header row its disclosure arrow sits at
-/// (`platform-facts.md` §2.27, `arrow_side`). Leading and trailing are the
-/// reading direction's.
+/// Which end of an expander's header row its disclosure arrow sits at.
+/// Leading and trailing follow the reading direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -71,8 +65,8 @@ pub enum ArrowSide {
     Trailing,
 }
 
-/// Which side of a switch's track its label sits at (spec §5, "The switch's
-/// label"). Leading and trailing are the reading direction's.
+/// Which side of a switch's track its label sits at. Leading and trailing
+/// follow the reading direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -86,9 +80,8 @@ pub enum LabelSide {
     Trailing,
 }
 
-/// Which edge of the active tab its indicator line lies along, for tabs
-/// above their pages (`platform-facts.md` §2.11, `active_indicator_side`).
-/// Tabs below their pages mirror it.
+/// Which edge of the active tab its indicator line lies along, for tabs above
+/// their pages. Tabs below their pages mirror it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",

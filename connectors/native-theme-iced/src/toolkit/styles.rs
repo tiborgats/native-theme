@@ -20,20 +20,16 @@ use iced_core::{Background, Border, Color, Shadow};
 // function that builds that widget, and these functions share it too, so each
 // one imports its own `Status` and `Style` locally rather than the module.
 
-/// `layer` composited over `base` as the connector composites a theme's state
-/// layers: straight-alpha source-over in sRGB, so the result covers
-/// `layer.a + base.a × (1 − layer.a)`
-/// ([`native_theme::Color::composite_over`], which this converts for).
+/// Composite `layer` over `base` using straight-alpha Porter-Duff source-over
+/// in sRGB, so the result covers `layer.a + base.a × (1 − layer.a)`
+/// ([`native_theme::Color::composite_over`]).
 ///
-/// The platform states a widget's hover and pressed colors as layers it paints
-/// over that widget's own fill, while iced replaces the fill outright, so the
-/// styles flatten the layer onto the fill before they emit it; an application
-/// drawing a layered state of its own -- a stated `hover_background` over a
-/// control's fill -- matches them through this. `base` is not assumed opaque:
-/// every preset states `link.background_color = "#00000000"`, and a tint over
-/// nothing stays that tint rather than turning into an opaque near-black. An
-/// opaque layer, and any layer over a transparent base, comes back as it is,
-/// and a transparent layer gives `base`.
+/// The platform states a widget's hover and pressed colours as layers it
+/// paints over the widget's own fill, while iced replaces the fill per state,
+/// so the styles flatten the layer onto the fill with this; an application
+/// drawing a layered state of its own matches them through it. `base` is not
+/// assumed opaque: an opaque `layer` (or any layer over a transparent `base`)
+/// returns `layer` unchanged, and a transparent `layer` returns `base`.
 #[must_use]
 pub fn composite_over(layer: Color, base: Color) -> Color {
     if layer.a >= 1.0 {

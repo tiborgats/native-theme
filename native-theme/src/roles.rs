@@ -4,8 +4,8 @@
 use super::color::Color;
 use super::query::Surface;
 
-/// The colours of one surface. Each is `None` where no cited source states
-/// it for that surface.
+/// The colours of one surface. Each field is `None` where the theme does not
+/// state it for that surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -139,9 +139,9 @@ pub struct ColorRoles {
     /// A window's background surface; `background`, `foreground`,
     /// `foreground_muted` and `border` are stated on every bundled preset.
     pub window: SurfaceColors,
-    /// A content view; its `background` is the content surface's
-    /// background, 0.7.2's `defaults.surface_color`, on every preset.
-    pub view: SurfaceColors, // `view.background` is the content surface's background: 0.7.2's `defaults.surface_color`, on every preset
+    /// A content view; its `background`, the content surface's background, is
+    /// stated on every bundled preset.
+    pub view: SurfaceColors,
     /// A header bar.
     pub header: SurfaceColors,
     /// A sidebar.

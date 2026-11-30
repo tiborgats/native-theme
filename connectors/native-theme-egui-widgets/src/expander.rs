@@ -17,58 +17,48 @@ use crate::scope;
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
 pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 
-/// An expander: a header that shows or hides the body under it, in the `Role::Expander` scope.
+/// An expander: a disclosure header that shows or hides the body under it, in
+/// the `Role::Expander` scope (`expander`).
 ///
-/// **Tier P.** egui's `CollapsingHeader` places its arrow at half of `Spacing::indent`, its
-/// title at `indent` and its body `indent` in (`egui/src/containers/collapsing_header.rs:516`,
-/// `:585-589`, `:164`), one number for three the platforms set apart, always puts the arrow
-/// before the title, and frames the header alone (`:561-568`). Where the theme states any of
-/// `expander.arrow_side`, `arrow_gap`, `content_indent` or `frame_enabled`
-/// (`docs/platform-facts.md` §2.27), this crate lays the expander out itself:
+/// **Tier P.** egui's `CollapsingHeader` shares one `Spacing::indent` for
+/// arrow offset, title offset, and body indent, always places the arrow before
+/// the title, and frames only the header. When the theme states any of
+/// `expander.arrow_side`, `expander.arrow_gap`, `expander.content_indent`, or
+/// `expander.frame_enabled`, this widget lays out the expander directly:
 ///
-/// * the header is as wide as the `Ui`, padded by the stated `expander.border.padding` sides
-///   (the scope's `button_padding` on a side left unstated), its fill the scope's state fill
-///   (`expander.hover_background` under the pointer). Its height is the rule every stated row
-///   height takes: at a text scale of 1 or less the scope's `interact_size.y`
-///   (`expander.header_height`) exactly, its title one line, cut short with egui's ellipsis at
-///   the width the padding and the arrow leave it, its whole text shown on hover, as egui's
-///   single-line labels are (`TextWrapMode::Truncate`); above 1 the title wraps at that width,
-///   and the header is the tallest of the stated height, the title's line box at its scaled
-///   size and `defaults.line_height`, rounded up, with the padding above and below it, and the
-///   wrapped title with that padding. Where the title cannot be that narrow the header is as
-///   wide as it needs, as egui's own header is at least its text;
-/// * the arrow, `expander.arrow_icon_size` across in `expander.arrow_color` (the state's
-///   text colour where unstated), is egui's triangle: before the title it turns from the
-///   title to down as the body opens, egui's own turn; after it (`arrow_side` trailing) from
-///   down to up, as libadwaita's and WinUI's trailing chevrons turn;
-/// * `arrow_gap` lies between the arrow's box and the title (`Spacing::icon_spacing` where
-///   unstated);
-/// * the body is `content_indent` in (`Spacing::indent` where unstated), with no guide line;
-/// * where `frame_enabled` is true, one frame in `expander.border`'s colour as stated, width and
-///   radius (the scope's `noninteractive` stroke width and radius) holds the header and the
-///   body, filled with `expander.container(NONE).fill` and casting every outset layer of
-///   `expander.container(NONE).shadows` where the theme states them (egui paints no inset
-///   shadow); where it is false or unstated there is none.
+/// * **Header:** spans the available `Ui` width, padded by `expander.header(NONE)`'s
+///   padding (the scope's `button_padding` on a side left unstated), filled with
+///   the scope's state fill. At a text scale of 1 or less it is the scope's
+///   stated header height exactly, its title one line, cut short with an
+///   ellipsis and shown whole on hover; above 1 the title wraps, and the header
+///   is the tallest of the stated height, the title's line box
+///   (`expander.header_label(NONE)`'s line height, else its size times
+///   `typography.line_height_multiplier`, rounded up) and the wrapped title,
+///   each with the padding above and below.
+/// * **Arrow:** `expander.arrow(NONE)`'s size and colour (egui's
+///   `icon_width_inner` and the state's text colour where unstated), egui's
+///   triangle. Before the title it turns from the title to down as the body
+///   opens, egui's own turn; after it (`arrow_side` trailing) from down to up,
+///   as libadwaita's and WinUI's trailing chevrons turn.
+/// * **Spacing and indent:** `expander.arrow_gap` between the arrow and the
+///   title (`Spacing::icon_spacing` where unstated); the body
+///   `expander.content_indent` in (`Spacing::indent` where unstated), with no
+///   guide line.
+/// * **Container frame:** where `expander.frame_enabled` is `true`, one frame
+///   holds the header and the body, filled with `expander.container(NONE)`'s
+///   fill, outlined in its stroke colour (composited over that fill where the
+///   stroke lies inside; the scope's where unstated) at the scope's
+///   `noninteractive` stroke width and corner radius, and
+///   casting every outset layer of its shadows (egui has no inset shadow);
+///   where it is `false` or unstated there is none.
 ///
-/// Where the theme states none of the four, or with no atlas installed, it is egui's own
-/// `CollapsingHeader` (in the expander's scope, with the connector's `expander_icon`, where an
-/// atlas is installed; the scope gives the header no outline, so there is no frame, as where
-/// `frame_enabled` is false): one line of title, never wrapped (`egui/src/containers/
-/// collapsing_header.rs:518-523`), the stated height at a text scale of 1 or less, where the
-/// connector fits the scope's vertical padding to it, and above 1 grown by the same rule. The
-/// open state lives in egui's `CollapsingState` under the header's id, so it animates and
-/// persists as egui's does. Either way the body is drawn in the style the expander is shown
-/// in, not in the header's `Role::Expander` cell: a widget in it takes the caller's fills,
-/// outlines and text, and the focus ring a focused widget in it shows (the connector's install
-/// plugin) takes the caller's radius too, which the body records with
-/// `NativeThemeUiExt::native_set_style_with_ring`.
-///
-/// Under an atlas of the 0.8.0 model each of these is read at its home: `expander.arrow_side`,
-/// `arrow_gap`, `content_indent` and `frame_enabled`, the header's padding at
-/// `expander.header(NONE)`, the arrow's size and colour at `expander.arrow(NONE)`, the title's
-/// line box at `expander.header_label(NONE)`'s line height, else its size (which holds the text
-/// scale already) at `typography.line_height_multiplier`; the arrow over egui's own header is
-/// `native_theme_egui::expander_icon`'s.
+/// Where the theme states none of those four fields, or with no atlas
+/// installed, it is egui's own `CollapsingHeader` (in the expander scope with
+/// [`native_theme_egui::expander_icon`] where an atlas is installed): one line
+/// of title, never wrapped, and no frame. Either way the open state lives in
+/// egui's `CollapsingState` under the header's id, so it animates and persists
+/// as egui's does, and the body is drawn in the style the expander is shown
+/// in, not in the header's `Role::Expander` cell.
 #[must_use = "You should call .show()"]
 pub struct Expander {
     title: egui::WidgetText,
@@ -93,9 +83,9 @@ pub struct ExpanderResponse<R> {
 /// is the connector's `expander_icon`, which reads the same leaf.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
-    /// `expander.arrow_color`: the arrow, egui's `fg_stroke` where unstated.
+    /// `expander.arrow(NONE)`'s colour: the arrow, egui's `fg_stroke` where unstated.
     pub(crate) arrow_color: Option<egui::Color32>,
-    /// `expander.border.color`: the frame, as stated, composited over [`Self::fill`] by the
+    /// `expander.container(NONE)`'s stroke colour: the frame, composited over [`Self::fill`] by the
     /// stroke's alignment; the scope's `noninteractive` stroke colour where unstated.
     pub(crate) frame: Option<egui::Color32>,
     /// `expander.container(NONE).fill`: the frame's fill under header and body; none where
@@ -132,8 +122,8 @@ impl Look {
 /// top, which [`painted`] paints last: each outset layer whose
 /// lengths are finite, as egui's `Shadow` holds one (`epaint-0.37.0/src/shadow.rs`: an offset,
 /// a blur and a spread in whole points, saturated, and a colour). egui paints no inset shadow,
-/// so an inset layer is not drawn (the README's limits). None where the theme states none or
-/// nothing, as egui's own `CollapsingHeader` casts none.
+/// so an inset layer is not drawn (the README's *Rendering notes*). None where the theme states
+/// none or nothing, as egui's own `CollapsingHeader` casts none.
 pub(crate) fn shadows(r: &NtResolvedTheme) -> Vec<egui::Shadow> {
     let container = r.expander.container(WidgetState::NONE);
     if !container.stated.contains(PartStated::SHADOWS) {
@@ -162,7 +152,7 @@ pub(crate) fn shadows(r: &NtResolvedTheme) -> Vec<egui::Shadow> {
         .collect()
 }
 
-/// What an expander's layout reads of a theme, of either model, each `None` where the theme
+/// What an expander's layout reads of a theme, each `None` where the theme
 /// states none and egui's own stays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Layout {
@@ -176,7 +166,7 @@ pub(crate) struct Layout {
     pub(crate) frame_enabled: Option<bool>,
     /// `expander.header(NONE)`'s padding.
     pub(crate) padding: Padding,
-    /// `expander.arrow_icon_size`: the arrow's box.
+    /// `expander.arrow(NONE)`'s size: the arrow's box.
     pub(crate) arrow_size: Option<f32>,
     /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,

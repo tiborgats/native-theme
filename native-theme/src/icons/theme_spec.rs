@@ -14,16 +14,14 @@ pub struct IconThemeSpec {
     /// The freedesktop icon theme, matched to the scheme (e.g. `breeze` or
     /// `breeze-dark`).
     pub theme: Option<Arc<str>>, // scheme-matched freedesktop theme (e.g., "breeze" vs "breeze-dark")
-    /// Whether `theme` was stated by a preset, an override or a patch
-    /// (`true`), or detected at run time (`false`); 0.7.2's
-    /// `icon_theme_explicit`.
-    pub theme_explicit: bool, // true when stated by preset/override/patch, false when runtime-detected (0.7.2's `icon_theme_explicit`)
+    /// Whether `theme` was explicitly stated by a preset, override, or patch
+    /// (`true`), or detected at run time (`false`).
+    pub theme_explicit: bool,
     /// The icon sizes.
     pub sizes: IconSizes,
 }
 
-/// The icon sizes, in logical pixels; each `None` where unstated, as in
-/// 0.7.2.
+/// The icon sizes, in logical pixels; each is `None` where unstated.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

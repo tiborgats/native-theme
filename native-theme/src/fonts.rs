@@ -178,27 +178,21 @@ fn weight_rank(face: u16, wanted: u16) -> (u8, u16) {
 }
 
 /// Whether `family` names the macOS system UI font: caselessly equal to
-/// "SF Pro", the name the platform documents for it
-/// (`docs/platform-facts.md:63-71`) and `macos-monterey` states. A pure
-/// predicate, on every platform, with no font database: `system_face`'s
-/// macOS branch asks it beside its Core Text family comparison, and the
-/// gpui connector asks it alone to map the family to gpui's own alias.
+/// `"SF Pro"`, the name the macOS presets state for the system UI font. A pure
+/// predicate, on every platform, with no font database: `system_face`'s macOS
+/// branch uses it alongside Core Text family matching, and the gpui connector
+/// uses it to map `"SF Pro"` to gpui's system UI font alias.
 #[must_use]
 pub fn is_macos_system_ui_family(family: &str) -> bool {
     unicase::UniCase::new(family) == unicase::UniCase::new("SF Pro")
 }
 
 /// Whether `family` names the macOS system monospaced font: caselessly equal
-/// to "SF Mono", the name the platform facts give
-/// `+monospacedSystemFontOfSize:weight:` (`docs/platform-facts.md:65`) and the
-/// macOS presets state. The font's family name is
-/// `.AppleSystemUIFontMonospaced`, as macOS 26 reports it
-/// (`docs/evidence/os-probe/2026-10-11-run-38129819806/os-probe-macos-26/probe.toml:162`);
-/// whether "SF Mono" is a family name a font database holds stays open
-/// there. A pure
-/// predicate, on every platform, with no font database: the gpui connector
-/// asks it to map the family to that face, as it maps
-/// [`is_macos_system_ui_family`]'s.
+/// to `"SF Mono"`, the name the macOS presets state for the system
+/// monospaced font, whose family name macOS 26 reports as
+/// `.AppleSystemUIFontMonospaced`. A pure predicate, on every platform, with
+/// no font database: the gpui connector uses it to map the family to that
+/// font.
 #[must_use]
 pub fn is_macos_system_mono_family(family: &str) -> bool {
     unicase::UniCase::new(family) == unicase::UniCase::new("SF Mono")
@@ -213,10 +207,8 @@ pub struct SystemFace {
     pub data: std::sync::Arc<[u8]>,
     /// The face's index in `data`.
     pub index: u32,
-    /// The face's own family name as fontdb records it: the first of its
-    /// `FaceInfo::families`, "always English US, unless it's missing from
-    /// the font" (fontdb 0.23.0 `src/lib.rs` lines 826–827). A toolkit that draws
-    /// by name draws this one.
+    /// The face's family name as recorded by fontdb (preferring English US).
+    /// Toolkits that look up fonts by name draw with this family.
     pub family: std::sync::Arc<str>,
     /// The face's own weight, OS/2 `usWeightClass`.
     pub weight: u16,

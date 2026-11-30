@@ -17,38 +17,25 @@ use crate::{reads, scope};
 /// square (`egui/src/style.rs:477-478`): the divisor, egui's own.
 const EGUI_DOT_DIVISOR: f32 = 3.0;
 
-/// A radio button: egui's own, in the `Role::Checkbox` scope, its dot
-/// `checkbox.radio_dot_diameter` across.
+/// A radio button: egui's own in the `Role::Checkbox` scope overlaid with the
+/// theme's `radio` widget tokens (indicator size, dot diameter, colours, and
+/// disabled opacity).
 ///
-/// **Tier W.** One `egui::RadioButton` in the checkbox role's scope — the `Selected` variant
-/// while it is checked, whose cell fills the circle with `checkbox.checked_background` and
-/// outlines it in `checkbox.border.color`; for `.enabled(false)` the `Disabled` variant, or
-/// `SelectedDisabled` while it is checked (the checked circle and dot where the theme states
-/// no disabled fill), faded as one over its backdrop — with one per-instance change: egui
-/// paints the dot at a third of `Spacing::icon_width_inner` in radius
-/// (`egui/src/widgets/radio_button.rs:101`), a sink the checkbox's check mark shares
-/// (`egui/src/widgets/checkbox.rs:132-133`), so where the theme
-/// states `checkbox.radio_dot_diameter` the scope's `icon_width_inner` becomes
-/// `EGUI_DOT_DIVISOR · 0.5 · radio_dot_diameter` for this radio alone, and the dot is that
-/// many pixels across, in the cell's `fg_stroke`, `checkbox.indicator_color`. Where the theme
-/// states none (ios-13 and the colour-scheme presets) or a size that is not finite, the dot
-/// is egui's own. Where the theme sizes the radio apart from the check box
-/// (`checkbox.radio_indicator_width`, Material's 20 against its 18, `docs/platform-facts.md:1243`)
-/// the scope's `icon_width` becomes that width for this radio alone. And the circle's outline lies inside
-/// `checkbox.indicator_width`, as the check box's square's does: egui's circle is half the
-/// icon's width plus the state's `expansion` in radius and epaint strokes it outside that
-/// (`epaint/src/tessellator.rs:1531`), so this radio's `expansion` gives back the stroke's
-/// width. Everything else is egui's: layout, interaction and accessibility
-/// (`Role::RadioButton`).
+/// **Tier W.** Wraps `egui::RadioButton` in the `Role::Checkbox` scope
+/// (`Selected`, `Disabled`, or `SelectedDisabled` as appropriate), laying over
+/// that cell, each where the theme states it: `radio.indicator`'s width, and
+/// its fill and stroke at rest, hovered and pressed; `radio.dot`'s diameter
+/// (through this radio's `icon_width_inner`, which egui's check box shares) and
+/// its checked fill; `radio.label`'s colour; `radio.label_gap`; and
+/// `radio.disabled_opacity` (a disabled radio is faded as one widget over
+/// [`Self::backdrop`]). The circle's outline lies inside the indicator's
+/// width. Layout, interaction, and accessibility (`Role::RadioButton`) remain
+/// egui's.
 ///
-/// Under an atlas of the 0.8.0 model the radio is drawn from its own homes, laid over the
-/// check box's cell before egui's radio is added: `radio.indicator`'s fill and stroke at rest,
-/// hovered and pressed, `radio.dot`'s fill checked, `radio.label`'s colour and
-/// `radio.disabled_opacity`, each where the theme states it, the cell's elsewhere (`Over`).
+/// Like egui's `RadioButton`, it holds no mutable state: check
+/// `Response::clicked()` to update your selection.
 ///
-/// Like egui's, it holds no value: a click is `Response::clicked`, and the caller selects it.
-///
-/// With no atlas installed it adds `egui::RadioButton`.
+/// With no atlas installed, it renders plain `egui::RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct RadioButton {
     checked: bool,
@@ -68,17 +55,16 @@ impl RadioButton {
         }
     }
 
-    /// `false` shows the platform's disabled radio button, its disabled colours faded by
-    /// `checkbox.disabled_opacity` as one widget over its backdrop ([`Self::backdrop`]), and
-    /// takes no input.
+    /// `false` shows the disabled radio button faded by
+    /// `radio.disabled_opacity` as one widget over [`Self::backdrop`], and
+    /// ignores input.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
 
-    /// The colour under the radio button, which a disabled one is faded over as one widget
-    /// ([`crate::fade::fade_as_one`]); the window's, `defaults.background_color`, where not
-    /// given.
+    /// The colour beneath the radio button, used when fading a disabled
+    /// control as one widget; defaults to `colors.window.background`.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
         self
@@ -408,7 +394,7 @@ fn laid_over(colour: egui::Color32, align: StrokeAlign, fill: egui::Color32) -> 
 /// colour-leaf coverage test sees the widget's reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
-    /// `defaults.background_color`: the colour faded over where no backdrop is given; `None`,
+    /// `colors.window.background`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
     pub(crate) background: Option<egui::Color32>,
 }
@@ -426,9 +412,9 @@ impl Look {
 /// The sizes a radio button reads of a theme, each `None` where egui's own stays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Geometry {
-    /// `checkbox.radio_dot_diameter`: the dot.
+    /// `radio.dot(NONE)`'s minimum width: the dot.
     pub(crate) dot: Option<f32>,
-    /// `checkbox.radio_indicator_width`: the circle.
+    /// `radio.indicator(NONE)`'s minimum width: the circle.
     pub(crate) width: Option<f32>,
     /// The space between the circle and the label; `None`, the cell's `icon_spacing`.
     pub(crate) label_gap: Option<f32>,

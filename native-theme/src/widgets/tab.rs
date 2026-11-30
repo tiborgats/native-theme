@@ -10,11 +10,10 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A rule set's matcher of a [`TabVariant`]: `None` matches every variant.
 type TabMatcher = Option<TabVariant>;
 
-/// A tab bar and its tabs. The current tab is the one queried with
-/// `SELECTED`; its indicator is `indicator(SELECTED)`, whose thickness is an
-/// exact height (`min_size[1]` equal to `max_size[1]`), and at rest the
-/// indicator is unstated, so the line is drawn for the selected tab only
-/// (spec §5, notes to the table).
+/// A tab bar and its tabs. The current tab is queried with `SELECTED`; its
+/// indicator is `indicator(SELECTED)`, whose thickness is an exact height
+/// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
+/// so the line is drawn for the selected tab only.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabWidget {

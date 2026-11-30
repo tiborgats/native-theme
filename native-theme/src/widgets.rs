@@ -627,12 +627,14 @@ impl TooltipWidget {
 // ResolvedTheme
 // ---------------------------------------------------------------------------
 
-/// A theme resolved for one context: its identity and context, the global
-/// tokens and the widgets.
+/// A theme resolved for one [`ThemeContext`], ready for UI drawing and
+/// connector conversion.
 ///
-/// Inside the crate a builder constructs it by a struct literal; outside it
-/// cannot be constructed (`#[non_exhaustive]`). It holds spec §5's 27
-/// widgets.
+/// Produced by [`Theme::resolve`](crate::Theme::resolve) or
+/// [`Theme::resolve_current`](crate::Theme::resolve_current). Holds the
+/// effective `context`, global design tokens (`colors`, `typography`, `icons`,
+/// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`),
+/// `window` chrome, all 27 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -656,7 +658,7 @@ pub struct ResolvedTheme {
     pub timings: UiTimings,
     /// The motion tokens.
     pub motion_tokens: MotionTokens,
-    /// The global default focus ring (0.7.2's `defaults.focus_ring_*`).
+    /// The global default focus ring.
     pub focus_ring: FocusIndicator,
     /// The text caret.
     pub caret: CaretSpec,

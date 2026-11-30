@@ -1,8 +1,15 @@
 //! The two query levels: the resolve-time [`ThemeContext`] and the draw-loop
 //! [`StyleQuery`] with its widget state and variant axes.
 
-/// The scope a theme is resolved for: scheme, contrast, motion and the
-/// accessibility settings.
+/// The runtime environment a [`Theme`](crate::Theme) is resolved for: colour
+/// scheme, contrast, motion, accessibility flags, window activation, text
+/// scale, and reading direction.
+///
+/// Pass a `ThemeContext` to [`Theme::resolve`](crate::Theme::resolve), or let
+/// [`Theme::resolve_current`](crate::Theme::resolve_current) use the context
+/// stored on the theme (populated from the OS by
+/// [`Theme::from_system`](crate::Theme::from_system)). `Default` returns
+/// [`ThemeContext::light`] (`window_active: true`, `text_scale: 1.0`).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -25,10 +32,12 @@ pub struct ThemeContext {
     pub button_shapes: bool,
     /// The differentiate-without-colour setting.
     pub differentiate_without_color: bool,
-    /// Whether the window is active.
+    /// Whether the window is active (`true` by default).
     pub window_active: bool,
-    /// The text scale factor, `0.5..=4.0`.
-    pub text_scale: f32, // default 1.0; clamped to 0.5..=4.0
+    /// Text scale multiplier (default `1.0`; [`with_text_scale`](Self::with_text_scale)
+    /// and resolution clamp it to `0.5..=4.0` and treat a non-finite value as
+    /// `1.0`).
+    pub text_scale: f32,
     /// The reading direction.
     pub direction: Direction,
 }
@@ -219,7 +228,10 @@ pub enum Direction {
     Rtl,
 }
 
-/// Zero-dependency `u32` bitflags for per-widget interaction and semantic state.
+/// Bitflags of per-widget interaction and semantic state.
+///
+/// Combine flags with `|`, `&`, and `!`, or pass directly into widget part
+/// getters via `Into<StyleQuery>` (e.g. `resolved.button.body(WidgetState::HOVER)`).
 ///
 /// `FOCUS_VISIBLE` implies `FOCUSED`: rule evaluation adds `FOCUSED` to a
 /// query that sets `FOCUS_VISIBLE`, so a rule on `FOCUSED` matches both.
@@ -365,18 +377,26 @@ pub enum Orientation {
     Vertical,
 }
 
-/// Single generic draw-loop query (`Copy`, 12 B for `V = ()`, 16 B for `ButtonQuery`/`ListQuery`).
+/// Draw-loop query passed to widget part getters such as
+/// `resolved.button.body(...)` or `resolved.checkbox.indicator(...)`.
+///
+/// Simple state-only queries convert directly from [`WidgetState`] via `From`.
+/// For widgets with variant axes, use the type aliases [`ButtonQuery`],
+/// [`InputQuery`], [`TabQuery`], and [`ListQuery`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct StyleQuery<V = ()> {
-    /// The widget's state.
+    /// The widget's interaction and semantic state.
     pub state: WidgetState,
-    /// The flags the connector asks `from_state` about; empty by default, and
-    /// then every state rule sets the bit. Where not empty, only a rule whose
-    /// required states contain all of them sets a `from_state` bit, a rule
-    /// that requires other states leaves it, and one without required states
-    /// clears it; `FOCUS_VISIBLE` counts as `FOCUSED`, here and in the rule's
-    /// required states.
+    /// Optional state flags to isolate in [`PartStyle::from_state`](crate::PartStyle::from_state)
+    /// (set via [`asking`](Self::asking)).
+    ///
+    /// When empty (the default), every matching rule that requires a state
+    /// sets the `from_state` bits of what it writes. When non-empty, only a
+    /// rule whose required states contain all of `asked` sets them, a rule
+    /// that requires other states leaves them, and either way a rule without
+    /// required states clears them; `FOCUS_VISIBLE` counts as `FOCUSED`, here
+    /// and in a rule's required states.
     pub asked: WidgetState,
     /// The control size.
     pub size: ControlSize,
