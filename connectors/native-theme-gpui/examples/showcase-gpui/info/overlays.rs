@@ -1,4 +1,4 @@
-//! What the Overlays page's widgets report about themselves (spec §3.4).
+//! What the Overlays page's widgets report about themselves (showcase-app spec §3.4).
 
 use gpui_component::theme::Theme;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
@@ -415,7 +415,7 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
         .not_themeable(
             "area padding",
             format!(
-                "{} inside the area, CONTEXT_AREA_PADDING, the showcase's own choice rather than a platform's, as the theme states no such area (spec §3.1)",
+                "{} inside the area, CONTEXT_AREA_PADDING, the showcase's own choice rather than a platform's, as the theme states no such area (unstated-sizes spec §3.1)",
                 super::rems_text(crate::demo::CONTEXT_AREA_PADDING, t)
             ),
         )
@@ -454,7 +454,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 /// (`demo::MenuRowsLook`) paints it from the menu's `parts` of the
 /// installed 0.8.0 theme `native`: each property the theme states claimed
 /// at its home, each it leaves unstated at the showcase's own token for it
-/// alone (spec §10, rule 0). Its geometry lines are recorded where
+/// alone (0.8.0 spec §10, rule 0). Its geometry lines are recorded where
 /// `demo::menu_rows` applies the builders.
 pub fn menu_row(
     t: &Theme,

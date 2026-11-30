@@ -1,4 +1,4 @@
-//! Which widget's info the inspector shows (spec §4).
+//! Which widget's info the inspector shows (showcase-app spec §4).
 //!
 //! # What "drawn" means
 //!
@@ -63,7 +63,7 @@ use gpui::{
 use super::WidgetInfo;
 
 /// How long a new choice must stay the choice before it replaces what is
-/// shown: the showcase's own. The model's `tooltip.show_delay_ms` is how long
+/// shown: the showcase's own. The model's `timings.tooltip_show_ms` is how long
 /// a tooltip waits, and Widget Info is not a tooltip.
 pub const INFO_SETTLE: Duration = Duration::from_millis(250);
 
@@ -264,7 +264,7 @@ impl InfoRegistry {
     /// The active page changed, or a theme was installed. Once the next
     /// frame is drawn, what is shown goes back to the hint unless that frame
     /// drew its target too, as it draws the chrome's: no instance of the
-    /// previous page stays on show (spec §4.3.4), and no info keeps the
+    /// previous page stays on show (showcase-app spec §4.3.4), and no info keeps the
     /// colours of a theme no longer installed -- a target still drawn hands
     /// the registry its info under the new theme (`record_target`), and one
     /// that is not, an overlay closed since, cannot. The pointer leaving a

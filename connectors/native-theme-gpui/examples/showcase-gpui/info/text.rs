@@ -1,4 +1,4 @@
-//! What the pages' own text reports about itself (spec §5.3): section
+//! What the pages' own text reports about itself (showcase-app spec §5.3): section
 //! headings, captions and small labels, each a `Label` -- and the Labels the
 //! Typography page shows, which are the same widget asked for more.
 
@@ -17,7 +17,7 @@ pub(super) fn label_of(variant: impl Into<String>) -> WidgetInfo {
 }
 
 /// The home a heading's property is missing at where its role states none:
-/// the body's, which a headline leaves each unstated property to (spec §4,
+/// the body's, which a headline leaves each unstated property to (0.8.0 spec §4,
 /// `Typography::over_body`).
 const BODY: &str = "typography.body";
 
@@ -42,14 +42,14 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
         }) => info.instance(
             "style",
             format!(
-                "{own}: the theme states no value gpui can take at {BODY}.size_px or {BODY}.weight, which a headline that states none takes (spec §4, Typography::over_body), so the showcase's own heading style (spec §10, rule 0)"
+                "{own}: the theme states no value gpui can take at {BODY}.size_px or {BODY}.weight, which a headline that states none takes (0.8.0 spec §4, Typography::over_body), so the showcase's own heading style (0.8.0 spec §10, rule 0)"
             ),
         ),
         Some(role) => {
             let slot = if role.home == "typography.headline" {
-                "typography.headline, the platform's section heading (platform-facts §2.19), laid over typography.body, each property it leaves unstated the body's (spec §4, Typography::over_body)"
+                "typography.headline, the platform's section heading (platform-facts §2.19), laid over typography.body, each property it leaves unstated the body's (0.8.0 spec §4, Typography::over_body)"
             } else {
-                "typography.body: the theme states no typography.headline, and a role without a style of its own falls back to the body (spec §4, Typography)"
+                "typography.body: the theme states no typography.headline, and a role without a style of its own falls back to the body (0.8.0 spec §4, Typography)"
             };
             let size = match role.size {
                 Some(size) => format!(
@@ -57,12 +57,12 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
                     px_text(size.as_f32())
                 ),
                 None => format!(
-                    "the showcase's own text_base, one rem, as the theme states no value gpui can take at {BODY}.size_px (spec §10, rule 0)"
+                    "the showcase's own text_base, one rem, as the theme states no value gpui can take at {BODY}.size_px (0.8.0 spec §10, rule 0)"
                 ),
             };
             let line = match role.line_height {
                 Some(line_height) => format!(
-                    "its line box, {}px -- its line_height where stated, else its size by typography.line_height_multiplier (spec §4) --",
+                    "its line box, {}px -- its line_height where stated, else its size by typography.line_height_multiplier (0.8.0 spec §4) --",
                     px_text(line_height.as_f32())
                 ),
                 None => format!(
@@ -72,7 +72,7 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
             let weight = match role.weight {
                 Some(weight) => format!("its weight, {}", weight.0),
                 None => format!(
-                    "the showcase's own semibold, as the theme states no value gpui can take at {BODY}.weight (spec §10, rule 0)"
+                    "the showcase's own semibold, as the theme states no value gpui can take at {BODY}.weight (0.8.0 spec §10, rule 0)"
                 ),
             };
             let info = info.config(

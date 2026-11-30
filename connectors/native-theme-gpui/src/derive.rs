@@ -5,9 +5,9 @@
 //! - `hover_color` / `active_color`: status color hover/active pairs (danger,
 //!   success, warning, info) and primary button states
 //! - `active_color`: the pressed fill an ordinary button falls back to where
-//!   the platform states no `button.active_background`
+//!   the platform states no `button.body(PRESSED).fill`
 //! - `light_variant`: chart `_light` color derivation
-//! - `contrast_ratio`: the contrast invariant of the theme contracts (spec §7)
+//! - `contrast_ratio`: the contrast invariant of the theme contracts (theme-contracts spec §7)
 //!
 //! Uses the [`Colorize`] trait from gpui-component for lightness adjustments.
 

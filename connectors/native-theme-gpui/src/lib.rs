@@ -452,7 +452,7 @@ pub fn apply_accessibility(prefs: &AccessibilityPreferences, cx: &mut App) {
 }
 
 /// Whether the connector switched `App::reduce_motion` on and has not yet
-/// switched it back (spec v0.5.9 §5).
+/// switched it back (GPUI Kit 0.6.4 spec §5).
 #[derive(Default)]
 struct ReduceMotionRequest(bool);
 
@@ -483,7 +483,7 @@ fn forward_reduce_motion(reduce: bool, cx: &mut App) {
 
 /// The show delay the connector last installed on gpui-base's
 /// `TooltipDefaults`, and the application's own, which a theme without a
-/// delay brings back (spec §7.4).
+/// delay brings back (GPUI Kit 0.7.3 spec §7.4).
 #[derive(Default)]
 struct TooltipDelayWrite {
     /// What the connector last installed; `None` before its first write.
@@ -657,7 +657,7 @@ pub(crate) fn apply_inner(
     cx.refresh_windows();
 }
 
-/// The values to write onto gpui-base for `is_dark` (spec §3.3 step 2):
+/// The values to write onto gpui-base for `is_dark` (v0.5.8 spec §3.3 step 2):
 /// the stored variant when there is one; otherwise geometry from the other
 /// variant and colours from the styled theme, which is exactly upstream's own
 /// projection (`scrollbar`, `scrollbar_thumb`, `scrollbar_thumb_hover` with
@@ -844,7 +844,7 @@ fn install_observer_once(cx: &mut App) {
         install_variant_tooltip_delay(cx);
         // Before the branch below: a rebuild merged into the notification of
         // this observer's own write caps the three too, and the flag alone
-        // would swallow it (spec §3.3, limit). The restore ended in
+        // would swallow it (v0.5.8 spec §3.3, limit). The restore ended in
         // `sync_base`, which reset the base overrides; this write's
         // notification, merged with the sync's, is the one further delivery,
         // and `reapplying` absorbs it.
@@ -860,7 +860,7 @@ fn install_observer_once(cx: &mut App) {
             // A rebuild another effect performs between this observer's write
             // and the delivery of its notification is merged into that
             // notification by GPUI's per-type deduplication, so the flag alone
-            // would swallow it (spec §3.3, limit). The handle colours are
+            // would swallow it (v0.5.8 spec §3.3, limit). The handle colours are
             // comparable and upstream's rebuild changes them, so repair when
             // they no longer hold the native values; the scrollbar styles are
             // opaque and cannot be checked.

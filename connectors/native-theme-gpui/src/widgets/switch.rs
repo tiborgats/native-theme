@@ -1,5 +1,5 @@
-//! `Switch` (spec §2.3): gpui-base's headless switch, track and thumb,
-//! painted from `SwitchTheme`.
+//! `Switch` (gpui-widgets spec §2.3): gpui-base's headless switch, track and thumb,
+//! painted from `SwitchWidget`.
 
 use std::rc::Rc;
 
@@ -16,8 +16,8 @@ use crate::{
     Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
 };
 
-/// The space between the track and the label, which `SwitchTheme` does not
-/// state: gpui-component's own, `gap_2` (switch.rs:247).
+/// The space between the track and the label where the theme states no
+/// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:247).
 pub(super) const LABEL_GAP: gpui::Rems = rems(0.5);
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -26,19 +26,19 @@ type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// control the pointer hovers.
 const HOVER_GROUP: &str = "native-theme-switch";
 
-/// What a switch paints, per state, from `SwitchTheme`
+/// What a switch paints, per state, from `SwitchWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLook {
-    /// `switch.track_width`.
+    /// `switch.track(NONE).min_size[0]`.
     pub track_width: Pixels,
-    /// `switch.track_height`.
+    /// `switch.track(NONE).min_size[1]`.
     pub track_height: Pixels,
-    /// `switch.track_radius`.
+    /// `switch.track(NONE).corners`.
     pub track_radius: Pixels,
-    /// `switch.thumb_diameter`; off, `unchecked_thumb_diameter` where the
-    /// theme states one.
+    /// `switch.thumb(CHECKED).min_size[0]`; off, `switch.thumb(NONE)`'s where
+    /// the theme states one.
     pub thumb: Pixels,
     /// The thumb's inset from the track's top: `0.5 × (track_height −
     /// thumb_diameter)`, the centred thumb the two numbers describe (negative
@@ -52,34 +52,34 @@ pub struct SwitchLook {
     pub track: Hsla,
     /// The track's colour under the pointer, where the control is enabled.
     pub hover_track: Option<Hsla>,
-    /// The track's outline, drawn inside it: `switch.checked_track_border_color`
-    /// or `unchecked_track_border_color`, disabled their `disabled_*` forms
-    /// where the theme states them; `None` where the theme states no colour
-    /// or no `track_border_line_width` (docs/platform-facts.md §2.21).
+    /// The track's outline, drawn inside it: `switch.track`'s stroke colour at
+    /// the switch's state (`CHECKED` where checked, `DISABLED` where disabled)
+    /// where the theme states it; `None` where the theme states no colour
+    /// or no `switch.track(NONE).stroke.width` (docs/platform-facts.md §2.21).
     pub track_border: Option<Hsla>,
-    /// The track outline's width: `switch.track_border_line_width`, 0 where
+    /// The track outline's width: `switch.track(NONE).stroke.width`, 0 where
     /// [`track_border`](Self::track_border) is `None`.
     pub track_border_width: Pixels,
-    /// The thumb's colour: `switch.thumb_background`, off
-    /// `unchecked_thumb_background` where the theme states one, disabled
-    /// `disabled_thumb_color`.
+    /// The thumb's colour: `switch.thumb(CHECKED).fill`, off
+    /// `switch.thumb(NONE).fill`, disabled `switch.thumb(DISABLED)`'s and
+    /// `(DISABLED|CHECKED)`'s.
     pub thumb_color: Hsla,
-    /// The thumb's outline, drawn inside it: `switch.thumb_border_color`;
-    /// `None` where the theme states no colour or no
-    /// `thumb_border_line_width`.
+    /// The thumb's outline, drawn inside it: `switch.thumb`'s stroke colour at
+    /// rest; `None` where the theme states no colour or no
+    /// `switch.thumb(NONE).stroke.width`.
     pub thumb_border: Option<Hsla>,
-    /// The thumb outline's width: `switch.thumb_border_line_width`, 0 where
+    /// The thumb outline's width: `switch.thumb(NONE).stroke.width`, 0 where
     /// [`thumb_border`](Self::thumb_border) is `None`.
     pub thumb_border_width: Pixels,
-    /// The label's colour: `SwitchTheme` states none, so the window's text,
-    /// `defaults.text_color`, and `defaults.disabled_text_color` disabled;
-    /// of a 0.8.0 theme, `switch.label`'s at the switch's state
+    /// The label's colour: `switch.label`'s at the switch's state, else the
+    /// window's text, `colors.window.foreground`, and disabled
+    /// `colors.window.foreground_muted`, as gpui-component letters it
     /// ([`SwitchLook::label_home`]).
     pub label: Hsla,
     /// The space between the track and the label: `switch.label_gap` where
     /// a 0.8.0 theme states it; `None`, gpui-component's own `gap_2`
     /// (gpui-component 0.10.0 switch.rs, `Switch::render`), where the theme
-    /// states none (`SwitchTheme` has no field for it).
+    /// states none (`SwitchWidget::label_gap` is `None`).
     pub label_gap: Option<Pixels>,
     /// The whole control's opacity: `switch.disabled_opacity` when disabled,
     /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
@@ -100,9 +100,9 @@ impl SwitchLook {
     /// and `switch.disabled_opacity`.
     ///
     /// A checked track's hover is read at `HOVER|CHECKED` where a rule states
-    /// the hovered track's fill, as spec §2's two queries say (`from_state`:
+    /// the hovered track's fill, as 0.8.0 spec §2's two queries say (`from_state`:
     /// `switch.track(HOVER)`, and the track at `HOVER|CHECKED` asking
-    /// `HOVER`): the hovered track's whole fill (spec §9, step 2), drawn in
+    /// `HOVER`): the hovered track's whole fill (0.8.0 spec §6, step 2), drawn in
     /// place of the track's, one equal to it included; where no rule states
     /// one, the track without the pointer.
     ///
@@ -293,8 +293,8 @@ impl SwitchLook {
     /// switch of a 0.8.0 theme `checked` or not, `disabled` or not:
     /// `switch.label(<state>).color` where the theme states it (enabled, at
     /// rest or by a rule; disabled, where a rule states it for `DISABLED`,
-    /// as the query with that flag alone says, spec §2); else
-    /// gpui-component's own label colour (spec §10, rule 0), the window's
+    /// as the query with that flag alone says, 0.8.0 spec §2); else
+    /// gpui-component's own label colour (0.8.0 spec §10, rule 0), the window's
     /// text its switch inherits, `foreground`, which [`crate::apply`]
     /// fills from `colors.window.foreground`, and disabled
     /// `muted_foreground` (gpui-component 0.10.0 switch.rs,
@@ -350,7 +350,7 @@ impl SwitchLabelHome {
 
 /// The label's colour of a switch of a 0.8.0 theme and its home
 /// ([`SwitchLook::label_home`]). Disabled, a rule stated for
-/// `DISABLED` is asked by spec §2's two queries, as
+/// `DISABLED` is asked by 0.8.0 spec §2's two queries, as
 /// [`CheckboxLook::sized`](super::CheckboxLook::sized) asks the
 /// disabled fill: with that flag alone and at the switch's state asking it;
 /// a colour stated for `CHECKED` alone is not a disabled colour, and
@@ -408,7 +408,7 @@ fn label_colour(r: &native_theme::ResolvedTheme, home: SwitchLabelHome) -> Mappe
 
 /// The home of a switch's label colour ([`label`]) from the label the
 /// theme gives the switch as shown (`shown`, at `CHECKED` where `checked`,
-/// else at rest) and for `DISABLED` by spec §2's two queries (`asked`: at
+/// else at rest) and for `DISABLED` by 0.8.0 spec §2's two queries (`asked`: at
 /// `DISABLED` alone, and at the disabled switch's state asking it):
 /// disabled, the rule's colour where one for `DISABLED` states it, else
 /// gpui-component's `muted_foreground`; enabled, the stated colour, else
@@ -443,12 +443,12 @@ fn label_home(
 /// The alpha gpui-component draws a disabled switch's track at, the enabled
 /// track's, checked or not (gpui-component 0.10.0 switch.rs:192, :285): what
 /// a 0.8.0 theme's disabled track is where no rule states its fill for
-/// `DISABLED` (spec §10, rule 0).
+/// `DISABLED` (0.8.0 spec §10, rule 0).
 pub(super) const DISABLED_TRACK_ALPHA: f32 = 0.5;
 
 /// The track's fill of the switch `s` at `state`, its home `home`, `base` the
 /// enabled track at the switch's checked state: disabled, where no rule
-/// states the track's fill for `DISABLED` by spec §2's two queries (at
+/// states the track's fill for `DISABLED` by 0.8.0 spec §2's two queries (at
 /// `DISABLED` alone, and at `state` asking it), gpui-component's own
 /// disabled track, `base` at [`DISABLED_TRACK_ALPHA`]; else the fill at
 /// `state`.
@@ -471,7 +471,7 @@ fn track_at(
 
 impl SwitchLook {
     /// Where a 0.8.0 theme states that the track shows on and off glyphs
-    /// (`switch.show_state_glyphs`, spec §5), its home: [`Switch`] draws none,
+    /// (`switch.show_state_glyphs`, 0.8.0 spec §5), its home: [`Switch`] draws none,
     /// as gpui-component's switch draws none (gpui-component 0.10.0
     /// switch.rs, `Switch::render`), and the model states no glyph to draw;
     /// `None` where the theme states none or states that the track shows
@@ -621,13 +621,13 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
     }
 }
 
-/// A switch whose track, thumb and states are `SwitchTheme`'s
+/// A switch whose track, thumb and states are `SwitchWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.3),
 /// on gpui-base's headless `Switch`: click, Enter and Space toggle it, a
 /// disabled one is inert, and it reports itself as a switch with its toggled
 /// state. The thumb travels on gpui-component's spring (switch.rs:216-225).
 /// While focused, the track draws the theme's focus ring
-/// (`defaults.focus_ring_color`, `focus_ring_width` and `focus_ring_offset`,
+/// (`focus_ring.stroke`'s colour and width and `focus_ring.offset`,
 /// as the other theme-drawn controls draw it; where the theme says keyboard
 /// only, for a focus that followed a key press), where gpui-component's switch
 /// draws its own (switch.rs:280-283).
@@ -717,7 +717,7 @@ impl Switch {
 
     /// The colour under the switch, which a disabled one is faded over as
     /// one control ([`SwitchLook::faded_over`]); the window's,
-    /// `defaults.background_color`, where not given.
+    /// `colors.window.background`, where not given.
     #[must_use]
     pub fn backdrop(mut self, backdrop: Hsla) -> Self {
         self.backdrop = Some(backdrop);
@@ -802,7 +802,7 @@ impl Switch {
         // track's height (switch.rs:301): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
         let text = SwitchLabelFont::of(r).ok().map(|font| font.text());
-        // Where the theme places the label (spec §5, the switch's
+        // Where the theme places the label (0.8.0 spec §5, the switch's
         // label): before the track where `switch.label_side` says leading,
         // else after it, gpui-component's own side (gpui-component 0.10.0
         // switch.rs, `label_side`, `Side::Right`); at the two ends of a row

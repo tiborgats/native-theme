@@ -27,7 +27,7 @@ use crate::{reads, scope};
 ///   its height), filled with `switch.track(CHECKED)`'s or `switch.track(NONE)`'s fill. While
 ///   hovered it is filled with `switch.track(HOVER)`'s fill (on a checked switch, read at
 ///   `HOVER|CHECKED`) where a rule for `HOVER` states it: the whole fill it shows, taken as it
-///   is (spec §9, step 2).
+///   is (spec §6, step 2).
 /// * The thumb is a circle `switch.thumb(CHECKED)`'s minimum width across, in its fill, centred
 ///   on the track's axis and inset `0.5 · (track height − thumb diameter)` from its ends; a
 ///   thumb taller than its track overhangs it above and below and sits flush with its ends, as
@@ -107,7 +107,7 @@ impl<'a> Switch<'a> {
 
     /// Where the theme `r` states that the track shows on and off glyphs
     /// (`switch.show_state_glyphs`, spec §5), a [`Note::Unmapped`] at that home,
-    /// `"switch.show_state_glyphs"`, which the switch does not draw (spec §10, rule 2): the
+    /// `"switch.show_state_glyphs"`, which the switch does not draw (spec §10, rule 4): the
     /// model states no glyph, nor its size, colour or place on the track, and egui's own
     /// `Checkbox` draws none. `None` where the theme states none or states that the track
     /// shows none.

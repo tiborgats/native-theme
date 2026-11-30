@@ -284,7 +284,7 @@ impl SampleIcon {
 
     /// The glyph at `size`, a size builder's value as
     /// [`info::built`] evaluated it; its own size where that is `None`
-    /// (spec §10, rule 0), and `None` where the chosen icon theme has none.
+    /// (0.8.0 spec §10, rule 0), and `None` where the chosen icon theme has none.
     fn glyph_at(&self, size: Option<&Size>) -> Option<Glyph> {
         self.glyph().map(|glyph| match size {
             Some(size) => glyph.with_size(*size),
@@ -304,7 +304,7 @@ impl SampleIcon {
 
 /// `glyph` at the size the
 /// `native_theme_gpui::geometry` builder `role` gives the installed 0.8.0 theme; its own
-/// size where the theme states none, or before `native_theme_gpui::apply` ran (spec §10,
+/// size where the theme states none, or before `native_theme_gpui::apply` ran (0.8.0 spec §10,
 /// rule 0).
 fn sized_glyph(
     cx: &App,
@@ -331,7 +331,7 @@ fn glyph_at(glyph: Glyph, size: Option<Size>) -> Glyph {
 /// holding the application's menus (`app_menus`) where the platform has no
 /// menu bar of its own, and quitting the application from its close button:
 /// the window's title bar, where the window was granted client-side
-/// decorations (spec S8). While the window is not `active` it is refined by
+/// decorations (showcase-layout S8). While the window is not `active` it is refined by
 /// `native_theme_gpui::geometry::title_bar_inactive` as well, from the theme resolved for
 /// an inactive window (`support::inactive`).
 pub(crate) fn title_bar(
@@ -345,7 +345,7 @@ pub(crate) fn title_bar(
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
     // text, over upstream's gradient (title_bar.rs:345-349), from the theme
     // resolved for an inactive window; upstream's where it leaves one
-    // unmapped (spec §10, rule 0).
+    // unmapped (0.8.0 spec §10, rule 0).
     let inactive = (!active)
         .then(|| {
             resolved(cx)
@@ -382,15 +382,15 @@ pub(crate) fn title_bar(
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 
-/// A menu title's side and top/bottom padding where `menu.border.padding`
-/// states no side: upstream's for a title of its `AppMenuBar`, a Small
+/// A menu title's side and top/bottom padding where neither
+/// `menu_bar.item(NONE)` nor `menu.item(NONE)` states the side's padding: upstream's for a title of its `AppMenuBar`, a Small
 /// compact Button (button/button.rs:697-699, `px_1p5`) given `py_0p5`
 /// (menu/app_menu_bar.rs:276).
 const MENU_TITLE_PADDING_X: Rems = rems(0.375);
 const MENU_TITLE_PADDING_Y: Rems = rems(0.125);
 
-/// A menu row's side padding where `menu.border.padding` states no side,
-/// and its height where neither `menu.row_height` nor a vertical padding
+/// A menu row's side padding where `menu.item(NONE)` states no side's padding,
+/// and its height where neither `menu.item(NONE).max_size[1]` nor a vertical padding
 /// side is stated: upstream's `PopupMenu` row at the default Size, in rems
 /// since gpui-component 0.9.0 (gpui-component 0.9.1
 /// menu/popup_menu.rs:1328, `INNER_PADDING`; :1334, the item height), so
@@ -411,7 +411,7 @@ const MENU_SHORTCUT_GAP: Rems = rems(0.75);
 
 /// A menu separator's thickness without a native theme: upstream's
 /// `PopupMenu` separator (menu/popup_menu.rs:1380, `border_b(px(2.))`).
-/// With one, it is `separator.line_width`.
+/// With one, it is `separator.thickness`.
 const MENU_SEPARATOR: Pixels = px(2.);
 
 /// The two blurred layers of the popup's drop shadow where `popover.panel`
@@ -426,7 +426,7 @@ const MENU_POPUP_SHADOW: [(Pixels, Pixels, Pixels); 2] =
 
 /// The menu popup's drop shadow as `panel`, the popover's panel, states it:
 /// upstream's [`MENU_POPUP_SHADOW`] in `ink` where its shadows are
-/// unstated (spec §10, rule 0), none where they are stated as none, and
+/// unstated (0.8.0 spec §10, rule 0), none where they are stated as none, and
 /// `popover.panel.shadows` where it states layers, a geometry the
 /// connector's builders have no form for (native-theme-gpui
 /// mapping/builders.rs, `tooltip`).
@@ -465,9 +465,9 @@ fn padding_over(over: [Option<f32>; 4], under: [Option<f32>; 4]) -> [Option<f32>
 }
 
 /// The outline a pressed menu row takes in place of the hover one, from
-/// `pressed`, `menu.item(PRESSED)` asked of the pressed state alone (spec
+/// `pressed`, `menu.item(PRESSED)` asked of the pressed state alone (0.8.0 spec
 /// §2, `from_state`): the stroke a rule states for it, at its width, a
-/// stroke stated as none transparent and 0 wide (spec §10, rule 2). `None`
+/// stroke stated as none transparent and 0 wide (0.8.0 spec §10, rule 2). `None`
 /// where no rule states one: the row keeps its hover outline, gpui's own
 /// treatment of a pressed item, which gpui-component draws as a hovered one
 /// (menu/menu_item.rs, `MenuItemElement::render`: a hover style and no
@@ -478,11 +478,11 @@ pub(crate) fn menu_pressed_edge(pressed: &native_theme::PartStyle) -> Option<(Hs
         .map(|(colour, width)| (colour, px(width)))
 }
 
-/// Whether a rule states `part`'s stroke for the queried state (spec §2,
+/// Whether a rule states `part`'s stroke for the queried state (0.8.0 spec §2,
 /// `from_state`) in a form gpui cannot draw, not one stroke of one colour
 /// nor none (`Stroke::Complex`, per side and not reduced by
 /// `Stroke::prevailing`): the home is then unmapped, not unstated,
-/// and the row keeps gpui's own outline for the state (spec §10, rule 0).
+/// and the row keeps gpui's own outline for the state (0.8.0 spec §10, rule 0).
 pub(crate) fn state_stroke_unmapped(part: &native_theme::PartStyle) -> bool {
     part.from_state.contains(native_theme::PartStated::STROKE)
         && native_theme_gpui::state_stroke_color_of(part).is_none()
@@ -491,12 +491,12 @@ pub(crate) fn state_stroke_unmapped(part: &native_theme::PartStyle) -> bool {
 /// A hovered menu row's fill and text, as the connector's hover rule writes
 /// them into gpui's `accent` and `accent_foreground` (native-theme-gpui
 /// native-theme-gpui/mapping.rs, `menu_hover_fill`, `menu_hover_label`): the fill a rule
-/// states for `menu.item(HOVER)` (spec §2, `from_state`), else `t`'s
+/// states for `menu.item(HOVER)` (0.8.0 spec §2, `from_state`), else `t`'s
 /// `accent`, the hovered item's fill gpui-component paints (gpui-component
 /// 0.10.0 `menu/menu_item.rs:134-137`); the text a rule states for
 /// `menu.item_label(HOVER)`, else over a stated hover fill the label at
-/// rest, `label` (spec §10, rule 0a: a label is chosen for the fill it lies
-/// on), else `t`'s `accent_foreground` (spec §10, rule 0). The value at rest
+/// rest, `label` (0.8.0 spec §10, rule 0a: a label is chosen for the fill it lies
+/// on), else `t`'s `accent_foreground` (0.8.0 spec §10, rule 0). The value at rest
 /// is never taken for a hover no rule states.
 pub(crate) fn menu_hover_of(
     hovered: &native_theme::PartStyle,
@@ -524,7 +524,7 @@ fn pressed_edge_drawn(
 }
 
 /// The installed 0.8.0 theme's menu, as the showcase draws a menu title and
-/// a menu row, property by property (spec §10, rule 0): the rows' look the
+/// a menu row, property by property (0.8.0 spec §10, rule 0): the rows' look the
 /// Overlays page's menu rows take too ([`MenuRowsLook`], over
 /// [`MenuRowsParts`]), `menu.item_label(NONE)`'s font and a row's size as
 /// `native_theme_gpui::geometry::menu_item` refines a menu item, a title's `menu_bar.item`
@@ -868,7 +868,7 @@ fn next_row(menu: &[MenuRow], from: Option<usize>, forward: bool) -> Option<usiz
 /// menus `PopupMenu`s, which set `text_sm`, a rounded hover in `accent` and
 /// the `popover` fill on themselves (menu/app_menu_bar.rs,
 /// `AppMenu::render`; menu/popup_menu.rs, `PopupMenu::render_item`), so the
-/// model's `menu.font`, its rectangular items and `menu.background_color`
+/// model's `menu.item_label`, its rectangular items and `menu.panel(NONE).fill`
 /// would not reach them. The row that holds it reports it
 /// ([`app_menus`]).
 pub(crate) struct MenuBar {
@@ -1025,7 +1025,7 @@ impl MenuBar {
                 match row {
                     // Under a native theme the line is `widgets::Separator`'s
                     // in the menu's separator colour, one device pixel at
-                    // least, where a box `separator.line_width` 0.5 thick
+                    // least, where a box `separator.thickness` 0.5 thick
                     // (the macOS presets) rounds to nothing at scale 1
                     // (M9-165).
                     MenuRow::Separator => match look {
@@ -1253,14 +1253,14 @@ fn app_menus(
 }
 
 /// The menu-bar row's side padding where the theme states no
-/// `layout.container_margin` (spec §3.1). The model states no menu bar -- its
+/// `layout.container_margin` (unstated-sizes spec §3.1). The model states no menu bar -- its
 /// menu is the popup a menu opens (platform-facts §2.6) -- so the row is the
 /// showcase's own element, with no toolkit default to fall back on, and this
 /// is the showcase's own choice, not a platform's value; the row's info says
 /// so.
 pub(crate) const MENU_BAR_PADDING: Pixels = px(8.);
 
-/// The menu-bar row (spec S8): at the top of a window whose frame the window
+/// The menu-bar row (showcase-layout S8): at the top of a window whose frame the window
 /// manager draws, the application's own row holding its menus (`app_menus`),
 /// as a KDE application places its menus, filled with the installed 0.8.0
 /// theme's `menu_bar.bar(NONE).fill` where it states one. The model states
@@ -1290,7 +1290,7 @@ pub(crate) fn menu_bar(
 /// A `TitleBar` sample, refined by `native_theme_gpui::geometry::title_bar` and reading
 /// `label`:
 /// the window's own title bar as it is drawn where the window manager leaves
-/// the frame to the application (spec S8), shown while it does not.
+/// the frame to the application (showcase-layout S8), shown while it does not.
 ///
 /// A TitleBar acts on the window it is in: a drag moves it and a double
 /// click zooms it (title_bar.rs, RenderOnce for TitleBar), and on Windows the
@@ -1328,7 +1328,7 @@ pub(crate) fn title_bar_sample(
 }
 
 /// The toolbar row's padding on a side the theme leaves unstated twice over:
-/// neither `toolbar.border` nor `layout.container_margin` states it (spec
+/// neither `toolbar.bar(NONE)` nor `layout.container_margin` states it (unstated-sizes spec
 /// §3.1). The row is the showcase's own element, with no toolkit default to
 /// fall back on, so this is the showcase's own choice, not a platform's
 /// value, and the row's info says so.
@@ -1341,12 +1341,12 @@ pub(crate) const TOOLBAR_PADDING: Pixels = px(8.);
 /// value, and the row's info says so.
 pub(crate) const TOOLBAR_GAP: Pixels = px(4.);
 
-/// The window's toolbar (spec §2.3): the application's own row, refined by
+/// The window's toolbar (showcase-app spec §2.3): the application's own row, refined by
 /// `native_theme_gpui::geometry::toolbar`, holding `items`.
 ///
 /// A side `toolbar.bar(NONE)` leaves unstated is padded with
 /// `container_margin`, the installed layout's `layout.container_margin`, and
-/// where that is unstated too with [`TOOLBAR_PADDING`] (spec §3.1). Where
+/// where that is unstated too with [`TOOLBAR_PADDING`] (unstated-sizes spec §3.1). Where
 /// `toolbar.item_gap` is unstated the items are `widget_gap` apart, the
 /// installed layout's `layout.widget_gap`, and where that is unstated too
 /// [`TOOLBAR_GAP`]. Both go on first, so the refinement's stated sides and
@@ -1393,7 +1393,7 @@ pub(crate) fn toolbar(
     row.info(ui, "chrome-toolbar", row_info)
 }
 
-/// The window's `StatusBar` (spec §2.7, §3.2), refined by
+/// The window's `StatusBar` (showcase-app spec §2.7; unstated-sizes spec §3.2), refined by
 /// `native_theme_gpui::geometry::status_bar`: on the left `toggle`, then `environment_text`
 /// drawing `environment`; on the right `shown`, the title of what the
 /// inspector shows, where it shows one.
@@ -1737,7 +1737,7 @@ pub(crate) struct ToolItem {
     pub label: &'static str,
 }
 
-/// The Buttons page's component `Toolbar` (spec §8.2): gpui-component
+/// The Buttons page's component `Toolbar` (GPUI Kit 0.7 spec §8.2): gpui-component
 /// 0.9.1's own, refined by `geometry::toolbar` alone -- the height, fill,
 /// font, gap, padding sides and bottom edge the theme states, and no
 /// fallback, since the section shows the widget and not the chrome's row -- holding
@@ -1885,7 +1885,7 @@ fn action_tooltip(
     (build, styled)
 }
 
-/// The status bar's panel toggle (spec §3.2, S4).
+/// The status bar's panel toggle (unstated-sizes spec §3.2; showcase-layout S4).
 pub(crate) struct PanelToggle<'a> {
     pub button_id: &'static str,
     /// gpui-component's icon of the toggle, which `drawn` is of.
@@ -1906,7 +1906,7 @@ pub(crate) struct PanelToggle<'a> {
     pub state: &'static str,
 }
 
-/// The flat buttons' variant for a toggle that is on, checked (spec §10,
+/// The flat buttons' variant for a toggle that is on, checked (0.8.0 spec §10,
 /// rule 0a), under the installed 0.8.0 theme `r`:
 /// `native_theme_gpui::variants::ghost_button`, its `active` colour
 /// `button.body(CHECKED; variant=Flat).fill` and its `foreground`
@@ -1973,7 +1973,7 @@ pub(crate) fn panel_toggle(
 ) -> Stateful<Div> {
     let (tip, styled) = action_tooltip(cx, spec.tooltip, spec.action);
     let delay = tooltip_delay(cx);
-    // Open, the toggle is checked (spec §10, rule 0a): the flat button's
+    // Open, the toggle is checked (0.8.0 spec §10, rule 0a): the flat button's
     // checked colours where a rule states them, else gpui-component's own
     // selected ghost's ([`checked_toggle`]).
     let (checked, drawn) = match spec.open.then(|| checked_toggle(cx)) {
@@ -2054,14 +2054,14 @@ pub(crate) fn panel_toggle(
 }
 
 /// The gap between the theme settings' rows, and between each row's label
-/// and its control, where `layout.widget_gap` is unstated (spec §3.1). The
+/// and its control, where `layout.widget_gap` is unstated (unstated-sizes spec §3.1). The
 /// settings are the showcase's own element, with no toolkit default to fall
 /// back on, so this is the showcase's own choice, not a platform's value,
 /// and the settings' info says so.
 pub(crate) const THEME_SETTINGS_GAP: Pixels = px(8.);
 
-/// The theme settings (spec §3.3, S2): `rows`, each `(id, text, control)`, a
-/// `label` reading `text` above `control`. The rows, and each row's label and
+/// The theme settings (unstated-sizes spec §3.3; showcase-layout S2): `rows`, each `(id, text,
+/// control)`, a `label` reading `text` above `control`. The rows, and each row's label and
 /// control, are `widget_gap` apart, or [`THEME_SETTINGS_GAP`] where that is
 /// unstated. The side panel pads around them (`side_panel`), so they add no
 /// margin of their own; they take the width they are given, and so do the
@@ -2122,7 +2122,7 @@ fn sidebar_label(
         .debug_selector(move || id.into())
 }
 
-/// The side panel (spec S2): `settings` over `separator`, over `inspector`,
+/// The side panel (showcase-layout S2): `settings` over `separator`, over `inspector`,
 /// which fills the rest of the panel's height and scrolls its own content;
 /// filled with the model's sidebar colour and lettered in its font's colour.
 /// The three are one content, scrolled on `scroll` where it is taller than
@@ -2229,7 +2229,7 @@ pub(crate) fn side_panel_content_margin(
     }
 }
 
-/// One of the Layout page's `Sidebar` samples (spec S5).
+/// One of the Layout page's `Sidebar` samples (showcase-layout S5).
 pub(crate) struct SidebarSample {
     /// Its info's id and its debug selector.
     pub id: &'static str,
@@ -2247,7 +2247,7 @@ pub(crate) struct SidebarSample {
     pub height: Rems,
 }
 
-/// A `Sidebar` sample (spec S5): its header above its items, collapsed to
+/// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
 /// its icon rail where the sample says so. No width is given: upstream's own
 /// apply, its default expanded width and its fixed rail
 /// (sidebar/mod.rs:27-28).
@@ -2352,7 +2352,7 @@ impl SidebarItem for SampleItem {
 /// `icon` at the size a Sidebar sample's item shows it at: the platform's
 /// small icon size, `native_theme_gpui::geometry::icon_size_small` of the installed 0.8.0
 /// theme, which `item_info` is given the line of; the Icon's own size where
-/// the theme states no `icons.sizes.small` (spec §10, rule 0).
+/// the theme states no `icons.sizes.small` (0.8.0 spec §10, rule 0).
 ///
 /// Platform-facts §2.1.8 names macOS's small size the sidebar's, and states
 /// 16px for Windows, KDE and GNOME. The panel size would not fit: KDE states
@@ -2381,9 +2381,9 @@ pub(crate) fn sidebar_icon_sized(cx: &App, icon: Icon, item_info: &mut WidgetInf
 /// The showcase's two `TabBar`s.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TabBarKind {
-    /// The inspector's (spec §2.6): Widget and Theme.
+    /// The inspector's (showcase-app spec §2.6): Widget and Theme.
     Inspector,
-    /// The content panel's (spec S3): a tab per page, with upstream's menu of
+    /// The content panel's (showcase-layout S3): a tab per page, with upstream's menu of
     /// every tab (tab/tab_bar.rs, `TabBar::menu`).
     Pages,
 }
@@ -2587,7 +2587,7 @@ fn native_tab_bar(
         .flatten();
     let menu = menu.then(|| {
         // The chosen set's ChevronDown at `native_theme_gpui::geometry::icon_size_small`
-        // (its own size where the theme states no `icons.sizes.small`, spec
+        // (its own size where the theme states no `icons.sizes.small`, 0.8.0 spec
         // §10, rule 0), where the set has one, in place of upstream's caret, which draws
         // gpui-component's own glyph at a size of its own (button/button.rs,
         // `Caret`); upstream's caret where the set has none, the button
@@ -2827,7 +2827,7 @@ pub(crate) const SEGMENT_LABEL_SIZE: Rems = rems(0.875);
 
 /// What [`segmented`] draws under an installed 0.8.0 theme, each value read
 /// at its home, `None` where the theme states none; the control then takes
-/// upstream's segmented `TabBar`'s own for that property alone (spec §10,
+/// upstream's segmented `TabBar`'s own for that property alone (0.8.0 spec §10,
 /// rule 0), as each field says.
 #[derive(Clone, Debug)]
 pub(crate) struct SegmentedLook {
@@ -2854,7 +2854,7 @@ pub(crate) struct SegmentedLook {
     /// a form gpui cannot draw as one radius (radii that differ corner by
     /// corner, a concentric radius): the segments are then rounded as where
     /// the theme states none, and the Widget Info says the value is not
-    /// drawn (spec §10, rule 4).
+    /// drawn (0.8.0 spec §10, rule 4).
     pub segment_corners_unmapped: bool,
     /// `segmented_control.segment(NONE).min_size[1]`; else
     /// [`SEGMENT_HEIGHT`].
@@ -2887,7 +2887,7 @@ pub(crate) struct SegmentedLook {
     pub hover_text: Option<Hsla>,
     /// `segmented_control.separator(NONE).fill` as `native_theme_gpui::fill_of` reads
     /// it, the line before each segment after the first; where it is
-    /// unstated or `Unmapped` (spec §10, rule 4), no line, as upstream's
+    /// unstated or `Unmapped` (0.8.0 spec §10, rule 4), no line, as upstream's
     /// segmented `TabBar` draws none between its segments (tab/tab_bar.rs,
     /// `TabBar::render`).
     pub separator: native_theme_gpui::Mapped<Option<Hsla>>,
@@ -3107,7 +3107,7 @@ pub(crate) fn segmented_width(
 /// with the track's ([`SegmentedLook::segment_corners`]); the whole padded
 /// by `track(NONE)`'s padding ([`SegmentedLook::drawn_track_padding`]) and
 /// framed by its stroke on its fill. A value the theme leaves unstated is
-/// upstream's own (spec §10, rule 0). Without a 0.8.0 theme it is
+/// upstream's own (0.8.0 spec §10, rule 0). Without a 0.8.0 theme it is
 /// upstream's segmented `TabBar`.
 pub(crate) fn segmented(
     ui: &Entity<InfoRegistry>,
@@ -3359,7 +3359,7 @@ pub(crate) fn resize_handles(
 }
 
 // ---------------------------------------------------------------------------
-// Overlays (spec §2.8) and the theme-error Alert (spec §2.5)
+// Overlays (showcase-app spec §2.8) and the theme-error Alert (showcase-app spec §2.5)
 // ---------------------------------------------------------------------------
 
 /// The entrance `native_theme_gpui::geometry::dialog_entrance` gives the installed 0.8.0
@@ -3411,7 +3411,7 @@ thread_local! {
 /// where the theme states a maximum width, and entering as `entrance`, the
 /// theme's ([`themed_entrance`]), each recorded in `info` where it
 /// applies, and where the theme states a value gpui cannot take, the home
-/// named (spec §10, rule 0).
+/// named (0.8.0 spec §10, rule 0).
 fn dialog_frame(
     dialog: Dialog,
     frame: info::Built<StyleRefinement>,
@@ -3498,7 +3498,7 @@ fn palette_groups(groups: Vec<(&'static str, Vec<PaletteEntry>)>) -> Vec<Command
         .collect()
 }
 
-/// The command palette (spec §2.8): `dialog`, titled, holding an unbordered
+/// The command palette (showcase-app spec §2.8): `dialog`, titled, holding an unbordered
 /// `Command` over `state` with `groups`, whose icons are of the icon theme
 /// named `set`. Running an entry dispatches its action, then closes the
 /// palette.
@@ -3545,7 +3545,7 @@ pub(crate) fn command_palette(
     })
 }
 
-/// The About dialog (spec §2.8): `dialog`, titled, stating `name_version`
+/// The About dialog (showcase-app spec §2.8): `dialog`, titled, stating `name_version`
 /// and linking to `compatibility`, its lines the installed theme's
 /// `layout.widget_gap` apart, read as each frame builds the content, so a
 /// theme switched while it is open reaches it. The Dialog reports itself on
@@ -3833,7 +3833,7 @@ fn preference_item(
         .disabled(disabled)
 }
 
-/// The Preferences sheet (spec §2.8): `sheet`, `width` wide, holding a
+/// The Preferences sheet (showcase-app spec §2.8): `sheet`, `width` wide, holding a
 /// Settings page with the four accessibility preferences. A change is
 /// recorded (`change_preferences`), and the showcase's `_preferences`
 /// observer installs the theme again, resolved for the context it makes
@@ -3928,7 +3928,7 @@ pub(crate) fn preferences(
         )
 }
 
-/// An error `Alert` across the content, under the page TabBar (spec §2.5),
+/// An error `Alert` across the content, under the page TabBar (showcase-app spec §2.5),
 /// reading `message`, its icon `drawn`: gpui-component's CircleX as the
 /// chosen icon theme named `set` gives it.
 ///
@@ -3955,12 +3955,12 @@ pub(crate) fn alert(
 }
 
 // ---------------------------------------------------------------------------
-// Page text (spec §5.3)
+// Page text (showcase-app spec §5.3)
 // ---------------------------------------------------------------------------
 
 /// A section heading reading `text`, in the installed 0.8.0 theme's
 /// section-heading role ([`heading_role`]): its size, line box and weight,
-/// as the iced showcase's section titles are, property by property (spec
+/// as the iced showcase's section titles are, property by property (0.8.0 spec
 /// §10, rule 0): where its role states no size, upstream's `text_base`; no
 /// line box, the Label's own; no weight, semibold; and all three without an
 /// installed theme. `id` is its info's id and its debug selector.
@@ -4014,9 +4014,9 @@ pub(crate) struct HeadingRole {
 /// The section heading's role in `typography`: `headline`, the platform's
 /// section heading (`docs/platform-facts.md` §2.19, 0.7.2's
 /// `text_scale.section_heading`), laid over `body`, property by property
-/// (spec §4, `Typography::over_body`), or `body` where the theme states no
+/// (0.8.0 spec §4, `Typography::over_body`), or `body` where the theme states no
 /// headline. Each property neither states is `None`, where the heading
-/// keeps the showcase's own for that property alone (spec §10, rule 0).
+/// keeps the showcase's own for that property alone (0.8.0 spec §10, rule 0).
 pub(crate) fn heading_role(typography: &native_theme::Typography) -> HeadingRole {
     use native_theme::TextStated;
     let home = match typography.headline {
@@ -4036,7 +4036,7 @@ pub(crate) fn heading_role(typography: &native_theme::Typography) -> HeadingRole
 
 /// The line box of `style`, one of `typography`'s text styles: its
 /// `line_height` where stated, else its size by
-/// `typography.line_height_multiplier` (spec §4, `Typography`; §5, "A text
+/// `typography.line_height_multiplier` (0.8.0 spec §4, `Typography`; §5, "A text
 /// part's `line_height`").
 pub(crate) fn line_box(
     typography: &native_theme::Typography,
@@ -4654,7 +4654,7 @@ pub(crate) fn text_input(
     text_field(ui, cx, id, state, field, disabled, width.into(), false)
 }
 
-/// The Inputs page's `Input` holding an inline token (spec §8.3):
+/// The Inputs page's `Input` holding an inline token (GPUI Kit 0.7 spec §8.3):
 /// [`text_input`]'s field, refined whole and enabled, drawing its state's
 /// inline tokens as upstream's `InputToken` chips.
 pub(crate) fn token_input(
@@ -4915,7 +4915,7 @@ fn input_surface(surface: &FieldSurface, field: impl IntoElement) -> Div {
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::button` applies to it:
 /// one that states every value the builder reads. What a Button's info is
 /// given as the theme that refines it; under any other theme the Button
-/// keeps upstream's geometry (spec §10, rule 0).
+/// keeps upstream's geometry (0.8.0 spec §10, rule 0).
 fn button_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx).filter(|r| native_theme_gpui::geometry::button(r).is_ok())
 }
@@ -4945,7 +4945,7 @@ impl SurfaceLine {
 
     /// The line of a part of the 0.8.0 model, where the theme states its
     /// stroke as one width and colour, or as none, which is no line, 0 wide
-    /// and of no colour (spec §10, rule 2), and its corners as one radius.
+    /// and of no colour (0.8.0 spec §10, rule 2), and its corners as one radius.
     pub(crate) fn of(part: &native_theme::PartStyle) -> Option<Self> {
         Some(Self {
             width: info::stroke_width_of(part)?,
@@ -5407,7 +5407,7 @@ pub(crate) fn number_input(
 /// edges its frame in `input` at rest and in `ring` while focused
 /// (input/number_input.rs:138-142, :230-231), so the toolkit changes the
 /// edge colour between rest and focus, and where the theme states none for
-/// focus its own focused value stands (spec §10, rule 0).
+/// focus its own focused value stands (0.8.0 spec §10, rule 0).
 pub(crate) fn number_edge(
     focused: bool,
     focus: Option<Hsla>,
@@ -6199,7 +6199,7 @@ pub(crate) fn speech_indicator(
     InfoExt::info(button, ui, id, indicator_info).debug_selector(move || id.into())
 }
 
-/// A `TimeField` over `state` (spec §8.3), upstream's own: the theme states
+/// A `TimeField` over `state` (GPUI Kit 0.7 spec §8.3), upstream's own: the theme states
 /// no time-field geometry, so its size and radius are upstream's.
 pub(crate) fn time_field(
     ui: &Entity<InfoRegistry>,
@@ -6454,7 +6454,7 @@ pub(crate) fn table(
     if let Some(home) = unthemed {
         table_info = table_info.instance(
             "drawn by",
-            format!("gpui-component's own Table: the theme states no value gpui can take at {home}, which the showcase's own table needs (spec §10, rule 0)"),
+            format!("gpui-component's own Table: the theme states no value gpui can take at {home}, which the showcase's own table needs (0.8.0 spec §10, rule 0)"),
         );
     }
     let table = native_info(
@@ -6625,8 +6625,8 @@ impl ListRow {
     }
 
     /// The row as the List's `first` and its `last`: its fill is rounded by
-    /// the frame's inner radius (`list.border.corner_radius` less
-    /// `list.border.line_width`) on its top corners where it is the first and
+    /// the frame's inner radius (`list.container(NONE)`'s corner radius less
+    /// its stroke width) on its top corners where it is the first and
     /// on its bottom ones where it is the last, where it meets
     /// `geometry::list`'s frame, as the egui and iced Basic lists round
     /// theirs. GPUI Fast clips the frame's children to its curved padding
@@ -6818,7 +6818,7 @@ pub(crate) fn list_inner_radius(r: &native_theme::ResolvedTheme) -> Option<Pixel
 }
 
 /// How a List or a Tree row's `ListItem` lies in the row's rectangle under the
-/// installed 0.8.0 theme (spec §5, the list's `row` and `highlight`: a
+/// installed 0.8.0 theme (0.8.0 spec §5, the list's `row` and `highlight`: a
 /// connector draws `highlight` inset by its margin). gpui-component's
 /// `ListItem` paints a hovered and a selected row's fill over its whole box
 /// (list/list_item.rs, `RenderOnce for ListItem`), so its box is the
@@ -8374,7 +8374,7 @@ pub(crate) fn mono_text(
 /// [`mono_text`]'s text: in the installed 0.8.0 theme's
 /// `typography.monospace` ([`text_in`]) where one is installed and
 /// states a font gpui can letter it in, else in the mono family alone,
-/// gpui's own (spec §10, rule 0).
+/// gpui's own (0.8.0 spec §10, rule 0).
 pub(crate) fn mono_sample(cx: &App, text: &'static str) -> Div {
     resolved(cx)
         .and_then(|r| {
@@ -8397,7 +8397,7 @@ pub(crate) fn mono_sample(cx: &App, text: &'static str) -> Div {
 /// scale has already scaled: its family, size, weight and slant, and its
 /// line box, the style's
 /// `line_height` where stated, else its size by
-/// `typography.line_height_multiplier` (spec §4, `Typography`; §5, "A text
+/// `typography.line_height_multiplier` (0.8.0 spec §4, `Typography`; §5, "A text
 /// part's `line_height`"). `None` where `style`, read at its home `home`,
 /// gives no font gpui can letter it in (the connector's check,
 /// `native_theme_gpui::label_font_unmapped`).
@@ -8719,7 +8719,7 @@ impl SeparatorKind {
 
 /// The room above and below a horizontal Separator sample, which leaves
 /// something to point at: the showcase's own, gpui's `py_1`, as the theme
-/// states none (spec §3.1). The connector's plain line, under a native theme
+/// states none (unstated-sizes spec §3.1). The connector's plain line, under a native theme
 /// with `widgets`, takes it only where it is no element of
 /// docs/showcase-elements.toml; upstream's line -- a labelled or dashed
 /// one, or any without a native theme or `widgets` -- takes it always. The
@@ -8814,7 +8814,7 @@ impl GroupBoxKind {
 /// (platform-facts §2.20): it stands in for a Fill or Outline GroupBox's own
 /// `p_4` and a Normal one's none (group_box.rs, `GroupBox`), as it does in a
 /// card. Where the theme states no value gpui can take at a home the builder
-/// reads, the content keeps upstream's look and padding (spec §10, rule 0).
+/// reads, the content keeps upstream's look and padding (0.8.0 spec §10, rule 0).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn group_box(
     ui: &Entity<InfoRegistry>,
@@ -8867,7 +8867,7 @@ pub(crate) fn group_box(
 /// installed 0.8.0 theme's `layout.container_margin`, on a side it leaves
 /// unstated ([`padded`]), as [`group_box`] pads. Where the theme states
 /// no value gpui can take at a home the builder reads, the card keeps
-/// upstream's look and padding (spec §10, rule 0).
+/// upstream's look and padding (0.8.0 spec §10, rule 0).
 pub(crate) fn card(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8908,7 +8908,7 @@ pub(crate) fn card(
 
 /// The space between the scroll area's sample labels, and the padding
 /// round them: the showcase's own, gpui's `gap_2` and `p_3`, as the theme
-/// states no such column (spec §3.1). The area's info says so.
+/// states no such column (unstated-sizes spec §3.1). The area's info says so.
 pub(crate) const SCROLL_SAMPLE_GAP: Rems = rems(0.5);
 pub(crate) const SCROLL_SAMPLE_PADDING: Rems = rems(0.75);
 
@@ -9127,7 +9127,7 @@ pub(crate) const EXPANDER_LINE_WIDTH: Pixels = px(1.);
 
 /// What [`native_expander`] draws under an installed 0.8.0 theme, each value
 /// read at its home, `None` where the theme states none; the expander then
-/// takes upstream's Accordion's own for that property alone (spec §10, rule
+/// takes upstream's Accordion's own for that property alone (0.8.0 spec §10, rule
 /// 0), as each field says.
 #[derive(Clone)]
 pub(crate) struct ExpanderLook {
@@ -9266,7 +9266,7 @@ pub(crate) fn drawn_shadows(part: &native_theme::PartStyle) -> Option<Vec<gpui::
 /// states, `arrow_gap` from the title; the body `content_indent` in from the
 /// leading edge. Where the theme states no side the arrow is upstream's,
 /// after the title; any other value it leaves unstated is upstream's own
-/// (spec §10, rule 0). The arrow is a chevron of the chosen icon theme, none
+/// (0.8.0 spec §10, rule 0). The arrow is a chevron of the chosen icon theme, none
 /// where that theme has none: a trailing arrow ChevronDown, turned while the
 /// item is open, as upstream's, and a leading one ChevronRight turned down
 /// while it is open, as Breeze and the HIG draw a leading arrow (§2.27).
@@ -9514,7 +9514,7 @@ pub(crate) struct DemoCollapsible {
 }
 
 /// The padding round the Collapsible sample's content: the showcase's own,
-/// gpui's `p_3`, as the theme states none for it (spec §3.1). The
+/// gpui's `p_3`, as the theme states none for it (unstated-sizes spec §3.1). The
 /// Collapsible's info says so.
 pub(crate) const COLLAPSIBLE_CONTENT_PADDING: Rems = rems(0.75);
 
@@ -9568,7 +9568,7 @@ pub(crate) fn collapsible(
 
 /// The padding of a Carousel slide, and between its title and its caption:
 /// the showcase's own, gpui's `p_4` and `gap_1`, as the theme states no
-/// slide (spec §3.1). Each slide's info says so.
+/// slide (unstated-sizes spec §3.1). Each slide's info says so.
 pub(crate) const CAROUSEL_SLIDE_PADDING: Rems = rems(1.);
 pub(crate) const CAROUSEL_SLIDE_GAP: Rems = rems(0.25);
 
@@ -10004,7 +10004,7 @@ pub(crate) fn overlay_button(
 /// closes it.
 ///
 /// The Dialog reports itself on its title, its content and its footer; the
-/// Button in the footer reports itself (spec §4.3.1).
+/// Button in the footer reports itself (showcase-app spec §4.3.1).
 pub(crate) fn confirm_dialog(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -10212,7 +10212,7 @@ pub(crate) fn sheet(
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::popover` applies to it:
 /// one that states every value the builder reads. What a Popover's and a
 /// HoverCard's info is given as the theme that refines it; under any other
-/// theme the surface keeps upstream's (spec §10, rule 0).
+/// theme the surface keeps upstream's (0.8.0 spec §10, rule 0).
 fn popover_theme(cx: &App) -> Option<&native_theme::ResolvedTheme> {
     resolved(cx).filter(|_| applies(cx, native_theme_gpui::geometry::popover))
 }
@@ -10335,7 +10335,7 @@ pub(crate) fn hover_card(
 }
 
 /// The padding inside the Overlays page's ContextMenu area: the showcase's
-/// own, gpui's `p_6`, as the theme states no such area (spec §3.1). The
+/// own, gpui's `p_6`, as the theme states no such area (unstated-sizes spec §3.1). The
 /// area's info says so.
 pub(crate) const CONTEXT_AREA_PADDING: Rems = rems(1.5);
 
@@ -10441,7 +10441,7 @@ pub(crate) struct MenuRowsParts {
     pub(crate) hovered: native_theme::PartStyle,
     pub(crate) hovered_label: native_theme::TextStyle,
     /// `menu.item(PRESSED)` and `menu.item_label(PRESSED)`, asked of the
-    /// pressed state alone (spec §2, `from_state`): a rule stated for the
+    /// pressed state alone (0.8.0 spec §2, `from_state`): a rule stated for the
     /// hover state does not answer for a pressed row.
     pub(crate) pressed: native_theme::PartStyle,
     pub(crate) pressed_label: native_theme::TextStyle,
@@ -10464,7 +10464,7 @@ impl MenuRowsParts {
 }
 
 /// The Overlays page's menu rows ([`menu_rows`]) as their parts paint them,
-/// the showcase's menus' look, property by property (spec §10, rule 0):
+/// the showcase's menus' look, property by property (0.8.0 spec §10, rule 0):
 /// what the parts state, and where they leave a property without a value
 /// gpui can take, the showcase's own for that property alone.
 #[derive(Clone)]
@@ -10486,7 +10486,7 @@ pub(crate) struct MenuRowsLook {
     pub(crate) edge: Option<(Hsla, Pixels)>,
     /// A pressed row's fill and text, `menu.item(PRESSED).fill` and
     /// `menu.item_label(PRESSED).color` where a rule states each for the
-    /// pressed state (spec §2, `from_state`: a rule for `HOVER` does not
+    /// pressed state (0.8.0 spec §2, `from_state`: a rule for `HOVER` does not
     /// answer it), the row keeping its hover look otherwise.
     pub(crate) active: Option<Hsla>,
     pub(crate) active_text: Option<Hsla>,
@@ -10640,7 +10640,7 @@ impl MenuRowsLook {
 /// states for `menu.item(PRESSED)`, rounded by `menu.item(NONE)`'s
 /// corners; each property the theme leaves without a value gpui can take,
 /// or every one before a theme is installed, takes the showcase's own: the
-/// popover's tokens, the accent, the showcase's frame (spec §10, rule 0).
+/// popover's tokens, the accent, the showcase's frame (0.8.0 spec §10, rule 0).
 /// Each icon is the chosen icon theme's, and a row whose
 /// icon that theme lacks shows its label alone. Upstream's `MenuItemElement` is crate-private and
 /// `PopupMenu` builds its own rows, so `geometry::menu_item` has no widget
@@ -10954,14 +10954,14 @@ pub(crate) const ANIMATED_ICON_SIZE: Pixels = px(32.);
 
 /// The padding round an Icons page gallery cell, and between its icon and
 /// its name: the showcase's own, gpui's `p_2` and `gap_1`, as the theme
-/// states no icon grid, and a cell is a gallery's, not a widget (spec
+/// states no icon grid, and a cell is a gallery's, not a widget (unstated-sizes spec
 /// §3.1). The cells' infos say so.
 pub(crate) const ICON_CELL_PADDING: Rems = rems(0.5);
 pub(crate) const ICON_CELL_GAP: Rems = rems(0.25);
 
 /// The padding of an animated icon's card on the Icons page, and between
 /// its icon and its label: the showcase's own, gpui's `p_4` and `gap_2`, as
-/// the theme states no such card (spec §3.1). The card's info says so.
+/// the theme states no such card (unstated-sizes spec §3.1). The card's info says so.
 pub(crate) const ANIMATED_CARD_PADDING: Rems = rems(1.);
 pub(crate) const ANIMATED_CARD_GAP: Rems = rems(0.5);
 
@@ -11665,7 +11665,7 @@ fn tool_icon_tinted(
 /// lettered in `button.label(CHECKED).color`, each where a rule states it for
 /// the state. Upstream's selected style fills it with its `button_active`
 /// token and letters it in `button_foreground` (button/button.rs,
-/// `ButtonVariant::selected`), which stand where no rule does (spec §10,
+/// `ButtonVariant::selected`), which stand where no rule does (0.8.0 spec §10,
 /// rule 0a); the Button replays the caller's style over that state
 /// (button/button.rs, `RenderOnce for Button`, `styles.selected`), so the
 /// stated ones win.
@@ -11722,7 +11722,7 @@ pub(crate) fn toggle_state_line(checked_fill: bool, checked_label: bool) -> Stri
     let fill = if checked_fill {
         "button.body(CHECKED).fill"
     } else {
-        "ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill: no rule states button.body(CHECKED).fill, so geometry::button_checked sets no fill and upstream's selected fill stands (button/button.rs, ButtonVariant::selected; spec §10, rule 0a)"
+        "ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, gpui-component's own selected fill: no rule states button.body(CHECKED).fill, so geometry::button_checked sets no fill and upstream's selected fill stands (button/button.rs, ButtonVariant::selected; 0.8.0 spec §10, rule 0a)"
     };
     let text = if checked_label {
         "button.label(CHECKED).color"
@@ -11742,7 +11742,7 @@ pub(crate) fn toggle_state_line(checked_fill: bool, checked_label: bool) -> Stri
 /// `ButtonVariant::bg_color`); elsewhere the primary Button, refined by
 /// `native_theme_gpui::geometry::button` alone, as macOS and Windows draw it, and
 /// upstream's own where the theme leaves a home the look needs without a
-/// value gpui can take, which its info names (spec §10, rule 0).
+/// value gpui can take, which its info names (0.8.0 spec §10, rule 0).
 pub(crate) fn dialog_default_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -11822,7 +11822,7 @@ pub(crate) struct IconButton<'a> {
 
 /// An icon-only button as the toolbar's (`toolbar_button`): the toolbar's
 /// variant, its icon native-theme's for a role as the chosen set gives it
-/// (`Showcase::role_chrome_icon`), at `toolbar.icon_size`, the icon
+/// (`Showcase::role_chrome_icon`), at `toolbar.button_icon(NONE).size`, the icon
 /// recording its bounds as the element `listed_icon`. Where the set has no
 /// icon for the role the button shows `name` instead -- never another set's
 /// icon. A button given `on_click` is a switch (the edit-mode one,
@@ -11968,7 +11968,7 @@ pub(crate) enum TypeRole {
 /// `typography.caption`, `headline` (the platform's section heading, as
 /// [`heading_role`] reads it) or `title1` (0.7.2's
 /// `text_scale.dialog_title`), each laid over `body`, property by property
-/// (spec §4, `Typography::over_body`), and `body` where the theme states no
+/// (0.8.0 spec §4, `Typography::over_body`), and `body` where the theme states no
 /// such slot; `body` or `monospace` as they are (`monospace` is never laid
 /// over `body`).
 pub(crate) fn type_style(
@@ -11991,7 +11991,7 @@ pub(crate) fn type_style(
 }
 
 /// What a type line is lettered in ([`type_look`]): each property `None`
-/// where the style states none, which leaves the Label's own (spec §10,
+/// where the style states none, which leaves the Label's own (0.8.0 spec §10,
 /// rule 0).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeLook {
@@ -12049,14 +12049,14 @@ pub(crate) fn type_line(
     if let Some(look) = look {
         let over_body = match look.home {
             "typography.caption" | "typography.headline" | "typography.title1" => {
-                " laid over typography.body, each property it leaves unstated the body's (spec §4, Typography::over_body)"
+                " laid over typography.body, each property it leaves unstated the body's (0.8.0 spec §4, Typography::over_body)"
             }
             _ => "",
         };
         label_info = label_info.config(
             "type",
             format!(
-                "{}{over_body}: its family, size_px (which the theme's text scale has already scaled), line box (its line_height where stated, else its size by typography.line_height_multiplier, spec §4), weight, slant and colour, each where stated, else the Label's own (spec §10, rule 0)",
+                "{}{over_body}: its family, size_px (which the theme's text scale has already scaled), line box (its line_height where stated, else its size by typography.line_height_multiplier, 0.8.0 spec §4), weight, slant and colour, each where stated, else the Label's own (0.8.0 spec §10, rule 0)",
                 look.home
             ),
         );
@@ -12224,7 +12224,7 @@ const TABLE_ROW_GROUP: &str = "showcase-table-row";
 /// What [`files_table`] paints under a 0.8.0 theme, each value read at its
 /// home: where the theme states no value gpui can take at a home the frame,
 /// the header or a row needs, [`TableLook::of`] names it and the Basic
-/// page shows gpui-component's own table instead (spec §10, rule 0).
+/// page shows gpui-component's own table instead (0.8.0 spec §10, rule 0).
 struct TableLook<'a> {
     typography: &'a native_theme::Typography,
     /// `native_theme_gpui::geometry::list`: `list.container(NONE)`'s fill, edge and

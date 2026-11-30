@@ -357,7 +357,8 @@ mod tests {
 
     /// `windows-11` light, resolved with `patch` laid over it, and
     /// `tab.active_outward_corner_radius` set to 4 on it, as the preset
-    /// states it (G3 T15): spec §12.2's theme, whatever the preset says.
+    /// states it (G3 T15): GPUI Kit 0.8.0 spec §12.2's theme, whatever the
+    /// preset says.
     fn curving_out_with(patch: ThemePatch) -> ResolvedTheme {
         let mut r = Model::preset(Preset::Windows11)
             .with_patch(patch)
@@ -564,7 +565,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §12.2's numbers, for a tab at x 100 to 200, y 10 to 42, under
+    /// GPUI Kit 0.8.0 spec §12.2's numbers, for a tab at x 100 to 200, y 10 to 42, under
     /// `windows-11` with `r = 4` (`w = 1`): the left centre `(x0 - 3, y1 -
     /// 4)` and its square `[x0 - 3, x0 + 1] x [y1 - 4, y1]`, the right
     /// centre `(x1 + 3, y1 - 4)` and its square `[x1 - 1, x1 + 3]`; the fill

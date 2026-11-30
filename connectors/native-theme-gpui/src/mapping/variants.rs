@@ -37,7 +37,7 @@ pub fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// `button.body(HOVER).stroke.color`, which the stock `Default` variant
 /// cannot take: it draws the `input` token there (gpui-component 0.10.0
 /// button/button.rs:1100-1102). `None` where no rule of the theme states a
-/// hovered button's stroke (its `from_state` bit, spec §2); the caller then
+/// hovered button's stroke (its `from_state` bit, 0.8.0 spec §2); the caller then
 /// keeps the `Default` variant.
 ///
 /// At rest the Button takes the Default Button's rest fill
@@ -51,7 +51,7 @@ pub fn bordered_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCusto
 
 /// A toolbar's flat button: the toolbar button states `r` states, over
 /// [`crate::toolkit::variants::ghost_button`]; a hovered or pressed fill no rule
-/// states is gpui-component's own toolbar button's (spec §10, rule 0), the
+/// states is gpui-component's own toolbar button's (0.8.0 spec §10, rule 0), the
 /// ghost's `accent` and `button_active`, not the flat button's.
 ///
 /// A toolbar button is a variant of its own because the platform states a
@@ -171,7 +171,7 @@ pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustom
 /// [`geometry::ghost_button_rest_own_padding`](super::geometry::ghost_button_rest_own_padding)
 /// instead, which lays the border out around that padding. Until a
 /// preset states a flat rule, a flat query returns the push button's rule
-/// (spec §1, "Axis values without data"), so the outline is the push
+/// (0.8.0 spec §1, "Axis values without data"), so the outline is the push
 /// button's hovered stroke.
 pub fn ghost_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant> {
     let variant = crate::toolkit::variants::ghost_button(cx);

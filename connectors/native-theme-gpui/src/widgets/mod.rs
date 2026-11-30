@@ -306,7 +306,7 @@ fn color(rgba: Rgba) -> Hsla {
 /// `Tab` now draws another, 2 px inset at the full colour, on keyboard focus
 /// only (gpui-component 0.10.0 `src/tab/tab.rs:933`, `:962-973`).
 ///
-/// The ring is placed as the model places one (spec §2, `FocusIndicator`, CSS's
+/// The ring is placed as the model places one (0.8.0 spec §2, `FocusIndicator`, CSS's
 /// `outline` and `outline-offset`): its base line is the element's edge moved
 /// out by `focus_ring.offset` (inward where negative), its corners
 /// `focus_ring.corners` where the theme states them, else the element's grown
@@ -551,7 +551,7 @@ impl RingHomes {
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
-/// read at its focused state (spec §2, `FocusIndicator`: a preset states
+/// read at its focused state (0.8.0 spec §2, `FocusIndicator`: a preset states
 /// `PartStyle.focus` on a focusable part where its platform's indicator has
 /// a source), with the homes of its fields: the part's own where the theme
 /// states one, at `homes`; none where it states the part has none; else the
@@ -793,7 +793,7 @@ fn disabled_opacity_of(disabled: bool, opacity: Option<f32>) -> f32 {
 
 /// A stated length in pixels, or `None` when it is not a finite,
 /// non-negative number: the widget then falls back to gpui-component's own
-/// control (spec §1.1).
+/// control (gpui-widgets spec §1.1).
 fn length(v: f32) -> Option<Pixels> {
     (v.is_finite() && v >= 0.0).then(|| px(v))
 }
@@ -861,7 +861,7 @@ use crate::ActiveNativeTheme as _;
 use crate::{Mapped, Unmapped};
 
 /// The focus that rings gpui-component's own control, which a theme-drawn
-/// control's 0.8.0 ring follows where the theme states no trigger (spec §2,
+/// control's 0.8.0 ring follows where the theme states no trigger (0.8.0 spec §2,
 /// `FocusIndicator`: "toolkit default focus trigger").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OwnTrigger {
@@ -913,7 +913,7 @@ impl<'a> ThemeSource<'a> {
     /// `FOCUSED` for another ([`FocusRing::indicator`]), the part's own
     /// fields' homes `homes`. `None` where the theme states none the control
     /// can draw, or one shown for keyboard focus only and the focus followed
-    /// no key (spec §2, `FocusIndicator`'s trigger contract). Where a ring's
+    /// no key (0.8.0 spec §2, `FocusIndicator`'s trigger contract). Where a ring's
     /// trigger is unstated, the toolkit's default trigger is `own`, the one
     /// gpui-component's own control rings by ([`OwnTrigger`]).
     fn ring(

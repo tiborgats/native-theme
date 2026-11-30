@@ -1,5 +1,5 @@
 //! Layer 2 of the theme contracts: the showcase exercises every builder
-//! (spec §6a.4).
+//! (theme-contracts spec §6a.4).
 //!
 //! Test-only. A builder nobody demonstrates is a builder nobody has looked at,
 //! which is how `geometry::dialog` carried a wrong radius and
@@ -423,7 +423,7 @@ fn references(haystack: &str, module: &str, name: &str) -> bool {
     })
 }
 
-/// Spec §6a.4: every builder of `geometry` and every public `variants`
+/// Theme-contracts spec §6a.4: every builder of `geometry` and every public `variants`
 /// function is exercised by the showcase.
 #[test]
 fn the_showcase_exercises_every_builder() {
@@ -632,7 +632,7 @@ const UNNOTED_BUILDERS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Spec §3.3: every builder of mapping/geometry.rs has an entry in
+/// Showcase-app spec §3.3: every builder of mapping/geometry.rs has an entry in
 /// `GEOMETRY_NOTES`, the table of the 0.8.0 model's builders
 /// (`geometry`); the table has no entry for anything but a builder of
 /// mapping/geometry.rs, nor two for one builder -- the value builders as well
@@ -915,7 +915,7 @@ fn the_tooltip_notes_name_the_edge_and_the_shadow() {
     );
 }
 
-/// Spec §5.2: every `native_info(w, cx, native_theme_gpui::geometry::X, "Y", info)`
+/// Showcase-app spec §5.2: every `native_info(w, cx, native_theme_gpui::geometry::X, "Y", info)`
 /// and `native_value(cx, native_theme_gpui::geometry::X, "Y", info)` records the
 /// builder it applies, `X == Y`, and every `built(cx, native_theme_gpui::geometry::X,
 /// "Y")`, whose value records it later, too.
@@ -998,7 +998,7 @@ fn geometry_line_calls(raw: &str) -> Vec<(usize, &'static str, Option<&str>)> {
     method.chain(applied).collect()
 }
 
-/// Spec §3.3: a builder recorded (`.geometry("x")`, `native_info`,
+/// Showcase-app spec §3.3: a builder recorded (`.geometry("x")`, `native_info`,
 /// `native_value`) names a `GEOMETRY_NOTES` entry, so
 /// "(no GEOMETRY_NOTES entry)" never reaches the inspector.
 ///
@@ -1418,7 +1418,7 @@ fn is_public(code: &str, at: usize) -> bool {
 // constructed at all; and every public helper in them that constructs one
 // -- in its own body or in a private function of its file it calls, however
 // indirectly -- also calls `.info(` in one of those bodies. The inspector is the named exemption from the first
-// rule (spec §4.4); the test module and the `info/` files, which build no
+// rule (showcase-app spec §4.4); the test module and the `info/` files, which build no
 // demo, are not read by it.
 //
 // What a widget is comes from upstream, not from a list here: a type
@@ -1438,13 +1438,13 @@ fn is_public(code: &str, at: usize) -> bool {
 // widget on screen are listed in `NOT_WIDGET_CONSTRUCTORS`, each with the
 // upstream code that shows it. Two shapes are not read: a constructor passed
 // as a function item (`.map(Tag::new)`), and a free function that returns a
-// widget (`h_resizable(`), which spec §10.1 does not count as a constructor.
+// widget (`h_resizable(`), which showcase-app spec §10.1 does not count as a constructor.
 
-/// The files whose helpers build the widgets and report them (spec §5.3).
+/// The files whose helpers build the widgets and report them (showcase-app spec §5.3).
 const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
 
 /// The inspector, whose content is built without `.info()` so that the
-/// pointer can move into it without replacing what it shows (spec §4.4): the
+/// pointer can move into it without replacing what it shows (showcase-app spec §4.4): the
 /// one module the first rule exempts by name.
 const UNREPORTED_MODULE: &str = "inspector.rs";
 
@@ -1750,7 +1750,7 @@ fn unreported_widgets(
     (findings, stale, in_helpers, helpers)
 }
 
-/// Spec §10.1: no gpui-component widget is built outside `demo.rs` and
+/// Showcase-app spec §10.1: no gpui-component widget is built outside `demo.rs` and
 /// `chrome.rs`, and every public helper there that builds one reports it.
 #[test]
 fn every_widget_reports_itself() {
@@ -1778,7 +1778,7 @@ fn every_widget_reports_itself() {
     );
     assert!(
         findings.is_empty(),
-        "a widget is built where nothing reports it (spec §5.3, §10.1): build it \
+        "a widget is built where nothing reports it (showcase-app spec §5.3, §10.1): build it \
          in a demo:: or chrome:: helper that calls .info(:\n  {}",
         findings.join("\n  ")
     );
@@ -2371,7 +2371,7 @@ impl ClaimCall {
         }
     }
 
-    /// The one shape a gate can read (spec §3.2): the role, the field and
+    /// The one shape a gate can read (showcase-app spec §3.2): the role, the field and
     /// the citation string literals.
     fn shape(self) -> &'static str {
         match self {
@@ -2872,14 +2872,14 @@ fn look_fields_read(before: &str, value: &str) -> Vec<String> {
         .collect()
 }
 
-/// The methods a note is written with (spec §3.2).
+/// The methods a note is written with (showcase-app spec §3.2).
 const NOTE_METHODS: &[&str] = &["config", "not_themeable", "instance"];
 
 /// Every `.config(`, `.not_themeable(` and `.instance(` call in `raw` that is
 /// code and has two arguments, the first a string literal: the line its text
 /// starts on, the `what`, and the text as written. And the line of every
 /// two-argument call whose `what` is not a literal -- a note in a shape
-/// spec §3.2 does not allow, which the prose gate reports rather than skips,
+/// showcase-app spec §3.2 does not allow, which the prose gate reports rather than skips,
 /// since a note nothing reads is a citation nothing checks.
 ///
 /// The text is taken as written, not only when it is a literal: a note built
@@ -2938,7 +2938,7 @@ fn function_calls(raw: &str, name: &str) -> Vec<usize> {
 
 /// The name of the last function declared above byte offset `at`, or `"?"`:
 /// what a message calls the widget a claim or a note belongs to, since each
-/// kind's claims sit in a function of its own (spec §3.4).
+/// kind's claims sit in a function of its own (showcase-app spec §3.4).
 fn enclosing_fn(raw: &str, at: usize) -> &str {
     raw.get(..at)
         .unwrap_or("")
@@ -4220,7 +4220,7 @@ fn every_prose_citation_still_exists() {
         .map(|(_, _, _, text)| prose_citations(text).len())
         .sum();
     // The geometry lines' texts, which a widget's info carries without a note
-    // call of its own (spec §3.3).
+    // call of its own (showcase-app spec §3.3).
     let info = geometry_notes_source();
     let starts = line_offsets(info);
     let (notes, _) = geometry_note_entries(info);
@@ -4265,7 +4265,7 @@ fn every_prose_citation_still_exists() {
     assert!(
         unreadable.is_empty(),
         "{} note calls have a `what` that is not a string literal, so nothing \
-         reads their text or checks what it cites (spec §3.2):\n  {}",
+         reads their text or checks what it cites (showcase-app spec §3.2):\n  {}",
         unreadable.len(),
         unreadable.join("\n  ")
     );
@@ -4924,7 +4924,7 @@ fn const_px(source: &str, name: &str) -> Option<(usize, f32)> {
 
 /// demo.rs's copies of gpui-base's `pub(crate)` handle constants hold the
 /// values the pinned gpui-base declares, and cite the lines it declares them
-/// on (spec §1.3): an upstream release that moves a handle's padding would
+/// on (showcase-app spec §1.3): an upstream release that moves a handle's padding would
 /// otherwise leave the info target off the hit area with every gate green.
 #[test]
 fn the_mirrored_handle_constants_match_gpui_base() {
@@ -5585,7 +5585,7 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
 // No hardcoded style values in the showcase
 // ---------------------------------------------------------------------------
 //
-// Spec §6a: a showcase demonstrates the theme, so every radius, every colour
+// Theme-contracts spec §6a: a showcase demonstrates the theme, so every radius, every colour
 // and every text size it paints has to come from the theme. The call shapes
 // below are the ways a literal reaches a pixel: a tailwind radius helper, a
 // radius setter given a number, a colour setter given a colour constructor,
@@ -5740,7 +5740,7 @@ fn starts_with_number_literal(arg: &str) -> bool {
     arg.starts_with(|c: char| c.is_ascii_digit())
 }
 
-/// Spec §6a: no showcase paints a radius, a colour or a text size of its own
+/// Theme-contracts spec §6a: no showcase paints a radius, a colour or a text size of its own
 /// invention.
 #[test]
 fn the_showcase_hardcodes_no_style_values() {

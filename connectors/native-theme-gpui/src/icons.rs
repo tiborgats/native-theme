@@ -340,7 +340,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         // Lucide ships no filled star (star-fill / star-filled absent at 1.41.0);
         // gpui-kit's star-fill.svg is Lucide's `star` with fill="currentColor"
         // added, which a bundled Lucide file cannot express, and the hollow
-        // `star` would make Star and StarFill indistinguishable (spec §10.2).
+        // `star` would make Star and StarFill indistinguishable (v0.5.8 spec §10.2).
         IconName::StarFill => return None,
         IconName::StarOff => "star-off",
         IconName::Sun => "sun",
@@ -483,7 +483,7 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Star => "star",
         IconName::StarFill => "star_fill1", // exact
         // Material Symbols has no star-off glyph; the duplicate hollow star that
-        // used to back this variant was removed (spec §10.3). None, no substitute.
+        // used to back this variant was removed (v0.5.8 spec §10.3). None, no substitute.
         IconName::StarOff => return None,
         IconName::Sun => "light_mode",
         IconName::ThumbsDown => "thumb_down",
@@ -1615,7 +1615,7 @@ mod tests {
         std::mem::discriminant(a) == std::mem::discriminant(b)
     }
 
-    /// Variants a set legitimately lacks (spec §10.1). Every `None` a table
+    /// Variants a set legitimately lacks (v0.5.8 spec §10.1). Every `None` a table
     /// returns must be listed here with its reason; a missing mapping cannot
     /// hide as an intentional one.
     const LUCIDE_NONE_ALLOWED: &[(IconName, &str)] = &[(

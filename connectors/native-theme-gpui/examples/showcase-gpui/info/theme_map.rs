@@ -1,4 +1,4 @@
-//! What the Theme Map's rows report about themselves (spec §3.4).
+//! What the Theme Map's rows report about themselves (showcase-app spec §3.4).
 //!
 //! A swatch is one ThemeColor field as the installed theme holds it. Where
 //! a 0.8.0 theme is installed for the mode, the connector wrote it: the
@@ -1618,14 +1618,14 @@ pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NtTheme>) -> WidgetI
         .not_themeable(
             "geometry",
             format!(
-                "none: a {}px square, SWATCH_SIZE, the showcase's own choice rather than a platform's, as the theme states no swatch (spec §3.1), in its frame, which reads Theme::border, Theme::radius and the platform's defaults.border.line_width (showcase-gpui/support.rs, demo_frame)",
+                "none: a {}px square, SWATCH_SIZE, the showcase's own choice rather than a platform's, as the theme states no swatch (unstated-sizes spec §3.1), in its frame, which reads Theme::border, Theme::radius and the platform's layout.border_width (showcase-gpui/support.rs, demo_frame)",
                 px_text(crate::pages::SWATCH_SIZE.as_f32())
             ),
         )
         .not_themeable(
             "swatch gaps",
             format!(
-                "{}px between two swatches of a row and {}px between the rows, SWATCH_GAP_X and SWATCH_GAP_Y, and {} between the square and its label, SWATCH_LABEL_GAP: the showcase's own choices rather than a platform's, as the theme states no swatch table (spec §3.1)",
+                "{}px between two swatches of a row and {}px between the rows, SWATCH_GAP_X and SWATCH_GAP_Y, and {} between the square and its label, SWATCH_LABEL_GAP: the showcase's own choices rather than a platform's, as the theme states no swatch table (unstated-sizes spec §3.1)",
                 px_text(crate::pages::SWATCH_GAP_X.as_f32()),
                 px_text(crate::pages::SWATCH_GAP_Y.as_f32()),
                 super::rems_text(crate::pages::SWATCH_LABEL_GAP, t)

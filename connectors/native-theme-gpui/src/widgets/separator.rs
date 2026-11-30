@@ -1,4 +1,4 @@
-//! `Separator`: a line `separator.line_width` thick in `separator.line_color`.
+//! `Separator`: a line `separator.thickness` thick in `separator.color`.
 
 use gpui::{
     AnyElement, App, Axis, Hsla, InteractiveElement as _, IntoElement, Pixels, RenderOnce,
@@ -9,7 +9,7 @@ use gpui_component::StyledExt as _;
 use super::{ThemeSource, finite, length};
 use crate::{Mapped, hsla};
 
-/// What a separator paints, from `SeparatorTheme`.
+/// What a separator paints, from `SeparatorWidget`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SeparatorLook {
@@ -37,8 +37,8 @@ impl SeparatorLook {
     }
 }
 
-/// A solid line across its container, `separator.line_width` thick in
-/// `separator.line_color`, and at least one device pixel thick, a box filled
+/// A solid line across its container, `separator.thickness` thick in
+/// `separator.color`, and at least one device pixel thick, a box filled
 /// in the colour, which every gpui renderer draws: gpui-component's
 /// `Separator` draws its line as an
 /// absolute child a literal `px(1.)` thick (separator.rs:78-82), which the
@@ -94,7 +94,7 @@ impl RenderOnce for Separator {
         // The line is a box filled in its colour, at least one device pixel
         // thick. gpui rounds a box's stated size to the device-pixel grid half
         // toward zero (gpui-pre 0.3.12 `src/taffy.rs:534-538`,
-        // `src/util.rs:140-142`), so a box `separator.line_width` 0.5 thick
+        // `src/util.rs:140-142`), so a box `separator.thickness` 0.5 thick
         // (the macOS presets) takes no room on a 1x display; and a line drawn
         // as a border of a box one device pixel thick is drawn by no gpui
         // renderer: the Metal, wgpu and DirectX quad shaders take a pixel's

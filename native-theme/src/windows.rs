@@ -286,7 +286,7 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
 
 /// Read the scrollbar and border metrics, in logical pixels.
 ///
-/// `SM_CXBORDER` is the Windows source of `defaults.border.line_width`
+/// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md:1118`). The focus ring's width is not read:
 /// `SM_CXFOCUSBORDER` is 1, and WinUI 3 draws a 2 px ring, which the preset
 /// states.

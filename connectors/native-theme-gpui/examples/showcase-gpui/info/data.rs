@@ -1,4 +1,4 @@
-//! What the Data page's widgets report about themselves (spec §3.4).
+//! What the Data page's widgets report about themselves (showcase-app spec §3.4).
 
 use gpui_component::{Colorize as _, attachment::AttachmentStatus, theme::Theme};
 

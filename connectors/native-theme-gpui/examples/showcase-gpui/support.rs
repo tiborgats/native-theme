@@ -148,19 +148,15 @@ pub(crate) const GRID_LAYOUT_ITEMS: [GridCard; 3] = [
 
 /// The source the code editor holds — the connector's own install sequence.
 pub(crate) const EDITOR_SAMPLE: &str = r#"use gpui::App;
-use native_theme::SystemTheme;
-use native_theme_gpui::{ColorMode, apply_system_theme};
+use native_theme::Theme;
+use native_theme_gpui::apply;
 
 /// Install the desktop's colors, fonts and geometry into gpui-component.
-fn install(cx: &mut App) -> native_theme::Result<()> {
-    let system = SystemTheme::from_system()?;
-    let mode = match system.mode.is_dark() {
-        true => ColorMode::Dark,
-        false => ColorMode::Light,
-    };
-    let resolved = system.pick(mode);
-    println!("{} {}px", resolved.defaults.font.family, resolved.defaults.font.size);
-    apply_system_theme(&system, cx);
+fn install(cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let theme = Theme::from_system()?;
+    let resolved = theme.resolve_current();
+    println!("{} {}px", resolved.typography.body.family, resolved.typography.body.size_px);
+    apply(&resolved, cx)?;
     Ok(())
 }
 "#;
@@ -181,28 +177,35 @@ pub(crate) fn frame_drawer(os: &str) -> &'static str {
 pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/install.rs
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -5,12 +5,12 @@
+@@ -1,12 +1,19 @@
+ use gpui::App;
+-use native_theme::Theme;
++use native_theme::{Scheme, Theme};
+ use native_theme_gpui::apply;
+
  /// Install the desktop's colors, fonts and geometry into gpui-component.
- fn install(cx: &mut App) -> native_theme::Result<()> {
-     let system = SystemTheme::from_system()?;
--    let mode = match system.mode.is_dark() {
--        true => ColorMode::Dark,
--        false => ColorMode::Light,
-+    let mode = if system.mode.is_dark() {
-+        ColorMode::Dark
+ fn install(cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+     let theme = Theme::from_system()?;
+-    let resolved = theme.resolve_current();
+-    println!("{} {}px", resolved.typography.body.family, resolved.typography.body.size_px);
+-    apply(&resolved, cx)?;
++    let os = theme.context().clone();
++    let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
++    let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
++    let (other, shown) = if os.scheme == Scheme::Dark {
++        (&light, &dark)
 +    } else {
-+        ColorMode::Light
-     };
-     let resolved = system.pick(mode);
--    println!("{} {}px", resolved.defaults.font.family, resolved.defaults.font.size);
-     apply_system_theme(&system, cx);
++        (&dark, &light)
++    };
++    apply(other, cx)?;
++    apply(shown, cx)?;
      Ok(())
  }
 "#;
 
 /// The file of DIFF_SAMPLE as `DiffFile::path` gives it, and the line of its
-/// modified side the Typography page's `Diff` decorates: `let system =
-/// SystemTheme::from_system()?;`, which both sides keep, so the decoration lies
+/// modified side the Typography page's `Diff` decorates: `let theme =
+/// Theme::from_system()?;`, which both sides keep, so the decoration lies
 /// over no change fill, and which the Diff shows at rest.
 pub(crate) const DIFF_DECORATED_PATH: &str = "src/install.rs";
 pub(crate) const DIFF_DECORATED_LINE: usize = 7;
@@ -215,7 +218,7 @@ see the [project README](https://github.com/tiborgats/native-theme) for the
 full list.
 
 ```rust
-apply_system_theme(&system, cx);
+apply(&Theme::from_system_or_default().resolve_current(), cx)?;
 ```
 
 > A preset is never mixed with another platform's: a Linux desktop gets a
@@ -223,12 +226,12 @@ apply_system_theme(&system, cx);
 
 | ResolvedTheme | gpui-component Theme |
 | --- | --- |
-| `defaults.border.corner_radius` | `radius` |
-| `defaults.mono_font.family` | `mono_font_family` |
-| `input.min_height` | `geometry::input` height |
+| `layout.corner_radius` | `radius` |
+| `typography.monospace.family` | `mono_font_family` |
+| `input.field(NONE).min_size[1]` | `geometry::input` height |
 
 - [x] Resolve the desktop's theme
-- [ ] Apply it with `apply_system_theme`
+- [ ] Apply it with `native_theme_gpui::apply`
 "#;
 
 // ---------------------------------------------------------------------------
@@ -453,7 +456,7 @@ const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
 /// A part's fill as the page draws it: `native_theme_gpui::fill_of`'s colour where the
 /// theme states one, `None` where it is unstated, or stated as layers that
-/// are all gradients (`Unmapped`, spec §10 rule 4), gpui-component's own
+/// are all gradients (`Unmapped`, 0.8.0 spec §10 rule 4), gpui-component's own
 /// then drawn there.
 pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
     native_theme_gpui::fill_of(part, DRAWN_FILL).ok().flatten()
@@ -461,7 +464,7 @@ pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
 
 /// A part's fill as the page draws it in a state a rule states it for,
 /// `native_theme_gpui::state_fill_of`'s colour; `None` where no rule states it, or it is
-/// `Unmapped` (spec §10 rule 4), gpui-component's own then drawn there.
+/// `Unmapped` (0.8.0 spec §10 rule 4), gpui-component's own then drawn there.
 pub(crate) fn drawn_state_fill(part: &native_theme::PartStyle) -> Option<gpui::Hsla> {
     native_theme_gpui::state_fill_of(part, DRAWN_FILL)
         .ok()
@@ -486,7 +489,7 @@ pub(crate) trait NativeStyled: Styled + Sized {
     /// refinement when a 0.8.0 theme is
     /// installed and states what the builder needs; nothing otherwise, so
     /// the widget keeps upstream's geometry where the theme states none
-    /// (spec §10, rule 0).
+    /// (0.8.0 spec §10, rule 0).
     fn native(
         self,
         cx: &App,
@@ -502,9 +505,9 @@ pub(crate) trait NativeStyled: Styled + Sized {
     /// purposes goes through this, so they agree with one another and follow
     /// the selected theme instead of a number someone typed once: the colour
     /// is `Theme::border` (the connector fills it from
-    /// `defaults.border.color`), the radius is `Theme::radius` (from
-    /// `defaults.border.corner_radius`), and the line width is the platform's
-    /// `defaults.border.line_width` — 0.5 px on macOS and iOS, 1 px
+    /// `colors.window.border`), the radius is `Theme::radius` (from
+    /// `layout.corner_radius`), and the line width is the platform's
+    /// `layout.border_width` — 0.5 px on macOS and iOS, 1 px
     /// elsewhere. It clips a child that paints its own background to the
     /// edge: on GPUI Fast to the rounded inside (gpui-fast 0.1.15
     /// `src/fast/rounded_clip.rs:68-104`), on gpui-pre to the box's rectangle
@@ -584,7 +587,7 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// on the application's own `handle`, so the content keeps `native_theme_gpui::geometry::scrollbar_gutter`'s
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
-/// upstream's `Scrollable` keeps none (spec §10, rule 0). gpui-base hides the bar while the
+/// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
 /// content fits (gpui-base src/scrollbar.rs:1421-1424), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks

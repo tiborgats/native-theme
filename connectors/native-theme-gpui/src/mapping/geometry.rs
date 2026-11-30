@@ -374,7 +374,7 @@ builders! {
     /// the window's `background` and `border` tokens upstream paints the
     /// dialog with before the refinement (`:779`, `:781`); the edge's width
     /// on every side, where upstream draws one (`:783`, `border_1`), 0 where
-    /// the stroke is stated as none (spec §10, rule 2). The sizes are
+    /// the stroke is stated as none (0.8.0 spec §10, rule 2). The sizes are
     /// `dialog.panel`'s, each where stated.
     ///
     /// `max_h` (`dialog.panel.max_size[1]`) does not reach upstream's
@@ -531,7 +531,7 @@ builders! {
     /// on the item), so the platform's colour wins on both. Only the colour:
     /// where no edge is drawn -- an unbordered Accordion, the last item -- it
     /// colours nothing. Its width is set only where the stroke is stated as
-    /// none, 0 (spec §10, rule 2): a width on every side would frame each
+    /// none, 0 (0.8.0 spec §10, rule 2): a width on every side would frame each
     /// item, so upstream's `border_1` and `border_b_1` stand
     /// (gpui-component 0.10.0 `src/accordion.rs:108-114`, `:380-384`).
     accordion -> StyleRefinement;
@@ -771,7 +771,7 @@ builders! {
     /// platform does not use an identity); and the border colour
     /// `button.body(DISABLED).stroke.color` where a rule states it for
     /// `DISABLED`, else unset, so [`button`]'s border at rest, which upstream
-    /// replays over its disabled style, stands (spec §10, rule 0). Apply it
+    /// replays over its disabled style, stands (0.8.0 spec §10, rule 0). Apply it
     /// after [`button`], to a Button built disabled, only.
     ///
     /// Colour, not geometry, carried because no `ThemeColor` field reaches
@@ -791,7 +791,7 @@ builders! {
     /// installs it; lettered, under a stated checked fill,
     /// `toolbar.button_label(CHECKED).color`, else `button.label(CHECKED).color`,
     /// each where a rule states it for `CHECKED`, else the variant's own
-    /// foreground: never another state's (spec §10, rule 0a). The pen is
+    /// foreground: never another state's (0.8.0 spec §10, rule 0a). The pen is
     /// `toolbar.button(CHECKED).stroke.color` where a rule states it, at
     /// [`toolbar_button_rest`]'s width. A selected Button takes no hover or
     /// press style (gpui-component 0.10.0 `src/button/button.rs:733`,
@@ -906,11 +906,11 @@ pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped
 /// label stand (gpui-component 0.10.0 `button/button.rs`,
 /// `ButtonVariant::selected`). Where 0.7.2's builder stands in for an
 /// unstated checked pair with the pressed one, this takes no other state's
-/// value: which state looks like which is the theme's to state (spec §10,
+/// value: which state looks like which is the theme's to state (0.8.0 spec §10,
 /// rule 0a). Its border colour is `button.body(CHECKED).stroke.color` where
 /// a rule states it for `CHECKED`, at [`button`]'s width, else unset; where
 /// that stroke's stated width is another, `button.body(CHECKED).stroke.width`
-/// is not mapped (spec §10, rule 4), and the checked fill and label go with
+/// is not mapped (0.8.0 spec §10, rule 4), and the checked fill and label go with
 /// it. Upstream replays the refinement over its selected style.
 ///
 /// Colour, not geometry, carried because no `ThemeColor` field reaches it:
@@ -930,7 +930,7 @@ pub fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// transparent border of `button.body(NONE).stroke.width`, each stated side
 /// of `button.body(NONE)`'s padding less that width, floored at 0; then the
 /// toolbar button's capsule at rest, `toolbar.button(NONE)`'s fill and
-/// corners, each where stated (spec §10, rule 0), the fill over the
+/// corners, each where stated (0.8.0 spec §10, rule 0), the fill over the
 /// outline's transparent one. Upstream replays the refinement over the
 /// selected and disabled styles, and its hover and press styles lie over it
 /// (gpui-component 0.10.0 `button/button.rs`, `RenderOnce for Button`).
@@ -1037,7 +1037,7 @@ pub fn ghost_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// transparent border of that hovered stroke's width, and no padding side;
 /// nothing where none does. For a Button the theme states no padding of,
 /// which [`button`] does not refine (a small Button, a button an input group
-/// sizes): upstream's own padding stays (spec §10, rule 0), and the border
+/// sizes): upstream's own padding stays (0.8.0 spec §10, rule 0), and the border
 /// lies around it.
 pub fn ghost_button_rest_own_padding(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     builders::ghost_button_rest_own_padding(r)
@@ -1144,7 +1144,7 @@ mod tests {
     /// on toggle: macos-monterey #424242 / #ececec, macos-tahoe #ffffff
     /// (os-probe run 45634379188, toolbar states sheet,
     /// `*.normal.toolbar_toggle_on` `label`), not in the push button's pressed
-    /// label (spec §10, rule 0a).
+    /// label (0.8.0 spec §10, rule 0a).
     #[test]
     fn a_checked_macos_toolbar_button_takes_the_stated_checked_label() {
         use native_theme::Color;
@@ -1465,7 +1465,7 @@ mod tests {
 
     /// A checked stroke whose stated width is not the rest stroke's, which
     /// gpui-component keeps for a selected Button, is reported not mapped at
-    /// its home (spec §10, rule 4), not drawn at the rest width, and the
+    /// its home (0.8.0 spec §10, rule 4), not drawn at the rest width, and the
     /// checked fill and label the theme states go with it: windows-11
     /// patched with a checked stroke 3 px wide over its 1 px rest one.
     #[test]
@@ -1509,7 +1509,7 @@ mod tests {
     /// A checked button whose checked fill and label no rule states
     /// (macos-monterey states neither, its checked toggle unmeasured) is
     /// refined with neither, so gpui-component's own selected look stands,
-    /// not with the pressed pair the preset states (spec §10, rule 0a).
+    /// not with the pressed pair the preset states (0.8.0 spec §10, rule 0a).
     #[test]
     fn an_unstated_checked_button_takes_no_pressed_pair() {
         use native_theme::WidgetState;

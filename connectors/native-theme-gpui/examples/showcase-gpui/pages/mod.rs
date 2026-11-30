@@ -19,7 +19,7 @@ pub(crate) mod typography;
 
 /// The space between two cells of the Icons page's two icon grids: the
 /// showcase's own, gpui's `gap_2`, as the theme states no icon grid, and
-/// the cells are a gallery's, not a row of widgets (spec §3.1). The cells'
+/// the cells are a gallery's, not a row of widgets (unstated-sizes spec §3.1). The cells'
 /// infos say so.
 pub(crate) const ICON_GRID_GAP: Rems = rems(0.5);
 
@@ -53,22 +53,22 @@ pub(crate) fn badge_count_overhang(count: Option<usize>) -> Pixels {
 /// Upstream places the Previous and Next Buttons outside the frame, a
 /// `mr_4`/`ml_4` margin past its edge (gpui-component 0.9.1
 /// `carousel/carousel.rs:780-785`), so the page keeps a Button's width free
-/// there (spec §3.1). The Carousel's info says so.
+/// there (unstated-sizes spec §3.1). The Carousel's info says so.
 pub(crate) const CAROUSEL_SIDE_ROOM: Rems = rems(4.);
 
 /// The space between two swatches of a Theme Map row, and between two
-/// rows: the showcase's own, as the theme states no swatch table (spec
+/// rows: the showcase's own, as the theme states no swatch table (unstated-sizes spec
 /// §3.1). Each swatch's info says so.
 pub(crate) const SWATCH_GAP_X: Pixels = px(16.);
 pub(crate) const SWATCH_GAP_Y: Pixels = px(4.);
 
 /// The side of a Theme Map swatch's square: the showcase's own, as the
-/// theme states no swatch (spec §3.1), the inspector's. Each swatch's info
+/// theme states no swatch (unstated-sizes spec §3.1), the inspector's. Each swatch's info
 /// says so.
 pub(crate) const SWATCH_SIZE: Pixels = crate::inspector::SWATCH_SIZE;
 
 /// The space between a Theme Map swatch's square and its label: the
-/// showcase's own, gpui's `gap_2`, as the theme states no swatch (spec
+/// showcase's own, gpui's `gap_2`, as the theme states no swatch (unstated-sizes spec
 /// §3.1). Each swatch's info says so.
 pub(crate) const SWATCH_LABEL_GAP: Rems = rems(0.5);
 

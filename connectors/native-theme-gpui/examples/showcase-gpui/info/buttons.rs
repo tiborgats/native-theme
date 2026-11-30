@@ -1,4 +1,4 @@
-//! What the Buttons page's widgets report about themselves (spec §3.4).
+//! What the Buttons page's widgets report about themselves (showcase-app spec §3.4).
 
 use gpui::Hsla;
 use gpui_component::{Colorize as _, Size, theme::Theme};
@@ -622,7 +622,7 @@ pub fn button(
     let styled = native.is_some();
     // The theme whose disabled pair `geometry::button_disabled` gives: one
     // that states every value the builder reads; under any other the
-    // Button keeps upstream's disabled style (spec §10, rule 0).
+    // Button keeps upstream's disabled style (0.8.0 spec §10, rule 0).
     let disabled_pair = native.filter(|r| button_disabled(r).is_ok());
     let name = kind.name();
     let variant = match (size, state) {
@@ -641,9 +641,9 @@ pub fn button(
         ButtonState::Disabled if disabled_pair.is_some() => info,
         ButtonState::Disabled => {
             let info = match kind {
-                ButtonKind::Primary | ButtonKind::Danger => info.not_themeable("fill", "the variant's own token at 0.15, a literal -- not 0.5, and not a disabled token: the model carries button.disabled_background and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
-                ButtonKind::Secondary => info.not_themeable("fill", "the variant's own token at 1.5, a literal that gpui clamps to 1 (gpui-pre/color.rs, Hsla::opacity), so a disabled Secondary keeps its fill while a disabled Primary or Danger fades to 0.15 -- and not a disabled token: the model carries button.disabled_background and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
-                ButtonKind::Default => info.not_themeable("fill", "input_background() at 0.5, a literal, and not a disabled token: the model carries button.disabled_background and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
+                ButtonKind::Primary | ButtonKind::Danger => info.not_themeable("fill", "the variant's own token at 0.15, a literal -- not 0.5, and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
+                ButtonKind::Secondary => info.not_themeable("fill", "the variant's own token at 1.5, a literal that gpui clamps to 1 (gpui-pre/color.rs, Hsla::opacity), so a disabled Secondary keeps its fill while a disabled Primary or Danger fades to 0.15 -- and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
+                ButtonKind::Default => info.not_themeable("fill", "input_background() at 0.5, a literal, and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
                 _ => info,
             };
             disabled_fill(t, kind)
@@ -691,7 +691,7 @@ pub fn button(
     let info = match kind {
         ButtonKind::Default => info.instance("variant", "no variant method, so ButtonVariant::Default -- the button family, whose own edge colour is input, not border (button/button.rs, ButtonVariant::border_color)"),
         ButtonKind::Ghost => ghost_outline_line(ghost_variant(info), native),
-        ButtonKind::Bordered => info.instance("variant", "native_theme_gpui::variants::bordered_button: a custom variant with the Default Button's text, hover and press colours (button_foreground, button_hover, button_active) and button.hover_border_color as its border, which upstream's Default variant draws in input (button/button.rs, ButtonVariant::border_color). A custom variant fills itself at rest with its border colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color), so the showcase gives the Button ThemeColor button, the Default Button's rest fill. Built only where the theme states a hover border; elsewhere the Button is the Default variant"),
+        ButtonKind::Bordered => info.instance("variant", "native_theme_gpui::variants::bordered_button: a custom variant with the Default Button's text, hover and press colours (button_foreground, button_hover, button_active) and button.body(HOVER).stroke.color as its border, which upstream's Default variant draws in input (button/button.rs, ButtonVariant::border_color). A custom variant fills itself at rest with its border colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color), so the showcase gives the Button ThemeColor button, the Default Button's rest fill. Built only where the theme states a hover border; elsewhere the Button is the Default variant"),
         ButtonKind::Link => info
             .not_themeable("fill", "transparent in every state (button/button.rs, ButtonVariant::bg_color, hovered and active)")
             .not_themeable("underline", "always on for this variant (button/button.rs, ButtonVariant::underline)"),
@@ -752,14 +752,14 @@ pub fn button(
     };
     let info = if icon && state == ButtonState::Idle {
         info.not_themeable("icon position", "leading, always: Button adds its icon before the label and has no setting for the other side (button/button.rs, Button::render)")
-            .not_themeable("icon size", "size_3 / size_3p5 / size_4 / size_6 per the button's Size (icon.rs, Icon::into_svg) -- rems again, so it scales with the platform font, while defaults.icon_sizes is in absolute px and Button exposes no icon_size setter to take one")
+            .not_themeable("icon size", "size_3 / size_3p5 / size_4 / size_6 per the button's Size (icon.rs, Icon::into_svg) -- rems again, so it scales with the platform font, while icons.sizes is in absolute px and Button exposes no icon_size setter to take one")
     } else {
         info
     };
     match size {
         Some(size) => info
             .not_themeable("padding", "per Size only because this demo omits the refinement the other Button panels apply: upstream takes a copy of the caller's style before the Size arm sets its px_1 / px_2 / px_2p5 / px_3 (XSmall, Small, Medium, Large) and re-applies that copy afterwards (button/button.rs, Button), so the border.padding sides geometry::button carries would win. Left bare on purpose -- this is the panel that shows the enum")
-            .not_themeable("min-height", "the same: the Size arm's h_5/h_6/h_8 is overruled by a refinement, so button.min_height would arrive through geometry::button (button/button.rs, Button)")
+            .not_themeable("min-height", "the same: the Size arm's h_5/h_6/h_8 is overruled by a refinement, so button.body(NONE).min_size[1] would arrive through geometry::button (button/button.rs, Button)")
             .instance("size", format!("{} via the Size enum", size_name(size))),
         None => info,
     }
@@ -876,7 +876,7 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// variant's text colour at 60 % (styled.rs:250-298, focus_style;
 /// button/button.rs:23, FOCUS_LINE_OPACITY; :653-659). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives another stroke
-/// colour or none (spec §2, `from_state`). `info` as it is where no rule
+/// colour or none (0.8.0 spec §2, `from_state`). `info` as it is where no rule
 /// states the stroke for the state, or where both agree with what upstream
 /// draws.
 pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
@@ -964,7 +964,7 @@ fn one_label(info: WidgetInfo, hovered: &str) -> WidgetInfo {
 /// The variant line of a Ghost Button built with
 /// `native_theme_gpui::variants::ghost_button`, and its one label.
 fn ghost_variant(info: WidgetInfo) -> WidgetInfo {
-    one_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.hover_background / active_background, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.hover_background`), not a button hover")
+    one_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.body(HOVER; variant=Flat).fill / button.body(PRESSED; variant=Flat).fill, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.item(HOVER).fill`), not a button hover")
 }
 
 /// `info` with what the page's Ghost Button paints, unrefined but for
@@ -1253,7 +1253,7 @@ pub(crate) enum GhostChecked {
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for
 /// the state, each named in a note, else claimed as
 /// [`native_ghost_selected`] claims it, gpui-component's own selected
-/// ghost's (spec §10, rule 0a); without it, both claimed so, and the home
+/// ghost's (0.8.0 spec §10, rule 0a); without it, both claimed so, and the home
 /// it lacked named.
 pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChecked) -> WidgetInfo {
     let (fill, text) = match drawn {
@@ -1937,7 +1937,7 @@ pub fn clipboard(t: &Theme, value: &'static str, label: Option<&'static str>) ->
         .instance("value", value)
 }
 
-/// The Buttons page's component `Toolbar` (spec §8.2): gpui-component's own
+/// The Buttons page's component `Toolbar` (GPUI Kit 0.7 spec §8.2): gpui-component's own
 /// at its default Small Size, refined by `native_theme_gpui::geometry::toolbar`, whose
 /// line `demo::component_toolbar` records; `item_gap` is the
 /// `toolbar.item_gap` the theme states, and `native` the installed 0.8.0

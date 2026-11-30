@@ -1,5 +1,5 @@
-//! `ProgressBar` (spec §2.5): gpui-base's headless progress indicator,
-//! painted from `ProgressBarTheme`.
+//! `ProgressBar` (gpui-widgets spec §2.5): gpui-base's headless progress indicator,
+//! painted from `ProgressBarWidget`.
 
 use std::time::Duration;
 
@@ -42,24 +42,24 @@ fn loading_span(delta: f32) -> (f32, f32) {
     (start, ease_in_out(1. - delta))
 }
 
-/// What a progress bar paints, from `ProgressBarTheme`
+/// What a progress bar paints, from `ProgressBarWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.5).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ProgressBarLook {
-    /// `progress_bar.track_height`: the bar's height, frame included.
+    /// `progress_bar.track(NONE).min_size[1]`: the bar's height, frame included.
     pub height: Pixels,
-    /// `progress_bar.min_width`.
+    /// `progress_bar.track(NONE).min_size[0]`.
     pub min_width: Pixels,
-    /// `progress_bar.border.corner_radius`.
+    /// `progress_bar.track(NONE).corners`.
     pub radius: Pixels,
-    /// `progress_bar.border.line_width`.
+    /// `progress_bar.track(NONE).stroke.width`.
     pub border_width: Pixels,
-    /// `progress_bar.border.color`.
+    /// `progress_bar.track(NONE).stroke.color`.
     pub border: Hsla,
-    /// `progress_bar.track_color`.
+    /// `progress_bar.track(NONE).fill`.
     pub track: Hsla,
-    /// `progress_bar.fill_color`.
+    /// `progress_bar.fill(NONE).fill`.
     pub fill: Hsla,
 }
 
@@ -117,7 +117,7 @@ struct ProgressBarReads {
     fill: Hsla,
 }
 
-/// A progress bar whose track, fill and frame are `ProgressBarTheme`'s
+/// A progress bar whose track, fill and frame are `ProgressBarWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.5), on gpui-base's headless
 /// `Progress`: it reports itself as a progress indicator with its value out
 /// of 100. The fill follows a new value on gpui-component's eased transition
@@ -281,7 +281,7 @@ impl RenderOnce for ProgressBar {
             .refine_style(&self.style)
             .debug_selector(|| "native-progress".into())
             // The track, the fill `track_height` tall across it from its start,
-            // and the frame drawn over both: `progress_bar.border` edges the
+            // and the frame drawn over both: `progress_bar.track(NONE).stroke` edges the
             // bar, not a box the fill sits inside.
             .child(
                 ProgressTrack::new()

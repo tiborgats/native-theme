@@ -690,7 +690,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // ControlAltFillColorTertiaryBrush (CheckBox_themeresources.xaml:230), and the radio button's
     // RadioButtonOuterEllipseFillPointerOver the same brush (RadioButton_themeresources.xaml:139):
     // ControlAltFillColorTertiary #0F000000 (Common_themeresources_any.xaml:321, :235 at
-    // microsoft-ui-xaml 8463f45), the whole hovered fill in place of the rest one (spec §9, step 2)
+    // microsoft-ui-xaml 8463f45), the whole hovered fill in place of the rest one (spec §6, step 2)
     checkbox_hover: srgb8(0x0000_000f),
     // `tab.hover_background`: soft_option: TabViewItemHeaderBackgroundPointerOver =
     // LayerOnMicaBaseAltFillColorSecondary #0A000000 (TabView_themeresources.xaml:9;
@@ -737,7 +737,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // `switch.hover_checked_background`: platform-facts.md (§2.21): ToggleSwitchFillOnPointerOver =
     // AccentFillColorSecondaryBrush (ToggleSwitch_themeresources.xaml:144), SystemAccentColorDark1
     // at opacity 0.9 (Common_themeresources_any.xaml:330 at microsoft-ui-xaml 8463f45), the whole
-    // hovered fill in place of the rest one (spec §9, step 2): the accent's fill at
+    // hovered fill in place of the rest one (spec §6, step 2): the accent's fill at
     // ACCENT_FILL_SECONDARY_OPACITY, derived by `switch_hover_on`
     switch_hover_on: None,
     // `switch.disabled_unchecked_background`: ToggleSwitchFillOffDisabled =
@@ -1096,7 +1096,7 @@ const DARK: SchemeColors = SchemeColors {
     // ControlAltFillColorTertiaryBrush (CheckBox_themeresources.xaml:54), and the radio button's
     // RadioButtonOuterEllipseFillPointerOver the same brush (RadioButton_themeresources.xaml:23):
     // ControlAltFillColorTertiary #0BFFFFFF (Common_themeresources_any.xaml:117, :31 at
-    // microsoft-ui-xaml 8463f45), the whole hovered fill in place of the rest one (spec §9, step 2)
+    // microsoft-ui-xaml 8463f45), the whole hovered fill in place of the rest one (spec §6, step 2)
     checkbox_hover: srgb8(0xffff_ff0b),
     // `tab.hover_background`: soft_option: TabViewItemHeaderBackgroundPointerOver =
     // LayerOnMicaBaseAltFillColorSecondary #0FFFFFFF (TabView_themeresources.xaml:87;
@@ -1145,7 +1145,7 @@ const DARK: SchemeColors = SchemeColors {
     // `switch.hover_checked_background`: platform-facts.md (§2.21): ToggleSwitchFillOnPointerOver =
     // AccentFillColorSecondaryBrush (ToggleSwitch_themeresources.xaml:24), SystemAccentColorLight2
     // at opacity 0.9 (Common_themeresources_any.xaml:126 at microsoft-ui-xaml 8463f45), the whole
-    // hovered fill in place of the rest one (spec §9, step 2): the accent's fill at
+    // hovered fill in place of the rest one (spec §6, step 2): the accent's fill at
     // ACCENT_FILL_SECONDARY_OPACITY, derived by `switch_hover_on`
     switch_hover_on: None,
     // `switch.disabled_unchecked_background`: ToggleSwitchFillOffDisabled =

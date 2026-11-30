@@ -1,4 +1,4 @@
-//! What the inspector shows for one widget instance (spec §3).
+//! What the inspector shows for one widget instance (showcase-app spec §3).
 
 use gpui::{App, Hsla, Rems, StyleRefinement, Styled};
 use gpui_component::theme::Theme;
@@ -6,7 +6,7 @@ use native_theme_gpui::{Mapped, Unmapped};
 /// The reads a claim in the 0.8.0 form makes of its home's property: the
 /// connector's own (`native_theme_gpui`), each `None` where the theme
 /// states no value gpui can take there, unstated or in a form gpui cannot
-/// draw, so the panel shows the toolkit's own there (spec §10, rule 0).
+/// draw, so the panel shows the toolkit's own there (0.8.0 spec §10, rule 0).
 pub use native_theme_gpui::{radius_of, state_stroke_color_of, stroke_color_of, stroke_width_of};
 
 use crate::support::{refined, value};
@@ -78,7 +78,7 @@ impl Swatch for Hsla {
 /// `Some` where the theme states it, `None` where it does not; or a fill as
 /// the connector reads it (`native_theme_gpui::fill_of`, `native_theme_gpui::state_fill_of`), which is
 /// [`Unmapped`] at its home where the theme states it as layers that are
-/// all gradients, which have no single colour for gpui to paint (spec §10,
+/// all gradients, which have no single colour for gpui to paint (0.8.0 spec §10,
 /// rule 4).
 pub trait StatedColour {
     /// The claim built from it: an `Option<ColorClaim>`, or for a fill a
@@ -196,9 +196,9 @@ pub fn stated_claim<C: StatedColour>(
 
 /// The claim of a line in `colour` drawn `width` wide, `None` where either
 /// is unstated or the width is 0: no line is drawn. `width` is the drawing's
-/// (a text area's hovered edge is `input.hover_border_color` at
-/// `text_area.border.line_width`); the caller's config line names it, or
-/// says `none: <table>.border.line_width is 0`.
+/// (a text area's hovered edge is `text_area.field(HOVER).stroke.color` at
+/// `text_area.field(NONE).stroke.width`); the caller's config line names it, or
+/// says `none: <home>.stroke.width is 0`.
 pub fn edge_claim<C: StatedColour>(
     role: &'static str,
     field: &'static str,
@@ -305,7 +305,7 @@ impl WidgetInfo {
     /// The "geometry" line for the `native_theme_gpui::geometry` builder named `builder`
     /// where the installed 0.8.0 theme states no value gpui can take at
     /// `unstated`'s home, which the builder needs: the widget keeps
-    /// gpui-component's own (spec §10, rule 0).
+    /// gpui-component's own (0.8.0 spec §10, rule 0).
     pub fn unmapped(self, builder: &'static str, unstated: Unmapped) -> Self {
         self.config(
             "geometry",
@@ -319,7 +319,7 @@ impl WidgetInfo {
     /// states it at `unmapped`'s home as layers that are all gradients,
     /// which have no single colour for gpui to paint: the widget draws
     /// gpui-component's own there, and the line says so in place of a
-    /// swatch (spec §10, rule 4: a limit is reported, not dropped).
+    /// swatch (0.8.0 spec §10, rule 4: a limit is reported, not dropped).
     pub fn fill_unmapped(self, what: &'static str, unmapped: Unmapped) -> Self {
         self.config(
             "fill",
@@ -448,7 +448,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "button",
-        "button.body(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1; where the theme states none, upstream's height, or an automatic one where it states a top or bottom padding, so that padding is drawn), button.body(NONE).min_size[0], the padding sides button.body(NONE) states, its corner radius, stroke width and stroke colour, and button.label(NONE).weight but not its size (spec §9.2)",
+        "button.body(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1; where the theme states none, upstream's height, or an automatic one where it states a top or bottom padding, so that padding is drawn), button.body(NONE).min_size[0], the padding sides button.body(NONE) states, its corner radius, stroke width and stroke colour, and button.label(NONE).weight but not its size (v0.5.8 spec §9.2)",
     ),
     (
         "button_label",
@@ -464,7 +464,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "button_checked",
-        "button.body(CHECKED).fill and button.label(CHECKED).color on a selected Button, each where a rule states it for the checked state, over upstream's selected style -- its button_active token and button_foreground -- which the Button replays the refinement over (button/button.rs, ButtonVariant::selected and RenderOnce for Button); where a rule states neither, the refinement sets none and upstream's selected fill or label stands: its fill ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, the toolkit's own selected fill themed, and its label button_foreground, not the pressed label (spec §10, rule 0a). Its border colour is button.body(CHECKED).stroke.color where a rule states it, at native_theme_gpui::geometry::button's width, else none, and the rest border stands; it stays under the pointer and pressed, where a selected Button takes no hover or press style. Where that stroke's stated width is not native_theme_gpui::geometry::button's, button.body(CHECKED).stroke.width is not mapped and the builder is not applied (spec §10, rule 4): the checked fill and label the theme states go with it, and upstream's selected fill and label stand",
+        "button.body(CHECKED).fill and button.label(CHECKED).color on a selected Button, each where a rule states it for the checked state, over upstream's selected style -- its button_active token and button_foreground -- which the Button replays the refinement over (button/button.rs, ButtonVariant::selected and RenderOnce for Button); where a rule states neither, the refinement sets none and upstream's selected fill or label stands: its fill ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill, the toolkit's own selected fill themed, and its label button_foreground, not the pressed label (0.8.0 spec §10, rule 0a). Its border colour is button.body(CHECKED).stroke.color where a rule states it, at native_theme_gpui::geometry::button's width, else none, and the rest border stands; it stays under the pointer and pressed, where a selected Button takes no hover or press style. Where that stroke's stated width is not native_theme_gpui::geometry::button's, button.body(CHECKED).stroke.width is not mapped and the builder is not applied (0.8.0 spec §10, rule 4): the checked fill and label the theme states go with it, and upstream's selected fill and label stand",
     ),
     (
         "default_button_rest",
@@ -481,7 +481,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "ghost_button_rest_own_padding",
-        "where a rule states button.body(HOVER; variant=Flat).stroke.color, the colour native_theme_gpui::variants::ghost_button gives its custom variant, a transparent fill and a transparent border that hovered flat body's stroke width wide, and no padding: a custom variant draws its colour as the border in every state and lays out no width of its own (button/button.rs, ButtonCustomVariant and RenderOnce for Button), so this hides the edge at rest; the theme states no padding for this Button, so the padding upstream gives it stays (spec §10, rule 0) and the border lies around it; nothing where no rule states the outline",
+        "where a rule states button.body(HOVER; variant=Flat).stroke.color, the colour native_theme_gpui::variants::ghost_button gives its custom variant, a transparent fill and a transparent border that hovered flat body's stroke width wide, and no padding: a custom variant draws its colour as the border in every state and lays out no width of its own (button/button.rs, ButtonCustomVariant and RenderOnce for Button), so this hides the edge at rest; the theme states no padding for this Button, so the padding upstream gives it stays (0.8.0 spec §10, rule 0) and the border lies around it; nothing where no rule states the outline",
     ),
     (
         "ghost_button_checked",
@@ -489,7 +489,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "toolbar_button_checked",
-        "toolbar.button(CHECKED).fill, lettered in toolbar.button_label(CHECKED).color, else button.label(CHECKED).color, where a rule states it for the checked state, else in the variant's own foreground, not a pressed label of the theme's, on a selected toolbar Button built on native_theme_gpui::variants::toolbar_button; where no rule states the checked fill, gpui-component's own selected ghost's, secondary_active (button/button.rs, ButtonVariant::selected, Ghost arm), with no text colour, not a pressed fill of the theme's (spec §10, rule 0a): a custom variant fills a selected Button with its active colour and letters every state in its one foreground (button/button.rs, ButtonCustomVariant and RenderOnce for Button), and the Button replays the refinement over its selected style. Its border colour is toolbar.button(CHECKED).stroke.color where a rule states it, at toolbar_button_rest's width, and stays under the pointer and pressed, where a selected Button takes no hover or press style",
+        "toolbar.button(CHECKED).fill, lettered in toolbar.button_label(CHECKED).color, else button.label(CHECKED).color, where a rule states it for the checked state, else in the variant's own foreground, not a pressed label of the theme's, on a selected toolbar Button built on native_theme_gpui::variants::toolbar_button; where no rule states the checked fill, gpui-component's own selected ghost's, secondary_active (button/button.rs, ButtonVariant::selected, Ghost arm), with no text colour, not a pressed fill of the theme's (0.8.0 spec §10, rule 0a): a custom variant fills a selected Button with its active colour and letters every state in its one foreground (button/button.rs, ButtonCustomVariant and RenderOnce for Button), and the Button replays the refinement over its selected style. Its border colour is toolbar.button(CHECKED).stroke.color where a rule states it, at toolbar_button_rest's width, and stays under the pointer and pressed, where a selected Button takes no hover or press style",
     ),
     (
         "toolbar_button_disabled",
@@ -624,7 +624,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
 /// `native_info_names_the_builder_it_applies` holds to it. Where the theme states no value
 /// gpui can take at a home the builder reads (unstated, or in a form gpui
 /// cannot draw), the widget keeps upstream's geometry and `info` names that
-/// home (spec §10, rule 0); before `apply` ran it names no builder.
+/// home (0.8.0 spec §10, rule 0); before `apply` ran it names no builder.
 pub fn native_info<W: Styled>(
     w: W,
     cx: &App,
@@ -639,7 +639,7 @@ pub fn native_info<W: Styled>(
 /// refinement): the value `build` gives for the installed 0.8.0 theme, and
 /// `info` given `build`'s geometry line; where the theme leaves a value the
 /// builder needs without a value gpui can take, `None`, so the widget keeps
-/// upstream's, and `info` says at which home (spec §10, rule 0); `None` before
+/// upstream's, and `info` says at which home (0.8.0 spec §10, rule 0); `None` before
 /// `apply` ran, naming no builder.
 pub fn native_value<T>(
     cx: &App,
@@ -688,7 +688,7 @@ impl<T> Built<T> {
     /// What [`native_value`] applies: the value, and `info` given the
     /// builder's geometry line; where the theme leaves a value the builder
     /// needs without a value gpui can take, `None`, and `info` says at which
-    /// home (spec §10, rule 0); `None` before `apply` ran, naming no builder.
+    /// home (0.8.0 spec §10, rule 0); `None` before `apply` ran, naming no builder.
     pub fn record(self, info: &mut WidgetInfo) -> Option<T> {
         match self.built {
             Some(Ok(value)) => {
@@ -730,12 +730,12 @@ pub fn own_icons(icons: &str) -> String {
 }
 
 /// `info` with the note, where the 0.8.0 theme states a focus ring of its
-/// own for `part`, a part gpui-component draws, at `home` (spec §2,
+/// own for `part`, a part gpui-component draws, at `home` (0.8.0 spec §2,
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
 /// (gpui-component/styled.rs:179-184, focus_ring_style; :250-298,
-/// focus_style), so the part's own is drawn nowhere (spec §10, rule 0).
+/// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// `info` as it is where the part states none.
 pub fn own_ring_not_drawn(
     info: WidgetInfo,
@@ -748,7 +748,7 @@ pub fn own_ring_not_drawn(
     info.config(
         "focus ring",
         format!(
-            "not mapped: the theme states {home}, a focus ring of the part's own, which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style), so the part's own ring is drawn nowhere (spec §10, rule 0)"
+            "not mapped: the theme states {home}, a focus ring of the part's own, which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style), so the part's own ring is drawn nowhere (0.8.0 spec §10, rule 0)"
         ),
     )
 }
@@ -777,7 +777,7 @@ pub fn px_text(v: f32) -> String {
 
 /// An icon's colour of the installed 0.8.0 theme as gpui paints it
 /// ([`stated`]), `None` where the theme states none and the widget
-/// keeps the toolkit's own (spec §10, rule 0).
+/// keeps the toolkit's own (0.8.0 spec §10, rule 0).
 pub fn icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(native_theme::IconStated::COLOR)

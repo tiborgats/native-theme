@@ -1,5 +1,5 @@
-//! `Spinner` (spec §2.6): the icon set's own loading indicator, or, for a set
-//! without one, an arc painted from `SpinnerTheme`, on gpui-base's headless
+//! `Spinner` (gpui-widgets spec §2.6): the icon set's own loading indicator, or, for a set
+//! without one, an arc painted from `SpinnerWidget`, on gpui-base's headless
 //! progress indicator.
 
 use std::collections::HashMap;
@@ -39,7 +39,7 @@ pub(crate) const SMALL_RATIO: f32 = 0.875;
 /// `src/icon.rs:229-230`).
 pub(crate) const LARGE_RATIO: f32 = 1.5;
 
-/// What a spinner paints, from `SpinnerTheme`
+/// What a spinner paints, from `SpinnerWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.6).
 ///
 /// The diameter depends on the [`Size`]: Medium is `spinner.diameter`, the
@@ -59,7 +59,7 @@ pub struct SpinnerLook {
     pub diameter: Pixels,
     /// `spinner.stroke_width`: the arc's stroke.
     pub stroke: Pixels,
-    /// `spinner.fill_color`: the arc, and the tint of a monochrome bundled
+    /// `spinner.color`: the arc, and the tint of a monochrome bundled
     /// set's indicator.
     pub color: Hsla,
 }
@@ -104,8 +104,8 @@ fn frame_at(delta: f32, count: usize) -> usize {
 }
 
 /// The colour an indicator of `set` is drawn in: `fill`
-/// (`spinner.fill_color`) for the monochrome bundled sets, `text`
-/// (`defaults.text_color`, the colour `currentColor` stands for) for the
+/// (`spinner.color`) for the monochrome bundled sets, `text`
+/// (`colors.window.foreground`, the colour `currentColor` stands for) for the
 /// others.
 fn indicator_colour(set: IconSet, fill: Rgba, text: Rgba) -> Rgba {
     match set {
@@ -335,11 +335,11 @@ enum IconChoice {
 /// for a freedesktop set `FreedesktopLoader::load_indicator` of the icon
 /// theme the icons come from (Breeze's is `process-working`) -- that
 /// indicator is drawn, at the Size's diameter: the monochrome bundled sets
-/// (Material, Lucide) tinted `spinner.fill_color`; a freedesktop sprite
+/// (Material, Lucide) tinted `spinner.color`; a freedesktop sprite
 /// sheet (Breeze's) as images in its own colours (its `currentColor`, where
-/// it sets no colour of its own, `defaults.text_color`); a freedesktop icon
+/// it sets no colour of its own, `colors.window.foreground`); a freedesktop icon
 /// that spins (a theme whose indicator is only `process-working-symbolic`)
-/// in `defaults.text_color` alone. gpui turns an SVG element but not an
+/// in `colors.window.foreground` alone. gpui turns an SVG element but not an
 /// image, whose sprite carries no transformation (gpui-pre 0.3.12
 /// `src/scene.rs:749-758`), and the SVG element draws the icon's alpha
 /// mask in its text colour (`src/svg_renderer.rs:241-250`,
@@ -356,7 +356,7 @@ enum IconChoice {
 /// the runtime theme change recipe does.
 ///
 /// **An arc for a set without one** (`SfSymbols`, `SegoeFluent`, an icon
-/// feature that is off, or `icon_set(None)`): `spinner.fill_color` at
+/// feature that is off, or `icon_set(None)`): `spinner.color` at
 /// `spinner.stroke_width`, its outer edge the Size's diameter across,
 /// sweeping 240° and turning a turn a second; under reduced motion it stands
 /// still.

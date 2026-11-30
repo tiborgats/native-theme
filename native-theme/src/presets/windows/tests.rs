@@ -194,7 +194,7 @@ fn a_checked_indicator_keeps_its_fill_under_the_pointer_and_its_own_when_disable
 }
 
 /// The hovered on switch and the hovered check box are WinUI's whole
-/// hovered fills (spec §9, step 2): `AccentFillColorSecondary`, the on
+/// hovered fills (spec §6, step 2): `AccentFillColorSecondary`, the on
 /// track's accent fill at 0.9 opacity, and `ControlAltFillColorTertiary`.
 #[test]
 fn the_hovered_switch_and_check_box_are_whole_fills() {

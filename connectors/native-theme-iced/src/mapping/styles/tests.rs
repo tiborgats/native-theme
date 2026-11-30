@@ -1324,7 +1324,7 @@ fn a_menu_is_framed_by_its_own_stroke_where_stated() -> TestResult {
 }
 
 /// A dragged thumb is the pressed fill the theme states, the state's whole
-/// fill (spec §9, step 2); a translucent thumb stroke inside the thumb is laid over
+/// fill (spec §6, step 2); a translucent thumb stroke inside the thumb is laid over
 /// the fill each status paints.
 #[test]
 fn the_slider_thumb_takes_its_pressed_fill_and_its_aligned_stroke() -> TestResult {
@@ -2670,7 +2670,7 @@ fn an_inset_ring_is_the_band_over_the_field_not_its_border() -> TestResult {
 }
 
 /// A state's fill on the 0.8.0 model is the whole fill the part shows in
-/// that state (spec §9, step 2), painted as given: a translucent hovered
+/// that state (spec §6, step 2), painted as given: a translucent hovered
 /// fill a rule states is the style's, not composited over the resting
 /// fill, and so is an opaque one.
 #[test]
@@ -4256,7 +4256,7 @@ fn an_aw_selection_list_keeps_iced_aws_own_per_property() -> TestResult {
 }
 
 /// A hovered thumb is the hover fill the theme states, the state's whole
-/// fill (spec §9, step 2), a translucent one too: black at `0x40` here,
+/// fill (spec §6, step 2), a translucent one too: black at `0x40` here,
 /// in place of every preset's thumb, not laid over it.
 #[test]
 fn a_hovered_slider_handle_is_the_stated_hover_fill() -> TestResult {

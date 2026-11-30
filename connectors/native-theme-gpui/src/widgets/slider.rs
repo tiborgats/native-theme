@@ -1,5 +1,5 @@
-//! `Slider` (spec §2.4): gpui-base's headless slider state, rail, travel and
-//! thumb, painted from `SliderTheme`, and made focusable with keyboard steps.
+//! `Slider` (gpui-widgets spec §2.4): gpui-base's headless slider state, rail, travel and
+//! thumb, painted from `SliderWidget`, and made focusable with keyboard steps.
 
 use gpui::{
     AccessibleAction, AnyElement, App, Axis, ElementId, Entity, Hsla, InteractiveElement,
@@ -18,7 +18,7 @@ use crate::{
     Mapped, Unmapped, fill, state_fill_of, state_stroke_color, stated, stroke_color, stroke_width,
 };
 
-/// The alpha of the thumb's outline, which `SliderTheme` does not state:
+/// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
 /// (slider.rs:224-227).
 const THUMB_OUTLINE_ALPHA: f32 = 0.5;
@@ -27,31 +27,31 @@ const THUMB_OUTLINE_ALPHA: f32 = 0.5;
 /// (slider.rs:227).
 const THUMB_OUTLINE_WIDTH: Pixels = gpui::px(1.);
 
-/// The length of a vertical slider, which `SliderTheme` does not state:
+/// The length of a vertical slider, which `SliderWidget` does not state:
 /// gpui-component's own, `h(px(120.))` (slider.rs:279).
 const VERTICAL_LENGTH: Pixels = gpui::px(120.);
 
 /// The group name the thumb's hover style listens to.
 const THUMB_GROUP: &str = "native-theme-slider-thumb";
 
-/// What a slider paints, per state, from `SliderTheme`
+/// What a slider paints, per state, from `SliderWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SliderLook {
-    /// `slider.track_height`: the rail's height.
+    /// `slider.track(NONE).min_size[1]`: the rail's height.
     pub track_height: Pixels,
-    /// `slider.thumb_diameter`.
+    /// `slider.thumb(NONE).min_size[0]`.
     pub thumb: Pixels,
     /// The widget's height: the larger of the thumb and the rail.
     pub height: Pixels,
-    /// The rail: `track_color`, or `disabled_track_color` disabled.
+    /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled.
     pub track: Hsla,
-    /// The filled part: `fill_color`, or `disabled_fill_color` disabled.
+    /// The filled part: `slider.active_track(NONE).fill`, or `(DISABLED)`'s disabled.
     pub fill: Hsla,
-    /// The thumb: `thumb_color`, or `disabled_thumb_color` disabled.
+    /// The thumb: `slider.thumb(NONE).fill`, or `(DISABLED)`'s disabled.
     pub thumb_color: Hsla,
-    /// The thumb under the pointer: `thumb_hover_color` over `thumb_color` (a 0.8.0
+    /// The thumb under the pointer: `slider.thumb(HOVER).fill` over the thumb's (a 0.8.0
     /// theme's hovered thumb, its whole fill, as it is), or the thumb at rest where no
     /// hover is stated, where the slider is enabled.
     pub hover_thumb: Option<Hsla>,
@@ -97,7 +97,7 @@ impl SliderLook {
 }
 
 /// The thumb's outline where the theme states its width,
-/// `slider.thumb_border_line_width` (docs/platform-facts.md §2.9), in place
+/// `slider.thumb(NONE).stroke.width` (docs/platform-facts.md §2.9), in place
 /// of gpui-component's ring, [`SliderLook::outline`]: a band `width` wide
 /// inside the thumb, in `rest` at rest, `focus` while the slider has the
 /// focus and `hover` with the pointer on the thumb, over the focus. Where
@@ -107,14 +107,14 @@ impl SliderLook {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ThumbOutline {
-    /// `slider.thumb_border_line_width`: the band's width.
+    /// `slider.thumb(NONE).stroke.width`: the band's width.
     pub width: Pixels,
-    /// `slider.thumb_border_color`: the band at rest.
+    /// `slider.thumb(NONE).stroke.color`: the band at rest.
     pub rest: Option<Hsla>,
-    /// `slider.thumb_hover_border_color`, else `rest`: the band with the
+    /// `slider.thumb(HOVER).stroke.color`, else `rest`: the band with the
     /// pointer on the thumb; `None` disabled.
     pub hover: Option<Hsla>,
-    /// `slider.thumb_focus_border_color`, else `rest`: the band while the
+    /// `slider.thumb(FOCUSED).stroke.color`, else `rest`: the band while the
     /// slider has the focus; `None` disabled.
     pub focus: Option<Hsla>,
 }
@@ -286,7 +286,7 @@ impl SliderLook {
 
 /// The values [`SliderLook::of`] builds the look from: the rail, the
 /// filled stretch and the thumb at the slider's state, the thumb at rest and
-/// its hovered fill, the whole fill (spec §9, step 2).
+/// its hovered fill, the whole fill (0.8.0 spec §6, step 2).
 struct SliderReads {
     track: Hsla,
     fill: Hsla,
@@ -299,7 +299,7 @@ struct SliderReads {
 }
 
 /// A slider over a gpui-base `SliderState` whose rail, fill and thumbs are
-/// `SliderTheme`'s (`docs/archive/todo_gpui-widgets-spec.md` §2.4),
+/// `SliderWidget`'s (`docs/archive/todo_gpui-widgets-spec.md` §2.4),
 /// horizontal or vertical ([`Slider::axis`]).
 ///
 /// gpui-base's parts own the pointer: a press on the rail sets the value, a
@@ -331,7 +331,7 @@ struct SliderReads {
 /// alone, as gpui-base's slider reports it (slider.rs:618), and AccessKit's
 /// Increment and Decrement step the end.
 ///
-/// Where the theme states `slider.thumb_border_line_width`, a thumb takes
+/// Where the theme states `slider.thumb(NONE).stroke.width`, a thumb takes
 /// [`ThumbOutline`]'s band in place of gpui-component's ring: its hover
 /// colour with the pointer on the thumb, though not while the thumb is
 /// dragged, since gpui applies no hover style during a drag (gpui-pre 0.3.12
@@ -387,7 +387,7 @@ impl Slider {
 
     /// The colour under the slider, which a disabled one is faded over as
     /// one control ([`SliderLook::faded_over`]); the window's,
-    /// `defaults.background_color`, where not given.
+    /// `colors.window.background`, where not given.
     #[must_use]
     pub fn backdrop(mut self, backdrop: Hsla) -> Self {
         self.backdrop = Some(backdrop);
@@ -590,7 +590,7 @@ impl RenderOnce for Slider {
         let radius = px(f32::from(look.thumb) / 2.);
         let beyond = px(-f32::from(radius));
         // The rail is a pill unless the theme squares its corners
-        // (slider.rs:182); `SliderTheme` states no rail radius.
+        // (slider.rs:182); `slider.track`'s corners are not read.
         let pill = cx.theme().radius_full();
 
         // The end thumb, the one the keys move, draws the focus ring.

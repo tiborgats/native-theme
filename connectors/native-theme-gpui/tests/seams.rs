@@ -1,4 +1,4 @@
-//! Rendered seam tests (spec v0.5.9 §6).
+//! Rendered seam tests (GPUI Kit 0.6.4 spec §6).
 //!
 //! Each `geometry` builder rests on one upstream behaviour: the widget applies
 //! its own size defaults and *then* the caller's style. These tests lay real
@@ -29,7 +29,7 @@
 //! text scales 1, 1.1 and 2.
 //!
 //! A tooltip's text wrapped to two lines under `geometry::tooltip` is two
-//! lines of the platform's `defaults.line_height` tall.
+//! lines of the platform's `typography.line_height_multiplier` tall.
 //!
 //! A tooltip without a key binding is the same bubble on kde-breeze,
 //! windows-11 and adwaita whether it is `Tooltip::new(text)` given the
@@ -368,7 +368,7 @@ mod first_draw {
 /// kde-breeze states a 300 px tooltip with a 3 px padding on the left and the
 /// right, so a sentence overruns it by a wide margin.
 const TOOLTIP_PRESET: &str = "kde-breeze";
-/// One line that no bundled preset's `tooltip.max_width` holds unwrapped.
+/// One line that no bundled preset's `tooltip.panel.max_size[0]` holds unwrapped.
 const LONG_TOOLTIP: &str = "This popup carries the platform's max width, padding, radius, text size \
                             and text colour, and it is long enough to need more than one line.";
 /// Short enough to sit well inside the same width.
@@ -562,7 +562,7 @@ fn two_line_tooltip(
 
 /// A tooltip's text wraps at `geometry::tooltip_content`'s width, so its lines
 /// are spaced by the line height the bubble gives the text: the platform's
-/// `defaults.line_height`, which `geometry::tooltip` carries, not gpui's
+/// `typography.line_height_multiplier`, which `geometry::tooltip` carries, not gpui's
 /// default, the golden ratio (gpui-pre `src/style.rs:494`), which upstream's
 /// tooltip leaves in place (`src/tooltip.rs:114-137` sets none).
 #[gpui::test]
@@ -1411,7 +1411,7 @@ fn a_data_table_row_holds_its_text_at_every_scale_in(cx: &mut TestAppContext) ->
 const BUBBLE_MARKER: u32 = 0x12_34_56;
 
 /// The presets the two ways of building a tooltip are compared under, each
-/// stating its own `tooltip.max_width`.
+/// stating its own `tooltip.panel.max_size[0]`.
 const TOOLTIP_WAY_PRESETS: [&str; 3] = ["kde-breeze", "windows-11", "adwaita"];
 
 /// The key binding a keyed tooltip shows, as the showcase's panel toggle's
@@ -1441,7 +1441,7 @@ fn content_way(
 }
 
 /// `Tooltip::new(text)`, the bubble refined by `geometry::tooltip` and given
-/// the theme's `tooltip.max_width`, as the showcase's `action_tooltip`
+/// the theme's `tooltip.panel.max_size[0]`, as the showcase's `action_tooltip`
 /// builds it; with `key`, the key binding beside the text.
 fn max_width_way(
     key: Option<&'static str>,
@@ -1565,7 +1565,7 @@ fn bubble(
     }))
 }
 
-/// The tooltip's bubble keeps to the theme's `tooltip.max_width`, its outer
+/// The tooltip's bubble keeps to the theme's `tooltip.panel.max_size[0]`, its outer
 /// width, built as `Tooltip::new(text)` given that width.
 ///
 /// Without a key binding it is the same bubble as the text as an element

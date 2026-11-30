@@ -323,7 +323,7 @@ fn disabled_button(
 /// A state's fill as the theme states it, where the style lays it over the
 /// fill under it: the state's whole fill, or no fill (a stated
 /// `Paint::None`), which paints nothing in that state whatever lies under
-/// it (spec §9, step 2).
+/// it (spec §6, step 2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Layer {
     /// The fill the part shows in the state, painted as given, as its rest
@@ -922,7 +922,7 @@ pub(crate) fn toolbar_button_from(
 ///
 /// The model gives the accent and the three status colors a fill and a label
 /// and nothing else -- no hovered and no pressed variant of either -- and the
-/// neutral `button.hover_background` is not theirs to borrow: it is the neutral
+/// neutral `button.body(HOVER).fill` is not theirs to borrow: it is the neutral
 /// button's hover colour, an opaque grey or tinted neutral on every one of the
 /// seventeen presets, which would paint a hovered accent button in the neutral
 /// button's hover colour. So
@@ -933,9 +933,9 @@ pub(crate) fn toolbar_button_from(
 /// The border is the button's, not iced's `border::rounded(2)`
 /// (`button.rs:739`), so such a button sits beside a native one instead of
 /// beside a differently rounded one. Hovered and pressed, the border is
-/// `button.hover_border_color` where the theme states one (a pressed button is
+/// `button.body(HOVER).stroke.color` where the theme states one (a pressed button is
 /// under the pointer); an iced button takes no keyboard focus (iced_widget
-/// 0.14.2 `src/button.rs:257-273`), so `button.focus_border_color` has no
+/// 0.14.2 `src/button.rs:257-273`), so `button.body(FOCUS_VISIBLE).stroke.color` has no
 /// receiver. Disabled is the button's disabled pair
 /// where the platform states a disabled fill, which it gives every button
 /// class; where it states none it dims by opacity alone
@@ -1691,7 +1691,7 @@ pub(crate) struct SwitchSource {
     pub track_radius: Option<f32>,
     pub track_height: Option<f32>,
     pub thumb_diameter: Option<f32>,
-    /// The off thumb's diameter: `switch.unchecked_thumb_diameter`, or the
+    /// The off thumb's diameter: `switch.thumb(NONE).min_size[0]`, or the
     /// on one's where that is unset.
     pub unchecked_thumb_diameter: Option<f32>,
 }

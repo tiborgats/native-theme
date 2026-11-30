@@ -113,8 +113,8 @@
 #   widgets::Checkbox paints the box" / "egui: Role::Checkbox scope, visuals.widgets.inactive.bg_fill"), or
 #   "not reachable: <reason>" where it is not.
 # - Section "Not themeable" (optional): what the toolkit draws that the theme states nothing for.
-# - Typography: every Widget Info text in `sidebar.font` (size, family); the title and section names at weight
-#   600 (the approved semibold, R2); muted lines in `defaults.muted_color`; spacing `layout.widget_gap` between
+# - Typography: every Widget Info text in `sidebar.item_label(NONE)` (size, family); the title and section names at weight
+#   600 (the approved semibold, R2); muted lines in `colors.window.foreground_muted`; spacing `layout.widget_gap` between
 #   rows, `layout.section_gap` before a section. The same in all three showcases.
 # The per-toolkit "how" lines may differ; everything else must be identical for the same element and theme.
 #
@@ -888,12 +888,12 @@ sample = { text = "glyph" }
 # The Basic page (v6): columns, each a stack of groups; a group is its heading over its rows.
 # The column count n is the largest of 5 down to 1 whose column, (page width - (n - 1) *
 # layout.section_gap) / n, holds the widest fixed-width control the theme states on the page,
-# max(combo_box.min_width, 2 * tab.min_width + tab.item_gap + 2 * tab.active_outward_corner_radius,
+# max(combo_box.field(NONE).min_size[0], 2 * tab.tab(NONE).min_size[0] + tab.item_gap + 2 * tab.active_outward_corner_radius,
 # BASIC_WIDE, BASIC_WIDTH), and the Segmented control at the width each toolkit measures it,
 # its segments on one row: it may reach into the section gap after its column but keeps
 # layout.widget_gap from the next column, and in the last column ends inside the page (M9-166);
 # the page width is the content area's less twice layout.window_margin and, where
-# scrollbar.overlay_mode is false, scrollbar.groove_width. The page scrolls vertically where it
+# scrollbar.overlay_mode is false, scrollbar.track(NONE; orientation=Vertical).min_size[0]. The page scrolls vertically where it
 # is taller than its area (at rest at the top), never sideways.
 # n = 5: Column 1: Buttons, Checkboxes, Radio buttons, Drop-down. Column 2: Text inputs, Text
 # area, Slider. Column 3: Switches, Number input, Spinner, Segmented control, Card. Column 4:
@@ -1944,7 +1944,7 @@ sample = { text = "glyph" }
 
 # --- Column 5: Icons --------------------------------------------------------------------------
 # The first row: three icon buttons. The second: one icon of the shown set at each size
-# `defaults.icon_sizes` states for small, toolbar and large.
+# `icons.sizes` states for small, toolbar and large.
 
 [[element]]
 id = "basic.icons.heading"
@@ -2421,8 +2421,8 @@ part = true
 sample = { fill = [0.45, 0.5], text = { glyph = [0.0, 0.0, 0.4, 1.0] } }
 
 # The last row's fill is rounded at its bottom corners by the frame's inner radius
-# (`list.border.corner_radius_px` less `list.border.line_width_px`, 11 at most on the bundled
-# presets, material-3's 12 less 1, inherited from `defaults.border`), so its text sample starts a
+# (`list.container(NONE)`'s corner radius less its stroke width, 11 at most on the bundled
+# presets, material-3's 12 less 1, its `layout.corner_radius` and `layout.border_width`), so its text sample starts a
 # tenth of the row in (16.8 px of a 168 px row), past the corner: a box from the row's left edge
 # holds the frame's line and the ground beyond the corner's arc, and the glyph sampler, which
 # takes the pixel farthest from the row's fill for the text, read that pixel instead (kde-breeze

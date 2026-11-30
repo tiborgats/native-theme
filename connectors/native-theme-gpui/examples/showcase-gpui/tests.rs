@@ -1,4 +1,4 @@
-//! Showcase self-tests (spec v0.5.9 §6.1)
+//! Showcase self-tests (theme-contracts spec §6.1)
 //!
 //! `test = true` on the example target (Cargo.toml) puts these under a plain
 //! `cargo test`, so CI and the nightly dependency canary run them with no
@@ -1115,7 +1115,7 @@ fn interactive_controls_respond(cx: &mut TestAppContext) {
     );
 }
 
-/// The window asks the window manager to draw its frame (spec S8): it
+/// The window asks the window manager to draw its frame (showcase-layout S8): it
 /// requests server-side decorations, and leaves the system's title bar in
 /// place on macOS and Windows, which hide it only for a titlebar that
 /// `appears_transparent` (gpui-pre-macos window.rs, `MacWindow::open`;
@@ -1185,7 +1185,7 @@ fn frame_under_request(cx: &mut TestAppContext, request: gpui::WindowDecorations
     server_chrome(&mut cx);
 }
 
-/// The chrome of a window whose frame the window manager draws (spec S8):
+/// The chrome of a window whose frame the window manager draws (showcase-layout S8):
 /// no TitleBar, and at the top of the window, across its whole width, the
 /// menu-bar row with the menus in it, the toolbar right under it. On
 /// macOS the menus are in the system's menu bar and there is no row.
@@ -1270,7 +1270,7 @@ const CLIENT_SIDE: gpui::Decorations = gpui::Decorations::Client {
 
 /// Granted client-side decorations -- where a compositor draws none, as
 /// GNOME's Mutter does for a Wayland client -- the TitleBar is the window's
-/// title bar (spec S8): the first thing in the window, across its whole
+/// title bar (showcase-layout S8): the first thing in the window, across its whole
 /// width, with the menus inside it where the platform has no menu bar
 /// of its own, and no menu-bar row. The Layout page then draws no TitleBar
 /// sample: the window's own title bar is one.
@@ -1343,7 +1343,7 @@ fn under_client_decorations_the_title_bar_holds_the_menus(cx: &mut TestAppContex
 }
 
 /// While the window manager draws the window's frame, the Layout page shows
-/// a TitleBar sample (spec S8), which reports itself, and leaves the window
+/// a TitleBar sample (showcase-layout S8), which reports itself, and leaves the window
 /// alone: a double click on it zooms nothing and a drag moves nothing. The
 /// test window's `zoom` and `start_window_move` are `unimplemented!()`
 /// (gpui-pre platform/test/window.rs), so a sample that passed either on to
@@ -1398,7 +1398,7 @@ fn the_title_bar_sample_is_drawn_and_leaves_the_window_alone(cx: &mut TestAppCon
 /// A fill a theme states as layers that are all gradients, which gpui
 /// cannot paint, is named in Widget Info at its home, in a "fill" line
 /// saying the widget is gpui-component's own there
-/// (`WidgetInfo::fill_unmapped`, spec §10 rule 4), in place of a swatch of
+/// (`WidgetInfo::fill_unmapped`, 0.8.0 spec §10 rule 4), in place of a swatch of
 /// it: a claim taken through `WidgetInfo::colors` (the table's frame) and
 /// a site that decides on the fill (the table header's separator), while
 /// the drawing sites draw gpui-component's own (`drawn_fill`).
@@ -1440,7 +1440,7 @@ fn an_all_gradient_fill_is_named_in_widget_info() {
 
 /// The fill sites no builder of the connector reads, which an installed
 /// theme reaches, name a fill stated as layers that are all gradients at
-/// its home too (spec §10, rule 4): the segmented control's separator,
+/// its home too (0.8.0 spec §10, rule 4): the segmented control's separator,
 /// whose line says upstream's none is drawn; the menus' panel, with the
 /// popup's own swatch beside the line (`FillClaim::or_own`); and the
 /// hovered menu item, which the info decides on (`WidgetInfo::fill_read`),
@@ -1512,7 +1512,7 @@ fn an_all_gradient_fill_the_showcase_alone_reads_is_named_in_widget_info() {
 }
 
 /// The Theme tab's Window section names the decorations the window was
-/// granted and what draws the frame under them (spec S8): the window
+/// granted and what draws the frame under them (showcase-layout S8): the window
 /// manager's frame, with none of the facts of gpui-component's client frame,
 /// or that client frame.
 #[test]
@@ -1692,12 +1692,12 @@ fn the_server_side_texts_name_the_platforms_frame_drawer() {
     );
 }
 
-/// The window is titled with this crate's name and version (spec §3.4): the
+/// The window is titled with this crate's name and version (unstated-sizes spec §3.4): the
 /// title bar's label, the title the OS shows and the string the Windows
 /// screenshot capture finds the window by are one string. The capture is
 /// Windows-only code; it looks the window up by `WINDOW_TITLE`, which is
 /// checked here. The label is read off the info of the TitleBar the window
-/// draws under client-side decorations (spec S8), which names the text it
+/// draws under client-side decorations (showcase-layout S8), which names the text it
 /// draws.
 #[gpui::test]
 fn the_window_is_titled_with_the_crates_version(cx: &mut TestAppContext) {
@@ -1734,8 +1734,8 @@ fn the_window_is_titled_with_the_crates_version(cx: &mut TestAppContext) {
     );
 }
 
-/// The toolbar is the model's toolbar (spec §2.3, §9): at least
-/// `toolbar.bar_height` tall where the theme states one, with
+/// The toolbar is the model's toolbar (showcase-app spec §2.3): at least
+/// `toolbar.bar(NONE)`'s minimum height tall where the theme states one, with
 /// `toolbar.item_gap` between its items: its first two, the Command Palette
 /// and Reload System Theme buttons, are measured.
 ///
@@ -1769,7 +1769,7 @@ fn the_toolbar_is_the_models_toolbar(cx: &mut TestAppContext) {
         if let Some(bar_height) = bar_height {
             assert!(
                 bar.size.height >= px(bar_height),
-                "{preset}: the toolbar is {:?} tall, under toolbar.bar_height {bar_height}px",
+                "{preset}: the toolbar is {:?} tall, under toolbar.bar(NONE)'s minimum height {bar_height}px",
                 bar.size.height
             );
         }
@@ -1804,7 +1804,7 @@ fn the_toolbar_is_the_models_toolbar(cx: &mut TestAppContext) {
     }
 }
 
-/// The toolbar holds the actions and nothing else (spec §3.3): the Command
+/// The toolbar holds the actions and nothing else (unstated-sizes spec §3.3): the Command
 /// Palette, Reload System Theme and Preferences buttons, in that order. The
 /// theme settings and the side-panel toggle are drawn elsewhere, clear of it,
 /// and the Preferences button opens the Preferences sheet.
@@ -1868,12 +1868,12 @@ fn the_toolbar_holds_the_actions(cx: &mut TestAppContext) {
     );
 }
 
-/// The toolbar row is padded where the theme states no padding for it (spec
+/// The toolbar row is padded where the theme states no padding for it (unstated-sizes spec
 /// §3.1). ios-13, here under the nord palette, states no `toolbar.bar(NONE)`
 /// padding side in its 0.8.0 theme, so each side is `layout.container_margin`; with that unstated too,
 /// the showcase's own `TOOLBAR_PADDING`, which the row's info names. Under
 /// kde-breeze and windows-11, which state their sides, the stated left side
-/// stands. ios-13 states no `toolbar.bar_height` (windows-11 does, 48px), so
+/// stands. ios-13 states no `toolbar.bar(NONE).min_size[1]` (windows-11 does, 48px), so
 /// under it the row is as tall as its buttons and its padding, and the
 /// first button's top is the top padding.
 #[gpui::test]
@@ -2045,7 +2045,7 @@ fn settings_trigger_min_width(
     })
 }
 
-/// The side panel holds, top to bottom (spec S2): the theme settings --
+/// The side panel holds, top to bottom (showcase-layout S2): the theme settings --
 /// Theme, Palette, Mode and Icon theme, each a label above its control, the
 /// gaps `layout.widget_gap` -- then a Separator, then the inspector, its
 /// TabBar first, down to the panel's bottom. The panel opens
@@ -2383,7 +2383,7 @@ fn an_unlisted_info_starts_in_view_and_scrolls_to_its_end(cx: &mut TestAppContex
     }
 }
 
-/// The side panel and its Separator report themselves (spec S2): the
+/// The side panel and its Separator report themselves (showcase-layout S2): the
 /// pointer in the middle of the panel, over the inspector's content, which
 /// reports nothing by design (inspector.rs), settles on the panel's own
 /// info, and on the Separator, on the Separator's.
@@ -2400,7 +2400,7 @@ fn the_side_panel_and_its_separator_report_themselves(cx: &mut TestAppContext) {
     );
 }
 
-/// The theme settings' third row reads "Icon theme" (spec S6): what it
+/// The theme settings' third row reads "Icon theme" (showcase-layout S6): what it
 /// chooses among -- the preset's own theme, the system's, the installed
 /// freedesktop themes, gpui-component's built-in icons, Lucide and Material
 /// -- are icon themes. The frame's text is not readable from the test, so
@@ -2767,7 +2767,7 @@ fn the_menus_answer_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
 }
 
-/// The menus act (spec §2.2): a View menu page item shows that page, a Theme
+/// The menus act (showcase-app spec §2.2): a View menu page item shows that page, a Theme
 /// menu colour mode installs it, and each shortcut of the table is bound to
 /// its action.
 #[gpui::test]
@@ -2890,7 +2890,7 @@ fn all_menu_items(items: Vec<gpui::MenuItem>) -> Vec<gpui::MenuItem> {
         .collect()
 }
 
-/// The inspector has no panel of its own to hide (spec S4): it hides with
+/// The inspector has no panel of its own to hide (showcase-layout S4): it hides with
 /// the side panel it is in. So no `ToggleInspector` action is registered, no
 /// menu item names the inspector, in a menu or a submenu of one, and Ctrl+I,
 /// which ran it -- or the secondary modifier's I, as the bindings are now
@@ -2967,7 +2967,7 @@ fn menu_item_disabled(menu: &str, item: &str) -> bool {
 }
 
 /// Dragging the handle between the side panel and the content moves their
-/// boundary by the distance dragged (spec S1).
+/// boundary by the distance dragged (showcase-layout S1).
 ///
 /// The handle is the content panel's, laid over its left edge (gpui-base
 /// resizable/panel.rs, `ResizablePanel::render`), and a drag puts the side
@@ -3026,7 +3026,7 @@ fn a_capture_opens_at_the_default_size() {
     );
 }
 
-/// The window is two panels wide (spec S1): the side panel, which opens at
+/// The window is two panels wide (showcase-layout S1): the side panel, which opens at
 /// `LEFT_PANEL_WIDTH`, and the content panel, which opens at the rest of the
 /// window's width.
 #[gpui::test]
@@ -3051,7 +3051,7 @@ fn the_window_fits_the_side_panel_and_a_page(cx: &mut TestAppContext) {
 }
 
 /// The body is two panels, the side panel and the content, and one handle
-/// between them (spec S1): the inspector sits in the side panel, not in a
+/// between them (showcase-layout S1): the inspector sits in the side panel, not in a
 /// panel of its own, so its right edge is the side panel's, and the content
 /// panel runs to the window's right edge.
 #[gpui::test]
@@ -3123,7 +3123,7 @@ fn drag_handle(cx: &mut VisualTestContext, x: Pixels, y: Pixels, by: Pixels) {
 }
 
 /// The width the side panel was dragged to survives hiding it and showing
-/// it again (spec S4).
+/// it again (showcase-layout S4).
 #[gpui::test]
 fn the_dragged_width_survives_the_toggle(cx: &mut TestAppContext) {
     let (_showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -3302,7 +3302,7 @@ fn the_splitter_line_keeps_off_both_panels(cx: &mut TestAppContext) {
     }
 }
 
-/// The resizable group's handle reports itself (spec §4.3.5), over its
+/// The resizable group's handle reports itself (showcase-app spec §4.3.5), over its
 /// whole hit area, not only its 1px line.
 #[gpui::test]
 fn the_resize_handle_reports_itself(cx: &mut TestAppContext) {
@@ -3359,7 +3359,7 @@ const INSPECTOR_TABS_TITLE: &str = "TabBar · widgets::TabBar";
 const INSPECTOR_TABS_TITLE: &str = "TabBar · Underline, small";
 
 /// The page TabBar sits at the top of the content panel, above the page's
-/// scroll area, across the panel (spec S3); it reports itself, and clicking a
+/// scroll area, across the panel (showcase-layout S3); it reports itself, and clicking a
 /// tab shows its page.
 #[gpui::test]
 fn the_page_tabs_navigate(cx: &mut TestAppContext) {
@@ -3415,7 +3415,7 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
 /// kde-breeze light, which states the flat button's hovered outline, it is
 /// edged in `button.body(HOVER; variant=Flat).stroke.color` under the
 /// pointer, and in no colour at rest, where
-/// `native_theme_gpui::geometry::ghost_button_rest` makes the edge transparent (spec §10,
+/// `native_theme_gpui::geometry::ghost_button_rest` makes the edge transparent (0.8.0 spec §10,
 /// rule 0).
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -3546,7 +3546,7 @@ fn copy_box_edges(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [C
 /// which the theme states none for, the edge lying around it: with that
 /// outline patched to a width of 3 px, each hovered box is twice the
 /// widths' difference wider, where a padding less the width would keep its
-/// size (spec §10, rule 0).
+/// size (0.8.0 spec §10, rule 0).
 #[gpui::test]
 fn the_copy_boxes_draw_the_flat_hover_outline_around_their_own_padding(cx: &mut TestAppContext) {
     use native_theme::{
@@ -4235,7 +4235,7 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// What gpui draws where the theme leaves them unstated (spec §10, rule 0):
+/// What gpui draws where the theme leaves them unstated (0.8.0 spec §10, rule 0):
 /// kde-breeze states no `segmented_control.track(NONE)` padding, so the
 /// first segment lies upstream's 4 px in from the track's left border and
 /// none below its top one, as upstream's segmented `TabBar` pads its tabs
@@ -4434,10 +4434,10 @@ fn the_cards_padding_line_names_where_each_side_comes_from() {
 /// The theme-drawn expander's Widget Info says what it frames and how it
 /// pads (M9-046): no frame claimed where `expander.frame_enabled` is false
 /// (kde-breeze, KDE's expander draws none); where it is true each item
-/// framed on its own by `expander.border.color` at
-/// `expander.border.line_width`, `layout.widget_gap` from the next
+/// framed on its own by `expander.container(NONE).stroke.color` at
+/// `expander.container(NONE).stroke.width`, `layout.widget_gap` from the next
 /// (adwaita, windows-11); each title row padded side by side by the
-/// `expander.border.padding` the header takes, upstream's px_3 on an
+/// `expander.header(NONE).padding` the header takes, upstream's px_3 on an
 /// unstated left or right and none on an unstated top or bottom; and the
 /// body's own padding where no `layout.widget_gap` parts it from its title:
 /// where `frame_enabled` is unstated (material-3), and where it is stated
@@ -4557,7 +4557,7 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
 
 /// Where a theme states none of the expander's frame, title row and
 /// padding, which no bundled preset leaves unstated, the theme-drawn
-/// expander's info lines name upstream's own for each (spec §10, rule 0):
+/// expander's info lines name upstream's own for each (0.8.0 spec §10, rule 0):
 /// the frame at `border_1` and `radius_lg`, the title row as tall as its
 /// content, `py_2` and `px_3`; and where the theme states them, the stated
 /// values instead.
@@ -5001,7 +5001,7 @@ fn inspector_title(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> O
     title.map(|t| t.to_string())
 }
 
-/// The inspector shows the info the pointer has settled on (spec §2.6, §4.2).
+/// The inspector shows the info the pointer has settled on (showcase-app spec §2.6, §4.2).
 ///
 /// A page tab is hovered.
 #[gpui::test]
@@ -5179,7 +5179,7 @@ fn the_kept_panel_look_follows_every_install(cx: &mut TestAppContext) {
 }
 
 /// The inspector's Copy button puts the shown info's text on the clipboard
-/// (spec §2.6).
+/// (showcase-app spec §2.6).
 #[gpui::test]
 fn the_inspector_copies_the_shown_info(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -5482,7 +5482,7 @@ fn a_tool_buttons_info_names_its_icon_theme(cx: &mut TestAppContext) {
 /// Where the installed theme states a home `native_theme_gpui::variants::toolbar_button`
 /// reads in a form gpui cannot take -- kde-breeze light with
 /// `toolbar.button(HOVER).fill` patched to a gradient, which has no colour
-/// to fall back on (spec §10 rule 2) -- the tool button takes
+/// to fall back on (0.8.0 spec §10 rule 2) -- the tool button takes
 /// `toolkit::variants::ghost_button` and its info says which home it lacked; the
 /// drawn Basic icon button's info then claims the Ghost's hover and pressed
 /// fills, `secondary_hover` and `secondary_active`, and none of the toolbar
@@ -5578,7 +5578,7 @@ fn a_tool_button_whose_variant_gpui_cannot_take_says_so(cx: &mut TestAppContext)
 }
 
 /// A page change keeps an info whose target is still drawn, as chrome is
-/// (spec §4.3.4 as ruled: only what left the screen is cleared).
+/// (showcase-app spec §4.3.4 as ruled: only what left the screen is cleared).
 #[gpui::test]
 fn a_page_change_keeps_the_chromes_info(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -5621,7 +5621,7 @@ fn in_page_padding(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> P
 }
 
 /// A page change clears an info whose target the new frame no longer draws
-/// (spec §4.3.4 as ruled), through every route to a page: here the View
+/// (showcase-app spec §4.3.4 as ruled), through every route to a page: here the View
 /// menu. The target is a Buttons page Button, which the Charts page does not
 /// draw.
 ///
@@ -5763,7 +5763,7 @@ fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpu
 
 /// What a selected panel toggle is filled with under the installed theme:
 /// `button.body(CHECKED; variant=Flat).fill` where a rule states it, else
-/// gpui-component's own selected ghost's `secondary_active` (spec §10, rule
+/// gpui-component's own selected ghost's `secondary_active` (0.8.0 spec §10, rule
 /// 0a).
 fn selected_fill(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> gpui::Hsla {
     use native_theme::{ButtonQuery, WidgetState};
@@ -5819,7 +5819,7 @@ fn the_open_side_panel_toggle_is_edged_in_the_checked_flat_pen(cx: &mut TestAppC
 }
 
 /// The status bar's side-panel toggle hides the side panel and shows it
-/// again (spec S4), through `ToggleSidePanel`, and is selected while the
+/// again (showcase-layout S4), through `ToggleSidePanel`, and is selected while the
 /// panel is shown. Hidden, nothing of the panel is drawn -- no rail -- and
 /// the content takes the whole body.
 #[gpui::test]
@@ -5904,7 +5904,7 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
     ("material-3", "nord"),
 ];
 
-/// The Layout page's Sidebar samples' icons fit their items (spec S5),
+/// The Layout page's Sidebar samples' icons fit their items (showcase-layout S5),
 /// expanded and in the collapsed sample's rail.
 ///
 /// Upstream gives no hook to measure the drawn icon: `SidebarMenuItem`
@@ -6084,7 +6084,7 @@ fn a_sidebar_item_losing_and_regaining_its_icon_is_drawn(cx: &mut TestAppContext
     set(&mut cx, false, "ios-13");
 }
 
-/// The Layout page's two Sidebars and their items report themselves (spec
+/// The Layout page's two Sidebars and their items report themselves (showcase-layout
 /// S5): the pointer on an item settles on that item's info, active or not,
 /// and below the items, on the Sidebar's own.
 #[gpui::test]
@@ -6250,7 +6250,7 @@ fn status_title(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> Opti
     title.map(|t| t.to_string())
 }
 
-/// The status bar names the widget whose info the inspector shows (spec
+/// The status bar names the widget whose info the inspector shows (showcase-app spec
 /// §2.7): a toolbar button, then a page's widget, and after a page change
 /// the two still agree. gpui-component's own icons are chosen, so the
 /// button has its icon whatever the desktop's set holds.
@@ -6306,7 +6306,7 @@ fn the_status_bar_names_the_hovered_widget(cx: &mut TestAppContext) {
     );
 }
 
-/// The status bar is the bottom of the window (spec §1.1): below the body,
+/// The status bar is the bottom of the window (showcase-app spec §1.1): below the body,
 /// across the whole width.
 #[gpui::test]
 fn the_status_bar_is_the_bottom_of_the_window(cx: &mut TestAppContext) {
@@ -6342,9 +6342,9 @@ fn the_status_bar_is_the_bottom_of_the_window(cx: &mut TestAppContext) {
 }
 
 /// The status bar's first and last children are inset from its edges by the
-/// padding it draws (spec §3.6), the reported defect. With nothing shown,
+/// padding it draws (unstated-sizes spec §3.6), the reported defect. With nothing shown,
 /// the last is the middle region, which runs to the bar's right end. Under kde-breeze that
-/// is `status_bar.border`'s 2px left, Qt's status-bar item layout, and 14px
+/// is `status_bar.bar`'s padding, 2px left, Qt's status-bar item layout, and 14px
 /// right, the size grip Breeze paints as nothing (platform-facts §2.14). The bar has no side border
 /// (status_bar.rs:91, `border_t_1`), so its edges are its padding's.
 #[gpui::test]
@@ -6410,7 +6410,7 @@ fn status_text_width(cx: &mut VisualTestContext, text: &str) -> Option<Pixels> {
 
 /// The status bar's items, read off the frame, end to end: the side-panel
 /// toggle, the environment text, the empty middle region, and the shown
-/// title where one is shown (spec S4), each next to the one before it by the
+/// title where one is shown (showcase-layout S4), each next to the one before it by the
 /// bar's `gap_2` (status_bar.rs:84, :88), the toggle and the environment by
 /// `layout.widget_gap`, the last ending the bar's right padding in. So
 /// nothing else is drawn between them, none overlaps the next, and they keep
@@ -6511,7 +6511,7 @@ fn the_status_bar_items_abut(
     }
 }
 
-/// The status bar no longer carries the version (spec §3.2): the title bar
+/// The status bar no longer carries the version (unstated-sizes spec §3.2): the title bar
 /// does. Its items abut end to end (`the_status_bar_items_abut`), so it
 /// draws nothing beside the environment the showcase names, which does not
 /// carry it either. Its info says the same.
@@ -6614,8 +6614,8 @@ fn an_environment_too_wide_for_the_status_bar_is_cut_short(cx: &mut TestAppConte
 
 /// Where the chosen icon theme has no `PanelLeft`, the side-panel toggle
 /// shows its tooltip's text as its label, never another icon theme's icon
-/// (spec §3.2): with Material's taken out of the loaded gallery, the toggle
-/// is as wide as its tooltip's text in `button.font` (a Small Button's
+/// (unstated-sizes spec §3.2): with Material's taken out of the loaded gallery, the toggle
+/// is as wide as its tooltip's text in `button.label(NONE)` (a Small Button's
 /// `text_sm`, sizing.rs:340, without a native theme) plus the theme's button
 /// padding, or the `px_2` on either side (button/button.rs:697-699) where it
 /// states none, and says why in its info.
@@ -6781,7 +6781,7 @@ fn tooltip_width(cx: &mut VisualTestContext, selector: &'static str) -> Option<P
         .max_by(|a, b| a.as_f32().total_cmp(&b.as_f32()))
 }
 
-/// The side-panel toggle's tooltip names its key binding (spec S4): the
+/// The side-panel toggle's tooltip names its key binding (showcase-layout S4): the
 /// action is bound to Ctrl+B (Cmd+B on macOS), and the tooltip is wider while the action has
 /// that binding than once the bindings are gone -- upstream's Tooltip adds
 /// the binding's Kbd beside the text only where the action has one
@@ -6833,14 +6833,14 @@ fn the_side_panel_toggles_tooltip_names_its_key(cx: &mut TestAppContext) {
     }
 }
 
-/// The window's bars report themselves (spec §4.3.5): the pointer on an
+/// The window's bars report themselves (showcase-app spec §4.3.5): the pointer on an
 /// empty stretch of each, clear of the widgets it holds, settles on the
 /// bar's own info. In this order a bar that reported nothing would leave the
 /// previous bar's info on show, and fail as surely as the first.
 ///
 /// Under the window manager's frame the bars are the toolbar, the menu-bar
 /// row (not on macOS) and the status bar; granted client-side decorations,
-/// the TitleBar is one too (spec S8).
+/// the TitleBar is one too (showcase-layout S8).
 #[gpui::test]
 fn the_chrome_bars_report_themselves(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -6900,7 +6900,7 @@ fn the_chrome_bars_report_themselves(cx: &mut TestAppContext) {
     );
 }
 
-/// Two Buttons of different variants show different infos (spec §4.3.2):
+/// Two Buttons of different variants show different infos (showcase-app spec §4.3.2):
 /// the pointer settled on the Primary Button shows the Primary's info, and
 /// moved to the Danger Button beside it, the Danger's.
 #[gpui::test]
@@ -6989,7 +6989,7 @@ fn the_disabled_secondary_button_is_secondary(cx: &mut TestAppContext) {
     );
 }
 
-/// A section heading is page text, and reports itself as a Label (spec
+/// A section heading is page text, and reports itself as a Label (showcase-app spec
 /// §5.3).
 #[gpui::test]
 fn a_section_heading_reports_itself(cx: &mut TestAppContext) {
@@ -7273,7 +7273,7 @@ fn the_basic_page_counts_its_columns_from_the_theme() {
 
 /// The 0.8.0 `windows-11` theme, light or, with `is_dark`, dark, with
 /// `tab.active_outward_corner_radius` set on it to 4, the value the preset
-/// states (G3 T15), so the tests hold spec §12.2's numbers whatever the
+/// states (G3 T15), so the tests hold GPUI Kit 0.8.0 spec §12.2's numbers whatever the
 /// preset says; a resolved theme's fields are public.
 #[cfg(feature = "widgets")]
 fn windows_11_curving_out(is_dark: bool) -> native_theme::ResolvedTheme {
@@ -8229,7 +8229,7 @@ fn the_chrome_follows_the_theme(cx: &mut TestAppContext) {
     }
 }
 
-/// Two Checkboxes in different states show different infos (spec §4.3.2):
+/// Two Checkboxes in different states show different infos (showcase-app spec §4.3.2):
 /// the one the showcase starts checked says so, and the one beside it, which
 /// starts unchecked, says that.
 #[gpui::test]
@@ -8265,13 +8265,13 @@ fn input_fill(info: &Option<WidgetInfo>) -> Option<gpui::Hsla> {
         .map(|c| c.value)
 }
 
-/// A refined Input is filled with the platform's `input.background_color`
+/// A refined Input is filled with the platform's `input.field(NONE).fill`
 /// in either mode, through `geometry::input_fill` -- not with
 /// `Theme::input_background()`, which is the window background in light mode
 /// and input mixed toward transparent in dark (theme/mod.rs:493-498) -- and
 /// its info shows no swatch for the fill upstream no longer paints, but the
 /// builder's geometry line. The Basic page's disabled field is filled with
-/// `input.disabled_background`.
+/// `input.field(DISABLED).fill`.
 #[gpui::test]
 fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -8317,7 +8317,7 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
         assert_eq!(
             painted_fill(&mut cx, INPUTS_FIELD),
             fill,
-            "in {item} mode the fill painted inside the Input is not input.background_color"
+            "in {item} mode the fill painted inside the Input is not input.field(NONE).fill"
         );
         assert_eq!(
             input_fill(&info),
@@ -8334,7 +8334,7 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
         assert_eq!(
             painted_fill(&mut cx, BASIC_INPUT_DISABLED),
             disabled_fill,
-            "in {item} mode the disabled field is not filled with input.disabled_background"
+            "in {item} mode the disabled field is not filled with input.field(DISABLED).fill"
         );
     }
 }
@@ -8604,7 +8604,7 @@ fn settle_on_each(
     texts
 }
 
-/// The Data page's two Paginations show different infos (spec §4.3.2): the
+/// The Data page's two Paginations show different infos (showcase-app spec §4.3.2): the
 /// full one lists its pages and the current page's outlined button, the
 /// compact one only its two arrows.
 #[gpui::test]
@@ -8625,7 +8625,7 @@ fn two_paginations_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
-/// A selected List row and an unselected one show different infos (spec
+/// A selected List row and an unselected one show different infos (showcase-app spec
 /// §4.3.2): the row the List marks selected after the delegate built it
 /// says so.
 #[gpui::test]
@@ -9055,7 +9055,7 @@ fn a_list_or_tree_rows_info_names_the_scrollbar_room_it_keeps(cx: &mut TestAppCo
     }
 }
 
-/// Two Tags of different variants show different infos (spec §4.3.2): the
+/// Two Tags of different variants show different infos (showcase-app spec §4.3.2): the
 /// Primary Tag's info names Primary and its colours, and the Danger Tag's
 /// beside it, Danger's -- not one info for the whole gallery.
 #[gpui::test]
@@ -9076,7 +9076,7 @@ fn two_tags_show_different_infos(cx: &mut TestAppContext) {
     );
 }
 
-/// A count Badge and a dot Badge show different infos (spec §4.3.2): only
+/// A count Badge and a dot Badge show different infos (showcase-app spec §4.3.2): only
 /// the count's says what its digits are painted with.
 #[gpui::test]
 fn a_count_badge_and_a_dot_badge_show_different_infos(cx: &mut TestAppContext) {
@@ -9170,7 +9170,7 @@ fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
     );
 }
 
-/// A plain Label and a Label with secondary text show different infos (spec
+/// A plain Label and a Label with secondary text show different infos (showcase-app spec
 /// §4.3.2): only the second paints part of its text in muted_foreground
 /// (label.rs:173), and only its info says so.
 #[gpui::test]
@@ -9203,7 +9203,7 @@ fn a_plain_label_and_a_secondary_one_show_different_infos(cx: &mut TestAppContex
     );
 }
 
-/// Two heading levels show different infos (spec §4.3.2): each states its
+/// Two heading levels show different infos (showcase-app spec §4.3.2): each states its
 /// own rem and the size it renders at.
 #[gpui::test]
 fn two_heading_levels_show_different_infos(cx: &mut TestAppContext) {
@@ -9225,7 +9225,7 @@ fn two_heading_levels_show_different_infos(cx: &mut TestAppContext) {
 /// does: its family, size (`Theme::mono_font_size`, the stated size the
 /// text scale scales, then rounds where the platform's sizes are whole
 /// pixels), weight and line box (kde-breeze's monospace states its line
-/// height, the multiplier times its size by spec §4), at text scale 1 and
+/// height, the multiplier times its size by 0.8.0 spec §4), at text scale 1 and
 /// 1.5; and its info's size line names that size.
 #[gpui::test]
 fn the_mono_sample_takes_the_mono_font(cx: &mut TestAppContext) {
@@ -9350,8 +9350,8 @@ fn the_diff_sample_parses_to_one_file(_cx: &mut TestAppContext) {
 }
 
 /// The Diff sample's one file is the one its decoration names, and the
-/// decorated line of its modified side is `let system =
-/// SystemTheme::from_system()?;`, a line both sides keep: counted from the
+/// decorated line of its modified side is `let theme =
+/// Theme::from_system()?;`, a line both sides keep: counted from the
 /// hunk header's modified start over the lines the modified side holds.
 #[test]
 fn the_diff_samples_file_is_the_decorated_one() {
@@ -9377,7 +9377,7 @@ fn the_diff_samples_file_is_the_decorated_one() {
         .collect();
     assert_eq!(
         headers,
-        ["@@ -5,12 +5,12 @@"],
+        ["@@ -1,12 +1,19 @@"],
         "the Diff sample is not the one hunk the decorated line is counted in"
     );
     let start = headers
@@ -9397,8 +9397,8 @@ fn the_diff_samples_file_is_the_decorated_one() {
         });
     assert_eq!(
         line.and_then(|line| line.strip_prefix(' ')),
-        Some("    let system = SystemTheme::from_system()?;"),
-        "the modified side's line {DIFF_DECORATED_LINE} is not the kept `let system` line: {line:?}"
+        Some("    let theme = Theme::from_system()?;"),
+        "the modified side's line {DIFF_DECORATED_LINE} is not the kept `let theme` line: {line:?}"
     );
 }
 
@@ -9501,7 +9501,7 @@ fn the_checked_task_box_is_painted_in_its_claim(cx: &mut TestAppContext) {
     );
 }
 
-/// Two GroupBoxes of different variants show different infos (spec
+/// Two GroupBoxes of different variants show different infos (showcase-app spec
 /// §4.3.2): the Normal one and the Outline one each report their own
 /// variant, not one info for the whole gallery.
 #[gpui::test]
@@ -9522,7 +9522,7 @@ fn two_group_boxes_of_different_variants_show_different_infos(cx: &mut TestAppCo
     );
 }
 
-/// A solid Separator and a dashed one show different infos (spec §4.3.2):
+/// A solid Separator and a dashed one show different infos (showcase-app spec §4.3.2):
 /// only the dashed one says its line is stroked in dashes.
 #[gpui::test]
 fn a_solid_separator_and_a_dashed_one_show_different_infos(cx: &mut TestAppContext) {
@@ -9607,7 +9607,7 @@ const FOLDER_TAB_SECOND: &str = "layout-folder-tabs-tab-1";
 const FOLDER_TAB_THIRD: &str = "layout-folder-tabs-tab-2";
 const FOLDER_TAB_DISABLED: &str = "layout-folder-tabs-tab-3";
 
-/// The Layout page shows the Folder TabBar GPUI Kit 0.8.0 added (spec §5), and the
+/// The Layout page shows the Folder TabBar GPUI Kit 0.8.0 added (GPUI Kit 0.8.0 spec §5), and the
 /// Widget Info it registers names the tab it draws selected, the first, and
 /// the one `LAYOUT_FOLDER_TAB_DISABLED` names disabled.
 #[gpui::test]
@@ -9862,7 +9862,7 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
     );
 }
 
-/// Innermost wins inside an overlay (spec §4.3.1): the pointer over the
+/// Innermost wins inside an overlay (showcase-app spec §4.3.1): the pointer over the
 /// Button in the Overlays page's Dialog shows the Button, and over the
 /// Dialog's surface beside it, the Dialog. Motion is reduced, so the
 /// Dialog's note about its entrance says it does not slide in.
@@ -10125,7 +10125,7 @@ fn a_dialog_reads_the_themes_entrance_once(cx: &mut TestAppContext) {
     }
 }
 
-/// The Overlays page's two Sheets show different infos (spec §4.3.2): the
+/// The Overlays page's two Sheets show different infos (showcase-app spec §4.3.2): the
 /// one at the right edge and the one at the bottom edge are edged on
 /// different sides, and only the right one clears the title bar.
 #[gpui::test]
@@ -10159,7 +10159,7 @@ fn a_right_sheet_and_a_bottom_sheet_show_different_infos(cx: &mut TestAppContext
     );
 }
 
-/// The Charts page's seven charts each show their own info (spec §4.3.2):
+/// The Charts page's seven charts each show their own info (showcase-app spec §4.3.2):
 /// each paints its own series and names its own upstream lines.
 #[gpui::test]
 fn every_chart_shows_its_own_info(cx: &mut TestAppContext) {
@@ -10460,7 +10460,7 @@ fn show_icons(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, display: 
 }
 
 /// The Icons page's galleries report each icon, not one info for a block
-/// (spec §4.3.2): an animated icon, a role's icon and an IconName's each
+/// (showcase-app spec §4.3.2): an animated icon, a role's icon and an IconName's each
 /// show their own.
 // The bundled Material set, and its frames drawn on their first draw, which
 // only `svg-rasterize` promises (`icons::animated_frames_to_image_sources`).
@@ -11068,7 +11068,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
 /// loading Button given no icon turns its Spinner's own default,
 /// gpui-component's Loader (button/button.rs:777-786). Under adwaita, the
 /// platform preset where the runner detects no desktop, on every host: a
-/// theme whose `button.min_width` is wider than the Search Button with its
+/// theme whose `button.body(NONE).min_size[0]` is wider than the Search Button with its
 /// icon, as kde-breeze's 82 is, keeps the Button that wide without it too.
 #[cfg(feature = "material-icons")] // the bundled Material set it chooses
 #[gpui::test]
@@ -11374,7 +11374,7 @@ fn the_new_widgets_lay_out(cx: &mut TestAppContext) {
 }
 
 /// The Inputs page's token Input holds the one token `Showcase::new` inserts
-/// (spec §8.3): a refused token only prints a line, so this is what notices
+/// (GPUI Kit 0.7 spec §8.3): a refused token only prints a line, so this is what notices
 /// it.
 #[gpui::test]
 fn the_token_input_holds_its_token(cx: &mut TestAppContext) {
@@ -12188,7 +12188,7 @@ fn the_menu_bar_takes_the_toolbars_fill(cx: &mut TestAppContext) {
 /// states no item look, a hovered title takes the item's:
 /// `menu.item(HOVER).fill` lettered `menu.item_label(HOVER).color`; an open
 /// one is gpui-component's own open title, a selected Ghost button
-/// (spec §10 rule 0): filled `secondary_active`, lettered in its text at
+/// (0.8.0 spec §10 rule 0): filled `secondary_active`, lettered in its text at
 /// rest. Each text colour is the one the frame laid the title's text out in
 /// (`elements::label_probe`).
 #[gpui::test]
@@ -12350,7 +12350,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 /// (`MenuRowsLook::of`), the Basic List's first row (`list_hover_edge`) and
 /// the Basic table's first row (`TableLook`), each hovered, draw an outline;
 /// with both strokes patched to 0 wide in their own colours, and with both
-/// stated as `Stroke::None` (spec §10 rule 2: width 0, transparent), each
+/// stated as `Stroke::None` (0.8.0 spec §10 rule 2: width 0, transparent), each
 /// draws none, filled as before, so the pointer is on it.
 #[gpui::test]
 fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppContext) {
@@ -12517,7 +12517,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         assert_eq!(
             lettered(cx),
             vec![hover_text; texts.len()],
-            "{row} under the pointer: its text is not menu.hover_text_color, so its press proves nothing"
+            "{row} under the pointer: its text is not menu.item_label(HOVER).color, so its press proves nothing"
         );
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
@@ -12541,7 +12541,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
             &["menu-row-label-System".to_owned()]
         ),
         (fill, edge, vec![text]),
-        "the pressed System row is not filled with menu.active_background, lettered menu.active_text_color, outlined in the pressed stroke or the hover outline"
+        "the pressed System row is not filled with menu.item(PRESSED).fill, lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
     );
     assert_eq!(
         pressed(
@@ -12553,7 +12553,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
             ],
         ),
         (fill, edge, vec![text, text]),
-        "the pressed Preferences row is not filled with menu.active_background, its label and shortcut lettered menu.active_text_color, outlined in the pressed stroke or the hover outline"
+        "the pressed Preferences row is not filled with menu.item(PRESSED).fill, its label and shortcut lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
     );
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -12565,7 +12565,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
             &["overlays-menu-row-undo-label".to_owned()],
         ),
         (fill, edge, vec![text]),
-        "the Overlays page's pressed first menu row is not filled with menu.active_background, lettered menu.active_text_color, outlined in the pressed stroke or the hover outline"
+        "the Overlays page's pressed first menu row is not filled with menu.item(PRESSED).fill, lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
     );
     let colours = r.colors.window.border.zip(r.colors.window.foreground);
     assert!(
@@ -12664,7 +12664,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
 }
 
 /// A pressed menu row's look is what a rule states for `menu.item(PRESSED)`
-/// and `menu.item_label(PRESSED)` asked of that state alone (spec §2,
+/// and `menu.item_label(PRESSED)` asked of that state alone (0.8.0 spec §2,
 /// `from_state`; `demo::MenuRowsParts`): adwaita states its hovered row
 /// with an `on(HOVER)` rule, which also answers a `HOVER|PRESSED` query,
 /// and no pressed look, so its Overlays menu row keeps its hover look while
@@ -12726,10 +12726,10 @@ fn a_menu_rows_pressed_look_is_asked_of_the_pressed_state_alone(cx: &mut TestApp
 
 /// E4: the Theme menu's popup lays its rows out as Breeze does, under
 /// kde-breeze light, whose body font is 13 px: the first row
-/// `menu.panel_padding_vertical`, 3, below the frame's inner edge
-/// (`popover.border`'s line), every row touching the next (no gap where the
-/// panel padding is stated), each item 29 high (`menu.min_row_height` over
-/// its 17.68 line and `menu.border`'s 4 above and below), the label 14 from
+/// `menu.panel(NONE)`'s top padding, 3, below the frame's inner edge
+/// (`popover.panel`'s stroke), every row touching the next (no gap where the
+/// panel padding is stated), each item 29 high (`menu.item(NONE).min_size[1]` over
+/// its 17.68 line and `menu.item(NONE)`'s 4 above and below), the label 14 from
 /// the row's left (`padding_left`) and the Preferences shortcut ending 27
 /// from its row's right (`padding_right`).
 #[gpui::test]
@@ -12924,7 +12924,7 @@ fn a_hovered_list_row_takes_the_hover_border(cx: &mut TestAppContext) {
         assert_eq!(
             last_edge_inside(&mut cx, row),
             expected.filter(|_| outlined),
-            "{row} under the pointer: the outline is not list.hover_border_color on an unselected row alone"
+            "{row} under the pointer: the outline is not list.highlight(HOVER).stroke.color on an unselected row alone"
         );
     }
     let foreground = r.as_ref().and_then(|r| r.colors.window.foreground);
@@ -13573,7 +13573,7 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
     );
 }
 
-/// A field whose stroke the theme states as none (spec §10, rule 2: no
+/// A field whose stroke the theme states as none (0.8.0 spec §10, rule 2: no
 /// stroke, 0 wide) keeps every builder that applies: `geometry::input`
 /// applies, the field takes `geometry::input_fill`, and it is drawn over
 /// its stated fill with no line, enabled or disabled; its info says the
@@ -13581,7 +13581,7 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
 /// drop-down so stroked keep their surfaces too. No bundled preset states
 /// such a stroke, so it is laid over kde-breeze light's by a patch and
 /// installed: the connector's `input` token is then transparent, no line
-/// (spec §10, rule 2), and the field the showcase draws is filled with the
+/// (0.8.0 spec §10, rule 2), and the field the showcase draws is filled with the
 /// stated fill.
 #[gpui::test]
 fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
@@ -13688,7 +13688,7 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
 /// A disabled Default Button's "surface" line says what is drawn round its
 /// surface: `button.body(NONE).stroke.color`'s line where kde-breeze light
 /// strokes the body, and no line where a patch states that stroke as none
-/// (spec §10, rule 2), which no bundled preset does.
+/// (0.8.0 spec §10, rule 2), which no bundled preset does.
 #[test]
 fn a_disabled_buttons_surface_line_says_whether_a_line_is_drawn() {
     use crate::demo::SurfaceLine;
@@ -13744,7 +13744,7 @@ fn the_number_edge_is_upstreams_ring_where_no_focus_edge_is_stated() {
 }
 
 /// kde-breeze light with a rule for `state` stating no stroke on the
-/// input's field and the combo box's (spec §10, rule 2), which no bundled
+/// input's field and the combo box's (0.8.0 spec §10, rule 2), which no bundled
 /// preset does; and the input field's edge at rest, which the state's edge
 /// would otherwise keep or take.
 fn stroked_as_none_in(
@@ -14265,12 +14265,12 @@ fn menu_rows_drawn(look: &crate::demo::MenuRowsLook) -> MenuRowsDrawn {
 
 /// The menu rows take, property by property, what the theme states, and
 /// where it leaves one property without a value gpui can take, the
-/// showcase's own for that property alone (spec §10, rule 0;
+/// showcase's own for that property alone (0.8.0 spec §10, rule 0;
 /// `demo::MenuRowsLook::of`), which no bundled preset does: kde-breeze
 /// light's menu parts with one property cleared from its part --
 /// `menu.panel(NONE).fill`, `menu.item_label(NONE).color`,
 /// `menu.item(HOVER).fill`, it with `menu.item_label(HOVER).color` (the
-/// label alone over a stated hover fill takes the text at rest, spec §10,
+/// label alone over a stated hover fill takes the text at rest, 0.8.0 spec §10,
 /// rule 0a, which kde-breeze light's hover text equals:
 /// `a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states`), the stroke of
 /// `menu.panel(NONE)` and `popover.panel`, their corners, and
@@ -14614,7 +14614,7 @@ fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
             assert_eq!(
                 font(style),
                 expected.text,
-                "a popup row at text scale {scale} does not take menu.font as geometry::menu_item sets it"
+                "a popup row at text scale {scale} does not take menu.item_label's font as geometry::menu_item sets it"
             );
             assert_eq!(
                 (style.size.height, style.min_size.height),
@@ -14626,7 +14626,7 @@ fn the_menu_popups_rows_are_refined_as_geometry_menu_item() {
         assert_eq!(
             font(title.style()),
             expected.text,
-            "a menu title at text scale {scale} does not take menu.font as geometry::menu_item sets it"
+            "a menu title at text scale {scale} does not take menu.item_label's font as geometry::menu_item sets it"
         );
     }
 }
@@ -15369,7 +15369,7 @@ fn the_fallback_stack_copy_is_gpuis() {
 }
 
 /// A chrome popup row is padded on each side the theme states by
-/// `menu.border.padding` (`geometry::menu_item`), on an unstated left or
+/// `menu.item(NONE).padding` (`geometry::menu_item`), on an unstated left or
 /// right by `MENU_ROW_PADDING_X`, upstream's row padding, and on an
 /// unstated top or bottom by nothing, under every bundled preset in both
 /// modes, lit or not.
@@ -15588,7 +15588,7 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     // kde-breeze's inactive fill differs from its selection, so in an
     // inactive window the selected row would paint
-    // defaults.selection_inactive_background, #c2e0f5, not the list's
+    // colors.selection.unfocused_background, #c2e0f5, not the list's
     // selection.
     // The swap of docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md 7.H.2 follows the window's state; this test reads the active look
     activate(&mut cx);
@@ -15731,13 +15731,13 @@ fn the_basic_tables_infos_report_what_it_draws(cx: &mut TestAppContext) {
 /// The Basic table's selected row follows its window's state where the
 /// theme's unfocused selection has a fill of its own (decision 16), under
 /// kde-breeze light: in the active window it paints the list's selection,
-/// in the inactive one `defaults.selection_inactive_background`, and its
+/// in the inactive one `colors.selection.unfocused_background`, and its
 /// info claims both pairs, the fill painted in each state among them. The
 /// List's selected row, a gpui-component `ListItem`, keeps `list_active`
 /// in both. Under GPUI Fast, whose frames paint glyphs under
 /// [`PaintedGlyphs`], the row's glyphs are lettered in the pair's text:
-/// `list.selection_text_color` in the active window,
-/// `defaults.selection_inactive_text_color` in the inactive one.
+/// `list.item_label(SELECTED).color` in the active window,
+/// `colors.selection.unfocused_foreground` in the inactive one.
 #[gpui::test]
 fn the_basic_tables_selected_row_follows_the_windows_state(base: &mut TestAppContext) {
     use crate::info::stated;
@@ -16042,7 +16042,7 @@ const THEME_MAP_BACKGROUND: &str = "theme-map-swatch-background";
 const THEME_MAP_PRIMARY_HOVER: &str = "theme-map-swatch-primary_hover";
 const THEME_MAP_DROP_TARGET: &str = "theme-map-swatch-drop_target";
 
-/// The Theme Map reports each row of its table (spec §4.3.2): two swatches
+/// The Theme Map reports each row of its table (showcase-app spec §4.3.2): two swatches
 /// each show their own token, and the connector line that writes it.
 #[gpui::test]
 fn two_swatches_show_different_infos(cx: &mut TestAppContext) {
@@ -17690,7 +17690,7 @@ fn changed_fields(
 }
 
 /// Hiding the side panel takes its widgets off the screen, so an info of
-/// one of them is no longer shown (spec §4.3.4): the status bar would
+/// one of them is no longer shown (showcase-app spec §4.3.4): the status bar would
 /// otherwise name a widget nothing draws.
 #[gpui::test]
 fn hiding_the_side_panel_clears_what_left_the_screen(cx: &mut TestAppContext) {
@@ -17721,7 +17721,7 @@ fn hiding_the_side_panel_clears_what_left_the_screen(cx: &mut TestAppContext) {
 }
 
 /// The toolbar's items are spaced where the theme states no
-/// `toolbar.item_gap` (spec §3.1): ios-13, here under the nord palette,
+/// `toolbar.item_gap` (unstated-sizes spec §3.1): ios-13, here under the nord palette,
 /// states none, so they are `layout.widget_gap` apart, its 8px; with that
 /// unstated too, the showcase's own `TOOLBAR_GAP`. The row's info names
 /// which.
@@ -17791,7 +17791,7 @@ fn the_toolbar_items_are_spaced_where_the_theme_states_no_gap(cx: &mut TestAppCo
 }
 
 /// The status bar reports the accessibility preferences the installed theme
-/// was asked for (spec §2.7), set as the Preferences sheet sets them
+/// was asked for (showcase-app spec §2.7), set as the Preferences sheet sets them
 /// (`demo::change_preferences`): the text-scale factor always, and a flag
 /// only while it is set -- high contrast too under kde-breeze, which has no
 /// High level and is resolved at a lower one.
@@ -17914,7 +17914,7 @@ fn a_dialog_is_open(cx: &mut VisualTestContext) -> bool {
     cx.debug_bounds("dialog-0").is_some()
 }
 
-/// Ctrl+K opens the command palette (spec §2.2, §2.8): a Dialog, with the
+/// Ctrl+K opens the command palette (showcase-app spec §2.2, §2.8): a Dialog, with the
 /// palette's Command on its surface.
 #[gpui::test]
 fn ctrl_k_opens_the_command_palette(cx: &mut TestAppContext) {
@@ -18237,7 +18237,7 @@ fn the_overlays_are_reachable(cx: &mut TestAppContext) {
     );
 }
 
-/// The palette's Dialog and its Command report themselves (spec §4.3.1,
+/// The palette's Dialog and its Command report themselves (showcase-app spec §4.3.1,
 /// §4.3.5): the Dialog's title is the Dialog's, the Command is the Command's.
 #[gpui::test]
 fn the_palette_reports_itself(cx: &mut TestAppContext) {
@@ -18262,7 +18262,7 @@ fn the_palette_reports_itself(cx: &mut TestAppContext) {
 }
 
 /// A preference changed in the Preferences sheet reaches the installed
-/// theme (spec §2.8): the showcase resolves the theme again for it and
+/// theme (showcase-app spec §2.8): the showcase resolves the theme again for it and
 /// installs it through `native_theme_gpui::apply`, which forwards the
 /// reduced motion; the Reduce motion switch, clicked, switches gpui's
 /// reduced motion on. The OS's preferences are the test's, all unset.
@@ -18300,7 +18300,7 @@ fn a_preference_reaches_the_installed_theme(cx: &mut TestAppContext) {
 }
 
 /// The High contrast switch shows what the user asked for, not the level the
-/// theme was resolved at (spec §6, resolution step 1): turned on under
+/// theme was resolved at (0.8.0 spec §6, resolution step 1): turned on under
 /// kde-breeze, which defines no High level, it reads on while the theme
 /// stays at Normal contrast, and its info says why. Under adwaita, which
 /// defines High, with a palette laid over it, High is taken and the palette
@@ -18476,7 +18476,7 @@ fn the_high_contrast_switch_shows_what_was_asked_and_says_why_it_is_not_used(
     );
 }
 
-/// The Reduce motion switch off is no request (spec v0.5.9 §5, the Step 4
+/// The Reduce motion switch off is no request (GPUI Kit 0.6.4 spec §5, the Step 4
 /// ruling the three showcases share): `forward_reduce_motion(false)` undoes
 /// only the connector's own switch and re-reads the system, so an OS request
 /// keeps motion reduced whatever the switch shows. The row and the switch's
@@ -18509,7 +18509,7 @@ fn the_reduce_motion_texts_say_that_off_is_no_request() {
 }
 
 /// A theme that fails to load is reported by an Alert across the content
-/// (spec §2.5), which reports itself: under the page TabBar, which does not
+/// (showcase-app spec §2.5), which reports itself: under the page TabBar, which does not
 /// move, and above the page.
 #[gpui::test]
 fn a_theme_error_is_an_alert(cx: &mut TestAppContext) {
@@ -18562,7 +18562,7 @@ fn a_theme_error_is_an_alert(cx: &mut TestAppContext) {
 }
 
 /// The About dialog draws its name-and-version line on its surface, and its
-/// link opens the README's Compatibility table (spec §2.8). What the line
+/// link opens the README's Compatibility table (showcase-app spec §2.8). What the line
 /// and the link read is not checked here: gpui's test context reports where
 /// an element was laid out (`VisualTestContext::debug_bounds`), not the text
 /// it drew.
@@ -18628,7 +18628,7 @@ fn the_about_dialogs_link_takes_the_themes_underline(cx: &mut TestAppContext) {
         assert_eq!(
             painted > 0,
             underlined,
-            "{preset}: link.underline_enabled is {underlined}, and the About dialog's resting Link paints {painted} underlines"
+            "{preset}: link.label(NONE).decoration is an underline: {underlined}, and the About dialog's resting Link paints {painted} underlines"
         );
         let info = settle_on(&mut cx, &showcase, OVERLAY_ABOUT_LINK);
         let text = info.as_ref().map(WidgetInfo::to_text).unwrap_or_default();
@@ -18639,7 +18639,7 @@ fn the_about_dialogs_link_takes_the_themes_underline(cx: &mut TestAppContext) {
         });
         assert_eq!(
             resting, underlined,
-            "{preset}: link.underline_enabled is {underlined}, and the About Link's info claims a resting underline: {text}"
+            "{preset}: link.label(NONE).decoration is an underline: {underlined}, and the About Link's info claims a resting underline: {text}"
         );
         assert_eq!(
             text.contains(
@@ -18723,7 +18723,7 @@ fn the_about_title_reports_the_dialog(cx: &mut TestAppContext) {
 }
 
 /// The About dialog's content is inset from its frame by the dialog's
-/// padding (spec §3.6), the reported defect. Under kde-breeze that is
+/// padding (unstated-sizes spec §3.6), the reported defect. Under kde-breeze that is
 /// `Layout_TopLevelMarginWidth`, 10px (platform-facts §2.22), measured from
 /// the frame's inner edge: upstream draws the frame with `border_1`
 /// (dialog/dialog.rs:780) and pads each section inside it with the
@@ -19205,7 +19205,7 @@ fn change_page(
 }
 
 /// After a page change, an info whose target the new frame did not draw is
-/// cleared back to the hint (spec §4.3.4 as ruled), even with the pointer
+/// cleared back to the hint (showcase-app spec §4.3.4 as ruled), even with the pointer
 /// away from every target, where leaving would otherwise keep it (§4.3.3).
 #[gpui::test]
 fn a_page_change_clears_an_info_no_longer_drawn(cx: &mut TestAppContext) {
@@ -20120,7 +20120,7 @@ fn the_layout_dump_holds_every_element_drawn(cx: &mut TestAppContext) {
 
 /// M9x CI item I2 (M9-170): each Basic list row's label is recorded for the
 /// layout dump as its text's box, centred down its row, as the iced and egui
-/// showcases record theirs: under windows-11 (rows `list.row_height` 40, no
+/// showcases record theirs: under windows-11 (rows `list.row(NONE).min_size[1]` 40, no
 /// vertical padding), `basic.list.row_N.text` is narrower than its row and
 /// centred in it to half a pixel.
 #[gpui::test]
@@ -20455,7 +20455,7 @@ fn the_segmented_controls_padding_line_names_each_side() {
 /// Where a theme states none of the segmented control's height, label font,
 /// corners, frame and separator colour, which no bundled preset leaves
 /// unstated, the theme-drawn control's info lines name upstream's own for
-/// each (spec §10, rule 0): `SEGMENT_HEIGHT`, `text_sm`, `radius_lg`, no
+/// each (0.8.0 spec §10, rule 0): `SEGMENT_HEIGHT`, `text_sm`, `radius_lg`, no
 /// frame and no line between segments, as upstream's segmented `TabBar`
 /// draws none; and where the theme states them, the stated values instead.
 #[test]
@@ -20585,7 +20585,7 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
 
 /// Segment corners the theme states as radii that differ corner by corner,
 /// which gpui cannot draw as one radius, are named in the Widget Info as
-/// not drawn, not as unstated (spec §10, rule 4); the segments are rounded
+/// not drawn, not as unstated (0.8.0 spec §10, rule 4); the segments are rounded
 /// as where the theme states none, an end segment's outer corners
 /// concentric with the track. adwaita's own 6 on every corner is drawn.
 #[test]
@@ -21306,7 +21306,7 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
 /// The Basic page's toggle button that is on says in its "state" line what
 /// it is painted with, under each platform preset's 0.8.0 theme: filled with
 /// `button.body(CHECKED).fill` where a rule states it, else with
-/// gpui-component's own `button_active`, never the pressed fill (spec §10,
+/// gpui-component's own `button_active`, never the pressed fill (0.8.0 spec §10,
 /// rule 0a); lettered in `button.label(CHECKED).color` where a rule states
 /// it, else in gpui-component's own `button_foreground`. macos-monterey
 /// states neither, so both branches are shown.
@@ -21442,10 +21442,10 @@ fn a_heading_without_a_headline_takes_the_body_or_says_what_is_unstated() {
 }
 
 /// A heading whose role states its weight but no size keeps the weight and
-/// takes the body's size and line box (spec §4, `Typography::over_body`),
+/// takes the body's size and line box (0.8.0 spec §4, `Typography::over_body`),
 /// its home still the headline; where the body states no size or line
 /// height either, the showcase's own `text_base` for the size alone and the
-/// Label's own line box (spec §10, rule 0, per property), and its info says
+/// Label's own line box (0.8.0 spec §10, rule 0, per property), and its info says
 /// each, naming the body's home: kde-breeze's headline with its size
 /// cleared, then with the body's size and both line heights cleared too.
 #[test]
@@ -21517,9 +21517,9 @@ fn a_heading_without_a_size_keeps_its_weight() {
 }
 
 /// A heading whose role states its size but no weight keeps the size and
-/// its line box and takes the body's weight (spec §4,
+/// its line box and takes the body's weight (0.8.0 spec §4,
 /// `Typography::over_body`); where the body states no weight either, the
-/// showcase's own semibold for the weight alone (spec §10, rule 0, per
+/// showcase's own semibold for the weight alone (0.8.0 spec §10, rule 0, per
 /// property), and its info says so, naming the body's home: kde-breeze's
 /// headline with its weight cleared, then the body's too.
 #[test]
@@ -21575,7 +21575,7 @@ fn a_heading_without_a_weight_keeps_its_size() {
 }
 
 /// A heading role whose slot states no family is lettered in the body's
-/// (spec §4, `Typography::over_body`), its home still the slot's, and in
+/// (0.8.0 spec §4, `Typography::over_body`), its home still the slot's, and in
 /// the slot's own family where it states one: kde-breeze's caption,
 /// headline and first-level title with their family cleared, then the
 /// headline's set to a family of its own.
@@ -22471,7 +22471,7 @@ fn checkbox_homes(
         } else {
             WidgetState::NONE
         };
-    // Whether a rule states the indicator's `bit` for `DISABLED`, by spec §2's two queries.
+    // Whether a rule states the indicator's `bit` for `DISABLED`, by 0.8.0 spec §2's two queries.
     let ruled = |bit| {
         two_queries(WidgetState::DISABLED, off)
             .into_iter()
@@ -22711,14 +22711,14 @@ fn checkbox_homes(
 
 /// `switch_hover_stated` decides as `SwitchLook::of` does, on
 /// kde-breeze light patched so that a rule with no required state clears
-/// the hovered track's fill at every state (spec §2: a later rule without
+/// the hovered track's fill at every state (0.8.0 spec §2: a later rule without
 /// required states clears the `from_state` bit) and the tracks are
 /// translucent: a `HOVER` rule; one beside a `HOVER|CHECKED` rule differing
 /// from the checked track, and beside one equal to it; a `HOVER|CHECKED`
 /// rule alone, which the query with `HOVER` alone does not see and the
-/// checked track's own query asking `HOVER` does (spec §2's two queries,
+/// checked track's own query asking `HOVER` does (0.8.0 spec §2's two queries,
 /// `from_state`), so it states the checked track's hover only; none. The
-/// look draws the hovered track's own fill (spec §9, step 2), so a hover
+/// look draws the hovered track's own fill (0.8.0 spec §6, step 2), so a hover
 /// stated equal to the checked track is stated but draws as that track.
 #[cfg(feature = "widgets")]
 #[test]
@@ -23037,7 +23037,7 @@ fn look_findings(
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (spec
+/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -24335,10 +24335,10 @@ fn a_hovered_tool_button_takes_the_toolbars_outline(cx: &mut TestAppContext) {
 /// toolbar's hovered fill (macos-tahoe, both modes, with that fill stated
 /// for no state at `HOVER`: a rule of no required state, forbidding every
 /// state but `HOVER` a rest query's look depends on, restates the rest
-/// fill, which clears the `from_state` bit queried at `HOVER`, spec §2,
+/// fill, which clears the `from_state` bit queried at `HOVER`, 0.8.0 spec §2,
 /// `from_state`; every bundled preset states one), is filled as
 /// gpui-component's own toolbar button, its ghost one: `accent`, at half
-/// alpha in dark mode (spec §10, rule 0), not the flat button's
+/// alpha in dark mode (0.8.0 spec §10, rule 0), not the flat button's
 /// `secondary_hover`; and its info claims that.
 #[gpui::test]
 fn a_hovered_tool_button_with_no_stated_fill_is_gpui_components_own(cx: &mut TestAppContext) {
@@ -24611,7 +24611,7 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label(cx: &mut TestAppCont
 /// checked colour; a second click checks it again. Under ios-13 light,
 /// which states no `toolbar.button(CHECKED).fill`, it is filled as
 /// gpui-component's own selected ghost, `secondary_active` as the connector
-/// themes it (spec §10, rule 0a), never by a chain into a pressed fill, and
+/// themes it (0.8.0 spec §10, rule 0a), never by a chain into a pressed fill, and
 /// its info claims that fill and the variant's text, the fill being the one
 /// painted (none where `secondary_active` is transparent).
 #[gpui::test]
@@ -24781,7 +24781,7 @@ fn the_basic_edit_button_is_checked_and_switches(cx: &mut TestAppContext) {
 /// refinement's transparent fill there or not, the variant built from the
 /// toolbar's states or fallen back on the Ghost: where the builder applies,
 /// the checked fill where stated, else gpui-component's own selected
-/// ghost's, never a pressed fill (spec §10, rule 0a); else none where the
+/// ghost's, never a pressed fill (0.8.0 spec §10, rule 0a); else none where the
 /// rest fill is cleared; else the variant's selected fill, the toolbar's
 /// pressed fill where the variant takes it, else the variant's own pressed
 /// fill. A part stating nothing is built, and kde-breeze's stated checked
@@ -25029,7 +25029,7 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
 /// takes `layout.window_margin` and `layout.section_gap`, a row of controls
 /// `layout.widget_gap`, each none where the theme states none, as the Basic
 /// page lays them out; a distance of another role is a named constant of
-/// the showcase's, with its comment and its info line (spec §3.1).
+/// the showcase's, with its comment and its info line (unstated-sizes spec §3.1).
 ///
 /// The gate reads `pages/` and `demo.rs`, whose builders lay out much of
 /// the pages' content. A `_0` size sets none and passes. A distance inside
@@ -25321,7 +25321,7 @@ fn an_unstated_layout_spaces_no_page(cx: &mut TestAppContext) {
     );
 }
 
-/// The side-panel toggle while the panel is open is checked (spec §10, rule
+/// The side-panel toggle while the panel is open is checked (0.8.0 spec §10, rule
 /// 0a): under kde-breeze light, which states the flat button's checked fill
 /// apart from its pressed one, it is painted in
 /// `button.body(CHECKED; variant=Flat).fill`
@@ -25404,7 +25404,7 @@ fn toggle_icon_colour(
 /// The open side panel's toggle under a theme that states no checked flat
 /// fill or label (macos-monterey light states none) is drawn in
 /// gpui-component's own selected ghost's colours, `secondary_active` and
-/// `secondary_foreground` (spec §10, rule 0a), never in a pressed colour of
+/// `secondary_foreground` (0.8.0 spec §10, rule 0a), never in a pressed colour of
 /// the theme's. `apply` installs `secondary_active` from the flat button's
 /// pressed fill, so the two tokens are set here, after it, to the installed
 /// Theme's `accent` and `accent_foreground`, apart from the theme's flat
@@ -25474,7 +25474,7 @@ fn an_unstated_checked_toggle_is_the_selected_ghost_not_the_pressed_one(cx: &mut
 }
 
 /// The open side panel's toggle letters its icon in
-/// `button.label(CHECKED; variant=Flat).color` where a rule states it (spec
+/// `button.label(CHECKED; variant=Flat).color` where a rule states it (0.8.0 spec
 /// §10, rule 0a), and its info names it: under kde-breeze light with that
 /// label patched to the theme's `colors.window.border`, apart from
 /// gpui-component's own selected ghost's `secondary_foreground`.
@@ -25597,7 +25597,7 @@ fn the_toggles_icon_takes_the_stated_flat_icon_colour(cx: &mut TestAppContext) {
 }
 
 /// The Pages menu's icon is tinted in `button.icon(NONE; variant=Flat).color`
-/// where the theme states it (spec §10, rule 0), as the closed side-panel
+/// where the theme states it (0.8.0 spec §10, rule 0), as the closed side-panel
 /// toggle's is, and the page row's info names it: kde-breeze light states
 /// none, and the row's info has no "icon colour" line; patched to state one,
 /// it names that colour. The drawn caret's colour is not read: the Icon keeps
@@ -25778,7 +25778,7 @@ fn shown_note(info: Option<&WidgetInfo>, what: &str) -> Option<String> {
 /// Each distance of the showcase's own that the theme states nothing for,
 /// on the pages, inside their widget samples and in the inspector's
 /// swatches, is a named constant whose size the info of what it spaces
-/// prints, at the rem the window lays it out at (spec §3.1). Where the
+/// prints, at the rem the window lays it out at (unstated-sizes spec §3.1). Where the
 /// sample's info is not the one its middle shows -- a Collapsible's content
 /// and an animated icon's card report their children, a theme-drawn
 /// Separator sample that is listed takes no room -- the info is read from
@@ -26443,7 +26443,7 @@ fn an_upstream_tab_bars_height_note_follows_the_native_theme() {
     ));
     assert!(
         note.contains("Nothing applies it"),
-        "with no native theme the page tab bar's height note does not say nothing applies tab.min_height: {note:?}"
+        "with no native theme the page tab bar's height note does not say nothing applies tab.tab(NONE).min_size[1]: {note:?}"
     );
 }
 
@@ -27069,7 +27069,7 @@ fn icon_side(
 /// A set that gives its icons as pixels -- SF Symbols, Segoe Fluent --
 /// has them drawn on the Basic page as the Icons page draws them, as
 /// images, never the icon's name in its place (M9-163): each icon Button
-/// shows its role's image at `toolbar.icon_size`, says it is an icon
+/// shows its role's image at `toolbar.button_icon(NONE).size`, says it is an icon
 /// Button, and each sized folder cell shows its image at its size.
 #[cfg(feature = "material-icons")] // the bundled set the pixels stand in for
 #[gpui::test]
@@ -27123,7 +27123,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
         assert_eq!(
             icon.map(|b| (b.size.width, b.size.height)),
             Some((toolbar, toolbar)),
-            "{button}: the set's pixels for {} are not drawn as its icon at toolbar.icon_size",
+            "{button}: the set's pixels for {} are not drawn as its icon at toolbar.button_icon(NONE).size",
             role.name()
         );
         let image = raster_bounds(&mut cx, selector);
@@ -27196,7 +27196,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
 /// Part A's review, item 13(c): the page row's rule is laid out under the
 /// tab strip, so it covers none of the strip's pixels: under macos-tahoe at
 /// scale 1, where the rule is one device pixel thick for its 0.5 px
-/// `separator.line_width`, its top is the strip's bottom, where a margin of
+/// `separator.thickness`, its top is the strip's bottom, where a margin of
 /// the stated 0.5 and an offset of -0.5 rounded to nothing and laid the rule
 /// over the strip's last row.
 #[cfg(feature = "widgets")]
@@ -27649,7 +27649,7 @@ fn the_window_frame_takes_the_installed_themes_mode(cx: &mut TestAppContext) {
     }
 }
 
-/// Under macos-tahoe, whose `separator.line_width` is 0.5, on a 1x display
+/// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
 /// -- the macOS runners' -- the Basic page's Separator and the page row's
 /// rule are one device pixel thick, as gpui draws the preset's 0.5 px
 /// frames, where they took no room and painted nothing (M9-165).
@@ -27684,7 +27684,7 @@ fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
 /// Basic page's Separator, the page row's rule and the Basic table's two grid
 /// lines are painted as filled quads at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
-/// `separator.line_width` 0.5 thick that took no room and the two lines a
+/// `separator.thickness` 0.5 thick that took no room and the two lines a
 /// border one device pixel thick that no renderer shades (the connector's
 /// `a_separator_is_painted_as_a_filled_line_at_scale_one` gives the shaders'
 /// lines).
@@ -27730,10 +27730,10 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     );
     for id in ["basic.separator.line", "chrome.page_tabs.rule"] {
         let n = filled(line, drawn.get(id).copied());
-        assert!(n >= 1, "{id}: no filled quad of separator.line_color");
+        assert!(n >= 1, "{id}: no filled quad of separator.color");
     }
     // The in-window menu's separators, `widgets::Separator`s in
-    // menu.separator_color (part B's review, item 14(c)).
+    // menu.separator(NONE).fill (part B's review, item 14(c)).
     let opened = cx.update(|window, cx| {
         let menus = showcase.read(cx).menus.clone();
         menus.update(cx, |m, cx| m.open_named("theme", false, window, cx))
@@ -27767,13 +27767,13 @@ fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     });
     assert!(
         n >= 1,
-        "chrome.menu.theme.separator_1 at {separator:?}: no filled quad of menu.separator_color"
+        "chrome.menu.theme.separator_1 at {separator:?}: no filled quad of menu.separator(NONE).fill"
     );
 }
 
 /// Under windows-11's metrics, where the chosen set has no ChevronDown the
 /// page row's menu button still shows upstream's caret (M9-168): the
-/// button holds the caret beside the theme's `button.border.padding`, where
+/// button holds the caret beside the theme's `button.body(NONE).padding`, where
 /// the caret-only Button, laid out as an icon Button of a fixed side
 /// (gpui-component 0.9.1 `button/button.rs:684-691`, `size_5`), gave the
 /// stated side padding the whole of that side and the caret none.
@@ -28858,7 +28858,8 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
         "unpatched, unchecked"
     );
     // Checked, kde-breeze states Breeze's disabled checked frame for `DISABLED|CHECKED`, which
-    // the query at that state asking `DISABLED` states for `DISABLED` (spec §2's two queries).
+    // the query at that state asking `DISABLED` states for `DISABLED` (0.8.0 spec §2's two
+    // queries).
     assert_eq!(
         CheckboxLook::of(&r, true, true)
             .ok()
@@ -28912,7 +28913,7 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
 /// `DISABLED` (every bundled preset states one: a rule of no required
 /// state, forbidding every state but `DISABLED` a rest query's look depends
 /// on, restates the rest fill, which clears the `from_state` bit queried at
-/// `DISABLED`, spec §2, `from_state`), gpui-component's own disabled fill
+/// `DISABLED`, 0.8.0 spec §2, `from_state`), gpui-component's own disabled fill
 /// (gpui-component 0.10.0 checkbox.rs:286-290, :359-362): a checked box's
 /// the enabled home at half alpha, under a role that says so, an unchecked
 /// box's the enabled home under "fill". The showcase shows no disabled
@@ -28980,7 +28981,7 @@ fn menu_look_of(r: &native_theme::ResolvedTheme) -> Result<crate::demo::MenuLook
 
 /// The menus' look (`demo::MenuLook::of`) takes, property by property, what
 /// the theme states, and where it leaves one property without a value gpui
-/// can take, upstream's own for that property alone (spec §10, rule 0), the
+/// can take, upstream's own for that property alone (0.8.0 spec §10, rule 0), the
 /// rows' look being the Overlays rows' (`demo::MenuRowsLook`): kde-breeze
 /// light's menu parts with `menu.item_label(NONE).color` and
 /// `menu.panel(NONE).fill` cleared draw a resting row in
@@ -29052,7 +29053,7 @@ fn a_menu_property_the_theme_leaves_unstated_alone_takes_upstreams_own() -> Resu
 /// A stroke a rule states for a menu row's hover or pressed state in a form
 /// gpui cannot draw (`Stroke::Complex`, a stroke per side not reduced) is
 /// reported unmapped, not unstated (`demo::state_stroke_unmapped`), and the
-/// row keeps gpui-component's own outline for the state (spec §10, rule 0):
+/// row keeps gpui-component's own outline for the state (0.8.0 spec §10, rule 0):
 /// kde-breeze light's menu parts with `menu.item(HOVER)` and
 /// `menu.item(PRESSED)` stroked per side by a rule for the state draw no
 /// hover outline and no pressed one, and the Overlays row's info says each
@@ -29229,13 +29230,13 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
 
 /// A hovered menu row, in the menus (`demo::MenuLook`) and the Overlays
 /// page's rows (`demo::MenuRowsLook`), is filled and lettered in what a rule
-/// states for `menu.item(HOVER)` and `menu.item_label(HOVER)` (spec §2,
+/// states for `menu.item(HOVER)` and `menu.item_label(HOVER)` (0.8.0 spec §2,
 /// `from_state`), and where none does in gpui-component's own `accent` and
 /// `accent_foreground`, the colours the connector writes there
 /// (`native_theme_gpui::to_theme`): kde-breeze light, which states both for the hover
 /// state, and the same theme patched by a rule with no required state that
 /// writes the item's fill and label colour, so the hover query still finds
-/// a value but no longer one stated for the state (spec §2: a later rule
+/// a value but no longer one stated for the state (0.8.0 spec §2: a later rule
 /// without required states clears the `from_state` bit), and the rows do
 /// not take it.
 #[test]

@@ -119,8 +119,8 @@ struct ResolvedColors {
     tab_active_bg: Hsla,
     tab_active_fg: Hsla,
     tab_bar_bg: Hsla,
-    // The segmented control's own track, which the model states in a struct
-    // of its own rather than in `TabTheme`.
+    // The segmented control's own track, which the model states in a widget
+    // of its own, `SegmentedControlWidget`'s `track`.
     segmented_bg: Hsla,
     tab_fg: Hsla,
     title_bar_bg: Hsla,
@@ -213,7 +213,7 @@ pub(crate) struct SliceColors {
     // from the generic border.
     pub(crate) list_grid: Hsla,
     // The header row's own fill and text, which the model states separately
-    // from the list body (`list.header_background`, `list.header_font`).
+    // from the list body (`list.header(NONE).fill`, `list.header_label(NONE).color`).
     pub(crate) list_header_bg: Hsla,
     pub(crate) list_header_fg: Hsla,
     pub(crate) alternate_row: Hsla,
@@ -345,7 +345,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     // (gpui-component `src/theme/schema.rs:268-269`); see `ResolvedColors`.
     // `Toggle` reads the same token for its pressed state
     // (`src/button/toggle.rs:163, 216`), where Adwaita, Windows 11 and Material
-    // would want `segmented_control.active_background`; the menu family has
+    // would want `segmented_control.segment(SELECTED).fill`; the menu family has
     // seven readers to its one, and no value serves both. Tier U.
     tc.accent = c.menu_hover_bg;
     tc.accent_foreground = c.menu_hover_fg;
@@ -357,7 +357,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     // the transparent fill that variant paints in every state
     // (`button/button.rs:1224, 1300, 1342` against `:1218, 1295, 1335`), so
     // they take the platform's hover and pressed link text. Feeding
-    // `link.hover_background` into `link_hover` painted a ~9 % alpha fill as
+    // `link.container(HOVER).fill` into `link_hover` painted a ~9 % alpha fill as
     // a label.
     tc.link_hover = c.link_hover_fg;
     tc.link_active = c.link_active_fg;
@@ -428,7 +428,7 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 /// The 28 `button*` fields gpui-component reads for `Button`
 /// (`src/button/button.rs:1014-1079`) take the values the semantic fields their
 /// variant used in 0.5.1 (`0.5.1 src/button/button.rs:642-647, 936-941`), so a
-/// native theme's solid button surfaces render as before (spec §6.1). Nothing
+/// native theme's solid button surfaces render as before (v0.5.8 spec §6.1). Nothing
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
 /// The push button's hovered and pressed slots, `button_hover`,
 /// `button_active` and their `button_secondary_*` pair, are the connector's
@@ -470,7 +470,7 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.list_even = c.alternate_row;
     // The column header's own fill, which upstream paints as the header row
     // (`table/column.rs:302`, `table/state.rs:1864, :2131`,
-    // `table/table.rs:199`) and the model states as `list.header_background`.
+    // `table/table.rs:199`) and the model states as `list.header(NONE).fill`.
     // Not the window background: that is the surface the header sits on,
     // not the header.
     tc.list_head = c.list_header_bg;
@@ -487,7 +487,7 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.table_even = tc.list_even;
     tc.table_head = c.list_header_bg;
     // The header row's own text (`table/table.rs:200`,
-    // `table/state.rs:2132`): `list.header_font.color`, not the muted
+    // `table/state.rs:2132`): `list.header_label(NONE).color`, not the muted
     // foreground upstream falls back to (`theme/schema.rs:1025`).
     tc.table_head_foreground = c.list_header_fg;
     // The grid line between rows and columns (`table/table.rs:203`,
@@ -507,7 +507,7 @@ fn assign_list_table(tc: &mut ThemeColor, c: &ResolvedColors) {
     // Qt's `Mid` on KDE, which would all but vanish under a chart in dark
     // mode, and stays `table_row_border`'s (above).
     tc.chart_grid = c.separator;
-    // Derivation (spec §6.2): upstream paints a table footer
+    // Derivation (v0.5.8 spec §6.2): upstream paints a table footer
     // (`table/table.rs:340-341`) and the model states no footer colour of any
     // kind, so these stay the window's own background and muted text rather
     // than naming a native footer value there is none of.
@@ -521,9 +521,9 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.tab_active_foreground = c.tab_active_fg;
     tc.tab_bar = c.tab_bar_bg;
     // The track a `TabBar` paints for its `Segmented` variant
-    // (`tab/tab_bar.rs:410`). `ResolvedTabTheme` has no segmented field, but
-    // `SegmentedControlTheme` is the model's struct for exactly this control,
-    // so the token takes its background (Issue 42). The active segment is not
+    // (`tab/tab_bar.rs:410`). `SegmentedControlWidget` is the model's widget
+    // for exactly this control, so the token takes its track's fill,
+    // `segmented_control.track(NONE).fill` (Issue 42). The active segment is not
     // reachable: upstream fills it with `tokens.background`
     // (`tab/tab.rs:301`) and labels it `tab_active_foreground` (`:299`).
     tc.tab_bar_segmented = c.segmented_bg;
@@ -634,10 +634,10 @@ fn assign_misc(tc: &mut ThemeColor, c: &ResolvedColors, is_dark: bool) {
 
     // Per-widget resolved switch colors (Issue 20: via ResolvedColors cache)
     tc.switch = c.switch_unchecked;
-    // Issue 51: switch.checked_background is not mapped because gpui-component's
+    // Issue 51: switch.track(CHECKED).fill is not mapped because gpui-component's
     // ThemeColor has no checked-state field for switches. The unchecked background
     // is the only mappable slot. Callers needing checked-state styling pass
-    // `variants::switch_color(n)`, resolved.switch.checked_background, to
+    // `variants::switch_color(n)`, resolved.switch.track(CHECKED).fill, to
     // `Switch::color`, the per-instance receiver upstream offers.
     tc.switch_thumb = c.switch_thumb;
 
@@ -647,7 +647,7 @@ fn assign_misc(tc: &mut ThemeColor, c: &ResolvedColors, is_dark: bool) {
     // Per-widget resolved caret from input (Issue 20: via ResolvedColors cache)
     tc.caret = c.input_caret;
 
-    // Status bar: direct sources (spec §6.2).
+    // Status bar: direct sources (v0.5.8 spec §6.2).
     tc.status_bar = c.status_bar;
     tc.status_bar_border = c.status_bar_border;
 }
@@ -1876,13 +1876,13 @@ mod tests {
             tc.sidebar_accent, default.sidebar_accent,
             "sidebar_accent should be set"
         );
-        // sidebar_border comes from window.border.color which may use placeholder
+        // sidebar_border comes from sidebar.container(NONE).stroke.color which may use placeholder
         // defaults binding; Phase 51 will wire proper per-widget border inheritance.
         // assert_ne test skipped for sidebar_border due to placeholder bindings.
 
         // Title bar / window fields
         assert_ne!(tc.title_bar, default.title_bar, "title_bar should be set");
-        // title_bar_border comes from window.border.color -- same placeholder note.
+        // title_bar_border comes from window.frame(normal).stroke.color -- same placeholder note.
         // assert_ne test skipped for title_bar_border due to placeholder bindings.
         let _ = (tc.sidebar_border, tc.title_bar_border); // fields are populated, just may match default
         Ok(())

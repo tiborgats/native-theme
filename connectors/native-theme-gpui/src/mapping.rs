@@ -11,7 +11,7 @@
 //! name, mode or accessibility preferences are passed; and each returns
 //! [`Mapped`]: the value, or the [`Unmapped`] source it needs that the theme
 //! leaves unstated. Where the theme states nothing for a value the toolkit
-//! has one of its own for, the toolkit's stays (spec §10, rule 0).
+//! has one of its own for, the toolkit's stays (0.8.0 spec §10, rule 0).
 //!
 //! Each function reads the model at the homes of the values it needs, by
 //! the query each home names, and hands the values to the crate's
@@ -21,7 +21,7 @@
 //!
 //! A value of a state the theme may give no rule (a button's pressed or
 //! checked fill, the pressed scrollbar thumb, ...) is read only where the
-//! property's `from_state` bit is set at the state (spec §2): a query at a
+//! property's `from_state` bit is set at the state (0.8.0 spec §2): a query at a
 //! state the theme gives no rule returns the part without that state
 //! instead, so the read is `None` there, and the function it is handed to
 //! takes its own fallback for it (`geometry_of` gives the pressed thumb
@@ -111,15 +111,15 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<Hsla> {
 }
 
 /// A part's fill as the builders draw it, `None` where it is not stated:
-/// gpui-component's own there (spec §10, rule 0). A fill stated as none is
-/// transparent, and a layered paint gives its fallback colour (spec §10,
+/// gpui-component's own there (0.8.0 spec §10, rule 0). A fill stated as none is
+/// transparent, and a layered paint gives its fallback colour (0.8.0 spec §10,
 /// rule 2: each solid layer its colour, each material its fallback, the
 /// topmost opaque one).
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for gpui to paint (spec §10,
+/// gradients, which have no single colour for gpui to paint (0.8.0 spec §10,
 /// rule 4), never gpui-component's own in their place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
     if part.stated.contains(PartStated::FILL) {
@@ -142,13 +142,13 @@ fn fill_color_of(part: &PartStyle) -> Option<Color> {
 }
 
 /// A part's stroke colour, where stated as one stroke of one colour, in any
-/// alignment; stated as none, transparent, no line (spec §10, rule 2), as
+/// alignment; stated as none, transparent, no line (0.8.0 spec §10, rule 2), as
 /// [`fill_color_of`] reads a fill stated as none: a builder draws it at the
 /// width [`stroke_width`] gives none, 0, and a colour token, which has no
 /// width to say "none" by, is transparent.
 ///
 /// gpui paints a quad's border over its background, inside its bounds, so
-/// the fill runs under the whole border: `StrokeAlign::Inside` (spec §2,
+/// the fill runs under the whole border: `StrokeAlign::Inside` (0.8.0 spec §2,
 /// below `PartStyle`), which it draws from the stated colours. Under an
 /// opaque stroke the three alignments paint the same picture, so `Center`
 /// and `Outside` are drawn exactly from the stated colours too. A
@@ -156,7 +156,7 @@ fn fill_color_of(part: &PartStyle) -> Option<Color> {
 /// band where the theme has it end at the band's centre line or inner edge;
 /// no border colour can take the fill away there, and each builder gives a
 /// part as one style refinement, which gpui paints as one quad, so gpui's
-/// extent stays and the connector's README records the limit (spec §10,
+/// extent stays and the connector's README records the limit (0.8.0 spec §10,
 /// rule 4).
 pub(crate) fn stroke_color(part: &PartStyle, home: &'static str) -> Mapped<Hsla> {
     if part.stated.contains(PartStated::STROKE) && matches!(part.stroke.prevailing(), Stroke::None)
@@ -169,7 +169,7 @@ pub(crate) fn stroke_color(part: &PartStyle, home: &'static str) -> Mapped<Hsla>
 /// A part's stroke colour as `stroke_color` reads one stroke, `None` where
 /// it is not stated, stated as none (no line: [`stroke_width_of`] gives 0),
 /// or stated in a form gpui cannot draw (not one stroke of one colour). A
-/// per-side stroke is read as [`Stroke::prevailing`] gives it (spec §10,
+/// per-side stroke is read as [`Stroke::prevailing`] gives it (0.8.0 spec §10,
 /// rule 2): a fourth side's other colour is not drawn.
 pub fn stroke_color_of(part: &PartStyle) -> Option<Hsla> {
     match &part.stroke.prevailing() {
@@ -181,7 +181,7 @@ pub fn stroke_color_of(part: &PartStyle) -> Option<Hsla> {
 }
 
 /// A part's stroke width, where stated as one stroke, in any alignment (the
-/// band lies inside the part's box in each, spec §2), or as none, which is
+/// band lies inside the part's box in each, 0.8.0 spec §2), or as none, which is
 /// no width.
 pub(crate) fn stroke_width(part: &PartStyle, home: &'static str) -> Mapped<f32> {
     stated(stroke_width_of(part), home)
@@ -219,7 +219,7 @@ pub(crate) const PILL_RADIUS: f32 = 9999.0;
 /// it is not stated, or stated as per-corner radii that differ, or as a
 /// concentric radius, which needs the container's. gpui's corner is
 /// circular, so a continuous curve is drawn as the circular corner of its
-/// radius (spec §10, rule 2).
+/// radius (0.8.0 spec §10, rule 2).
 pub fn radius_of(part: &PartStyle) -> Option<f32> {
     if !part.stated.contains(PartStated::CORNERS) {
         return None;
@@ -282,14 +282,14 @@ fn state_option(value: Option<Hsla>, ruled: bool, home: &'static str) -> Mapped<
 /// A part's fill as [`fill_of`] reads it, where a rule states it for the
 /// queried state (its `from_state` bit); `None` where none does, a soft
 /// option's unset value. The rule is for some flag of the query, not a
-/// given one (spec §2, `from_state`): a reader that keeps the toolkit's own
-/// treatment of one flag over a value stated for another asks spec §2's two
+/// given one (0.8.0 spec §2, `from_state`): a reader that keeps the toolkit's own
+/// treatment of one flag over a value stated for another asks 0.8.0 spec §2's two
 /// queries, that flag alone and its own query asking it ([`StyleQuery::asking`]).
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (spec §10, rule 4).
+/// gradients (0.8.0 spec §10, rule 4).
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -299,12 +299,12 @@ pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Hsla
 }
 
 /// A part's stroke colour as `state_stroke_color` reads it, a stroke stated
-/// as none transparent, no line (spec §10, rule 2); `None` where no rule
+/// as none transparent, no line (0.8.0 spec §10, rule 2); `None` where no rule
 /// states it for the queried state, or it is stated in a form gpui cannot
 /// draw (not one stroke of one colour, nor none). The rule is for some flag
-/// of the query, not a given one (spec §2, `from_state`): a reader that
+/// of the query, not a given one (0.8.0 spec §2, `from_state`): a reader that
 /// keeps the toolkit's own treatment of one flag over a value stated for
-/// another asks spec §2's two queries: that flag alone, its own query asking it.
+/// another asks 0.8.0 spec §2's two queries: that flag alone, its own query asking it.
 pub fn state_stroke_color_of(part: &PartStyle) -> Option<Hsla> {
     if !part.from_state.contains(PartStated::STROKE) {
         return None;
@@ -317,9 +317,9 @@ pub fn state_stroke_color_of(part: &PartStyle) -> Option<Hsla> {
 
 /// A text style's colour as `state_text_color` reads it, `None` where no
 /// rule states it for the queried state or it is not stated. The rule is
-/// for some flag of the query, not a given one (spec §2, `from_state`): a
+/// for some flag of the query, not a given one (0.8.0 spec §2, `from_state`): a
 /// reader that keeps the toolkit's own treatment of one flag over a value
-/// stated for another asks spec §2's two queries: that flag alone, its own query asking it.
+/// stated for another asks 0.8.0 spec §2's two queries: that flag alone, its own query asking it.
 pub fn state_text_color_of(text: &TextStyle) -> Option<Hsla> {
     text.from_state
         .contains(TextStated::COLOR)
@@ -426,7 +426,7 @@ fn focus_band_of(r: &ResolvedTheme) -> Mapped<bool> {
 }
 
 /// The scroll bar's thumb at rest: the handle of a view without the focus,
-/// where 0.7.2's `scrollbar.thumb_color` lives on kde-breeze (spec §5, S3);
+/// where 0.7.2's `scrollbar.thumb_color` lives on kde-breeze (0.8.0 spec §5, S3);
 /// a theme with no rule for that state returns the plain thumb, the field's
 /// home elsewhere.
 ///
@@ -447,7 +447,7 @@ fn thumb_at_rest(r: &ResolvedTheme) -> Mapped<Hsla> {
 
 /// The rest thumb `thumb`'s fill, where stated; where the theme leaves it
 /// unstated, gpui-component's own `scrollbar_thumb` in `upstream`, which
-/// gpui-base's own thumb also takes (spec §10, rule 0).
+/// gpui-base's own thumb also takes (0.8.0 spec §10, rule 0).
 fn rest_thumb_fill(thumb: &PartStyle, upstream: &ThemeColor) -> Mapped<Hsla> {
     Ok(fill_of(thumb, "scrollbar.thumb(UNFOCUSED_VIEW).fill")?.unwrap_or(upstream.scrollbar_thumb))
 }
@@ -476,7 +476,7 @@ fn list_row_hover(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// gpui-component's own colours of the theme's scheme, its default theme's
 /// (`ThemeColor::light()` and `dark()`, gpui-component 0.10.0
 /// `theme/theme_color.rs:552-561`, `theme/default-theme.json`): what a
-/// widget shows in a state the theme states nothing for (spec §10, rule 0).
+/// widget shows in a state the theme states nothing for (0.8.0 spec §10, rule 0).
 fn upstream_colors(r: &ResolvedTheme) -> std::sync::Arc<ThemeColor> {
     if r.is_dark() {
         ThemeColor::dark()
@@ -488,8 +488,8 @@ fn upstream_colors(r: &ResolvedTheme) -> std::sync::Arc<ThemeColor> {
 /// A hovered menu item's fill, `accent`, which gpui-component paints a
 /// hovered item in over its unfilled rest (gpui-component 0.10.0
 /// `menu/menu_item.rs:134-137`): `menu.item(HOVER).fill` where a rule states
-/// it for `HOVER` (spec §2, `from_state`), else gpui-component's own `accent`
-/// (spec §10, rule 0).
+/// it for `HOVER` (0.8.0 spec §2, `from_state`), else gpui-component's own `accent`
+/// (0.8.0 spec §10, rule 0).
 fn menu_hover_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
     state_fill_or(
         &r.menu.item(WidgetState::HOVER),
@@ -501,11 +501,11 @@ fn menu_hover_fill(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// A hovered menu item's label, `accent_foreground`, which gpui-component
 /// letters a hovered item in (gpui-component 0.10.0
 /// `menu/menu_item.rs:122, 134-137`): `menu.item_label(HOVER).color` where a
-/// rule states it for `HOVER` (spec §2, `from_state`); where a rule states
+/// rule states it for `HOVER` (0.8.0 spec §2, `from_state`); where a rule states
 /// the item's fill (`item`) for `HOVER` and none its label, the label at
-/// rest, `rest` (spec §10, rule 0a: a label is chosen for the fill it lies
+/// rest, `rest` (0.8.0 spec §10, rule 0a: a label is chosen for the fill it lies
 /// on); else gpui-component's own `accent_foreground`, `upstream`, which goes
-/// with its own `accent` fill (spec §10, rule 0).
+/// with its own `accent` fill (0.8.0 spec §10, rule 0).
 fn menu_hover_label(
     item: &PartStyle,
     label: &TextStyle,
@@ -525,8 +525,8 @@ fn menu_hover_label(
 /// ([`button_states`]), which gpui-component paints a hovered button in
 /// (gpui-component 0.10.0 `button/button.rs:1194`,
 /// `theme/schema.rs:854`): `button.body(HOVER).fill` where a rule states it
-/// for `HOVER` (spec §2, `from_state`), else gpui-component's own treatment
-/// (spec §10, rule 0): its theme's `secondary_hover` where that theme turns a
+/// for `HOVER` (0.8.0 spec §2, `from_state`), else gpui-component's own treatment
+/// (0.8.0 spec §10, rule 0): its theme's `secondary_hover` where that theme turns a
 /// button on hover (its `secondary_hover` is not its `secondary`), else the
 /// button at rest, `rest`, as that theme leaves it.
 fn button_hover_fill(part: &PartStyle, rest: Hsla, upstream: &ThemeColor) -> Mapped<Hsla> {
@@ -542,8 +542,8 @@ fn button_hover_fill(part: &PartStyle, rest: Hsla, upstream: &ThemeColor) -> Map
 /// `button_secondary_active` ([`button_states`]), which gpui-component paints
 /// a pressed button in (gpui-component 0.10.0 `button/button.rs:1278`,
 /// `theme/schema.rs:855`): `button.body(PRESSED).fill` where a rule states it
-/// for `PRESSED` (spec §2, `from_state`), else gpui-component's own treatment
-/// (spec §10, rule 0): its theme's `secondary_active` where that theme turns
+/// for `PRESSED` (0.8.0 spec §2, `from_state`), else gpui-component's own treatment
+/// (0.8.0 spec §10, rule 0): its theme's `secondary_active` where that theme turns
 /// a button pressed (its `secondary_active` is not its `secondary`), else the
 /// button at rest, `rest`, as that theme leaves it. Always `Some`: the 0.7.2
 /// model's `None`, the connector's darkening of the rest fill
@@ -562,7 +562,7 @@ fn button_pressed_fill(
 }
 
 /// A part's fill where a rule states it for the queried state
-/// ([`state_fill_of`]), else `upstream`, gpui-component's own (spec §10,
+/// ([`state_fill_of`]), else `upstream`, gpui-component's own (0.8.0 spec §10,
 /// rule 0).
 fn state_fill_or(part: &PartStyle, home: &'static str, upstream: Hsla) -> Mapped<Hsla> {
     Ok(state_fill_of(part, home)?.unwrap_or(upstream))
@@ -720,7 +720,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         // `link_active` (gpui-component 0.10.0 `button/button.rs:1240, 1316`),
         // which gpui-component's own theme leaves at `link`
         // (`theme/schema.rs:977-978`): unstated for the state, the label's
-        // rest colour is gpui-component's own treatment (spec §10, rule 0).
+        // rest colour is gpui-component's own treatment (0.8.0 spec §10, rule 0).
         link_hover_fg: text_color(&link.label(WidgetState::HOVER), "link.label(HOVER).color")?,
         link_active_fg: text_color(
             &link.label(WidgetState::PRESSED),
@@ -758,9 +758,9 @@ pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
 /// (`stepper/trigger.rs:130-131`), the dock's tab panel
 /// (`dock/tab_panel.rs:545-546`) and a pressed table cell
 /// (`table/state.rs:1916`). Each is `button.body(<state>; variant=Flat).fill`
-/// where a rule states it for that state alone (spec §2, `from_state`),
-/// else gpui-component's own (spec §10, rule 0). A rule that names no variant
-/// is the flat button's too (spec §2), so a theme that states no flat rule
+/// where a rule states it for that state alone (0.8.0 spec §2, `from_state`),
+/// else gpui-component's own (0.8.0 spec §10, rule 0). A rule that names no variant
+/// is the flat button's too (0.8.0 spec §2), so a theme that states no flat rule
 /// gives it the push button's stated fills.
 pub(crate) fn flat_button_states(r: &ResolvedTheme) -> Mapped<(Hsla, Hsla)> {
     let b = &r.button;
@@ -785,10 +785,10 @@ pub(crate) fn flat_button_states(r: &ResolvedTheme) -> Mapped<(Hsla, Hsla)> {
 /// own fill of the state, which the read gives `secondary_hover` and
 /// `secondary_active` before [`flat_button_states`] replaces them. The 0.8.0
 /// model states each state's whole fill, any state layer pre-baked into it
-/// (spec §9, step 2), and gpui-component paints it in place of the rest fill,
+/// (0.8.0 spec §6, step 2), and gpui-component paints it in place of the rest fill,
 /// over what lies under the button as the rest fill is; the 0.7.2 mapping
 /// composited the 0.7.2 model's state layer over the rest fill instead
-/// (spec §3.2, C17), which drew a hovered button whose hover is its
+/// (theme-contracts spec §3.2, C17), which drew a hovered button whose hover is its
 /// translucent rest fill darker than at rest.
 fn button_states(tc: &mut ThemeColor) {
     tc.button_hover = tc.secondary_hover;
@@ -1318,7 +1318,7 @@ pub fn selection_inactive_text_color(r: &ResolvedTheme) -> Mapped<Color> {
 
 /// A part's fill where a rule states it for the queried state, as a colour
 /// of the model; `None` where none does. A fill stated as none is
-/// transparent, and a layered paint gives its fallback colour (spec §10,
+/// transparent, and a layered paint gives its fallback colour (0.8.0 spec §10,
 /// rule 2).
 fn state_fill_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Color>> {
     if !part.from_state.contains(PartStated::FILL) {
@@ -1455,7 +1455,7 @@ mod tests {
         part
     }
 
-    /// Spec §10 rule 2, for every fill read: a fill stated as none is
+    /// 0.8.0 spec §10 rule 2, for every fill read: a fill stated as none is
     /// transparent, a layered paint its fallback colour -- the top opaque
     /// layer's -- and one with no colour to fall back on (gradients only) is
     /// the home lacked; an unstated fill is none of these.
@@ -1523,7 +1523,7 @@ mod tests {
 
     /// A fill a theme states as layers that are all gradients has no single
     /// colour for gpui to paint: [`fill_of`] and [`state_fill_of`] report it
-    /// `Unmapped` at the home they are given (spec §10, rule 4), not `None`,
+    /// `Unmapped` at the home they are given (0.8.0 spec §10, rule 4), not `None`,
     /// the unstated fill gpui-component's own takes, and so do the builders
     /// that read it.
     #[test]
@@ -1688,7 +1688,7 @@ mod tests {
         Ok(())
     }
 
-    /// `button.active_background`: the pressed body's fill without a rule
+    /// `button.body(PRESSED).fill`: the pressed body's fill without a rule
     /// for the state is unset, so [`button_pressed_fill`] takes
     /// gpui-component's own treatment.
     #[test]
@@ -1701,7 +1701,7 @@ mod tests {
         Ok(())
     }
 
-    /// `scrollbar.thumb_active_color`: without a rule for the state the
+    /// `scrollbar.thumb(PRESSED).fill`: without a rule for the state the
     /// pressed thumb is the hovered one, 0.7.2's fallback.
     #[test]
     fn a_pressed_thumb_without_a_state_rule_falls_back_to_the_hover_colour() -> Mapped<()> {
@@ -1725,7 +1725,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10 rule 0 for the thumb at rest: its fill where stated, else
+    /// 0.8.0 spec §10 rule 0 for the thumb at rest: its fill where stated, else
     /// gpui-component's own `scrollbar_thumb`, in each scheme; a fill
     /// stated in a form gpui cannot paint is the home lacked.
     #[test]
@@ -1849,7 +1849,7 @@ mod tests {
         assert_eq!(stroke_color(&none, "home"), Ok(hsla(Color::TRANSPARENT)));
     }
 
-    /// Spec §10 rule 2, for every stroke colour a builder or a colour token
+    /// 0.8.0 spec §10 rule 2, for every stroke colour a builder or a colour token
     /// reads: a stroke stated as none is transparent, no line; one stroke its
     /// colour; the home lacked an unstated stroke or one per side not reduced.
     #[test]
@@ -1902,7 +1902,7 @@ mod tests {
         to_theme(&r).map(|_| ())
     }
 
-    /// `button.hover_border_color`: without a rule for `HOVER` it is unset,
+    /// `button.body(HOVER).stroke.color`: without a rule for `HOVER` it is unset,
     /// and no bordered button is built.
     #[test]
     fn a_hover_stroke_without_a_state_rule_is_unset() -> Mapped<()> {
@@ -1933,7 +1933,7 @@ mod tests {
     }
 
     /// A button body's stroke stated 3 + 1 is drawn as the uniform stroke
-    /// of the three sides' colour (spec §10, rule 2): on every preset and
+    /// of the three sides' colour (0.8.0 spec §10, rule 2): on every preset and
     /// scheme the button builder and the theme's colours are what a uniform
     /// stroke of that colour, width and alignment gives, and the part reads
     /// give that colour and width; a 2 + 2 stays unmapped.
@@ -1983,7 +1983,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §9, step 2, on the macOS presets, whose push button draws
+    /// 0.8.0 spec §6, step 2, on the macOS presets, whose push button draws
     /// nothing on hover (the hovered fill is the rest fill): in both schemes
     /// the filled buttons' hovered slots are the rest fill and their pressed
     /// slots the stated pressed fill, translucent ones included, never the
@@ -2022,7 +2022,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10 rule 0 for a hovered menu item: its fill and label where a
+    /// 0.8.0 spec §10 rule 0 for a hovered menu item: its fill and label where a
     /// rule states them for `HOVER`, else gpui-component's own `accent` and
     /// `accent_foreground`, not the item at rest; a patched theme's stated
     /// hover reaches `accent`.
@@ -2068,7 +2068,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10 rule 0a for a hovered menu item's label: a label is chosen
+    /// 0.8.0 spec §10 rule 0a for a hovered menu item's label: a label is chosen
     /// for the fill it lies on, so where a rule states the item's fill for
     /// `HOVER` and none its label, the label is the one at rest, not
     /// gpui-component's `accent_foreground`, which goes with its own `accent`
@@ -2101,7 +2101,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10 rule 0 for a hovered push button: its fill where a rule
+    /// 0.8.0 spec §10 rule 0 for a hovered push button: its fill where a rule
     /// states it for `HOVER`, else gpui-component's own `secondary_hover`
     /// where its theme turns a button on hover, else the button at rest; a
     /// patched theme's stated hover reaches `secondary_hover` and the
@@ -2143,7 +2143,7 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10 rule 0 for a pressed push button: its fill where a rule
+    /// 0.8.0 spec §10 rule 0 for a pressed push button: its fill where a rule
     /// states it for `PRESSED`, else gpui-component's own `secondary_active`
     /// where its theme turns a button pressed, else the button at rest, not
     /// the connector's darkening of the rest fill. Every preset states its
@@ -2219,7 +2219,7 @@ mod tests {
     /// The controls unfilled at rest read the flat button's hovered and
     /// pressed fills, `secondary_hover` and `secondary_active`: a flat rule
     /// reaches them and not the push button's slots; where no rule states
-    /// the flat button's state, gpui-component's own (spec §10, rule 0).
+    /// the flat button's state, gpui-component's own (0.8.0 spec §10, rule 0).
     #[test]
     fn the_unfilled_controls_take_the_flat_buttons_states() -> Mapped<()> {
         use native_theme::{
@@ -2318,7 +2318,7 @@ mod tests {
     }
 
     /// Each form of a stated radius as the one-radius read takes it: a
-    /// continuous curve drawn as the circular corner of its radius (spec §10,
+    /// continuous curve drawn as the circular corner of its radius (0.8.0 spec §10,
     /// rule 2), a pill as gpui-component's full radius, per-corner radii where
     /// the four are one; per-corner radii that differ and a concentric radius,
     /// which needs the container's, not. On a patched theme a continuous

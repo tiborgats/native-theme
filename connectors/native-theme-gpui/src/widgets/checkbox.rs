@@ -1,5 +1,5 @@
-//! `Checkbox`, `Radio` and `RadioGroup` (spec §2.1, §2.2): gpui-base's
-//! headless checkbox and radio, painted from `CheckboxTheme`.
+//! `Checkbox`, `Radio` and `RadioGroup` (gpui-widgets spec §2.1, §2.2): gpui-base's
+//! headless checkbox and radio, painted from `CheckboxWidget` and `RadioWidget`.
 
 use std::rc::Rc;
 
@@ -23,22 +23,22 @@ use crate::Mapped;
 /// platforms.
 const HOVER_GROUP: &str = "native-theme-checkbox";
 
-/// What a checkbox or a radio paints, per state, from `CheckboxTheme`
+/// What a checkbox or a radio paints, per state, from `CheckboxWidget` or `RadioWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1). The render reads only
 /// this; the tests check it leaf by leaf.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct CheckboxLook {
-    /// `checkbox.indicator_width`: the square's side, or the circle's
+    /// `checkbox.indicator(NONE).min_size[0]`: the square's side, or the circle's
     /// diameter (docs/platform-facts.md:984).
     pub indicator: Pixels,
-    /// `checkbox.radio_dot_diameter`: the dot a selected radio draws, or
+    /// `radio.dot(NONE).min_size[0]`: the dot a selected radio draws, or
     /// `None` where the theme states none or a length that is not finite --
     /// the radio then draws the check box's mark (`mark_stroke`).
     pub dot: Option<Pixels>,
-    /// `checkbox.border.corner_radius` (a radio is round instead).
+    /// `checkbox.indicator(NONE).corners` (a radio is round instead).
     pub radius: Pixels,
-    /// `checkbox.border.line_width`.
+    /// `checkbox.indicator(NONE).stroke.width`.
     pub border_width: Pixels,
     /// The indicator's fill in this state.
     pub fill: Hsla,
@@ -55,17 +55,17 @@ pub struct CheckboxLook {
     pub border: Hsla,
     /// The check mark's colour.
     pub mark: Hsla,
-    /// `checkbox.check_mark_stroke_width`: the mark's line, or `None` where the
+    /// `checkbox.checkmark(NONE).stroke_width`: the mark's line, or `None` where the
     /// theme states none or a length that is not finite -- the checkbox then
     /// draws gpui-component's `IconName::Check`, through the application's icon
     /// resolver (`set_icon_resolver`), as gpui-component's check box does.
     pub mark_stroke: Option<Pixels>,
     /// The side of the square a checkbox's mark is drawn in: the indicator
-    /// inside `checkbox.border.padding` where the theme states it, and
+    /// inside `checkbox.indicator(NONE).padding` where the theme states it, and
     /// inside its border on a side it leaves unstated -- "checkmark fills
     /// indicator" (docs/platform-facts.md:1237, §2.5).
     pub mark_size: Pixels,
-    /// Whether the theme states any side of `checkbox.border.padding`: the
+    /// Whether the theme states any side of `checkbox.indicator(NONE).padding`: the
     /// mark's box is then that square, where it is otherwise the box its
     /// line paints.
     pub mark_padded: bool,
@@ -154,7 +154,7 @@ impl CheckboxLook {
         } else {
             WidgetState::NONE
         };
-        // Spec §2's two queries: the indicator's `bit` stated for `flag` at
+        // 0.8.0 spec §2's two queries: the indicator's `bit` stated for `flag` at
         // `flag` alone or at the control's state asking `flag`.
         let ruled = |flag: WidgetState, bit| {
             [flag.into(), StyleQuery::new(flag | shown).asking(flag)]
@@ -342,7 +342,7 @@ impl CheckboxLook {
     fn from_reads(c: &CheckboxReads, checked: bool, disabled: bool) -> Option<Self> {
         let enabled_fill = if checked { c.checked } else { c.unchecked };
         // Disabled, the fill a rule states for `DISABLED`; else
-        // gpui-component's own disabled fill (spec §10, rule 0): a checked
+        // gpui-component's own disabled fill (0.8.0 spec §10, rule 0): a checked
         // box's and a radio's, checked or not, the enabled one at
         // `DISABLED_INDICATOR_ALPHA`; an unchecked box keeps its fill.
         let fill = match (disabled, c.disabled_fill) {
@@ -358,7 +358,7 @@ impl CheckboxLook {
         };
         // Disabled, the stroke a rule states for `DISABLED`; else
         // gpui-component's own disabled border, the enabled one at
-        // `DISABLED_INDICATOR_ALPHA` (spec §10, rule 0).
+        // `DISABLED_INDICATOR_ALPHA` (0.8.0 spec §10, rule 0).
         let border = match (disabled, c.disabled_border) {
             (true, Some(border)) => border,
             (true, None) => enabled_border.opacity(DISABLED_INDICATOR_ALPHA),
@@ -512,8 +512,8 @@ impl Parts {
 
     /// The control drawn from the theme: the look `of` gives, faded as one
     /// over the backdrop the caller gave or the window's,
-    /// `defaults.background_color` ([`CheckboxLook::faded_over`]); its
-    /// indicator, round when `round`, and its label in `checkbox.font`, in
+    /// `colors.window.background` ([`CheckboxLook::faded_over`]); its
+    /// indicator, round when `round`, and its label in `checkbox.label`, in
     /// the row `base` builds from these parts and the row's focus handle --
     /// the control's headless primitive, styled as the row the pointer hovers
     /// and the focus ring follows, the caller's style refined onto it after
@@ -632,7 +632,7 @@ const CHECK_VIEW_BOX: f32 = 24.;
 
 /// A checked disabled box's mark, `checked`
 /// (`checkbox.checkmark(DISABLED|CHECKED)`, asking `DISABLED`), where a rule
-/// states the mark's colour for `DISABLED` by spec §2's two queries (`from_state`):
+/// states the mark's colour for `DISABLED` by 0.8.0 spec §2's two queries (`from_state`):
 /// at `DISABLED` alone (`disabled`) or at `checked`; `None` where none does.
 ///
 /// # Errors
@@ -665,11 +665,11 @@ const DISABLED_CHECKED: native_theme::WidgetState =
 /// A disabled check box's or radio's label, `label` the label of the theme
 /// `r` at the disabled control's state asking `DISABLED`, `alone` the one at
 /// `DISABLED` alone, its home `home`: where a rule states its colour for
-/// `DISABLED` by spec §2's two queries (`from_state`), `label`'s; else
+/// `DISABLED` by 0.8.0 spec §2's two queries (`from_state`), `label`'s; else
 /// gpui-component's own disabled label,
 /// `muted_foreground` (gpui-component 0.10.0 checkbox.rs:292, :391-393;
 /// radio.rs:268-270), which the connector colours from
-/// `colors.window.foreground_muted` (spec §10, rule 0). An enabled control
+/// `colors.window.foreground_muted` (0.8.0 spec §10, rule 0). An enabled control
 /// (`disabled` false) does not draw it, and gets the label as queried.
 fn disabled_label(
     (r, disabled, alone, label): (
@@ -697,7 +697,7 @@ fn disabled_label(
 /// The fill an enabled check box or radio, `checked` or not, draws under the
 /// pointer, where a rule states one: its indicator's at `HOVER` and the
 /// control's checked state (`hovered`), the fill the engine resolves there in
-/// rule order (spec §3); checked, none where that is the checked fill (`on`'s),
+/// rule order (0.8.0 spec §3); checked, none where that is the checked fill (`on`'s),
 /// which then does not change under the pointer. `None` disabled.
 fn hovered_fill(
     hovered: &native_theme::PartStyle,
@@ -732,11 +732,11 @@ fn hovered_fill(
 /// The state a check box whose focus, checked and disabled flags are `at`
 /// queries its indicator at for its focus ring: while `mixed`,
 /// `INDETERMINATE` in place of `CHECKED` where a rule states the ring for
-/// `INDETERMINATE` by spec §2's two queries (`from_state`: at `INDETERMINATE`
+/// `INDETERMINATE` by 0.8.0 spec §2's two queries (`from_state`: at `INDETERMINATE`
 /// alone, or at that state asking it), as [`CheckboxLook::mixed`]
 /// reads the look; else `at`, the checked box's, as gpui-component draws a
 /// mixed box as a checked one (gpui-component 0.10.0 checkbox.rs:354-358;
-/// spec §10, rule 0).
+/// 0.8.0 spec §10, rule 0).
 pub(super) fn mixed_state(
     r: &native_theme::ResolvedTheme,
     at: native_theme::WidgetState,
@@ -1005,7 +1005,7 @@ fn indicator_and_label(
     (indicator, label)
 }
 
-/// A checkbox whose indicator, mark, label and states are `CheckboxTheme`'s
+/// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
 /// `Checkbox`: click, Enter and Space toggle it, a pointer press does not
 /// move focus, a disabled one is inert, and it reports itself as a checkbox
@@ -1017,7 +1017,7 @@ fn indicator_and_label(
 /// indicator and the label set their own colours and text. Without a native
 /// theme it renders gpui-component's `Checkbox`.
 ///
-/// The check mark: where the theme states `checkbox.check_mark_stroke_width`,
+/// The check mark: where the theme states `checkbox.checkmark(NONE).stroke_width`,
 /// the connector draws gpui-component's check glyph stroked at that width;
 /// where it states none, the mark is gpui-component's `IconName::Check`,
 /// resolved through the application's icon resolver
@@ -1095,7 +1095,7 @@ impl Checkbox {
 
     /// The colour under the checkbox, which a disabled one is faded over as
     /// one control ([`CheckboxLook::faded_over`]); the window's,
-    /// `defaults.background_color`, where not given.
+    /// `colors.window.background`, where not given.
     #[must_use]
     pub fn backdrop(mut self, backdrop: Hsla) -> Self {
         self.parts.backdrop = Some(backdrop);
@@ -1188,11 +1188,11 @@ impl RenderOnce for Checkbox {
 /// A radio button: [`Checkbox`]'s look in a circle (docs/platform-facts.md
 /// §2.5, :1249), on gpui-base's headless `Radio`. Activating an unchecked
 /// one requests `true`; a checked one does nothing. The mark is a dot
-/// `checkbox.radio_dot_diameter` across in `indicator_color`, centred in the
+/// `radio.dot(NONE).min_size[0]` across in `radio.dot(CHECKED).fill`, centred in the
 /// circle (:1241); where the theme states no dot size (ios-13 and the
 /// colour-scheme presets), it is gpui-component's own check glyph
 /// (radio.rs:247), drawn as [`Checkbox`]'s mark is: stroked by the connector
-/// at `checkbox.check_mark_stroke_width` where the theme states it, else
+/// at `checkbox.checkmark(NONE).stroke_width` where the theme states it, else
 /// gpui-component's `IconName::Check` through the application's icon
 /// resolver (`gpui_component::set_icon_resolver`). Its `Styled` style
 /// refines the row, as [`Checkbox`]'s does.
@@ -1258,7 +1258,7 @@ impl Radio {
 
     /// The colour under the radio, which a disabled one is faded over as one
     /// control ([`CheckboxLook::faded_over`]); the window's,
-    /// `defaults.background_color`, where not given.
+    /// `colors.window.background`, where not given.
     #[must_use]
     pub fn backdrop(mut self, backdrop: Hsla) -> Self {
         self.parts.backdrop = Some(backdrop);
@@ -1420,11 +1420,11 @@ impl CheckboxLook {
     /// indicator's fill and stroke and its mark's colour each read at
     /// `INDETERMINATE` in place of `CHECKED`, with `DISABLED` and `HOVER` as
     /// the checked box reads them, where a rule states it for
-    /// `INDETERMINATE` by spec §2's two queries (`from_state`: at
+    /// `INDETERMINATE` by 0.8.0 spec §2's two queries (`from_state`: at
     /// `INDETERMINATE` alone, or at the state it is read at asking it), and
     /// each of `DISABLED` and `HOVER` by the same two; where none does, the
     /// checked box's, as gpui-component draws an indeterminate box as a
-    /// checked one (gpui-component 0.10.0 checkbox.rs:354-358; spec §10,
+    /// checked one (gpui-component 0.10.0 checkbox.rs:354-358; 0.8.0 spec §10,
     /// rule 0).
     ///
     /// # Errors

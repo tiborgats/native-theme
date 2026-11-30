@@ -85,7 +85,7 @@ use crate::toolkit::styles::{
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
 
-/// A part's fill, where stated, as the state's whole fill (spec §9, step
+/// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
 /// fill, which paints nothing in that state.
 fn layer(part: &PartStyle, home: &'static str) -> Mapped<Layer> {

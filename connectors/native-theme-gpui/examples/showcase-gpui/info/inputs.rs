@@ -1,4 +1,4 @@
-//! What the Inputs page's widgets report about themselves (spec §3.4).
+//! What the Inputs page's widgets report about themselves (showcase-app spec §3.4).
 
 #[cfg(feature = "widgets")]
 use gpui::{Hsla, Pixels};
@@ -252,7 +252,7 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
         info.not_themeable("disabled text colour", "the window's text colour at half alpha: the editor dims its own text when disabled, in its paint preparation (gpui-base/input/base/element.rs, prepaint); geometry::input_fill gives a refined disabled field input.text(DISABLED).color to dim")
     };
     let info = info
-        .not_themeable("placeholder colour", "Tier U: input.placeholder_color is modelled from each platform's own placeholder colour -- inheritance-rules.toml lists falling back to muted_color as wrong -- but Input hands its editor the shared muted_foreground on every render and takes no colour of its own (input/input.rs, Input::render)");
+        .not_themeable("placeholder colour", "Tier U: input.placeholder(NONE).color is modelled from each platform's own placeholder colour -- inheritance-rules.toml lists falling back to muted_color as wrong -- but Input hands its editor the shared muted_foreground on every render and takes no colour of its own (input/input.rs, Input::render)");
     match field {
         InputField::Refined if styled => info,
         InputField::Refined => info.instance(
@@ -385,7 +385,7 @@ pub fn input_groups(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "native-theme-gpui/toolkit/variants.rs:64",
         ))
         .not_themeable("addon padding", "inner (Tier U)")
-        .not_themeable("addon button", "native_theme_gpui::variants::ghost_button (support::ghost_variant): flat idle, hover = secondary_hover (the platform's button.hover_background), edged in the flat button's hovered outline where a rule states it; native_theme_gpui::toolkit::variants::ghost_button where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take. The theme states no padding for it, so it keeps the group's. Upstream's own in-group ghost would hover with muted (input/group.rs, InputGroupButton::render_in_group)")
+        .not_themeable("addon button", "native_theme_gpui::variants::ghost_button (support::ghost_variant): flat idle, hover = secondary_hover (the platform's button.body(HOVER; variant=Flat).fill), edged in the flat button's hovered outline where a rule states it; native_theme_gpui::toolkit::variants::ghost_button where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take. The theme states no padding for it, so it keeps the group's. Upstream's own in-group ghost would hover with muted (input/group.rs, InputGroupButton::render_in_group)")
         .instance("groups", "a Search icon of the chosen icon theme before the field, a Copy button after it, and a note under a textarea. geometry::input refines the two single-line groups; the textarea group keeps upstream's frame")
         .instance("padding", "none from geometry::input: the showcase leaves out its padding sides, because the refinement lands on the group's frame and the Input inside it keeps its own padding (input/group.rs, render_control) -- padding the frame too would inset the field twice")
         .instance("copy", "puts the second group's text on the clipboard and says so in a notification")
@@ -498,7 +498,7 @@ pub fn native_number_input(
     // edge in any state. Where the theme states no focused edge, the
     // focused frame is edged in upstream's ring, as gpui-component's
     // NumberInput edges its own: the toolkit changes the edge colour between
-    // rest and focus (spec §10, rule 0).
+    // rest and focus (0.8.0 spec §10, rule 0).
     let drawn = Some(width);
     let focus = state_stroke_color_of(&r.input.field(WidgetState::FOCUSED));
     // A focused edge a rule states in a form gpui cannot draw is not
@@ -779,7 +779,7 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
         .config("indicator radius", format!("radius, capped at 4px: {}px", t.radius.as_f32().min(4.0)))
         .not_themeable("font colour", "carried as size and weight only. Upstream wraps a Checkbox label in a div that sets foreground itself and re-sets muted_foreground there when disabled (gpui-component/checkbox.rs, Checkbox::render), and the disabled hook applies muted_foreground before this refinement, so a carried colour would never reach the label and would displace the disabled colour of custom children (native-theme-gpui/mapping/geometry.rs, checkbox)")
         .not_themeable("unchecked fill", "input_background(), as an Input's: the window background in light mode, input faded toward transparent in dark (gpui-component/checkbox.rs, Checkbox::render)")
-        .not_themeable("indicator size", "rems(0.75 / 0.875 / 1 / 1.125) per Size (gpui-component/checkbox.rs, Checkbox::render indicator_size), so the box already scales with the platform font -- the rem is Theme::font_size. What has no route is checkbox.indicator_width, which the model states in absolute px: Size::Size falls into the same catch-all arm as Medium. Tier U for the px, not for the scaling")
+        .not_themeable("indicator size", "rems(0.75 / 0.875 / 1 / 1.125) per Size (gpui-component/checkbox.rs, Checkbox::render indicator_size), so the box already scales with the platform font -- the rem is Theme::font_size. What has no route is checkbox.indicator(NONE).min_size[0], which the model states in absolute px: Size::Size falls into the same catch-all arm as Medium. Tier U for the px, not for the scaling")
         .instance("label", label);
     toggled(info, CHECKBOX, checked, disabled)
 }
@@ -950,8 +950,8 @@ pub fn switch(
     };
     let info = info
         .not_themeable("disabled", "the track at 50%, never the thumb: gpui multiplies each primitive's alpha rather than fading the subtree as a group, so fading both would let the track show through (gpui-component/switch.rs, Switch::render disabled_bg)")
-        .not_themeable("size", "Tier U: track and thumb are px literals per Size, on children of the wrapper the refinement lands on (gpui-component/switch.rs, Switch::render), while the model states switch.track_width, track_height and thumb_diameter")
-        .not_themeable("corner radius", "fully round unless the theme's radius is under 4px, in which case the theme's is used (gpui-component/switch.rs, Switch::render radius). switch.track_radius is modelled and has no receiver")
+        .not_themeable("size", "Tier U: track and thumb are px literals per Size, on children of the wrapper the refinement lands on (gpui-component/switch.rs, Switch::render), while the model states switch.track(NONE).min_size[0], switch.track(NONE).min_size[1] and switch.thumb(CHECKED).min_size[0]")
+        .not_themeable("corner radius", "fully round unless the theme's radius is under 4px, in which case the theme's is used (gpui-component/switch.rs, Switch::render radius). switch.track(NONE).corners is modelled and has no receiver")
         .not_themeable("animation timing", "reads the theme's spring_move (gpui-component/switch.rs, Switch), the same writable Theme::motion the Accordion and Collapsible use; the connector leaves it at its default because native-theme models no motion")
         .instance("label", label);
     toggled(info, SWITCH, checked, disabled)
@@ -978,9 +978,9 @@ pub fn slider(t: &Theme, vertical: bool, range: bool) -> WidgetInfo {
             t.foreground,
             "gpui-component/slider.rs:325",
         ))
-        .not_themeable("track height", "Tier U, not an absence: slider.track_height is modelled and carried. Upstream sets h_1p5() on SliderIndicator, a child of the element the refinement lands on (gpui-component/slider.rs, Slider::render)")
-        .not_themeable("thumb size", "Tier U, not an absence: slider.thumb_diameter is modelled and carried. The thumb is built by a closure inside the indicator, deeper still than the track (gpui-component/slider.rs, Slider::render)")
-        .not_themeable("focus ring", "a ring round the thumb in ring, the theme's focus ring colour, with its alpha set to 0.5, 3px wide, two literals the theme's defaults.focus_ring_width and focus_ring_offset do not reach (gpui-component/slider.rs, THUMB_RING_WIDTH, THUMB_RING_OPACITY), grown on a spring while the slider has the focus or the pointer is over the thumb or drags it; the keys move the end thumb, which carries it (gpui-component/slider.rs:63, focused; :228, ring_color; :233-238, end_ring)")
+        .not_themeable("track height", "Tier U, not an absence: slider.track(NONE).min_size[1] is modelled and carried. Upstream sets h_1p5() on SliderIndicator, a child of the element the refinement lands on (gpui-component/slider.rs, Slider::render)")
+        .not_themeable("thumb size", "Tier U, not an absence: slider.thumb(NONE).min_size[0] is modelled and carried. The thumb is built by a closure inside the indicator, deeper still than the track (gpui-component/slider.rs, Slider::render)")
+        .not_themeable("focus ring", "a ring round the thumb in ring, the theme's focus ring colour, with its alpha set to 0.5, 3px wide, two literals the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/slider.rs, THUMB_RING_WIDTH, THUMB_RING_OPACITY), grown on a spring while the slider has the focus or the pointer is over the thumb or drags it; the keys move the end thumb, which carries it (gpui-component/slider.rs:63, focused; :228, ring_color; :233-238, end_ring)")
 }
 
 /// A slider's variant: a range state's two thumbs, a vertical one's axis.
@@ -1067,7 +1067,7 @@ fn switch_label_font_text(font: Option<&SwitchLabelFont>) -> String {
 
 /// Whether a theme-drawn switch, `checked` or not, is hovered in a colour
 /// of its own, as `SwitchLook::of` reads it: where a rule states the
-/// hovered track's fill, as spec §2's two queries say ([`two_queries`]), an
+/// hovered track's fill, as 0.8.0 spec §2's two queries say ([`two_queries`]), an
 /// unchecked one in `switch.track(HOVER).fill`, a checked one in
 /// `switch.track(HOVER|CHECKED).fill`, whatever its value.
 #[cfg(feature = "widgets")]
@@ -1085,7 +1085,7 @@ pub(crate) fn switch_hover_stated(r: &NtTheme, checked: bool) -> bool {
     }
 }
 
-/// Spec §2's two queries of a connector that keeps its own treatment of
+/// 0.8.0 spec §2's two queries of a connector that keeps its own treatment of
 /// `flag` on a part drawn at `at` (`from_state`): the part with `flag` alone,
 /// and at `at` asking `flag`; the theme states a property for `flag` where
 /// either has its bit.
@@ -1363,7 +1363,7 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
 /// cannot draw (`widgets::focus_ring_unmapped`) is named at its home.
 ///
 /// Where the theme states a ring of the part's own (`own`, the part at its
-/// focused state, whose fields' homes are `homes`; spec §2,
+/// focused state, whose fields' homes are `homes`; 0.8.0 spec §2,
 /// `FocusIndicator`: `PartStyle.focus`), that ring in its place, round
 /// `own_part` (`widgets::part_focus`), and none where it states the part has
 /// none.
@@ -1863,7 +1863,7 @@ fn native_indicator(
 }
 
 /// A column of theme-drawn `widgets::Radio`s reading `labels`, the one at
-/// `selected` selected (spec §2.2), under the installed 0.8.0 theme `r`:
+/// `selected` selected (gpui-widgets spec §2.2), under the installed 0.8.0 theme `r`:
 /// what `CheckboxLook::radio` gives a selected radio and an unselected
 /// one, the one source the widget draws from.
 #[cfg(feature = "widgets")]
@@ -1988,7 +1988,7 @@ pub(crate) fn switch_by_upstream(
 }
 
 /// A theme-drawn `widgets::Switch` reading `label`, `checked` or not,
-/// `disabled` or not (spec §2.3), under the installed 0.8.0 theme `r`: what
+/// `disabled` or not (gpui-widgets spec §2.3), under the installed 0.8.0 theme `r`: what
 /// `SwitchLook::of` gives it, the one source the widget draws from,
 /// faded as the widget fades a disabled one.
 #[cfg(feature = "widgets")]
@@ -2326,7 +2326,7 @@ pub(crate) fn slider_by_upstream(info: WidgetInfo, home: &str, range: bool) -> W
     slider_keys(info, range)
 }
 
-/// A theme-drawn `widgets::Slider` (spec §2.4) under the installed 0.8.0
+/// A theme-drawn `widgets::Slider` (gpui-widgets spec §2.4) under the installed 0.8.0
 /// theme `r`: what `SliderLook::of` and `ThumbOutline::of` give
 /// it, the one source the widget draws from.
 #[cfg(feature = "widgets")]
@@ -2585,7 +2585,7 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "gpui-component/select.rs:492",
         ))
         .not_themeable("carried colour", "the one difference from a Combobox, such as the theme settings' preset switch: Select's selected-title child sets its own colour, so a carried colour yields to the disabled colour instead of beating it, and the connector carries it (native-theme-gpui/mapping/geometry.rs, combobox)")
-        .not_themeable("caret", "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.arrow_icon_size has no route at all, not even through the Size::Size escape hatch a DataTable row accepts. Tier U for the size")
+        .not_themeable("caret", "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.chevron(NONE).size has no route at all, not even through the Size::Size escape hatch a DataTable row accepts. Tier U for the size")
         .not_themeable("own icons", super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside the chosen row (searchable_list/item.rs, SearchableListItemElement) and Inbox while the list is empty (gpui-component/select.rs, SelectState::new)"))
 }
 
@@ -3046,7 +3046,7 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
 }
 
-/// The Inputs page's `TimeField` (spec §8.3), enabled and empty: a field of
+/// The Inputs page's `TimeField` (GPUI Kit 0.7 spec §8.3), enabled and empty: a field of
 /// hour, minute and period segments over the state `Showcase::new` builds.
 pub fn time_field(t: &Theme) -> WidgetInfo {
     let info = WidgetInfo::new("TimeField")
@@ -3101,7 +3101,7 @@ pub fn time_field(t: &Theme) -> WidgetInfo {
         .instance("value", "none until one is typed: TimeFieldState::new holds no time (gpui-base/time_field.rs, TimeFieldState::new)")
 }
 
-/// `info`, an `Input`'s, for one that holds an inline token (spec §8.3),
+/// `info`, an `Input`'s, for one that holds an inline token (GPUI Kit 0.7 spec §8.3),
 /// drawn as upstream's `InputToken` chip; the token is not selected.
 pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.variant("with an inline token")

@@ -1,4 +1,4 @@
-//! What the Icons page's icons report about themselves (spec §3.4).
+//! What the Icons page's icons report about themselves (showcase-app spec §3.4).
 //!
 //! Each icon is its own instance: the set it came from, the name that set
 //! gives it, and whether the set has it at all. A set that has none says so
@@ -100,7 +100,7 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
 /// `ICON_GRID_GAP`.
 fn grid_gap(t: &Theme) -> String {
     format!(
-        "{} between the cells, ICON_GRID_GAP, the showcase's own choice rather than a platform's: the theme states no icon grid, and the cells are a gallery's, not a row of widgets for layout.widget_gap to space (spec §3.1)",
+        "{} between the cells, ICON_GRID_GAP, the showcase's own choice rather than a platform's: the theme states no icon grid, and the cells are a gallery's, not a row of widgets for layout.widget_gap to space (unstated-sizes spec §3.1)",
         super::rems_text(crate::pages::ICON_GRID_GAP, t)
     )
 }
@@ -109,7 +109,7 @@ fn grid_gap(t: &Theme) -> String {
 /// and its name, which are `ICON_CELL_PADDING` and `ICON_CELL_GAP`.
 fn cell_spacing(t: &Theme) -> String {
     format!(
-        "{} round the cell, ICON_CELL_PADDING, and {} between its icon and its name, ICON_CELL_GAP: the showcase's own choices rather than a platform's, as the theme states no icon grid, and a cell is a gallery's, not a widget (spec §3.1)",
+        "{} round the cell, ICON_CELL_PADDING, and {} between its icon and its name, ICON_CELL_GAP: the showcase's own choices rather than a platform's, as the theme states no icon grid, and a cell is a gallery's, not a widget (unstated-sizes spec §3.1)",
         super::rems_text(crate::demo::ICON_CELL_PADDING, t),
         super::rems_text(crate::demo::ICON_CELL_GAP, t)
     )
@@ -259,12 +259,12 @@ pub fn animated_icon(
         )
         .not_themeable(
             "geometry",
-            "none: each card takes the showcase's own frame, which reads Theme::border, Theme::radius and the platform's defaults.border.line_width (showcase-gpui/support.rs, demo_frame)",
+            "none: each card takes the showcase's own frame, which reads Theme::border, Theme::radius and the platform's layout.border_width (showcase-gpui/support.rs, demo_frame)",
         )
         .not_themeable(
             "card spacing",
             format!(
-                "{} round the card's content, ANIMATED_CARD_PADDING, and {} between its icon and its label, ANIMATED_CARD_GAP: the showcase's own choices rather than a platform's, as the theme states no such card (spec §3.1)",
+                "{} round the card's content, ANIMATED_CARD_PADDING, and {} between its icon and its label, ANIMATED_CARD_GAP: the showcase's own choices rather than a platform's, as the theme states no such card (unstated-sizes spec §3.1)",
                 super::rems_text(crate::demo::ANIMATED_CARD_PADDING, t),
                 super::rems_text(crate::demo::ANIMATED_CARD_GAP, t)
             ),

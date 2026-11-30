@@ -1,5 +1,5 @@
 //! What the Typography page's widgets and text samples report about
-//! themselves (spec §3.4). Its Labels are `info::text`'s.
+//! themselves (showcase-app spec §3.4). Its Labels are `info::text`'s.
 
 use gpui_component::theme::Theme;
 
@@ -170,7 +170,7 @@ pub fn mono_text(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> Wid
         Some((_, Some(unstated))) => own(
             info,
             format!(
-                "the theme states no value gpui can take at {}, so gpui's own (spec §10, rule 0)",
+                "the theme states no value gpui can take at {}, so gpui's own (0.8.0 spec §10, rule 0)",
                 unstated.home()
             ),
         ),
@@ -189,7 +189,7 @@ pub fn line_box_text(
     let line = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
         "its line_height"
     } else {
-        "its size by typography.line_height_multiplier, as it states no line_height (spec §4)"
+        "its size by typography.line_height_multiplier, as it states no line_height (0.8.0 spec §4)"
     };
     format!(
         "a line box of {}px, {line}",
@@ -478,7 +478,7 @@ pub fn markdown(t: &Theme) -> WidgetInfo {
         .not_themeable("style source", "a TextView reads no theme field itself: gpui-component builds a TextViewStyle from the theme once and the view takes it (text/mod.rs)")
         .not_themeable("inline code", "accent again -- the menu highlight, shared with menu rows, Toggle and a hovered ghost button. gpui-component offers a seam, TextView::inline_code_style (text/compat.rs, TextView::inline_code_style), so the gap is native-theme's model, which states no inline-code style; docs/todo.md records it under Markdown: inline code, list markers and blockquotes in the model")
         .not_themeable("heading sizes", "1.8, 4/3, 17/15, 1, 14/15 and 13/15 times the font size the view inherits, which follows the platform's: gpui-base scales a heading from literals (gpui-base/text/node.rs, heading_metrics, lines 3419-3428; body_font_size), and base_text_view_style installs no heading refinement over them (text/mod.rs, base_text_view_style; gpui-base/text/style.rs, with_heading). Every level is semibold, a literal too, and the sixth takes muted_foreground (gpui-base/text/node.rs, BlockNode::Heading, lines 4523-4526)")
-        .not_themeable("link underline", "always drawn, a 1px hairline in the link colour at 0.4 alpha (gpui-base/text/node.rs, link_underline, lines 3393-3399), so link.underline_enabled = false cannot be honoured")
+        .not_themeable("link underline", "always drawn, a 1px hairline in the link colour at 0.4 alpha (gpui-base/text/node.rs, link_underline, lines 3393-3399), so a link.label(NONE).decoration of no line cannot be honoured")
         .not_themeable("selection text", "the glyphs' own colour: the selection, in the selection token, paints under the glyphs (gpui-base/text/inline.rs, selection_paint, lines 1338 and 1358), so the selection's text colour cannot be honoured")
         .not_themeable("task check mark", "white in a light theme and black in a dark one, an SVG gpui-base embeds and draws as an image, so neither a theme colour nor an icon set or resolver reaches it (gpui-base/text/node.rs:42-43, CHECK_SVG_LIGHT and CHECK_SVG_DARK; :3883-3887, :3913-3917)")
         .not_themeable("task box", "a 0.9375 rem square, rounded 4px, with a 1.5px edge and a 0.75 rem mark (gpui-base/text/node.rs:3899-3903, :3917): literals; the edge is the list's text colour where a list style sets one, and gpui-component's sets none (gpui-base/text/node.rs:3904-3910; gpui-component/text/mod.rs, base_text_view_style)")

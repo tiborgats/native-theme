@@ -93,7 +93,7 @@ fn loader_colour(color: native_theme::Color) -> native_theme::Color {
 }
 
 // ---------------------------------------------------------------------------
-// Actions (spec §2.2)
+// Actions (showcase-app spec §2.2)
 // ---------------------------------------------------------------------------
 //
 // One action backs a menu item, its key binding, a toolbar button or a
@@ -158,7 +158,7 @@ pub(crate) struct SetColorMode(pub AppColorMode);
 #[action(namespace = showcase, no_json)]
 pub(crate) struct SetPreset(pub SharedString);
 
-/// Bind the showcase's keys (spec §2.2) and quit on [`Quit`].
+/// Bind the showcase's keys (showcase-app spec §2.2) and quit on [`Quit`].
 ///
 /// The bindings take gpui's `secondary` modifier, Cmd on macOS and Ctrl
 /// elsewhere (gpui-pre keystroke.rs:158-168), as gpui-component's own do,
@@ -298,7 +298,7 @@ pub(crate) use native_theme_showcase_support::cli::ColorModeChoice as AppColorMo
 // ---------------------------------------------------------------------------
 
 pub(crate) struct Showcase {
-    /// The theme settings' preset switch (spec §3.3).
+    /// The theme settings' preset switch (unstated-sizes spec §3.3).
     pub(crate) preset_combobox: Entity<ComboboxState<PresetDelegate>>,
     /// The key of the installed theme: `default`, the desktop's own, or a
     /// preset's. Set once a theme installs, so a theme that fails to load
@@ -342,7 +342,7 @@ pub(crate) struct Showcase {
 
     pub(crate) active_page: Page,
     /// Whether the side panel -- the theme settings and the inspector -- is
-    /// shown (spec S4).
+    /// shown (showcase-layout S4).
     pub(crate) side_panel_visible: bool,
     /// The window's resizable group's state, owned here so a change of its
     /// arrangement can start it afresh (`Showcase::rearrange`).
@@ -351,7 +351,7 @@ pub(crate) struct Showcase {
     /// leaves the group and comes back.
     side_panel_width: Pixels,
 
-    /// Where the showcase's widgets report their info (spec §4).
+    /// Where the showcase's widgets report their info (showcase-app spec §4).
     pub(crate) info_ui: Entity<InfoRegistry>,
     /// The application's menus as the showcase draws them, with their
     /// keyboard (`demo::MenuBar`).
@@ -406,7 +406,7 @@ pub(crate) struct Showcase {
     /// (`Showcase::detected_icon_theme`): a test cannot change the desktop's.
     #[cfg(test)]
     pub(crate) icon_theme_detection_for_test: Option<fn() -> native_theme::Result<String>>,
-    /// The command palette's query and highlighted row (spec §2.8).
+    /// The command palette's query and highlighted row (showcase-app spec §2.8).
     pub(crate) palette_state: Entity<CommandState>,
     /// The view's focus, so an action dispatched with nothing else focused
     /// still reaches the handlers `render` puts on the view.
@@ -515,9 +515,9 @@ pub(crate) struct Showcase {
     /// which shows the button's name instead while it has keyboard focus.
     pub(crate) speech_stop_focus: FocusHandle,
     pub(crate) date_picker_state: Entity<gpui_component::date_picker::DatePickerState>,
-    /// The Inputs page's TimeField (spec §8.3).
+    /// The Inputs page's TimeField (GPUI Kit 0.7 spec §8.3).
     pub(crate) time_field_state: Entity<TimeFieldState>,
-    /// The Inputs page's Input holding one inline token (spec §8.3).
+    /// The Inputs page's Input holding one inline token (GPUI Kit 0.7 spec §8.3).
     pub(crate) token_input_state: Entity<InputState>,
     pub(crate) calendar_state: Entity<gpui_component::calendar::CalendarState>,
     pub(crate) checkbox_a: bool,
@@ -567,7 +567,7 @@ pub(crate) struct Showcase {
     /// and `on_cancel` so the section reports a real outcome.
     pub(crate) alert_choice: Option<SharedString>,
 
-    /// The theme settings' colour-mode Select (spec §3.3): a row per
+    /// The theme settings' colour-mode Select (unstated-sizes spec §3.3): a row per
     /// `AppColorMode::ALL`, reading its `short_label`.
     pub(crate) color_mode_select: Entity<SelectState<SearchableVec<SharedString>>>,
 
@@ -641,7 +641,7 @@ pub(crate) struct Showcase {
     pub(crate) animation_timer: Option<Task<()>>,
 
     /// Why the last theme failed to load, which an Alert at the top of the
-    /// content reports (spec §2.5); `None` once a theme loads.
+    /// content reports (showcase-app spec §2.5); `None` once a theme loads.
     pub(crate) error_message: Option<String>,
 
     /// The OS theme watcher (`native_theme_gpui::on_theme_change`), which
@@ -1014,7 +1014,7 @@ impl Showcase {
         system_icon_theme()
     }
 
-    /// The decorations the window was granted (spec S8), which decide who
+    /// The decorations the window was granted (showcase-layout S8), which decide who
     /// draws its frame: the window manager, or the application with `Root`'s
     /// client frame and a `TitleBar`.
     pub(crate) fn frame(&self, window: &Window) -> Decorations {
@@ -2123,7 +2123,7 @@ impl Showcase {
             .map_err(String::clone)
     }
 
-    /// The context a theme is installed in (spec §6): the desktop's, as the
+    /// The context a theme is installed in (0.8.0 spec §6): the desktop's, as the
     /// 0.8.0 model read it -- where the read fails, the default context
     /// every preset alone is resolved in (`native_theme_gpui::Theme::preset`), which only
     /// a preset is installed in: `default` reports the failed read
@@ -2269,7 +2269,7 @@ impl Showcase {
         let contrast_held = self.contrast_held(name, &ctx, &resolved)?;
         // `High` meets a palette only where the theme preserves it, which
         // the showcase never asks for: resolved at `High`, the theme was
-        // resolved without the palette chosen (spec §6, resolution step 1).
+        // resolved without the palette chosen (0.8.0 spec §6, resolution step 1).
         let palette_set_aside = self
             .palette
             .filter(|_| resolved.context.contrast == Contrast::High);
@@ -2529,7 +2529,7 @@ impl Showcase {
     /// Show `page`. Every way to a page -- the page TabBar, the View menu,
     /// the command palette, the Layout page's Breadcrumb, `--tab` -- goes
     /// through here, so the info of what the page change takes off the
-    /// screen does not stay on show (spec §4.3.4), and the animation timer
+    /// screen does not stay on show (showcase-app spec §4.3.4), and the animation timer
     /// runs while the Icons page is shown, and only then.
     pub(crate) fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.active_page != page {
@@ -2553,7 +2553,7 @@ impl Showcase {
     }
 
     /// Hide the side panel or show it again. Hidden, its widgets leave the
-    /// screen, so the info of one of them does not stay on show (spec
+    /// screen, so the info of one of them does not stay on show (showcase-app spec
     /// §4.3.4), as on a page change.
     pub(crate) fn on_toggle_side_panel(
         &mut self,
@@ -2770,7 +2770,7 @@ impl Render for Showcase {
                 .flex_1(),
             );
 
-        // The body: the side panel | content, one resizable group (spec S1).
+        // The body: the side panel | content, one resizable group (showcase-layout S1).
         // A hidden side panel leaves the group, the content taking its room.
         let side_panel = self.side_panel_visible.then(|| {
             // The splitter's line is painted back from the boundary over the
@@ -2834,7 +2834,7 @@ impl Render for Showcase {
             self.status_environment_drawn = environment_text.layout().clone();
         }
 
-        // Main layout: the title bar or the menu-bar row (spec S8), the
+        // Main layout: the title bar or the menu-bar row (showcase-layout S8), the
         // toolbar, the body and the status bar. Dialogs, sheets and
         // notifications are drawn beside this view, not inside it, by
         // gpui-component's `WindowState` plugin (gpui-base root.rs,

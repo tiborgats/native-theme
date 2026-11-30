@@ -1,4 +1,4 @@
-//! What the Layout page's widgets report about themselves (spec §3.4).
+//! What the Layout page's widgets report about themselves (showcase-app spec §3.4).
 
 use gpui::Pixels;
 use gpui_component::theme::Theme;
@@ -67,7 +67,7 @@ pub fn spacing_box(
 /// `SEPARATOR_SAMPLE_ROOM`.
 fn sample_room(t: &Theme) -> String {
     format!(
-        "{} above and below, SEPARATOR_SAMPLE_ROOM, the showcase's own choice rather than a platform's, as the theme states none: the sample's box is as tall as its line or label, and the room leaves something to point at (spec §3.1)",
+        "{} above and below, SEPARATOR_SAMPLE_ROOM, the showcase's own choice rather than a platform's, as the theme states none: the sample's box is as tall as its line or label, and the room leaves something to point at (unstated-sizes spec §3.1)",
         super::rems_text(crate::demo::SEPARATOR_SAMPLE_ROOM, t)
     )
 }
@@ -337,7 +337,7 @@ pub fn group_box(
 /// `native_theme_gpui::geometry::accordion` coloured the edges, whose geometry lines --
 /// recorded where `demo::accordion` applies the builders -- then name the
 /// colours; where a builder lacks a value, its part keeps upstream's colours
-/// and its line says at which home (spec §10, rule 0).
+/// and its line says at which home (0.8.0 spec §10, rule 0).
 pub fn accordion(
     t: &Theme,
     reduce_motion: bool,
@@ -506,7 +506,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
 
 /// The ring gpui-component's own tab draws while it has the focus from the
 /// keyboard.
-const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's defaults.focus_ring_width and focus_ring_offset do not reach (gpui-component/tab/tab.rs:933, ring; :962-973, focus_visible)";
+const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:933, ring; :962-973, focus_visible)";
 
 /// A `TabBar` of the Tab variant over `labels`, the one at `selected`
 /// shown, its per-call seams taken from `native` where a 0.8.0 theme is
@@ -578,9 +578,9 @@ fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
                 t.border,
                 "gpui-component/tab/tab_bar.rs:676",
             ))
-            .not_themeable("hover", "transparent: a Tab-variant tab paints no hover fill, and the Tab sets its hover style itself, which replaces one a caller gives (tab/tab.rs, TabVariant::hovered and RenderOnce for Tab), so tab.hover_background has no receiver")
-            .not_themeable("edges", "the selected tab's 1px sides and the bar's 1px bottom rule in border, px literals set inside render (tab/tab.rs, TabVariant::selected; tab/tab_bar.rs, RenderOnce for TabBar), while the model's tab.border states the tab's own edge")
-            .not_themeable("padding", "the tab's inner padding is a px literal per variant and Size on a child the Tab builds (tab/tab.rs, TabVariant::inner_paddings), so a caller's padding adds to it rather than replacing it, and the model's tab.border.padding is not applied")
+            .not_themeable("hover", "transparent: a Tab-variant tab paints no hover fill, and the Tab sets its hover style itself, which replaces one a caller gives (tab/tab.rs, TabVariant::hovered and RenderOnce for Tab), so tab.tab(HOVER).fill has no receiver")
+            .not_themeable("edges", "the selected tab's 1px sides and the bar's 1px bottom rule in border, px literals set inside render (tab/tab.rs, TabVariant::selected; tab/tab_bar.rs, RenderOnce for TabBar), while the model's tab.tab(SELECTED).stroke states the tab's own edge")
+            .not_themeable("padding", "the tab's inner padding is a px literal per variant and Size on a child the Tab builds (tab/tab.rs, TabVariant::inner_paddings), so a caller's padding adds to it rather than replacing it, and the model's tab.tab(NONE).padding is not applied")
             .not_themeable("focus ring", UPSTREAM_TAB_RING)
 }
 
@@ -659,10 +659,10 @@ pub fn folder_tab_row(
         .config("corner radius", format!("{}px drawn: radius_lg, {}px{}, at the default size this bar takes, capped at a third of its {}px tab height; Theme::radius, {}px{}, at XSmall and Small, capped the same way (tab/tab.rs, FolderTabMetrics::new)", px_text(t.radius_lg.as_f32().min(FOLDER_TAB_HEIGHT.as_f32() / 3.0)), px_text(t.radius_lg.as_f32()), from("corner_radius_lg"), px_text(FOLDER_TAB_HEIGHT.as_f32()), px_text(t.radius.as_f32()), from("corner_radius")))
         .not_themeable("outward corners", "the theme's tab.active_outward_corner_radius: upstream's Folder curves at Theme::radius / radius_lg, capped at a third of the height (tab/tab.rs, FolderTabMetrics::new); widgets::TabBar draws the theme's")
         .not_themeable("one radius", "the selected tab's top corners and its curves out into the panel take the same radius, so a theme cannot give them two (tab/tab.rs, FolderTabMetrics); nor can it reach the curves alone: upstream's Folder has no seam for a theme's tab shape. Only on a tab narrower than three radii do the two differ: its top corners shrink to a third of its width, keeping a third of the top flat (tab/tab.rs, folder_tab_shape)")
-        .not_themeable("hover", "an inset fill in secondary, a button token, which the connector maps from button.background_color, so tab.hover_background has no receiver (tab/tab.rs, RenderOnce for Tab)")
-        .not_themeable("outline", "none: the selected tab's shape is a filled path, stroked by nothing (tab/tab.rs, folder_tab_shape), so the model's tab.border is not drawn")
+        .not_themeable("hover", "an inset fill in secondary, a button token, which the connector maps from button.body(NONE).fill, so tab.tab(HOVER).fill has no receiver (tab/tab.rs, RenderOnce for Tab)")
+        .not_themeable("outline", "none: the selected tab's shape is a filled path, stroked by nothing (tab/tab.rs, folder_tab_shape), so the model's tab.tab(SELECTED).stroke is not drawn")
         .not_themeable("separator", "1px wide in border, a px literal set inside render (tab/tab.rs, RenderOnce for Tab), drawn between two tabs neither of which is selected or hovered (tab/tab_bar.rs, RenderOnce for TabBar)")
-        .not_themeable("padding", "px literals per Size (tab/tab.rs, FolderTabMetrics::new): the bar's space above the tabs is 2, 4, 4 and 8px at XSmall, Small, the default size and Large, the tab's side padding 8, 8, 12 and 16px and the separator 12, 12, 16 and 16px tall, so the model's tab.border.padding is not applied")
+        .not_themeable("padding", "px literals per Size (tab/tab.rs, FolderTabMetrics::new): the bar's space above the tabs is 2, 4, 4 and 8px at XSmall, Small, the default size and Large, the tab's side padding 8, 8, 12 and 16px and the separator 12, 12, 16 and 16px tall, so the model's tab.tab(NONE).padding is not applied")
         .not_themeable("gap", "4px between two tabs, holding their separator: FOLDER_TAB_GAP, a px literal (tab/tab.rs)")
         .not_themeable("height", "32px at the default size (20, 24 and 36px at XSmall, Small and Large), its content 24px tall (16, 18 and 28px), as Segmented's: px literals per Size (tab/tab.rs, TabVariant::height and TabVariant::inner_height)")
         .not_themeable("focus ring", UPSTREAM_TAB_RING);
@@ -704,7 +704,7 @@ pub fn folder_tab_font(
             super::drawn_font(label, &super::typography::line_box_text(typography, label))
         ),
         Some(unstated) => format!(
-            "text_sm, the Tab's own: the theme states no value gpui can take at {}, so each label is upstream's (tab/tab.rs, RenderOnce for Tab; spec §10, rule 0)",
+            "text_sm, the Tab's own: the theme states no value gpui can take at {}, so each label is upstream's (tab/tab.rs, RenderOnce for Tab; 0.8.0 spec §10, rule 0)",
             unstated.home()
         ),
     }
@@ -959,7 +959,7 @@ pub(crate) fn expander_title_row(
             )
         ),
         Some(unstated) => format!(
-            "the title upstream's, font_medium at {}: the theme states no value gpui can take at {} (gpui-component/accordion.rs, AccordionItem::render; spec §10, rule 0)",
+            "the title upstream's, font_medium at {}: the theme states no value gpui can take at {} (gpui-component/accordion.rs, AccordionItem::render; 0.8.0 spec §10, rule 0)",
             super::rems_text(crate::demo::EXPANDER_TITLE_SIZE, t),
             unstated.home()
         ),
@@ -1455,7 +1455,7 @@ pub(crate) fn track_padding(padding: [Option<f32>; 4]) -> String {
 /// `segmented_control.segment(NONE).corners` where stated; else an end
 /// segment's outer corners concentric with the track and the rest square,
 /// the value named as not drawn where the theme states it in a form gpui
-/// cannot draw as one radius (spec §10, rule 4).
+/// cannot draw as one radius (0.8.0 spec §10, rule 4).
 pub(crate) fn segment_corners(s: &SegmentedLook) -> String {
     const FALLBACK: &str = "an end segment's outer corners concentric with the track (its radius less the border and the track's padding), the others square";
     match s.segment_radius {
@@ -1501,7 +1501,7 @@ pub(crate) fn segmented_lines(
             )
         ),
         Some(unstated) => format!(
-            "upstream's text_sm, {}: the theme states no value gpui can take at {} (tab/tab.rs, RenderOnce for Tab; spec §10, rule 0)",
+            "upstream's text_sm, {}: the theme states no value gpui can take at {} (tab/tab.rs, RenderOnce for Tab; 0.8.0 spec §10, rule 0)",
             super::rems_text(crate::demo::SEGMENT_LABEL_SIZE, t),
             unstated.home()
         ),
@@ -1530,7 +1530,7 @@ pub(crate) fn segmented_lines(
     };
     let separators = match (s.separator, s.separator_line()) {
         (Err(unmapped), _) => format!(
-            "none, as upstream's segmented TabBar draws no line between its segments: the theme states no value gpui can take at {} (tab/tab_bar.rs, TabBar::render; spec §10, rule 4)",
+            "none, as upstream's segmented TabBar draws no line between its segments: the theme states no value gpui can take at {} (tab/tab_bar.rs, TabBar::render; 0.8.0 spec §10, rule 4)",
             unmapped.home()
         ),
         (Ok(_), None) => "none, as upstream's segmented TabBar draws no line between its segments: the theme states no segmented_control.separator(NONE).fill (tab/tab_bar.rs, TabBar::render)".to_string(),
@@ -1645,7 +1645,7 @@ pub fn collapsible(t: &Theme, open: bool) -> WidgetInfo {
         .not_themeable(
             "content padding",
             format!(
-                "{} round the content, COLLAPSIBLE_CONTENT_PADDING, the showcase's own choice rather than a platform's, as the theme states none for it (spec §3.1)",
+                "{} round the content, COLLAPSIBLE_CONTENT_PADDING, the showcase's own choice rather than a platform's, as the theme states none for it (unstated-sizes spec §3.1)",
                 super::rems_text(crate::demo::COLLAPSIBLE_CONTENT_PADDING, t)
             ),
         )
@@ -1751,7 +1751,7 @@ pub fn carousel_slide(t: &Theme, index: usize, title: &str, caption: &str) -> Wi
         .not_themeable(
             "slide padding",
             format!(
-                "{} round the slide's content, CAROUSEL_SLIDE_PADDING, and {} between its title and its caption, CAROUSEL_SLIDE_GAP: the showcase's own choices rather than a platform's, as the theme states no slide (spec §3.1)",
+                "{} round the slide's content, CAROUSEL_SLIDE_PADDING, and {} between its title and its caption, CAROUSEL_SLIDE_GAP: the showcase's own choices rather than a platform's, as the theme states no slide (unstated-sizes spec §3.1)",
                 super::rems_text(crate::demo::CAROUSEL_SLIDE_PADDING, t),
                 super::rems_text(crate::demo::CAROUSEL_SLIDE_GAP, t)
             ),
@@ -2089,7 +2089,7 @@ pub fn scroll_area(t: &Theme, styled: bool, items: usize) -> WidgetInfo {
     .not_themeable(
         "content spacing",
         format!(
-            "{} between the Labels, SCROLL_SAMPLE_GAP, and {} round them, SCROLL_SAMPLE_PADDING: the showcase's own choices rather than a platform's, as the theme states no such column (spec §3.1)",
+            "{} between the Labels, SCROLL_SAMPLE_GAP, and {} round them, SCROLL_SAMPLE_PADDING: the showcase's own choices rather than a platform's, as the theme states no such column (unstated-sizes spec §3.1)",
             super::rems_text(crate::demo::SCROLL_SAMPLE_GAP, t),
             super::rems_text(crate::demo::SCROLL_SAMPLE_PADDING, t)
         ),
@@ -2181,7 +2181,7 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
     .instance("editing", "drag a card to move it and its bottom-right corner to resize it; a click selects one; with the grid focused the arrow keys move it, Shift with them resizes it, Tab moves the selection (gpui-base/grid_layout/grid_layout.rs, GridLayout)")
 }
 
-/// One of the Layout page's `Sidebar` samples (spec S5), `collapsed` to its
+/// One of the Layout page's `Sidebar` samples (showcase-layout S5), `collapsed` to its
 /// icon rail or expanded, its header reading `header`.
 pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
     let info = WidgetInfo::new("Sidebar")
@@ -2206,7 +2206,7 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
         ))
         .not_themeable(
             "width",
-            "SidebarTheme states no width -- our model's gap. The sample sets none, so upstream's own apply: its default width expanded (sidebar/mod.rs, DEFAULT_WIDTH) and its fixed icon rail collapsed (sidebar/mod.rs, COLLAPSED_WIDTH)",
+            "sidebar.container(NONE).min_size[0] is read nowhere. The sample sets none, so upstream's own apply: its default width expanded (sidebar/mod.rs, DEFAULT_WIDTH) and its fixed icon rail collapsed (sidebar/mod.rs, COLLAPSED_WIDTH)",
         )
         .not_themeable(
             "padding",
@@ -2295,15 +2295,15 @@ pub fn sidebar_item(
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable(
             "hover",
-            "sidebar_accent at 80%, the selection colour: the model's sidebar.hover_background reaches no slot, because the connector reads it nowhere (sidebar/menu.rs, SidebarMenuItem)",
+            "sidebar_accent at 80%, the selection colour: the model's sidebar.item(HOVER).fill reaches no slot, because the connector reads it nowhere (sidebar/menu.rs, SidebarMenuItem)",
         )
         .not_themeable(
             "font",
-            "text_sm, and font_medium while active -- sidebar.font's size and weight have no route, as no geometry:: builder carries them (sidebar/menu.rs, SidebarMenuItem)",
+            "text_sm, and font_medium while active -- sidebar.item_label(NONE)'s size and weight have no route, as no geometry:: builder carries them (sidebar/menu.rs, SidebarMenuItem)",
         )
         .not_themeable(
             "height",
-            "h_7 while expanded, set after the caller's refinement, so nothing reaches it -- rems, so the platform's font. SidebarTheme states no row height (sidebar/menu.rs, SidebarMenuItem)",
+            "h_7 while expanded, set after the caller's refinement, so nothing reaches it -- rems, so the platform's font. sidebar.item(NONE).min_size[1] is read nowhere (sidebar/menu.rs, SidebarMenuItem)",
         )
         .instance(
             "icon",

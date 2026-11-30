@@ -1,4 +1,4 @@
-//! What the Feedback page's widgets report about themselves (spec §3.4).
+//! What the Feedback page's widgets report about themselves (showcase-app spec §3.4).
 
 use std::time::Duration;
 
@@ -263,7 +263,7 @@ fn progress_look(
     info.instance("label", label.to_string())
 }
 
-/// A theme-drawn `widgets::Spinner` (spec §2.6) of `kind` under the
+/// A theme-drawn `widgets::Spinner` (gpui-widgets spec §2.6) of `kind` under the
 /// installed 0.8.0 theme `r`, drawn while gpui's `reduce_motion` is as
 /// given: what `SpinnerLook::of_size` gives it, or gpui-component's own
 /// `t` draws in its place where the theme states no value gpui can take at

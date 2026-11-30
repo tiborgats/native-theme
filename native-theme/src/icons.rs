@@ -3270,7 +3270,8 @@ mod colorize_tests {
         );
     }
 
-    /// The colour's alpha is discarded: an SVG `fill` takes opaque hex (spec §9.2).
+    /// The colour's alpha is discarded: an SVG `fill` takes opaque hex (egui connector
+    /// spec §9.2).
     #[test]
     fn colorize_svg_discards_alpha() {
         let svg = b"<svg><path fill=\"black\"/></svg>";

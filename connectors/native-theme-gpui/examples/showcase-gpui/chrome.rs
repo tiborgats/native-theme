@@ -23,7 +23,7 @@ use crate::{
     PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_PALETTE, WINDOW_TITLE, demo, demo::PaletteEntry,
 };
 
-/// The showcase's application menus (spec §2.2), built fresh for each
+/// The showcase's application menus (showcase-app spec §2.2), built fresh for each
 /// consumer: gpui's `Menu` is handed over by value, and the platform bar and
 /// the showcase's own menus (`demo::app_menus`) each take their own copy.
 pub(crate) fn menus() -> Vec<Menu> {
@@ -132,7 +132,7 @@ pub(crate) fn macos_menus() -> Vec<Menu> {
     ]
 }
 
-/// The top of the window, by the decorations it was granted, `frame` (spec
+/// The top of the window, by the decorations it was granted, `frame` (showcase-layout
 /// S8). Where the window manager draws the frame, the menu-bar row -- none on
 /// macOS, whose menus are in the system's menu bar. Where it leaves the
 /// frame to the application, the window's TitleBar, drawn as inactive while
@@ -150,15 +150,15 @@ pub(crate) fn window_top(
     }
 }
 
-/// The window's title bar under client-side decorations (spec §2.1, §3.4,
-/// S8): this crate's name and version, the window's title, and the
+/// The window's title bar under client-side decorations (showcase-app spec §2.1; unstated-sizes
+/// spec §3.4; showcase-layout S8): this crate's name and version, the window's title, and the
 /// application's menus where the platform has no menu bar of its own.
 fn title_bar(app: &Showcase, active: bool, cx: &App) -> impl IntoElement {
     demo::title_bar(&app.info_ui, cx, WINDOW_TITLE, &app.menus, active)
         .debug_selector(|| CHROME_TITLE_BAR.into())
 }
 
-/// The menu-bar row under the window manager's frame (spec S8): the
+/// The menu-bar row under the window manager's frame (showcase-layout S8): the
 /// application's menus at the top of the window, their sides borrowing the
 /// installed layout's `container_margin`: the model states no menu-bar inset.
 fn menu_bar(app: &Showcase, cx: &App) -> impl IntoElement {
@@ -188,9 +188,9 @@ fn preset_and_mode(app: &Showcase) -> (String, &str) {
     (preset, if app.is_dark { "dark" } else { "light" })
 }
 
-/// The window's toolbar (spec §2.3, §3.3, S8), under the title bar or the
-/// menu-bar row: buttons for three of the actions -- the command palette, a
-/// theme reload and the Preferences sheet -- their icons of the chosen icon
+/// The window's toolbar (showcase-app spec §2.3; unstated-sizes spec §3.3; showcase-layout S8),
+/// under the title bar or the menu-bar row: buttons for three of the actions -- the command
+/// palette, a theme reload and the Preferences sheet -- their icons of the chosen icon
 /// theme.
 pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
     let ui = &app.info_ui;
@@ -251,7 +251,7 @@ pub(crate) fn toolbar(app: &Showcase, cx: &App) -> impl IntoElement {
     .debug_selector(|| CHROME_TOOLBAR.into())
 }
 
-/// The side panel (spec S2): the theme settings -- the preset switch, the
+/// The side panel (showcase-layout S2): the theme settings -- the preset switch, the
 /// palette, the colour mode and the icon theme, each labelled -- padded by the installed
 /// layout's `container_margin`, as the inspector's content is; a Separator;
 /// then the inspector, which fills the rest of the panel's height. All three
@@ -317,7 +317,7 @@ pub(crate) fn side_panel(app: &Showcase, cx: &Context<Showcase>) -> impl IntoEle
     .debug_selector(|| CHROME_SIDE_PANEL.into())
 }
 
-/// The content panel's TabBar (spec S3): a tab per page, the shown one
+/// The content panel's TabBar (showcase-layout S3): a tab per page, the shown one
 /// selected, and a click shows its page. It is inset by the installed
 /// layout's `container_margin` (`demo::tab_bar`).
 pub(crate) fn page_tabs(app: &Showcase, cx: &App) -> impl IntoElement {
@@ -336,8 +336,8 @@ pub(crate) fn page_tabs(app: &Showcase, cx: &App) -> impl IntoElement {
     .debug_selector(|| CHROME_PAGE_TABS.into())
 }
 
-/// The window's status bar (spec §2.7, §3.2, S4), below the body: at its
-/// left end the side-panel toggle, then `environment_text` drawing
+/// The window's status bar (showcase-app spec §2.7; unstated-sizes spec §3.2; showcase-layout S4),
+/// below the body: at its left end the side-panel toggle, then `environment_text` drawing
 /// `environment`, the text of `status_environment`; at its right end
 /// `shown`, the title of what the inspector shows. The toggle sits at the
 /// edge of the panel it controls, and is selected while that panel is shown.
@@ -391,7 +391,7 @@ pub(crate) fn status_bar(
     .debug_selector(|| CHROME_STATUS_BAR.into())
 }
 
-/// The status bar's environment text (spec §2.7), the shared crate's items
+/// The status bar's environment text (showcase-app spec §2.7), the shared crate's items
 /// (`native_theme_gpui::status::environment_drawn`): the desktop, the preset and colour
 /// mode, the installed theme's `typography.body` (`Showcase::original_font`,
 /// a style stating nothing where no theme could be read) by the family gpui
@@ -425,7 +425,7 @@ pub(crate) fn status_environment(app: &Showcase, cx: &App) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Overlays (spec §2.8)
+// Overlays (showcase-app spec §2.8)
 // ---------------------------------------------------------------------------
 
 /// The connector README's Compatibility table, at the tag of this version:
@@ -440,7 +440,7 @@ pub(crate) const COMPATIBILITY_URL: &str = concat!(
 );
 
 /// The width of the Preferences sheet. The model states no sheet, so no
-/// such width either (spec §1.3): this is the showcase's own layout default.
+/// such width either (showcase-app spec §1.3): this is the showcase's own layout default.
 /// It overrides upstream's 350px (sheet.rs:64) because the Settings inside
 /// starts its sidebar at 250px (setting/settings.rs:55): a 350px sheet, less
 /// its 1px left border (sheet.rs:194) and the body's 16px padding on each
@@ -476,7 +476,7 @@ fn palette_entry(
     }
 }
 
-/// The command palette's entries (spec §2.8), as `(group, entries)`: every
+/// The command palette's entries (showcase-app spec §2.8), as `(group, entries)`: every
 /// page, every preset the preset switch offers, and the three colour modes,
 /// each running the action its menu item or theme setting runs, their icons
 /// of `app`'s chosen icon theme.

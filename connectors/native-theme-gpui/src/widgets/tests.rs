@@ -1448,7 +1448,7 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     assert_eq!(
         painted(cx, one).0,
         Some(look.hover),
-        "hovered: tab.hover_background"
+        "hovered: tab.tab(HOVER).fill"
     );
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
     redraw(cx);
@@ -1613,8 +1613,8 @@ fn near(a: f32, b: f32) -> bool {
 /// connector's test shares -- the left curve about `(x0 - 3, y1 - 4)` in the
 /// square `[x0 - 3, x0 + 1] x [y1 - 4, y1]`, the right one about
 /// `(x1 + 3, y1 - 4)` in `[x1 - 1, x1 + 3] x [y1 - 4, y1]`; in each, the
-/// fill an annulus from 3 to `4 * sqrt(2) + 1` in `tab.active_background`
-/// and the outline one from 3 to 4 in `tab.border.color`, painted over the
+/// fill an annulus from 3 to `4 * sqrt(2) + 1` in `tab.tab(SELECTED).fill`
+/// and the outline one from 3 to 4 in `tab.tab(SELECTED).stroke.color`, painted over the
 /// fill's inner band -- with the top corners at 8. Without an outline the
 /// fill begins at 4.
 #[test]
@@ -1878,7 +1878,7 @@ fn the_flares_outlast_a_frame_with_nothing_changed(cx: &mut TestAppContext) {
 }
 
 /// The selected tab's label does not move when the tab curves out: with
-/// `tab.min_height` 0, so the label's line box and padding set the tab's
+/// `tab.tab(NONE).min_size[1]` 0, so the label's line box and padding set the tab's
 /// height, the selected tab is as tall with the radius stated as without,
 /// its missing bottom edge made up in its bottom padding.
 #[gpui::test]
@@ -2124,7 +2124,7 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
     );
 }
 
-/// A line thinner than a device pixel -- macos-tahoe's `separator.line_width`
+/// A line thinner than a device pixel -- macos-tahoe's `separator.thickness`
 /// 0.5, on a 1x display -- is drawn one device pixel thick, where a box of
 /// its height took no room (M9-165).
 #[gpui::test]
@@ -3669,8 +3669,8 @@ fn quads_round(cx: &mut VisualTestContext, b: Bounds<Pixels>, grow: f32) -> Vec<
     })
 }
 
-/// The ring is the theme's (C-06): `defaults.focus_ring_color` as stated, a
-/// band `focus_ring_width` wide whose outer edge is the element's bounds
+/// The ring is the theme's (C-06): `focus_ring.stroke`'s colour as stated, a
+/// band its width wide whose outer edge is the element's bounds
 /// grown by `offset + width`, its corners the element's grown as much --
 /// for a ring outside the edge and for one that straddles it; where it lies
 /// inset at the edge the element's border takes the colour; where the width
@@ -3697,7 +3697,7 @@ fn the_focus_ring_is_the_themes(cx: &mut TestAppContext) {
     }
     // Inset at the edge of a square with a border of its own: the band inside
     // the edge, painted after the square's border, which a child draws in its
-    // colour, the square's own made transparent (spec §2, `FocusIndicator`:
+    // colour, the square's own made transparent (0.8.0 spec §2, `FocusIndicator`:
     // the ring is painted over the part).
     let (cx, ring) = ringed(cx, 2.0, -2.0);
     let square = bounds(cx, "ringed");
@@ -3825,7 +3825,7 @@ fn a_next_ring_draws_its_stroke_inner_stroke_and_corners(cx: &mut TestAppContext
 }
 
 /// A ring whose offset takes the base line past the square's corners rounds
-/// it square, and the band's outer edge by the band's width (spec §2: the
+/// it square, and the band's outer edge by the band's width (0.8.0 spec §2: the
 /// part's radii plus the offset, floored at 0, the far edge concentric):
 /// macOS's ring, 3 px at -1, round square corners is 3 px round outside.
 #[gpui::test]
@@ -3845,7 +3845,7 @@ fn a_ring_inside_a_square_corner_is_rounded_by_its_width(cx: &mut TestAppContext
 /// A focus indicator no theme-drawn control can draw is [`Unmapped`] at its
 /// home, and no ring is drawn: a fill or an underline, a ring or second
 /// ring stated per side, concentric corners; continuous corners are drawn
-/// circular (spec §10, rule 2), a pill gpui-component's full radius.
+/// circular (0.8.0 spec §10, rule 2), a pill gpui-component's full radius.
 #[test]
 fn a_focus_indicator_gpui_cannot_draw_is_unmapped() {
     use crate::Unmapped;
@@ -4756,8 +4756,8 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
 }
 
 /// T4 (b'): no tab draws a ring at rest; the tab the keyboard focuses draws
-/// the theme's, one inset shadow in `defaults.focus_ring_color` whose
-/// spread is `defaults.focus_ring_width`, inside the tab; after a click on
+/// the theme's, one inset shadow in `focus_ring.stroke`'s colour whose
+/// spread is its width, inside the tab; after a click on
 /// another tab, which moves no focus, it stays (D4). It reads the painted
 /// shadows, which GPUI Fast's scene holds.
 #[cfg(feature = "gpui-fast")]
@@ -7211,7 +7211,7 @@ fn with_own_rings(
     r
 }
 
-/// FR4: where a part states its own focus ring (spec §2, `FocusIndicator`:
+/// FR4: where a part states its own focus ring (0.8.0 spec §2, `FocusIndicator`:
 /// `PartStyle.focus`), the focused theme-drawn control draws that ring round
 /// the part, in place of the global one: the check box's round its
 /// indicator, not its row, the switch's round its track, the slider's round
@@ -7422,7 +7422,7 @@ fn a_focused_tab_draws_the_second_ring_inward_from_the_first(cx: &mut TestAppCon
 }
 
 /// A tab's ring whose trigger the theme leaves unstated follows the toolkit's
-/// default trigger (spec §2, `FocusIndicator`), gpui-component's own tab's, a
+/// default trigger (0.8.0 spec §2, `FocusIndicator`), gpui-component's own tab's, a
 /// focus that followed a key press only (gpui-component 0.10.0
 /// tab/tab.rs:965, `focus_visible`): the tab the program focuses with no key
 /// draws no ring, and an arrow key's move rings the tab it reaches.
@@ -7530,7 +7530,7 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
 /// the label's disabled colour, and a radio button's dot likewise; a theme
 /// that states none (macos-monterey dark, whose mark was not read) gets
 /// gpui-component's own disabled mark, the checked mark at half its opacity
-/// (spec §10, rule 0).
+/// (0.8.0 spec §10, rule 0).
 #[test]
 fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
     use native_theme::{IconStated, Preset, Theme as NtTheme, ThemeContext, WidgetState};
@@ -7610,12 +7610,12 @@ fn a_checked_disabled_mark_is_read_only_where_stated() {
 }
 
 /// A disabled check box and radio, checked or not, are edged in the stroke a
-/// rule states for `DISABLED` (spec §2, `from_state`), read at the control's
+/// rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the control's
 /// checked state, and where no rule does in gpui-component's own disabled
-/// border, the enabled one at half alpha (spec §10, rule 0; gpui-component
+/// border, the enabled one at half alpha (0.8.0 spec §10, rule 0; gpui-component
 /// 0.10.0 checkbox.rs:286-290, radio.rs:198-199): kde-breeze, which states
 /// none for an unchecked control and Breeze's disabled checked frame for
-/// `DISABLED|CHECKED` (spec §2's two queries), and the same theme patched to
+/// `DISABLED|CHECKED` (0.8.0 spec §2's two queries), and the same theme patched to
 /// state one for each control, a sentinel colour at the rest stroke's width,
 /// so the patch states no value the theme lacks but the colour under test.
 #[test]
@@ -7695,7 +7695,7 @@ fn a_disabled_indicator_takes_the_stroke_stated_for_the_disabled_state() -> crat
 /// state but `DISABLED` and `INDETERMINATE` a rest query's look depends on,
 /// restates them at rest, so they stay as `r` gives them at `DISABLED` and
 /// the `from_state` bits of those queried at either state, asked or not, are
-/// cleared (spec §2, `from_state`: a rule without required states clears
+/// cleared (0.8.0 spec §2, `from_state`: a rule without required states clears
 /// it). Every bundled preset states a disabled indicator's fill, adwaita its
 /// rest fill and its mark as enabled, a mixed one's too (libadwaita fades a
 /// disabled check and changes no colour, _checks.scss:62-64 at libadwaita
@@ -7723,9 +7723,9 @@ fn disabled_look_unstated(r: &mut native_theme::ResolvedTheme) {
 }
 
 /// A disabled check box and radio, checked or not, are filled with the fill
-/// a rule states for `DISABLED` (spec §2, `from_state`), read at the
+/// a rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the
 /// control's checked state, and where no rule does with gpui-component's
-/// own disabled fill (spec §10, rule 0): a checked box's and a radio's,
+/// own disabled fill (0.8.0 spec §10, rule 0): a checked box's and a radio's,
 /// checked or not, the enabled fill at half alpha, an unchecked box's its
 /// enabled fill (gpui-component 0.10.0 checkbox.rs:286-290, :359-362;
 /// radio.rs:193-200). Adwaita, its disabled fill unstated
@@ -7807,7 +7807,7 @@ fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate:
 
 /// Where a 0.8.0 preset states no rule for a state of a property
 /// gpui-component's own control changes in that state, the theme-drawn
-/// control draws gpui-component's own treatment of it (spec §10, rule 0): a
+/// control draws gpui-component's own treatment of it (0.8.0 spec §10, rule 0): a
 /// disabled check box's and radio's label in `muted_foreground`
 /// (`colors.window.foreground_muted`), their disabled mark the enabled one at
 /// half its alpha, a disabled switch's track the enabled one at half its
@@ -7944,7 +7944,7 @@ fn a_stated_state_is_drawn_over_gpui_components_own_treatment() -> crate::Mapped
 
 /// A mixed check box is drawn as a checked one where a 0.8.0 theme states no
 /// rule for `INDETERMINATE`, as gpui-component draws it (gpui-component
-/// 0.10.0 checkbox.rs:354-358; spec §10, rule 0): so on every preset, each
+/// 0.10.0 checkbox.rs:354-358; 0.8.0 spec §10, rule 0): so on every preset, each
 /// of which that states one states the checked box's look for it. Adwaita
 /// light, its disabled fill and mark unstated ([`disabled_look_unstated`]), which
 /// then states no rule for a disabled indicator's fill or stroke or a
@@ -8044,7 +8044,7 @@ fn a_mixed_box_draws_the_look_stated_for_the_indeterminate_state() -> crate::Map
 }
 
 /// A hovered checked check box or radio draws the fill the engine resolves at
-/// `HOVER|CHECKED` (spec §3, rule order), none where that is the checked fill:
+/// `HOVER|CHECKED` (0.8.0 spec §3, rule order), none where that is the checked fill:
 /// on every preset, in both schemes, and there that fill is never the
 /// unchecked control's hover fill, which a `HOVER` rule states on some.
 /// Adwaita light patched to state a fill for `HOVER|CHECKED`: the hovered
@@ -8138,7 +8138,7 @@ fn a_hovered_checked_box_draws_the_fill_resolved_for_its_state() -> crate::Mappe
 }
 
 /// A site that keeps gpui-component's treatment of a flag `S` over a value
-/// read at `S|T`, as the theme states it for `S` by spec §2's two queries.
+/// read at `S|T`, as the theme states it for `S` by 0.8.0 spec §2's two queries.
 /// `clear` states the property with no state, so the query with `S` alone
 /// lacks its bit; `both` is the rule for `S|T`, `other` the one for `T`.
 struct TwoFlagSite {
@@ -8158,7 +8158,7 @@ struct TwoFlagSite {
     own: fn(&native_theme::ResolvedTheme, gpui::Hsla) -> crate::Mapped<Option<gpui::Hsla>>,
 }
 
-/// The sites of spec §2's two queries the check box, the radio and the
+/// The sites of 0.8.0 spec §2's two queries the check box, the radio and the
 /// switch read ([`TwoFlagSite`]).
 fn two_flag_sites() -> Vec<TwoFlagSite> {
     use native_theme::ResolvedTheme as R;
@@ -8494,7 +8494,7 @@ fn two_flag_sites() -> Vec<TwoFlagSite> {
     ]
 }
 
-/// Spec §2's two queries at each site of the check box, the radio and the
+/// 0.8.0 spec §2's two queries at each site of the check box, the radio and the
 /// switch ([`two_flag_sites`]), on kde-breeze patched as showcase-support's
 /// `home_patch_toml` states a home: the property first stated with no state,
 /// so the query with `S` alone lacks its bit; then (i) a rule for `S|T` alone
@@ -8575,7 +8575,7 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_the_connector_treats() -> 
     Ok(())
 }
 
-/// The mixed box's focus ring by spec §2's two queries ([`checkbox::mixed_state`]):
+/// The mixed box's focus ring by 0.8.0 spec §2's two queries ([`checkbox::mixed_state`]):
 /// adwaita with the indicator's ring stated with no state, then (i) a rule
 /// for `FOCUS_VISIBLE|INDETERMINATE` makes the mixed box read its ring at
 /// `INDETERMINATE`, and (ii) one for `FOCUS_VISIBLE` alone leaves it the

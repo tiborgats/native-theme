@@ -50,6 +50,14 @@
 //! functions and `iced_aw`'s, the widget metrics and minimum sizes, fonts and
 //! kerning, the features, accessibility and text scaling, what iced cannot
 //! take, the runtime theme change, and custom, role and animated icons.
+//!
+//! # Spec citations
+//!
+//! A `spec §N` in these docs cites section N of the 0.8.0 design specification,
+//! [`docs/archive/v0.8.0-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/v0.8.0-spec.md)
+//! in the repository, which the published crate does not include; its section 10 holds the
+//! connector rules (`spec §10, rule 0` and the others). A citation of another document
+//! names it.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]

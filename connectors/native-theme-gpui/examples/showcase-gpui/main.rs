@@ -90,7 +90,7 @@ use crate::app::Showcase;
 // Pages
 // ---------------------------------------------------------------------------
 
-/// The pages the content panel's TabBar switches between (spec §2.4).
+/// The pages the content panel's TabBar switches between (showcase-app spec §2.4).
 ///
 /// `Showcase::render` matches on this, so a new variant cannot be added without
 /// the compiler asking what it renders, and the TabBar's tabs, the View menu,
@@ -257,7 +257,7 @@ const _: () = {
 
 /// The window the showcase opens, width × height in logical pixels: the
 /// shared crate's `WINDOW_SIZE_PX`, 1280 × 720, the maintainer's default for
-/// every showcase. The model states no window size (spec §1.3); a page
+/// every showcase. The model states no window size (showcase-app spec §1.3); a page
 /// taller than the window scrolls. `f32`s, because gpui's `Pixels` has no
 /// `const` arithmetic; `WINDOW_SIZE` is this size.
 const WINDOW_SIZE_PX: (f32, f32) = (
@@ -302,7 +302,7 @@ pub(crate) const CHROME_TITLE_BAR: &str = "chrome-title-bar";
 pub(crate) const CHROME_APP_MENU_BAR: &str = "chrome-app-menu-bar";
 
 /// The debug selector of the menu-bar row at the top of a window whose frame
-/// the window manager draws, above the toolbar (spec S8).
+/// the window manager draws, above the toolbar (showcase-layout S8).
 pub(crate) const CHROME_MENU_BAR: &str = "chrome-menu-bar";
 
 /// The debug selector the window's toolbar carries, so
@@ -338,7 +338,7 @@ pub(crate) const CHROME_LABEL_ICON_THEME: &str = "chrome-label-icon-theme";
 pub(crate) const CHROME_SIDE_PANEL_SEPARATOR: &str = "chrome-side-panel-separator";
 
 /// The initial width of the side panel. The model states no such width
-/// (spec §1.3), so this is the showcase's own layout default, and dragging
+/// (showcase-app spec §1.3), so this is the showcase's own layout default, and dragging
 /// the panel's handle changes it.
 ///
 /// It is 300px, the width the inspector's content was laid out for.
@@ -422,10 +422,10 @@ pub(crate) const STATUS_ENVIRONMENT: &str = "status-environment";
 pub(crate) const STATUS_MIDDLE: &str = "status-middle";
 
 /// The debug selector the Alert that reports a theme error carries, in the
-/// content panel under the page TabBar and above the page (spec §2.5).
+/// content panel under the page TabBar and above the page (showcase-app spec §2.5).
 pub(crate) const CONTENT_ALERT: &str = "content-alert";
 
-/// The debug selectors of the overlays (spec §2.8): the command palette's
+/// The debug selectors of the overlays (showcase-app spec §2.8): the command palette's
 /// Command and the title of the Dialog around it, the Preferences sheet's
 /// Settings, and the About dialog's link.
 pub(crate) const OVERLAY_PALETTE: &str = "overlay-palette";
@@ -558,7 +558,7 @@ pub(crate) const LAYOUT_FOLDER_TABS: &str = "layout-folder-tabs";
 pub(crate) const LAYOUT_FOLDER_TAB_LABELS: [&str; 4] = ["One", "Two", "Three", "Disabled"];
 pub(crate) const LAYOUT_FOLDER_TAB_DISABLED: usize = 3;
 /// The id and debug selector of the Layout page's TitleBar sample, drawn
-/// while the window manager draws the window's own frame (spec S8).
+/// while the window manager draws the window's own frame (showcase-layout S8).
 pub(crate) const LAYOUT_TITLE_BAR: &str = "layout-title-bar";
 /// The ids and debug selectors of the Layout page's two Sidebar samples,
 /// expanded and collapsed, and of their items, as `(label, icon, id in the
@@ -657,7 +657,8 @@ pub(crate) fn probe(selector: &'static str, control: impl IntoElement) -> Div {
 
 /// The window the showcase opens at `bounds`, asking the window manager to
 /// draw its frame, so that whatever it draws -- on KDE, Breeze's title bar,
-/// controls, corners and shadow -- looks native (spec S8). The self-tests open their windows with it too.
+/// controls, corners and shadow -- looks native (showcase-layout S8). The self-tests open their
+/// windows with it too.
 ///
 /// gpui's default options keep the system's title bar: macOS and Windows
 /// hide it only for a titlebar that `appears_transparent` (gpui-pre-macos

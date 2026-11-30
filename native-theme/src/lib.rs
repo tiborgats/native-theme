@@ -52,6 +52,13 @@
 //! readers, recipes for palettes, user overrides, a theme file over the OS
 //! theme, a cheap dark-mode check and watching the OS theme, the icon sets,
 //! and the feature flags.
+//!
+//! # Spec citations
+//!
+//! A `spec §N` in these docs cites section N of the 0.8.0 design specification,
+//! [`docs/archive/v0.8.0-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/v0.8.0-spec.md)
+//! in the repository, which the published crate does not include. A citation of another
+//! document names it.
 
 #![warn(missing_docs)]
 #![deny(unsafe_code)]
@@ -477,8 +484,8 @@ mod accessibility_tests {
         assert_eq!(prefs(2e37).scaled(13.0), 13.0 * 2e37);
     }
 
-    /// §11.2: `from_system()` never returns a non-finite or non-positive
-    /// text scale.
+    /// v0.5.8 spec §11.2: `from_system()` never returns a non-finite or
+    /// non-positive text scale.
     #[test]
     fn accessibility_preferences_from_system_has_a_finite_positive_text_scale() {
         let prefs = AccessibilityPreferences::from_system();

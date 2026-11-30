@@ -22,7 +22,7 @@ pub(crate) const ICON_SIZES_ICON: IconName = IconName::Folder;
 
 impl Showcase {
     /// The Icon Sizes section: the chosen icon theme's `ICON_SIZES_ICON` at each
-    /// size `defaults.icon_sizes` names, each through its own builder.
+    /// size `icons.sizes` names, each through its own builder.
     fn render_icon_sizes_section(&self, cx: &App) -> impl IntoElement {
         let ui = &self.info_ui;
         let set = self.icon_set_label();

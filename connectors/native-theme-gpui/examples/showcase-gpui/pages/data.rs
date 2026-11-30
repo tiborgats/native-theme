@@ -97,9 +97,9 @@ impl Showcase {
                 "Theme sources",
                 ["Field", "Source"],
                 &[
-                    ["radius", "defaults.border.corner_radius"],
-                    ["font", "defaults.font.family"],
-                    ["row text", "list.item_font"],
+                    ["radius", "layout.corner_radius"],
+                    ["font", "typography.body.family"],
+                    ["row text", "list.item_label(NONE)"],
                 ],
                 None,
             ))

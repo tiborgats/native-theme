@@ -1,4 +1,4 @@
-//! What the window's chrome reports about itself (spec §2).
+//! What the window's chrome reports about itself (showcase-app spec §2).
 
 use std::time::Duration;
 
@@ -14,8 +14,8 @@ use super::{
 use crate::demo::{PanelToggle, Severity, SheetSide};
 use crate::support::{ChromeIcon, drawn_state_fill};
 
-/// The window's `TitleBar` (spec §2.1, §3.4, S8), reading `label`: the
-/// window's title bar where the window was granted client-side decorations.
+/// The window's `TitleBar` (showcase-app spec §2.1; unstated-sizes spec §3.4; showcase-layout S8),
+/// reading `label`: the window's title bar where the window was granted client-side decorations.
 /// Its geometry line is recorded by `native_info` where `demo::title_bar`
 /// applies the builder.
 pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
@@ -58,7 +58,7 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
     )
 }
 
-/// The Layout page's `TitleBar` sample (spec S8), reading `label`, shown
+/// The Layout page's `TitleBar` sample (showcase-layout S8), reading `label`, shown
 /// while the window manager draws the window's frame. Its geometry line is
 /// recorded by `native_info` where `demo::title_bar_sample` applies the
 /// builder.
@@ -231,7 +231,7 @@ pub enum MenuHost {
     TitleBar,
 }
 
-/// The menu-bar row (spec S8), at the top of a window whose frame the window
+/// The menu-bar row (showcase-layout S8), at the top of a window whose frame the window
 /// manager draws, filled with the installed 0.8.0 theme `native`'s
 /// `menu_bar.bar(NONE).fill` where it states one. `margin` is the installed
 /// layout's `layout.container_margin`, which the row borrows, and `own` the
@@ -248,7 +248,7 @@ pub fn menu_bar(
             px_text(m.as_f32())
         ),
         None => format!(
-            "left and right {}px, MENU_BAR_PADDING, the showcase's own choice rather than a platform's: the theme states no layout.container_margin to borrow either, and the row is the application's own element, with no toolkit default to keep (spec §3.1)",
+            "left and right {}px, MENU_BAR_PADDING, the showcase's own choice rather than a platform's: the theme states no layout.container_margin to borrow either, and the row is the application's own element, with no toolkit default to keep (unstated-sizes spec §3.1)",
             px_text(own.as_f32())
         ),
     };
@@ -302,7 +302,7 @@ pub fn menu_bar(
         )
 }
 
-/// The application's menus as the showcase draws them (spec §2.2), in
+/// The application's menus as the showcase draws them (showcase-app spec §2.2), in
 /// `host`: their titles, and the popups they open, in `native`'s menu theme
 /// where a native theme is installed (`demo::app_menus`).
 pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetInfo {
@@ -594,7 +594,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
         ));
     let info = match (active, active_text) {
         (None, None) => info,
-        (Some(_), _) => info.config("pressed item", "the fill a rule states for menu.item(PRESSED), asked of the pressed state alone (spec §2, from_state), while the mouse button is held on an item, and the colour one states for menu.item_label(PRESSED), else the hover text"),
+        (Some(_), _) => info.config("pressed item", "the fill a rule states for menu.item(PRESSED), asked of the pressed state alone (0.8.0 spec §2, from_state), while the mouse button is held on an item, and the colour one states for menu.item_label(PRESSED), else the hover text"),
         (None, Some(_)) => info.config("pressed item", "the hover fill, lettered in the colour a rule states for menu.item_label(PRESSED) while the mouse button is held on an item: no rule states a fill for menu.item(PRESSED)"),
     };
     let pressed_edge = crate::demo::menu_pressed_edge(&m.item(WidgetState::PRESSED));
@@ -730,7 +730,7 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
         (None, _, _) => "popover_style's ring and shadow, the popover's own (styled.rs, popover_style): the ring is the popup's edge where neither panel states a stroke width".to_string(),
         (Some(_), _, Err(home)) => format!("popover_style's ring and shadow, the popover's own (styled.rs, popover_style): the theme states shadow layers at {home}, which gpui cannot take"),
         (Some(_), true, Ok(_)) => "none: popover.panel states no shadows".to_string(),
-        (Some(_), false, Ok(_)) => "upstream's popover_shadow, two layers (gpui-component/styled.rs, popover_shadow), in colors.shadow: the theme states no popover.panel.shadows (spec §10, rule 0), and popover_style's ring gives way to the frame".to_string(),
+        (Some(_), false, Ok(_)) => "upstream's popover_shadow, two layers (gpui-component/styled.rs, popover_shadow), in colors.shadow: the theme states no popover.panel.shadows (0.8.0 spec §10, rule 0), and popover_style's ring gives way to the frame".to_string(),
     };
     info.config("font", font)
         .config("highlight", match radius_of(&rest) {
@@ -856,9 +856,9 @@ impl ToolbarGap {
     }
 }
 
-/// The window's toolbar row (spec §2.3, §3.1, §3.3). Its geometry line is
-/// recorded by `native_info` where `demo::toolbar` applies the builder;
-/// `stated` is the `toolbar.border` padding the theme states, `margin` its
+/// The window's toolbar row (showcase-app spec §2.3; unstated-sizes spec §3.1, §3.3). Its geometry
+/// line is recorded by `native_info` where `demo::toolbar` applies the builder;
+/// `stated` is the `toolbar.bar(NONE)` padding the theme states, `margin` its
 /// `layout.container_margin`, `own` the showcase's `TOOLBAR_PADDING`, and
 /// `gap` where the gap between the items comes from.
 pub fn toolbar(
@@ -888,7 +888,7 @@ pub fn toolbar(
         .instance(
             "padding",
             format!(
-                "{}; {}; {}; {}. A side toolbar.bar(NONE) leaves unstated takes layout.container_margin, and where that is unstated too, TOOLBAR_PADDING, {}px, the showcase's own choice rather than a platform's: the row is the application's own element, with no toolkit default to keep (spec §3.1)",
+                "{}; {}; {}; {}. A side toolbar.bar(NONE) leaves unstated takes layout.container_margin, and where that is unstated too, TOOLBAR_PADDING, {}px, the showcase's own choice rather than a platform's: the row is the application's own element, with no toolkit default to keep (unstated-sizes spec §3.1)",
                 side("top", top),
                 side("right", right),
                 side("bottom", bottom),
@@ -903,7 +903,7 @@ pub fn toolbar(
         )
 }
 
-/// The status bar's panel toggle (spec §3.2, S4) `spec`, its info's
+/// The status bar's panel toggle (unstated-sizes spec §3.2; showcase-layout S4) `spec`, its info's
 /// "action" line `spec.about`, showing `spec.drawn` of the icon theme named
 /// `spec.set`, selected while its panel is `spec.open`, which `spec.state`
 /// describes. Its icon-size line is recorded where `demo::panel_toggle`
@@ -975,7 +975,7 @@ pub fn panel_toggle(
     .instance("state", spec.state)
 }
 
-/// The side panel (spec S2): the theme settings, a Separator and the
+/// The side panel (showcase-layout S2): the theme settings, a Separator and the
 /// inspector. `sidebar` is `sidebar.container(NONE)`'s padding sides (top,
 /// right, bottom, left) where the installed 0.8.0 theme states any of them,
 /// which then pad the whole panel, and `container_margin` the installed
@@ -1036,7 +1036,7 @@ pub fn side_panel(
         .not_themeable(
             "swatches",
             format!(
-                "in the inspector's list of an unlisted widget's colours, each a {}px square, SWATCH_SIZE, {} from its label, SWATCH_GAP: the showcase's own choices rather than a platform's, as the theme states no swatch (spec §3.1)",
+                "in the inspector's list of an unlisted widget's colours, each a {}px square, SWATCH_SIZE, {} from its label, SWATCH_GAP: the showcase's own choices rather than a platform's, as the theme states no swatch (unstated-sizes spec §3.1)",
                 px_text(crate::inspector::SWATCH_SIZE.as_f32()),
                 super::rems_text(crate::inspector::SWATCH_GAP, t)
             ),
@@ -1090,14 +1090,14 @@ pub fn sidebar_label_font(
             super::drawn_font(label, &super::typography::line_box_text(typography, label))
         ),
         Some(unstated) => format!(
-            "text_sm, a rem step, gpui's own: the theme states no value gpui can take at {} (spec §10, rule 0)",
+            "text_sm, a rem step, gpui's own: the theme states no value gpui can take at {} (0.8.0 spec §10, rule 0)",
             unstated.home()
         ),
     }
 }
 
-/// The theme settings (spec §3.1, §3.3, S2), each a label above its control.
-/// `widget_gap` is the installed layout's, and `own` the showcase's
+/// The theme settings (unstated-sizes spec §3.1, §3.3; showcase-layout S2), each a label above its
+/// control. `widget_gap` is the installed layout's, and `own` the showcase's
 /// `THEME_SETTINGS_GAP`.
 pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
     WidgetInfo::new("Theme settings")
@@ -1113,12 +1113,12 @@ pub fn theme_settings(widget_gap: Option<Pixels>, own: Pixels) -> WidgetInfo {
             "gaps",
             match widget_gap {
                 Some(gap) => format!(
-                    "{}px between the rows and between each label and its control, layout.widget_gap. Where that is unstated, THEME_SETTINGS_GAP, {}px, the showcase's own choice rather than a platform's: the settings are the application's own element, with no toolkit default to keep (spec §3.1)",
+                    "{}px between the rows and between each label and its control, layout.widget_gap. Where that is unstated, THEME_SETTINGS_GAP, {}px, the showcase's own choice rather than a platform's: the settings are the application's own element, with no toolkit default to keep (unstated-sizes spec §3.1)",
                     px_text(gap.as_f32()),
                     px_text(own.as_f32()),
                 ),
                 None => format!(
-                    "{}px between the rows and between each label and its control: THEME_SETTINGS_GAP, the showcase's own choice rather than a platform's, as layout.widget_gap is unstated and the settings are the application's own element, with no toolkit default to keep (spec §3.1)",
+                    "{}px between the rows and between each label and its control: THEME_SETTINGS_GAP, the showcase's own choice rather than a platform's, as layout.widget_gap is unstated and the settings are the application's own element, with no toolkit default to keep (unstated-sizes spec §3.1)",
                     px_text(own.as_f32()),
                 ),
             },
@@ -1168,7 +1168,7 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
         ))
         .not_themeable(
             "tab fill",
-            "the tab token has no reader anywhere in gpui-component or gpui-base: an inactive tab is transparent, and the connector writes the slot from tab.background_color for nothing (Tier U)",
+            "the tab token has no reader anywhere in gpui-component or gpui-base: an inactive tab is transparent, and the connector writes the slot from tab.tab(NONE).fill for nothing (Tier U)",
         )
         .not_themeable(
             "fill",
@@ -1180,7 +1180,7 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
         )
         .not_themeable(
             "spacing",
-            "a per-Size gap between the tabs, on an inner row the bar's refinement does not reach; an Underline tab has no horizontal padding at all (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::inner_paddings). TabTheme states no spacing either",
+            "a per-Size gap between the tabs, on an inner row the bar's refinement does not reach; an Underline tab has no horizontal padding at all (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::inner_paddings). tab.item_gap does not reach that row either",
         )
         .not_themeable(
             "height",
@@ -1202,7 +1202,7 @@ pub(crate) fn tab_height_note(min_height: Option<Option<f32>>) -> String {
     }
 }
 
-/// The inspector's TabBar (spec §2.6, §4.4): chrome, so it reports itself,
+/// The inspector's TabBar (showcase-app spec §2.6, §4.4): chrome, so it reports itself,
 /// unlike the content below it. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn inspector_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
@@ -1246,7 +1246,7 @@ pub fn tab_bar_padding(container_margin: Option<Pixels>) -> String {
     }
 }
 
-/// The content panel's page TabBar (spec S3), with upstream's menu of every
+/// The content panel's page TabBar (showcase-layout S3), with upstream's menu of every
 /// tab. `native` is the installed 0.8.0 theme, whose
 /// `tab.tab(NONE).min_size[1]` each Tab takes.
 pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
@@ -1257,7 +1257,7 @@ pub fn page_tab_bar(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
         .not_themeable(
             "menu",
-            "after the tabs, an extra-small ghost Button with a caret opens a menu of every page, the shown one checked, whose rows show their pages too: the showcase builds it as the bar's suffix as menu(true) would, since upstream's names each tab by a label, and a tab's label here is a child in tab.font. The Button shows whether or not the tabs overflow, and the tabs scroll sideways where they do not fit, under a mouse wheel's vertical turns too until the strip reaches its end (tab/tab_bar.rs, TabBar::render; gpui-base/scrollable_mask.rs, ScrollableMask::vertical_wheel)",
+            "after the tabs, an extra-small ghost Button with a caret opens a menu of every page, the shown one checked, whose rows show their pages too: the showcase builds it as the bar's suffix as menu(true) would, since upstream's names each tab by a label, and a tab's label here is a child in tab.label(NONE). The Button shows whether or not the tabs overflow, and the tabs scroll sideways where they do not fit, under a mouse wheel's vertical turns too until the strip reaches its end (tab/tab_bar.rs, TabBar::render; gpui-base/scrollable_mask.rs, ScrollableMask::vertical_wheel)",
         )
         .not_themeable(
             "own icons",
@@ -1382,7 +1382,7 @@ pub(super) fn input_background(t: &Theme) -> ColorClaim {
     }
 }
 
-/// The theme settings' preset Combobox (spec §3.3), the showcase's preset
+/// The theme settings' preset Combobox (unstated-sizes spec §3.3), the showcase's preset
 /// switch.
 pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("Combobox").variant("searchable").not_themeable(
@@ -1434,7 +1434,7 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
         ))
         .not_themeable(
             "font colour",
-            "Tier U, not an absence: combo_box.font.color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/mapping/geometry.rs, combobox)",
+            "Tier U, not an absence: combo_box.label(NONE).color is modelled, and the iOS preset states one of its own (systemBlue, an iOS select's text); it is carried as size and weight only. Upstream's input_style delivers muted_foreground to the trigger when disabled (input/input.rs, input_style) before this refinement lands on it (combobox.rs, render_trigger_container), and the selected-title child sets no colour to re-mute with (combobox.rs, default_trigger_body), so a carried colour would beat the disabled colour instead of yielding to it. Select, whose title child does re-mute, takes it (native-theme-gpui/mapping/geometry.rs, combobox)",
         )
         .not_themeable(
             "rows",
@@ -1442,7 +1442,7 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
         )
         .not_themeable(
             "caret",
-            "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.arrow_icon_size has no route at all. Tier U for the size",
+            "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.chevron(NONE).size has no route at all. Tier U for the size",
         )
         .instance(
             "switch",
@@ -1459,7 +1459,7 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
 /// highlight off.
 const HIGHLIGHT_OFF: &str = "off: highlight_matches(true) would draw the part of each row that matches the query in list_highlight_foreground (gpui-component/label.rs, highlight_matches), and the showcase leaves it off in its own chrome, where it would change how its rows read: with a native theme that colour is the resting text colour, which falls below a contrast of 1.5 on the selected row on some presets. The Inputs page's searchable Select shows it on";
 
-/// The theme settings' colour-mode Select (spec §3.3): the Inputs page's
+/// The theme settings' colour-mode Select (unstated-sizes spec §3.3): the Inputs page's
 /// Select, choosing System, Light or Dark.
 pub fn color_mode_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     super::inputs::select(t, native)
@@ -1495,8 +1495,8 @@ pub fn palette_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -
         )
 }
 
-/// The theme settings' icon-theme Select (spec §3.3, S6): the Inputs page's
-/// Select, choosing the icon theme.
+/// The theme settings' icon-theme Select (unstated-sizes spec §3.3; showcase-layout S6): the Inputs
+/// page's Select, choosing the icon theme.
 pub fn icon_set_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) -> WidgetInfo {
     #[cfg(feature = "svg-rasterize")]
     let answered = "which the connector's widget icons answer from the chosen icon theme where they can (below)";
@@ -1533,7 +1533,7 @@ pub fn icon_set_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
         )
 }
 
-/// One of the toolbar's icon Buttons (spec §2.3), running `action` and
+/// One of the toolbar's icon Buttons (showcase-app spec §2.3), running `action` and
 /// showing `icon` of the icon theme named `set`, coloured as
 /// `buttons::native_toolbar` says and sized as `buttons::tool_button_size`
 /// says under the installed 0.8.0 theme `native`, its variant built from
@@ -1660,7 +1660,7 @@ pub(crate) fn chrome_icon_note(icon: &ChromeIcon, set: &str, absent: &str) -> St
     }
 }
 
-/// The window's `StatusBar` (spec §2.7). Its geometry line is recorded by
+/// The window's `StatusBar` (showcase-app spec §2.7). Its geometry line is recorded by
 /// `native_info` where `demo::status_bar` applies the builder; `styled`
 /// is whether it does, which decides the colour of the text, and `edge`
 /// whether the theme states the top edge's width. `environment` is the whole
@@ -1736,7 +1736,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     )
 }
 
-/// A handle of the window's resizable group (spec §1.1, §4.3.5), between the
+/// A handle of the window's resizable group (showcase-app spec §1.1, §4.3.5), between the
 /// panels `between` names. `base` is gpui-base's theme, where the handle's
 /// colours live; `native` the installed 0.8.0 theme.
 pub fn resize_handle(
@@ -1824,7 +1824,7 @@ pub(super) fn hovered_menu_edge_unmapped(
     if crate::demo::state_stroke_unmapped(hovered) {
         info.config(
             "hovered item edge",
-            "not mapped: a rule states menu.item(HOVER).stroke for the hover state in a form gpui cannot draw (not one stroke of one colour, nor none), so a hovered item has no outline, as gpui-component's own has none (spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)",
+            "not mapped: a rule states menu.item(HOVER).stroke for the hover state in a form gpui cannot draw (not one stroke of one colour, nor none), so a hovered item has no outline, as gpui-component's own has none (0.8.0 spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)",
         )
     } else {
         info
@@ -1846,21 +1846,21 @@ pub(super) fn pressed_menu_edge(
         None if unmapped => info.config(
             "pressed item edge",
             if hovered {
-                "not mapped: a rule states menu.item(PRESSED).stroke for the pressed state in a form gpui cannot draw (not one stroke of one colour, nor none), so a pressed item keeps the hover outline, gpui-component's own, which draws a pressed item as a hovered one (spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)"
+                "not mapped: a rule states menu.item(PRESSED).stroke for the pressed state in a form gpui cannot draw (not one stroke of one colour, nor none), so a pressed item keeps the hover outline, gpui-component's own, which draws a pressed item as a hovered one (0.8.0 spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)"
             } else {
-                "not mapped: a rule states menu.item(PRESSED).stroke for the pressed state in a form gpui cannot draw (not one stroke of one colour, nor none), so a pressed item has no outline, as gpui-component's own has none (spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)"
+                "not mapped: a rule states menu.item(PRESSED).stroke for the pressed state in a form gpui cannot draw (not one stroke of one colour, nor none), so a pressed item has no outline, as gpui-component's own has none (0.8.0 spec §10, rule 0; menu/menu_item.rs, MenuItemElement::render)"
             },
         ),
         Some((_, width)) if width.as_f32() > 0.0 => info.config(
             "pressed item edge",
             format!(
-                "the stroke a rule states for menu.item(PRESSED), asked of the pressed state alone (spec §2, from_state), {}px, in place of the hover outline while the mouse button is held on an item",
+                "the stroke a rule states for menu.item(PRESSED), asked of the pressed state alone (0.8.0 spec §2, from_state), {}px, in place of the hover outline while the mouse button is held on an item",
                 px_text(width.as_f32())
             ),
         ),
         Some(_) => info.config(
             "pressed item edge",
-            "none while the mouse button is held on an item: the stroke a rule states for menu.item(PRESSED) is none or 0 wide (spec §10, rule 2)",
+            "none while the mouse button is held on an item: the stroke a rule states for menu.item(PRESSED) is none or 0 wide (0.8.0 spec §10, rule 2)",
         ),
         None if hovered => info.config(
             "pressed item edge",
@@ -1881,7 +1881,7 @@ pub enum ThemedEntrance {
     /// Dialog keeps upstream's default entrance.
     Unstated,
     /// The theme states the entrance in a form gpui cannot take, at the
-    /// home named (spec §10, rule 4): the Dialog keeps upstream's default
+    /// home named (0.8.0 spec §10, rule 4): the Dialog keeps upstream's default
     /// entrance, and the note says why.
     Unmapped(&'static str),
     /// The theme states an entrance with motion, which the Dialog takes as
@@ -1986,7 +1986,7 @@ pub(super) fn dialog_surface(
     )
 }
 
-/// The command palette's Dialog (spec §2.8), drawn while gpui's
+/// The command palette's Dialog (showcase-app spec §2.8), drawn while gpui's
 /// `reduce_motion` is as given. Its geometry lines are recorded where
 /// `demo::command_palette` applies the builders; its info target is the
 /// title, because the Command fills the rest of its content. `entrance` as
@@ -2016,7 +2016,7 @@ pub fn palette_dialog(
     )
 }
 
-/// The command palette's `Command` (spec §2.8), unbordered inside its
+/// The command palette's `Command` (showcase-app spec §2.8), unbordered inside its
 /// Dialog, its entries' icons from the icon theme named `set`.
 pub fn command_palette(t: &Theme, set: &str) -> WidgetInfo {
     WidgetInfo::new("Command")
@@ -2191,7 +2191,7 @@ pub(super) fn sheet_surface(
     )
 }
 
-/// The Preferences `Sheet` (spec §2.8), drawn while gpui's `reduce_motion`
+/// The Preferences `Sheet` (showcase-app spec §2.8), drawn while gpui's `reduce_motion`
 /// is as given; its info target is its title.
 pub fn preferences_sheet(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     sheet_surface(
@@ -2266,7 +2266,7 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
         )
 }
 
-/// The Settings inside the Preferences sheet (spec §2.8). Its geometry line
+/// The Settings inside the Preferences sheet (showcase-app spec §2.8). Its geometry line
 /// is recorded where `demo::preferences` applies the builder to its group.
 pub fn preferences_settings(t: &Theme) -> WidgetInfo {
     settings(t, "Preferences")
@@ -2344,7 +2344,7 @@ pub fn preference_switch(
     ))
     .not_themeable(
         "size",
-        "Tier U: track and thumb are px literals per Size, on children of the wrapper a refinement lands on (gpui-component/switch.rs, Switch), while the model states switch.track_width, track_height and thumb_diameter",
+        "Tier U: track and thumb are px literals per Size, on children of the wrapper a refinement lands on (gpui-component/switch.rs, Switch), while the model states switch.track(NONE).min_size[0], switch.track(NONE).min_size[1] and switch.thumb(CHECKED).min_size[0]",
     )
     .not_themeable(
         "on track",
@@ -2364,7 +2364,7 @@ pub fn preference_switch(
     )
 }
 
-/// The About dialog (spec §2.8). Its geometry lines are recorded where
+/// The About dialog (showcase-app spec §2.8). Its geometry lines are recorded where
 /// `demo::about` applies the builders; its title and its content report it.
 /// `gapped` is whether the installed theme states the gap between its lines,
 /// `reduce_motion` gpui's reduced motion while it is drawn, `entrance` and
@@ -2411,7 +2411,7 @@ pub fn about_link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
     )
 }
 
-/// The Alert that reports a theme that failed to load (spec §2.5): the
+/// The Alert that reports a theme that failed to load (showcase-app spec §2.5): the
 /// Feedback page's Error Alert, as a banner, showing `icon` of the icon theme
 /// named `set`.
 pub fn theme_error_alert(t: &Theme, icon: &ChromeIcon, set: &str) -> WidgetInfo {

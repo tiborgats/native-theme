@@ -2291,7 +2291,7 @@ fn indicator(
 }
 
 /// libadwaita's layers over a checked or mixed check, radio or switch,
-/// laid over the accent's fill as the state's whole fill (spec §9, step 2):
+/// laid over the accent's fill as the state's whole fill (spec §6, step 2):
 /// hovered, `currentColor`, the accent's text (`color:
 /// var(--accent-fg-color)`), at [`CHECKED_HOVER_LAYER_ALPHA`]; pressed,
 /// [`CHECKED_PRESSED_LAYER`] (`&:checked, &:indeterminate { &:hover {

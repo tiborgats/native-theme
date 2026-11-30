@@ -70,7 +70,7 @@ pub(crate) fn toggle(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::button_disabled`], and the border colour
 /// `button.body(DISABLED).stroke.color` where a rule states it for
 /// `DISABLED` (module doc of `next`), else unset, so [`button`]'s border at
-/// rest, which upstream replays over its disabled style, stands (spec §10,
+/// rest, which upstream replays over its disabled style, stands (0.8.0 spec §10,
 /// rule 0).
 pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let b = &r.button;
@@ -98,13 +98,13 @@ pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// selected label and fill stand (gpui-component 0.10.0 `button/button.rs`,
 /// `ButtonVariant::selected`): never the pressed pair the 0.7.2 path stands
 /// in with, `button.active_text_color` and `button.active_background`, since
-/// which state looks like which is the theme's to state (spec §10, rule 0a).
+/// which state looks like which is the theme's to state (0.8.0 spec §10, rule 0a).
 /// The border colour is `button.body(CHECKED).stroke.color` where a rule
 /// states it for `CHECKED` (no line, transparent, where it states none),
 /// at [`button`]'s width, else unset, so [`button`]'s border at rest, which
-/// upstream replays over its selected style, stands (spec §10, rule 0).
+/// upstream replays over its selected style, stands (0.8.0 spec §10, rule 0).
 /// Where that stroke's stated width is not [`button`]'s, which gpui-component keeps for a
-/// selected Button, `button.body(CHECKED).stroke.width` is not mapped (spec §10, rule 4): gpui's
+/// selected Button, `button.body(CHECKED).stroke.width` is not mapped (0.8.0 spec §10, rule 4): gpui's
 /// border, unlike iced's, takes layout space (gpui-fast 0.1.16 `src/taffy.rs`, `to_taffy`).
 pub(crate) fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let b = &r.button;
@@ -188,7 +188,7 @@ pub(crate) fn table(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::list_item`]: `list.row_height` at the row's height,
 /// `list.row(NONE)`'s stated padding round the content, `list.item_font` at
 /// the item label. The highlight's margin is the highlight's inset from the
-/// row's rectangle (spec §5, L4), not the content's: kde-breeze's row
+/// row's rectangle (0.8.0 spec §5, L4), not the content's: kde-breeze's row
 /// padding holds that margin already.
 pub(crate) fn list_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let l = &r.list;
@@ -509,7 +509,7 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::dialog`]: the panel's sizes where stated, and its
-/// edge's colour and width (spec §10, rule 2: none is 0 wide), on every
+/// edge's colour and width (0.8.0 spec §10, rule 2: none is 0 wide), on every
 /// side, where upstream draws one (`src/dialog/dialog.rs:783`, `border_1`).
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
@@ -602,7 +602,7 @@ pub(crate) fn title_bar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::title_bar_inactive`]: the title bar's fill and the
 /// title's colour of `inactive`, the theme resolved for an inactive window
-/// (`ThemeContext::window_active` false, spec §3), over the window's fill of
+/// (`ThemeContext::window_active` false, 0.8.0 spec §3), over the window's fill of
 /// `r`, the theme resolved for the context the connector shows.
 pub(crate) fn title_bar_inactive(
     r: &ResolvedTheme,
@@ -677,7 +677,7 @@ pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> 
 /// checked fill is gpui-component's own selected ghost's, `secondary_active`
 /// (gpui-component 0.10.0 `button/button.rs:1346`), from [`super::apply`], and
 /// the label `toolbar.button_label(CHECKED)`'s, else `button.label(CHECKED)`'s,
-/// else the variant's own: never another state's (spec §10, rule 0a).
+/// else the variant's own: never another state's (0.8.0 spec §10, rule 0a).
 pub(crate) fn toolbar_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let checked = r.toolbar.button(WidgetState::CHECKED);
     let (_, own_selected) = flat_button_states(r)?;
@@ -772,7 +772,7 @@ pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::accordion`]: the edge's colour, and its width only
-/// where the stroke is stated as none, 0 (spec §10, rule 2). A stated
+/// where the stroke is stated as none, 0 (0.8.0 spec §10, rule 2). A stated
 /// visible width is not set: the one refinement lands on the `Accordion`,
 /// edged on every side, and on each `AccordionItem`, edged at the bottom
 /// but the last (gpui-component 0.10.0 `src/accordion.rs:108-114`,
@@ -881,7 +881,7 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
 /// [`super::variants::ghost_button`]'s variant:
 /// `button.body(HOVER; variant=Flat).stroke.color`, a soft option, where a
 /// rule states it for the state (module doc of `next`), else `None`. A rule
-/// that names no variant is the flat button's too (spec §1, "Axis values
+/// that names no variant is the flat button's too (0.8.0 spec §1, "Axis values
 /// without data"), so a theme that states no flat rule gives it the push
 /// button's hovered stroke.
 pub(crate) fn ghost_hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
@@ -972,7 +972,7 @@ fn toolbar_capsule(r: &ResolvedTheme, style: StyleRefinement) -> Mapped<StyleRef
 /// each where a rule states it for `DISABLED` (module doc of `next`), else
 /// unset, so the rest refinement upstream replays over the disabled style
 /// (gpui-component 0.10.0 `button/button.rs:843-850`) stands, the theme's
-/// value at rest (spec §10, rule 0); and the text colour
+/// value at rest (0.8.0 spec §10, rule 0); and the text colour
 /// `toolbar.button_label(DISABLED).color` where a rule states it for
 /// `DISABLED`, else unset, and the disabled style's own text colour stands
 /// (gpui-component 0.10.0 `button/button.rs:1374-1385`,
@@ -1008,7 +1008,7 @@ pub(crate) fn toolbar_button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefineme
 /// (module doc of `next`); else `None`, and the icon keeps the colour it is
 /// drawn in: an untinted `Icon` takes the Button's text colour
 /// (gpui-component 0.10.0 `src/icon.rs`, `into_svg`), so a checked Button's
-/// icon follows its checked label, the toolkit's own treatment (spec §10,
+/// icon follows its checked label, the toolkit's own treatment (0.8.0 spec §10,
 /// rule 0). An `Icon` takes one
 /// colour (gpui-component 0.10.0 `src/icon.rs`, `Styled for Icon`), so the
 /// tint of the state a Button is built in stays under the pointer and
@@ -1095,7 +1095,7 @@ mod tests {
         })
     }
 
-    /// Whether `style` draws no line (spec §10, rule 2): its border colour
+    /// Whether `style` draws no line (0.8.0 spec §10, rule 2): its border colour
     /// transparent, and every border width it sets 0.
     fn draws_no_line(style: &StyleRefinement) -> bool {
         let w = &style.border_widths;

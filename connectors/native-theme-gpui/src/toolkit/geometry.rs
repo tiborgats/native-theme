@@ -597,7 +597,7 @@ pub(crate) fn toolbar_from(t: &ToolbarFrame, font: &Font<'_>, line_height: f32) 
         .border_color(t.border_color)
 }
 
-// --- Size helpers (spec §9.3) -------------------------------------------------
+// --- Size helpers (v0.5.8 spec §9.3) ------------------------------------------
 
 /// [`crate::geometry::spinner_size`] of the spinner's diameter.
 pub(crate) fn spinner_size_from(diameter: f32) -> Size {
@@ -667,7 +667,7 @@ pub(crate) fn scrollbar_gutter_from(overlay: bool, track_width: Pixels) -> Style
     StyleRefinement::default().pr(track_width)
 }
 
-// --- Builder helpers (spec §9.3) ----------------------------------------------
+// --- Builder helpers (v0.5.8 spec §9.3) ---------------------------------------
 
 /// [`crate::geometry::input_height`] of the stated height `min_height`.
 pub(crate) fn input_height_from(
@@ -736,7 +736,7 @@ pub(crate) fn button_disabled_from(
 /// where the theme states none, and the pressed ones, which stand in for
 /// them there; where neither label is given the refinement sets no text
 /// colour, and upstream's selected label stands. The 0.8.0 builder gives no
-/// pressed pair (spec §10, rule 0a).
+/// pressed pair (0.8.0 spec §10, rule 0a).
 pub(crate) fn button_checked_from(
     checked_text: Option<Hsla>,
     pressed_text: Option<Hsla>,
@@ -776,7 +776,7 @@ pub(crate) fn toolbar_button_rest_from(
 /// states none: the toolbar's (`toolbar.button_*`) and the push button's
 /// (`button.checked_text_color`, `button.active_text_color`,
 /// `button.active_background`). The 0.8.0 builder takes no fill or label of
-/// another state (spec §10, rule 0a): it gives no `button_active_background`
+/// another state (0.8.0 spec §10, rule 0a): it gives no `button_active_background`
 /// and no `active_text_color`, and as `active_background` gpui-component's own
 /// selected ghost's fill.
 pub(crate) struct ToolbarChecked {
@@ -1668,7 +1668,7 @@ mod tests {
     /// `button_checked` is `button.body(CHECKED).fill` and
     /// `button.label(CHECKED).color`, each where a rule states it for
     /// `CHECKED`, else unset: not the pressed pair the 0.7.2 builder stood in
-    /// with (spec §10, rule 0a); with the border colour
+    /// with (0.8.0 spec §10, rule 0a); with the border colour
     /// `button.body(CHECKED).stroke.color` where a rule states it, and
     /// nothing else.
     #[test]
@@ -1772,7 +1772,7 @@ mod tests {
     /// checked fill stated it fills with gpui-component's own selected
     /// ghost's, the flat button's pressed fill `secondary_active`, and sets
     /// no text colour: not the pressed fills and label the 0.7.2 builder
-    /// stood in with (spec §10, rule 0a). windows-11, both schemes, and
+    /// stood in with (0.8.0 spec §10, rule 0a). windows-11, both schemes, and
     /// kde-breeze light state the checked fill and label.
     #[test]
     fn toolbar_button_checked_letters_in_the_checked_text() -> Mapped<()> {

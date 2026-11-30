@@ -1,4 +1,4 @@
-//! What the Charts page's widgets report about themselves (spec §3.4).
+//! What the Charts page's widgets report about themselves (showcase-app spec §3.4).
 //!
 //! Every chart paints the same colours in light and in dark: no chart's
 //! paint branches on the mode, so each claim below reads its token in both.

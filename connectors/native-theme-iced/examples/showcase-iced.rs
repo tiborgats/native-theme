@@ -50,6 +50,14 @@
 //! The source is split into section-divider blocks (`// -----`) — one per
 //! widget category, tab, or view. Search for the dividers to jump between
 //! sections.
+//!
+//! # Spec citations
+//!
+//! A `spec §N` in these docs cites section N of the 0.8.0 design specification,
+//! [`docs/archive/v0.8.0-spec.md`](https://github.com/tiborgats/native-theme/blob/main/docs/archive/v0.8.0-spec.md)
+//! in the repository, which the published crate does not include; its section 10 holds the
+//! connector rules (`spec §10, rule 0` and the others). A citation of another document
+//! names it.
 
 use iced::advanced::graphics::text::cosmic_text::{self, Fallback, fontdb};
 use iced::widget::{
@@ -483,7 +491,7 @@ fn card_padding(r: &native_theme::ResolvedTheme) -> Padding {
 }
 
 /// The menu-bar row's side padding where the theme states no
-/// `layout.container_margin` (spec §3.1): the gpui showcase's
+/// `layout.container_margin` (unstated-sizes spec §3.1): the gpui showcase's
 /// `MENU_BAR_PADDING` (`showcase-gpui/demo.rs`), so the shared chrome looks
 /// as gpui's does. The model states no menu bar, and the row is the
 /// application's own element, with no toolkit default to fall back on: this
@@ -492,8 +500,8 @@ fn card_padding(r: &native_theme::ResolvedTheme) -> Padding {
 const MENU_BAR_PADDING: f32 = 8.0;
 
 /// The toolbar's padding on a side the theme leaves unstated twice over,
-/// neither `toolbar.border.padding` nor `layout.container_margin` stating it
-/// (spec §3.1): the gpui showcase's `TOOLBAR_PADDING`
+/// neither `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it
+/// (unstated-sizes spec §3.1): the gpui showcase's `TOOLBAR_PADDING`
 /// (`showcase-gpui/demo.rs`), the showcases' own choice, which the toolbar's
 /// Widget Info names.
 const TOOLBAR_PADDING: f32 = 8.0;
@@ -505,7 +513,7 @@ const TOOLBAR_PADDING: f32 = 8.0;
 const TOOLBAR_GAP: f32 = 4.0;
 
 /// The gap between the theme settings' rows, and between each row's label
-/// and its control, where `layout.widget_gap` is unstated (spec §3.1): the
+/// and its control, where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the
 /// gpui showcase's `THEME_SETTINGS_GAP` (`showcase-gpui/demo.rs`), the
 /// showcases' own choice, which the settings' Widget Info names.
 const THEME_SETTINGS_GAP: f32 = 8.0;
@@ -584,7 +592,7 @@ type PartOrigin<'a> = Box<dyn Fn(iced::advanced::Layout<'_>) -> Option<iced::Rec
 /// A text a widget draws inside itself, which the layout dump records at its
 /// own extent -- the list's "a label's is its text box" -- measured as iced
 /// shapes it: its widest line, by its lines on the theme's line box `line`
-/// (the font size times `defaults.line_height`).
+/// (the font size times `typography.line_height_multiplier`).
 ///
 /// The text is shaped once, the first time its extent is asked for, and the
 /// extent kept with it: the view that builds it is drawn and operated on
@@ -1158,7 +1166,7 @@ enum Tab {
 impl Tab {
     /// Every tab, in declaration order.
     ///
-    /// `every_tab_renders` (spec §6.2) iterates this list, so a tab missing
+    /// `every_tab_renders` (theme-contracts spec §6.2) iterates this list, so a tab missing
     /// from it is a tab nothing renders under test. The `const` block below
     /// rejects a build where the list is out of order or stops short of the
     /// last declared variant; what no stable construct catches is a variant
@@ -2813,8 +2821,8 @@ impl State {
     /// Whether animations stop: the OS asks for reduced motion, or the
     /// Preferences dialog's Reduce motion is on. The switch off is no
     /// request, so the OS's request stops them whatever it shows (the gpui
-    /// connector's rule, native-theme-gpui `forward_reduce_motion`, spec
-    /// v0.5.9 §5).
+    /// connector's rule, native-theme-gpui `forward_reduce_motion`, GPUI Kit
+    /// 0.6.4 spec §5).
     fn motion_reduced(&self) -> bool {
         self.os_accessibility.reduce_motion || self.accessibility.reduce_motion
     }
@@ -3197,7 +3205,7 @@ fn move_focus(in_dialog: bool, forward: bool) -> iced::Task<Message> {
 fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Message> {
     match message {
         // Widget Info keeps what it shows when the pointer leaves it (gpui's
-        // registry, spec v0.5.9 §4.3.3); a hover still waiting is dropped.
+        // registry, showcase-app spec §4.3.3); a hover still waiting is dropped.
         Message::WidgetHovered(key) => state.hover(Hovered::Unlisted(key), now),
         Message::WidgetUnhovered(key) => state.unhover(Hovered::Unlisted(key)),
         Message::ElementHovered(id) => state.hover(Hovered::Listed(id), now),
@@ -3528,7 +3536,7 @@ fn view(state: &State) -> Element<'_, Message> {
     let window = column![menus_in_window().then(|| menu_bar(state)), toolbar(state)]
         .push(container(body).height(Fill))
         .push(status_bar(state));
-    // The window's fill, `window.background_color`, under everything.
+    // The window's fill, `window.frame(normal).fill`, under everything.
     let window = tagged(
         "chrome.window",
         container(window)
@@ -3555,7 +3563,7 @@ fn view(state: &State) -> Element<'_, Message> {
     }
 }
 
-/// The content panel (spec S3): the page tab row at its top, under it the
+/// The content panel (showcase-layout S3): the page tab row at its top, under it the
 /// theme-error banner where a theme failed to load, then the page, which
 /// scrolls, inside the installed 0.8.0 theme's `layout.window_margin`
 /// (a container's own padding, none, where that is unstated), its scroll bar
@@ -4814,7 +4822,7 @@ impl InspectorTab {
     }
 }
 
-/// A dialog over the window (spec §2.8).
+/// A dialog over the window (showcase-app spec §2.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Overlay {
     CommandPalette,
@@ -6776,7 +6784,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     )
 }
 
-/// The menu-bar row (spec S8), the gpui showcase's menus with the same items,
+/// The menu-bar row (showcase-layout S8), the gpui showcase's menus with the same items,
 /// separators and key bindings, in `iced_aw`'s `MenuBar`, on the installed
 /// 0.8.0 theme: each row a button in [`menu_row`], in
 /// `menu.item_label(NONE)`, padded by [`menu_row_padding`],
@@ -7024,7 +7032,7 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
     drawn_fill(&r.toolbar.bar(WidgetState::NONE))
 }
 
-/// The window's toolbar (spec §2.3, platform-facts §2.13): three flat
+/// The window's toolbar (showcase-app spec §2.3, platform-facts §2.13): three flat
 /// buttons in the gpui showcase's order -- the command palette, Reload
 /// System Theme and Preferences -- their icons of the chosen icon theme at
 /// `toolbar.button_icon(NONE).size` ([`tool_icon_size`]), their labels in
@@ -7545,7 +7553,7 @@ fn inspector_tabs(state: &State) -> Element<'_, Message> {
     )
 }
 
-/// The side panel (spec S2): the theme settings -- Theme, Mode and Icon
+/// The side panel (showcase-layout S2): the theme settings -- Theme, Mode and Icon
 /// theme, each labelled above its drop-down, [`settings_gap`] apart; a
 /// separator; then the inspector's tabs and its content, which fills the rest
 /// of the panel and scrolls. Filled with `sidebar.container(NONE).fill`,
@@ -8160,7 +8168,7 @@ fn tab_row<'a>(
     .into()
 }
 
-/// The content panel's tab row (spec S3): a tab per page, the shown one
+/// The content panel's tab row (showcase-layout S3): a tab per page, the shown one
 /// open, and at its right end a flat button opening a menu of every page
 /// (`iced_aw`'s `MenuBar`), as the gpui showcase's tab bar has; its sides
 /// the installed 0.8.0 theme's `layout.container_margin`, none where
@@ -8435,7 +8443,7 @@ fn splitter_colour(r: &native_theme::ResolvedTheme, hovered: bool) -> Option<Col
     }))
 }
 
-/// The status bar's environment (spec §2.7), the three showcases' items, on
+/// The status bar's environment (showcase-app spec §2.7), the three showcases' items, on
 /// the installed 0.8.0 theme (`status::environment_drawn`): the
 /// desktop, the preset with the palette laid over it (`kde-breeze +
 /// dracula`, as the gpui and egui showcases name it) and colour mode,
@@ -8482,7 +8490,7 @@ fn info_title(info: &str) -> Option<&str> {
     info.lines().find(|line| !line.trim().is_empty())
 }
 
-/// The window's status bar (spec §2.7, platform-facts §2.14): at its left
+/// The window's status bar (showcase-app spec §2.7, platform-facts §2.14): at its left
 /// the side-panel toggle, then the environment joined by " · ", on one line
 /// cut at the room the rest leaves it; at its right the title of what Widget
 /// Info shows. On the installed 0.8.0 theme: filled with
@@ -12007,9 +12015,9 @@ fn tab_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
              thickness, tab.indicator(SELECTED).min_size[1]"
         }
         "layout.container_margin" if id == "chrome.side_panel.inspector_tabs" => {
-            "the tab row's left and right padding where sidebar.border.padding states no side \
-             (none where that is unstated); where it states any, the side panel's padding \
-             insets it (side_panel_content_margin)"
+            "the tab row's left and right padding where sidebar.container(NONE).padding states \
+             no side (none where that is unstated); where it states any, the side panel's \
+             padding insets it (side_panel_content_margin)"
         }
         "layout.container_margin" if id == "chrome.page_tabs" => {
             "the tab row's left and right padding (none where that is unstated)"
@@ -13944,7 +13952,7 @@ struct PaletteEntry {
     action: Message,
 }
 
-/// The command palette's entries (spec §2.8), as `(group, entries)`: every
+/// The command palette's entries (showcase-app spec §2.8), as `(group, entries)`: every
 /// page, every preset the preset switch offers, found by its key too, and
 /// the three colour modes, each sending the message its tab, drop-down or
 /// menu row sends; only those the query matches, ignoring case.
@@ -13995,13 +14003,13 @@ fn palette_groups(state: &State) -> Vec<(&'static str, Vec<PaletteEntry>)> {
     .collect()
 }
 
-/// A dialog over the window (spec §2.8), as the model's dialog
-/// (platform-facts §2.22): its title in `dialog.title_font` with a flat close
+/// A dialog over the window (showcase-app spec §2.8), as the model's dialog
+/// (platform-facts §2.22): its title in `dialog.title` with a flat close
 /// button at its right, the chosen icon theme's `IconRole::WindowClose` at
-/// `defaults.icon_sizes.small`; its body in `dialog.body_font`'s colour; filled
-/// with `dialog.background_color`, framed by `dialog.border`, padded by
-/// [`dialog_padding`], `dialog.max_width` wide and at least
-/// `dialog.min_width` wide and `dialog.min_height` tall.
+/// `icons.sizes.small`; its body in `dialog.body`'s colour; filled
+/// with `dialog.panel.fill`, framed by `dialog.panel.stroke`, padded by
+/// [`dialog_padding`], `dialog.panel.max_size[0]` wide and at least
+/// `dialog.panel.min_size[0]` wide and `dialog.panel.min_size[1]` tall.
 fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
     let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
@@ -15389,7 +15397,7 @@ fn number_steps(
     }
 }
 
-/// A list row's padding on a side `list.border.padding` leaves unstated:
+/// A list row's padding on a side `list.row(NONE).padding` leaves unstated:
 /// iced has no list, and this is the row padding `iced_aw` gives its
 /// `SelectionList` built without one, `padding: 5.0.into()` (iced_aw 0.14.1
 /// `src/widget/selection_list.rs:77`), which it keeps in no constant.
@@ -17923,7 +17931,7 @@ fn check_box_size(r: &native_theme::ResolvedTheme) -> f32 {
 /// `src/checkbox.rs:113`).
 const ICED_CHECKBOX_SIZE: f32 = 16.0;
 
-/// A checked box's mark where the theme states `checkbox.check_mark_stroke_width`:
+/// A checked box's mark where the theme states `checkbox.checkmark(NONE).stroke_width`:
 /// iced draws its check as a glyph of its icon font (`checkbox.rs`, `Icon`), whose
 /// line no style reaches, so the showcase paints the mark over the box at the
 /// stated width, in the colour the style gives the glyph. The model states the
@@ -17973,7 +17981,7 @@ impl<Message> canvas::Program<Message> for CheckMark {
 }
 
 /// The disclosure arrow of the Basic tab's expanders, a filled triangle as
-/// wide and as tall as `expander.arrow_icon_size`, in
+/// wide and as tall as `expander.arrow(NONE).size`, in
 /// `native_theme_iced::expander_arrow_color`: before the title it points at
 /// the title while collapsed and down while expanded, and after it
 /// (`expander.arrow_side` trailing) down while collapsed and up while
@@ -18273,7 +18281,7 @@ fn switch_info(state: &State) -> String {
         .iter()
         .map(|(what, value)| (*what, value.as_str()))
         .collect();
-    config.push(("track radius", "switch.track_radius"));
+    config.push(("track radius", "switch.track(NONE).corners"));
     let label = switch_label_rows(next, false);
     config.extend(label.iter().map(|(what, value)| (*what, value.as_str())));
     widget_tooltip(
@@ -19852,7 +19860,10 @@ fn progress_bar_info(state: &State) -> String {
         ),
         &[("girth", &bar_girth_s)],
         &[
-            ("min width", "progress_bar.min_width has no receiver"),
+            (
+                "min width",
+                "progress_bar.track(NONE).min_size[0] has no receiver",
+            ),
             ("animation", "none — immediate"),
         ],
     )
@@ -20516,8 +20527,8 @@ fn grid_info(state: &State) -> String {
         &[
             (
                 "cell fill",
-                "each cell's own: the colour its caption names (its ResolvedDefaults name), \
-                 from its 0.8.0 home; a colour the theme leaves unstated has no cell",
+                "each cell's own: the colour at the 0.8.0 home its caption names; a colour \
+                 the theme leaves unstated has no cell",
             ),
             ("cell radius", radius_s.as_str()),
             ("cell border width", border_width_s.as_str()),
@@ -20586,7 +20597,7 @@ fn pane_grid_info(state: &State) -> String {
                 "the model states no drop-target highlight — iced's own",
             ),
             (
-                "splitter.divider_color",
+                "splitter.handle(NONE).fill",
                 "no receiver: iced leaves an idle split unpainted",
             ),
         ],
@@ -20796,18 +20807,18 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let cell = |label: &'static str, color: Color| -> Element<'_, Message> {
         color_swatch(label, color, frame, next)
     };
-    // The eight colours by their 0.7.2 names, each from its 0.8.0 home; a
-    // colour the theme leaves unstated has no swatch.
+    // Eight colours, each captioned by its 0.8.0 home; a colour the theme
+    // leaves unstated has no swatch.
     let c = &next.colors;
     let cells = [
-        ("accent_color", Some(c.accent.fill)),
-        ("danger_color", Some(c.error.fill)),
-        ("warning_color", Some(c.warning.fill)),
-        ("success_color", Some(c.success.fill)),
-        ("info_color", Some(c.info.fill)),
-        ("link_color", Some(c.link)),
-        ("muted_color", c.window.foreground_muted),
-        ("surface_color", c.view.background),
+        ("colors.accent.fill", Some(c.accent.fill)),
+        ("colors.error.fill", Some(c.error.fill)),
+        ("colors.warning.fill", Some(c.warning.fill)),
+        ("colors.success.fill", Some(c.success.fill)),
+        ("colors.info.fill", Some(c.info.fill)),
+        ("colors.link", Some(c.link)),
+        ("colors.window.foreground_muted", c.window.foreground_muted),
+        ("colors.view.background", c.view.background),
     ]
     .into_iter()
     .filter_map(|(label, color)| color.map(|color| cell(label, iced_colour(color))));
@@ -21014,7 +21025,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // `src/table.rs:259`, `:312`), where nothing a cell draws reaches, so the
     // table pads nothing and each cell pads itself by the list's row padding
     // ([`layout_cell_padding`]), as the Basic table's cells do: a
-    // header cell is filled with `list.header_background` to its edges, as
+    // header cell is filled with `list.header(NONE).fill` to its edges, as
     // the Basic table's header row is. A header cell is
     // [`layout_header_height`] tall where the theme states a header
     // height, and its label's line box and padding where it states none, as
@@ -21128,8 +21139,8 @@ const MARKDOWN_SAMPLE: &str = "\
 `iced_widget::markdown` parses its input once and renders the items every
 frame with a `Settings` value. The showcase builds that value from the
 resolved theme: heading sizes from `text_scale`, the base size from
-`defaults.font`, code size from `defaults.mono_font` and the link colour
-below from `link.font.color`.
+`typography.body`, code size from `typography.monospace` and the link
+colour below from `link.label(NONE).color`.
 
 - headings, lists and rules come from the parser
 - [a link, in the platform's own link colour](https://github.com/tiborgats/native-theme)
@@ -21378,8 +21389,8 @@ fn markdown_info(state: &State) -> String {
     };
     let headings = format!(
         "{} / {}",
-        themed_font_row("text_scale.dialog_title", &page_title(next)),
-        themed_font_row("text_scale.section_heading", &section_title(next)),
+        themed_font_row("typography.title1", &page_title(next)),
+        themed_font_row("typography.headline", &section_title(next)),
     );
     let body = themed_font_row("typography.body", &next.typography.body);
     let code = themed_font_row("typography.monospace", &next.typography.monospace);
@@ -21724,7 +21735,7 @@ fn aw_tab_height(r: &native_theme::ResolvedTheme, padding: Padding) -> f32 {
 /// How far the Extra page's menu panels lie from the item that opens them,
 /// and their rows and the context menu's entries from one another where
 /// `menu.panel(NONE).padding` states no top and bottom
-/// ([`aw_menu_row_gap`]) (spec
+/// ([`aw_menu_row_gap`]) (unstated-sizes spec
 /// §3.1): the showcase's own, 2 px, as the model states no menu offset and
 /// no row gap, so a drop-down's panel stands clear of the foot of its title,
 /// which iced_aw's offset of the rows alone would cover. The gpui showcase
@@ -23093,20 +23104,20 @@ fn view_animated_icons<'a>(state: &'a State) -> Element<'a, Message> {
 }
 
 /// The space between two cells of the Icons page's grid, and between two of
-/// its rows, in gpui rems ([`gpui_rems`]) (spec §3.1): the gpui showcase's
+/// its rows, in gpui rems ([`gpui_rems`]) (unstated-sizes spec §3.1): the gpui showcase's
 /// `ICON_GRID_GAP`, `rems(0.5)` (`showcase-gpui/pages/mod.rs`), as the theme
 /// states no icon grid and the cells are a gallery's, not a row of widgets
 /// (Addendum F row 1). The cell's Widget Info names it.
 const ICON_GRID_GAP_REMS: f32 = 0.5;
 
 /// The space between an Icons page cell's icon, its role and its source,
-/// in gpui rems (spec §3.1): the gpui showcase's `ICON_CELL_GAP`,
+/// in gpui rems (unstated-sizes spec §3.1): the gpui showcase's `ICON_CELL_GAP`,
 /// `rems(0.25)` (`showcase-gpui/demo.rs`), between a cell's icon and its
 /// name, as the theme states no icon grid. The cell's Widget Info names it.
 const ICON_CELL_GAP_REMS: f32 = 0.25;
 
 /// The padding round an Icons page cell's icon, role and source, in gpui
-/// rems (spec §3.1): the gpui showcase's `ICON_CELL_PADDING`, `rems(0.5)`
+/// rems (unstated-sizes spec §3.1): the gpui showcase's `ICON_CELL_PADDING`, `rems(0.5)`
 /// (`showcase-gpui/demo.rs`), which pads its gallery cells, as the theme
 /// states no icon grid and a cell is a gallery's, not a card's: the cell
 /// takes gpui's padding, not [`card_padding`], though it is drawn on a
@@ -23533,7 +23544,7 @@ fn color_to_hex(c: Color) -> String {
     }
 }
 
-/// The padding round a colour swatch's hex (spec §3.1): the showcase's own,
+/// The padding round a colour swatch's hex (unstated-sizes spec §3.1): the showcase's own,
 /// 6 px above and below and 4 at the sides, as the theme states no swatch.
 /// The gpui showcase has no constant of this role: its swatch is a bare
 /// square, which holds no text (`demo::swatch`, `showcase-gpui/demo.rs`).
@@ -23546,13 +23557,13 @@ const COLOR_SWATCH_PADDING: Padding = Padding {
 };
 
 /// The space between a colour swatch and its label, in gpui rems
-/// ([`gpui_rems`]) (spec §3.1): the gpui showcase's `SWATCH_LABEL_GAP`,
+/// ([`gpui_rems`]) (unstated-sizes spec §3.1): the gpui showcase's `SWATCH_LABEL_GAP`,
 /// `rems(0.5)` (`showcase-gpui/pages/mod.rs`), as the theme states no
 /// swatch ([`swatches_line`]).
 const SWATCH_LABEL_GAP_REMS: f32 = 0.5;
 
 /// The space between two swatches of a row of a swatch table, and between
-/// two of its rows (spec §3.1): the gpui showcase's `SWATCH_GAP_X` and
+/// two of its rows (unstated-sizes spec §3.1): the gpui showcase's `SWATCH_GAP_X` and
 /// `SWATCH_GAP_Y`, 16 and 4 px (`showcase-gpui/pages/mod.rs`), as the theme
 /// states no swatch table, and a row of swatches is a table's, not a row of
 /// widgets (Addendum F row 1, "a swatch row") ([`swatches_line`]).
@@ -24802,7 +24813,7 @@ fn failed_capture(path: &str, error: &str) -> ! {
 }
 
 // ---------------------------------------------------------------------------
-// Self-tests (spec §6.2)
+// Self-tests (theme-contracts spec §6.2)
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -24990,7 +25001,7 @@ mod tests {
     /// the widget that opened it (`overlay/menu.rs:241-262`), one row per
     /// option, each `line_height + padding.y()` tall
     /// (`overlay/menu.rs:375-397`), where the line is the picker's text size,
-    /// `text_size` (the theme's `combo_box.font.size` times the text-scaling
+    /// `text_size` (the theme's `combo_box.label(NONE).size_px` times the text-scaling
     /// factor, which the showcase gives every picker), and the padding is the
     /// picker's own, `menu_padding`: a `pick_list` pads its menu with its
     /// padding (`pick_list.rs:724`) and a `combo_box` its menu's rows with its
@@ -25057,7 +25068,7 @@ mod tests {
     /// discarded so that the day it stops being so does not pass unnoticed.
     ///
     /// The snapshot is deliberately not compared with a baseline — that is
-    /// Layer 4 and out of scope (spec §6.2). What is compared is that no text
+    /// Layer 4 and out of scope (theme-contracts spec §6.2). What is compared is that no text
     /// the tab lays out was squeezed to nothing: a widget with no room left is
     /// a widget nobody sees, which a drawing pass that merely returns `Ok`
     /// would not report.
@@ -25856,7 +25867,7 @@ mod tests {
                 "{label}: the press did not reach the counter"
             );
         }
-        // Spec §6.2 words this as "its click fails". That is not what
+        // Theme-contracts spec §6.2 words this as "its click fails". That is not what
         // `iced_test` does: `click` errs only when the selector finds nothing
         // (`simulator.rs:121-128`) or the target has no visible bounds
         // (`:151-154`), and a disabled button is both found and visible. The
@@ -26443,7 +26454,7 @@ mod tests {
     /// The Theme row's field carries its arrow: `arrow_handle` gives a
     /// `Handle::Static`, the one kind `theme_picker` turns into the field's
     /// icon, under every preset of the 0.8.0 model in both modes, so the
-    /// row's `combo_box.arrow_icon_size_px` route names an icon that is
+    /// row's `combo_box.chevron(NONE).size` route names an icon that is
     /// drawn.
     #[test]
     fn the_theme_rows_arrow_is_a_glyph() {
@@ -28375,8 +28386,8 @@ mod tests {
 
     /// The Icons page draws its indicator with the connector's `Spinner`,
     /// built from the theme with `spinner.diameter` at
-    /// `defaults.icon_sizes.large` and `spinner.fill_color` at
-    /// `defaults.text_color`, the values the page draws its icons with, at
+    /// `icons.sizes.large` and `spinner.color` at
+    /// `colors.window.foreground`, the values the page draws its icons with, at
     /// every moment and under reduced motion: for the bundled sets' frame
     /// lists here, and for a freedesktop frame list and spin in
     /// [`the_icons_page_draws_a_freedesktop_spinner_of_its_drawing_values`].
@@ -28750,7 +28761,7 @@ mod tests {
 
     /// Every constructor in the showcase that has a `styles::*` function.
     ///
-    /// `container(` is deliberately absent (spec §6.2): most of them are
+    /// `container(` is deliberately absent (theme-contracts spec §6.2): most of them are
     /// layout and carry no class at all. `styles::container_card`'s own call
     /// sites are covered by the second half of the test, which asks every
     /// public style function for at least one caller.
@@ -29543,7 +29554,7 @@ mod tests {
     /// (`native_theme_iced::styles::button*`), takes the theme's
     /// padding through one of the connector's padding helpers, rather than a
     /// spacing of the showcase's own or iced's default -- the push buttons
-    /// `button.border.padding`, and the buttons that stand in for a menu item
+    /// `button.body(NONE).padding`, and the buttons that stand in for a menu item
     /// or a tab that widget's padding. A button that stands in for a link
     /// takes `LINK_PADDING`, none, because the theme states none for a link
     /// (`docs/property-registry.toml` `[link]` has no padding).
@@ -29815,7 +29826,7 @@ mod tests {
     /// containers `layout.container_margin` ([`Gaps`]), each none where the
     /// theme states none, a widget its own stated padding, and a distance of
     /// another role is a named constant of the showcase's, with its comment
-    /// and its Widget Info line (spec §3.1). A zero passes: it spaces nothing.
+    /// and its Widget Info line (unstated-sizes spec §3.1). A zero passes: it spaces nothing.
     #[test]
     fn nothing_is_spaced_by_a_bare_number() {
         let source = strip_comments_and_strings(SHOWCASE);
@@ -31435,8 +31446,8 @@ mod tests {
 
     /// Decision 22 of `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`:
     /// on every bundled combination, the routes of the selected rows'
-    /// `defaults.selection_inactive_background` and
-    /// `defaults.selection_inactive_text_color` say they are not drawn
+    /// `colors.selection.unfocused_background` and
+    /// `colors.selection.unfocused_foreground` say they are not drawn
     /// exactly where a selected row of the table and of the list keeps its
     /// pair: where the 0.8.0 theme's
     /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill` and
@@ -33517,8 +33528,8 @@ mod tests {
     /// fix's residuals: the Grid and the Theme Map lay their swatches out by
     /// one rule, where it was `layout.widget_gap`), shows no single
     /// hex for its cells, each of which is its own colour, and the page's
-    /// caption claims eight of the colours `ResolvedDefaults` names, not all
-    /// of them.
+    /// caption claims eight of the colours the theme's `ColorRoles` holds,
+    /// not all of them.
     #[test]
     fn the_grid_says_what_it_draws() {
         let state = page_state("kde-breeze", Tab::Layout);
@@ -34588,7 +34599,7 @@ mod tests {
                 .map(|(_, bounds)| *bounds)
         };
         let hex = color_to_hex(iced_colour(next.colors.accent.fill));
-        match (at(&hex), at("accent_color")) {
+        match (at(&hex), at("colors.accent.fill")) {
             (Some(swatch), Some(label))
                 if near(label.height, 17.0) && near(label.y - (swatch.center_y() + 16.0), 9.0) => {}
             pair => faults.push(format!("the accent swatch's hex and label: {pair:?}")),
@@ -39322,9 +39333,9 @@ mod tests {
     }
 
     /// M9-146 (M9b T5 fix round 1): a freedesktop indicator keeps its own
-    /// colours, its `currentColor` filled in with `defaults.text_color`
+    /// colours, its `currentColor` filled in with `colors.window.foreground`
     /// where it sets none (spinner.rs's doc): the Basic Spinner's
-    /// `spinner.fill_color` route says it is not drawn, and its "Not
+    /// `spinner.color` route says it is not drawn, and its "Not
     /// themeable" line names the icon theme's colours. The theme is a
     /// fixture, so on every host.
     #[cfg(target_os = "linux")]
@@ -41470,7 +41481,7 @@ mod tests {
     /// each label its whole line. iced_aw gives the bar, each tab and its
     /// label's column one fixed height and clips the label to what its
     /// paddings leave of it (iced_aw 0.14.1 `src/widget/tab_bar.rs:418`,
-    /// `:491-509`, `:901-918`), so at `tab.min_height` the Screenshots run
+    /// `:491-509`, `:901-918`), so at `tab.tab(NONE).min_size[1]` the Screenshots run
     /// 40209162435 cut the labels under macos-tahoe to a 4 px strip. Under
     /// every preset in both modes, each label's text node, the tab's row's
     /// column's text (`[i, 0, 0]` under the bar), is at least its line,
@@ -41523,7 +41534,7 @@ mod tests {
     /// the limits its fixed height gives (iced_widget 0.14.2
     /// `src/button.rs:242-254`; iced_core 0.14.0 `src/layout.rs:186-204`),
     /// so a text stretches to the row and is drawn at its top: under
-    /// windows-11, whose rows are `list.row_height` 40 with no vertical
+    /// windows-11, whose rows are `list.row(NONE).min_size[1]` 40 with no vertical
     /// padding, the Screenshots run 40209162435 showed each label at its
     /// row's top. Under windows-11 in both modes, each row's label is a text
     /// node as tall as its line, the installed 0.8.0 theme's
@@ -43253,7 +43264,7 @@ mod tests {
     /// shows is what the style function its page draws it with paints, at
     /// the status the row names, over every bundled preset in both modes: a
     /// hovered primary button is iced's derivation from
-    /// `button.primary_background`, a disabled class keeps its own pair
+    /// `button.body(NONE; variant=Primary).fill`, a disabled class keeps its own pair
     /// faded, the off thumb is the off thumb's, and an edge the theme states
     /// 0 wide reads "not drawn". The rows `SHOWN_ROWS` lists are shown, and
     /// the infos are the same with the switch on and off.
@@ -46466,7 +46477,7 @@ mod tests {
 
     /// M9-142 (Addendum A's S9, F row 5): the side panel is padded as gpui's,
     /// under every bundled preset in both modes and under a padding spliced
-    /// into kde-breeze, which states none: where `sidebar.border.padding`
+    /// into kde-breeze, which states none: where `sidebar.container(NONE).padding`
     /// states any side, the whole panel, each side by its stated value, else
     /// `layout.container_margin`, else none, and the settings, the
     /// inspector's tab row and its content add none; where it states no
@@ -46562,7 +46573,7 @@ mod tests {
             );
             // The tab rows keep the room for the open tab's flares at their
             // ends, where the theme states them: windows-11's
-            // `tab.active_outward_corner_radius_px`, 4 in both variants.
+            // `tab.active_outward_corner_radius`, 4 in both variants.
             let flares = if case.starts_with("windows-11 ") {
                 4.0
             } else {
@@ -47128,7 +47139,7 @@ mod tests {
             Color::from_rgba8(0x3d, 0xae, 0xe9, 0.5),
         ] {
             let hex = color_to_hex(colour);
-            let line = format!("background: button.background_color {hex}");
+            let line = format!("background: button.body(NONE).fill {hex}");
             assert_eq!(
                 hex_color(&line).map(color_to_hex),
                 Some(hex.clone()),
@@ -47141,7 +47152,7 @@ mod tests {
             "an opaque colour is not written #rrggbb"
         );
         for bare in [
-            "background: button.background_color 3daee9",
+            "background: button.body(NONE).fill 3daee9",
             "id: deadbeef",
             "label: Cafe",
             "count: 123",
@@ -48363,7 +48374,7 @@ mod tests {
     /// The side panel keeps its width, and the page beside it its place,
     /// whatever Widget Info holds: on kde-breeze, whose scrollbar does not
     /// overlay, the panel's bar is laid out inside the panel, where round 2
-    /// found it widening the panel by `scrollbar.groove_width` and moving the
+    /// found it widening the panel by `scrollbar.track(NONE; orientation=Vertical).min_size[0]` and moving the
     /// page. The tall info is the page widgets' longest, which overflows the
     /// panel.
     #[test]

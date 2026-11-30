@@ -88,7 +88,7 @@ fn reduced(on: bool) -> AccessibilityPreferences {
     prefs
 }
 
-/// Spec v0.5.9 §5: `false` is the absence of a request. gpui-base (or the
+/// GPUI Kit 0.6.4 spec §5: `false` is the absence of a request. gpui-base (or the
 /// application) may have switched the flag on; a theme resolved for full
 /// motion must not switch it off.
 #[gpui::test]
@@ -757,7 +757,7 @@ fn a_mode_without_a_stored_variant_keeps_upstreams_colours_light_stored(cx: &mut
 
 /// The `reapplying` flag cannot tell the observer's own notification from a
 /// rebuild another effect performs before that notification is delivered:
-/// GPUI merges the two (spec §3.3, limit). The observer therefore repairs
+/// GPUI merges the two (v0.5.8 spec §3.3, limit). The observer therefore repairs
 /// the handle colours when they no longer hold the native values. The
 /// deferred rebuild below is a bare `sync_base`, which applies no config
 /// and so caps none of `selection`, `list_active`, `table_active`: the
@@ -911,7 +911,7 @@ fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
-/// Spec §7.4: the theme's delay becomes the application-wide
+/// GPUI Kit 0.7.3 spec §7.4: the theme's delay becomes the application-wide
 /// `TooltipDefaults` show delay; the grace period stays gpui-base's.
 #[gpui::test]
 fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {

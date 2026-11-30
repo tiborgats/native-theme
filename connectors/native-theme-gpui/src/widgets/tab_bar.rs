@@ -1,5 +1,5 @@
 //! `TabBar`: a row of tabs on gpui-base's headless `Tabs` and `Tab`, painted
-//! from `TabTheme`.
+//! from `TabWidget`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,52 +17,52 @@ use native_theme::TabIndicatorSide;
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
-/// A tab's side padding where `tab.border.padding` states none:
+/// A tab's side padding where `tab.tab(NONE).padding` states none:
 /// gpui-component's for a tab at the default `Size` (tab/tab.rs:112-118,
 /// `TabVariant::inner_paddings`).
 const TAB_PADDING: f32 = 12.;
 
-/// What a tab bar paints, from `TabTheme`, the selected tab's shape
+/// What a tab bar paints, from `TabWidget`, the selected tab's shape
 /// included: rounded on its top corners and, where the theme states
 /// [`outward_radius`](Self::outward_radius), curving out into the bar at its
 /// feet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabLook {
-    /// `tab.bar_background`: the bar behind the tabs.
+    /// `tab.bar(NONE).fill`: the bar behind the tabs.
     pub bar: Hsla,
-    /// `tab.background_color`: an unselected tab.
+    /// `tab.tab(NONE).fill`: an unselected tab.
     pub idle: Hsla,
-    /// `tab.font.color`: an unselected tab's label.
+    /// `tab.label(NONE).color`: an unselected tab's label.
     pub idle_text: Hsla,
-    /// An unselected tab under the pointer: `tab.hover_background` in place
+    /// An unselected tab under the pointer: `tab.tab(HOVER).fill` in place
     /// of its fill, over the bar -- Breeze paints the hover colour at alpha
     /// 0.2 instead of the tab's fill (docs/platform-facts.md §2.11, KDE
     /// `background_color`); the idle fill where the theme states none.
     pub hover: Hsla,
-    /// `tab.hover_text_color`.
+    /// `tab.label(HOVER).color`.
     pub hover_text: Hsla,
-    /// `tab.active_background`: the selected tab.
+    /// `tab.tab(SELECTED).fill`: the selected tab.
     pub active: Hsla,
-    /// `tab.active_text_color`: the selected tab's label.
+    /// `tab.label(SELECTED).color`: the selected tab's label.
     pub active_text: Hsla,
-    /// `tab.border.color`: the selected tab's outline.
+    /// `tab.tab(SELECTED).stroke.color`: the selected tab's outline.
     pub border: Hsla,
-    /// `tab.border.line_width`.
+    /// `tab.tab(SELECTED).stroke.width`.
     pub border_width: Pixels,
-    /// `tab.border.corner_radius`, on the selected tab's top corners.
+    /// `tab.tab(SELECTED).corners`, on the selected tab's top corners.
     pub radius: Pixels,
-    /// `tab.min_width`.
+    /// `tab.tab(NONE).min_size[0]`.
     pub min_width: Pixels,
-    /// `tab.min_height`.
+    /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
-    /// `tab.border.padding` left, gpui-component's 12px where unstated.
+    /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated.
     pub padding_left: Pixels,
-    /// `tab.border.padding` right, gpui-component's 12px where unstated.
+    /// `tab.tab(NONE).padding` right, gpui-component's 12px where unstated.
     pub padding_right: Pixels,
-    /// `tab.border.padding` top, where stated.
+    /// `tab.tab(NONE).padding` top, where stated.
     pub padding_top: Option<Pixels>,
-    /// `tab.border.padding` bottom, where stated.
+    /// `tab.tab(NONE).padding` bottom, where stated.
     pub padding_bottom: Option<Pixels>,
     /// `tab.item_gap`: the space between neighbouring tabs; where the theme
     /// states none, gpui-component's for its `TabVariant::Tab`, none
@@ -107,8 +107,8 @@ pub(crate) struct FlareQuad {
 /// §2.11): the left one's right edge at `x0 + w`, the right one's left edge
 /// at `x1 - w`. About the square's upper outer corner, clipped to the
 /// square, an annulus from `r - w` (or 0) out to `r * sqrt(2) + 1`, past the
-/// square's far corner, in `tab.active_background`, and, where `w` is
-/// positive, one from `r - w` (or 0) to `r` in `tab.border.color`, the
+/// square's far corner, in `tab.tab(SELECTED).fill`, and, where `w` is
+/// positive, one from `r - w` (or 0) to `r` in `tab.tab(SELECTED).stroke.color`, the
 /// outline continued down the curve on the disc's side to the bar's bottom
 /// edge. The outline is painted after the fill and over it, so what shows is
 /// the square less the quarter disc of radius `r` in the fill and the band
@@ -181,18 +181,18 @@ fn flares(tab: Rc<Cell<Option<Bounds<Pixels>>>>, look: TabLook) -> impl IntoElem
     .absolute()
 }
 
-/// The line along one edge of the selected tab: `tab.active_indicator_color`,
-/// `tab.active_indicator_width` thick, along `tab.active_indicator_side`
+/// The line along one edge of the selected tab: `tab.indicator(SELECTED).fill`,
+/// `tab.indicator(SELECTED).min_size[1]` thick, along `tab.indicator_side`
 /// (docs/platform-facts.md §2.11: Breeze's `Highlight` strip on top,
 /// libadwaita's accent and Material's `primary` at the bottom).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabIndicator {
-    /// `tab.active_indicator_color`.
+    /// `tab.indicator(SELECTED).fill`.
     pub color: Hsla,
-    /// `tab.active_indicator_width`: the line's thickness.
+    /// `tab.indicator(SELECTED).min_size[1]`: the line's thickness.
     pub width: Pixels,
-    /// `tab.active_indicator_side`.
+    /// `tab.indicator_side`.
     pub side: TabIndicatorSide,
 }
 
@@ -309,7 +309,7 @@ impl TabLook {
     /// against the tab's edge and inside it, in the tab's own corners: so
     /// stated `corners` are not drawn, nor an `offset` other than minus the
     /// stroke's width, the one that puts the stroke's band against the edge
-    /// inside the tab (spec §2, `FocusIndicator`). Empty where the ring is
+    /// inside the tab (0.8.0 spec §2, `FocusIndicator`). Empty where the ring is
     /// drawn as stated, or none is drawn
     /// ([`part_ring_unmapped`](super::part_ring_unmapped) names a ring no
     /// theme-drawn control draws).
@@ -363,7 +363,7 @@ fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, f32)> {
 /// rule states it for `HOVER`, that one; else gpui-component's own hovered
 /// label, `tab_active_foreground` (gpui-component 0.10.0 tab/tab.rs:219-222,
 /// `TabVariant::hovered`), which the connector colours from the selected
-/// tab's label, `tab.label(SELECTED).color` (spec §10, rule 0).
+/// tab's label, `tab.label(SELECTED).color` (0.8.0 spec §10, rule 0).
 fn hover_label(t: &native_theme::TabWidget, home: &'static str) -> Mapped<Hsla> {
     use native_theme::WidgetState;
     match crate::state_text_color(&t.label(WidgetState::HOVER), home)? {
@@ -450,22 +450,22 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `Tabs` (role `TabList`) and `Tab` (role `Tab`, selected state, position
 /// in the set, activation by click).
 ///
-/// The bar is `bar_background`. An unselected tab is filled
-/// `background_color` and lettered in `font.color`; under the pointer it is
-/// `hover_background` in place of that fill, lettered in `hover_text_color`.
-/// The selected tab is filled `active_background`, lettered in
-/// `active_text_color` and outlined by `tab.border` -- the outline on the
+/// The bar is `tab.bar(NONE).fill`. An unselected tab is filled
+/// `tab.tab(NONE).fill` and lettered in `tab.label(NONE).color`; under the pointer it is
+/// `tab.tab(HOVER).fill` in place of that fill, lettered in `tab.label(HOVER).color`.
+/// The selected tab is filled `tab.tab(SELECTED).fill`, lettered in
+/// `tab.label(SELECTED).color` and outlined by `tab.tab(SELECTED).stroke` -- the outline on the
 /// selected tab only and rounded on its top corners, as Breeze and Windows
 /// draw it (docs/platform-facts.md §2.11, `border.color`,
 /// `border.corner_radius`) -- and, where the theme states
-/// `active_indicator_color`, `active_indicator_width` and
-/// `active_indicator_side`, by a line that thick along that edge
+/// `tab.indicator(SELECTED)`'s fill and minimum height and
+/// `tab.indicator_side`, by a line that thick along that edge
 /// ([`TabIndicator`]). Where the theme states `active_outward_corner_radius`,
 /// the selected tab curves out into the bar's bottom edge at both feet, as
 /// WinUI 3's `TabView` draws it (docs/platform-facts.md §2.11,
 /// `active_outward_corner_radius`): its outline has no bottom edge, and at
 /// each foot a flare -- the square of that radius beside the foot less the
-/// quarter disc of the same radius, filled `active_background` -- spreads
+/// quarter disc of the same radius, filled `tab.tab(SELECTED).fill` -- spreads
 /// its fill into the bar, the outline running on down the curve to the bar's
 /// bottom edge. The flares are painted after every tab, over a hovered
 /// neighbour too, and inside the row's clip, so a tab scrolled away takes
@@ -473,8 +473,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// end tabs' flares show. Nothing else marks it: gpui-component's own
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
-/// least `min_width` by `min_height`, padded by the stated `border.padding`
-/// sides (gpui-component's 12px on a side left unstated), in `tab.font`'s
+/// least `tab.tab(NONE).min_size`'s width by its height, padded by its stated padding
+/// sides (gpui-component's 12px on a side left unstated), in `tab.label`'s
 /// family, size, weight and style, `item_gap` from its neighbours (none
 /// where unstated, as gpui-component's). The tabs scroll sideways where they
 /// do not fit, a clicked tab into view
@@ -491,11 +491,11 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// the keyboard only, the list one tab stop that Tab enters on the selected
 /// tab, and the arrow keys, Home and End move it to the next, previous, first
 /// and last enabled tab. The tab that has it shows the theme's focus ring
-/// (`defaults.focus_ring_color`, `focus_ring_width`) as an inset shadow
+/// (`focus_ring.stroke`'s colour and width) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
 /// corners are the inset's ([`TabLook::ring_unmapped`]); where the theme says the platform
-/// shows its ring for keyboard focus only (`defaults.focus_ring_keyboard_only`),
+/// shows its ring for keyboard focus only (`focus_ring.trigger`),
 /// only for a focus that followed a key press, kept until the focus moves, so
 /// through a click on another tab, which moves none; the strip scrolls the tab
 /// the focus moves to into view.

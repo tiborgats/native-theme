@@ -253,7 +253,7 @@ impl Showcase {
             )
             // Where the window manager draws the window's frame, the
             // window has no TitleBar of its own, so one is shown here
-            // (spec S8).
+            // (showcase-layout S8).
             .when(matches!(self.frame(window), Decorations::Server), |page| {
                 page.child(demo::heading(
                     ui,

@@ -28,7 +28,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.buttons.toggle_on",
         &["button.body(PRESSED).fill"],
-        "gpui: where no rule states button.body(CHECKED).fill, ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill: gpui-component's own selected fill, themed, since native_theme_gpui::geometry::button_checked then sets no fill (spec §10, rule 0a; button/button.rs, ButtonVariant::selected; demo::toggle_button); where one does, that checked fill over it",
+        "gpui: where no rule states button.body(CHECKED).fill, ThemeColor button_active, which native_theme_gpui::apply sets from button.body(PRESSED).fill: gpui-component's own selected fill, themed, since native_theme_gpui::geometry::button_checked then sets no fill (0.8.0 spec §10, rule 0a; button/button.rs, ButtonVariant::selected; demo::toggle_button); where one does, that checked fill over it",
     ),
     (
         "basic.buttons.toggle_on",
@@ -57,7 +57,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.buttons.toggle_on",
         &["button.body(CHECKED).stroke.width"],
-        "gpui: native_theme_gpui::geometry::button_checked draws the checked border at native_theme_gpui::geometry::button's width, which the selected Button keeps; where the stated checked width is another, it is not mapped (spec §10, rule 4) and the builder is not applied, its checked fill, label and border with it (gpui's border takes layout space; native-theme-gpui README, Limits)",
+        "gpui: native_theme_gpui::geometry::button_checked draws the checked border at native_theme_gpui::geometry::button's width, which the selected Button keeps; where the stated checked width is another, it is not mapped (0.8.0 spec §10, rule 4) and the builder is not applied, its checked fill, label and border with it (gpui's border takes layout space; native-theme-gpui README, Limits)",
     ),
     (
         "basic.buttons.toggle_on",
@@ -1162,7 +1162,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.checkboxes.disabled",
         &["checkbox.label(DISABLED|CHECKED).color"],
-        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by spec §2's two queries; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
+        "gpui: the disabled checked box's label, checkbox.label(DISABLED|CHECKED).color where a rule states it for DISABLED by 0.8.0 spec §2's two queries; else gpui-component's own muted_foreground, colors.window.foreground_muted (CheckboxLook::of; native-theme-gpui widgets/checkbox.rs, disabled_label)",
     ),
     (
         "",

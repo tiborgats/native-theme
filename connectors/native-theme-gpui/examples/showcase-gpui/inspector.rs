@@ -1,8 +1,8 @@
-//! The inspector (spec §2.6): what the theme sets on the widget the pointer
+//! The inspector (showcase-app spec §2.6): what the theme sets on the widget the pointer
 //! settled on, and what the theme and the window set that no widget carries.
 //!
 //! Only its TabBar reports itself. Everything below the TabBar is built
-//! without `.info()` (spec §4.4), so moving the pointer into the inspector to
+//! without `.info()` (showcase-app spec §4.4), so moving the pointer into the inspector to
 //! read or copy leaves the info in place.
 
 use gpui::{
@@ -476,7 +476,7 @@ pub(crate) fn resize_band(os: &str) -> String {
     )
 }
 
-/// The Theme tab's Window section (spec S8): what draws the window's frame
+/// The Theme tab's Window section (showcase-layout S8): what draws the window's frame
 /// under `decorations`, the decorations the window was granted, with
 /// the client inset and the frame's insets the window reports. Under
 /// server-side decorations the platform draws the frame (the system on macOS
@@ -545,12 +545,12 @@ pub(crate) fn window_rows(
             ),
             (
                 "frame colour",
-                "the theme's window_border, from window.border.color (window_border.rs, WindowBorder)"
+                "the theme's window_border, from window.frame(normal).stroke.color (window_border.rs, WindowBorder)"
                     .to_string(),
             ),
             (
                 "frame corners",
-                "the theme's window_radius, from window.border.corner_radius, on each corner not next to a tiled edge, and on the root surface and the TitleBar under them (window_border.rs, window_corner_radii)"
+                "the theme's window_radius, from window.frame(normal).corners, on each corner not next to a tiled edge, and on the root surface and the TitleBar under them (window_border.rs, window_corner_radii)"
                     .to_string(),
             ),
             (
@@ -637,7 +637,7 @@ pub(crate) const COPY_HEIGHT: gpui::Rems = gpui::rems(1.5);
 /// What Widget Info is drawn in under an installed 0.8.0 theme, the same in
 /// the three showcases (docs/showcase-elements.toml, "The Widget Info
 /// format"), each value read at its home and, where the theme leaves it
-/// unstated, upstream's own for that property alone (spec §10, rule 0): every
+/// unstated, upstream's own for that property alone (0.8.0 spec §10, rule 0): every
 /// text in `sidebar.item_label(NONE)`'s family, size and weight (else the
 /// family and size upstream's `Root` sets, `font_family` and the rem size
 /// `font_size`, root.rs, and gpui's default weight), one line of it tall (its
@@ -993,7 +993,7 @@ fn listed_info(
     (panel, title)
 }
 
-/// The four sections of `info` (spec §2.6), each only where it has lines.
+/// The four sections of `info` (showcase-app spec §2.6), each only where it has lines.
 fn info_sections(info: &WidgetInfo, gap: Option<gpui::Pixels>, cx: &gpui::App) -> gpui::Div {
     let muted = cx.theme().muted_foreground;
     let frame = gpui::StyleRefinement::default().demo_frame(cx);
