@@ -18,7 +18,7 @@ use crate::{Note, Role};
 
 /// What a role cell is built with besides its source: the scheme, epaint's Body row (§6.15),
 /// and the font definitions a stated row height is fitted on ([`fit_row_padding`]). A hover or
-/// press the source leaves `None` takes egui's own treatment (spec §10, rule 0).
+/// press the source leaves `None` takes egui's own treatment (0.8.0 spec §10, rule 0).
 pub(crate) struct CellInput<'a> {
     pub scheme: egui::Theme,
     pub row_height: Option<f32>,
@@ -93,7 +93,7 @@ pub(crate) fn role_cell_from(
 /// hover and focus outline is not theirs, a toolbar's or a list's buttons and the controls
 /// inside a slider's or a switch's scope among them (D5; the backlog decides the others).
 /// Each passes `border: None` to `write_states`. A toolbar whose theme states its
-/// buttons' outline (`toolbar.button_hover_border_color`) keeps the one `toolbar`
+/// buttons' outline (`toolbar.button(HOVER).stroke.color`) keeps the one `toolbar`
 /// writes (D7).
 fn keeps_resting_stroke(role: Role, src: &CellSource) -> bool {
     match role {
@@ -193,24 +193,25 @@ fn border_all(outline: &Outline) -> Option<BorderSource> {
     })
 }
 
-/// A row height the theme may leave unstated — `menu.row_height`, `list.row_height`,
-/// `toolbar.bar_height`, the three `soft_option` claimants of `interact_size.y` (§1.3, §5.11) —
+/// A row height the theme may leave unstated — `menu.item(NONE).max_size[1]`,
+/// `list.row(NONE).min_size[1]`, `toolbar.bar(NONE).min_size[1]`, the three `soft_option` claimants of `interact_size.y` (§1.3, §5.11) —
 /// into the cell's `interact_size.y`: stated, its length; unstated, egui's own value for the
 /// scheme (`Theme::default_style`, which the base style starts from), so egui's own value
 /// stands as §2 *Unstated sizes* promises. A cell is a copy of the base style, whose
-/// `interact_size.y` is `button.min_height` (§5.9), and leaving that there would make a row
+/// `interact_size.y` is `button.body(NONE).min_size[1]` (§5.9), and leaving that there would make a row
 /// the platform sizes to its content (`docs/platform-facts.md` §2.6, §2.13, §2.15) at least a
 /// push button tall. The toolbar's stated height is §6.10's, written after this. A stated menu
 /// or list row height is a row's least height to egui, so the cell's vertical padding is fitted
 /// to it once the cell's font is written ([`fit_row_padding`]). The menu's `min_row_height`, a
 /// least height the row grows past, goes into `interact_size.y` in its place where
-/// `menu.row_height` is unstated (`menu`), and fits no padding.
+/// `menu.item(NONE).max_size[1]` is unstated (`menu`), and fits no padding.
 fn row_height(s: &mut egui::Style, v: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     let own = cx.scheme.default_style().spacing.interact_size.y;
     s.spacing.interact_size.y = v.map_or(own, |(v, path)| length(path, v, own, notes));
 }
 
-/// A stated row height (`menu.row_height`, `list.row_height`, `expander.header_height`) as the
+/// A stated row height (`menu.item(NONE).max_size[1]`, `list.row(NONE).min_size[1]`,
+/// `expander.header(NONE).min_size[1]`) as the
 /// drawn height of a one-line row at a text scale of 1 or less (not the menu's
 /// `min_row_height`, a least height, which egui's `Button` takes as it is), as gpui
 /// (`geometry::with_height_rule`'s fixed `h`, `geometry::accordion_title`'s) and iced
@@ -300,7 +301,7 @@ fn button(
                 idle: st.label[0],
                 hover: st.label[1],
                 active: b.pressed_label,
-                in_noninteractive: true, // `button.font.color` → {noninteractive,inactive,open} «Button» (§5.3)
+                in_noninteractive: true, // `button.label(NONE).color` → {noninteractive,inactive,open} «Button» (§5.3)
             }),
             border: Some(BorderSource {
                 border: st.border,
@@ -372,7 +373,7 @@ fn menu(
                 idle: m.text[0],
                 hover: m.text[1],
                 active: None,
-                in_noninteractive: true, // `menu.font.color` → {noninteractive,inactive}
+                in_noninteractive: true, // `menu.item_label(NONE).color` → {noninteractive,inactive}
             }),
             border: Some(BorderSource {
                 border: m.outline.edge,
@@ -380,8 +381,8 @@ fn menu(
                 align: m.outline.align,
                 entries: BorderEntries::Interactive, // the item's outline; nothing into the frame's
             }),
-            // `active` copies `hovered`, so `menu.active_background` and `active_text_color`
-            // are not drawn: egui draws a focused widget in `active`
+            // `active` copies `hovered`, so `menu.item(PRESSED).fill` and
+            // `menu.item_label(PRESSED).color` are not drawn: egui draws a focused widget in `active`
             // (egui-0.37.0/src/widget_style/mod.rs:212-222) and moves the focus along a menu's
             // items with the arrow keys (src/containers/menu.rs:233-288), where Breeze's pressed
             // look would stay on every keyboard-selected item (S6)
@@ -395,10 +396,10 @@ fn menu(
     let w = &mut s.visuals.widgets;
     w.active.weak_bg_fill = w.hovered.weak_bg_fill;
     w.active.fg_stroke.color = w.hovered.fg_stroke.color;
-    // E1: the base's `window_stroke.width` is `defaults.border.line_width`, sanitised; egui lays
+    // E1: the base's `window_stroke.width` is `layout.border_width`, sanitised; egui lays
     // the stroke inside the padding (egui-0.37.0/src/theme/default_style.rs:68-71): nothing moves.
     // Unstated, the item keeps its resting outline in every state: egui's own menu entries
-    // (`menu_style`) stroke no item in any state, so rule 0 keeps the rest (spec §10); a
+    // (`menu_style`) stroke no item in any state, so rule 0 keeps the rest (0.8.0 spec §10); a
     // stated width is laid over, an unstated one the window stroke's
     if let Some(StateLine {
         color: Some(c),
@@ -434,7 +435,7 @@ fn menu(
         after_menu_style,
         notes,
     );
-    // E4: egui has one `button_padding.x` for both sides of an item: `menu.border.padding.left`
+    // E4: egui has one `button_padding.x` for both sides of an item: `menu.item(NONE).padding.left`
     // where stated, the shortcut and a submenu's arrow then that far from the right edge too
     // (README, *Limits*); else the pair's mean
     let [top, right, bottom, left] = m.padding.values;
@@ -491,14 +492,11 @@ fn menu(
 /// A title draws no line under the pointer or open (Breeze draws none; E1's item outline would
 /// show), so `hovered`, `active` and `open` take `inactive`'s stroke. `hovered` and `active`
 /// (also egui's keyboard-focused state, which stays on a closed title, S6) take
-/// `menu.bar_hover_background`, `open` `menu.bar_open_background`, else the hover fill;
-/// `menu.bar_hover_text_color` letters the three; the title's padding is
-/// `menu.bar_padding_horizontal` and `menu.bar_padding_vertical`, a finite side through
+/// `menu_bar.item(HOVER).fill` and `menu_bar.item_label(HOVER).color`, `open`
+/// `menu_bar.item(OPEN).fill`, else the hover fill, and `menu_bar.item_label(OPEN).color`; the
+/// title's padding is `menu_bar.item(NONE)`'s left and top padding, a finite side through
 /// [`clamp_length`] (a title has no line); a non-finite side keeps the cell's padding and is
 /// reported when the atlas is built (`menu`). Each where stated: unstated, the cell's own look.
-/// The 0.8.0 model's homes are `menu_bar.item(HOVER)`'s and `(OPEN)`'s fill,
-/// `menu_bar.item_label(HOVER)`'s and `(OPEN)`'s colour (the hovered and pressed titles the
-/// former, the open one the latter), and `menu_bar.item(NONE)`'s left and top padding.
 ///
 /// [`ThemeAtlas::menu_bar_modifier`]: crate::ThemeAtlas::menu_bar_modifier
 pub(crate) fn menu_bar_titles(m: &MenuBarTitles, s: &mut egui::Style) {
@@ -647,8 +645,8 @@ fn checkbox(
         s.spacing.icon_width = length(path, v, own.spacing.icon_width, notes);
         // The row: `Checkbox` and `RadioButton` take their minimum size from
         // `Vec2::splat(interact_size.y)` (`widgets/checkbox.rs:85`, `widgets/radio_button.rs:54`),
-        // which the base style fills from `button.min_height`. The model states no row height
-        // for either, so the floor is the indicator the theme states, and the row grows round a
+        // which the base style fills from `button.body(NONE).min_size[1]`. The model states no
+        // row height for either, so the floor is the indicator the theme states, and the row grows round a
         // taller label as egui lays it out.
         s.spacing.interact_size.y = s.spacing.icon_width;
     }
@@ -1394,7 +1392,7 @@ mod tests {
     }
 
     /// The stroke colour a rule states for the queried state, over `fill` laid as `rest`'s:
-    /// transparent for a stroke stated as none (spec §10, rule 2).
+    /// transparent for a stroke stated as none (0.8.0 spec §10, rule 2).
     fn state_line_over(
         part: &PartStyle,
         rest: &PartStyle,
@@ -2056,8 +2054,9 @@ mod tests {
         Ok(())
     }
 
-    /// E4: `menu.min_row_height` is a least height in the menu cell's `interact_size.y`, which
-    /// egui's `Button` grows past, and fits no padding; a stated `menu.row_height` wins over it
+    /// E4: `menu.item(NONE).min_size[1]` is a least height in the menu cell's `interact_size.y`,
+    /// which egui's `Button` grows past, and fits no padding; a stated
+    /// `menu.item(NONE).max_size[1]` wins over it
     /// (S2) and is fitted as today; with neither, egui's own.
     #[test]
     fn the_menu_row_is_at_least_min_row_height_unless_a_row_height_is_stated() -> TestResult {
@@ -3131,7 +3130,7 @@ mod tests {
 
     /// §5.4's ComboBox and §5.3's SegmentedControl rows: a framed control's fill with its
     /// hover layer composited (C17), its text in all five entries, its border in all five, a
-    /// combo box's `hovered` and `active` taking `combo_box.hover_border_color` where stated.
+    /// combo box's `hovered` and `active` taking `combo_box.field(HOVER).stroke.color` where stated.
     #[test]
     fn combo_box_and_segmented_control_cells_write_their_rows() -> TestResult {
         // E10: kde-breeze light draws an open combo box as Breeze's pressed button, `Button`

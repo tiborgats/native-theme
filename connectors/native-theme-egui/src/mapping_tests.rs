@@ -355,8 +355,11 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (15 source-side gap, 73 widgets-crate, 89 egui-limited, 2 source-void; the
-/// expander's shadows widgets-crate since the widget casts them, M5 B8); the resting
+/// sub-tags (73 widgets-crate, 99 egui-limited, 2 source-void, no source-side gap; the
+/// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
+/// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
+/// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
+/// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6). Read through
 /// the typed reader.
@@ -384,11 +387,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 43, 10],
-        [8, 62, 38, 18],
+        [8, 62, 40, 16],
         [17, 101, 38, 79],
         [3, 52, 41, 27],
         [5, 19, 15, 24],
-        [0, 79, 30, 21],
+        [0, 79, 33, 18],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -399,9 +402,9 @@ fn verdict_totals_match_the_specification() {
         );
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
-    assert_eq!(tags.get("source-side gap").copied(), Some(15));
+    assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(73));
-    assert_eq!(tags.get("egui-limited").copied(), Some(89));
+    assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -591,7 +594,7 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
         || (matches!(role, Role::Menu | Role::List | Role::Toolbar)
             && variant == RoleVariant::Normal
             && path == "spacing.interact_size.y")
-        // spec §10, rule 0: the status bar's cell writes its hovered and pressed text colour
+        // 0.8.0 spec §10, rule 0: the status bar's cell writes its hovered and pressed text colour
         // egui's own, its label having no state homes, so it never carries the base style's
         || (role == Role::StatusBar
             && variant == RoleVariant::Normal

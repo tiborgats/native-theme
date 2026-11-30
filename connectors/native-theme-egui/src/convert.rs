@@ -250,8 +250,8 @@ pub fn to_corner_radius(base: egui::CornerRadius, radius_px: f32) -> egui::Corne
 /// `base` is the value egui's own default `Style` for that scheme gives the sink (S1) —
 /// `Spacing::window_margin`'s `Margin::same(6)` (`egui/src/style.rs:1456`), a panel frame's
 /// `Margin::symmetric(8, 2)` (`egui/src/containers/frame.rs:187`) — never an invented `0`.
-/// `base` is a parameter because only the call site knows the sink, as in iced's
-/// `padding_or` (`connectors/native-theme-iced/src/lib.rs:709-719`). The call site reports a
+/// `base` is a parameter because only the call site knows the sink, as iced's `padding_with`
+/// takes its `default` (`connectors/native-theme-iced/src/mapping.rs`). The call site reports a
 /// non-finite side, and a saturated one.
 #[inline]
 #[must_use]
@@ -296,15 +296,15 @@ pub fn to_margin(base: egui::Margin, padding: [Option<f32>; 4]) -> egui::Margin 
 /// still open, so there each of those controls comes out one line width per side taller than
 /// the platform's until platform-facts settles those cells (`docs/todo.md`).
 ///
-/// The sum is core's `ResolvedWidgetBorder::padding_outside` over the border with its width
-/// `clamp_length(finite_or(line_width, 0.0))` and its non-finite sides unstated: a non-finite
-/// width adds nothing — egui's own padding already holds egui's own stroke, so adding nothing
-/// is egui's value there — and a negative one is `0.0`; the call site reports a non-finite
-/// width. A finite side plus a finite width can only overflow upwards, and core saturates that
-/// sum at `f32::MAX`, so [`to_margin`] saturates it rather than mistaking it for a non-finite
-/// side. A `None` or non-finite side stays `None`, which every consumer resolves to egui's own
-/// value. The padding is given top, right, bottom, left, as [`to_margin`] takes it, and the line
-/// width apart.
+/// The sum is a part's `PartStyle::padding` plus its `PartStyle::stroke` width, the width
+/// `clamp_length(finite_or(line_width, 0.0))` and the padding's non-finite sides unstated: a
+/// non-finite width adds nothing — egui's own padding already holds egui's own stroke, so adding
+/// nothing is egui's value there — and a negative one is `0.0`; the call site reports a
+/// non-finite width. A finite side plus a finite width can only overflow upwards, and this
+/// function saturates that sum at `f32::MAX`, so [`to_margin`] saturates it rather than mistaking
+/// it for a non-finite side. A `None` or non-finite side stays `None`, which every consumer
+/// resolves to egui's own value. The padding is given top, right, bottom, left, as [`to_margin`]
+/// takes it, and the line width apart.
 #[inline]
 #[must_use]
 pub(crate) fn padding_with_line(padding: [Option<f32>; 4], line_width: f32) -> [Option<f32>; 4] {

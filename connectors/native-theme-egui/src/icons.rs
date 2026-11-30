@@ -191,8 +191,8 @@ pub fn uri(icon: &IconData) -> String {
 }
 
 /// The colour a freedesktop icon, or a system set's monochrome glyph, is loaded in: the key's
-/// tint, else `defaults.text_color` of the installed atlas's theme for `ctx.theme()`
-/// (`colors.window.foreground` of a 0.8.0 theme's); `None` with neither (spec §9.2). Two
+/// tint, else `colors.window.foreground` of the installed atlas's theme for `ctx.theme()`;
+/// `None` with neither (spec §9.2). Two
 /// `Context` accessors, one after the other, never nested (spec §10.3).
 fn load_color(ctx: &egui::Context, key: &IconKey) -> Option<Rgba> {
     if let Some(tint) = key.tint_rgba() {

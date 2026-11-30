@@ -32,7 +32,7 @@ pub(crate) struct FocusRingSource {
     pub corners_path: &'static str,
 }
 
-/// The ring a role's part states of its own (`PartStyle.focus`, spec §2 `FocusIndicator`),
+/// The ring a role's part states of its own (`PartStyle.focus`, 0.8.0 spec §2 `FocusIndicator`),
 /// drawn in place of the scheme's ring round a widget in the role's scope.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum PartRing {
@@ -122,7 +122,7 @@ pub(crate) fn build_focus_ring_from(
         }
         (w.is_finite() && w > 0.0).then(|| egui::Stroke::new(clamp_length(w), to_color32(color)))
     });
-    // the stated corners are the ring's rect's, the line the offset places (spec §2,
+    // the stated corners are the ring's rect's, the line the offset places (0.8.0 spec §2,
     // `FocusIndicator`): epaint grows an `Outside` stroke's outer corners by its width
     // (`epaint-0.37.0` `src/tessellator.rs`, `tessellate_rect`), the outer edge concentric;
     // a pill's radius epaint clamps to half the rect's shorter side (the same function:

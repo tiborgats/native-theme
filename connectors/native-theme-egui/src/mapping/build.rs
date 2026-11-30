@@ -2,7 +2,7 @@
 //! the 0.7.2 path fills from its fields, filled here at the homes the table of homes
 //! (`native-theme/tests/next_homes.toml`, removed at the 0.8.0 cut) named, by the query its
 //! row names. A value the
-//! theme states nothing for is `None`, and the builder leaves egui's own there (spec §10,
+//! theme states nothing for is `None`, and the builder leaves egui's own there (0.8.0 spec §10,
 //! rule 0); a place a note names is the home's.
 
 use native_theme::{
@@ -38,7 +38,7 @@ pub(crate) fn rgba(c: Color) -> Rgba {
 
 /// A part's fill, where stated ([`reads::fill`]); `None` and a [`Note::Unmapped`] at `home`
 /// where it is stated as layers that are all gradients, which have no single colour for egui
-/// to paint (spec §10, rule 4): the builder leaves egui's own there.
+/// to paint (0.8.0 spec §10, rule 4): the builder leaves egui's own there.
 pub(crate) fn fill(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) -> Option<Rgba> {
     let fill = reads::fill(part);
     if fill.is_none() && part.stated.contains(PartStated::FILL) {
@@ -48,7 +48,7 @@ pub(crate) fn fill(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) 
 }
 
 /// [`fill`] where a rule states it for the queried state (its `from_state` bit; the rule is for
-/// some flag of the query, not a given one: spec §2, `from_state`).
+/// some flag of the query, not a given one: 0.8.0 spec §2, `from_state`).
 pub(crate) fn state_fill(
     part: &PartStyle,
     home: &'static str,
@@ -61,8 +61,8 @@ pub(crate) fn state_fill(
 }
 
 /// Whether the theme states the property `bit` for a flag of a part drawn at a state holding it
-/// with other flags (spec §2, `from_state`, the two queries): `alone`, the part queried with the
-/// flag as its only state flag, or `own`, the part's own query asking the flag, has the bit.
+/// with other flags (0.8.0 spec §2, `from_state`, the two queries): `alone`, the part queried with
+/// the flag as its only state flag, or `own`, the part's own query asking the flag, has the bit.
 fn stated_for(alone: &PartStyle, own: &PartStyle, bit: PartStated) -> bool {
     alone.from_state.contains(bit) || own.from_state.contains(bit)
 }
@@ -88,7 +88,7 @@ fn state_fill_at(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) ->
 }
 
 /// A [`Note::Unmapped`] at `home` where `part` states corners egui cannot draw as the one
-/// radius it rounds a widget by: radii that differ corner by corner, or concentric ones (spec
+/// radius it rounds a widget by: radii that differ corner by corner, or concentric ones (0.8.0 spec
 /// §10, rule 2). egui's own radius stays, as [`radius_of`] gives none.
 pub(crate) fn meet_corners(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) {
     if !part.stated.contains(PartStated::CORNERS) {
@@ -113,7 +113,7 @@ pub(crate) fn meet_corners(part: &PartStyle, home: &'static str, notes: &mut Vec
 
 /// A [`Note::Unmapped`] at `home` where `part` states a stroke per side that
 /// [`Stroke::prevailing`] does not reduce, which egui cannot draw as the one `egui::Stroke` it
-/// outlines a widget by (spec §10, rule 2). egui's own outline stays, as [`line()`] and
+/// outlines a widget by (0.8.0 spec §10, rule 2). egui's own outline stays, as [`line()`] and
 /// [`stroke_width_of`] give none.
 fn meet_stroke(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) {
     if part.stated.contains(PartStated::STROKE)
@@ -154,7 +154,7 @@ pub(crate) fn state_line(
 }
 
 /// A part's border as a state's: its colour as [`line()`] reads it, transparent for a stroke
-/// stated as none (spec §10, rule 2), and its width, with `home`, the width's, noted where
+/// stated as none (0.8.0 spec §10, rule 2), and its width, with `home`, the width's, noted where
 /// stated per side and not reduced ([`meet_stroke`]).
 fn line_of(part: &PartStyle, home: &'static str, notes: &mut Vec<Note>) -> StateLine {
     meet_stroke(part, home, notes);
@@ -231,15 +231,15 @@ fn sides(part: &PartStyle, paths: [&'static str; 4]) -> Sides {
     }
 }
 
-/// Whether a part is drawn with a shadow: unless the theme states it has none (spec §5,
+/// Whether a part is drawn with a shadow: unless the theme states it has none (0.8.0 spec §5,
 /// `0.7.2`'s `border.shadow_enabled`: `false` is `SHADOWS` stated with no layer), or none egui
 /// draws (only inset layers).
 fn shadowed(part: &PartStyle) -> bool {
     !part.stated.contains(PartStated::SHADOWS) || drop_shadow(part, "").is_some()
 }
 
-/// A part's primary drop shadow layer, its first outset one (spec §10, rule 2), where the theme
-/// states its shadows, with `home`, the shadows'.
+/// A part's primary drop shadow layer, its first outset one (0.8.0 spec §10, rule 2), where the
+/// theme states its shadows, with `home`, the shadows'.
 fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
@@ -377,8 +377,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         window_shadow: shadowed(&frame),
         popup_shadow: r.layout.shadow_enabled,
         window_drop: drop_shadow(&frame, "window.frame(normal).shadows"),
-        // egui's menus and popups: the menu's panel where it states its shadows (spec §5, notes
-        // to the table, the menu's popup frame), else the popover's
+        // egui's menus and popups: the menu's panel where it states its shadows (0.8.0 spec §5,
+        // notes to the table, the menu's popup frame), else the popover's
         popup_drop: if menu_panel.stated.contains(PartStated::SHADOWS) {
             drop_shadow(&menu_panel, "menu.panel(NONE).shadows")
         } else {
@@ -426,8 +426,8 @@ fn button_states(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ButtonStates {
 }
 
 /// The flat button's states, `button.body(<state>; variant=Flat)` and its label, each where a
-/// rule states it for the state (a rule that names no variant is the flat button's too, spec
-/// §2): the fill and the label of `HOVER` and `PRESSED`, the hovered border, and, as egui's
+/// rule states it for the state (a rule that names no variant is the flat button's too, 0.8.0
+/// spec §3, `VariantMatcher`): the fill and the label of `HOVER` and `PRESSED`, the hovered border, and, as egui's
 /// `active` is press and keyboard focus alike, the `FOCUS_VISIBLE` border, else the `PRESSED`
 /// one, as [`button_states`] reads the push button's.
 pub(crate) fn flat_button(r: &ResolvedTheme, notes: &mut Vec<Note>) -> FlatButton {
@@ -496,10 +496,9 @@ fn thumb(r: &ResolvedTheme, notes: &mut Vec<Note>) -> [Read<Rgba>; 3] {
 /// rounds the thumb and its trough by ([`radius_of`]; a pill the largest radius egui's
 /// `CornerRadius` holds, which epaint clamps to half the shape's shorter side, `epaint-0.37.0`
 /// `src/rounded_rect.rs`, `RoundedRect::new`), noted where egui cannot draw them
-/// ([`meet_corners`]).
-fn thumb_radius(thumb: &PartStyle, notes: &mut Vec<Note>) -> Option<f32> {
-    meet_corners(thumb, "scrollbar.thumb(NONE).corners", notes);
-    radius_of(thumb)
+/// ([`meet_corners`]), with its home ([`radius_at`]).
+fn thumb_radius(thumb: &PartStyle, notes: &mut Vec<Note>) -> Read<f32> {
+    radius_at(thumb, "scrollbar.thumb(NONE).corners", notes)
 }
 
 /// A part's outline with the homes of its corners and stroke width ([`edge_at`]).
@@ -1196,12 +1195,12 @@ struct MarkedHomes {
 
 /// The box `flag` marks (`CHECKED`, `INDETERMINATE`): its fill and its outline's width where a
 /// rule states them for the flag; its outline colour, the flag's query's, transparent for one
-/// stated as none (spec §10, rule 2), so the box does not keep the unchecked box's over its own
-/// fill; its mark's width where a rule states it for the flag; and under the pointer and
+/// stated as none (0.8.0 spec §10, rule 2), so the box does not keep the unchecked box's over its
+/// own fill; its mark's width where a rule states it for the flag; and under the pointer and
 /// pressed, each of fill, outline and mark width the combined state's where the theme states it
 /// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
-/// the press (spec §2, `from_state`: a connector that keeps its own treatment of one flag asks
-/// the two queries, the flag alone and the combined state asking it; [`stated_for`]).
+/// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
+/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
 fn marked_box(
     k: &CheckboxWidget,
     flag: WidgetState,
@@ -1302,7 +1301,7 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
 /// [`VariantSource`] of the 0.8.0 model. A disabled or checked value is the one a rule states
 /// for that state. The checked box's fill and outline under the pointer or pressed keep egui's
 /// own treatment of the hover or the press, each property apart, unless the theme states one
-/// for it (spec §2, `from_state`: the state alone, or the combined state asking it;
+/// for it (0.8.0 spec §2, `from_state`: the state alone, or the combined state asking it;
 /// [`stated_for`]), and are then the combined state's value; a checked box's disabled fill,
 /// mark, outline and label likewise (the label else the unchecked disabled box's), and the
 /// checked switch's disabled track. The disabled box takes
@@ -1543,7 +1542,7 @@ pub(crate) fn frame_source(
 }
 
 /// Every source of one scheme's styles from the 0.8.0 model, an unstated hover or press taking
-/// egui's own treatment (spec §10, rule 0); `inactive` as [`frame_source`] takes it.
+/// egui's own treatment (0.8.0 spec §10, rule 0); `inactive` as [`frame_source`] takes it.
 ///
 /// # Errors
 ///
@@ -1642,10 +1641,10 @@ fn focus_part(
 }
 
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
-/// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (spec
-/// §2, `FocusIndicator`), a checked check box's (`Selected`, `SelectedDisabled`) with `CHECKED`:
-/// none where the part states none, the ring where it states one egui can draw, and where it
-/// states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home.
+/// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
+/// spec §2, `FocusIndicator`), a checked check box's (`Selected`, `SelectedDisabled`) with
+/// `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
+/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home.
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -1720,8 +1719,8 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
 /// [`super::focus_ring_width`] cannot map it), its offset, its trigger, the second ring inside
 /// it (`inner_stroke`) and the corners of the line the offset places (`corners`) where the
 /// theme states them. The plugin strokes the ring outward from the widget's edge grown by the
-/// offset and the second ring inward from it (spec §2, `FocusIndicator`); a continuous curve
-/// is drawn as the circular corner of its radius (spec §10, rule 2).
+/// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
+/// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
 /// # Errors
 ///

@@ -51,7 +51,7 @@ pub(crate) const WINDOW_SIZE: egui::Vec2 =
     egui::Vec2::new(WINDOW_SIZE_PX.0 as f32, WINDOW_SIZE_PX.1 as f32);
 
 /// The weight the showcase draws its inspector's headings in (a page's section headings take
-/// `text_scale.section_heading.weight`). The model states no inspector heading weight; this is
+/// `typography.headline.weight`). The model states no inspector heading weight; this is
 /// gpui's `FontWeight::SEMIBOLD`
 /// (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/gpui-pre-0.3.12/src/text_system.rs:1011`),
 /// which the gpui showcase's inspector headings take (`font_semibold()`,

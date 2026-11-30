@@ -1,9 +1,9 @@
 //! §13 T2 on the 0.8.0 build: every row's declared sinks are exactly what stating its home
 //! moves. A home is stated on a bundled preset by the routes the 0.8.0 model has for it
-//! ([`Edit`]): a patch (spec §7) for a colour role, a widget's direct metric, a static widget's
-//! part and a ruled widget's part under the home's query, the field itself for a global the
-//! patch has no section for (layout, typography, icons, caret, timings, focus ring), and for the
-//! window chrome, which neither reaches, the other preset's chrome whole. A splice counts only
+//! ([`Edit`]): a patch (0.8.0 spec §7) for a colour role, a widget's direct metric, a static
+//! widget's part and a ruled widget's part under the home's query, the field itself for a global
+//! the patch has no section for (layout, typography, icons, caret, timings, focus ring), and for
+//! the window chrome, which neither reaches, the other preset's chrome whole. A splice counts only
 //! where it states the home alone ([`guarded`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,7 +42,7 @@ const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
 
 /// The rows T2 cannot splice: window chrome homes every bundled preset states alike, which only
 /// a probe could move, and no public route states a window part (`WindowChrome`'s parts are
-/// private, and a patch has no window section, spec §7). Each must stay unspliced.
+/// private, and a patch has no window section, 0.8.0 spec §7). Each must stay unspliced.
 const NO_ROUTE: [&str; 6] = [
     "window.frame(normal).padding.bottom",
     "window.frame(normal).padding.left",
@@ -485,9 +485,9 @@ fn to_json(v: &toml::Value) -> serde_json::Value {
 }
 
 /// The rule a patch appends to state `entry` of `part` under exactly `query`: its states
-/// required, every other state forbidden (spec §9, step 3, `not_states`), and the matcher after
-/// a `;` (`variant=Primary`, `alternate=true`, `orientation=Vertical`); a button's or a list's
-/// home with none is the query's own (`ButtonVariant::Standard`, the rows that do not
+/// required, every other state forbidden (0.8.0 spec §6, step 3, `not_states`), and the matcher
+/// after a `;` (`variant=Primary`, `alternate=true`, `orientation=Vertical`); a button's or a
+/// list's home with none is the query's own (`ButtonVariant::Standard`, the rows that do not
 /// alternate), which a rule names, so it leaves the other variants and rows as they were.
 fn rule(
     widget: &str,

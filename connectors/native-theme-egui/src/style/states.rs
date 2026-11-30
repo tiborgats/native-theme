@@ -17,7 +17,7 @@ pub(crate) enum FillField {
 }
 
 /// How a stated hover or pressed colour reaches its entry (§6.1): a row highlight, a thumb
-/// colour and a state's whole fill are written as given (spec §9, step 2).
+/// colour and a state's whole fill are written as given (0.8.0 spec §6, step 2).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Layer {
     AsGiven,
@@ -74,7 +74,7 @@ pub(crate) struct TextSource {
 
 /// A border's values: its colour as stated — the final line colour, into which the model has
 /// already folded the border opacity —, its width and its corner radius, each `None` where
-/// the theme states none, which leaves each entry's own (spec §10, rule 0).
+/// the theme states none, which leaves each entry's own (0.8.0 spec §10, rule 0).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Edge {
     pub color: Option<Rgba>,
@@ -102,7 +102,7 @@ pub(crate) struct StateSource {
 /// What a hover or pressed value a source leaves `None` takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Unstated<'a> {
-    /// Spec §10, rule 0: per property, egui's own value for the state where egui's own
+    /// 0.8.0 spec §10, rule 0: per property, egui's own value for the state where egui's own
     /// entries for the scheme (these) change the property between rest and that state, else
     /// the value at rest.
     Egui(&'a Widgets),
@@ -393,7 +393,7 @@ mod tests {
         if own == own_rest { rest } else { own }
     }
 
-    /// The 0.8.0 model states each state's whole fill (spec §9, step 2): a stated hovered
+    /// The 0.8.0 model states each state's whole fill (0.8.0 spec §6, step 2): a stated hovered
     /// fill is written as given, never composited over the resting one — adwaita's is
     /// translucent, so a composite would differ from it.
     #[test]
@@ -410,7 +410,8 @@ mod tests {
         Ok(())
     }
 
-    /// Spec §10, rule 0: a pressed fill the theme states nothing for takes egui's own treatment.
+    /// 0.8.0 spec §10, rule 0: a pressed fill the theme states nothing for takes egui's
+    /// own treatment.
     #[test]
     fn a_missing_pressed_fill_takes_egui_s_own_treatment() {
         let r = resolved(Preset::Adwaita, egui::Theme::Light);

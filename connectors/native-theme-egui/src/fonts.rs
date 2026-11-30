@@ -777,8 +777,8 @@ mod tests {
     }
 
     /// The names the readers and the presets give resolve — by name through fontdb, and on
-    /// macOS for the system UI font by file through Core Text (§8.2). `defaults.font` is
-    /// asserted on both platforms and `defaults.mono_font` on Windows; macOS's "SF Mono" is
+    /// macOS for the system UI font by file through Core Text (§8.2). `typography.body`'s family is
+    /// asserted on both platforms and `typography.monospace`'s on Windows; macOS's "SF Mono" is
     /// printed, not asserted (§8.8, §15). On macOS it also prints the faces the system UI
     /// font's file holds and the family each records (§15's collection question).
     #[cfg(feature = "system-fonts")]

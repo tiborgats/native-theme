@@ -7,7 +7,7 @@
 //! and a value whose home the theme may leave unstated is returned as
 //! [`Mapped`]: the value, or the [`Unmapped`] source it needs. Where the
 //! theme states nothing for a value egui has one of its own for, egui's
-//! stays (spec §10, rule 0). Each function's doc names the homes it reads.
+//! stays (0.8.0 spec §10, rule 0). Each function's doc names the homes it reads.
 //!
 //! The part reads ([`fill_of`], [`stroke_color_of`], ...) give a part's
 //! stated values as egui takes them, `None` where the theme states none,
@@ -78,14 +78,14 @@ pub fn to_color32(c: native_theme::Color) -> Color32 {
 /// on, in the model's own colour, each `None` where the theme states none;
 /// a `state_*` read where a rule states the value for the queried state
 /// (its `from_state` bit; the rule is for some flag of the query, not a
-/// given one: spec §2, `from_state`).
+/// given one: 0.8.0 spec §2, `from_state`).
 pub(crate) mod reads {
     use native_theme::{
         Color, IconStated, IconStyle, Paint, PartStated, PartStyle, Stroke, TextStated, TextStyle,
     };
 
     /// A part's fill, where stated: its one colour, transparent for a fill
-    /// stated as none, and a layered paint's fallback colour (spec §10,
+    /// stated as none, and a layered paint's fallback colour (0.8.0 spec §10,
     /// rule 2); `None` for a layered paint without one.
     pub(crate) fn fill(part: &PartStyle) -> Option<Color> {
         if !part.stated.contains(PartStated::FILL) {
@@ -100,7 +100,7 @@ pub(crate) mod reads {
 
     /// A part's stroke colour, where stated as one stroke of one colour, in
     /// any alignment, a per-side stroke as [`Stroke::prevailing`] gives it
-    /// (spec §10, rule 2); `None` for a per-side stroke it does not reduce.
+    /// (0.8.0 spec §10, rule 2); `None` for a per-side stroke it does not reduce.
     pub(crate) fn stroke(part: &PartStyle) -> Option<Color> {
         match &part.stroke.prevailing() {
             Stroke::Uniform { color, .. } if part.stated.contains(PartStated::STROKE) => {
@@ -155,7 +155,7 @@ pub(crate) mod reads {
 
 /// A part's fill, where stated: its one colour, or, for a layered paint,
 /// the colour a toolkit that paints one colour renders in its place
-/// (spec §10, rule 2).
+/// (0.8.0 spec §10, rule 2).
 pub(crate) fn fill(part: &PartStyle, home: &'static str) -> Mapped<Color32> {
     stated(fill_color(part), home)
 }
@@ -167,13 +167,13 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<Color32> {
 }
 
 /// A part's fill as egui takes it, `None` where it is not stated: egui's
-/// own there (spec §10, rule 0). A fill stated as none is transparent, and
-/// a layered paint gives its fallback colour (spec §10, rule 2).
+/// own there (0.8.0 spec §10, rule 0). A fill stated as none is transparent, and
+/// a layered paint gives its fallback colour (0.8.0 spec §10, rule 2).
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for egui to paint (spec §10,
+/// gradients, which have no single colour for egui to paint (0.8.0 spec §10,
 /// rule 4), never egui's own in their place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.stated.contains(PartStated::FILL) {
@@ -186,12 +186,12 @@ pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> 
 /// A part's fill as [`fill_of`] reads it, where a rule states it for the
 /// queried state (its `from_state` bit); `None` where none does, a soft
 /// option's unset value. The rule is for some flag of the query, not a
-/// given one (spec §2, `from_state`).
+/// given one (0.8.0 spec §2, `from_state`).
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (spec §10, rule 4).
+/// gradients (0.8.0 spec §10, rule 4).
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Color32>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -213,7 +213,7 @@ pub fn stroke_color_of(part: &PartStyle) -> Option<Color32> {
 
 /// A part's stroke colour as [`stroke_color_of`] reads it, `None` where no
 /// rule states it for the queried state. The rule is for some flag of the
-/// query, not a given one (spec §2, `from_state`).
+/// query, not a given one (0.8.0 spec §2, `from_state`).
 #[must_use]
 pub fn state_stroke_color_of(part: &PartStyle) -> Option<Color32> {
     reads::state_stroke(part).map(to_color32)
@@ -255,7 +255,7 @@ pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
 /// where it is not stated, or stated as per-corner radii that differ, or as
 /// a concentric radius, which needs the container's. egui's corner is
 /// circular, so a continuous curve is drawn as the circular corner of its
-/// radius (spec §10, rule 2).
+/// radius (0.8.0 spec §10, rule 2).
 #[must_use]
 pub fn radius_of(part: &PartStyle) -> Option<f32> {
     if !part.stated.contains(PartStated::CORNERS) {
@@ -305,7 +305,7 @@ pub fn text_color_of(text: &TextStyle) -> Option<Color32> {
 
 /// A text style's colour as `text_color` reads it, `None` where no rule
 /// states it for the queried state or it is not stated. The rule is for
-/// some flag of the query, not a given one (spec §2, `from_state`).
+/// some flag of the query, not a given one (0.8.0 spec §2, `from_state`).
 #[must_use]
 pub fn state_text_color_of(text: &TextStyle) -> Option<Color32> {
     reads::state_text(text).map(to_color32)
@@ -345,7 +345,7 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 ///
 /// Each style, cell, frame and the focus ring is read from the theme at the
 /// homes the table of homes names and built by the crate root's builders, a
-/// value the theme states nothing for keeping egui's own (spec §10, rule 0).
+/// value the theme states nothing for keeping egui's own (0.8.0 spec §10, rule 0).
 /// Each scheme is compiled with its theme's context as 0.7.2's preferences
 /// (reduced motion where the motion is other than `Full`; the text sizes are
 /// already scaled). The atlas holds `light`'s name, preferences
@@ -501,7 +501,7 @@ pub fn toolbar_button_checked_border_color(r: &ResolvedTheme) -> Mapped<Option<C
 /// rest, under the pointer and pressed, picked by [`CheckedToolButton::at`]
 /// from the button's previous response. Each value is read on its own: one
 /// egui cannot take is [`Unmapped`] at its home and leaves the others
-/// (spec §10, rule 0, per property). In a state whose value is [`Unmapped`], hand
+/// (0.8.0 spec §10, rule 0, per property). In a state whose value is [`Unmapped`], hand
 /// egui the resting checked value, because egui's selected look does not
 /// change with the state (rule 0; the home is reported, rule 4).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -547,13 +547,13 @@ impl CheckedToolButton {
 /// pointer and pressed ([`CheckedToolButton`]). At rest, the fill where a
 /// rule states `toolbar.button(CHECKED)`'s; under the pointer and pressed,
 /// the theme's answers for `(CHECKED | HOVER)` and `(CHECKED | PRESSED)`
-/// where it states the fill for `CHECKED` by spec §2's two queries
+/// where it states the fill for `CHECKED` by 0.8.0 spec §2's two queries
 /// (`from_state`): the checked flag alone, or the state's own query asking
 /// `CHECKED`; where it does not, none, and egui's own selected look stays
-/// in that state (spec §10, rules 0 and 0a). The label colours likewise,
+/// in that state (0.8.0 spec §10, rules 0 and 0a). The label colours likewise,
 /// from `toolbar.button_label`.
 ///
-/// Each value is read on its own (spec §10, rule 0, per property): one
+/// Each value is read on its own (0.8.0 spec §10, rule 0, per property): one
 /// egui cannot take is [`Unmapped`] at its home, which the caller reports
 /// (rule 4), and every other value stays. Where the resting fill is
 /// [`Unmapped`], the hovered and pressed fills are still read: the theme
@@ -925,7 +925,7 @@ pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
 
 /// The face `text` asks its chain for, where it states its family, weight
 /// and style; `None` where it leaves one of them unstated, so the chain
-/// keeps egui's own face (spec §10, rule 0).
+/// keeps egui's own face (0.8.0 spec §10, rule 0).
 fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
     let asked = TextStated::FAMILY | TextStated::WEIGHT | TextStated::STYLE;
     if !text.stated.contains(asked) {
@@ -1204,7 +1204,7 @@ fn padded(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors
 /// `inactive` entry), a hovered or focused frame colour or width egui's own
 /// hovered or `active` entry's where it differs from the resting one (the
 /// width does: egui's stock entries go from no frame at rest to 1.0
-/// hovered and active), else the frame's (spec §10, rule 0). `None` where
+/// hovered and active), else the frame's (0.8.0 spec §10, rule 0). `None` where
 /// no rule states the fill.
 ///
 /// egui's `Button::fill` and `Button::stroke` override every on-hover effect
@@ -1527,9 +1527,9 @@ pub fn expander_icon(r: &ResolvedTheme) -> impl Fn(&mut egui::Ui, f32, &egui::Re
 /// atlas lays the checked box's over the unchecked one, a translucent
 /// outline drawn over the fill under it, and the mark's colour and width;
 /// a hovered or pressed value the theme states for `HOVER` or `PRESSED`
-/// by spec §2's two queries (`from_state`: the flag alone, or the combined
+/// by 0.8.0 spec §2's two queries (`from_state`: the flag alone, or the combined
 /// state asking it) is the combined state's, an unstated one egui's own
-/// treatment of the hover or the press in `scheme` (spec §10, rule 0). Returns
+/// treatment of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns
 /// the notes on values written otherwise than stated, as the atlas's.
 #[must_use = "the notes report values written otherwise than stated"]
 pub fn mixed_checkbox(
@@ -1559,9 +1559,9 @@ pub fn mixed_checkbox(
 /// focused, which egui draws alike (`active`, `Widgets::style`,
 /// `src/style.rs:1383-1394`), `PRESSED`'s fill and label colour and the
 /// outline of `FOCUS_VISIBLE`, else of `PRESSED`. Each value is the one a
-/// rule states for the state (spec §2, `from_state`; a rule that names no
+/// rule states for the state (0.8.0 spec §2, `from_state`; a rule that names no
 /// variant is the flat button's too), an unstated one egui's own treatment
-/// of the hover or the press in `scheme` (spec §10, rule 0). Returns the
+/// of the hover or the press in `scheme` (0.8.0 spec §10, rule 0). Returns the
 /// notes on values written otherwise than stated, as the atlas's.
 #[must_use = "the notes report values written otherwise than stated"]
 pub fn flat_button(

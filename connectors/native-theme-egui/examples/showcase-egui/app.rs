@@ -297,8 +297,8 @@ fn pointer_event(event: &egui::Event) -> bool {
 /// `overrides` (`None` until the user changes one): every preference the override's where one
 /// is set, except Reduce motion, whose switch off is no request, so an OS request still stops
 /// the animations (the Step 4 ruling: the gpui showcase's switch through native-theme-gpui's
-/// `forward_reduce_motion`, spec v0.5.9 §5, and the iced showcase's `motion_reduced`). High
-/// contrast and Reduce transparency keep the override's value, since the atlas builds no
+/// `forward_reduce_motion`, GPUI Kit 0.6.4 spec §5, and the iced showcase's `motion_reduced`).
+/// High contrast and Reduce transparency keep the override's value, since the atlas builds no
 /// differently for them.
 pub(crate) fn effective_preferences(
     os: &AccessibilityPreferences,
@@ -438,7 +438,7 @@ pub(crate) fn palette_rows() -> Vec<(Option<&'static str>, String)> {
         .collect()
 }
 
-/// The context a 0.8.0 theme is installed in (spec §6): `base`, the desktop's as the 0.8.0
+/// The context a 0.8.0 theme is installed in (0.8.0 spec §6): `base`, the desktop's as the 0.8.0
 /// model read it -- where the read failed, the default context every preset alone is resolved
 /// in (`Theme::preset`) -- in `scheme`, for an active window, left to right as the
 /// showcase lays itself out, with `prefs` as its text scale, motion, contrast and reduced

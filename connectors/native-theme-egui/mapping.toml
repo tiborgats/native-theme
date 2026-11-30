@@ -533,9 +533,14 @@ sinks   = [{ path = "inner_margin.top", surface = "card" }]
 
 ["card.container(NONE).shadows"]
 leaf    = "card.border.shadow_enabled"
-verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+verdict = "derived"
+sinks   = [
+  { path = "shadow.offset", surface = "card" },
+  { path = "shadow.blur", surface = "card" },
+  { path = "shadow.spread", surface = "card", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.color", surface = "card" },
+]
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
 ["card.container(NONE).stroke.color"]
 leaf    = "card.border.color"
@@ -954,9 +959,15 @@ probe   = 5.0
 
 ["menu.panel(NONE).shadows"]
 leaf    = "menu.border.shadow_enabled"
-verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+verdict = "derived"
+sinks   = [
+  { path = "visuals.popup_shadow.offset" },
+  { path = "visuals.popup_shadow.blur" },
+  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "visuals.popup_shadow.color" },
+]
+note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
 ["menu.separator(NONE).fill"]
 leaf    = "menu.separator_color"
@@ -1062,6 +1073,10 @@ sinks   = [
   { path = "shadow.blur", surface = "popover" },
   { path = "shadow.spread", surface = "popover", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
   { path = "shadow.color", surface = "popover" },
+  { path = "visuals.popup_shadow.offset", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
+  { path = "visuals.popup_shadow.blur", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
+  { path = "visuals.popup_shadow.spread", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
+  { path = "visuals.popup_shadow.color", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
 ]
 probe   = []
 
@@ -1330,7 +1345,7 @@ sinks   = [
 
 ["button.body(DISABLED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [button] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [button] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "a rule states the stroke for DISABLED; else button.body(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
 probe   = "#ff000080"
 
@@ -1344,18 +1359,18 @@ probe   = 2.0
 leaf    = "button.focus_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", when = "stated; else the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "stated; else the stroke a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "stated; else the stroke a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "stated; else the stroke a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 note    = "egui draws a focused button, push or flat, in its one active entry, the pressed look (egui-0.37.0/src/widget_style/mod.rs:212-222): a focused button takes the pressed fill and label, outlined in this colour"
 probe   = "#ff000080"
 
 ["button.body(FOCUS_VISIBLE).stroke.width"]
 verdict = "direct"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no focus_visible outline width; the width a rule states for FOCUS_VISIBLE (mapping::build::state_line), egui's active entry being press and keyboard focus alike (mapping::build::button_states), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no focus_visible outline width; the width a rule states for FOCUS_VISIBLE (mapping::build::state_line), egui's active entry being press and keyboard focus alike (mapping::build::button_states), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for FOCUS_VISIBLE; else the one a rule states for PRESSED, else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.body(HOVER).fill"]
@@ -1371,16 +1386,16 @@ sinks   = [
 leaf    = "button.hover_border_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.body(HOVER).stroke.width"]
 verdict = "direct"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "button", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "button", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.body(NONE).corners"]
@@ -1479,21 +1494,21 @@ sinks   = [
 ["button.body(NONE).shadows"]
 leaf    = "button.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["button.body(NONE).stroke.color"]
 leaf    = "button.border.color"
 verdict = "direct"
 sinks   = [
   { path = "visuals.widgets.inactive.bg_stroke.color" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "button", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "button", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "button" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "button", variant = "disabled", when = "button.body(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "scrollbar" },
@@ -1539,8 +1554,8 @@ sinks   = [
 leaf    = "button.active_background"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", when = "stated; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "button", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -1554,10 +1569,10 @@ sinks   = [
 
 ["button.body(PRESSED).stroke.width"]
 verdict = "direct"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "button", when = "a rule states the stroke for PRESSED and none for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["button.disabled_opacity"]
@@ -1658,54 +1673,54 @@ sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "button" }
 ["button.body(HOVER; variant=Flat).fill"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's fill, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.weak_bg_fill (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's fill, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.weak_bg_fill (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(PRESSED; variant=Flat).fill"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's fill, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.weak_bg_fill (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's fill, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.weak_bg_fill (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.label(HOVER; variant=Flat).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's label, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's label, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.label(PRESSED; variant=Flat).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's label, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's label, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(HOVER; variant=Flat).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(HOVER; variant=Flat).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline width, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's outline width, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 probe     = "#ff000080"
 
 ["button.body(FOCUS_VISIBLE; variant=Flat).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline width, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the focused flat button's outline width, which egui draws in its one active entry, the pressed look, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for FOCUS_VISIBLE; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 probe     = 2.0
 
 ["button.body(PRESSED; variant=Flat).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(PRESSED; variant=Flat).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline width where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the pressed flat button's outline width where the theme states none for FOCUS_VISIBLE, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for PRESSED; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own)"
 
 ["button.body(DISABLED; variant=Primary).fill"]
 verdict = "scoped"
@@ -1733,7 +1748,7 @@ sinks   = [
 
 ["checkbox.checkmark(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "checkbox" }]
 
 ["checkbox.checkmark(NONE).stroke_width"]
@@ -1747,7 +1762,7 @@ sinks   = [
 
 ["checkbox.checkmark(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed box's check mark (mapping::build::cell_source, CheckboxCell::mark; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "checkbox" }]
 
 ["checkbox.disabled_opacity"]
@@ -1777,8 +1792,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", variant = "selected" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "no rule states the stroke for CHECKED: the checked box's outline is then the resting one, checkbox.indicator(NONE).stroke.color, which the unchecked box draws" },
@@ -1810,7 +1825,7 @@ sinks   = [
 
 ["checkbox.indicator(DISABLED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "a rule states the stroke for DISABLED; else checkbox.indicator(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
 
 ["checkbox.indicator(DISABLED).stroke.width"]
@@ -1829,7 +1844,7 @@ sinks   = [
 
 ["checkbox.indicator(DISABLED|CHECKED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED or DISABLED|CHECKED, the two queries (mapping::build::variant_source, stated_for), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the checked outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no disabled outline; the outline a rule states for DISABLED or DISABLED|CHECKED, the two queries (mapping::build::variant_source, stated_for), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the checked outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else checkbox.indicator(CHECKED).stroke.color, composited over a stated disabled fill where translucent and inside" }]
 
 ["checkbox.indicator(DISABLED|CHECKED).stroke.width"]
@@ -1841,7 +1856,7 @@ sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "checkbo
 leaf    = "checkbox.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -1849,22 +1864,22 @@ sinks   = [
 leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "checkbox", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "checkbox", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(HOVER|CHECKED).fill"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no checked hover fill; the checked box's hovered fill (mapping::build::variant_source, style::variants::marked_box)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", variant = "selected", when = "a rule states the fill for HOVER, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the HOVER|CHECKED query's; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "checkbox", variant = "selected", when = "a rule states the fill for HOVER, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -1872,51 +1887,51 @@ sinks   = [
 leaf    = "checkbox.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "checkbox", variant = "selected", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["checkbox.indicator(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(HOVER|CHECKED).stroke.width"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no checked hover outline width; the checked box's hovered outline width (mapping::build::variant_source, style::variants::marked_box)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the HOVER|CHECKED query's; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(PRESSED|CHECKED).stroke.color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no checked pressed outline; the checked box's active outline (mapping::build::variant_source, style::variants::marked_box), drawn over its fill"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.indicator(PRESSED|CHECKED).stroke.width"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's model has no checked pressed outline width; the checked box's active outline width (mapping::build::variant_source, style::variants::marked_box)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "checkbox", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["checkbox.checkmark(DISABLED).color"]
@@ -1945,7 +1960,7 @@ sinks   = [
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] has no checked pressed fill; the checked box's active fill (mapping::build::variant_source, style::variants::marked_box)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", variant = "selected", when = "a rule states the fill for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", scope = "checkbox", variant = "selected", when = "a rule states the fill for PRESSED, alone or with CHECKED (the two queries, mapping::build::variant_source, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "checkbox", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -1965,10 +1980,10 @@ sinks   = [
 leaf    = ["checkbox.background_color", "checkbox.unchecked_background"]
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.background_color", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
@@ -1990,7 +2005,7 @@ upstream = "egui: one length per size (spacing); the 0.8.0 build reads checkbox.
 ["checkbox.indicator(NONE).min_size[0]"]
 leaf    = "checkbox.indicator_width"
 verdict = "direct"
-note    = "spacing.icon_width is read by the submenu arrow too (egui-0.37.0/src/containers/menu.rs:492-505, `SubMenuButton::arrow_atom`), so a submenu's arrow is drawn at checkbox.indicator_width; menu.icon_size stays DERIVED"
+note    = "spacing.icon_width is read by the submenu arrow too (egui-0.37.0/src/containers/menu.rs:492-505, `SubMenuButton::arrow_atom`), so a submenu's arrow is drawn at checkbox.indicator(NONE).min_size[0]; menu.icon(NONE).size stays DERIVED"
 sinks   = [
   { path = "spacing.icon_width" },
   { path = "spacing.icon_width", scope = "checkbox" },
@@ -2031,16 +2046,16 @@ probe   = 5.0
 ["checkbox.indicator(NONE).shadows"]
 leaf    = "checkbox.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["checkbox.indicator(NONE).stroke.color"]
 leaf    = "checkbox.unchecked_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
-  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (spec §10, rule 0)" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "checkbox", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "checkbox", variant = "disabled", when = "checkbox.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
 ]
 
@@ -2124,32 +2139,32 @@ probe     = 2.0
 ["checkbox.indicator(HOVER|INDETERMINATE).fill"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's fill, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_fill (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's fill, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_fill (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.indicator(HOVER|INDETERMINATE).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.indicator(HOVER|INDETERMINATE).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline width, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.width (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's outline width, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.bg_stroke.width (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.indicator(PRESSED|INDETERMINATE).fill"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's fill, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_fill (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's fill, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_fill (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.indicator(PRESSED|INDETERMINATE).stroke.color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.indicator(PRESSED|INDETERMINATE).stroke.width"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline width, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's outline width, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.bg_stroke.width (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.checkmark(INDETERMINATE).color"]
 verdict   = "scoped"
@@ -2159,12 +2174,12 @@ note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check b
 ["checkbox.checkmark(HOVER|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the hovered mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for HOVER, alone or with INDETERMINATE (the two queries, stated_for): the HOVER|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["checkbox.checkmark(PRESSED|INDETERMINATE).color"]
 verdict   = "scoped"
 tested_by = "T18(a)"
-note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's model has no mixed check box; the active mixed box's dash, which mixed_checkbox lays over the visuals of the scope a mixed check box is drawn in, visuals.widgets.active.fg_stroke.color (mapping::build::mixed_box, style::variants::mixed_cell), where a rule states it for PRESSED, alone or with INDETERMINATE (the two queries, stated_for): the PRESSED|INDETERMINATE query's; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests' mixed_over_normal cases)"
 
 ["link.container(HOVER).fill"]
 leaf    = "link.hover_background"
@@ -2372,8 +2387,8 @@ upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widge
 ["radio.indicator(NONE).shadows"]
 leaf    = "checkbox.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["radio.indicator(NONE).stroke.color"]
 leaf    = "checkbox.unchecked_border_color"
@@ -2442,7 +2457,7 @@ sinks   = [{ path = "visuals.disabled_alpha", scope = "segmented_control" }]
 
 ["segmented_control.label(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "segmented_control" }]
 
 ["segmented_control.label(NONE).color"]
@@ -2485,7 +2500,7 @@ probe     = 700
 
 ["segmented_control.label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "segmented_control" }]
 
 ["segmented_control.label(SELECTED).color"]
@@ -2497,43 +2512,43 @@ sinks   = [{ path = "visuals.selection.stroke.color", scope = "segmented_control
 leaf    = "segmented_control.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "segmented_control", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["segmented_control.segment(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["segmented_control.segment(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 probe   = 2.0
 
 ["segmented_control.segment(HOVER).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no hover outline; the outline a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill; with none, the base's hovered outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no hover outline; the outline a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill; with none, the base's hovered outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "a rule states the stroke for HOVER; else the base's or egui's own" },
 ]
 
 ["segmented_control.segment(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "segmented_control", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "segmented_control", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["segmented_control.segment(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill; with none, the base's pressed outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill; with none, the base's pressed outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else the base's or egui's own" },
 ]
@@ -2630,8 +2645,8 @@ upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::Outl
 ["segmented_control.track(NONE).shadows"]
 leaf    = "segmented_control.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["segmented_control.track(NONE).stroke.color"]
 leaf    = "segmented_control.border.color"
@@ -2857,14 +2872,14 @@ upstream = "native-theme-egui-widgets: Switch (docs/archive/todo_egui-widgets-sp
 leaf    = "switch.hover_unchecked_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "switch", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["switch.track(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [switch] has no pressed track; the unchecked track's fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [switch] has no pressed track; the unchecked track's fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "switch", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "switch", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["switch.track(HOVER|CHECKED).fill"]
@@ -2959,7 +2974,7 @@ sinks   = [
 leaf    = "combo_box.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -2967,36 +2982,36 @@ sinks   = [
 leaf    = "combo_box.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "stated; else egui's own (spec §10, rule 0); an open combo box is egui's open state, combo_box.field(OPEN).stroke.color's" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "stated; else egui's own (0.8.0 spec §10, rule 0); an open combo box is egui's open state, combo_box.field(OPEN).stroke.color's" },
 ]
 
 ["combo_box.field(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "combo_box", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "combo_box", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["combo_box.field(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["combo_box.field(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["combo_box.field(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["combo_box.field(NONE).corners"]
@@ -3054,8 +3069,8 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "combo_box" }]
 ["combo_box.field(NONE).shadows"]
 leaf    = "combo_box.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["combo_box.field(NONE).stroke.color"]
 leaf    = "combo_box.border.color"
@@ -3063,8 +3078,8 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box" },
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for HOVER: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: macos-tahoe)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for PRESSED: egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: macos-tahoe)" },
   { path = "visuals.widgets.open.bg_stroke.color", scope = "combo_box", when = "no rule states the stroke for OPEN; else combo_box.field(OPEN).stroke.color (style::roles::combo_box)" },
   { path = "visuals.widgets.inactive.bg_stroke.color", scope = "combo_box", variant = "disabled", when = "combo_box.field(DISABLED).fill is stated and the outline is translucent and lies inside: drawn over the disabled fill (style::variants::outline_over); else the resting outline stays" },
 ]
@@ -3120,7 +3135,7 @@ sinks   = [
 
 ["combo_box.label(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "combo_box" }]
 
 ["combo_box.label(NONE).color"]
@@ -3163,7 +3178,7 @@ probe     = 700
 
 ["combo_box.label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "combo_box" }]
 
 ["input.disabled_opacity"]
@@ -3188,28 +3203,28 @@ tested_by = "T18(h)"
 leaf    = "input.hover_border_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "input", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["input.field(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "input", when = "a rule states the stroke for HOVER; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "input", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["input.field(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "input", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "input", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["input.field(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.color", scope = "input", when = "a rule states the stroke for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "input", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["input.field(NONE).corners"]
@@ -3260,8 +3275,8 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "input" }]
 ["input.field(NONE).shadows"]
 leaf    = "input.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["input.field(NONE).stroke.color"]
 leaf    = "input.border.color"
@@ -3307,12 +3322,12 @@ sinks   = [
 
 ["input.text(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no pressed text colour; where a rule states it for PRESSED, the pressed text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no pressed text colour; where a rule states it for PRESSED, the pressed text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "input" }]
 
 ["input.text(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no hovered text colour; where a rule states it for HOVER, the hovered text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no hovered text colour; where a rule states it for HOVER, the hovered text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "input" }]
 
 ["input.text(NONE).defined_size"]
@@ -3357,8 +3372,8 @@ tested_by = "T18(a)"
 ["list.container(NONE).shadows"]
 leaf    = "list.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["list.container(NONE).stroke.color"]
 leaf    = "list.border.color"
@@ -3451,8 +3466,8 @@ probe   = "#ff000080"
 
 ["list.highlight(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [list] has no pressed row fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.active.bg_fill", scope = "list", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2's [list] has no pressed row fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.bg_fill", scope = "list", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" }]
 
 ["list.highlight(NONE).margin.bottom"]
 leaf    = "list.border.padding.bottom"
@@ -3633,8 +3648,8 @@ tested_by = "T18(b)"
 ["text_area.field(NONE).shadows"]
 leaf    = "text_area.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["text_area.field(NONE).stroke.color"]
 leaf    = "text_area.border.color"
@@ -3754,8 +3769,8 @@ upstream = "egui: a progress-bar style (§14 item 36)"
 ["progress_bar.track(NONE).shadows"]
 leaf    = "progress_bar.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["progress_bar.track(NONE).stroke.color"]
 leaf    = "progress_bar.border.color"
@@ -3858,8 +3873,8 @@ sinks   = [
 leaf    = "scrollbar.thumb_active_color"
 verdict = "direct"
 sinks   = [
-  { path = "visuals.widgets.active.bg_fill", when = "stated; else egui's own (spec §10, rule 0)" },
-  { path = "visuals.widgets.active.bg_fill", scope = "scrollbar", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", scope = "scrollbar", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["scrollbar.thumb(UNFOCUSED_VIEW).fill"]
@@ -3970,7 +3985,7 @@ upstream = "native-theme-egui-widgets: Slider: the knob's outline; egui's Slider
 leaf    = "slider.thumb_hover_color"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "slider", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["slider.thumb(HOVER).stroke.color"]
@@ -4036,9 +4051,9 @@ upstream = "native-theme-egui-widgets: Slider: the knob's outline; egui's Slider
 
 ["slider.thumb(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no pressed knob colour; the knob's fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at; style::derived::slider_thumb_colours), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no pressed knob colour; the knob's fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at; style::derived::slider_thumb_colours), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_fill", scope = "slider", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_fill", scope = "slider", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
 
 ["slider.thumb(PRESSED).stroke.color"]
@@ -4135,7 +4150,7 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "s
 
 ["splitter.handle(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no pressed colour, its drag drawn in splitter.hover_color; where a rule states it for PRESSED, the dragged divider's stroke (mapping::build::cell_source, style::derived::splitter_strokes); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no pressed colour, its drag drawn in splitter.hover_color; where a rule states it for PRESSED, the dragged divider's stroke (mapping::build::cell_source, style::derived::splitter_strokes); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "splitter" }]
 
 # ---- §5.6 Chrome — tab, sidebar, toolbar, status bar, expander
@@ -4225,16 +4240,16 @@ upstream = "native-theme-egui-widgets: Expander (docs/archive/todo_egui-widgets-
 leaf    = "expander.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "expander", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "expander", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.collapsing_header_frame", scope = "expander", when = "never: written true in every expander cell, the frame the hover fill lies in, §6.1" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "expander", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["expander.header(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [expander] has no pressed fill; the fill a rule states for PRESSED, in the collapsing-header frame (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [expander] has no pressed fill; the fill a rule states for PRESSED, in the collapsing-header frame (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "expander", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "expander", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "expander", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -4268,7 +4283,7 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "expander", when = "no s
 
 ["expander.header_label(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered header's title (mapping::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered header's title (mapping::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "expander" }]
 
 ["expander.header_label(NONE).color"]
@@ -4314,7 +4329,7 @@ probe     = 700
 
 ["expander.header_label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed header's title (mapping::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed header's title (mapping::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "expander" }]
 
 ["sidebar.container(NONE).corners"]
@@ -4373,9 +4388,18 @@ probe   = 5.0
 
 ["sidebar.container(NONE).shadows"]
 leaf    = "sidebar.border.shadow_enabled"
-verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+verdict = "derived"
+sinks   = [
+  { path = "shadow.offset", surface = "panel_left" },
+  { path = "shadow.blur", surface = "panel_left" },
+  { path = "shadow.spread", surface = "panel_left", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.color", surface = "panel_left" },
+  { path = "shadow.offset", surface = "panel_right" },
+  { path = "shadow.blur", surface = "panel_right" },
+  { path = "shadow.spread", surface = "panel_right", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.color", surface = "panel_right" },
+]
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
 ["sidebar.container(NONE).stroke.color"]
 leaf    = "sidebar.border.color"
@@ -4394,8 +4418,8 @@ sinks   = [{ path = "visuals.widgets.hovered.weak_bg_fill", scope = "sidebar" }]
 
 ["sidebar.item(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [sidebar] has no pressed item fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (spec §10, rule 0)"
-sinks   = [{ path = "visuals.widgets.active.weak_bg_fill", scope = "sidebar", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2's [sidebar] has no pressed item fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.weak_bg_fill", scope = "sidebar", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" }]
 
 ["sidebar.item(SELECTED).fill"]
 leaf    = "sidebar.selection_background"
@@ -4404,7 +4428,7 @@ sinks   = [{ path = "visuals.selection.bg_fill", scope = "sidebar" }]
 
 ["sidebar.item_label(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered item's label (mapping::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered item's label (mapping::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "sidebar" }]
 
 ["sidebar.item_label(NONE).color"]
@@ -4447,7 +4471,7 @@ probe     = 700
 
 ["sidebar.item_label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed item's label (mapping::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed item's label (mapping::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "sidebar" }]
 
 ["sidebar.item_label(SELECTED).color"]
@@ -4491,9 +4515,14 @@ sinks   = [{ path = "inner_margin.top", surface = "panel_bottom" }]
 
 ["status_bar.bar.shadows"]
 leaf    = "status_bar.border.shadow_enabled"
-verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+verdict = "derived"
+sinks   = [
+  { path = "shadow.offset", surface = "panel_bottom" },
+  { path = "shadow.blur", surface = "panel_bottom" },
+  { path = "shadow.spread", surface = "panel_bottom", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.color", surface = "panel_bottom" },
+]
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
 ["status_bar.bar.stroke.color"]
 leaf    = "status_bar.border.color"
@@ -4623,7 +4652,7 @@ probe     = 700
 
 ["tab.label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tab's label (mapping::build::cell_source, TabCell::text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tab's label (mapping::build::cell_source, TabCell::text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "tab" }]
 
 ["tab.label(SELECTED).color"]
@@ -4635,13 +4664,13 @@ sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab" }]
 leaf    = "tab.hover_background"
 verdict = "scoped"
 sinks   = [
-  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "stated; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "tab", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["tab.tab(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else the base's or egui's own (style::roles::role_state_borders, spec §10, rule 0); every bundled preset states 0, so a probe tells it apart"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0); every bundled preset states 0, so a probe tells it apart"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "tab", when = "a rule states the stroke for HOVER; else the base's or egui's own" },
 ]
@@ -4649,7 +4678,7 @@ probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(HOVER).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover tab outline; the colour a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill, transparent for a stroke stated as none (spec §10, rule 2), else the base's or egui's own (style::roles::role_state_borders, spec §10, rule 0); no bundled preset states it, so a probe tells it apart, with its width"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover tab outline; the colour a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill, transparent for a stroke stated as none (0.8.0 spec §10, rule 2), else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0); no bundled preset states it, so a probe tells it apart, with its width"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "tab", when = "a rule states the stroke for HOVER; else the base's or egui's own" },
 ]
@@ -4657,15 +4686,15 @@ probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(PRESSED).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [
-  { path = "visuals.widgets.active.weak_bg_fill", scope = "tab", when = "a rule states the fill for PRESSED; else egui's own (spec §10, rule 0)" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "tab", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "tab", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["tab.tab(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else the base's or egui's own (style::roles::role_state_borders, spec §10, rule 0); every bundled preset states 0, so a probe tells it apart"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0); every bundled preset states 0, so a probe tells it apart"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.width", scope = "tab", when = "a rule states the stroke for PRESSED; else the base's or egui's own" },
 ]
@@ -4673,7 +4702,7 @@ probe   = { width = 2.0, color = "#ff000080" }
 
 ["tab.tab(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed tab outline; the colour a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, transparent for a stroke stated as none (spec §10, rule 2), else the base's or egui's own (style::roles::role_state_borders, spec §10, rule 0); no bundled preset states it, so a probe tells it apart, with its width"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed tab outline; the colour a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, transparent for a stroke stated as none (0.8.0 spec §10, rule 2), else the base's or egui's own (style::roles::role_state_borders, 0.8.0 spec §10, rule 0); no bundled preset states it, so a probe tells it apart, with its width"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "tab", when = "a rule states the stroke for PRESSED; else the base's or egui's own" },
 ]
@@ -4720,8 +4749,8 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "tab" }]
 ["tab.tab(NONE).shadows"]
 leaf    = "tab.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+sub_tag  = "egui-limited"
+upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
 
 ["tab.tab(SELECTED).corners"]
 leaf    = "tab.border.corner_radius"
@@ -4816,9 +4845,14 @@ sinks   = [
 
 ["toolbar.bar(NONE).shadows"]
 leaf    = "toolbar.border.shadow_enabled"
-verdict  = "unmappable"
-sub_tag  = "source-side gap"
-upstream = "native-theme: shadow offset, blur and spread in WidgetBorderSpec (§14 item 10)"
+verdict = "derived"
+sinks   = [
+  { path = "shadow.offset", surface = "panel_top" },
+  { path = "shadow.blur", surface = "panel_top" },
+  { path = "shadow.spread", surface = "panel_top", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.color", surface = "panel_top" },
+]
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
 ["toolbar.bar(NONE).stroke.color"]
 leaf    = "toolbar.border.color"
@@ -4900,7 +4934,7 @@ probe   = "#ff000080"
 
 ["toolbar.button(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no hover outline width; the width a rule states for HOVER (mapping::build::state_line); a stroke stated for HOVER or PRESSED leaves the other state's to egui's own (spec §10, rule 0) in place of the bar's resting stroke (style::roles::toolbar)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no hover outline width; the width a rule states for HOVER (mapping::build::state_line); a stroke stated for HOVER or PRESSED leaves the other state's to egui's own (0.8.0 spec §10, rule 0) in place of the bar's resting stroke (style::roles::toolbar)"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "toolbar", when = "a rule states the stroke for HOVER; else egui's own, or the resting stroke where neither state states one" },
   { path = "visuals.widgets.active.bg_stroke.color", scope = "toolbar", when = "PRESSED states no stroke: a stroke stated for HOVER leaves the pressed outline egui's own in place of the resting one" },
@@ -4909,7 +4943,7 @@ sinks   = [
 
 ["toolbar.button(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line); a stroke stated for HOVER or PRESSED leaves the other state's to egui's own (spec §10, rule 0) in place of the bar's resting stroke (style::roles::toolbar)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line); a stroke stated for HOVER or PRESSED leaves the other state's to egui's own (0.8.0 spec §10, rule 0) in place of the bar's resting stroke (style::roles::toolbar)"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.width", scope = "toolbar", when = "a rule states the stroke for PRESSED; else egui's own, or the resting stroke where neither state states one" },
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "toolbar", when = "HOVER states no stroke: a stroke stated for PRESSED leaves the hovered outline egui's own in place of the resting one" },
@@ -4931,7 +4965,7 @@ sinks   = [
 
 ["toolbar.button_label(HOVER).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "toolbar" }]
 
 ["toolbar.button_label(NONE).color"]
@@ -4974,7 +5008,7 @@ probe     = 700
 
 ["toolbar.button_label(PRESSED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" }]
 
 ["toolbar.item_gap"]
@@ -5067,7 +5101,7 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "window.outer_margin.right"  = "as window.outer_margin.left"
 "window.outer_margin.top"    = "as window.outer_margin.left"
 "window.outer_margin.bottom" = "as window.outer_margin.left"
-"window.shadow.offset" = "Frame::window's, the base style's visuals.window_shadow, which window.border.shadow_enabled gates (§3.4, §6.14; frame.rs:200)"
+"window.shadow.offset" = "Frame::window's, the base style's visuals.window_shadow, which window.frame(normal).shadows gates (§3.4, §6.14; frame.rs:200)"
 "window.shadow.blur"   = "as window.shadow.offset"
 "window.shadow.spread" = "as window.shadow.offset"
 "window.shadow.color"  = "as window.shadow.offset"
@@ -5102,51 +5136,31 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "card.outer_margin.right"  = "as window.outer_margin.left"
 "card.outer_margin.top"    = "as window.outer_margin.left"
 "card.outer_margin.bottom" = "as window.outer_margin.left"
-"card.shadow.offset" = "Frame::group has no shadow (frame.rs:178-183), and card.border.shadow_enabled is UNMAPPABLE (§5.2)"
-"card.shadow.blur"   = "as card.shadow.offset"
-"card.shadow.spread" = "as card.shadow.offset"
-"card.shadow.color"  = "as card.shadow.offset"
 "panel_left.stroke.width" = "Frame::side_top_panel has no stroke (frame.rs:185-189); the panel's separator line is painted from the parent Ui's noninteractive.bg_stroke (§4.4)"
 "panel_left.stroke.color" = "as panel_left.stroke.width"
 "panel_left.outer_margin.left"   = "as window.outer_margin.left"
 "panel_left.outer_margin.right"  = "as window.outer_margin.left"
 "panel_left.outer_margin.top"    = "as window.outer_margin.left"
 "panel_left.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_left.shadow.offset" = "Frame::side_top_panel has no shadow (frame.rs:185-189); sidebar, toolbar and status_bar border.shadow_enabled are UNMAPPABLE (§14 item 10)"
-"panel_left.shadow.blur"   = "as panel_left.shadow.offset"
-"panel_left.shadow.spread" = "as panel_left.shadow.offset"
-"panel_left.shadow.color"  = "as panel_left.shadow.offset"
 "panel_right.stroke.width" = "as panel_left.stroke.width"
 "panel_right.stroke.color" = "as panel_left.stroke.width"
 "panel_right.outer_margin.left"   = "as window.outer_margin.left"
 "panel_right.outer_margin.right"  = "as window.outer_margin.left"
 "panel_right.outer_margin.top"    = "as window.outer_margin.left"
 "panel_right.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_right.shadow.offset" = "as panel_left.shadow.offset"
-"panel_right.shadow.blur"   = "as panel_left.shadow.offset"
-"panel_right.shadow.spread" = "as panel_left.shadow.offset"
-"panel_right.shadow.color"  = "as panel_left.shadow.offset"
 "panel_top.stroke.width" = "as panel_left.stroke.width"
 "panel_top.stroke.color" = "as panel_left.stroke.width"
 "panel_top.outer_margin.left"   = "as window.outer_margin.left"
 "panel_top.outer_margin.right"  = "as window.outer_margin.left"
 "panel_top.outer_margin.top"    = "as window.outer_margin.left"
 "panel_top.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_top.shadow.offset" = "as panel_left.shadow.offset"
-"panel_top.shadow.blur"   = "as panel_left.shadow.offset"
-"panel_top.shadow.spread" = "as panel_left.shadow.offset"
-"panel_top.shadow.color"  = "as panel_left.shadow.offset"
 "panel_bottom.stroke.width" = "as panel_left.stroke.width"
 "panel_bottom.stroke.color" = "as panel_left.stroke.width"
 "panel_bottom.outer_margin.left"   = "as window.outer_margin.left"
 "panel_bottom.outer_margin.right"  = "as window.outer_margin.left"
 "panel_bottom.outer_margin.top"    = "as window.outer_margin.left"
 "panel_bottom.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_bottom.shadow.offset" = "as panel_left.shadow.offset"
-"panel_bottom.shadow.blur"   = "as panel_left.shadow.offset"
-"panel_bottom.shadow.spread" = "as panel_left.shadow.offset"
-"panel_bottom.shadow.color"  = "as panel_left.shadow.offset"
-"central_panel.fill" = "Frame::central_panel's, the base style's visuals.panel_fill, which defaults.background_color writes (§3.4, §5.9; frame.rs:191-193)"
+"central_panel.fill" = "Frame::central_panel's, the base style's visuals.panel_fill, which colors.window.background writes (§3.4, §5.9; frame.rs:191-193)"
 "central_panel.stroke.width"   = "Frame::central_panel has no stroke, radius or shadow (frame.rs:191-193); Surface::CentralPanel writes only its inner margin, from layout.window_margin (§4.4)"
 "central_panel.stroke.color"   = "as central_panel.stroke.width"
 "central_panel.corner_radius"  = "as central_panel.stroke.width"

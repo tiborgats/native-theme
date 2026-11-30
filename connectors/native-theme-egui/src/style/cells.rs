@@ -1,5 +1,5 @@
 //! What the role cells (`roles`, `derived::apply_role`) read: each value `None` where the
-//! theme states none, so that the cell keeps what it holds there (spec §10, rule 0);
+//! theme states none, so that the cell keeps what it holds there (0.8.0 spec §10, rule 0);
 //! `mapping::build::cell_source` fills it from the 0.8.0 model's homes.
 
 use super::base::{ButtonStates, Read, Sides};
@@ -106,7 +106,7 @@ pub(crate) struct ScrollbarCell {
     pub thumb: [Read<Rgba>; 3],
     pub min_thumb: Read<f32>,
     /// The handle's and the trough's radius (§6.8).
-    pub radius: Option<f32>,
+    pub radius: Read<f32>,
 }
 
 pub(crate) struct SliderCell {

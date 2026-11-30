@@ -307,9 +307,9 @@ fn t18_a_the_menu_bar_modifier_is_the_menu_cell_with_the_bar_fields() -> TestRes
 }
 
 /// A theme that states the title's hover fill and no open fill draws a hovered and a pressed
-/// title in the hover fill and an open one in the cell's own open fill (spec §10, rule 0; 0.7.2's
-/// E3 copied the hover fill there): adwaita, which states no title field, with a rule for the
-/// hovered title's fill alone.
+/// title in the hover fill and an open one in the cell's own open fill (0.8.0 spec §10, rule 0;
+/// 0.7.2's E3 copied the hover fill there): adwaita, which states no title field, with a rule for
+/// the hovered title's fill alone.
 #[test]
 fn an_unstated_open_title_fill_is_the_cells_own() -> TestResult {
     let theme = patched(
@@ -3572,7 +3572,7 @@ mod t13_accessibility {
         theme.resolve(&ctx)
     }
 
-    /// T13 (d): a degenerate factor is sanitised, now by the core (spec §3,
+    /// T13 (d): a degenerate factor is sanitised, now by the core (0.8.0 spec §3,
     /// `ThemeContext::text_scale`: clamped to `0.5..=4.0`, 1.0 where it is not finite): the
     /// theme is the one resolved at the sanitised scale, and the Body size egui gets is its
     /// body text's; a factor of 0 or below gives the smallest scale, which moves the size, and
@@ -3606,7 +3606,7 @@ mod t13_accessibility {
     }
 
     /// T13 (d), the other end: a finite factor whose product overflows `f32` is clamped by the
-    /// core to its largest text scale, 4.0 (spec §3, `ThemeContext::text_scale`), so the Body
+    /// core to its largest text scale, 4.0 (0.8.0 spec §3, `ThemeContext::text_scale`), so the Body
     /// size is the theme's at that scale, finite, and no size is sanitised.
     #[test]
     fn t13d_an_overflowing_factor_is_clamped_to_the_largest_scale() -> TestResult {
@@ -4408,8 +4408,8 @@ fn drawn_row_height(atlas: &ThemeAtlas, role: Role, scheme: egui::Theme) -> (f32
     (height, label)
 }
 
-/// A stated `menu.row_height` and `list.row_height` are the drawn height of a `Button` row in
-/// their scope at a text scale of 1 or less, as gpui (`geometry::with_height_rule`'s fixed
+/// A stated `menu.item(NONE).max_size[1]` and `list.row(NONE).min_size[1]` are the drawn height
+/// of a `Button` row in their scope at a text scale of 1 or less, as gpui (`geometry::with_height_rule`'s fixed
 /// `h`) and iced (`Length::Fixed`) draw them: egui takes `interact_size.y` as a row's least
 /// height and grows the row to its label and vertical padding, so the cell's vertical padding
 /// is narrowed to fit (`style::roles::fit_row_padding`). Under macos-monterey the 17.33 px
@@ -4526,7 +4526,7 @@ fn drawn_header_height(atlas: &ThemeAtlas, scheme: egui::Theme) -> (f32, f32) {
     (height, title)
 }
 
-/// A stated `expander.header_height` is the drawn height of egui's own `CollapsingHeader` in
+/// A stated `expander.header(NONE).min_size[1]` is the drawn height of egui's own `CollapsingHeader` in
 /// the expander's scope at a text scale of 1 or less, by the rule every stated row height
 /// takes (M9-150), as gpui draws its accordion header (`geometry::accordion_title`'s fixed
 /// `h`): egui takes `interact_size.y` as the header's least height and grows it to its title

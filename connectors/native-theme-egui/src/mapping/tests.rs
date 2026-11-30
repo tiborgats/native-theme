@@ -206,7 +206,7 @@ fn a_disabled_tool_button_is_lettered_in_the_disabled_label() {
 /// A checked toolbar button's fill stated as layers that are all gradients for `CHECKED |
 /// HOVER` alone, over macos-tahoe light, is `Unmapped` at that home under the pointer, and the
 /// resting and pressed fills and every label stay as the preset states them: each value is read
-/// on its own (spec §10, rule 0, per property; rule 4).
+/// on its own (0.8.0 spec §10, rule 0, per property; rule 4).
 #[test]
 fn a_checked_tool_buttons_gradient_fill_leaves_its_other_values() {
     use native_theme::{GradientStop, Paint, PaintLayer, ToolbarRule};
@@ -320,7 +320,7 @@ fn two_and_two() -> Stroke {
 }
 
 /// A button body's stroke stated 3 + 1 is drawn as the uniform stroke of the three sides'
-/// colour (spec §10, rule 2): every cell of the atlas, light and dark, is the one a uniform
+/// colour (0.8.0 spec §10, rule 2): every cell of the atlas, light and dark, is the one a uniform
 /// stroke of that colour, width and alignment builds, and nothing is noted unmapped; the part
 /// reads give that colour and width.
 #[test]
@@ -421,7 +421,7 @@ fn a_translucent_inside_stroke_is_handed_over_the_fill() -> Result<(), String> {
 }
 
 /// Layers that are all gradients have no single colour: the fill reads
-/// report them `Unmapped` at the home they are given (spec §10, rule 4),
+/// report them `Unmapped` at the home they are given (0.8.0 spec §10, rule 4),
 /// never `None`, egui's own fill, in their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped_at_its_home() {
@@ -458,7 +458,7 @@ fn an_all_gradient_fill_is_unmapped_at_its_home() {
 }
 
 /// A fill the atlas builds from, stated as layers that are all gradients, is a
-/// `Note::Unmapped` at its home in the atlas's notes (spec §10, rule 4), at rest, for a
+/// `Note::Unmapped` at its home in the atlas's notes (0.8.0 spec §10, rule 4), at rest, for a
 /// state, and for a checked box's hovered fill a rule states for `HOVER` alone; the preset's
 /// own fills give no such note.
 #[test]
@@ -691,7 +691,7 @@ fn a_per_side_stroke_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error
 }
 
 /// Each form of a stated radius as the one-radius read takes it: a continuous curve drawn as
-/// the circular corner of its radius (spec §10, rule 2), a pill as the largest radius egui
+/// the circular corner of its radius (0.8.0 spec §10, rule 2), a pill as the largest radius egui
 /// holds, which epaint clamps to half the shorter side, per-corner radii where the four are
 /// one; per-corner radii that differ and a concentric radius, which needs the container's,
 /// not. On a patched theme a continuous panel's radius reaches material-3's menu outline.
@@ -876,7 +876,7 @@ fn the_disabled_primary_button_reads_its_own_state() -> Result<(), Box<dyn std::
 }
 
 /// A tool button's pressed outline is the one a rule states for `toolbar.button(PRESSED)`;
-/// unstated, egui's own pressed outline (spec §10, rule 0), never the hovered one.
+/// unstated, egui's own pressed outline (0.8.0 spec §10, rule 0), never the hovered one.
 #[test]
 fn a_tool_buttons_pressed_outline_is_its_own() -> Result<(), Box<dyn std::error::Error>> {
     let hover = "[[widgets.toolbar.rules]]\nstates = [\"hover\"]\n\
@@ -921,7 +921,7 @@ fn a_tool_buttons_pressed_outline_is_its_own() -> Result<(), Box<dyn std::error:
 /// under the pointer the outline a rule for the flat variant states for `HOVER`, pressed or
 /// focused the one it states for `FOCUS_VISIBLE`, and its stated fills, never the push button's
 /// cell's; a flat button stating none of them is egui's own hovered and pressed outline, fill
-/// and label (spec §10, rule 0).
+/// and label (0.8.0 spec §10, rule 0).
 #[test]
 fn a_flat_buttons_states_are_its_own() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{ButtonRule, ButtonVariant};
@@ -1035,14 +1035,14 @@ fn a_focus_indicator_that_is_not_a_ring_is_unmapped() -> Result<(), super::Unmap
 
 /// A default button whose fill a rule states is mapped on every preset: each property the
 /// theme states is its own, each it leaves unstated egui's own resting button's, a hovered or
-/// focused frame colour egui's own hovered or `active` one's (spec §10, rule 0), never an
+/// focused frame colour egui's own hovered or `active` one's (0.8.0 spec §10, rule 0), never an
 /// `Unmapped`.
 #[test]
 fn a_default_buttons_unstated_properties_are_eguis_own() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::PartStated;
 
     let fill = "[[widgets.button.rules]]\nstates = [\"default\"]\nbody.fill = \"#ff00ff\"\n";
-    // a DEFAULT rule stating no frame: no frame at rest (spec §10, rule 2)
+    // a DEFAULT rule stating no frame: no frame at rest (0.8.0 spec §10, rule 2)
     let none = format!("{fill}body.stroke = \"none\"\n");
     let [
         mut own_text,
@@ -1085,7 +1085,7 @@ fn a_default_buttons_unstated_properties_are_eguis_own() -> Result<(), Box<dyn s
                 own_width += usize::from(width.is_none());
                 let width = width.unwrap_or(stock.inactive.bg_stroke.width);
                 assert_eq!(button.stroke.width, width, "{at}");
-                // a hovered frame stated as none is no line (spec §10, rule 2)
+                // a hovered frame stated as none is no line (0.8.0 spec §10, rule 2)
                 let hover = b.body(WidgetState::HOVER);
                 if hover.from_state.contains(PartStated::STROKE) {
                     let stated =
@@ -1126,7 +1126,7 @@ fn a_default_buttons_unstated_properties_are_eguis_own() -> Result<(), Box<dyn s
 /// No bundled preset leaves the default button's label colour, frame colour or frame width
 /// unstated, and a patch cannot unstate one: with each of them unstated, the default button
 /// takes egui's own resting button's, and its hovered and focused frames egui's own hovered and
-/// `active` ones (spec §10, rule 0).
+/// `active` ones (0.8.0 spec §10, rule 0).
 #[test]
 fn each_unstated_default_button_value_is_eguis_own() {
     for scheme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -1151,7 +1151,7 @@ fn each_unstated_default_button_value_is_eguis_own() {
 }
 
 /// A DEFAULT rule stating the frame as none draws no frame at rest, whatever the resting
-/// button's width (spec §10, rule 2), and leaves the hovered and focused frames to their own
+/// button's width (0.8.0 spec §10, rule 2), and leaves the hovered and focused frames to their own
 /// states.
 #[test]
 fn a_default_button_stated_without_a_frame_has_none_at_rest()
@@ -1173,7 +1173,8 @@ fn a_default_button_stated_without_a_frame_has_none_at_rest()
 }
 
 /// A rule stating the checked box's hovered outline as none (`indicator(HOVER).stroke`) draws
-/// the hovered checked box with no outline: width 0, not egui's own 1.0 (spec §10, rules 0, 2).
+/// the hovered checked box with no outline: width 0, not egui's own 1.0 (0.8.0 spec §10,
+/// rules 0, 2).
 #[test]
 fn a_checked_boxs_hovered_outline_stated_as_none_is_no_line()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -1194,7 +1195,7 @@ fn a_checked_boxs_hovered_outline_stated_as_none_is_no_line()
 /// `DISABLED`, in each of the four contexts: a rule of no required state, forbidding every state
 /// but `DISABLED` a rest query's look depends on, restates that context's fill and stroke at
 /// rest, so they stay as the preset gives them and the `from_state` bits of those queried at
-/// `DISABLED` are cleared (spec §2, `from_state`: a rule without required states clears it).
+/// `DISABLED` are cleared (0.8.0 spec §2, `from_state`: a rule without required states clears it).
 fn disabled_unstated_atlas(
     preset: Preset,
 ) -> Result<(crate::ThemeAtlas, native_theme::ResolvedTheme), Box<dyn std::error::Error>> {
@@ -1226,7 +1227,7 @@ fn disabled_unstated_atlas(
 }
 
 /// A disabled button draws the outline a rule states for the disabled state
-/// (`button.body(DISABLED).stroke`), as gpui and iced do (spec §10, rule 0): windows-11 under
+/// (`button.body(DISABLED).stroke`), as gpui and iced do (0.8.0 spec §10, rule 0): windows-11 under
 /// high contrast, the grey text (`ButtonBorderBrushDisabled`, SystemColorGrayTextColor,
 /// Button_themeresources.xaml:89 at microsoft-ui-xaml 8463f45); outside it, where no rule states
 /// one, the resting outline, which egui dims by `disabled_alpha` alone.
@@ -1270,11 +1271,11 @@ fn a_disabled_buttons_stated_outline_is_drawn() -> Result<(), Box<dyn std::error
 
 /// A disabled check box, checked or not, draws the outline a rule states for the disabled
 /// state (`indicator(DISABLED).stroke`), its width and colour; where none does, it keeps its
-/// resting outline, which egui dims by `disabled_alpha` alone (spec §2, `from_state`; §10,
+/// resting outline, which egui dims by `disabled_alpha` alone (0.8.0 spec §2, `from_state`; §10,
 /// rule 0): on every preset, each patched to state neither the disabled indicator's fill nor
 /// its stroke ([`disabled_unstated_atlas`]), as every bundled preset states one; the checked box
 /// still draws the outline a rule for `DISABLED | CHECKED` states, which the query at that state
-/// asking `DISABLED` says (spec §2, `from_state`, the two queries), as the unpatched preset
+/// asking `DISABLED` says (0.8.0 spec §2, `from_state`, the two queries), as the unpatched preset
 /// draws it (kde-breeze's frame, windows-11's outline).
 #[test]
 fn a_disabled_boxs_stated_outline_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
@@ -1343,13 +1344,13 @@ fn a_disabled_boxs_stated_outline_is_drawn() -> Result<(), Box<dyn std::error::E
 }
 
 /// A disabled checked box is lettered in `checkbox.label(DISABLED|CHECKED)` where a rule for
-/// `DISABLED` states it by spec §2's two queries (`label(DISABLED)`, or `label(DISABLED|CHECKED)`
-/// asking `DISABLED`), else as the unchecked disabled box, and its mark, falling back to the
-/// label on a disabled fill the theme states, with it (`style::variants::selected_disabled_cell`).
-/// On every preset with the label and the mark first stated with no state, and a disabled fill:
-/// (i) a rule for `DISABLED | CHECKED` alone letters the checked box and its mark, and leaves the
-/// unchecked one; (ii) a rule for `CHECKED` alone states nothing
-/// for `DISABLED`, and the checked box is lettered as with no such rule.
+/// `DISABLED` states it by 0.8.0 spec §2's two queries (`label(DISABLED)`, or
+/// `label(DISABLED|CHECKED)` asking `DISABLED`), else as the unchecked disabled box, and its mark,
+/// falling back to the label on a disabled fill the theme states, with it
+/// (`style::variants::selected_disabled_cell`). On every preset with the label and the mark first
+/// stated with no state, and a disabled fill: (i) a rule for `DISABLED | CHECKED` alone letters the
+/// checked box and its mark, and leaves the unchecked one; (ii) a rule for `CHECKED` alone states
+/// nothing for `DISABLED`, and the checked box is lettered as with no such rule.
 #[test]
 fn a_rule_for_disabled_and_checked_letters_the_disabled_checked_box()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -1444,7 +1445,7 @@ fn mixed_over_normal(
 /// The mixed box takes what a rule states for `INDETERMINATE` at rest, and under the pointer and
 /// pressed what a rule states for `HOVER` or `PRESSED` asked alone, the combined state's value;
 /// where none does, egui's own treatment of the hover or the press, as the checked box takes it
-/// (spec §2, `from_state`, the first of its two queries, the flag alone; the second, the
+/// (0.8.0 spec §2, `from_state`, the first of its two queries, the flag alone; the second, the
 /// combined state asking it, is [`a_rule_for_two_flags_states_the_value_for_the_flag_asked`]'s;
 /// §10, rule 0): on every preset with the same fill and outline stated for `CHECKED` and for
 /// `INDETERMINATE`, the mixed box's hovered and pressed fill and outline colour are the checked
@@ -1600,7 +1601,7 @@ fn a_translucent_mixed_outline_is_drawn_over_its_fill() -> Result<(), Box<dyn st
 
 /// The checked box's outline is drawn at the width a rule states for `CHECKED`, not the
 /// unchecked box's, in every entry at rest, and under the pointer where a rule states the
-/// outline for `HOVER` asked alone, the first of spec §2's two queries (the combined state's,
+/// outline for `HOVER` asked alone, the first of 0.8.0 spec §2's two queries (the combined state's,
 /// the `CHECKED` rule's here).
 #[test]
 fn the_checked_boxs_stated_outline_width_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
@@ -1646,7 +1647,7 @@ fn the_checked_boxs_stated_outline_width_is_drawn() -> Result<(), Box<dyn std::e
 
 /// The checked box's and the mixed box's mark take the width a rule states for their flag at
 /// rest, and under the pointer the width a rule states for `HOVER` asked alone, the combined
-/// state's (spec §2, `from_state`, the first of its two queries); with no rule for `HOVER` or
+/// state's (0.8.0 spec §2, `from_state`, the first of its two queries); with no rule for `HOVER` or
 /// `PRESSED`, egui's own
 /// width for the state where egui's changes between rest and that state, else the resting width
 /// (§10, rule 0): egui strokes the mark in the state's `fg_stroke` (egui 0.37.0
@@ -1770,10 +1771,10 @@ fn a_tool_button_and_a_menu_item_draw_their_stated_widths() -> Result<(), Box<dy
 /// toolbar's `Normal` cell, and disabled filled as a rule states `toolbar.button(DISABLED)`'s
 /// fill, in its `Disabled` cell: macos-tahoe's rest capsule, #ffffff light and #252525 dark, a
 /// pill, disabled unchanged; macos-monterey's none at rest and disabled, transparent, stated as
-/// no fill and drawn so (spec §10, rule 0), not the base style's resting fill. Measured, os-probe run 45634379188,
-/// toolbar states sheet, `*.normal.toolbar_button` and `*.normal.toolbar_button_disabled`
-/// `fill`, `*.normal.toolbar_toggle_on` `box` (native-theme/src/presets/macos.rs,
-/// `toolbar_button_rest`, `toolbar_button_corners`).
+/// no fill and drawn so (0.8.0 spec §10, rule 0), not the base style's resting fill. Measured,
+/// os-probe run 45634379188, toolbar states sheet, `*.normal.toolbar_button` and
+/// `*.normal.toolbar_button_disabled` `fill`, `*.normal.toolbar_toggle_on` `box`
+/// (native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`).
 #[test]
 fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -1841,7 +1842,7 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 }
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
-/// and colour (spec §10, rule 2), on the popover's frame and, the menu's panel stating none,
+/// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none,
 /// on egui's popups; an inset layer alone casts no shadow.
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
@@ -2016,7 +2017,7 @@ fn the_next_builder_takes_fonts_os_mode_and_a_style_patch() -> Result<(), Box<dy
 }
 
 /// A tab's and a segment's hovered and pressed outline are the ones a rule states for the
-/// state; unstated, egui's own where egui's entries change it from rest (spec §10, rule 0);
+/// state; unstated, egui's own where egui's entries change it from rest (0.8.0 spec §10, rule 0);
 /// and a role that states no outline at rest, hover or press keeps the base style's.
 #[test]
 fn a_tab_and_a_segment_outline_each_state_by_rule_0() -> Result<(), Box<dyn std::error::Error>> {
@@ -2103,7 +2104,7 @@ fn a_tab_and_a_segment_outline_each_state_by_rule_0() -> Result<(), Box<dyn std:
 }
 
 /// A tab whose outline a rule states only under the pointer: the hovered outline is the
-/// stated one, and the pressed one egui's own by rule 0, not the base style's (spec §10).
+/// stated one, and the pressed one egui's own by rule 0, not the base style's (0.8.0 spec §10).
 #[test]
 fn a_tab_outline_stated_only_hovered_leaves_the_press_to_rule_0()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -2140,7 +2141,7 @@ fn a_tab_outline_stated_only_hovered_leaves_the_press_to_rule_0()
 }
 
 /// A checked box whose outline the theme states as none draws none: the checked cell's outline
-/// is transparent, not the unchecked box's it is copied from (spec §10, rule 2).
+/// is transparent, not the unchecked box's it is copied from (0.8.0 spec §10, rule 2).
 #[test]
 fn a_checked_outline_stated_as_none_is_transparent() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::PartStated;
@@ -2360,7 +2361,7 @@ fn a_next_atlas_menu_bar_modifier_is_the_menu_cell_with_its_titles()
     Ok(())
 }
 
-/// The checked box's hovered fill by rule 0 per property (spec §10): where a rule states
+/// The checked box's hovered fill by rule 0 per property (0.8.0 spec §10): where a rule states
 /// `checkbox.indicator(HOVER).fill` alone, the combined state's fill; where none does, egui's
 /// own hovered fill where egui's stock entries change it from rest, else the checked fill. The
 /// pressed fill follows the same rule.
@@ -2467,7 +2468,7 @@ const STATE_FILLS: [(crate::Role, &str, &str, bool); 5] = [
     ),
 ];
 
-/// A state's fill on the 0.8.0 model is the whole fill the part shows in that state (spec §9,
+/// A state's fill on the 0.8.0 model is the whole fill the part shows in that state (0.8.0 spec §6,
 /// step 2), written as given: a translucent hovered fill a rule states is the entry's, not
 /// composited over the resting fill, and so is an opaque one.
 #[test]
@@ -2507,7 +2508,7 @@ const ROW_FILLS: [(crate::Role, &str, &str, bool); 3] = [
     (crate::Role::Tab, "tab", "tab", true),
 ];
 
-/// A hovered or pressed fill a rule states as none is transparent (spec §10, rule 2), not
+/// A hovered or pressed fill a rule states as none is transparent (0.8.0 spec §10, rule 2), not
 /// unstated: the entry draws no fill, where an unstated one would keep egui's own or the base's.
 #[test]
 fn a_state_fill_stated_as_none_is_transparent() -> Result<(), Box<dyn std::error::Error>> {
@@ -2590,9 +2591,9 @@ fn a_macos_buttons_hovered_fill_is_its_resting_one() -> Result<(), Box<dyn std::
 }
 
 /// A site that keeps egui's own treatment of the flag `s` on a part it draws at `s | t`, `read`
-/// from the theme, takes the theme's value where the theme states it for `s` by either of spec
-/// §2's two queries (`from_state`), on every preset with `widget`'s `property` first stated by a
-/// rule of no state (`base`), which clears the bit of the query at `s` alone, and then a rule as
+/// from the theme, takes the theme's value where the theme states it for `s` by either of 0.8.0
+/// spec §2's two queries (`from_state`), on every preset with `widget`'s `property` first stated by
+/// a rule of no state (`base`), which clears the bit of the query at `s` alone, and then a rule as
 /// `home_patch_toml` (`tools/showcase-support`) states a home: a rule for `s | t` alone, stating `value`, is drawn
 /// at `s | t` (`drawn`), and a rule for `t` alone leaves egui's own treatment (`None`). Each
 /// preset and rule that reads otherwise is pushed to `misses`.

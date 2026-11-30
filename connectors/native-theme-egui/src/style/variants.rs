@@ -9,7 +9,7 @@
 //! The cells read a [`VariantSource`], which `mapping::build::variant_source` fills from the
 //! 0.8.0 model's homes, each value `None` where the
 //! theme states none for the state, and the cell then keeps its `Normal` cell's value there
-//! (spec §10, rule 0): egui's own checked box is its unchecked one with the mark
+//! (0.8.0 spec §10, rule 0): egui's own checked box is its unchecked one with the mark
 //! (`egui/src/widget_style.rs:182-188`), and egui dims a disabled widget by `disabled_alpha`
 //! alone (egui 0.37.0 `src/ui.rs:523-529`, `Ui::disable`).
 
@@ -177,7 +177,7 @@ pub(crate) fn selected_cell(
     // The checked box: `checkbox_style` fills from the state's `bg_fill`
     // (`egui/src/widget_style.rs:182`) and outlines from `bg_stroke` (`:184`), and its hover
     // outline, where stated, under the pointer; the mark keeps `indicator_color` in `fg_stroke`
-    // (§5.3). `checkbox.hover_background` is the unchecked box's hover fill, so the hovered
+    // (§5.3). `checkbox.indicator(HOVER).fill` is the unchecked box's hover fill, so the hovered
     // entry holds the checked fill too (§6.4).
     let own = input.scheme.default_style();
     let unstated = Unstated::Egui(&own.visuals.widgets);
@@ -350,7 +350,7 @@ pub(crate) struct FlatButton {
 /// nothing. One of a width between none and the resting one is drawn at its stated width and
 /// the button grows: egui has no per-state room to keep the box by (one `button_padding` for
 /// every state, and `expansion` grows the painted rect too), an egui limit the README records
-/// (spec §10, rule 4); no bundled preset states such a width.
+/// (0.8.0 spec §10, rule 4); no bundled preset states such a width.
 pub(crate) fn flat_cell(
     w: &mut egui::style::Widgets,
     f: &FlatButton,
@@ -432,8 +432,9 @@ pub(crate) fn selected_disabled_cell(
     // The disabled rule (docs/platform-facts.md §2.1.6): where the theme states a disabled
     // fill the box takes it, and the mark the disabled text colour, as the `Disabled` cell's
     // box does; where it states none the platform dims by opacity alone, and the box is its
-    // checked self, `checked_background` and the `indicator_color` mark, which
-    // `disabled_alpha` fades. The outline stays the checked box's, `checkbox.border.color`,
+    // checked self, `checkbox.indicator(CHECKED).fill` and the `checkbox.checkmark(CHECKED).color`
+    // mark, which `disabled_alpha` fades. The outline stays the checked box's,
+    // `checkbox.indicator(CHECKED).stroke`,
     // drawn over the disabled fill where it lies over it, unless the theme states an outline
     // for the disabled state, which the box then takes; with none, egui dims the checked
     // outline by `disabled_alpha` alone (egui 0.37.0 `src/ui.rs:523-529`, `Ui::disable`).
@@ -484,7 +485,7 @@ pub(crate) fn disabled_cell(
         // states a disabled fill. With none, it dims by opacity alone (docs/platform-facts.md
         // §2.1.6), and the primary button keeps its own pair. The button outlines from
         // `bg_stroke` (egui 0.37.0 `src/theme/default_style.rs:70`): the outline a rule states for the disabled state where one does,
-        // else the resting one, which egui dims by `disabled_alpha` alone (spec §10, rule 0).
+        // else the resting one, which egui dims by `disabled_alpha` alone (0.8.0 spec §10, rule 0).
         Role::Button => {
             let d = &src.button;
             if let Some((fill, _)) = d.fill {
@@ -600,7 +601,7 @@ pub(crate) fn disabled_cell(
         _ => return None,
     }
     // `disabled_alpha` stays the role's own, its `disabled_opacity` (or, for a role with none,
-    // `defaults.disabled_opacity`, the base style's): `Ui::disable` multiplies painter opacity
+    // `colors.disabled_opacity`, the base style's): `Ui::disable` multiplies painter opacity
     // by it (`egui/src/ui.rs:497-502`) on top of these colours. A platform dims by one of the
     // two, and the data makes the other an identity (docs/platform-facts.md §2.1.6).
     Some(style)

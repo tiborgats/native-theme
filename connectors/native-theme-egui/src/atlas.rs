@@ -26,15 +26,16 @@ use crate::{AccessibilityPreferences, IconSet, Role, RoleVariant, Surface};
 pub enum Note {
     /// A theme value was non-finite, or a text size not a positive normal `f32`, and was
     /// replaced by the documented fallback.
-    /// `path` is the native-theme field path, e.g. `"button.border.corner_radius"`.
+    /// `path` is the native-theme field path, e.g. `"button.body(NONE).corners"`.
     #[non_exhaustive]
     ValueSanitised {
         /// The native-theme leaf path whose value was replaced (spec §7.2: the leaf, never the egui sink).
         path: &'static str,
     },
-    /// A length saturated at the `i8` bound of an epaint type — in practice
-    /// `epaint::Margin`, the only `i8` sink this crate writes from theme data (spec §6.14 leaves
-    /// all shadow geometry to egui). **Real data loss.** `u8` saturation — corner radii — is
+    /// A length saturated at the bound of an epaint integer field this crate writes from theme
+    /// data: an `i8` side of `epaint::Margin`, or an `i8` offset or a `u8` blur or spread of
+    /// `epaint::Shadow`, which the 0.8.0 model's stated shadow geometry reaches
+    /// (`style::base::DropShadow`). **Real data loss.** `u8` saturation of corner radii is
     /// benign and is deliberately **not** reported; see spec §7.2.
     #[non_exhaustive]
     ValueSaturated {
@@ -88,7 +89,7 @@ pub enum Note {
         family: std::sync::Arc<str>,
     },
     /// A 0.8.0 theme states a value in a form egui cannot draw, and egui's own stays in its
-    /// place (spec §10, rule 2): corners whose radii differ corner by corner, or concentric
+    /// place (0.8.0 spec §10, rule 2): corners whose radii differ corner by corner, or concentric
     /// ones (egui rounds a widget by one radius, [`crate::radius_of`]), or a stroke
     /// stated per side that `Stroke::prevailing` does not reduce (egui strokes a widget by one
     /// `egui::Stroke`). A whole-theme failure,
@@ -114,8 +115,8 @@ impl Note {
 /// `Option<Box<dyn Fn(&mut egui::Style) + 'a>>` is `clippy::type_complexity`.
 pub(crate) type StylePatch<'a> = Box<dyn Fn(&mut egui::Style) + 'a>;
 
-/// The focus ring of one scheme (spec §6.18): stroke and offset from `defaults.focus_ring_*`,
-/// built by `plugin::build_focus_ring`.
+/// The focus ring of one scheme (spec §6.18): stroke and offset from `focus_ring.*`,
+/// built by `plugin::build_focus_ring_from`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FocusRing {
     pub(crate) stroke: egui::Stroke,

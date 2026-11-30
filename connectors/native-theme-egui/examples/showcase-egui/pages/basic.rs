@@ -152,7 +152,7 @@ fn segmented_in_last_column(columns: usize) -> bool {
 }
 
 /// What the page's column rule ([`column_count`]) reads of the installed 0.8.0 theme, each
-/// length egui's own where the theme states none (spec §10, rule 0): the space egui itself
+/// length egui's own where the theme states none (0.8.0 spec §10, rule 0): the space egui itself
 /// puts at that place, and so too without an installed 0.8.0 theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ColumnRule {
@@ -221,7 +221,7 @@ impl ColumnRule {
 /// groove's and the thumb's width, `scrollbar.track(NONE; orientation=Vertical).min_size[0]` and
 /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]` (the connector's
 /// `style/derived.rs`, `apply_base`); else `None`, and the style keeps egui's own
-/// `ScrollStyle`, its floating and its width both (spec §10, rule 0).
+/// `ScrollStyle`, its floating and its width both (0.8.0 spec §10, rule 0).
 pub(crate) fn written_bar(r: &ResolvedTheme) -> Option<(bool, f32)> {
     let vertical = native_theme::StyleQuery::<()>::new(NtState::NONE)
         .orientation(native_theme::Orientation::Vertical);
@@ -673,7 +673,7 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // A toggle button: `Off` a button at rest, `On` the same button held on: egui's own selected
     // button (`Button::selected`), with the checked colours [`toggle_on_in`] reads for the state
     // of its previous response laid over it per call where the theme states them, and the
-    // checked outline [`toggle_on_pen`] reads likewise (spec §10, rule 0).
+    // checked outline [`toggle_on_pen`] reads likewise (0.8.0 spec §10, rule 0).
     let checked = native_theme::ButtonQuery::new(NtState::CHECKED);
     let on = toggle_on_at(r, checked);
     let on_key = egui::Id::unique(("basic state", "basic.buttons.toggle_on"));
@@ -806,7 +806,7 @@ impl ToggleOn {
 /// `button.label(on)`. Neither falls back to another state's: what the theme leaves unstated,
 /// and both without an installed 0.8.0 theme, is egui's own way of drawing a button that is on,
 /// its selected button (`Button::selected`, egui-0.37.0 `src/theme/default_style.rs`:
-/// `visuals.selection`'s fill and stroke), as the connector themes it (spec §10, rules 0 and
+/// `visuals.selection`'s fill and stroke), as the connector themes it (0.8.0 spec §10, rules 0 and
 /// 0a).
 pub(crate) fn toggle_on_at(
     r: Option<&native_theme::ResolvedTheme>,
@@ -822,11 +822,11 @@ pub(crate) fn toggle_on_at(
 /// `(hovered, pressed)` of its previous response, `on` a query with the checked flag alone: at
 /// rest each colour [`toggle_on_at`] finds stated for `on`; pressed the theme's answer for `on`
 /// with `PRESSED` added, else hovered for `on` with `HOVER` added, where the theme states the
-/// colour for the checked flag by spec §2's two queries (`from_state`): [`toggle_on_at`] finds
-/// it stated for `on`, or the state's own query asking `on`'s flag has the bit; as egui's
+/// colour for the checked flag by 0.8.0 spec §2's two queries (`from_state`): [`toggle_on_at`]
+/// finds it stated for `on`, or the state's own query asking `on`'s flag has the bit; as egui's
 /// selected button takes neither state of its own (`Button::fill` and `RichText::color`
-/// override every on-hover effect, spec §10, rule 0). Where that answer is stated in a form egui
-/// cannot paint (`Unmapped`), or the theme states the colour by neither query, the one stated
+/// override every on-hover effect, 0.8.0 spec §10, rule 0). Where that answer is stated in a form
+/// egui cannot paint (`Unmapped`), or the theme states the colour by neither query, the one stated
 /// for `on`, that colour alone, as [`edit_look_at`] takes the edit switch's (rule 0, per
 /// property), and `None` where it states none there, egui's own selected look (rule 0a).
 pub(crate) fn toggle_on_in(
@@ -864,11 +864,11 @@ pub(crate) fn toggle_on_in(
 /// pressed)` of its previous response, `on` a query with the checked flag alone, with the part
 /// that states it: at rest the pen a rule states for `button.body(on)`; pressed the theme's
 /// answer for `on` with `PRESSED` added, else hovered for `on` with `HOVER` added, where the
-/// theme states the stroke for the checked flag by spec §2's two queries (`from_state`: a rule
-/// for `on`, or the state's own query asking `on`'s flag), as [`toggle_on_in`] takes the colours,
-/// since `Button::stroke` overrides every on-hover effect (spec §10, rule 0). `None` where it
-/// states the stroke by neither, or for the state in a form egui cannot draw, never another
-/// state's pen, and egui's own selected button's pen stays: the widget state's
+/// theme states the stroke for the checked flag by 0.8.0 spec §2's two queries (`from_state`: a
+/// rule for `on`, or the state's own query asking `on`'s flag), as [`toggle_on_in`] takes the
+/// colours, since `Button::stroke` overrides every on-hover effect (0.8.0 spec §10, rule 0). `None`
+/// where it states the stroke by neither, or for the state in a form egui cannot draw, never
+/// another state's pen, and egui's own selected button's pen stays: the widget state's
 /// `visuals.widgets.*.bg_stroke`, which egui keeps for a selected button (egui 0.37.0
 /// `src/style.rs`, `Style::interact_selectable`; rule 0a).
 pub(crate) fn toggle_on_pen(
@@ -963,7 +963,7 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
 
 /// The Radio buttons group: the companion crate's radio button
 /// (docs/archive/todo_egui-widgets-spec.md §4.8): egui's, in `RoleVariant::Selected` while selected as
-/// on the Selection page, its dot `checkbox.radio_dot_diameter` across where the theme states
+/// on the Selection page, its dot `radio.dot(NONE).min_size[0]` across where the theme states
 /// one.
 fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
@@ -1246,7 +1246,7 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
 }
 
 /// The Slider group: the companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2),
-/// `slider.*`'s rail, trailing fill and a knob in `slider.thumb_color`, which egui paints in
+/// `slider.*`'s rail, trailing fill and a knob in `slider.thumb(NONE).fill`, which egui paints in
 /// the rail's colour.
 fn slider(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
@@ -1266,8 +1266,8 @@ fn slider(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 }
 
 /// The Progress bar group: the companion crate's progress bar
-/// (docs/archive/todo_egui-widgets-spec.md §4.9), egui's, rounded `progress_bar.border.corner_radius`
-/// and outlined as `progress_bar.border` states, which egui's `ProgressBar` does not draw.
+/// (docs/archive/todo_egui-widgets-spec.md §4.9), egui's, rounded `progress_bar.track(NONE).corners`
+/// and outlined as `progress_bar.track(NONE).stroke` states, which egui's `ProgressBar` does not draw.
 fn progress_bar(reg: &mut Registry, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.progress_bar.heading", "Progress bar");
@@ -1355,7 +1355,7 @@ fn number_input(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui:
         // The field's frame as a text field's: `DragValue` is a `Button`, which pads by the
         // scope's `button_padding` with its stroke inside (`egui-0.37.0/src/theme/default_style.rs`,
         // `StyleProvider<ButtonStyle>`), as a plain `TextEdit` in the scope does
-        // (`StyleProvider<TextEditStyle>`): the «input» cell's, `input.border.padding` under
+        // (`StyleProvider<TextEditStyle>`): the «input» cell's, `input.field(NONE).padding` under
         // the pair rule. A `Button` fills with the state's `weak_bg_fill`, where a `TextEdit`
         // fills with `text_edit_bg_color`.
         let fill = ui.visuals().text_edit_bg_color();
@@ -1502,7 +1502,7 @@ fn typography(reg: &mut Registry, ui: &mut egui::Ui) {
     typography_line(reg, ui, None, "Body", "basic.typography.body");
     // The companion crate's link (docs/archive/todo_egui-widgets-spec.md §4.5): egui's `Link` in the
     // link scope, its text in `link.*`'s rest, hover, pressed and disabled colours and
-    // underlined at rest where `link.underline_enabled` says so, which egui's `Link` never
+    // underlined at rest where `link.label(NONE).decoration` says so, which egui's `Link` never
     // reads: it underlines only on hover or focus (`egui/src/widgets/hyperlink.rs:50-54`).
     let link = demo::widget(reg, ui, Role::Link, normal, "Link", |ui| {
         let link = links::link(ui, demo::lined(ui, "Link", egui::TextStyle::Body));
@@ -1568,13 +1568,13 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// The primary button's outline in `state` (`NONE`, `HOVER`, `PRESSED` or `FOCUS_VISIBLE`) of
 /// the installed 0.8.0 theme `r`, on the button egui fills in `fill`: `button.body(<state>;
 /// variant=Primary).stroke`, its width and colour, at rest where stated and hovered, pressed or
-/// focused where a rule states it for the state (spec §2, `from_state`), one stroke of one colour, a
-/// translucent one laid inside composited over `fill` ([`demo::pen_over`]); none where its
-/// width is not positive. `None` where the theme states none for the state, or in no form egui
+/// focused where a rule states it for the state (0.8.0 spec §2, `from_state`), one stroke of one
+/// colour, a translucent one laid inside composited over `fill` ([`demo::pen_over`]); none where
+/// its width is not positive. `None` where the theme states none for the state, or in no form egui
 /// can draw, and the button scope's own stays: egui changes the outline between rest, hover and
 /// press, a focused button taking the pressed entry (`egui-0.37.0/src/style.rs`,
 /// `Widgets::light`; `src/widget_style/mod.rs:212-222`), so an unstated state keeps egui's
-/// treatment of it, not the rest pen (spec §10, rule 0).
+/// treatment of it, not the rest pen (0.8.0 spec §10, rule 0).
 fn primary_pen(r: &ResolvedTheme, state: NtState, fill: egui::Color32) -> Option<egui::Stroke> {
     let part = r
         .button
@@ -1644,7 +1644,7 @@ fn icon_buttons(
         |ui, bar, reg| {
             // A line as tall as its buttons, and the lines as far apart as the buttons, as the
             // gpui (`flex_wrap` under one gap) and iced (`Row::wrap`) rows lay theirs out: the
-            // toolbar scope's `interact_size.y` is `toolbar.bar_height`, a bar's, which this row
+            // toolbar scope's `interact_size.y` is `toolbar.bar(NONE).min_size[1]`, a bar's, which this row
             // of tool buttons is not, and a wrapping row takes its first line's height from it
             // when it opens (`egui/src/ui.rs:2376-2379`).
             ui.spacing_mut().interact_size.y = 0.0;
@@ -1853,7 +1853,8 @@ fn icon_buttons(
 /// `toolbar.button_checked_background` and `button.checked_text_color`), as iced's tool button
 /// letters it (`styles::toolbar_button_from`). Neither falls back to a state other than the
 /// checked one: what the theme leaves unstated, and both without an installed 0.8.0 theme, is
-/// egui's own selected button's, as the toggle's ([`toggle_on_at`], spec §10, rules 0 and 0a).
+/// egui's own selected button's, as the toggle's ([`toggle_on_at`],
+/// 0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
@@ -1868,14 +1869,14 @@ pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
 
 /// The Basic page's edit-mode switch's fill and text colour while on, in the state `(hovered,
 /// pressed)` of its previous response, of the installed 0.8.0 theme `r`: where the theme states
-/// the fill for `CHECKED` by spec §2's two queries (`from_state`: a rule for `CHECKED`, or the
-/// state's own query asking `CHECKED`), `(HOVER|CHECKED)`'s under the pointer and
+/// the fill for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`: a rule for `CHECKED`, or
+/// the state's own query asking `CHECKED`), `(HOVER|CHECKED)`'s under the pointer and
 /// `(PRESSED|CHECKED)`'s pressed, and the labels likewise from `toolbar.button_label`
 /// (`native_theme_egui::toolbar_button_checked`), as egui's selected button takes neither state of its own
-/// (spec §10, rule 0); each unstated one [`edit_look`]'s, the same in every state, as egui's own
-/// selected look is, and so is each one `native_theme_egui::toolbar_button_checked` reports stated in a form
-/// egui cannot paint (`Unmapped`, which the Theme tab lists), that colour alone, as
-/// [`toggle_on_in`] takes the On toggle's (spec §10, rule 0, per property).
+/// (0.8.0 spec §10, rule 0); each unstated one [`edit_look`]'s, the same in every state, as egui's
+/// own selected look is, and so is each one `native_theme_egui::toolbar_button_checked` reports
+/// stated in a form egui cannot paint (`Unmapped`, which the Theme tab lists), that colour alone,
+/// as [`toggle_on_in`] takes the On toggle's (0.8.0 spec §10, rule 0, per property).
 pub(crate) fn edit_look_at(
     r: Option<&ResolvedTheme>,
     (hovered, pressed): (bool, bool),
@@ -1978,9 +1979,9 @@ fn icons_group(
 fn expander(reg: &mut Registry, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
     // The companion crate's expander (docs/archive/todo_egui-widgets-spec.md §4.10): the arrow in
-    // `expander.arrow_color` at `expander.arrow_icon_size` on `expander.arrow_side`,
+    // `expander.arrow(NONE).color` at `expander.arrow(NONE).size` on `expander.arrow_side`,
     // `arrow_gap` from the title, the body `content_indent` in, framed as `frame_enabled`
-    // states; the header `expander.header_height` tall (the expander scope's
+    // states; the header `expander.header(NONE).min_size[1]` tall (the expander scope's
     // `interact_size.y`) at a text scale of 1 or less, its title one line, and above 1 grown to
     // hold its scaled line box and padding, the one rule every stated row height takes (M9-150).
     heading(reg, ui, "basic.expander.heading", "Expander");
@@ -2236,7 +2237,7 @@ fn own_row(
 /// One property of a row in a state: `stated`, what a rule states for the state, where one
 /// does; else egui's own row's value in the state (`own.1`) where it differs from egui's own
 /// row at rest (`own.0`), and `rest`, the row's value at rest, where egui makes no change
-/// (spec §10, rule 0).
+/// (0.8.0 spec §10, rule 0).
 fn in_state<T: PartialEq>(stated: Option<T>, rest: T, own: (T, T)) -> T {
     match stated {
         Some(value) => value,
@@ -2266,12 +2267,12 @@ pub(crate) const OWN_ROW: &str = "highlight where unstated";
 
 impl RowLook {
     /// The look of a row of a list of `variant` in `ui`, its `Role::List` scope, of the
-    /// installed 0.8.0 theme `r` (spec §5, the list's `row` and `highlight`): in every state the
-    /// row's fill `list.row(<state>).fill` where the theme states it, under the highlight; not
+    /// installed 0.8.0 theme `r` (0.8.0 spec §5, the list's `row` and `highlight`): in every state
+    /// the row's fill `list.row(<state>).fill` where the theme states it, under the highlight; not
     /// selected and not under
     /// the pointer, no highlight, its text `list.item_label(<view>).color`, else egui's own;
     /// selected or under the pointer, `list.highlight(<state>)`'s fill and stroke and
-    /// `list.item_label(<state>).color` where a rule states them for the state (spec §2,
+    /// `list.item_label(<state>).color` where a rule states them for the state (0.8.0 spec §2,
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
     /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus),
@@ -2405,8 +2406,8 @@ impl RowLook {
 /// `list_frame`, in one `Role::List` scope (its selection colours and item font), of the
 /// installed 0.8.0 theme. egui has no list widget, and the leaves egui never reads from the
 /// style are per call (connector spec §5.4, T18(a)): each row is painted here, `row_metrics`
-/// tall and inset, in its `RowLook` (spec §5, the list's `row` and `highlight`: the row's fill
-/// where stated, then its highlight inset by its margin), a property the theme leaves unstated
+/// tall and inset, in its `RowLook` (0.8.0 spec §5, the list's `row` and `highlight`: the row's
+/// fill where stated, then its highlight inset by its margin), a property the theme leaves unstated
 /// egui's own selectable
 /// row's, which the row's Widget Info names.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
@@ -2440,7 +2441,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     // content toward an edge with more beyond it (`ScrollFadeStyle`, strength
                     // 0.5 over 20 points, `egui/src/style.rs:779-802`,
                     // `egui/src/containers/scroll_area.rs:1562-1568`), which repaints the rows'
-                    // `list.item_font.color`; the theme states no such effect.
+                    // `list.item_label(NONE).color`; the theme states no such effect.
                     ui.spacing_mut().scroll.fade.strength = 0.0;
                     let room = ui.max_rect();
                     // The frame's inside: the scroll area fills it, `visible` tall.
@@ -2671,7 +2672,7 @@ fn paint_cell_text(
 }
 
 /// egui_extras' own space between a table cell's painted background and its content, in `ui`,
-/// the table's scope (spec §10, rule 0, for a side of the cell padding the theme leaves
+/// the table's scope (0.8.0 spec §10, rule 0, for a side of the cell padding the theme leaves
 /// unstated): half its `item_spacing` on each side, as egui_extras lays its cells
 /// `item_spacing.x` apart and its rows `item_spacing.y` apart (egui_extras-0.37.0
 /// `src/layout.rs:98-104`, `StripLayout::set_pos`; `src/table.rs:1033-1034`, `TableBody::rows`)
@@ -2685,7 +2686,7 @@ pub(crate) fn table_cell_inset(ui: &egui::Ui) -> egui::Vec2 {
 /// A table cell's sides across, the Basic, Data and Theme Map tables' alike, of the installed
 /// 0.8.0 theme `r`, in `ui`, the table's scope: the header's and a body row's left and right
 /// padding, `list.header(NONE)` and `list.row(NONE)` of the table (`ListVariant::Table`), each
-/// side where the theme states it (spec §10, rule 0), else egui_extras' own, half the scope's
+/// side where the theme states it (0.8.0 spec §10, rule 0), else egui_extras' own, half the scope's
 /// `item_spacing.x` ([`table_cell_inset`]). egui_extras pads both sides of every cell by that
 /// half alike, as it lays its cells `item_spacing.x` apart (egui_extras-0.37.0
 /// `src/layout.rs:98-104`, `StripLayout::set_pos`; `src/table.rs:806-807`, a column's line half
@@ -2795,7 +2796,7 @@ impl CellSides {
 
 /// A table header section's fill, of the installed 0.8.0 theme `r`: pressed, which needs the
 /// pointer on it, `list.header(HOVER | PRESSED).fill`, hovered `list.header(HOVER).fill`, each
-/// where a rule states it for the state (spec §2, `from_state`), of the table
+/// where a rule states it for the state (0.8.0 spec §2, `from_state`), of the table
 /// (`ListVariant::Table`); `None` at rest, where no rule states it, and without an installed
 /// 0.8.0 theme: egui's own header has no hover (`egui_extras/src/table.rs:490-506`).
 pub(crate) fn header_section_fill(

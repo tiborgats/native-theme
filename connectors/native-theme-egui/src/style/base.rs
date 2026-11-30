@@ -42,8 +42,8 @@ pub(crate) fn radius(
 
 /// A border stroke: the colour as converted, the width over the sink's own (the stroke width
 /// rule, §7.2), a non-finite one reported for `width_path`. Every border colour is the
-/// final line colour: `defaults.border.opacity` is already folded into it, and no stroke
-/// multiplies it again (native-theme/src/model/border.rs, `DefaultsBorderSpec::opacity`).
+/// final line colour: `layout.border_opacity` is already folded into it, and no stroke
+/// multiplies it again (docs/platform-facts.md §2.1.6).
 pub(crate) fn stroke(
     width_path: &'static str,
     own: egui::Stroke,
@@ -146,7 +146,7 @@ pub(crate) struct ButtonStates {
 }
 
 /// What the base style and [`crate::style::derived::apply_base`] read, from either model, each
-/// value `None` where the theme states none, so that egui's own stays (spec §10, rule 0).
+/// value `None` where the theme states none, so that egui's own stays (0.8.0 spec §10, rule 0).
 pub(crate) struct BaseSource {
     /// The five slots' sizes, scaled by the text scale: Small, Body, Monospace, Button, Heading.
     pub sizes: [Read<f32>; 5],
@@ -202,7 +202,8 @@ pub(crate) struct BaseSource {
 
 /// The one outset shadow egui draws (`epaint-0.37.0/src/shadow.rs`, `Shadow`: an offset, a blur
 /// and a spread in whole points, and a colour) where the theme states a shadow: the primary
-/// drop shadow layer, its first outset one (spec §10, rule 2), with the home a note names it by.
+/// drop shadow layer, its first outset one (0.8.0 spec §10, rule 2), with the home a note
+/// names it by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DropShadow {
     pub offset: [f32; 2],
@@ -262,7 +263,7 @@ fn set_length(sink: &mut f32, read: Read<f32>, own: f32, notes: &mut Vec<Note>) 
 
 /// The base style of `scheme` (§3.4): egui's own style for the scheme, with what `src` states
 /// written into it. `row_height` is epaint's Body row (§6.15). A hover or press `src` states
-/// nothing for takes egui's own treatment (spec §10, rule 0).
+/// nothing for takes egui's own treatment (0.8.0 spec §10, rule 0).
 pub(crate) fn base_style_from(
     scheme: egui::Theme,
     row_height: Option<f32>,
@@ -353,7 +354,7 @@ pub(crate) fn base_style_from(
     }
     color(&mut v.text_cursor.stroke.color, src.caret); // width stays egui's (§5.4)
     // the caret's blink, the theme's milliseconds as egui's seconds; a theme that states no blink
-    // keeps egui's own whole, and egui has no time-out, so `input.caret_blink_timeout` has no sink
+    // keeps egui's own whole, and egui has no time-out, so `caret.blink_timeout_ms` has no sink
     // (the caret blink's rationale, B5)
     if let Some(off) = src.blink_off_ms {
         v.text_cursor.blink = off != 0;
@@ -362,8 +363,8 @@ pub(crate) fn base_style_from(
             v.text_cursor.on_duration = (f64::from(on) / 1000.0) as f32;
         }
     }
-    v.slider_trailing_fill = true; // `slider.fill_color` is invisible without it (§5.5)
-    // `slider.thumb_diameter` is a diameter, so a round knob; egui's `Rect { aspect_ratio: 0.75 }`
+    v.slider_trailing_fill = true; // `slider.active_track(NONE).fill` is invisible without it (§5.5)
+    // `slider.thumb(NONE).min_size[0]` is a diameter, so a round knob; egui's `Rect { aspect_ratio: 0.75 }`
     // (`egui/src/style.rs:1553`) has no theme value behind it (§5.9, §6.6)
     v.handle_shape = egui::style::HandleShape::Circle;
     if let Some((r, path)) = src.window_radius {

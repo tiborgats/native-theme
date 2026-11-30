@@ -58,7 +58,7 @@ pub(crate) fn show(
                 },
             );
             // The companion crate's slider (docs/archive/todo_egui-widgets-spec.md §4.2): its knob in
-            // `slider.thumb_color`, where egui's resting knob takes the rail's colour.
+            // `slider.thumb(NONE).fill`, where egui's resting knob takes the rail's colour.
             demo::widget(
                 reg,
                 ui,
@@ -102,10 +102,12 @@ pub(crate) fn show(
     });
     reg.note_last(
         "the resting handles",
-        "in the rail's colour, slider.track_color: egui paints a handle in its state's fill, \
-         and the resting state's is the rail's (egui 0.37.0 src/widgets/slider_core.rs, \
-         paint_rail and paint_handle); a hovered, pressed or focused handle takes \
-         slider.thumb_hover_color, slider.thumb_color where that is unstated",
+        "in the rail's colour, slider.track(NONE).fill: egui paints a handle in its state's \
+         fill, and the resting state's is the rail's (egui 0.37.0 src/widgets/slider_core.rs, \
+         paint_rail and paint_handle); a hovered handle takes slider.thumb(HOVER).fill and a \
+         focused or dragged one slider.thumb(PRESSED).fill (src/widgets/range_slider.rs), each \
+         one the theme leaves unstated egui's own where egui's own changes from rest in that \
+         state, else slider.thumb(NONE).fill where stated (style::derived::slider_thumb_colours)",
     );
 
     caption(reg, ui, "ProgressBar (Role::ProgressBar)");

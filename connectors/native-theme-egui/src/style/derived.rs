@@ -2,8 +2,9 @@
 //!
 //! Every function is total. A non-finite leaf takes egui's own value — the one the style being
 //! built already carries at that sink (§6, §7.2) — and is reported once with
-//! `Note::ValueSanitised`; a `defaults.*` leaf is reported by `base_style`, so a
-//! formula that reads one substitutes silently. Every length then passes `clamp_length`. The
+//! `Note::ValueSanitised`; a global token the base style also reads (`layout.corner_radius`,
+//! the slider rail's radius) is reported by `base_style`, so a formula that reads one
+//! substitutes silently. Every length then passes `clamp_length`. The
 //! numeric literals are §6.17's structural constants (`0.0`, `1.0`) and its cited exemptions
 //! (`0.5`, `0.8`, `1.25`, `2.5`, `2.0`, `4.0 / 3.0`), each named at its use.
 
@@ -55,7 +56,7 @@ pub(crate) fn apply_role(
     match role {
         Role::Scrollbar => {
             if let Some(r) = src.scrollbar.radius {
-                scrollbar_radii(style, r);
+                scrollbar_radii(style, r, notes);
             }
             if let [_, _, Some(pressed)] = src.scrollbar.thumb {
                 pressed_thumb(style, pressed, notes);
@@ -173,7 +174,7 @@ fn slider_thumb_colours(
 
 /// The splitter's three lines (`egui/src/containers/panel.rs:906-911`), one width: the resting
 /// line, the hover line and the drag line, the last in the pressed colour, else what `unstated`
-/// gives for it (spec §10, rule 0). The stroke width rule (§7.2) applies to the width: a
+/// gives for it (0.8.0 spec §10, rule 0). The stroke width rule (§7.2) applies to the width: a
 /// non-finite `divider_width` keeps each stroke's own width, the colours are still
 /// written, and the leaf is reported. Each of the three where stated.
 fn splitter_strokes(
@@ -210,7 +211,7 @@ fn splitter_strokes(
 /// Body row height floored at `interact_size.y`, the handle radius `thickness / 2.5`, the disc
 /// `handle_r + expansion` and its outline tessellated outside that. The atlas sets
 /// `interact_size.y = 1.25 · d` (the reciprocal of egui's `0.8`) and each state's `expansion`
-/// less that state's own outline width so the painted knob, outline included, is `slider.thumb_diameter` across at every text
+/// less that state's own outline width so the painted knob, outline included, is `slider.thumb(NONE).min_size[0]` across at every text
 /// size; `row` is the Body row height of §6.15, `Some` only when finite and positive.
 fn slider_geometry(
     style: &mut egui::Style,
@@ -218,7 +219,7 @@ fn slider_geometry(
     row: Option<f32>,
     notes: &mut Vec<Note>,
 ) {
-    // the starting style's value: the base style's `button.min_height` in a cell
+    // the starting style's value: the base style's `button.body(NONE).min_size[1]` in a cell
     let base_y = style.spacing.interact_size.y;
     style.spacing.interact_size.y = if d.is_finite() {
         clamp_length(1.25 * d) // 0.8 · (1.25 d) == d; `slider.rs:885` (§6.17)
@@ -243,7 +244,7 @@ fn slider_geometry(
         &mut wv.open,
     ] {
         // the entry's own outline width (finite, >= 0.0), which egui widens in a state the
-        // theme states no width for (spec §10, rule 0), so the knob keeps its diameter there
+        // theme states no width for (0.8.0 spec §10, rule 0), so the knob keeps its diameter there
         entry.expansion = e - entry.fg_stroke.width;
     }
 }
@@ -253,7 +254,8 @@ fn slider_geometry(
 /// `Spinner` allocates `vec2(size, size)` exactly (`egui/src/widgets/spinner.rs:65-68`), so the
 /// minimum collapses to a `max`. Each operand passes `finite_or` **before** the `max`, because
 /// `f32::max` would silently drop a `NaN` instead of reporting it; the diameter's fallback is
-/// the starting style's `interact_size.y` (the base style's `button.min_height` in a cell), the
+/// the starting style's `interact_size.y` (the base style's `button.body(NONE).min_size[1]` in a
+/// cell), the
 /// minimum's the `0.0` egui has as no floor (§6.17).
 /// Written where the diameter is stated; an unstated minimum is no floor.
 fn spinner_size(style: &mut egui::Style, sp: &SpinnerCell, notes: &mut Vec<Note>) {
@@ -279,11 +281,14 @@ fn spinner_size(style: &mut egui::Style, sp: &SpinnerCell, notes: &mut Vec<Note>
 
 // ---- D4: corner radii with no native source (§6.8) ---------------------------------------------
 
-/// The scrollbar's handle and trough radii, from `defaults.border.corner_radius`; no cap, since
+/// The scrollbar's handle and trough radii, from `scrollbar.thumb(NONE).corners`; no cap, since
 /// the tessellator clamps a radius to half the painted rect (`epaint/src/tessellator.rs:638-642`).
-/// A non-finite radius keeps each sink's own value through `to_corner_radius`; the base style
-/// reports the leaf.
-fn scrollbar_radii(style: &mut egui::Style, r: f32) {
+/// A non-finite radius keeps each sink's own value through `to_corner_radius` and is reported
+/// at its home.
+fn scrollbar_radii(style: &mut egui::Style, (r, path): (f32, &'static str), notes: &mut Vec<Note>) {
+    if !r.is_finite() {
+        sanitised(path, notes);
+    }
     let w = &mut style.visuals.widgets;
     for entry in [&mut w.inactive, &mut w.hovered, &mut w.active] {
         entry.corner_radius = to_corner_radius(entry.corner_radius, r);
@@ -353,7 +358,7 @@ fn expander_arrow_size(style: &mut egui::Style, arrow: Read<f32>, notes: &mut Ve
     }
 }
 
-/// `expander.border.padding.left`: the header's arrow sits that far inside the border. egui
+/// `expander.header(NONE).padding.left`: the header's arrow sits that far inside the border. egui
 /// centres the arrow on `indent / 2` from the header's left edge
 /// (`egui/src/containers/collapsing_header.rs:586-589`) and starts the title at `indent`
 /// (`:516`); the arrow is `arrow_icon_size` square after R-ARROW above. So the arrow's left
@@ -385,7 +390,7 @@ fn expander_leading_padding(style: &mut egui::Style, x: &ExpanderCell, notes: &m
 /// (`egui/src/widget_style.rs:180`, `egui/src/widgets/checkbox.rs:132-133`), so the padding —
 /// the mark's inset — is the box less the mean of the two pairs' insets, written only where all
 /// four sides are stated. `icon_width` is read back from the cell, where it is already
-/// `checkbox.indicator_width` after its own rule (§5.3).
+/// `checkbox.indicator(NONE).min_size[0]` after its own rule (§5.3).
 fn checkbox_mark_inset(style: &mut egui::Style, p: &Sides, notes: &mut Vec<Note>) {
     let [Some(top), Some(r), Some(b), Some(l)] = p.values else {
         return; // a side unstated: egui's own value stands, and nothing is reported
@@ -415,7 +420,7 @@ fn checkbox_mark_inset(style: &mut egui::Style, p: &Sides, notes: &mut Vec<Note>
 
 /// egui reserves `icon_spacing + icon_width` for the arrow
 /// (`egui/src/containers/combo_box.rs:355`, `:360`); `icon_width` is read back from the cell,
-/// where it is already `combo_box.arrow_icon_size` after its rule (§5.4).
+/// where it is already `combo_box.chevron(NONE).size` after its rule (§5.4).
 fn combo_box_arrow_area(style: &mut egui::Style, area: Read<f32>, notes: &mut Vec<Note>) {
     let Some((w, path)) = area else {
         return; // S2: no stated width; the base style's gap stands
@@ -459,6 +464,7 @@ mod tests {
     const BAR_HEIGHT: &str = "toolbar.bar(NONE).min_size[1]";
     const ARROW: &str = "expander.arrow(NONE).size";
     const ARROW_AREA: &str = "combo_box.arrow_area_width";
+    const SCROLLBAR_CORNERS: &str = "scrollbar.thumb(NONE).corners";
 
     /// kde-breeze light on the 0.8.0 model.
     fn theme() -> ResolvedTheme {
@@ -479,7 +485,7 @@ mod tests {
         egui::Theme::Light.default_style()
     }
 
-    /// egui's own treatment of a state the theme leaves unstated (spec §10, rule 0).
+    /// egui's own treatment of a state the theme leaves unstated (0.8.0 spec §10, rule 0).
     fn rule_0(own: &egui::Style) -> Unstated<'_> {
         Unstated::Egui(&own.visuals.widgets)
     }
@@ -614,7 +620,8 @@ mod tests {
 
     /// Where the Body row does not bite, `thickness = 1.25 · d` and `e = −w`, `w` each state's
     /// own outline width: the painted knob, outline included, is `d` across in every state,
-    /// egui's own wider outline under the pointer and on a press (spec §10, rule 0) among them.
+    /// egui's own wider outline under the pointer and on a press (0.8.0 spec §10, rule 0)
+    /// among them.
     #[test]
     fn d2_the_knob_is_the_diameter_where_the_row_does_not_bite() {
         let mut s = start();
@@ -735,7 +742,9 @@ mod tests {
     #[test]
     fn d4_the_scrollbar_radii_are_the_defaults_radius_and_the_rail_is_capped_at_half_its_height() {
         let mut s = start();
-        scrollbar_radii(&mut s, 3.0);
+        let mut notes = Vec::new();
+        scrollbar_radii(&mut s, (3.0, SCROLLBAR_CORNERS), &mut notes);
+        assert!(notes.is_empty());
         let w = &s.visuals.widgets;
         assert_eq!(w.inactive.corner_radius, egui::CornerRadius::same(3));
         assert_eq!(w.hovered.corner_radius, egui::CornerRadius::same(3));
@@ -763,18 +772,59 @@ mod tests {
             egui::CornerRadius::same(0)
         );
 
-        // A non-finite radius keeps each sink's own value; the base style reports the home.
+        // A non-finite radius keeps each sink's own value: the scroll bar's is reported at its
+        // home, the rail's `layout.corner_radius` by the base style.
         let mut s = start();
-        scrollbar_radii(&mut s, f32::NAN);
+        let mut notes = Vec::new();
+        scrollbar_radii(&mut s, (f32::NAN, SCROLLBAR_CORNERS), &mut notes);
         slider_rail_radius(&mut s, f32::NAN);
         assert_eq!(s.visuals.widgets, start().visuals.widgets);
+        assert_eq!(sanitised(&notes, SCROLLBAR_CORNERS), 1);
+        assert_eq!(notes.len(), 1);
+    }
+
+    /// A non-finite radius of the scroll bar thumb's corners is reported at its home once, and
+    /// the trough's and the thumb's entries keep the radius the cell inherits from the base style.
+    /// No patch states one (native-theme drops a non-finite patch value), so the read is changed
+    /// in the sources the atlas compiles.
+    #[test]
+    fn d4_a_non_finite_scrollbar_radius_is_reported_and_the_base_s_stands() -> TestResult {
+        let r = theme();
+        assert!(
+            cells().scrollbar.radius.is_some(),
+            "kde-breeze states the thumb's corners"
+        );
+        let prefs = AccessibilityPreferences::default();
+        let input = SchemeInput {
+            scheme: egui::Theme::Light,
+            prefs: &prefs,
+            row_height: None,
+            defs: None,
+            patch: None,
+        };
+        for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut notes = Vec::new();
+            let mut src = sources(&r, &r, &mut notes)?;
+            assert!(notes.is_empty(), "{notes:?}");
+            src.cells.scrollbar.radius = Some((v, SCROLLBAR_CORNERS));
+            let s = compile_from(&input, &src, &mut notes);
+            assert_eq!(sanitised(&notes, SCROLLBAR_CORNERS), 1, "{v}");
+            let base = &s.base.visuals.widgets;
+            let cell = &s.cell(Role::Scrollbar, RoleVariant::Normal).visuals.widgets;
+            assert_eq!(
+                [cell.inactive, cell.hovered, cell.active].map(|e| e.corner_radius),
+                [base.inactive, base.hovered, base.active].map(|e| e.corner_radius),
+                "{v}"
+            );
+        }
+        Ok(())
     }
 
     // ---- D5, D6, D7, §6.9 ------------------------------------------------------------------
 
     /// The scroll bar's pressed thumb is written where the theme states it, and an unstated one
     /// keeps egui's own; the slider knob's hovered and pressed fills, unstated, take egui's own
-    /// treatment (spec §10, rule 0), stated, the state's own.
+    /// treatment (0.8.0 spec §10, rule 0), stated, the state's own.
     #[test]
     fn d5_d6_the_pressed_thumb_and_the_hovered_handle_fall_back_by_rule_0() {
         let own = start();

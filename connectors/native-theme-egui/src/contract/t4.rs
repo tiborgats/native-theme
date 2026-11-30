@@ -1,11 +1,10 @@
 //! §13 T4 on the 0.8.0 build: a hostile theme builds with every value finite and survives
 //! egui's own disable assert. A value that is not finite reaches no builder by a public route —
-//! a patch
-//! leaves it out (`ResolvedTheme::apply_patch`) and a resolve emits none (spec §1, §6 step 3) —
-//! so the hostile themes are every bundled preset in both schemes at the extreme text scales
-//! (`ThemeContext::with_text_scale` clamps to `0.5..=4.0`) and with every length a patch states
-//! at either bound ([`BOUNDS`]): `0.0`, and `f32::MAX`, finite, so a patch takes it, the real
-//! overflow case (brief-EM A5).
+//! a patch leaves it out (`ResolvedTheme::apply_patch`) and a resolve emits none (0.8.0 spec §1,
+//! §6 step 3) — so the hostile themes are every bundled preset in both schemes at the extreme text
+//! scales (`ThemeContext::with_text_scale` clamps to `0.5..=4.0`) and with every length a patch
+//! states at either bound ([`BOUNDS`]): `0.0`, and `f32::MAX`, finite, so a patch takes it, the
+//! real overflow case (brief-EM A5).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -87,7 +86,7 @@ fn numbers_at(v: &Value, to: f32) -> Value {
 /// `props` — a part's properties as the resolved theme serialises them — with every length of
 /// `kind` at `v`, and, where `whole`, the lengths of [`Kind::whole`] it leaves unstated stated.
 /// The text style's `defined_size` is the size it was defined in, which `size_px` replaces
-/// (spec §7): no patch states it.
+/// (0.8.0 spec §7): no patch states it.
 fn at_bound(props: &Map<String, Value>, kind: Kind, v: f32, whole: bool) -> Map<String, Value> {
     let lengths = kind.whole(v);
     let mut out = Map::new();

@@ -3,7 +3,7 @@
 //! Each frame starts from the frame egui builds for that container over the scheme's base
 //! style and sets only the fields its surface's rows state; every other field keeps the
 //! preset's value, and through it whatever the base style holds (§3.4). A stroke keeps its
-//! widget's own colour, the final line colour (the model folds `defaults.border.opacity`
+//! widget's own colour, the final line colour (the model folds `layout.border_opacity`
 //! into every border colour, and nothing applies it again);
 //! the shadow gate keeps egui's geometry (§6.14) unless the theme states the surface's shadow,
 //! which is drawn as stated (`base::DropShadow`); a padding side the theme leaves unstated
@@ -12,7 +12,7 @@
 //!
 //! The frames read a [`FrameSource`], which `mapping::build::frame_source` fills from the 0.8.0
 //! model's homes, each value `None` where the theme
-//! states none, and the frame then keeps the preset's there (spec §10, rule 0). A stroke that
+//! states none, and the frame then keeps the preset's there (0.8.0 spec §10, rule 0). A stroke that
 //! lies over the frame's fill (`Inside`, `Center`) is drawn over that fill (`style::line`).
 
 use super::base::{DropShadow, Read, Sides, length, margin_of, radius};
@@ -97,7 +97,7 @@ fn popup_like(
     fill(&mut f, s);
     outline(&mut f, s, notes);
     // the surface's own gate over egui's own geometry (§6.14), not over the base style's
-    // `popup_shadow`, which `defaults.border.shadow_enabled` gates; a stated shadow as stated
+    // `popup_shadow`, which `layout.shadow_enabled` gates; a stated shadow as stated
     let own = scheme.default_style().visuals.popup_shadow;
     f.shadow = match &s.drop {
         Some(d) if s.shadow => d.shadow(own, notes),
@@ -160,8 +160,8 @@ pub(crate) fn surface_frame_from(
         Surface::Popover => popup_like(base, &src.popover, src.shadow_color, scheme, notes),
         Surface::Tooltip => popup_like(base, &src.tooltip, src.shadow_color, scheme, notes),
         // `Frame::show` (`frame.rs:404`) over `Frame::group` (`:178-183`), which has no fill and
-        // no shadow; `card.border.shadow_enabled` is UNMAPPABLE (§5.2), so the shadow stays `NONE`
-        // unless the theme states the card's shadow itself, which is drawn as stated.
+        // no shadow; the shadow stays `NONE` unless `card.container(NONE).shadows` states an
+        // outset layer, which is drawn as stated.
         Surface::Card => {
             let mut f = egui::Frame::group(base);
             fill(&mut f, &src.card);
@@ -389,8 +389,8 @@ mod tests {
     }
 
     /// §5.2: `Surface::Card` starts from `Frame::group`, which has no fill and no shadow; the
-    /// theme's fill, stroke, radius and padding are set, the shadow stays `NONE` (its row is
-    /// UNMAPPABLE), and an unstated side keeps the preset's `6`.
+    /// theme's fill, stroke, radius and padding are set, the shadow stays `NONE` where the theme
+    /// states no drop layer for the card, and an unstated side keeps the preset's `6`.
     #[test]
     fn the_card_writes_over_egui_s_group_preset_and_casts_no_shadow() -> TestResult {
         let (r, inactive) = themes();

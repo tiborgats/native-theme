@@ -29,7 +29,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     );
     demo::scoped_container(reg, ui, Role::List, normal, "Table", |ui, list, reg| {
         // A table's row and header heights are call arguments no `Style` field reaches (§5.4
-        // `list.row_height`); a header the theme gives no height is a row.
+        // `list.row(NONE).min_size[1]`); a header the theme gives no height is a row.
         let heights = TableRows::of(ui, r, &head.font);
         // the table's body a scroll area nested in the page's (`demo::nested_scroll_in`)
         let table = |ui: &mut egui::Ui| {
@@ -299,7 +299,8 @@ pub(crate) fn one_line_cells(ui: &mut egui::Ui) {
 /// layout centred on its cross axis gives each widget the cell's whole height and centres it
 /// there (egui `src/layout.rs:604-623`), where the table's default, the enclosing top-down
 /// layout (egui_extras `table.rs:260`), put the text at the row's top and left a stated
-/// `list.header_height` or `list.row_height` taller than the line blank below it.
+/// `list.header(NONE).min_size[1]` or `list.row(NONE).min_size[1]` taller than the line blank
+/// below it.
 pub(crate) fn centred_cells() -> egui::Layout {
     egui::Layout::left_to_right(egui::Align::Center)
 }

@@ -369,8 +369,8 @@ pub(crate) fn ghost(ui: &mut egui::Ui) {
 /// unframed at rest: the installed 0.8.0 theme's flat button laid over the scope
 /// (`native_theme_egui::flat_button`, in the scheme egui draws), `button.body(<state>; variant=Flat)` under
 /// the pointer and pressed or focused where a rule states it for the state, else egui's own
-/// (spec §10, rule 0). Returns the notes on the values it wrote otherwise than stated; without
-/// a 0.8.0 theme, the scope's own and no note.
+/// (0.8.0 spec §10, rule 0). Returns the notes on the values it wrote otherwise than stated;
+/// without a 0.8.0 theme, the scope's own and no note.
 pub(crate) fn flat(ui: &mut egui::Ui) -> Vec<native_theme_egui::Note> {
     let scheme = ui.ctx().theme();
     let mut visuals = ui.visuals().clone();
@@ -870,9 +870,10 @@ pub(crate) fn menu_bar(
     let mut bar = egui::MenuBar::new();
     if let Some(modifier) = menu_bar_modifier(ui) {
         // The bar's titles edge to edge, each as tall as its text and its vertical padding:
-        // `menu.bar_padding_vertical` where the theme states it (kde-breeze: 18 + 2 × 6 = 30,
-        // as Breeze's bar measures), else the menu cell's, `menu.border.padding`, which the
-        // connector narrows where a stated `menu.row_height` is shorter than a label and that
+        // `menu_bar.item(NONE).padding.top` where the theme states it (kde-breeze: 18 + 2 × 6 =
+        // 30, as Breeze's bar measures), else the menu cell's, `menu.item(NONE).padding`, which
+        // the connector narrows where a stated `menu.item(NONE).max_size[1]` is shorter than a
+        // label and that
         // padding at a text scale of 1 or less (`roles::fit_row_padding`; none under
         // macos-monterey). The theme states no gap between two titles and no bar height, and a
         // title is no button `interact_size.y` would make taller.
@@ -1300,7 +1301,7 @@ pub(crate) const SEMIBOLD_FAMILY: &str = "showcase-semibold";
 
 /// The `FontFamily::Name` the showcase registers the OS's face of the theme's family at `weight`
 /// under, for text the theme sets at a weight other than its body's: the section headings, at
-/// `text_scale.section_heading.weight`. Application code only, as `SEMIBOLD_FAMILY`.
+/// `typography.headline.weight`. Application code only, as `SEMIBOLD_FAMILY`.
 pub(crate) fn weight_family(weight: u16) -> egui::FontFamily {
     egui::FontFamily::Name(format!("showcase-weight-{weight}").into())
 }
@@ -1804,15 +1805,15 @@ pub(crate) fn grown(
 const DRAWN_FILL: &str = "a fill a showcase drawing site reads";
 
 /// A part's fill as the page draws it: `native_theme_egui::fill_of`'s colour where the theme states one,
-/// `None` where it is unstated, or stated as layers that are all gradients (`Unmapped`, spec §10
-/// rule 4), egui's own then drawn there.
+/// `None` where it is unstated, or stated as layers that are all gradients (`Unmapped`, 0.8.0 spec
+/// §10 rule 4), egui's own then drawn there.
 pub(crate) fn drawn_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
     native_theme_egui::fill_of(part, DRAWN_FILL).ok().flatten()
 }
 
 /// A part's fill as the page draws it in a state a rule states it for,
-/// `native_theme_egui::state_fill_of`'s colour; `None` where no rule states it, or it is `Unmapped` (spec §10
-/// rule 4), egui's own then drawn there.
+/// `native_theme_egui::state_fill_of`'s colour; `None` where no rule states it, or it is `Unmapped`
+/// (0.8.0 spec §10 rule 4), egui's own then drawn there.
 pub(crate) fn drawn_state_fill(part: &native_theme::PartStyle) -> Option<egui::Color32> {
     native_theme_egui::state_fill_of(part, DRAWN_FILL)
         .ok()
@@ -1992,7 +1993,7 @@ const DRAWN_FILLS: &[DrawnPart] = {
 /// The fills of [`DRAWN_FILLS`] the theme `r` states in a form egui cannot paint, layers that
 /// are all gradients, each a [`Note::Unmapped`] at its home, which the Theme tab lists beside
 /// the atlas's notes: the drawing site draws egui's own there ([`drawn_fill`],
-/// [`drawn_state_fill`]; spec §10, rule 4).
+/// [`drawn_state_fill`]; 0.8.0 spec §10, rule 4).
 pub(crate) fn drawn_fills_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Note> {
     DRAWN_FILLS
         .iter()
@@ -2039,7 +2040,7 @@ pub(crate) fn metric(
 /// top side top and bottom; a side the theme leaves unstated keeps the scope's own. Its outline
 /// under the pointer and while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
-/// leaves the scope's own hovered and pressed button's where none does (spec §10, rule 0).
+/// leaves the scope's own hovered and pressed button's where none does (0.8.0 spec §10, rule 0).
 pub(crate) fn tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32>; 4]) {
     ghost(ui);
     let own = ui.spacing().button_padding;
@@ -2145,7 +2146,7 @@ pub(crate) fn remember_state<S: ResponseState>(
 /// fills and text stroke (egui-0.37.0 `src/theme/default_style.rs`), and it draws the image as
 /// it is loaded (`Button::image_tint_follows_text_color` is off by default,
 /// `src/widgets/button.rs`), so the icon takes the plain query's answer wherever it is stated,
-/// a colour stated at rest holding in every state no rule states one for (spec §10, rule 0).
+/// a colour stated at rest holding in every state no rule states one for (0.8.0 spec §10, rule 0).
 /// `None` where it states none, or none is installed, and the icon keeps the colour it is
 /// loaded in. Never the label's: no rule makes the icon take it.
 pub(crate) fn tool_icon_color(
@@ -2175,11 +2176,11 @@ pub(crate) fn tool_icon_color(
 
 /// The colour `toolbar.button_icon(DISABLED).color` of the installed 0.8.0 theme `r` states for
 /// a disabled toolbar button's icon, only where a rule states it for `DISABLED` (asked alone,
-/// spec §2, `from_state`), as [`tool_icon_color`] takes a checked one's: a colour stated at rest
-/// is not the disabled state's. The icon loads in it, and egui fades the disabled button, the
+/// 0.8.0 spec §2, `from_state`), as [`tool_icon_color`] takes a checked one's: a colour stated at
+/// rest is not the disabled state's. The icon loads in it, and egui fades the disabled button, the
 /// icon with it, by the scope's `disabled_alpha` (`Ui::disable`). `None` where no rule states it,
 /// and the icon loads in the scope's text colour, `toolbar.button_label(NONE).color` where
-/// stated, which egui fades the same way, its own treatment of the state (spec §10, rule 0).
+/// stated, which egui fades the same way, its own treatment of the state (0.8.0 spec §10, rule 0).
 pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Option<egui::Color32> {
     use native_theme::{IconStated, WidgetState};
     let icon = r.toolbar.button_icon(WidgetState::DISABLED);
@@ -2191,7 +2192,7 @@ pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Optio
 /// The one colour an OS icon theme's icon on a disabled toolbar button is drawn in over its own
 /// ([`role_image_in`]), as gpui draws an `Icon` in its one colour: [`disabled_tool_icon_color`]
 /// where a rule states it, else `toolbar.button_label(DISABLED).color` where a rule states it for
-/// `DISABLED` (asked alone, spec §2, `from_state`), the label the toolbar's Disabled cell
+/// `DISABLED` (asked alone, 0.8.0 spec §2, `from_state`), the label the toolbar's Disabled cell
 /// letters the button in. `None` where neither, and the icon keeps the colours it loads in.
 pub(crate) fn disabled_tool_tint(r: &native_theme::ResolvedTheme) -> Option<egui::Color32> {
     use native_theme::WidgetState;
@@ -2345,7 +2346,7 @@ pub(crate) struct TabLook {
 }
 
 impl TabLook {
-    /// The look the installed 0.8.0 theme `r` states, each unstated part egui's own (spec §10
+    /// The look the installed 0.8.0 theme `r` states, each unstated part egui's own (0.8.0 spec §10
     /// rule 0): at least `tab.tab(NONE).min_size[0]` wide, else no least width, as egui's
     /// `Button` has none (egui-0.37.0 `src/widgets/button.rs:67`); the tabs the scope's
     /// `item_spacing.x` apart, `tab.item_gap` where stated, else the layout's own; the line of
@@ -2378,8 +2379,8 @@ impl TabLook {
 
 /// The selected tab's line on the 0.8.0 theme `r`: the selected tab's indicator,
 /// `tab.indicator(SELECTED)`, its `fill` the line's colour and its exact height (`min_size[1]`)
-/// its thickness, a positive one, along `tab.indicator_side` (spec §5, notes to the table), where
-/// the theme states all three; else no line, as egui's `Button` draws none.
+/// its thickness, a positive one, along `tab.indicator_side` (0.8.0 spec §5, notes to the table),
+/// where the theme states all three; else no line, as egui's `Button` draws none.
 pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme) -> Option<TabLine> {
     let indicator = r.tab.indicator(native_theme::WidgetState::SELECTED);
     let colour = drawn_fill(&indicator)?;

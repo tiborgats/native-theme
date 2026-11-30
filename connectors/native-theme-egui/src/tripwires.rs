@@ -124,7 +124,7 @@ fn every_style_type_is_destructured_exhaustively() {
         rubber_band: _,
     } = kinetic;
 
-    // `Interaction`, 8 fields (egui/src/style.rs:916-944): `tooltip.show_delay` writes
+    // `Interaction`, 8 fields (egui/src/style.rs:916-944): `timings.tooltip_show_ms` writes
     // `tooltip_delay`.
     let Interaction {
         interact_radius: _,

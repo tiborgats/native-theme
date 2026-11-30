@@ -454,9 +454,9 @@ fn styled_at(
 /// The value `home` holds on `c`'s theme, as T10 holds a sink to it: a ruled part's property in
 /// the style its query returns, a window part's in `WindowChrome`'s getter ([`styled_at`]), every
 /// other home walked in the serialised form ([`walked`]). Under a query with a state, a property
-/// no rule requiring a state wrote is `Null` (spec §2, `from_state`): the theme states nothing
-/// for that state, and egui's own treatment stands there (spec §10, rule 0) — Widget Info marks
-/// such a value stated at rest.
+/// no rule requiring a state wrote is `Null` (0.8.0 spec §2, `from_state`): the theme states
+/// nothing for that state, and egui's own treatment stands there (0.8.0 spec §10, rule 0) — Widget
+/// Info marks such a value stated at rest.
 fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
     use native_theme::WidgetState;
     if let Some((part, property)) = static_part(c, home) {
@@ -517,8 +517,8 @@ fn static_part<'a, 'h>(
 }
 
 /// A part's outline colour as a border drawn for a state takes it (`mapping::build::line_of`):
-/// transparent for a stroke stated as none (spec §10, rule 2), else its one colour; `None` where
-/// the part states no stroke, or one egui cannot draw.
+/// transparent for a stroke stated as none (0.8.0 spec §10, rule 2), else its one colour; `None`
+/// where the part states no stroke, or one egui cannot draw.
 fn line_colour(part: &native_theme::PartStyle) -> Option<Color32> {
     match part.stroke.prevailing() {
         native_theme::Stroke::None if part.stated.contains(PartStated::STROKE) => {
@@ -760,7 +760,7 @@ fn entry_fill(style: &Style, state: &str, scope: Option<&str>) -> Option<Color32
     }
 }
 
-/// The first outset layer of `part`'s shadows where it states them (spec §10, rule 2), as
+/// The first outset layer of `part`'s shadows where it states them (0.8.0 spec §10, rule 2), as
 /// `mapping::build::drop_shadow` takes it.
 fn drop_layer(part: &native_theme::PartStyle) -> Option<&native_theme::ShadowLayer> {
     if !part.stated.contains(PartStated::SHADOWS) {
@@ -806,10 +806,10 @@ fn shadow_of(
     }
 }
 
-/// What a hovered or pressed entry holds of a property the theme states nothing for there (spec
-/// §10, rule 0, as `style::states::Unstated::Egui` gives it): egui's own value for the state where
-/// egui's own entries for the scheme change the property between rest and that state, else the
-/// location's value at rest, its `inactive` entry's.
+/// What a hovered or pressed entry holds of a property the theme states nothing for there (0.8.0
+/// spec §10, rule 0, as `style::states::Unstated::Egui` gives it): egui's own value for the state
+/// where egui's own entries for the scheme change the property between rest and that state, else
+/// the location's value at rest, its `inactive` entry's.
 /// The field is the one at `path` in `sink`'s location: the sink's own, or the entry an entry
 /// copies (S6).
 fn rule_0(c: &Combination, sink: &Sink, path: &str) -> Result<Val, String> {
@@ -968,7 +968,7 @@ fn expander_line(c: &Combination) -> Result<Option<f32>, String> {
 /// that declares a sink there is held to it (T10: "for a `when` sink the formula of the row that
 /// writes it"). Elsewhere the sink is its own home's value through §7.2's conversion: an outline
 /// colour drawn over the fill its entry paints, and a hovered or pressed value the theme states
-/// nothing for egui's own (spec §10, rule 0). A `derived` row, or a `when` sink at a location
+/// nothing for egui's own (0.8.0 spec §10, rule 0). A `derived` row, or a `when` sink at a location
 /// another row declares too, that no formula covers is an `Err`: add its formula, never skip it.
 fn expected(
     c: &Combination,
@@ -1073,8 +1073,9 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let or_rule_0 = |v: Option<Val>, path: &str| v.map_or_else(|| rule_0(c, sink, path), Ok);
     let inherited_style = || inherited_style(c, sink);
     let cell = || scope.map(|s| c.cell(role_by_key(s), variant_by_key(variant)));
-    // the two queries (spec §2, `from_state`): a property stated for `flag` of `own`, the part at
-    // `flag` with other flags asking `flag`, where `alone` (the part at `flag` alone) or `own` states it
+    // the two queries (0.8.0 spec §2, `from_state`): a property stated for `flag` of `own`, the
+    // part at `flag` with other flags asking `flag`, where `alone` (the part at `flag` alone) or
+    // `own` states it
     let stated_for = |alone: &PartStyle, own: &PartStyle, bit: PartStated| {
         alone.from_state.contains(bit) || own.from_state.contains(bit)
     };
@@ -1278,10 +1279,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             let rest = p.replacen(&format!(".{state}."), ".inactive.", 1);
             Some(read_style(loc, &rest).ok_or("the reader lacks the resting stroke")?)
         }
-        // ---- §6.1 on the 0.8.0 model (spec §9, step 2): a hovered or pressed fill or outline is
-        // the state's own, as given (an outline drawn over its entry's fill); one the theme
-        // states nothing for, egui's own (rule 0). egui's `active` is press and keyboard focus
-        // alike: the button's focus ring border where stated, else the pressed one
+        // ---- §6.1 on the 0.8.0 model (0.8.0 spec §6, step 2): a hovered or pressed fill or
+        // outline is the state's own, as given (an outline drawn over its entry's fill); one the
+        // theme states nothing for, egui's own (rule 0). egui's `active` is press and keyboard
+        // focus alike: the button's focus ring border where stated, else the pressed one
         // (`mapping::build::button_states`) ----
         (_, "normal", None, p)
             if hover_or_press
@@ -1439,6 +1440,27 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(part),
                 shadowed(part),
             );
+            Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
+        }
+        // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
+        // its part as stated, else the preset's (`style::frames::drop_shadow`)
+        (
+            None,
+            _,
+            Some(owner @ ("card" | "panel_left" | "panel_right" | "panel_top" | "panel_bottom")),
+            p,
+        ) if p.starts_with("shadow.") => {
+            let part = match owner {
+                "card" => r.card.container(S::NONE),
+                "panel_left" | "panel_right" => r.sidebar.container(S::NONE),
+                "panel_top" => r.toolbar.bar(S::NONE),
+                _ => r.status_bar.bar.clone(),
+            };
+            let own = crate::style::egui_preset(surface_by_key(owner), &c.styles().base).shadow; // §3.4
+            let shadow = match drop_layer(&part) {
+                Some(layer) => shadow_of(own, own.color, Some(layer), true),
+                None => own,
+            };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
@@ -1618,7 +1640,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             number_at(c, &format!("{w}.disabled_opacity"))?
                 .map(|v| Val::F32(convert::unit_interval(v)))
         }
-        // ---- §5.9: `slider.fill_color` is invisible without the trailing fill ----
+        // ---- §5.9: `slider.active_track(NONE).fill` is invisible without the trailing fill ----
         (None, _, None, "visuals.slider_trailing_fill") => Some(Val::Bool(true)),
         // §5.9, §6.6: a diameter's knob is round, in the base style and every slider cell.
         (_, _, None, "visuals.handle_shape") => Some(Val::Handle(egui::style::HandleShape::Circle)),
@@ -1744,7 +1766,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             )))
         }
         // ---- §2 *Unstated sizes*: an unstated row height leaves egui's own `interact_size.y`,
-        // never the base style's `button.min_height` (`style::roles::row_height`) ----
+        // never the base style's `button.body(NONE).min_size[1]` (`style::roles::row_height`) ----
         // E4: the menu's least row height where no row height is stated (S2: the row wins)
         (Some(w @ ("menu" | "list")), "normal", None, "spacing.interact_size.y") => {
             let own = c.scheme.default_style().spacing.interact_size.y; // egui/src/memory/theme.rs:24-29
@@ -1962,7 +1984,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
 /// T10 (C6), on the 0.8.0 build (`combinations`): every declared sink of a row, on every
 /// preset the row holds on (`only_on`, `not_on`), holds the value at its home or its location's
 /// formula gives (`expected`), in both schemes; a home the theme states nothing for leaves the
-/// value the location inherits, and a hovered or pressed one egui's own (spec §10, rule 0);
+/// value the location inherits, and a hovered or pressed one egui's own (0.8.0 spec §10, rule 0);
 /// `exceptions` are the only relaxation.
 #[test]
 fn t10_every_sink_holds_the_leafs_value() -> Result<(), Box<dyn std::error::Error>> {

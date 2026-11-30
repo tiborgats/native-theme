@@ -100,8 +100,8 @@ impl Action {
 #[cfg(not(all(target_os = "macos", not(test))))]
 const NO_MINIMUM: f32 = 0.0;
 
-/// The menu bar's side padding where the theme states no `layout.container_margin` (spec
-/// §3.1): the gpui showcase's `MENU_BAR_PADDING` (`showcase-gpui/demo.rs`), so the shared
+/// The menu bar's side padding where the theme states no `layout.container_margin` (unstated-sizes
+/// spec §3.1): the gpui showcase's `MENU_BAR_PADDING` (`showcase-gpui/demo.rs`), so the shared
 /// chrome looks as gpui's does. The model states no menu bar, and the row is the application's
 /// own element, with no toolkit default to keep: the showcases' own choice, not a platform's
 /// value, which the menu bar's Widget Info names.
@@ -109,9 +109,9 @@ const NO_MINIMUM: f32 = 0.0;
 pub(crate) const MENU_BAR_PADDING: f32 = 8.0;
 
 /// The toolbar's padding on a side the theme leaves unstated twice over, neither
-/// `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it (spec §3.1): the gpui
-/// showcase's `TOOLBAR_PADDING` (`showcase-gpui/demo.rs`), the showcases' own choice, which the
-/// toolbar's Widget Info names.
+/// `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it (unstated-sizes spec §3.1):
+/// the gpui showcase's `TOOLBAR_PADDING` (`showcase-gpui/demo.rs`), the showcases' own choice,
+/// which the toolbar's Widget Info names.
 pub(crate) const TOOLBAR_PADDING: f32 = 8.0;
 
 /// The gap between the toolbar's items where the theme leaves it unstated twice over, neither
@@ -120,8 +120,9 @@ pub(crate) const TOOLBAR_PADDING: f32 = 8.0;
 pub(crate) const TOOLBAR_GAP: f32 = 4.0;
 
 /// The gap between the theme settings' rows, and between each row's label and its control,
-/// where `layout.widget_gap` is unstated (spec §3.1): the gpui showcase's `THEME_SETTINGS_GAP`
-/// (`showcase-gpui/demo.rs`), the showcases' own choice, which the settings' Widget Info names.
+/// where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the gpui showcase's
+/// `THEME_SETTINGS_GAP` (`showcase-gpui/demo.rs`), the showcases' own choice, which the settings'
+/// Widget Info names.
 pub(crate) const THEME_SETTINGS_GAP: f32 = 8.0;
 
 /// The Theme menu's rows in `docs/showcase-elements.toml`, in `Action::MENUS`'s order.
@@ -234,8 +235,8 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
             ),
             None => format!(
                 "not stated by the theme on {sides}, nor layout.container_margin: \
-                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the gpui showcase's own constant (spec \
-                 §3.1)"
+                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the gpui showcase's own constant \
+                 (unstated-sizes spec §3.1)"
             ),
         };
         app.registry
@@ -306,8 +307,8 @@ fn menu_panel(app: &mut App, ui: &mut egui::Ui) {
             "padding",
             &format!(
                 "not stated by the theme on left, right (layout.container_margin): \
-                 MENU_BAR_PADDING, {MENU_BAR_PADDING}px, the gpui showcase's own constant (spec \
-                 §3.1)"
+                 MENU_BAR_PADDING, {MENU_BAR_PADDING}px, the gpui showcase's own constant \
+                 (unstated-sizes spec §3.1)"
             ),
         );
     }
@@ -339,8 +340,8 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                     let key = menu.to_lowercase();
                     let title = demo::lined(ui, *menu, egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
-                    // open look — `menu.bar_open_background` (else `bar_hover_background`)
-                    // under `menu.bar_hover_text_color` where the theme states them
+                    // open look — `menu_bar.item(OPEN).fill` (else `menu_bar.item(HOVER).fill`)
+                    // under `menu_bar.item_label(OPEN).color` where the theme states them
                     // (`menu_bar_modifier`), the menu cell's hover look otherwise — whether or
                     // not the pointer is over it, as a desktop menu bar marks the item whose menu
                     // is open; egui's `MenuButton` has no open state of its own
@@ -495,7 +496,7 @@ fn chrome_button_image(
     }
 }
 
-/// The side-panel toggle while on, a flat button that is checked (spec §10, rule 0a): its
+/// The side-panel toggle while on, a flat button that is checked (0.8.0 spec §10, rule 0a): its
 /// colours, `button.body(CHECKED; variant=Flat).fill` and
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for that flag alone, as
 /// the Basic page's toggle reads its own ([`ToggleOn`], `pages::basic::toggle_on_at`).
@@ -508,9 +509,9 @@ fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
 
 /// The side-panel toggle's colours while on in the state `was` of its previous response,
 /// `(hovered, pressed)`: where the theme states the fill or the label colour for `CHECKED` by
-/// spec §2's two queries (`from_state`: a rule for [`toggle_checked`]'s `CHECKED`, or the
+/// 0.8.0 spec §2's two queries (`from_state`: a rule for [`toggle_checked`]'s `CHECKED`, or the
 /// state's own query asking `CHECKED`), pressed `(CHECKED | PRESSED; variant=Flat)`'s and
-/// hovered `(CHECKED | HOVER; variant=Flat)`'s, each the theme's answer for that state (spec
+/// hovered `(CHECKED | HOVER; variant=Flat)`'s, each the theme's answer for that state (0.8.0 spec
 /// §10, rule 0), as the Basic page's toggle takes its own (`pages::basic::toggle_on_in`); each
 /// one it states by neither query the resting one, and egui's own selected look where that is
 /// unstated (rule 0a).
@@ -530,9 +531,9 @@ pub(crate) fn toggle_checked_in(
 /// under the pointer `(CHECKED | HOVER)`'s and, egui's `active` being press and keyboard focus
 /// alike, `(CHECKED | FOCUS_VISIBLE)`'s where a rule states the flat button's `FOCUS_VISIBLE`
 /// stroke, else `(CHECKED | PRESSED)`'s, as `native_theme_egui::flat_button` lines the flat button, each
-/// where the theme states the stroke for `CHECKED` by spec §2's two queries (`from_state`: the
-/// resting pen's rule for `CHECKED`, or the state's own query asking `CHECKED`) and then the
-/// theme's answer for that state (spec §10, rule 0), on the button egui fills in `fill`, a
+/// where the theme states the stroke for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`:
+/// the resting pen's rule for `CHECKED`, or the state's own query asking `CHECKED`) and then the
+/// theme's answer for that state (0.8.0 spec §10, rule 0), on the button egui fills in `fill`, a
 /// translucent pen laid inside composited over it ([`demo::pen_over`]); each `None` where it
 /// states it by neither, and the scope's own stays ([`demo::state_pen`]).
 pub(crate) fn toggle_checked_pens(
@@ -576,9 +577,9 @@ pub(crate) fn toggle_checked_pens(
 /// text stroke, egui-0.37.0 `src/theme/default_style.rs`) and draws the image alike in every
 /// state (`Button::image_tint_follows_text_color` is off by default, `src/widgets/button.rs`),
 /// so the plain query's answer holds wherever it is stated, a colour stated at rest holding in
-/// every state no rule states one for (spec §10, rule 0). `None` where it states none, and the
-/// icon keeps the colour it loads in, never the label's. The Pages menu's caret, a flat button's
-/// icon that is never checked, takes it closed, in the state of the menu button's previous
+/// every state no rule states one for (0.8.0 spec §10, rule 0). `None` where it states none, and
+/// the icon keeps the colour it loads in, never the label's. The Pages menu's caret, a flat
+/// button's icon that is never checked, takes it closed, in the state of the menu button's previous
 /// response ([`page_tabs`]).
 pub(crate) fn toggle_icon_colour(
     r: Option<&native_theme::ResolvedTheme>,
@@ -610,8 +611,8 @@ pub(crate) fn toggle_icon_colour(
 /// button's own homes, with the theme's values, which the Widget Info rows, at the push button's
 /// homes, do not show, as the gpui showcase names them (`info::buttons::native_ghost_checked`).
 /// Where a value is unstated at rest but drawn under the pointer or pressed, stated for
-/// `CHECKED` by the state's own query asking it (spec §2's two queries, [`toggle_checked_in`],
-/// [`toggle_checked_pens`]), the note names those states' homes and values.
+/// `CHECKED` by the state's own query asking it (0.8.0 spec §2's two queries,
+/// [`toggle_checked_in`], [`toggle_checked_pens`]), the note names those states' homes and values.
 pub(crate) fn toggle_stated_notes(
     r: Option<&native_theme::ResolvedTheme>,
 ) -> [Option<(&'static str, String)>; 3] {
@@ -663,7 +664,7 @@ pub(crate) fn toggle_stated_notes(
         (!drawn.is_empty()).then(|| {
             format!(
                 "not stated at rest; {}, where a rule states it for CHECKED with that state \
-                 (spec §2's two queries)",
+                 (0.8.0 spec §2's two queries)",
                 drawn.join(", ")
             )
         })
@@ -1293,7 +1294,7 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
                     &format!(
                         "not stated by the theme (layout.widget_gap): THEME_SETTINGS_GAP, \
                          {THEME_SETTINGS_GAP}px between the rows and between each label and its \
-                         control, the gpui showcase's own constant (spec §3.1)"
+                         control, the gpui showcase's own constant (unstated-sizes spec §3.1)"
                     ),
                 );
             }
@@ -1444,7 +1445,7 @@ fn settings_rows(app: &mut App, ui: &mut egui::Ui, body: demo::Applied) {
         .unwrap_or_default();
     let palette_rows = crate::app::palette_rows();
     let current_palette = app.settings.palette.unwrap_or(cli::NO_PALETTE).to_owned();
-    // Where High contrast resolved the theme without the palette chosen (spec §6, resolution
+    // Where High contrast resolved the theme without the palette chosen (0.8.0 spec §6, resolution
     // step 1), the hover text says that too.
     let mut palette_hover = crate::app::PALETTE_TOOLTIP.to_owned();
     if let Some(held) = app
@@ -1825,7 +1826,8 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
 }
 
-/// The content: the central panel surface fed from `theme.defaults`; the page tabs flush at its
+/// The content: the central panel surface fed from `colors.window.background` and
+/// `layout.window_margin` (`Surface::CentralPanel`); the page tabs flush at its
 /// top, then a theme error in a card, padded by the surface's own inner margin but for its
 /// bottom, and `add`, handed that margin to pad the page with inside the scroll area that holds
 /// it, so the area, and its bar, span the panel, as the gpui and iced content panels' do.
@@ -2140,7 +2142,7 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                     registry.note_last(
                         "padding",
                         "outside the input scope: the button's padding, one value per axis \
-                         (egui-0.37.0 src/theme/default_style.rs:155), button.border.padding \
+                         (egui-0.37.0 src/theme/default_style.rs:155), button.body(NONE).padding \
                          under the pair rule, egui's own 8 × 2 (src/style.rs:1568) on a pair \
                          the theme states neither side of",
                     );
@@ -2541,7 +2543,7 @@ pub(crate) fn about(app: &mut App, ui: &mut egui::Ui) {
             ui.set_max_width(w);
         }
         // The gpui showcase's About (`showcase-gpui/demo.rs:2783-2856`): its title, the name
-        // and version, then the description in `dialog.body_font` — the dialog role's `Body`
+        // and version, then the description in `dialog.body` — the dialog role's `Body`
         // slot and text colour (§5) — ending in the link to the Compatibility table at this
         // version's tag.
         close |= dialog_title(registry, ui, body, &chosen_icons, "About");

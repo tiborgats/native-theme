@@ -169,8 +169,8 @@ pub enum Surface {
     Card,
     /// `Panel::{left,right,top,bottom}(..).frame(..)` (`egui/src/containers/panel.rs:413`).
     Panel(PanelSide),
-    /// `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`): `defaults` chrome with
-    /// `layout.window_margin`
+    /// `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`): the base style's
+    /// `panel_fill`, `colors.window.background`, with `layout.window_margin`
     /// ([`LayoutMetrics::window_margin`](native_theme::LayoutMetrics::window_margin))
     /// as its inner margin on all four sides —
     /// the gap between the window's edge and its content, which is what the application's

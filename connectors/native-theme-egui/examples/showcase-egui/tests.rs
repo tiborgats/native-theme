@@ -778,7 +778,7 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 /// label, as the connector's pair rule gives a side the theme leaves unstated
 /// (native-theme-egui `src/convert.rs`, `to_button_padding`; `egui-0.37.0/src/style.rs:1568`), where
 /// the showcase set the padding to the tab's line width and "Containers", about as wide as
-/// `tab.min_width` 64, nearly touched its neighbours. Its galley lies at least that padding
+/// `tab.tab(NONE).min_size[0]` 64, nearly touched its neighbours. Its galley lies at least that padding
 /// inside the tab on both sides.
 #[test]
 fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
@@ -901,7 +901,7 @@ fn the_page_menu_lists_and_shows_every_page() {
     assert_eq!(harness.state().settings.page, Page::ThemeMap);
 }
 
-/// The side-panel toggle while the panel is open is checked (spec §10, rule 0a): under
+/// The side-panel toggle while the panel is open is checked (0.8.0 spec §10, rule 0a): under
 /// kde-breeze, which states the flat button's checked fill, it is painted in
 /// `button.body(CHECKED; variant=Flat).fill`, not in the flat button's pressed fill, and its
 /// Widget Info routes that home to the call that paints it.
@@ -1489,8 +1489,8 @@ fn the_switches_icons_keep_a_colour_stated_at_rest() {
 
 /// The side-panel toggle while the panel is open, under a theme that states no checked flat
 /// fill or label (macos-monterey light states neither), is egui's own selected button
-/// (`Button::selected`, spec §10, rule 0a): its frame is filled as the suggested-action button
-/// beside the Basic page's toggle, egui's selected one too, not in the flat button's pressed
+/// (`Button::selected`, 0.8.0 spec §10, rule 0a): its frame is filled as the suggested-action
+/// button beside the Basic page's toggle, egui's selected one too, not in the flat button's pressed
 /// fill, and its Widget Info names egui's own under *Not themeable*.
 #[test]
 fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() -> Result<(), String>
@@ -1627,7 +1627,7 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 /// A toggle that is on takes no other state's pen where the theme states the stroke for its
 /// state in a form egui cannot draw: windows-11 light, its `CHECKED | HOVER` stroke patched to
 /// sides of two widths, gives no hovered pen, so egui's own stays, not the checked pen at rest
-/// (spec §10, rule 0a; `pages::basic::toggle_on_pen`).
+/// (0.8.0 spec §10, rule 0a; `pages::basic::toggle_on_pen`).
 #[test]
 fn a_toggle_that_is_on_takes_no_other_states_pen() {
     use crate::pages::basic::toggle_on_pen;
@@ -1668,7 +1668,7 @@ fn a_toggle_that_is_on_takes_no_other_states_pen() {
 /// The side-panel toggle while the panel is open letters its label in
 /// `button.label(CHECKED; variant=Flat).color` where a rule states it, and in egui's own selected
 /// button's text colour, the suggested-action button's, where none does, never the flat button's
-/// pressed label (spec §10, rule 0a): on macos-monterey light, which states no checked flat
+/// pressed label (0.8.0 spec §10, rule 0a): on macos-monterey light, which states no checked flat
 /// colour, unpatched and with that label patched to the theme's `colors.window.border`. A
 /// freedesktop icon theme no host has ([`ABSENT_ICON_THEME`]) has the toggle show its label.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
@@ -2809,10 +2809,10 @@ fn every_page_names_its_inputs() {
 }
 
 /// Widget Info states what egui draws where a `mapping.toml` row records it in its `note` (E5,
-/// E7): under TEST_PRESET, which states no `button.border.padding` and a check box radius above
-/// egui's cap, a button's padding and least-height rows and a checked box's radius row carry
+/// E7): under TEST_PRESET, which states no `button.body(NONE).padding` and a check box radius
+/// above egui's cap, a button's padding and least-height rows and a checked box's radius row carry
 /// their row's note after the route: under [`UNSTATED_PRESET`], which states no
-/// `button.border.padding`, and whose check box radius is its `defaults.border.corner_radius`.
+/// `button.body(NONE).padding`, and whose check box radius is its `layout.corner_radius`.
 #[test]
 fn widget_info_carries_the_mapping_notes() -> Result<(), String> {
     let note = |manifest: &Manifest, home: &str| {
@@ -3130,7 +3130,7 @@ fn unchecked_preset() -> Result<(&'static str, native_theme::ResolvedTheme), Str
 
 /// Under a preset whose 0.8.0 theme states no checked colours (`button.body(CHECKED).fill`,
 /// `button.label(CHECKED).color`), the Basic page's "On" toggle is egui's own selected button
-/// (`pages::basic::toggle_on_at`, spec §10 rules 0 and 0a): painted in the fill and the label
+/// (`pages::basic::toggle_on_at`, 0.8.0 spec §10 rules 0 and 0a): painted in the fill and the label
 /// colour of the suggested-action button beside it, egui's selected one too, not in another
 /// state's colours, and its Widget Info names egui's own under *Not themeable* (M9-111).
 #[test]
@@ -3301,8 +3301,8 @@ fn the_toggle_takes_the_checked_colours_alone() -> Result<(), String> {
 }
 
 /// The mixed check box reads the mixed state from the 0.8.0 model (`native_theme_egui::mixed_checkbox`,
-/// spec §2 `from_state`): on kde-breeze with a rule for `INDETERMINATE` stating the box's fill
-/// and outline and the mark's colour, the box is painted in that fill and outline and its dash
+/// 0.8.0 spec §2 `from_state`): on kde-breeze with a rule for `INDETERMINATE` stating the box's
+/// fill and outline and the mark's colour, the box is painted in that fill and outline and its dash
 /// in that colour, and its label keeps the unchecked box's colour.
 #[test]
 fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
@@ -5375,7 +5375,8 @@ fn the_basic_page_applies_the_per_call_leaves() -> Result<(), String> {
 }
 
 /// M9-106 and M9-108: the per-call leaves the connector leaves to the application
-/// (`src/mapping.md`, `dialog.min_width` … `input.min_height`, DERIVED) reach the palette pages
+/// (`src/mapping.md`: `dialog.panel.min_size`, `dialog.panel.max_size`,
+/// `button.body(NONE).min_size[0]` and `input.field(NONE).min_size[1]`, DERIVED) reach the palette pages
 /// as they reach Basic. Under windows-11 set directly, which states every one: the Overlays
 /// page's modal is at least the 0.8.0 theme's `dialog.panel.min_size` and at most its
 /// `max_size`, under a patch whose least width is past the unpatched preset's
@@ -6334,7 +6335,7 @@ fn galley_rect(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) ->
 /// `.h_full().flex().items_center()`): under material-3, whose `list.header(NONE).min_size[1]`
 /// is taller than the header's line, the galleys of the Basic table's "Name", the Data table's "Theme"
 /// and the Theme Map's "Leaf" are each centred in their header row within half a pixel; under
-/// windows-11, whose `list.row_height` is taller than a body line, so are the Data table's and
+/// windows-11, whose `list.row(NONE).min_size[1]` is taller than a body line, so are the Data table's and
 /// the Theme Map's first body texts in their row. The Basic header row is its place
 /// (`basic.table.header`); a `TableBuilder`'s header row begins at its table's top, its first
 /// body row under it, each [`table_row`] of the installed 0.8.0 theme tall.
@@ -7215,7 +7216,7 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
 /// E5 (issue #4's leftovers): a hovered, unselected row is outlined, inside the row's fill and
 /// on its shape. The Basic list's first row, item 2 selected, on the 0.8.0 model: in
 /// `list.highlight(HOVER).stroke` where a rule states it, kde-breeze light's 1 px line, else in
-/// egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke` (spec §10, rule 0:
+/// egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke` (0.8.0 spec §10, rule 0:
 /// adwaita states none), the one `Shape::Rect` so stroked inside its place, with its fill's
 /// corners. The command palette's second row, the first highlighted: in the colour of
 /// `list.highlight(HOVER).stroke` where a rule states one, as wide as it states, else
@@ -7763,7 +7764,7 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
 }
 
 /// E7 (issue #4's leftovers): the Basic table's line under the header and its column line over
-/// the header take `list.header_separator_color` where the theme states it, the column line over
+/// the header take a table's `list.header_separator` fill where the theme states it, the column line over
 /// the rows `list.grid_color`: kde-breeze light's Breeze `WindowText` at `frameContrast`,
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
 /// none, and every line is the grid's.
@@ -7848,9 +7849,9 @@ fn the_table_headers_lines_take_the_header_separator_colour() {
 /// pressed query, so the page's pressed section
 /// (`the_basic_list_and_table_fills_keep_inside_the_frames_corners`) does not tell them apart.
 /// Patched with a fill of its own for `PRESSED`, which the query `HOVER | PRESSED` takes, its
-/// two flags of one exclusive group (spec §2's evaluation, step 1), and differs from the hovered one,
-/// pressed takes it and hovered keeps its own; at rest none does, nor any state without an
-/// installed 0.8.0 theme, egui's own header having no hover.
+/// two flags of one exclusive group (0.8.0 spec §3's evaluation, step 1), and differs from the
+/// hovered one, pressed takes it and hovered keeps its own; at rest none does, nor any state
+/// without an installed 0.8.0 theme, egui's own header having no hover.
 #[test]
 fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), String> {
     use crate::pages::basic::header_section_fill;
@@ -7891,8 +7892,8 @@ fn a_header_section_takes_the_pressed_fill_else_the_hovered_one() -> Result<(), 
 }
 
 /// The Basic list's and table's rows are drawn as the spec's list `row`, then `highlight` over
-/// it (spec §5, "The list's `row` and `highlight`"): no bundled preset states a fill for a row
-/// that is not an alternate one (each states the alternate stripe alone, and neither the list
+/// it (0.8.0 spec §5, "The list's `row` and `highlight`"): no bundled preset states a fill for a
+/// row that is not an alternate one (each states the alternate stripe alone, and neither the list
 /// nor the table is striped), so kde-breeze light is patched with one, the window border, for
 /// the rows that are not alternate ones. Each visible list row and each table row is then
 /// filled in it across its whole place, and the selected one's highlight fill is painted after
@@ -8001,7 +8002,7 @@ fn a_list_row_is_filled_in_its_stated_fill_under_its_highlight() -> Result<(), S
 
 /// The swap of `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md` 7.H.2, on the 0.8.0
 /// model: a selected list or table row is asked with `UNFOCUSED_VIEW` while the window is not
-/// active (spec §5, the list's `highlight`). A pass with `RawInput::focused` false, which
+/// active (0.8.0 spec §5, the list's `highlight`). A pass with `RawInput::focused` false, which
 /// egui_kittest otherwise keeps true, paints the table's and the list's selected rows under
 /// kde-breeze light in `list.highlight(SELECTED | UNFOCUSED_VIEW).fill` lettered
 /// `list.item_label(SELECTED | UNFOCUSED_VIEW).color`, which differ from the focused pair; a
@@ -8112,7 +8113,7 @@ fn a_selected_row_takes_the_unfocused_pair_while_the_window_is_not_active() {
 /// (`style::roles::fit_row_padding`), where egui's `Button`, which takes the stated height as
 /// its least (`interact_size.y`), drew the row 27 tall; at 1.5 and 1.75 each is the
 /// stated height or the line box of its font at its scaled size and line height, rounded up,
-/// plus its padding (`list.border.padding`, the menu's button padding), whichever is more,
+/// plus its padding (`list.row(NONE).padding`, the menu's button padding), whichever is more,
 /// computed from the 0.8.0 theme at test time ([`rule`], its sizes scaled already): 1.75 puts macos-monterey's menu line box at 36.09, which
 /// egui's own growth would leave a pixel short of the rounded-up 37.
 #[test]
@@ -8201,7 +8202,7 @@ fn stated_list_and_menu_rows_hold_their_text_at_every_text_scale() -> Result<(),
 /// (`demo::lined`), is exactly the rule's height. The Containers page's two egui headers in the
 /// expander scope are the stated height at 1, and above 1 the taller of the rule and their plain
 /// title with its padding. At 1.5 kde-breeze's 13 px title (its 10 pt in whole pixels,
-/// `defaults.font_whole_pixels`) is 19.5, its line box 26.52 at its 1.36 line height, 27
+/// `typography.font_whole_pixels`) is 19.5, its line box 26.52 at its 1.36 line height, 27
 /// rounded up, so a header with its 7 + 7 padding is 41, past the stated 40; its egui headers'
 /// plain title is a 27 px row, also 41 with that padding. At 2 the line box is 35.36, 36
 /// rounded up, so the rule is 50 where the title's 35 px row and its padding are 49: all three
@@ -8861,7 +8862,7 @@ fn groups_and_columns_are_a_section_gap_apart() {
     );
 }
 
-/// Spec §10 rule 0 (M9-105 had none): under macos-tahoe's 0.8.0 theme, which states no
+/// 0.8.0 spec §10 rule 0 (M9-105 had none): under macos-tahoe's 0.8.0 theme, which states no
 /// `layout.section_gap`, the Basic page puts egui's own gaps where the theme states none, as
 /// `column_count` counts: adjacent columns' `Ui`s the page style's `item_spacing.x` apart, egui's
 /// gap between columns (egui-0.37.0 `src/ui.rs:2665`), and in each column the second group's
@@ -9533,7 +9534,7 @@ fn the_page_tabs_scroll_the_open_tab_into_view() {
 
 /// docs/platform-facts.md §2.11 `active_outward_corner_radius`: under windows-11 with a radius
 /// of 4 and its outline of 1, each of the three tab bars draws the selected tab's two flares
-/// with the numbers every connector's test shares (spec §12.2) -- the left about
+/// with the numbers every connector's test shares (GPUI Kit 0.8.0 spec §12.2) -- the left about
 /// `(x0 - 3, y1 - 4)`, clipped to `[x0 - 3, x0 + 1] x [y1 - 4, y1]`, the right about
 /// `(x1 + 3, y1 - 4)`, clipped to `[x1 - 1, x1 + 3] x [y1 - 4, y1]`; in each, the fill an
 /// annulus from 3 to `4 * sqrt(2) + 1` in the selected tab's fill, then the outline one from 3
@@ -9999,7 +10000,7 @@ fn the_basic_page_makes_room_for_both_flares() -> Result<(), String> {
     Ok(())
 }
 
-/// Spec §10 rule 0, per length: the Basic page's column rule takes a layout length the theme
+/// 0.8.0 spec §10 rule 0, per length: the Basic page's column rule takes a layout length the theme
 /// leaves unstated as the space egui itself puts at that place, never 0 — the page margin as
 /// egui's own central panel margin (egui-0.37.0 `src/containers/frame.rs:191-193`,
 /// `inner_margin(8)`), the gap between columns and between a row's widgets as the page style's
@@ -10051,7 +10052,7 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
     Ok(())
 }
 
-/// Spec §10 rule 0 for the scroll bar (G2 review fix 3): the connector writes the egui scroll
+/// 0.8.0 spec §10 rule 0 for the scroll bar (G2 review fix 3): the connector writes the egui scroll
 /// style only where the theme states both the groove's and the thumb's width (`style/derived.rs`,
 /// `apply_base`), else egui's own `ScrollStyle` stays, so the column rule takes the bar's
 /// floating and its width both from the theme only then, and else both from the page style:
@@ -10117,8 +10118,8 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
     Ok(())
 }
 
-/// Spec §10 rule 0 for `tab.item_gap` (ES-G2d question 3): the column rule counts the two tabs
-/// the gap the tab bar lays them out apart, `tab.item_gap` where stated and else the page
+/// 0.8.0 spec §10 rule 0 for `tab.item_gap` (ES-G2d question 3): the column rule counts the two
+/// tabs the gap the tab bar lays them out apart, `tab.item_gap` where stated and else the page
 /// style's `item_spacing.x`, which the tab scope keeps (`demo::TabLook::of`), never 0: under
 /// windows-11's 0.8.0 theme, whose widest fixed-width control is the two tabs, with its tab gap
 /// unstated, the widest control grows with the page style's `item_spacing.x`, set to two
@@ -10166,8 +10167,8 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
 /// that leaves `tab.item_gap` unstated (ios-13, macos-monterey, macos-tahoe, material-3), the two
-/// tabs stand the tab scope's own `item_spacing.x` apart (spec §10 rule 0), the gap egui lays a
-/// row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
+/// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
+/// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
 /// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
 /// the stated gap. A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
 /// 0.8.0 theme.
@@ -11916,7 +11917,7 @@ const ALLOWED_STYLE_LITERALS: &[(&str, &str)] = &[
     (
         "button_min_size",
         "the 0.0 is no least height: a Button raises its own to interact_size.y, \
-         button.min_height in the button scope (egui 0.36.2 src/widgets/button.rs:306-309)",
+         button.body(NONE).min_size[1] in the button scope (egui 0.36.2 src/widgets/button.rs:306-309)",
     ),
     (
         "input_min_size",
@@ -13114,8 +13115,8 @@ fn the_flat_buttons_padding_routes_name_what_pads_them() -> Result<(), String> {
 }
 
 /// Widget Info's Copy box keeps the scope's own button padding on a side the theme leaves
-/// unstated (spec §10, rule 0), as egui's other buttons do, and takes each stated side: on every
-/// preset in both schemes, each side of `info::copy_padding` is `button.body(NONE).padding`'s
+/// unstated (0.8.0 spec §10, rule 0), as egui's other buttons do, and takes each stated side: on
+/// every preset in both schemes, each side of `info::copy_padding` is `button.body(NONE).padding`'s
 /// where stated, else `Spacing::button_padding`'s, `y` above and below and `x` left and right;
 /// at least one preset leaves a side unstated, so the fallback is tested; without a 0.8.0 theme
 /// all four are the scope's own.
@@ -13742,9 +13743,9 @@ fn info_row_value(harness: &Harness<'_, App>, leaf: &str) -> String {
 
 /// Every font label names the family egui draws, as the atlas records it: the status bar's
 /// font item, the Theme tab's `font_family` and `mono_font_family` rows, Widget Info's
-/// `defaults.font.family` row (hover a Basic group heading), its `switch.label(NONE)` row (the
-/// Basic "Off" switch), its `defaults.mono_font` row (the Basic "Monospace" line) and its
-/// `button.font` row (the Basic "Button"), under windows-11, set directly as `--theme` does not
+/// `typography.body.family` row (hover a Basic group heading), its `switch.label(NONE)` row (the
+/// Basic "Off" switch), its `typography.monospace` row (the Basic "Monospace" line) and its
+/// `button.label(NONE)` row (the Basic "Button"), under windows-11, set directly as `--theme` does not
 /// take it here. Conditioned on the host: where the system lacks "Segoe UI", the
 /// atlas notes it and the labels name the substitute drawn in its place (fontconfig's match on
 /// Linux); where it has it, the stated name alone; and without feature `system-fonts`,
@@ -13863,7 +13864,7 @@ fn other_font_label(
 
 /// A widget font whose stated family is not the body's is named by the face egui draws it in,
 /// the body's, which is where egui draws every font but the monospace one (the connector's
-/// never-`Name` invariant, spec §8.1, §5.8 item 7): `button.font.family` set to "Noto Serif"
+/// never-`Name` invariant, spec §8.1, §5.8 item 7): `button.label(NONE).family` set to "Noto Serif"
 /// on kde-breeze, as a reader's own widget font would state it (KDE's `menuFont`, Windows'
 /// menu font), hover the Basic "Button".
 #[test]
@@ -14703,8 +14704,8 @@ fn a_checked_tool_icon_takes_a_rule_for_its_state_with_checked() -> Result<(), S
 }
 
 /// A checked-look site keeps its look at rest under the pointer and pressed only where the
-/// theme states its value for `CHECKED` by neither of spec §2's two queries (`from_state`): on
-/// every preset with `widget`'s `property` first stated by a rule of no state (`base`), which
+/// theme states its value for `CHECKED` by neither of 0.8.0 spec §2's two queries (`from_state`):
+/// on every preset with `widget`'s `property` first stated by a rule of no state (`base`), which
 /// clears the bit of the query at `CHECKED` alone, a rule for `CHECKED | HOVER` (`CHECKED |
 /// PRESSED`) alone, stating `value`, gives `drawn` in that state, as `home_patch_toml`
 /// (`tools/showcase-support`) states such a home, and a rule for `HOVER` (`PRESSED`) alone
@@ -15540,7 +15541,7 @@ fn scope_style(
 /// (kde-breeze light patched to twice its stated hover width, which the unpatched
 /// `toolbar.button(HOVER)` width is not), and where none does, the scope's own hovered
 /// and pressed button's (windows-11 light states neither, and its scope's own button is
-/// outlined, spec §10 rule 0). The Command Palette
+/// outlined, 0.8.0 spec §10 rule 0). The Command Palette
 /// button, hovered and then pressed, is painted in that pen.
 #[test]
 fn a_chrome_tool_buttons_outline_is_the_toolbar_scopes() -> Result<(), String> {
@@ -16741,8 +16742,8 @@ fn the_basic_tables_record_names_egui_own_row() -> Result<(), String> {
     Ok(())
 }
 
-/// G2 review fix 7, spec §10 rule 0: the Basic table's cell text sits a side of the padding the
-/// theme states in from its row's and header's left edge, `list.row(NONE).padding` and
+/// G2 review fix 7, 0.8.0 spec §10 rule 0: the Basic table's cell text sits a side of the padding
+/// the theme states in from its row's and header's left edge, `list.row(NONE).padding` and
 /// `list.header(NONE).padding` of the table (`ListVariant::Table`), and where the theme leaves it
 /// unstated egui_extras' own inset, half the List scope's `item_spacing.x`
 /// (`pages::basic::table_cell_inset`), never 0, under every bundled preset in light; at least
@@ -16804,7 +16805,7 @@ fn the_basic_tables_unstated_cell_padding_is_egui_extras_own() -> Result<(), Str
     Ok(())
 }
 
-/// Spec §10 rule 0: a stated horizontal cell padding is drawn, in all three tables alike
+/// 0.8.0 spec §10 rule 0: a stated horizontal cell padding is drawn, in all three tables alike
 /// (`pages::basic::CellSides`). Under kde-breeze with the table's `list.header(NONE)` and
 /// `list.row(NONE)` padding patched to unequal sides, the header's unlike the row's, each a
 /// multiple of egui_extras' own half `item_spacing.x`: in the Data and Theme Map pages'
@@ -17226,8 +17227,8 @@ fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32
 /// hovered state and none pressed (`button.body(PRESSED; variant=Primary).stroke` stated as
 /// none), the primary button is outlined at rest in that pen composited over its fill, as egui
 /// ends the fill at the stroke's inner edge, hovered in the button scope's own hovered entry,
-/// egui's treatment of that state, never the resting pen (spec §10, rule 0), and pressed in no
-/// pen.
+/// egui's treatment of that state, never the resting pen (0.8.0 spec §10, rule 0), and pressed in
+/// no pen.
 #[test]
 fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), String> {
     use native_theme::{ButtonQuery, PartStated, Stroke, WidgetState};
@@ -17359,7 +17360,7 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
 
 /// Under macos-monterey light, which states no focused outline for the primary button
 /// (`button.body(FOCUS_VISIBLE; variant=Primary).stroke`), the focused primary is drawn in the
-/// button scope's own active entry, egui's treatment of a focused button (spec §10, rule 0).
+/// button scope's own active entry, egui's treatment of a focused button (0.8.0 spec §10, rule 0).
 #[test]
 fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), String> {
     use native_theme::{ButtonQuery, PartStated, WidgetState};
@@ -17722,9 +17723,9 @@ fn the_toggles_icon_is_loaded_in_the_stated_flat_icon_colour() -> Result<(), Str
 }
 
 /// The Pages menu's caret, a bundled Material icon, loads in `button.icon(NONE;
-/// variant=Flat).color` where the theme states it (spec §10, rule 0), as the closed side-panel
-/// toggle's icon does (`chrome::toggle_icon_colour`): kde-breeze light states none; with that
-/// home patched to a mark, the caret is painted from the texture its key takes tinted in the
+/// variant=Flat).color` where the theme states it (0.8.0 spec §10, rule 0), as the closed
+/// side-panel toggle's icon does (`chrome::toggle_icon_colour`): kde-breeze light states none; with
+/// that home patched to a mark, the caret is painted from the texture its key takes tinted in the
 /// mark, a cache hit of the same key in the same context, so a caret loaded in any other colour
 /// fails; with `button.icon(HOVER; variant=Flat).color` patched to another mark, the caret under
 /// the pointer is painted from that mark's texture, in the state of the menu button's previous
@@ -17843,7 +17844,7 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
     Ok(())
 }
 
-/// The On toggle and the edit switch treat a checked fill egui cannot paint by one rule (spec
+/// The On toggle and the edit switch treat a checked fill egui cannot paint by one rule (0.8.0 spec
 /// §10, rule 0, per property; rule 4): under macos-tahoe light, which states the checked fills
 /// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to layers that are
 /// all gradients leaves the hovered one at the fill stated for `CHECKED` alone, that colour

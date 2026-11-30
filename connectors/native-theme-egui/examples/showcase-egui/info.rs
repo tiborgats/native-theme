@@ -906,7 +906,7 @@ pub(crate) const COPY_PAD_FLAT: &str = "not drawn: info::widget_tab pads the Cop
 /// The route of a disabled checked box's own label colour.
 const CHECKED_DISABLED_LABEL: &str = "egui: the check box's SelectedDisabled cell's text, \
      visuals.override_text_color, checkbox.label(DISABLED|CHECKED).color where a rule states it \
-     for DISABLED by spec §2's two queries, else the Disabled cell's, \
+     for DISABLED by 0.8.0 spec §2's two queries, else the Disabled cell's, \
      checkbox.label(DISABLED).color where stated; on a stated disabled fill with no disabled mark \
      stated, the mark too, visuals.widgets.inactive.fg_stroke; faded by the scope's \
      disabled_alpha (native-theme-egui next/build.rs, variant_source; style/variants.rs, \
@@ -2377,10 +2377,10 @@ pub(crate) const TOGGLE_ON_PRESSED_PEN: &str = "egui: per call, Button::stroke, 
 /// the theme states no checked stroke, and which the checked pen covers where it does.
 pub(crate) const TOGGLE_ON_REST_EDGE: &str = "egui: the toggle while on is egui's selected button, \
      which keeps the widget state's pen, visuals.widgets.inactive.bg_stroke at rest, which \
-     the atlas sets from this (mapping.toml, button.border.color; egui 0.37.0 src/style.rs, \
-     Style::interact_selectable), where no rule states button.body(CHECKED).stroke for CHECKED; \
-     where one does, Button::stroke draws that pen instead, so this colour is not drawn on it: \
-     windows-11 states it, ToggleButtonBorderBrushChecked's three sides, \
+     the atlas sets from this (mapping.toml, button.body(NONE).stroke.color; egui 0.37.0 \
+     src/style.rs, Style::interact_selectable), where no rule states button.body(CHECKED).stroke \
+     for CHECKED; where one does, Button::stroke draws that pen instead, so this colour is not \
+     drawn on it: windows-11 states it, ToggleButtonBorderBrushChecked's three sides, \
      ControlStrokeColorOnAccentDefault #14FFFFFF, the same under the pointer and none pressed \
      (pages::basic::toggle_on_pen)";
 
@@ -2388,7 +2388,7 @@ pub(crate) const TOGGLE_ON_REST_EDGE: &str = "egui: the toggle while on is egui'
 /// theme states one, as [`TOGGLE_ON_REST_EDGE`] the colour.
 pub(crate) const TOGGLE_ON_REST_WIDTH: &str = "egui: the toggle while on is egui's selected \
      button, which keeps the widget state's pen, visuals.widgets.*.bg_stroke.width in the button \
-     scope, which the atlas sets from this (mapping.toml, button.border.line_width; egui \
+     scope, which the atlas sets from this (mapping.toml, button.body(NONE).stroke.width; egui \
      0.37.0 src/style.rs, Style::interact_selectable), where no rule states \
      button.body(CHECKED).stroke for CHECKED; where one does, Button::stroke draws that pen at \
      its own width instead, so this width is not drawn on it: windows-11 states it \
@@ -2758,7 +2758,7 @@ fn note(ui: &mut egui::Ui, text: impl Into<String>, weak: bool) -> egui::Respons
 
 /// A name over its value, one label, the gpui showcase's inspector `row` and note line
 /// (`showcase-gpui/inspector.rs:546-554`, `:930-931`): the name in the weak text colour
-/// (gpui's `muted_foreground` is `defaults.muted_color`, as egui's `weak_text_color` is, parity
+/// (gpui's `muted_foreground` is `colors.window.foreground_muted`, as egui's `weak_text_color` is, parity
 /// rule R3), the value and each line after it in the text colour, all in the side panel's font
 /// (`sidebar.item_label(NONE)`, `Body` in the sidebar scope), wrapping.
 pub(crate) fn key_value(ui: &mut egui::Ui, key: &str, lines: &[String]) -> egui::Response {
@@ -2802,7 +2802,7 @@ pub(crate) fn swatch_cell(
 /// 0.8.0 theme `r`: `layout.border_width` wide, `layout.corner_radius` round, in
 /// `colors.window.border`, as the gpui showcase's `demo_frame` frames it; where the theme states
 /// no border colour, or without an installed 0.8.0 theme, egui's own line of a plain box,
-/// `widgets.noninteractive.bg_stroke` (spec §10, rule 0), and no rounding without a theme.
+/// `widgets.noninteractive.bg_stroke` (0.8.0 spec §10, rule 0), and no rounding without a theme.
 fn paint_swatch(ui: &egui::Ui, r: Option<&ResolvedTheme>, rect: egui::Rect, colour: egui::Color32) {
     let own = ui.visuals().widgets.noninteractive.bg_stroke;
     let (radius, stroke) = r.map_or((egui::CornerRadius::ZERO, own), |r| {
@@ -2831,7 +2831,7 @@ pub(crate) const INFO_HINT: &str = "Hover any widget to see what the theme sets 
 /// `sidebar.item_label(NONE).color`, the title and the section names at `SEMIBOLD_WEIGHT`, the
 /// lines under the rows in `colors.window.foreground_muted`; every line one line tall, the
 /// text's size × `typography.line_height_multiplier`. Where the theme states no colour, or
-/// without an installed 0.8.0 theme, egui's own text and weak text colours of the scope (spec
+/// without an installed 0.8.0 theme, egui's own text and weak text colours of the scope (0.8.0 spec
 /// §10, rule 0); without one, egui's own line, the font's row height.
 struct InfoText {
     regular: egui::FontId,
@@ -2921,7 +2921,7 @@ fn painted(ui: &egui::Ui, rect: egui::Rect, galley: &egui::Galley) -> egui::Rect
 /// Widget Info's Copy box's padding, top, right, bottom, left: each side
 /// `button.body(NONE).padding` of the installed 0.8.0 theme `r` states, else the scope's own
 /// button padding `own` (`Spacing::button_padding`, `y` above and below, `x` left and right), as
-/// egui's other buttons keep it on a side the theme leaves unstated (spec §10, rule 0).
+/// egui's other buttons keep it on a side the theme leaves unstated (0.8.0 spec §10, rule 0).
 pub(crate) fn copy_padding(own: egui::Vec2, r: Option<&ResolvedTheme>) -> [f32; 4] {
     let [top, right, bottom, left] = r.map_or([None; 4], |r| {
         native_theme_egui::padding_of(&r.button.body(WidgetState::NONE))
@@ -2944,8 +2944,8 @@ pub(crate) fn copy_padding(own: egui::Vec2, r: Option<&ResolvedTheme>) -> [f32; 
 /// pointer and while pressed or focused filled, outlined and lettered as
 /// `button.body(HOVER|PRESSED; variant=Flat)` and its label state, the outline focused
 /// `FOCUS_VISIBLE`'s, where a rule states them for the state, else egui's own
-/// (`flat_button`; spec §10, rule 0). All of the installed 0.8.0 theme `r`. The content records nothing (§10.4); it
-/// places the Widget Info elements of `docs/showcase-elements.toml`.
+/// (`flat_button`; 0.8.0 spec §10, rule 0). All of the installed 0.8.0 theme `r`. The content
+/// records nothing (§10.4); it places the Widget Info elements of `docs/showcase-elements.toml`.
 pub(crate) fn widget_tab(
     ui: &mut egui::Ui,
     r: Option<&ResolvedTheme>,

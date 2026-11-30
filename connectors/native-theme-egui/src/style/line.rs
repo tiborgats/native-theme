@@ -9,7 +9,7 @@
 
 use egui::Color32;
 
-/// Where a stroke lies against its box's edge (spec §2, `StrokeAlign`).
+/// Where a stroke lies against its box's edge (0.8.0 spec §2, `StrokeAlign`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineAlign {
     Outside,
