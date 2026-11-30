@@ -15,7 +15,7 @@
 # Do not edit by hand.
 
 [native-theme-gpui]
-commit = "b5f4f28a737bf265e607017e32215e27aebd3a2b"
+commit = "191bac8356127a0d4e1f484657a62bb078683ac8"
 generated = "2026-11-30"
 sources = "07d204b72e72e3fb008c658e0a03081d30fe904ad4334703787a8cfe57914295"
 
@@ -36,7 +36,7 @@ gpui-kit-assets = "0.10.0"
 gpui-pre = "0.3.12"
 
 [native-theme-iced]
-commit = "b5f4f28a737bf265e607017e32215e27aebd3a2b"
+commit = "191bac8356127a0d4e1f484657a62bb078683ac8"
 generated = "2026-11-30"
 sources = "c60b1a19b7e5654f44fb01c355e0b5c28ef6a3e79922cff8944744d20906f933"
 
@@ -49,7 +49,7 @@ iced_test = "0.14.0"
 iced_widget = "0.14.2"
 
 [native-theme-egui]
-commit = "b5f4f28a737bf265e607017e32215e27aebd3a2b"
+commit = "191bac8356127a0d4e1f484657a62bb078683ac8"
 generated = "2026-11-30"
 sources = "b4cc76e09eb244ae57a8823fa7427279b3e5eb2ee34ebdb08926421a127e23a2"
 
