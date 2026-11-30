@@ -913,6 +913,32 @@ fn a_progress_bar_outline_stays_where_its_corners_are_egui_s() -> TestResult {
     Ok(())
 }
 
+/// A progress bar whose theme gives it neither corners egui can draw as one radius nor an
+/// outline is still drawn in the progress bar role's scope, so its fill is the theme's.
+#[test]
+fn a_progress_bar_without_corners_or_outline_takes_the_themes_fill() -> TestResult {
+    use crate::progress_bar::Bar;
+    let patch = "[[widgets.progress_bar.rules]]\nstates = []\n\
+                 track.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
+                 bottom_left = 4 } }\n\
+                 track.stroke = \"none\"\nfill.fill = \"#ff00ff\"\n";
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let bar = Bar::of(&patched(Preset::KdeBreeze, patch)?);
+    assert_eq!(bar.radius, None);
+    assert_eq!(bar.outline, None);
+    let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+    let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(200.0));
+    let _ = response(&ctx, at(1.0), add);
+    let (out, _) = response(&ctx, at(1.0), add);
+    assert!(
+        flat(&out.shapes)
+            .into_iter()
+            .any(|s| matches!(s, egui::Shape::Rect(rect) if rect.fill == magenta)),
+        "the bar is not filled in the theme's progress fill"
+    );
+    Ok(())
+}
+
 /// A link's stated underline underlines it at rest, and a hover fill a rule for `HOVER`
 /// states is the layer laid over its background under the pointer.
 #[test]

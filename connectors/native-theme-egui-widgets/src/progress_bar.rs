@@ -8,29 +8,21 @@ use native_theme_egui::{Role, ThemeAtlas};
 use crate::parts::Parts;
 use crate::{reads, scope};
 
-/// A determinate progress bar: egui's own, in the `Role::ProgressBar` scope, rounded
-/// `progress_bar.border.corner_radius` and outlined `progress_bar.border.line_width` wide in
-/// `progress_bar.border.color`.
+/// A determinate progress bar: egui's own in the `Role::ProgressBar` scope,
+/// with the theme's corner radius, minimum width, and optional track outline
+/// (`progress_bar`).
 ///
-/// **Tier W.** One `egui::ProgressBar` in the progress bar role's scope, whose cell carries
-/// `progress_bar.fill_color`, `.track_color` and `.track_height` (the connector's
-/// `Role::ProgressBar`), with two per-instance calls: `ProgressBar::corner_radius` takes the
-/// stated radius, and the stated outline is stroked inside the bar's rectangle over what egui
-/// painted. `ProgressBar::ui` paints only filled rectangles and a galley, no outline
-/// (`egui/src/widgets/progress_bar.rs:130-204`), and has no builder for one. KDE's Breeze
-/// strokes its groove 1px in the window text at 20 %; GNOME and Windows draw none and state a
-/// width of 0 (`docs/platform-facts.md` §2.10), so nothing is stroked there. Everything else
-/// is egui's: layout, the fill, and accessibility (`Role::ProgressIndicator`).
+/// **Tier W.** Wraps `egui::ProgressBar` in `Role::ProgressBar` (which
+/// carries the fill, track colour, and track height) and applies
+/// `progress_bar.track(NONE)`'s minimum width, corner radius, and inset stroke
+/// (egui's built-in `ProgressBar` paints no outline on its own). Layout, fill,
+/// and accessibility (`Role::ProgressIndicator`) remain egui's.
 ///
-/// As wide as the `Ui`'s available width, at least `progress_bar.min_width`, or
-/// `desired_width`: egui's own rule, the theme's floor in place of egui's 96
-/// (`egui/src/widgets/progress_bar.rs:113-114`).
-///
-/// With no atlas installed, or a radius or width that is not finite, it adds
-/// `egui::ProgressBar` with no change but the width; with no atlas, or a `min_width` that is
-/// not finite, egui's floor stands. Under an atlas of the 0.8.0 model each of
-/// `progress_bar.track(NONE)`'s corners and stroke the theme leaves unstated, or states in a
-/// form egui cannot draw, is egui's own: half the bar's height, no outline.
+/// As wide as the `Ui`'s available width, at least `progress_bar.track(NONE)`'s
+/// minimum width (egui's own floor where unstated), or [`Self::desired_width`].
+/// A radius or stroke left unstated is egui's own: half the bar's height, no
+/// outline. With no atlas installed it adds `egui::ProgressBar` with no change
+/// but the width.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct ProgressBar {
     progress: f32,
@@ -54,12 +46,11 @@ impl ProgressBar {
         self
     }
 
-    /// Whether the bar shows egui's busy animation while `progress` is below `1.0`, as
-    /// `egui::ProgressBar::animate`: an indeterminate bar, repainted every frame. Under the
-    /// stated corner radius egui pulses the fill and draws no spinning arc, its own rule for a
-    /// bar given a radius (`egui/src/widgets/progress_bar.rs:78-80`, `:163`). Under reduced
-    /// motion (the atlas's `AccessibilityPreferences::reduce_motion`) the bar holds still, as
-    /// the crate's [`Spinner`](crate::spinner::Spinner) does.
+    /// Whether the bar shows egui's busy animation while `progress` is below
+    /// `1.0`, as `egui::ProgressBar::animate`. Under a stated corner radius,
+    /// egui pulses the fill rather than drawing a spinning arc. Under reduced
+    /// motion (the atlas's `AccessibilityPreferences::reduce_motion`) the bar
+    /// holds still, as the crate's [`Spinner`](crate::spinner::Spinner) does.
     pub fn animate(mut self, animate: bool) -> Self {
         self.animate = animate;
         self
@@ -70,9 +61,10 @@ impl ProgressBar {
 /// each `None` where the theme states none egui can draw and egui's own stays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Bar {
-    /// `progress_bar.min_width`.
+    /// `progress_bar.track(NONE)`'s minimum width.
     pub(crate) min_width: Option<f32>,
-    /// `progress_bar.border.corner_radius`; `None`, egui's own, half the bar's height.
+    /// `progress_bar.track(NONE)`'s corners as one radius; `None`, egui's own, half the bar's
+    /// height.
     pub(crate) radius: Option<f32>,
     /// The outline's width and colour where it has one wider than nothing; `None`, egui's own
     /// bar, which has no outline.
@@ -117,7 +109,7 @@ impl egui::Widget for ProgressBar {
         let bar = egui::ProgressBar::new(progress).animate(animate && !still);
         let Some(Bar {
             radius, outline, ..
-        }) = read.filter(|b| b.radius.is_some() || b.outline.is_some())
+        }) = read
         else {
             let bar = sized(bar, ui, desired_width, min_width);
             return ui.add(bar);
