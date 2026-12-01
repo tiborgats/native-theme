@@ -13383,7 +13383,10 @@ fn no_row_is_outlined_where_the_hover_stroke_is_0_wide_or_none(cx: &mut TestAppC
 /// outlined in the stroke a rule states for `menu.item(PRESSED)`, else the
 /// hover outline (`demo::menu_pressed_edge`), under
 /// kde-breeze light: the Theme menu's System row, its Preferences row with
-/// the shortcut, and the Overlays page's first application-drawn row. Each
+/// the shortcut, which is lettered `menu.shortcut(HOVER).color` on the
+/// highlighted row and `menu.shortcut(PRESSED).color` while pressed
+/// (`MenuRowsLook::shortcut`), and the Overlays page's first
+/// application-drawn row. Each
 /// text colour is the one the frame laid the text out in
 /// (`elements::label_probe`). The press only: a release on the row runs its
 /// action, which closes the menu and switches the theme, so the button is
@@ -13431,13 +13434,25 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         text.is_some() && text != hover_text,
         "kde-breeze light no longer states a pressed menu text apart from its hover text, which this test reads"
     );
+    let shortcut_hover = state_text_color_of(&r.menu.shortcut(WidgetState::HOVER));
+    let shortcut_pressed = state_text_color_of(&r.menu.shortcut(WidgetState::PRESSED));
+    assert!(
+        shortcut_hover.is_some()
+            && shortcut_pressed.is_some()
+            && shortcut_hover != hover_text
+            && shortcut_pressed != text,
+        "kde-breeze light no longer states a hovered and a pressed menu shortcut apart from the label's, which this test reads"
+    );
     let ui = read(&mut cx, &showcase, |this, _| this.info_ui.clone());
     let far = point(px(1200.), px(8900.));
-    let pressed = |cx: &mut VisualTestContext, row: &'static str, texts: &[String]| {
+    // `texts`: each text's probe and its colour on the highlighted row.
+    let pressed = |cx: &mut VisualTestContext,
+                   row: &'static str,
+                   texts: &[(String, Option<gpui::Hsla>)]| {
         let lettered = |cx: &mut VisualTestContext| -> Vec<Option<gpui::Hsla>> {
             cx.update(|_window, cx| {
                 let colours = &ui.read(cx).label_colours;
-                texts.iter().map(|t| colours.get(t).copied()).collect()
+                texts.iter().map(|(t, _)| colours.get(t).copied()).collect()
             })
         };
         hover(cx, far);
@@ -13451,8 +13466,11 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         );
         assert_eq!(
             lettered(cx),
-            vec![hover_text; texts.len()],
-            "{row} under the pointer: its text is not menu.item_label(HOVER).color, so its press proves nothing"
+            texts
+                .iter()
+                .map(|(_, hovered)| *hovered)
+                .collect::<Vec<_>>(),
+            "{row} under the pointer: its text is not menu.item_label(HOVER).color, or its shortcut's menu.shortcut(HOVER).color, so its press proves nothing"
         );
         cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
@@ -13473,7 +13491,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         pressed(
             &mut cx,
             "menu-row-System",
-            &["menu-row-label-System".to_owned()]
+            &[("menu-row-label-System".to_owned(), hover_text)]
         ),
         (fill, edge, vec![text]),
         "the pressed System row is not filled with menu.item(PRESSED).fill, lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
@@ -13483,12 +13501,12 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
             &mut cx,
             "menu-row-Preferences…",
             &[
-                "menu-row-label-Preferences…".to_owned(),
-                "menu-row-shortcut-Preferences…".to_owned(),
+                ("menu-row-label-Preferences…".to_owned(), hover_text),
+                ("menu-row-shortcut-Preferences…".to_owned(), shortcut_hover),
             ],
         ),
-        (fill, edge, vec![text, text]),
-        "the pressed Preferences row is not filled with menu.item(PRESSED).fill, its label and shortcut lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
+        (fill, edge, vec![text, shortcut_pressed]),
+        "the pressed Preferences row is not filled with menu.item(PRESSED).fill, its label lettered menu.item_label(PRESSED).color and its shortcut menu.shortcut(PRESSED).color, outlined in the pressed stroke or the hover outline"
     );
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -13497,7 +13515,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         pressed(
             &mut cx,
             "overlays-menu-row-undo",
-            &["overlays-menu-row-undo-label".to_owned()],
+            &[("overlays-menu-row-undo-label".to_owned(), hover_text)],
         ),
         (fill, edge, vec![text]),
         "the Overlays page's pressed first menu row is not filled with menu.item(PRESSED).fill, lettered menu.item_label(PRESSED).color, outlined in the pressed stroke or the hover outline"
@@ -13548,7 +13566,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         pressed(
             &mut cx,
             "overlays-menu-row-undo",
-            &["overlays-menu-row-undo-label".to_owned()],
+            &[("overlays-menu-row-undo-label".to_owned(), hover_text)],
         ),
         (patched_fill, patched_edge, vec![patched_text]),
         "the Overlays page's pressed first menu row does not follow the patched menu.item(PRESSED).fill, .stroke and menu.item_label(PRESSED).color"
@@ -13570,7 +13588,7 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         pressed(
             &mut cx,
             "menu-row-System",
-            &["menu-row-label-System".to_owned()]
+            &[("menu-row-label-System".to_owned(), hover_text)]
         ),
         (patched_fill, patched_edge, vec![patched_text]),
         "the pressed System row does not follow the patched menu.item(PRESSED).fill, .stroke and menu.item_label(PRESSED).color"
@@ -13591,11 +13609,154 @@ fn a_pressed_menu_row_takes_the_pressed_look(cx: &mut TestAppContext) {
         pressed(
             &mut cx,
             "overlays-menu-row-undo",
-            &["overlays-menu-row-undo-label".to_owned()],
+            &[("overlays-menu-row-undo-label".to_owned(), hover_text)],
         ),
         (patched_fill, None, vec![patched_text]),
         "the Overlays page's pressed first menu row is outlined where menu.item(PRESSED).stroke is stated as none"
     );
+}
+
+/// The Theme menu's Preferences… shortcut paints its glyphs in
+/// `menu.shortcut(NONE).color` on the row at rest, `menu.shortcut(HOVER).color`
+/// on the highlighted row and `menu.shortcut(PRESSED).color` while the mouse
+/// button is held on it under kde-breeze light (`MenuRowsLook::shortcut`);
+/// under adwaita, which states no shortcut, in the row's text of each state
+/// (`MenuRowsLook`'s `text`, `hover_text`, and `active_text` where stated,
+/// else `hover_text`). kde-breeze's shortcut is one colour at rest and
+/// hovered, and adwaita's row text one at rest and hovered with no pressed
+/// label, so two patched themes tell the states apart: kde-breeze light with
+/// `menu.shortcut(HOVER).color` patched to `colors.window.border`, whose
+/// highlighted row's shortcut takes it and whose row at rest keeps
+/// `menu.shortcut(NONE).color`; and adwaita light with
+/// `menu.item_label(PRESSED).color` patched to `colors.window.border`, whose
+/// pressed row's shortcut takes it, the fallback. The press only, let go
+/// off the row, as `a_pressed_menu_row_takes_the_pressed_look` does. Read
+/// in the GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_menu_shortcut_is_painted_in_its_own_colour(base: &mut TestAppContext) {
+    use crate::demo::{MenuRowsLook, MenuRowsParts};
+    use native_theme::{MenuRule, TextPatch, ThemePatch, WidgetState};
+    use native_theme_gpui::{state_text_color_of, text_color_of};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    let far = point(px(1200.), px(8900.));
+    let row = "menu-row-Preferences…";
+    let shortcut = "menu-row-shortcut-Preferences…";
+    // The patch a case lays over its preset, by the colour it states.
+    type Patch = fn(native_theme::Color) -> ThemePatch;
+    let hover_shortcut: Patch = |c| {
+        ThemePatch::new().menu(
+            MenuRule::new()
+                .states(WidgetState::HOVER)
+                .shortcut(TextPatch::new().color(c)),
+        )
+    };
+    let pressed_label: Patch = |c| {
+        ThemePatch::new().menu(
+            MenuRule::new()
+                .states(WidgetState::PRESSED)
+                .item_label(TextPatch::new().color(c)),
+        )
+    };
+    let cases = [
+        ("kde-breeze", None),
+        ("adwaita", None),
+        ("kde-breeze", Some(hover_shortcut)),
+        ("adwaita", Some(pressed_label)),
+    ];
+    for (preset, patch) in cases {
+        use_light_preset(&mut cx, &showcase, preset);
+        let r = theme(&mut cx, &showcase);
+        assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+        let Some(mut r) = r else { return };
+        if let Some(patch) = patch {
+            let border = r.colors.window.border;
+            assert!(
+                border.is_some(),
+                "{preset} light states no colors.window.border, which the patch is made of"
+            );
+            let Some(border) = border else { return };
+            r.apply_patch(&patch(border));
+            install_next(&mut cx, &r);
+        }
+        let patched = if patch.is_some() { " patched" } else { "" };
+        let m = &r.menu;
+        let stated = (
+            text_color_of(&m.shortcut(WidgetState::NONE)),
+            state_text_color_of(&m.shortcut(WidgetState::HOVER)),
+            state_text_color_of(&m.shortcut(WidgetState::PRESSED)),
+        );
+        let want = if preset == "kde-breeze" {
+            assert!(
+                stated.0.is_some() && stated.1.is_some() && stated.2.is_some(),
+                "kde-breeze light no longer states its menu shortcut at rest, hovered and pressed: {stated:?}"
+            );
+            if patch.is_some() {
+                assert!(
+                    stated.1 != stated.0 && stated.1 != stated.2,
+                    "the patched hovered shortcut is not apart from the rest and pressed ones: {stated:?}"
+                );
+            }
+            stated
+        } else {
+            assert_eq!(
+                stated,
+                (None, None, None),
+                "adwaita now states a menu shortcut, so it no longer shows the fallback"
+            );
+            let t = cx.update(|_w, cx| Theme::global(cx).clone());
+            let border_width = cx.update(|_w, cx| crate::support::demo_border_width(cx));
+            let look = MenuRowsLook::of(&MenuRowsParts::of(&r), &t, border_width);
+            if patch.is_some() {
+                assert!(
+                    look.active_text.is_some() && look.active_text != Some(look.hover_text),
+                    "the patched pressed label is not apart from the hovered one: {:?}, {:?}",
+                    look.active_text,
+                    look.hover_text
+                );
+            }
+            (
+                Some(look.text),
+                Some(look.hover_text),
+                Some(look.active_text.unwrap_or(look.hover_text)),
+            )
+        };
+        let preset = format!("{preset}{patched}");
+        hover(&mut cx, far);
+        draw(&mut cx);
+        open_menu(&mut cx, &showcase, "theme");
+        let painted_in = |cx: &mut VisualTestContext, want: Option<gpui::Hsla>, when: &str| {
+            let glyphs = line_glyph_colours(cx, shortcut);
+            assert!(
+                !glyphs.is_empty() && glyphs.iter().all(|c| Some(*c) == want),
+                "{preset}: the Preferences shortcut {when} is not painted in {want:?}: {glyphs:?}"
+            );
+        };
+        painted_in(&mut cx, want.0, "at rest");
+        let at = bounds_of(&mut cx, row).center();
+        hover(&mut cx, at);
+        draw(&mut cx);
+        painted_in(&mut cx, want.1, "on the highlighted row");
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        draw(&mut cx);
+        painted_in(&mut cx, want.2, "while pressed");
+        cx.simulate_mouse_move(far, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(far, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(&mut cx);
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
 }
 
 /// A pressed menu row's look is what a rule states for `menu.item(PRESSED)`

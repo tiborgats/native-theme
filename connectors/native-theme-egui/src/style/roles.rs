@@ -426,6 +426,11 @@ fn menu(
         &mut s.visuals.widgets.noninteractive.bg_stroke.color,
         m.separator,
     ); // `separator_style` (§5.2)
+    // egui's `Button::shortcut_text` draws its text weak (egui-0.37.0/src/widgets/button.rs:253-260):
+    // one weak colour for the scope, so other weak text inside the menu takes it too
+    if let Some(c) = m.shortcut {
+        s.visuals.weak_text_color = Some(to_color32(c));
+    }
     // the item padding over menu_style's vec2(2.0, 0.0), the unstated side's target (§5.2)
     let after_menu_style = s.spacing.button_padding;
     s.spacing.button_padding = button_padding_of(
@@ -2051,6 +2056,35 @@ mod tests {
                 .map_or(own, clamp_length);
             assert_eq!(c.spacing.interact_size.y, row, "{preset:?}");
         }
+        Ok(())
+    }
+
+    /// `menu.shortcut(NONE).color` is the menu cell's weak text colour, which
+    /// `Button::shortcut_text` draws in (egui-0.37.0/src/widgets/button.rs:253-260), on every
+    /// bundled preset in both schemes that states it; one that states none keeps the base's.
+    #[test]
+    fn the_menu_cell_draws_the_shortcut_in_its_weak_text_colour() -> TestResult {
+        let mut stated = 0;
+        for (preset, scheme) in every() {
+            let r = resolved(preset, scheme);
+            let (c, base, _) = cell(&r, scheme, Role::Menu);
+            let shortcut = text_color_of(&r.menu.shortcut(S::NONE));
+            stated += usize::from(shortcut.is_some());
+            assert_eq!(
+                c.visuals.weak_text_color,
+                shortcut.or(base.visuals.weak_text_color),
+                "{preset:?} {scheme:?}"
+            );
+        }
+        assert!(
+            stated >= 2,
+            "kde-breeze states the shortcut in both schemes"
+        );
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let (c, base, _) = cell(&r, egui::Theme::Light, Role::Menu);
+        let label = text_color_of(&r.menu.item_label(S::NONE)).ok_or("kde-breeze's menu label")?;
+        assert_ne!(c.visuals.weak_text_color, Some(label));
+        assert_ne!(c.visuals.weak_text_color, base.visuals.weak_text_color);
         Ok(())
     }
 

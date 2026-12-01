@@ -1288,6 +1288,12 @@ entry = "menu.separator_color"
 kind = "no receiver"
 why = "neither menu style has a separator: iced's menu `Style` (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`) nor `iced_aw`'s `menu_bar::Style` (`iced_aw-0.14.1/src/style/menu_bar.rs:7-26`); a separator in an `iced_aw` menu is an item the consumer builds"
 
+[homes."menu.shortcut(NONE).color"]
+named = "UNREAD_HOMES"
+entry = "menu.shortcut(NONE).color"
+kind = "no receiver"
+why = "iced's drop-down menu `Style` has no shortcut text (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): the iced showcase letters its rows' shortcut itself"
+
 [homes."menu_bar.bar(NONE).fill"]
 leaves = ["toolbar.background_color"]
 moves = [

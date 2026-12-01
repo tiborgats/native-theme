@@ -315,6 +315,7 @@ model_only_homes = [
   { home = "segmented_control.track(NONE).padding.left", reason = "as segmented_control.track(NONE).padding.top, on the left" },
   { home = "segmented_control.segment(NONE).corners", reason = "a segment's own corners (docs/archive/v0.8.0-spec.md §5, `segmented_control`'s `segment` part); 0.7.2's `[segmented_control]` has one radius, border.corner_radius, the control's" },
   { home = "expander.container(NONE).fill", reason = "the fill of the expander's frame (docs/archive/v0.8.0-spec.md §5, `expander`'s `container` part); 0.7.2's `[expander]` has no fill" },
+  { home = "menu.shortcut(NONE).color", reason = "the colour of a menu item's shortcut text at rest (docs/archive/v0.8.0-spec.md §5, `menu`'s `shortcut` part); 0.7.2's `[menu]` (docs/property-registry.toml) has no shortcut colour" },
   { home = "switch.label_gap", reason = "the space between a switch's track and its label (docs/archive/v0.8.0-spec.md §5, `switch`); 0.7.2's switch has no label, so no field of it places one (§5: the switch's label has no 0.7.2 field)" },
 ]
 
@@ -469,7 +470,7 @@ sample = { text = { glyph = [0.0, 0.0, 0.5, 1.0] } }
 id = "chrome.menu.theme.preferences.shortcut"
 name = "Menu shortcut"
 parent = "chrome.menu.theme.preferences"
-homes = ["menu.item_label(NONE)", "typography.line_height_multiplier"]
+homes = ["menu.item_label(NONE)", "menu.shortcut(NONE).color", "typography.line_height_multiplier"]
 states = ["Normal"]
 part = true
 when = "the Theme menu is open (--open-menu theme)"

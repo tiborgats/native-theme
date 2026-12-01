@@ -2333,6 +2333,11 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         "gpui: menu.item_label(NONE), the row's font as native_theme_gpui::geometry::menu_item sets it, which the plain Kbd text inherits (MenuLook::of; gpui-component/kbd.rs:264-266, appearance)",
     ),
     (
+        "chrome.menu.theme.preferences.shortcut",
+        &["menu.shortcut(NONE).color"],
+        "gpui: menu.shortcut(NONE).color, the shortcut's text on a row at rest, on a box round the plain Kbd text, which takes no style of its own (gpui-component/kbd.rs:264-266, appearance); on the highlighted row menu.shortcut(HOVER).color and while it is pressed menu.shortcut(PRESSED).color where a rule states each; where unstated, the row's text of that state (MenuLook::of, MenuRowsLook::shortcut, MenuBar::popup)",
+    ),
+    (
         "chrome.menu_bar",
         &["menu_bar.bar(NONE).fill"],
         "gpui: menu_bar.bar(NONE).fill, the menu bar's fill (demo::menu_bar)",
@@ -2462,7 +2467,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu.",
         &["menu.item_label(PRESSED).color"],
-        "gpui: menu.item_label(PRESSED).color where a rule states it for the pressed state, the row's text while the mouse button is held on it, its shortcut's too (MenuLook::of, MenuLook::pressed)",
+        "gpui: menu.item_label(PRESSED).color where a rule states it for the pressed state, the row's text while the mouse button is held on it, its shortcut's too where no rule states menu.shortcut(PRESSED).color (MenuLook::of, MenuLook::pressed, MenuRowsLook::shortcut)",
     ),
     (
         "",

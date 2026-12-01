@@ -974,6 +974,12 @@ leaf    = "menu.separator_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "menu" }]
 
+["menu.shortcut(NONE).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no shortcut colour; egui's Button::shortcut_text draws its text weak (egui-0.37.0/src/widgets/button.rs:253-260), and egui holds one weak colour for a style, so the hovered, pressed and disabled shortcut colours are not mapped, and inside the menu's scope other weak text (RichText::weak(), a text field's hint) takes the colour too; an application gets it where it applies the connector's menu role (mapping::build, style::roles::menu)"
+sinks   = [{ path = "visuals.weak_text_color", scope = "menu" }]
+probe   = "#ff000080"
+
 ["menu_bar.bar(NONE).fill"]
 leaf    = "toolbar.background_color"
 verdict  = "unmappable"

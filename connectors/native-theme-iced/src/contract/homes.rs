@@ -37,9 +37,11 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 
 /// How many colour homes `contract-homes.toml` lists: the 316 it listed when
 /// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
-/// data, and `expander.container(NONE).fill`, which `styles::
-/// expander_frame` draws since M5 B8 and the showcases list.
-const HOMES_LISTED: usize = 317;
+/// data, `expander.container(NONE).fill`, which `styles::
+/// expander_frame` draws since M5 B8 and the showcases list, and
+/// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
+/// list since 0.8.1.
+const HOMES_LISTED: usize = 318;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -242,6 +244,14 @@ const UNREAD_HOMES: &[UnreadHome] = &[
         home: "toolbar.button_icon(PRESSED|CHECKED).color",
         kind: "no receiver",
         why: TOOL_ICON,
+    },
+    UnreadHome {
+        home: "menu.shortcut(NONE).color",
+        kind: "no receiver",
+        why: "iced's drop-down menu `Style` has no shortcut text \
+             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
+             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): \
+             the iced showcase letters its rows' shortcut itself",
     },
     UnreadHome {
         home: "radio.indicator(DISABLED).fill",

@@ -649,6 +649,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 text_color(&m.item_label(S::NONE)),
                 state_text_color(&m.item_label(S::HOVER)),
             ],
+            shortcut: text_color(&m.shortcut(S::NONE)),
             outline: menu_outline(r, notes),
             hover_border: state_line(&m.item(S::HOVER), "menu.item(HOVER).stroke.width", notes),
             bar_padding: [

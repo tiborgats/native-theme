@@ -44,6 +44,8 @@ pub(crate) struct MenuCell {
     pub hover_fill: Read<Rgba>,
     /// The item label at rest and hovered.
     pub text: [Option<Rgba>; 2],
+    /// The item's shortcut text at rest.
+    pub shortcut: Option<Rgba>,
     pub outline: Outline,
     /// The hovered item's outline.
     pub hover_border: Option<StateLine>,

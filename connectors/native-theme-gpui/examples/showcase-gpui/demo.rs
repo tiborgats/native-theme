@@ -1056,16 +1056,34 @@ impl MenuBar {
                             .into_any_element(),
                     },
                     MenuRow::Action(name, action) => {
+                        let lit = highlighted == Some(ix);
+                        // The shortcut is plain text in the row's own text
+                        // style, lettered by the box round it where a native
+                        // theme is installed, which a probe in it records.
                         let shortcut = Kbd::global_binding_for_action(action.as_ref(), window)
                             .map(|kbd| kbd.appearance(false))
-                            .map(|kbd| match listed(ix) {
-                                Some(THEME_MENU_PREFERENCES) => kbd
-                                    .listed(ui, THEME_MENU_PREFERENCES_SHORTCUT)
-                                    .into_any_element(),
-                                _ => kbd.into_any_element(),
+                            .map(|kbd| {
+                                let shortcut = match look {
+                                    Some(look) => look.rows.shortcut(lit, kbd),
+                                    None => div().id("menu-row-shortcut").child(kbd),
+                                }
+                                .debug_selector({
+                                    let name = name.clone();
+                                    move || format!("menu-row-shortcut-{name}")
+                                });
+                                #[cfg(test)]
+                                let shortcut = shortcut.child(crate::elements::label_probe(
+                                    ui,
+                                    format!("menu-row-shortcut-{name}"),
+                                ));
+                                match listed(ix) {
+                                    Some(THEME_MENU_PREFERENCES) => shortcut
+                                        .listed(ui, THEME_MENU_PREFERENCES_SHORTCUT)
+                                        .into_any_element(),
+                                    _ => shortcut.into_any_element(),
+                                }
                             });
                         let dispatched = action.boxed_clone();
-                        let lit = highlighted == Some(ix);
                         let row = match look {
                             Some(look) => look.row(lit),
                             None => h_flex()
@@ -1093,15 +1111,6 @@ impl MenuBar {
                             ui,
                             format!("menu-row-label-{name}"),
                         ));
-                        // The shortcut is plain text in the row's own text
-                        // style, which a probe beside it records.
-                        #[cfg(test)]
-                        let row = row.when(shortcut.is_some(), |row| {
-                            row.child(crate::elements::label_probe(
-                                ui,
-                                format!("menu-row-shortcut-{name}"),
-                            ))
-                        });
                         let row =
                             row.w_full()
                                 .gap(MENU_SHORTCUT_GAP)
@@ -10816,6 +10825,12 @@ pub(crate) struct MenuRowsParts {
     /// hover state does not answer for a pressed row.
     pub(crate) pressed: native_theme::PartStyle,
     pub(crate) pressed_label: native_theme::TextStyle,
+    /// `menu.shortcut(NONE)`, `menu.shortcut(HOVER)` and
+    /// `menu.shortcut(PRESSED)`: a row's shortcut text at rest, on the
+    /// highlighted row and while the row is pressed.
+    pub(crate) shortcut: native_theme::TextStyle,
+    pub(crate) hovered_shortcut: native_theme::TextStyle,
+    pub(crate) pressed_shortcut: native_theme::TextStyle,
 }
 
 impl MenuRowsParts {
@@ -10830,6 +10845,9 @@ impl MenuRowsParts {
             hovered_label: m.item_label(WidgetState::HOVER),
             pressed: m.item(WidgetState::PRESSED),
             pressed_label: m.item_label(WidgetState::PRESSED),
+            shortcut: m.shortcut(WidgetState::NONE),
+            hovered_shortcut: m.shortcut(WidgetState::HOVER),
+            pressed_shortcut: m.shortcut(WidgetState::PRESSED),
         }
     }
 }
@@ -10861,6 +10879,16 @@ pub(crate) struct MenuRowsLook {
     /// answer it), the row keeping its hover look otherwise.
     pub(crate) active: Option<Hsla>,
     pub(crate) active_text: Option<Hsla>,
+    /// A row's shortcut text at rest, `menu.shortcut(NONE).color` where
+    /// stated, else `text`; on the highlighted row
+    /// `menu.shortcut(HOVER).color` where a rule states it for the hover
+    /// state, else `hover_text`; and while the row is pressed
+    /// `menu.shortcut(PRESSED).color` where a rule states it for the pressed
+    /// state, else `active_text`, `None` where neither is: the shortcut then
+    /// keeps the highlighted row's.
+    pub(crate) shortcut: Hsla,
+    pub(crate) hover_shortcut: Hsla,
+    pub(crate) active_shortcut: Option<Hsla>,
     /// A pressed row's outline ([`menu_pressed_edge`]), `None` where it
     /// keeps the hover one.
     pub(crate) pressed_edge: Option<(Hsla, Pixels)>,
@@ -10907,16 +10935,23 @@ impl MenuRowsLook {
         };
         let radius = menu_frame_value(&p.panel, &p.popover, native_theme_gpui::radius_of);
         let (hover, hover_text) = menu_hover_of(&p.hovered, &p.hovered_label, &p.label, t);
+        let text = native_theme_gpui::text_color_of(&p.label).unwrap_or(t.popover_foreground);
+        let active_text = native_theme_gpui::state_text_color_of(&p.pressed_label);
         Self {
             background: drawn_fill(&p.panel).unwrap_or(t.popover),
-            text: native_theme_gpui::text_color_of(&p.label).unwrap_or(t.popover_foreground),
+            text,
             hover,
             hover_text,
             edge: native_theme_gpui::state_stroke_color_of(&p.hovered)
                 .zip(edge_width)
                 .map(|(colour, width)| (colour, px(width))),
             active: drawn_state_fill(&p.pressed),
-            active_text: native_theme_gpui::state_text_color_of(&p.pressed_label),
+            active_text,
+            shortcut: native_theme_gpui::text_color_of(&p.shortcut).unwrap_or(text),
+            hover_shortcut: native_theme_gpui::state_text_color_of(&p.hovered_shortcut)
+                .unwrap_or(hover_text),
+            active_shortcut: native_theme_gpui::state_text_color_of(&p.pressed_shortcut)
+                .or(active_text),
             pressed_edge: menu_pressed_edge(&p.pressed),
             radius: native_theme_gpui::radius_of(&p.rest).map(px),
             frame_width: match width {
@@ -10973,6 +11008,34 @@ impl MenuRowsLook {
             }),
             None => edge,
         })
+    }
+
+    /// A row's shortcut, `kbd`, in a box lettered `shortcut`, or
+    /// `hover_shortcut` where the row is `lit` (`MenuBar::popup`'s
+    /// highlighted row), and `active_shortcut` while the row in
+    /// `MENU_ROW_GROUP` is pressed where that is `Some`. A `Kbd` built with
+    /// `appearance(false)` is its bare text, which ignores a style of its own
+    /// (gpui-component 0.12.0 kbd.rs:264-266), so the colour sits on this box
+    /// around it. Its group-hover style, a no-op, gives the box the hitbox
+    /// and its id the state a group-active style needs, as
+    /// [`edge`](Self::edge)'s box has.
+    pub(crate) fn shortcut(&self, lit: bool, kbd: impl IntoElement) -> Stateful<Div> {
+        let colour = if lit {
+            self.hover_shortcut
+        } else {
+            self.shortcut
+        };
+        let shortcut = div()
+            .id("menu-row-shortcut")
+            .text_color(colour)
+            .group_hover(MENU_ROW_GROUP, move |style| style.text_color(colour));
+        match self.active_shortcut {
+            Some(pressed) => {
+                shortcut.group_active(MENU_ROW_GROUP, move |style| style.text_color(pressed))
+            }
+            None => shortcut,
+        }
+        .child(kbd)
     }
 
     /// `row` while the mouse button is held on it: filled `active` and
