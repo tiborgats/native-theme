@@ -1,19 +1,36 @@
 # The upstream functions that panic on their input, for the connector, its
 # tests and its showcase (clippy reads the clippy.toml nearest the package's
-# manifest). Each entry is a public function of gpui-pre, gpui-fast or
-# gpui-base that panics on an argument's value; each reason cites the doc line
-# that states it, or the line that panics where no doc line does. The list
-# comes from a sweep of every comment line that mentions a panic in the src/
-# of gpui-pre, gpui-fast, gpui-base, gpui-component, gpui-kit and the gpui-pre
-# and gpui-fast sub-crates (docs/archive/todo_v0.7.0_gpui-kit-0.8.1-spec.md §5),
+# manifest). Each entry is a public function of gpui-pre, gpui-fast, gpui-base
+# or gpui-component that panics on an argument's value; each reason cites the
+# doc line that states it, or the line that panics where no doc line does. The
+# list comes from a sweep of every comment line that mentions a panic in the
+# src/ of gpui-pre, gpui-fast, gpui-base, gpui-component, gpui-kit and the
+# gpui-pre and gpui-fast sub-crates
+# (docs/archive/todo_v0.7.0_gpui-kit-0.8.1-spec.md §5),
 # redone for GPUI Kit 0.10.0 (gpui-pre 0.3.12, which did not move, gpui-fast
 # 0.1.16) on the lines the upgrade added, found by diffing gpui-fast 0.1.15 and
 # its sub-crates against 0.1.16 and gpui-base, gpui-component and gpui-kit
 # 0.9.1 against 0.10.0, together with the explicit panics (panic!, assert!,
 # unreachable!, expect, unwrap, indexing, slicing) the upgrade added to public
-# function bodies: it added no entry. The list also comes from the
-# review of what the listed text functions reach. A `gpui::` path resolves in
-# both cores' `gpui` crate, so one entry covers gpui-pre and GPUI Fast.
+# function bodies: it added no entry. Redone for GPUI Kit 0.12.0 (gpui-pre
+# 0.3.15, gpui-fast 0.1.20, gpui-base and gpui-component 0.12.0) the same way:
+# gpui-pre 0.3.12 and gpui-fast 0.1.16 and their sub-crates diffed against
+# 0.3.15 and 0.1.20, the new gpui-fast-scheduler against gpui-pre-scheduler
+# 0.3.12, and gpui-base, gpui-component and gpui-kit 0.10.0 against 0.12.0. It
+# added DiffFile::excerpts and SliderState::mapping; SliderState::scale, which
+# forwards to mapping, gets no entry, as it is deprecated and a call of it
+# already fails the -D warnings builds. It added
+# StyledText::with_font_family_overrides too, which earlier sweeps missed
+# (present since gpui-pre 0.3.10 and gpui-fast 0.1.12). It removed
+# RopeExt::char_at: the trait's doc states a panic (gpui-base 0.12.0
+# src/input/base/rope_ext.rs:187), but the only implementation returns None
+# through ropey's get_char (:358-364), as at 0.10.0, so a call cannot panic.
+# It also found that the macOS text system's layout_line slices the text by
+# the runs' lengths as the Linux one does, which the text functions' reasons
+# now name. Each reason's line is of the version it names. The list also comes
+# from the review of what the listed text functions reach. A `gpui::` path
+# resolves in both cores' `gpui` crate, so one entry covers gpui-pre and GPUI
+# Fast.
 # At each GPUI Kit upgrade the sweep and the planted-function count (one
 # temporary call per entry, one disallowed_methods error each, in the
 # gpui-pre, GPUI Fast and no-default-features clippy runs) are redone; the
@@ -23,13 +40,14 @@
 disallowed-methods = [
     { path = "gpui::KeyBinding::new", reason = "panics on a parse error (gpui-pre 0.3.12 src/keymap/binding.rs:32, gpui-fast 0.1.16 :32); use KeyBinding::load" },
     { path = "gpui::TextSystem::resolve_font", reason = "panics if the font and none of the fallbacks can be resolved (gpui-pre 0.3.12 src/text_system.rs:350, gpui-fast 0.1.16 :352)" },
-    { path = "gpui::WindowTextSystem::shape_line", reason = "panics if the text contains newlines, a debug_assert! (gpui-pre 0.3.12 src/text_system.rs:669-671, gpui-fast 0.1.16 :666-668); through layout_line, it also panics on a run that splits a character or runs past the text, which no doc line states (gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks)" },
-    { path = "gpui::WindowTextSystem::shape_text", reason = "panics on a run that splits a character: the text system slices the text by the runs' lengths, which no doc line states (gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks)" },
-    { path = "gpui::WindowTextSystem::layout_line", reason = "panics on a run that splits a character or runs past the text: the text system slices the text by the runs' lengths, which no doc line states (gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks)" },
-    { path = "gpui::PlatformTextSystem::layout_line", reason = "the Linux text system's implementation panics on a run that splits a character or runs past the text, which no doc line states (the trait method at gpui-pre 0.3.12 src/platform.rs:1575, gpui-fast 0.1.16 :1632; gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:273, :1074, gpui-fast-wgpu 0.1.16 :274, :1079, for a run whose font has fallbacks)" },
-    { path = "gpui::StyledText::with_highlights", reason = "checks that each range starts and ends on a char boundary only with debug_assert! (gpui-pre 0.3.12 src/elements/text.rs:445-446, gpui-fast 0.1.16 :422-423); in a release build a range off a boundary becomes a run that splits a character, which shaping the text panics on (gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079)" },
+    { path = "gpui::WindowTextSystem::shape_line", reason = "panics if the text contains newlines, a debug_assert! (gpui-pre 0.3.12 src/text_system.rs:669-671, gpui-fast 0.1.16 :666-668); through layout_line, it also panics on a run that splits a character or runs past the text, which no doc line states (Linux: gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks; macOS: text.split_at(run.len) at gpui-pre-apple 0.3.12 src/text_system.rs:556, gpui-fast-apple 0.1.16 :562, for every run)" },
+    { path = "gpui::WindowTextSystem::shape_text", reason = "panics on a run that splits a character: the text system slices the text by the runs' lengths, which no doc line states (Linux: gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks; macOS: text.split_at(run.len) at gpui-pre-apple 0.3.12 src/text_system.rs:556, gpui-fast-apple 0.1.16 :562, for every run)" },
+    { path = "gpui::WindowTextSystem::layout_line", reason = "panics on a run that splits a character or runs past the text: the text system slices the text by the runs' lengths, which no doc line states (Linux: gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks; macOS: text.split_at(run.len) at gpui-pre-apple 0.3.12 src/text_system.rs:556, gpui-fast-apple 0.1.16 :562, for every run)" },
+    { path = "gpui::PlatformTextSystem::layout_line", reason = "the Linux and the macOS text systems' implementations panic on a run that splits a character or runs past the text, which no doc line states (the trait method at gpui-pre 0.3.12 src/platform.rs:1575, gpui-fast 0.1.16 :1632; Linux: gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:273, :1074, gpui-fast-wgpu 0.1.16 :274, :1079, for a run whose font has fallbacks; macOS: text.split_at(run.len) at gpui-pre-apple 0.3.12 src/text_system.rs:212, :556, gpui-fast-apple 0.1.16 :217, :562, for every run)" },
+    { path = "gpui::StyledText::with_highlights", reason = "checks that each range starts and ends on a char boundary only with debug_assert! (gpui-pre 0.3.12 src/elements/text.rs:445-446, gpui-fast 0.1.16 :422-423); in a release build a range off a boundary becomes a run that splits a character, which shaping the text panics on (Linux: gpui-pre-wgpu 0.3.12 src/cosmic_text_system.rs:1074, gpui-fast-wgpu 0.1.16 :1079, for a run whose font has fallbacks; macOS: text.split_at(run.len) at gpui-pre-apple 0.3.12 src/text_system.rs:556, gpui-fast-apple 0.1.16 :562, for every run)" },
     { path = "gpui::StyledText::with_runs", reason = "panics if a run ends inside a character or past the text, or the runs do not cover the whole text (gpui-pre 0.3.12 src/elements/text.rs:526-536, gpui-fast 0.1.16 :503-513)" },
     { path = "gpui::StyledText::with_default_highlights", reason = "hands the runs it builds from the highlights to with_runs, which panics if a run ends inside a character or past the text, or the runs do not cover the whole text (gpui-pre 0.3.12 src/elements/text.rs:418-429 and :526-536, gpui-fast 0.1.16 :395-406 and :503-513)" },
+    { path = "gpui::StyledText::with_font_family_overrides", reason = "checks that each range starts and ends on a char boundary with debug_assert! (gpui-pre 0.3.15 src/elements/text.rs:472-473, gpui-fast 0.1.20 :473-474)" },
     { path = "gpui::ShapedLineCursor::take_until", reason = "panics if the boundary precedes the previous one, exceeds the line's length, or falls inside a UTF-8 character (gpui-pre 0.3.12 src/text_system/line.rs:279-280, gpui-fast 0.1.16 :284-285)" },
     { path = "gpui::Window::paint_image", reason = "panics if the frame_index is not valid (gpui-pre 0.3.12 src/window.rs:5296, gpui-fast 0.1.16 :5444)" },
     { path = "gpui::PriorityQueueSender::send", reason = "panics if priority is Priority::RealtimeAudio and a receiver still exists (gpui-pre 0.3.12 src/queue.rs:161, gpui-fast 0.1.16 :161)" },
@@ -39,5 +57,6 @@ disallowed-methods = [
     { path = "gpui_base::ScrollBounceMotion::with_tracking", reason = "panics when tracking is not finite or not positive (gpui-base 0.10.0 src/scroll_bounce.rs:65)" },
     { path = "gpui_base::ScrollBounceMotion::with_max_stretch", reason = "panics when max_stretch is not finite or not positive (gpui-base 0.10.0 src/scroll_bounce.rs:93)" },
     { path = "gpui_base::input::RopeExt::replace", reason = "panics if the range is not on a char boundary or is out of bounds (gpui-base 0.10.0 src/input/base/rope_ext.rs:172-175)" },
-    { path = "gpui_base::input::RopeExt::char_at", reason = "panics if the offset is in the middle of a multi-byte character (gpui-base 0.10.0 src/input/base/rope_ext.rs:187)" },
+    { path = "gpui_base::slider::SliderState::mapping", reason = "panics, for a logarithmic mapping, unless min is above zero and max above min (gpui-base 0.12.0 src/slider.rs:265-272)" },
+    { path = "gpui_component::diff::DiffFile::excerpts", reason = "panics, a debug_assert!, when the parts are out of file order or overlap (gpui-component 0.12.0 src/diff/conflict.rs:155-158)" },
 ]

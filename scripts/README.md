@@ -266,10 +266,11 @@ The upstream versions each connector has been verified against, recorded in
   uncommitted changes, then runs `cargo update` on the connector's upstream
   family (gpui-base, gpui-component, gpui-fast, gpui-fast-apple,
   gpui-fast-linux, gpui-fast-macos, gpui-fast-macros, gpui-fast-platform,
-  gpui-fast-web, gpui-fast-wgpu, gpui-fast-windows, gpui-kit, gpui-kit-assets,
-  gpui-pre; or iced, iced_aw, iced_core, iced_futures, iced_test, iced_widget;
-  or the egui release train — ecolor, eframe, egui, egui-wgpu, egui-winit,
-  egui_extras, egui_kittest, emath, epaint, epaint_default_fonts, kittest) and
+  gpui-fast-scheduler, gpui-fast-web, gpui-fast-wgpu, gpui-fast-windows,
+  gpui-kit, gpui-kit-assets, gpui-pre; or iced, iced_aw, iced_core,
+  iced_futures, iced_test, iced_widget; or the egui release train — ecolor,
+  eframe, egui, egui-wgpu, egui-winit, egui_extras, egui_kittest, emath,
+  epaint, epaint_default_fonts, kittest) and
   that connector's gates on the result with `--locked`: tests (for gpui with
   `--features native,watch` and `--features gpui-fast,native,watch
   --all-targets`; for iced with its defaults, `--no-default-features` and
