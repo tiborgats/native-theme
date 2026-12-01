@@ -1,0 +1,8 @@
+[light] L2 unfocused hover (Inactive Highlight): kcu_overlay(alpha 77/255) #edf6fc | kcu_overlay(alpha 0.3 f32) #ecf5fc | float over 0.3 rounded #edf6fc | measured 2026-11-20 #ecf5fb | claimed #ecf5fb | 77/255 vs measured 1 LSB, 0.3 kcu vs measured 1 LSB, float vs measured 1 LSB
+[dark] L2 unfocused hover (Inactive Highlight): kcu_overlay(alpha 77/255) #16232b | kcu_overlay(alpha 0.3 f32) #16232b | float over 0.3 rounded #16232a | measured 2026-11-20 #16232b | claimed #16232b | 77/255 vs measured 0 LSB, 0.3 kcu vs measured 0 LSB, float vs measured 1 LSB
+[light] focused hover (Active Highlight): kcu_overlay(alpha 77/255) #c4e7f8 | kcu_overlay(alpha 0.3 f32) #c4e6f8 | float over 0.3 rounded #c5e7f8 | measured 2026-11-20 #c4e6f8 | claimed #c4e6f8 | 77/255 vs measured 1 LSB, 0.3 kcu vs measured 0 LSB, float vs measured 1 LSB
+[dark] focused hover (Active Highlight): kcu_overlay(alpha 77/255) #204457 | kcu_overlay(alpha 0.3 f32) #204357 | float over 0.3 rounded #204457 | measured 2026-11-20 #204357 | claimed #204357 | 77/255 vs measured 1 LSB, 0.3 kcu vs measured 0 LSB, float vs measured 1 LSB
+[light] L2 with the 16-bit Inactive Highlight, alpha 0.30000: kcu_overlay #ecf5fb | measured #ecf5fb | 0 LSB
+[light] L2 with the 16-bit Inactive Highlight, alpha 0.30196: kcu_overlay #edf6fc | measured #ecf5fb | 1 LSB
+[dark] L2 with the 16-bit Inactive Highlight, alpha 0.30000: kcu_overlay #16232b | measured #16232b | 0 LSB
+[dark] L2 with the 16-bit Inactive Highlight, alpha 0.30196: kcu_overlay #16232b | measured #16232b | 0 LSB

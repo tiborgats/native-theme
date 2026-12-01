@@ -1712,6 +1712,17 @@
         },
         {
           "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "unfocused_view"
+          ],
+          "thumb": {
+            "fill": "#2f6888"
+          }
+        },
+        {
+          "states": [
             "unfocused_view"
           ],
           "thumb": {
@@ -1981,7 +1992,42 @@
       ]
     },
     "shortcut": {
-      "base": {}
+      "base": {
+        "family": "Noto Sans",
+        "color": "#fcfcfcb3",
+        "size_px": 13.0,
+        "weight": 400,
+        "style": "normal",
+        "defined_size": {
+          "pt": 10.0
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "shortcut": {
+            "color": "#fcfcfcb3"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "shortcut": {
+            "color": "#fcfcfcb3"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "shortcut": {
+            "color": "#686a6cb3"
+          }
+        }
+      ]
     },
     "icon": {
       "base": {

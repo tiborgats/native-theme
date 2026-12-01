@@ -1675,7 +1675,7 @@
         ]
       ],
       "base": {
-        "fill": "#cbcdcd",
+        "fill": "#b1d9ef",
         "stroke": {
           "width": 1.001,
           "color": "#3daee933",
@@ -1708,6 +1708,17 @@
               "none",
               8.0
             ]
+          }
+        },
+        {
+          "states": [
+            "hover_within"
+          ],
+          "not_states": [
+            "unfocused_view"
+          ],
+          "thumb": {
+            "fill": "#96cfed"
           }
         },
         {
@@ -1981,7 +1992,42 @@
       ]
     },
     "shortcut": {
-      "base": {}
+      "base": {
+        "family": "Noto Sans",
+        "color": "#232629b3",
+        "size_px": 12.0,
+        "weight": 400,
+        "style": "normal",
+        "defined_size": {
+          "pt": 9.0
+        }
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "shortcut": {
+            "color": "#232629b3"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "shortcut": {
+            "color": "#ffffffb3"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "shortcut": {
+            "color": "#a0a1a3b3"
+          }
+        }
+      ]
     },
     "icon": {
       "base": {

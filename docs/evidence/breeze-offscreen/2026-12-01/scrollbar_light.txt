@@ -1,0 +1,186 @@
+[light] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[light] screen logicalDPI 96.0 dpr 1.0
+[light] XDG_CONFIG_HOME cfg-light
+[light] palette Active: Window=#eff0f1 WindowText=#232629 Base=#ffffff Text=#232629 Button=#fcfcfc ButtonText=#232629 Highlight=#3daee9 HighlightedText=#ffffff PlaceholderText=#707d8a BrightText=#ffffff Light=#ffffff Mid=#c4c8cc Dark=#888e93
+[light] palette Inactive: Window=#eff0f1 WindowText=#232629 Base=#ffffff Text=#232629 Button=#fcfcfc ButtonText=#232629 Highlight=#c2e0f5 HighlightedText=#232629 PlaceholderText=#707d8a BrightText=#ffffff Light=#ffffff Mid=#c4c8cc Dark=#888e93
+[light] palette Disabled: Window=#e3e5e7 WindowText=#a0a1a3 Base=#f3f3f3 Text=#aaabac Button=#f0f0f0 ButtonText=#a8a9aa Highlight=#e3e5e7 HighlightedText=#a0a1a3 PlaceholderText=#c2c8ce BrightText=#ffffff Light=#ffffff Mid=#bbc0c5 Dark=#82878c
+[light] cfg [Colors:View] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #707d8a
+[light] cfg [Colors:Window] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #707d8a
+[light] cfg [Colors:Button] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #707d8a
+[light] cfg [Colors:Selection] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #707d8a
+[light] cfg [KDE] frameContrast (absent)
+[light] vertical bar 21x277 at (win) (387, 50, 21, 277); slider rect (bar coords) (0, 3, 21, 37)
+[light] unfocused off-bar: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse False | window active True
+[light] unfocused off-bar: handle centre (win 397,71) #cbcdcd
+[light] unfocused off-bar: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #bec0c0 #cbcdcd #cbcdcd #cbcdcd #cbcdcd #cbcdcd #cbcdcd #bec0c0 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused off-bar: column x=397 through the handle's top y=51..: #ffffff #ffffff #c8c9c9 #c7c9c9 #cbcdcd #cbcdcd #cbcdcd #cbcdcd
+[light] unfocused off-bar: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused on-bar: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse True | window active True
+[light] unfocused on-bar: handle centre (win 397,71) #bcbebf
+[light] unfocused on-bar: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #b8baba #bcbebf #bcbebf #bcbebf #bcbebf #bcbebf #bcbebf #b8baba #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused on-bar: column x=397 through the handle's top y=51..: #ffffff #ffffff #c3c4c4 #b9bbbc #bcbebf #bcbebf #bcbebf #bcbebf
+[light] unfocused on-bar: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused on-handle: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse True | window active True
+[light] unfocused on-handle: handle centre (win 397,71) #96cfed
+[light] unfocused on-handle: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #aedcf4 #96cfed #96cfed #96cfed #96cfed #96cfed #96cfed #aedcf4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused on-handle: column x=397 through the handle's top y=51..: #ffffff #ffffff #bbe1f6 #93ceec #96cfed #96cfed #96cfed #96cfed
+[light] unfocused on-handle: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused off-bar again: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse False | window active True
+[light] unfocused off-bar again: handle centre (win 397,71) #cbcdcd
+[light] unfocused off-bar again: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #bec0c0 #cbcdcd #cbcdcd #cbcdcd #cbcdcd #cbcdcd #cbcdcd #bec0c0 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] unfocused off-bar again: column x=397 through the handle's top y=51..: #ffffff #ffffff #c8c9c9 #c7c9c9 #cbcdcd #cbcdcd #cbcdcd #cbcdcd
+[light] unfocused off-bar again: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused off-bar: lw.hasFocus True focusWidget QListWidget | vsb.underMouse False | window active True
+[light] focused off-bar: handle centre (win 397,71) #b1d9ef
+[light] focused off-bar: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #b9e0f5 #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b9e0f5 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused off-bar: column x=397 through the handle's top y=51..: #ffffff #ffffff #c4e5f7 #aed8ee #b1d9ef #b1d9ef #b1d9ef #b1d9ef
+[light] focused off-bar: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused on-bar: lw.hasFocus True focusWidget QListWidget | vsb.underMouse True | window active True
+[light] focused on-bar: handle centre (win 397,71) #96cfed
+[light] focused on-bar: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #aedcf4 #96cfed #96cfed #96cfed #96cfed #96cfed #96cfed #aedcf4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused on-bar: column x=397 through the handle's top y=51..: #ffffff #ffffff #bbe1f6 #93ceec #96cfed #96cfed #96cfed #96cfed
+[light] focused on-bar: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused on-handle: lw.hasFocus True focusWidget QListWidget | vsb.underMouse True | window active True
+[light] focused on-handle: handle centre (win 397,71) #96cfed
+[light] focused on-handle: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #aedcf4 #96cfed #96cfed #96cfed #96cfed #96cfed #96cfed #aedcf4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused on-handle: column x=397 through the handle's top y=51..: #ffffff #ffffff #bbe1f6 #93ceec #96cfed #96cfed #96cfed #96cfed
+[light] focused on-handle: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused off-bar again: lw.hasFocus True focusWidget QListWidget | vsb.underMouse False | window active True
+[light] focused off-bar again: handle centre (win 397,71) #b1d9ef
+[light] focused off-bar again: row across the bar y=71 x=387..407: #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #b9e0f5 #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b1d9ef #b9e0f5 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] focused off-bar again: column x=397 through the handle's top y=51..: #ffffff #ffffff #c4e5f7 #aed8ee #b1d9ef #b1d9ef #b1d9ef #b1d9ef
+[light] focused off-bar again: groove row y=307 (below the handle): #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff
+[light] SUMMARY handle centres: unfocused off-bar #cbcdcd | unfocused on-bar #bcbebf | unfocused on-handle #96cfed | unfocused off-bar again #cbcdcd | focused off-bar #b1d9ef | focused on-bar #96cfed | focused on-handle #96cfed | focused off-bar again #b1d9ef
+[light] S1 list LTR: frameShape StyledPanel
+[light] S1 list LTR: viewport backgroundRole Base autoFill True | owner QListWidget
+[light] S1 list LTR vertical: bar (win) x=387..407 y=50..326 (21x277), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 37)
+[light] S1 list LTR vertical: col x=0 (left): #d3d4d4 x277
+[light] S1 list LTR vertical: col x=1: #ffffff x277
+[light] S1 list LTR vertical: col x=w-2: #ffffff x277
+[light] S1 list LTR vertical: col x=w-1 (right): #ffffff x277
+[light] S1 list LTR vertical: row y=0 (top): #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR vertical: row y=1: #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR vertical: row y=h-2: #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR vertical: row y=h-1 (bottom): #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR vertical: row y=306 x=385..409: #ffffff #ffffff #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fefefe #c7c9ca
+[light] S1 list LTR horizontal: bar (win) x=12..386 y=327..347 (375x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 35, 21)
+[light] S1 list LTR horizontal: col x=0 (left): #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR horizontal: col x=1: #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR horizontal: col x=w-2: #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR horizontal: col x=w-1 (right): #ffffff x20, #d3d4d4 x1
+[light] S1 list LTR horizontal: row y=0 (top): #d3d4d4 x375
+[light] S1 list LTR horizontal: row y=1: #ffffff x375
+[light] S1 list LTR horizontal: row y=h-2: #ffffff x375
+[light] S1 list LTR horizontal: row y=h-1 (bottom): #ffffff x375
+[light] S1 list LTR horizontal: column x=199 y=325..349: #4d5052 #b5b6b7 #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fdfdfd #c7c9ca
+[light] S1 list RTL: frameShape StyledPanel
+[light] S1 list RTL: viewport backgroundRole Base autoFill True | owner QListWidget
+[light] S1 list RTL vertical: bar (win) x=12..32 y=50..326 (21x277), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 37)
+[light] S1 list RTL vertical: col x=0 (left): #ffffff x277
+[light] S1 list RTL vertical: col x=1: #ffffff x277
+[light] S1 list RTL vertical: col x=w-2: #ffffff x277
+[light] S1 list RTL vertical: col x=w-1 (right): #d3d4d4 x277
+[light] S1 list RTL vertical: row y=0 (top): #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL vertical: row y=1: #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL vertical: row y=h-2: #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL vertical: row y=h-1 (bottom): #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL vertical: row y=306 x=10..34: #c6c8c9 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #d3d4d4 #dcdddd #585b5d
+[light] S1 list RTL horizontal: bar (win) x=33..407 y=327..347 (375x21), layoutDirection RightToLeft, slider rect (bar) (337, 0, 35, 21)
+[light] S1 list RTL horizontal: col x=0 (left): #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL horizontal: col x=1: #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL horizontal: col x=w-2: #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL horizontal: col x=w-1 (right): #ffffff x20, #d3d4d4 x1
+[light] S1 list RTL horizontal: row y=0 (top): #d3d4d4 x375
+[light] S1 list RTL horizontal: row y=1: #ffffff x375
+[light] S1 list RTL horizontal: row y=h-2: #ffffff x375
+[light] S1 list RTL horizontal: row y=h-1 (bottom): #ffffff x375
+[light] S1 list RTL horizontal: column x=220 y=325..349: #5d5f61 #2b2e31 #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fdfdfd #c7c9ca
+[light] S1 scrollarea LTR: frameShape StyledPanel
+[light] S1 scrollarea LTR: viewport backgroundRole Window autoFill False | owner QScrollArea
+[light] S1 scrollarea LTR vertical: bar (win) x=387..407 y=50..326 (21x277), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 25)
+[light] S1 scrollarea LTR vertical: col x=0 (left): #d3d4d4 x277
+[light] S1 scrollarea LTR vertical: col x=1: #ffffff x277
+[light] S1 scrollarea LTR vertical: col x=w-2: #ffffff x277
+[light] S1 scrollarea LTR vertical: col x=w-1 (right): #ffffff x277
+[light] S1 scrollarea LTR vertical: row y=0 (top): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR vertical: row y=1: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR vertical: row y=h-2: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR vertical: row y=h-1 (bottom): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR vertical: row y=306 x=385..409: #ffffff #ffffff #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fefefe #c7c9ca
+[light] S1 scrollarea LTR horizontal: bar (win) x=12..386 y=327..347 (375x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 46, 21)
+[light] S1 scrollarea LTR horizontal: col x=0 (left): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR horizontal: col x=1: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR horizontal: col x=w-2: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR horizontal: col x=w-1 (right): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea LTR horizontal: row y=0 (top): #d3d4d4 x375
+[light] S1 scrollarea LTR horizontal: row y=1: #ffffff x375
+[light] S1 scrollarea LTR horizontal: row y=h-2: #ffffff x375
+[light] S1 scrollarea LTR horizontal: row y=h-1 (bottom): #ffffff x375
+[light] S1 scrollarea LTR horizontal: column x=199 y=325..349: #ffffff #ffffff #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fdfdfd #c7c9ca
+[light] S1 scrollarea RTL: frameShape StyledPanel
+[light] S1 scrollarea RTL: viewport backgroundRole Window autoFill False | owner QScrollArea
+[light] S1 scrollarea RTL vertical: bar (win) x=12..32 y=50..326 (21x277), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 25)
+[light] S1 scrollarea RTL vertical: col x=0 (left): #ffffff x277
+[light] S1 scrollarea RTL vertical: col x=1: #ffffff x277
+[light] S1 scrollarea RTL vertical: col x=w-2: #ffffff x277
+[light] S1 scrollarea RTL vertical: col x=w-1 (right): #d3d4d4 x277
+[light] S1 scrollarea RTL vertical: row y=0 (top): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL vertical: row y=1: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL vertical: row y=h-2: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL vertical: row y=h-1 (bottom): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL vertical: row y=306 x=10..34: #c6c8c9 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #d3d4d4 #ffffff #ffffff
+[light] S1 scrollarea RTL horizontal: bar (win) x=33..407 y=327..347 (375x21), layoutDirection RightToLeft, slider rect (bar) (326, 0, 46, 21)
+[light] S1 scrollarea RTL horizontal: col x=0 (left): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL horizontal: col x=1: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL horizontal: col x=w-2: #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL horizontal: col x=w-1 (right): #ffffff x20, #d3d4d4 x1
+[light] S1 scrollarea RTL horizontal: row y=0 (top): #d3d4d4 x375
+[light] S1 scrollarea RTL horizontal: row y=1: #ffffff x375
+[light] S1 scrollarea RTL horizontal: row y=h-2: #ffffff x375
+[light] S1 scrollarea RTL horizontal: row y=h-1 (bottom): #ffffff x375
+[light] S1 scrollarea RTL horizontal: column x=220 y=325..349: #ffffff #ffffff #d3d4d4 #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #fdfdfd #c7c9ca
+[light] S1 scrollarea-noframe LTR: frameShape NoFrame
+[light] S1 scrollarea-noframe LTR: viewport backgroundRole Window autoFill False | owner QScrollArea
+[light] S1 scrollarea-noframe LTR vertical: bar (win) x=389..409 y=48..328 (21x281), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 25)
+[light] S1 scrollarea-noframe LTR vertical: col x=0 (left): #c6c8c9 x281
+[light] S1 scrollarea-noframe LTR vertical: col x=1: #eff0f1 x281
+[light] S1 scrollarea-noframe LTR vertical: col x=w-2: #eff0f1 x281
+[light] S1 scrollarea-noframe LTR vertical: col x=w-1 (right): #eff0f1 x281
+[light] S1 scrollarea-noframe LTR vertical: row y=0 (top): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR vertical: row y=1: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR vertical: row y=h-2: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR vertical: row y=h-1 (bottom): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR vertical: row y=308 x=387..411: #eff0f1 #eff0f1 #c6c8c9 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1
+[light] S1 scrollarea-noframe LTR horizontal: bar (win) x=10..388 y=329..349 (379x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 47, 21)
+[light] S1 scrollarea-noframe LTR horizontal: col x=0 (left): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR horizontal: col x=1: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR horizontal: col x=w-2: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR horizontal: col x=w-1 (right): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe LTR horizontal: row y=0 (top): #c6c8c9 x379
+[light] S1 scrollarea-noframe LTR horizontal: row y=1: #eff0f1 x379
+[light] S1 scrollarea-noframe LTR horizontal: row y=h-2: #eff0f1 x379
+[light] S1 scrollarea-noframe LTR horizontal: row y=h-1 (bottom): #eff0f1 x379
+[light] S1 scrollarea-noframe LTR horizontal: column x=199 y=327..351: #eff0f1 #eff0f1 #c6c8c9 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1
+[light] S1 scrollarea-noframe RTL: frameShape NoFrame
+[light] S1 scrollarea-noframe RTL: viewport backgroundRole Window autoFill False | owner QScrollArea
+[light] S1 scrollarea-noframe RTL vertical: bar (win) x=10..30 y=48..328 (21x281), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 25)
+[light] S1 scrollarea-noframe RTL vertical: col x=0 (left): #eff0f1 x281
+[light] S1 scrollarea-noframe RTL vertical: col x=1: #eff0f1 x281
+[light] S1 scrollarea-noframe RTL vertical: col x=w-2: #eff0f1 x281
+[light] S1 scrollarea-noframe RTL vertical: col x=w-1 (right): #c6c8c9 x281
+[light] S1 scrollarea-noframe RTL vertical: row y=0 (top): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL vertical: row y=1: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL vertical: row y=h-2: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL vertical: row y=h-1 (bottom): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL vertical: row y=308 x=8..32: #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #c6c8c9 #eff0f1 #eff0f1
+[light] S1 scrollarea-noframe RTL horizontal: bar (win) x=31..409 y=329..349 (379x21), layoutDirection RightToLeft, slider rect (bar) (329, 0, 47, 21)
+[light] S1 scrollarea-noframe RTL horizontal: col x=0 (left): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL horizontal: col x=1: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL horizontal: col x=w-2: #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL horizontal: col x=w-1 (right): #eff0f1 x20, #c6c8c9 x1
+[light] S1 scrollarea-noframe RTL horizontal: row y=0 (top): #c6c8c9 x379
+[light] S1 scrollarea-noframe RTL horizontal: row y=1: #eff0f1 x379
+[light] S1 scrollarea-noframe RTL horizontal: row y=h-2: #eff0f1 x379
+[light] S1 scrollarea-noframe RTL horizontal: row y=h-1 (bottom): #eff0f1 x379
+[light] S1 scrollarea-noframe RTL horizontal: column x=220 y=327..351: #eff0f1 #eff0f1 #c6c8c9 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1 #eff0f1
+[light] done

@@ -1,0 +1,186 @@
+[dark] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[dark] screen logicalDPI 96.0 dpr 1.0
+[dark] XDG_CONFIG_HOME cfg-dark
+[dark] palette Active: Window=#202326 WindowText=#fcfcfc Base=#141618 Text=#fcfcfc Button=#292c30 ButtonText=#fcfcfc Highlight=#3daee9 HighlightedText=#fcfcfc PlaceholderText=#a1a9b1 BrightText=#ffffff Light=#393e43 Mid=#1c1f21 Dark=#131516
+[dark] palette Inactive: Window=#202326 WindowText=#fcfcfc Base=#141618 Text=#fcfcfc Button=#292c30 ButtonText=#fcfcfc Highlight=#1b4155 HighlightedText=#fcfcfc PlaceholderText=#a1a9b1 BrightText=#ffffff Light=#393e43 Mid=#1c1f21 Dark=#131516
+[dark] palette Disabled: Window=#1f2124 WindowText=#686a6c Base=#131517 Text=#606263 Button=#272a2e ButtonText=#6d6f72 Highlight=#1f2124 HighlightedText=#686a6c PlaceholderText=#42464a BrightText=#ffffff Light=#383d42 Mid=#1b1d20 Dark=#121415
+[dark] cfg [Colors:View] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #a1a9b1
+[dark] cfg [Colors:Window] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #a1a9b1
+[dark] cfg [Colors:Button] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #a1a9b1
+[dark] cfg [Colors:Selection] DecorationFocus #3daee9 DecorationHover #3daee9 ForegroundInactive #a1a9b1
+[dark] cfg [KDE] frameContrast (absent)
+[dark] vertical bar 21x277 at (win) (387, 50, 21, 277); slider rect (bar coords) (0, 3, 21, 37)
+[dark] unfocused off-bar: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse False | window active True
+[dark] unfocused off-bar: handle centre (win 397,71) #46494b
+[dark] unfocused off-bar: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #56585a #46494b #46494b #46494b #46494b #46494b #46494b #56585a #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused off-bar: column x=397 through the handle's top y=51..: #141618 #141618 #4c4e50 #4a4d4f #46494b #46494b #46494b #46494b
+[dark] unfocused off-bar: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused on-bar: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse True | window active True
+[dark] unfocused on-bar: handle centre (win 397,71) #57595b
+[dark] unfocused on-bar: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #5d5f60 #57595b #57595b #57595b #57595b #57595b #57595b #5d5f60 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused on-bar: column x=397 through the handle's top y=51..: #141618 #141618 #525455 #5b5d5f #57595b #57595b #57595b #57595b
+[dark] unfocused on-bar: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused on-handle: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse True | window active True
+[dark] unfocused on-handle: handle centre (win 397,71) #2f6888
+[dark] unfocused on-handle: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #27556f #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #27556f #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused on-handle: column x=397 through the handle's top y=51..: #141618 #141618 #244b62 #2f6a8a #2f6888 #2f6888 #2f6888 #2f6888
+[dark] unfocused on-handle: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused off-bar again: lw.hasFocus False focusWidget QLineEdit | vsb.underMouse False | window active True
+[dark] unfocused off-bar again: handle centre (win 397,71) #46494b
+[dark] unfocused off-bar again: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #56585a #46494b #46494b #46494b #46494b #46494b #46494b #56585a #141618 #141618 #141618 #141618 #141618 #141618
+[dark] unfocused off-bar again: column x=397 through the handle's top y=51..: #141618 #141618 #4c4e50 #4a4d4f #46494b #46494b #46494b #46494b
+[dark] unfocused off-bar again: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused off-bar: lw.hasFocus True focusWidget QListWidget | vsb.underMouse False | window active True
+[dark] focused off-bar: handle centre (win 397,71) #2a546b
+[dark] focused off-bar: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #254d64 #2a546b #2a546b #2a546b #2a546b #2a546b #2a546b #254d64 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused off-bar: column x=397 through the handle's top y=51..: #141618 #141618 #224559 #2a566d #2a546b #2a546b #2a546b #2a546b
+[dark] focused off-bar: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused on-bar: lw.hasFocus True focusWidget QListWidget | vsb.underMouse True | window active True
+[dark] focused on-bar: handle centre (win 397,71) #2f6888
+[dark] focused on-bar: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #27556f #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #27556f #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused on-bar: column x=397 through the handle's top y=51..: #141618 #141618 #244b62 #2f6a8a #2f6888 #2f6888 #2f6888 #2f6888
+[dark] focused on-bar: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused on-handle: lw.hasFocus True focusWidget QListWidget | vsb.underMouse True | window active True
+[dark] focused on-handle: handle centre (win 397,71) #2f6888
+[dark] focused on-handle: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #27556f #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #2f6888 #27556f #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused on-handle: column x=397 through the handle's top y=51..: #141618 #141618 #244b62 #2f6a8a #2f6888 #2f6888 #2f6888 #2f6888
+[dark] focused on-handle: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused off-bar again: lw.hasFocus True focusWidget QListWidget | vsb.underMouse False | window active True
+[dark] focused off-bar again: handle centre (win 397,71) #2a546b
+[dark] focused off-bar again: row across the bar y=71 x=387..407: #424445 #141618 #141618 #141618 #141618 #141618 #141618 #254d64 #2a546b #2a546b #2a546b #2a546b #2a546b #2a546b #254d64 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] focused off-bar again: column x=397 through the handle's top y=51..: #141618 #141618 #224559 #2a566d #2a546b #2a546b #2a546b #2a546b
+[dark] focused off-bar again: groove row y=307 (below the handle): #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618
+[dark] SUMMARY handle centres: unfocused off-bar #46494b | unfocused on-bar #57595b | unfocused on-handle #2f6888 | unfocused off-bar again #46494b | focused off-bar #2a546b | focused on-bar #2f6888 | focused on-handle #2f6888 | focused off-bar again #2a546b
+[dark] S1 list LTR: frameShape StyledPanel
+[dark] S1 list LTR: viewport backgroundRole Base autoFill True | owner QListWidget
+[dark] S1 list LTR vertical: bar (win) x=387..407 y=50..326 (21x277), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 37)
+[dark] S1 list LTR vertical: col x=0 (left): #424445 x277
+[dark] S1 list LTR vertical: col x=1: #141618 x277
+[dark] S1 list LTR vertical: col x=w-2: #141618 x277
+[dark] S1 list LTR vertical: col x=w-1 (right): #141618 x277
+[dark] S1 list LTR vertical: row y=0 (top): #141618 x20, #424445 x1
+[dark] S1 list LTR vertical: row y=1: #141618 x20, #424445 x1
+[dark] S1 list LTR vertical: row y=h-2: #141618 x20, #424445 x1
+[dark] S1 list LTR vertical: row y=h-1 (bottom): #141618 x20, #424445 x1
+[dark] S1 list LTR vertical: row y=306 x=385..409: #141618 #141618 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #151719 #4b4d50
+[dark] S1 list LTR horizontal: bar (win) x=12..386 y=327..347 (375x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 35, 21)
+[dark] S1 list LTR horizontal: col x=0 (left): #141618 x20, #424445 x1
+[dark] S1 list LTR horizontal: col x=1: #141618 x20, #424445 x1
+[dark] S1 list LTR horizontal: col x=w-2: #141618 x20, #424445 x1
+[dark] S1 list LTR horizontal: col x=w-1 (right): #141618 x20, #424445 x1
+[dark] S1 list LTR horizontal: row y=0 (top): #424445 x375
+[dark] S1 list LTR horizontal: row y=1: #141618 x375
+[dark] S1 list LTR horizontal: row y=h-2: #141618 x375
+[dark] S1 list LTR horizontal: row y=h-1 (bottom): #141618 x375
+[dark] S1 list LTR horizontal: column x=199 y=325..349: #d0d0d1 #626465 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #16181a #4b4d50
+[dark] S1 list RTL: frameShape StyledPanel
+[dark] S1 list RTL: viewport backgroundRole Base autoFill True | owner QListWidget
+[dark] S1 list RTL vertical: bar (win) x=12..32 y=50..326 (21x277), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 37)
+[dark] S1 list RTL vertical: col x=0 (left): #141618 x277
+[dark] S1 list RTL vertical: col x=1: #141618 x277
+[dark] S1 list RTL vertical: col x=w-2: #141618 x277
+[dark] S1 list RTL vertical: col x=w-1 (right): #424445 x277
+[dark] S1 list RTL vertical: row y=0 (top): #141618 x20, #424445 x1
+[dark] S1 list RTL vertical: row y=1: #141618 x20, #424445 x1
+[dark] S1 list RTL vertical: row y=h-2: #141618 x20, #424445 x1
+[dark] S1 list RTL vertical: row y=h-1 (bottom): #141618 x20, #424445 x1
+[dark] S1 list RTL vertical: row y=306 x=10..34: #4c4e51 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #424445 #393b3c #c4c4c5
+[dark] S1 list RTL horizontal: bar (win) x=33..407 y=327..347 (375x21), layoutDirection RightToLeft, slider rect (bar) (337, 0, 35, 21)
+[dark] S1 list RTL horizontal: col x=0 (left): #141618 x20, #424445 x1
+[dark] S1 list RTL horizontal: col x=1: #141618 x20, #424445 x1
+[dark] S1 list RTL horizontal: col x=w-2: #141618 x20, #424445 x1
+[dark] S1 list RTL horizontal: col x=w-1 (right): #141618 x20, #424445 x1
+[dark] S1 list RTL horizontal: row y=0 (top): #424445 x375
+[dark] S1 list RTL horizontal: row y=1: #141618 x375
+[dark] S1 list RTL horizontal: row y=h-2: #141618 x375
+[dark] S1 list RTL horizontal: row y=h-1 (bottom): #141618 x375
+[dark] S1 list RTL horizontal: column x=220 y=325..349: #bfc0c0 #f4f4f4 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #16181a #4b4d50
+[dark] S1 scrollarea LTR: frameShape StyledPanel
+[dark] S1 scrollarea LTR: viewport backgroundRole Window autoFill False | owner QScrollArea
+[dark] S1 scrollarea LTR vertical: bar (win) x=387..407 y=50..326 (21x277), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 25)
+[dark] S1 scrollarea LTR vertical: col x=0 (left): #424445 x277
+[dark] S1 scrollarea LTR vertical: col x=1: #141618 x277
+[dark] S1 scrollarea LTR vertical: col x=w-2: #141618 x277
+[dark] S1 scrollarea LTR vertical: col x=w-1 (right): #141618 x277
+[dark] S1 scrollarea LTR vertical: row y=0 (top): #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR vertical: row y=1: #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR vertical: row y=h-2: #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR vertical: row y=h-1 (bottom): #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR vertical: row y=306 x=385..409: #141618 #141618 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #151719 #4b4d50
+[dark] S1 scrollarea LTR horizontal: bar (win) x=12..386 y=327..347 (375x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 46, 21)
+[dark] S1 scrollarea LTR horizontal: col x=0 (left): #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR horizontal: col x=1: #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR horizontal: col x=w-2: #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR horizontal: col x=w-1 (right): #141618 x20, #424445 x1
+[dark] S1 scrollarea LTR horizontal: row y=0 (top): #424445 x375
+[dark] S1 scrollarea LTR horizontal: row y=1: #141618 x375
+[dark] S1 scrollarea LTR horizontal: row y=h-2: #141618 x375
+[dark] S1 scrollarea LTR horizontal: row y=h-1 (bottom): #141618 x375
+[dark] S1 scrollarea LTR horizontal: column x=199 y=325..349: #141618 #141618 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #16181a #4b4d50
+[dark] S1 scrollarea RTL: frameShape StyledPanel
+[dark] S1 scrollarea RTL: viewport backgroundRole Window autoFill False | owner QScrollArea
+[dark] S1 scrollarea RTL vertical: bar (win) x=12..32 y=50..326 (21x277), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 25)
+[dark] S1 scrollarea RTL vertical: col x=0 (left): #141618 x277
+[dark] S1 scrollarea RTL vertical: col x=1: #141618 x277
+[dark] S1 scrollarea RTL vertical: col x=w-2: #141618 x277
+[dark] S1 scrollarea RTL vertical: col x=w-1 (right): #424445 x277
+[dark] S1 scrollarea RTL vertical: row y=0 (top): #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL vertical: row y=1: #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL vertical: row y=h-2: #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL vertical: row y=h-1 (bottom): #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL vertical: row y=306 x=10..34: #4c4e51 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #424445 #141618 #141618
+[dark] S1 scrollarea RTL horizontal: bar (win) x=33..407 y=327..347 (375x21), layoutDirection RightToLeft, slider rect (bar) (326, 0, 46, 21)
+[dark] S1 scrollarea RTL horizontal: col x=0 (left): #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL horizontal: col x=1: #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL horizontal: col x=w-2: #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL horizontal: col x=w-1 (right): #141618 x20, #424445 x1
+[dark] S1 scrollarea RTL horizontal: row y=0 (top): #424445 x375
+[dark] S1 scrollarea RTL horizontal: row y=1: #141618 x375
+[dark] S1 scrollarea RTL horizontal: row y=h-2: #141618 x375
+[dark] S1 scrollarea RTL horizontal: row y=h-1 (bottom): #141618 x375
+[dark] S1 scrollarea RTL horizontal: column x=220 y=325..349: #141618 #141618 #424445 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #141618 #16181a #4b4d50
+[dark] S1 scrollarea-noframe LTR: frameShape NoFrame
+[dark] S1 scrollarea-noframe LTR: viewport backgroundRole Window autoFill False | owner QScrollArea
+[dark] S1 scrollarea-noframe LTR vertical: bar (win) x=389..409 y=48..328 (21x281), layoutDirection LeftToRight, slider rect (bar) (0, 3, 21, 25)
+[dark] S1 scrollarea-noframe LTR vertical: col x=0 (left): #4c4e50 x281
+[dark] S1 scrollarea-noframe LTR vertical: col x=1: #202326 x281
+[dark] S1 scrollarea-noframe LTR vertical: col x=w-2: #202326 x281
+[dark] S1 scrollarea-noframe LTR vertical: col x=w-1 (right): #202326 x281
+[dark] S1 scrollarea-noframe LTR vertical: row y=0 (top): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR vertical: row y=1: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR vertical: row y=h-2: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR vertical: row y=h-1 (bottom): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR vertical: row y=308 x=387..411: #202326 #202326 #4c4e50 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326
+[dark] S1 scrollarea-noframe LTR horizontal: bar (win) x=10..388 y=329..349 (379x21), layoutDirection LeftToRight, slider rect (bar) (3, 0, 47, 21)
+[dark] S1 scrollarea-noframe LTR horizontal: col x=0 (left): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR horizontal: col x=1: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR horizontal: col x=w-2: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR horizontal: col x=w-1 (right): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe LTR horizontal: row y=0 (top): #4c4e50 x379
+[dark] S1 scrollarea-noframe LTR horizontal: row y=1: #202326 x379
+[dark] S1 scrollarea-noframe LTR horizontal: row y=h-2: #202326 x379
+[dark] S1 scrollarea-noframe LTR horizontal: row y=h-1 (bottom): #202326 x379
+[dark] S1 scrollarea-noframe LTR horizontal: column x=199 y=327..351: #202326 #202326 #4c4e50 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326
+[dark] S1 scrollarea-noframe RTL: frameShape NoFrame
+[dark] S1 scrollarea-noframe RTL: viewport backgroundRole Window autoFill False | owner QScrollArea
+[dark] S1 scrollarea-noframe RTL vertical: bar (win) x=10..30 y=48..328 (21x281), layoutDirection RightToLeft, slider rect (bar) (0, 3, 21, 25)
+[dark] S1 scrollarea-noframe RTL vertical: col x=0 (left): #202326 x281
+[dark] S1 scrollarea-noframe RTL vertical: col x=1: #202326 x281
+[dark] S1 scrollarea-noframe RTL vertical: col x=w-2: #202326 x281
+[dark] S1 scrollarea-noframe RTL vertical: col x=w-1 (right): #4c4e50 x281
+[dark] S1 scrollarea-noframe RTL vertical: row y=0 (top): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL vertical: row y=1: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL vertical: row y=h-2: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL vertical: row y=h-1 (bottom): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL vertical: row y=308 x=8..32: #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #4c4e50 #202326 #202326
+[dark] S1 scrollarea-noframe RTL horizontal: bar (win) x=31..409 y=329..349 (379x21), layoutDirection RightToLeft, slider rect (bar) (329, 0, 47, 21)
+[dark] S1 scrollarea-noframe RTL horizontal: col x=0 (left): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL horizontal: col x=1: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL horizontal: col x=w-2: #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL horizontal: col x=w-1 (right): #202326 x20, #4c4e50 x1
+[dark] S1 scrollarea-noframe RTL horizontal: row y=0 (top): #4c4e50 x379
+[dark] S1 scrollarea-noframe RTL horizontal: row y=1: #202326 x379
+[dark] S1 scrollarea-noframe RTL horizontal: row y=h-2: #202326 x379
+[dark] S1 scrollarea-noframe RTL horizontal: row y=h-1 (bottom): #202326 x379
+[dark] S1 scrollarea-noframe RTL horizontal: column x=220 y=327..351: #202326 #202326 #4c4e50 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326 #202326
+[dark] done

@@ -1,0 +1,18 @@
+[light] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[light] screen logicalDPI 96.0 dpr 1.0
+[light] XDG_CONFIG_HOME cfg-light
+[light] Active Highlight #3daee9 16-bit (15677,44718,59881,65535) multiples of 257: True | Base #ffffff 16-bit (65535,65535,65535)
+[light] Active: QPainter paint over Base: palette colour alpha 77 -> #c4e7f8; palette colour alphaF 0.3 -> #c4e6f8; 8-bit #3daee9 alpha 77 -> #c4e7f8
+[light] Active: computed kcu_overlay(8-bit hex, 77/255) #c4e7f8; kcu_overlay(8-bit hex, 0.3) #c4e6f8
+[light] Inactive Highlight #c2e0f5 16-bit (49797,57489,62894,65535) multiples of 257: False | Base #ffffff 16-bit (65535,65535,65535)
+[light] Inactive: QPainter paint over Base: palette colour alpha 77 -> #edf6fc; palette colour alphaF 0.3 -> #ecf5fb; 8-bit #c2e0f5 alpha 77 -> #edf6fc
+[light] Inactive: computed kcu_overlay(8-bit hex, 77/255) #edf6fc; kcu_overlay(8-bit hex, 0.3) #ecf5fc
+[dark] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[dark] screen logicalDPI 96.0 dpr 1.0
+[dark] XDG_CONFIG_HOME cfg-dark
+[dark] Active Highlight #3daee9 16-bit (15677,44718,59881,65535) multiples of 257: True | Base #141618 16-bit (5140,5654,6168)
+[dark] Active: QPainter paint over Base: palette colour alpha 77 -> #204457; palette colour alphaF 0.3 -> #204357; 8-bit #3daee9 alpha 77 -> #204457
+[dark] Active: computed kcu_overlay(8-bit hex, 77/255) #204457; kcu_overlay(8-bit hex, 0.3) #204357
+[dark] Inactive Highlight #1b4155 16-bit (6925,16757,21966,65535) multiples of 257: False | Base #141618 16-bit (5140,5654,6168)
+[dark] Inactive: QPainter paint over Base: palette colour alpha 77 -> #16232b; palette colour alphaF 0.3 -> #16232b; 8-bit #1b4155 alpha 77 -> #16232b
+[dark] Inactive: computed kcu_overlay(8-bit hex, 77/255) #16232b; kcu_overlay(8-bit hex, 0.3) #16232b
