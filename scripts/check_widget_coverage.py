@@ -39,11 +39,13 @@ missing from the metadata is a hard error, never a silently skipped toolkit,
 and so is a toolkit in which the rules below discover no widget: an upstream
 layout they no longer match would otherwise pass as `missing 0`.
 
-gpui (`gpui-component`): every type with an `impl RenderOnce`/`IntoElement`,
-a `#[derive(IntoElement)]` or a `#[derive(IntoPlot)]`, outside `#[cfg(test)]`
-modules, that the crate also declares as a `pub struct`. `IntoPlot` is how
-the charts become elements: the derive writes their `impl IntoElement`
-(gpui-component-macros 0.10.0, derive_into_plot.rs:20). The `pub struct`
+gpui (`gpui-component`): every type with an `impl RenderOnce`/`IntoElement`/
+`Element`, a `#[derive(IntoElement)]` or a `#[derive(IntoPlot)]`, outside
+`#[cfg(test)]` modules, that the crate also declares as a `pub struct`. An
+`impl Element` alone makes a type an element too (`LiveRegion`,
+gpui-component 0.12.0 live_region.rs, `impl Element for LiveRegion`).
+`IntoPlot` is how the charts become elements: the derive writes their `impl
+IntoElement` (gpui-component-macros 0.12.0, derive_into_plot.rs:20). The `pub struct`
 gate is the crate's own public-widget line: it discards private helpers
 (`ShimmerGlyphs`, `MenuItemElement`) and the enums that are widget
 *arguments* rather than widgets (`DescriptionText`, `IconName`).
@@ -232,7 +234,7 @@ UI_HEADINGS = ("# Adding widgets", "# Colors", "# Adding Containers / Sub-uis:",
 RESPONSE_RETURN = re.compile(r"->\s*(?:egui::)?Response\b")
 
 RENDER_IMPL = re.compile(
-    r"^\s*impl(?:\s*<[^>]*>)?\s+(?:\w+::)*(?:RenderOnce|IntoElement)\s+for\s+([A-Za-z_]\w*)"
+    r"^\s*impl(?:\s*<[^>]*>)?\s+(?:\w+::)*(?:RenderOnce|IntoElement|Element)\s+for\s+([A-Za-z_]\w*)"
 )
 DERIVE = re.compile(r"#\[derive\(([^)]*)\)\]")
 RENDER_DERIVES = {"IntoElement", "IntoPlot"}
@@ -552,8 +554,8 @@ def rust_files(root):
 
 def rendered(text):
     """The `pub struct`s one source text declares, and the types it renders:
-    an `impl RenderOnce`/`IntoElement`, or a `#[derive(IntoElement)]` or
-    `#[derive(IntoPlot)]`."""
+    an `impl RenderOnce`/`IntoElement`/`Element`, or a `#[derive(IntoElement)]`
+    or `#[derive(IntoPlot)]`."""
     found = set()
     lines = text.splitlines()
     for i, line in enumerate(lines):
@@ -570,7 +572,7 @@ def rendered(text):
 
 def gpui_widgets(src):
     """Public types that render themselves: `RenderOnce` / `IntoElement` /
-    `IntoPlot`."""
+    `Element` / `IntoPlot`."""
     found, public = set(), set()
     for path in sorted(rust_files(src)):
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -1308,6 +1310,8 @@ def self_test():
                 "#[derive(Clone, IntoElement)]\npub struct Badge;\n"
                 "#[derive(IntoPlot)]\nstruct PrivatePlot;\n"
             )
+        with open(os.path.join(crate, "region.rs"), "w", encoding="utf-8") as f:
+            f.write("pub struct Region;\nimpl Element for Region {\n}\n")
 
         # M8-30: a section whose discovery finds nothing fails, every section
         for section, discover in (
@@ -1327,8 +1331,9 @@ def self_test():
         fails("egui_ui: no src/ui.rs", lambda: egui_ui_methods(empty))
 
         # an `IntoPlot` chart is discovered as an `IntoElement` type is, public only
-        expect("gpui: the `IntoPlot` and `IntoElement` derives are discovered",
-               gpui_widgets(crate), ["Badge", "BarChart"])
+        expect("gpui: the `IntoPlot` and `IntoElement` derives and an `Element`-only "
+               "impl are discovered",
+               gpui_widgets(crate), ["Badge", "BarChart", "Region"])
 
         # one widget discovered and shown passes; not shown, it is missing
         found = {w: [w] for w in egui_widgets(crate)}

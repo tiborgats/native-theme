@@ -16,10 +16,40 @@
 //! group's scene holds a copy of them (rounded_clip_scene.rs, `new_scene`),
 //! so their content would be counted more than once; an absence test over
 //! a composited scroll layer therefore still sees none of its content.
+//!
+//! Both cores record a quad with a border or a corner radius as pieces: an
+//! interior with no border and no corner radius, its mask cut to the
+//! interior, and up to four strips round it (gpui-pre 0.3.15
+//! src/window.rs:5159-5247, gpui-fast 0.1.20 src/window.rs:5219-5311,
+//! `Window::insert_quad`). [`scene_quads`] puts the pieces of each quad back
+//! together ([`rebuild_quads`]), so a reader sees a quad as it was painted;
+//! [`scene_quad_pieces`] reads the pieces.
+
+use std::collections::{HashMap, HashSet};
 
 /// Every quad the window's last frame painted, on either core (module
-/// docs). The order is not paint order.
+/// docs), each split quad rebuilt from its pieces ([`rebuild_quads`]). On
+/// gpui-pre the order is paint order, a rebuilt quad at its last piece's
+/// place; on GPUI Fast it is not paint order.
 pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
+    #[cfg(feature = "gpui-fast")]
+    {
+        let mut quads = Vec::new();
+        for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+            quads.extend(rebuild_quads(&scene.quads))
+        });
+        quads
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        rebuild_quads(&window.painted_quads())
+    }
+}
+
+/// Every quad the window's last frame painted, read as [`scene_quads`]
+/// reads them but with a split quad's pieces as they were recorded.
+#[allow(dead_code, reason = "the showcase's tests read no piece")]
+pub(super) fn scene_quad_pieces(window: &gpui::Window) -> Vec<gpui::Quad> {
     #[cfg(feature = "gpui-fast")]
     {
         let mut quads = Vec::new();
@@ -99,4 +129,379 @@ fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scen
             for_each_clip_group_scene(group, f);
         }
     }
+}
+
+/// A quad of [`rebuild_quads_checked`]: one as it was recorded, or one put
+/// back together from its pieces.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Rebuilt {
+    /// The quad.
+    pub(super) quad: gpui::Quad,
+    /// Whether the quad is a plain border an enclosing content mask cut, so
+    /// that each border width is the thickness of what shows of its strip
+    /// (0 for a strip cut away), a lower bound of the painted width.
+    #[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+    pub(super) clipped_plain_border: bool,
+}
+
+/// `quads`, one scene's, with the pieces of each split quad put back into
+/// the quad ([`rebuild_quads_checked`]).
+pub(super) fn rebuild_quads(quads: &[gpui::Quad]) -> Vec<gpui::Quad> {
+    rebuild_quads_checked(quads)
+        .into_iter()
+        .map(|rebuilt| rebuilt.quad)
+        .collect()
+}
+
+/// `quads`, one scene's, with the pieces of each split quad put back into
+/// the quad, in their order, a rebuilt quad at its last piece's place with
+/// the greatest `order` of its pieces.
+///
+/// Pieces of one quad share its bounds, border colour and border style,
+/// and their masks, clipped to the bounds, do not overlap; they need not be
+/// next to each other. A quad with a corner radius, a dashed border or a
+/// translucent border over a fill keeps its radii, border widths and fill
+/// on every strip, its interior the same fill with neither; it is rebuilt
+/// from a strip. A plain border's strips are fills in the border colour
+/// round an interior with a fill of its own, if any ([`plain_interiors`]);
+/// their sides are found from the interior, or else from the edges they
+/// touch and their shape ([`side_of`]), and each border width is its
+/// strip's thickness. A rebuilt quad's mask is the bounding box of its
+/// pieces' masks. A quad whose interior is empty is recorded whole and
+/// stays so.
+///
+/// Limits. The pieces of two quads painted at one bounds in one border
+/// colour and style that fit together as one (a border with no fill and a
+/// filled one painted over it, or a top edge and a bottom edge painted
+/// apart) are read as one quad: the draw order does not tell them apart,
+/// since on either core the pieces of one quad can carry different orders
+/// (on gpui-pre each takes its own; on GPUI Fast a chart's hover halo was
+/// read with its five pieces at two orders). A quad whose fill is its opaque
+/// border colour and whose border has fewer than four sides is read with
+/// its interior as a strip: the same pixels, but its widths are not
+/// recovered. Where a mask leaves so little that two strips claim one side,
+/// the group stays as its recorded pieces.
+pub(super) fn rebuild_quads_checked(quads: &[gpui::Quad]) -> Vec<Rebuilt> {
+    let mut groups: Vec<Vec<(usize, gpui::Quad)>> = Vec::new();
+    let mut by_key: HashMap<([u32; 8], gpui::BorderStyle), Vec<usize>> = HashMap::new();
+    for (ix, quad) in quads.iter().enumerate() {
+        if !is_piece(quad) {
+            continue;
+        }
+        let candidates = by_key.entry(piece_key(quad)).or_default();
+        let joins = candidates.iter().copied().find(|g| {
+            groups.get(*g).is_some_and(|members| {
+                let piece = clipped(quad);
+                let joined: Vec<gpui::Quad> =
+                    members.iter().map(|(_, m)| *m).chain([*quad]).collect();
+                members.iter().all(|(_, m)| !clipped(m).intersects(&piece)) && fits(&joined)
+            })
+        });
+        match joins.and_then(|g| groups.get_mut(g)) {
+            Some(members) => members.push((ix, *quad)),
+            None => {
+                candidates.push(groups.len());
+                groups.push(vec![(ix, *quad)]);
+            }
+        }
+    }
+    let mut at_last: HashMap<usize, Rebuilt> = HashMap::new();
+    let mut joined: HashSet<usize> = HashSet::new();
+    for members in &groups {
+        let pieces: Vec<gpui::Quad> = members.iter().map(|(_, q)| *q).collect();
+        if let (Some(rebuilt), Some((last, _))) = (rebuild(&pieces), members.last()) {
+            joined.extend(members.iter().map(|(ix, _)| *ix));
+            at_last.insert(*last, rebuilt);
+        }
+    }
+    quads
+        .iter()
+        .enumerate()
+        .filter_map(|(ix, quad)| match at_last.remove(&ix) {
+            Some(rebuilt) => Some(rebuilt),
+            None if joined.contains(&ix) => None,
+            None => Some(Rebuilt {
+                quad: *quad,
+                clipped_plain_border: false,
+            }),
+        })
+        .collect()
+}
+
+/// The grid GPUI Fast shrinks a split quad's interior onto, in steps of a
+/// device pixel (gpui-fast 0.1.20 src/fast/layers/paint.rs, `PATH_GRID` and
+/// `snap_inside`): a strip round the interior can be thicker than its
+/// border by less than one step, which the rebuild accepts as the same.
+pub(super) const GRID_STEP: f32 = 1. / 256.;
+
+/// Whether two device lengths are the same within one [`GRID_STEP`].
+fn near(a: gpui::ScaledPixels, b: gpui::ScaledPixels) -> bool {
+    (a.0 - b.0).abs() <= GRID_STEP
+}
+
+/// Whether two device rectangles are the same within one [`GRID_STEP`] on
+/// each edge.
+fn same(a: gpui::Bounds<gpui::ScaledPixels>, b: gpui::Bounds<gpui::ScaledPixels>) -> bool {
+    near(a.left(), b.left())
+        && near(a.top(), b.top())
+        && near(a.right(), b.right())
+        && near(a.bottom(), b.bottom())
+}
+
+/// What of `quad` shows: its bounds cut to its mask.
+fn clipped(quad: &gpui::Quad) -> gpui::Bounds<gpui::ScaledPixels> {
+    quad.bounds.intersect(&quad.content_mask.bounds)
+}
+
+/// Whether `quad` can be a piece of a split quad: its mask cuts its bounds
+/// and leaves something. A quad that shows whole is no piece.
+fn is_piece(quad: &gpui::Quad) -> bool {
+    let shown = clipped(quad);
+    !shown.is_empty() && shown != quad.bounds
+}
+
+/// What the pieces of one quad share: its bounds, its border colour and its
+/// border style.
+fn piece_key(quad: &gpui::Quad) -> ([u32; 8], gpui::BorderStyle) {
+    let (b, c) = (quad.bounds, quad.border_color);
+    (
+        [
+            b.origin.x.0.to_bits(),
+            b.origin.y.0.to_bits(),
+            b.size.width.0.to_bits(),
+            b.size.height.0.to_bits(),
+            c.h.to_bits(),
+            c.s.to_bits(),
+            c.l.to_bits(),
+            c.a.to_bits(),
+        ],
+        quad.border_style,
+    )
+}
+
+/// Whether `quad` has neither a border width nor a corner radius: a plain
+/// border's strip or any split quad's interior.
+fn flat(quad: &gpui::Quad) -> bool {
+    quad.border_widths == gpui::Edges::default() && quad.corner_radii == gpui::Corners::default()
+}
+
+/// The indices of the interiors among a plain border's flat `pieces`: the
+/// fills not in the border colour; where there are none, the fills in it
+/// that touch no edge of the box the pieces show together. A strip touches
+/// an edge of that box even where a mask cuts it inside its thickness.
+fn plain_interiors(pieces: &[gpui::Quad]) -> Vec<usize> {
+    let own: Vec<usize> = pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| q.background != gpui::Background::from(q.border_color))
+        .map(|(ix, _)| ix)
+        .collect();
+    if !own.is_empty() {
+        return own;
+    }
+    let Some(shown) = pieces.iter().map(clipped).reduce(|a, b| a.join(&b)) else {
+        return own;
+    };
+    pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| touching(clipped(q), shown) == [false; 4])
+        .map(|(ix, _)| ix)
+        .collect()
+}
+
+/// Which edges of `bounds` the rectangle `shown` touches: top, right,
+/// bottom and left.
+fn touching(
+    shown: gpui::Bounds<gpui::ScaledPixels>,
+    bounds: gpui::Bounds<gpui::ScaledPixels>,
+) -> [bool; 4] {
+    [
+        near(shown.top(), bounds.top()),
+        near(shown.right(), bounds.right()),
+        near(shown.bottom(), bounds.bottom()),
+        near(shown.left(), bounds.left()),
+    ]
+}
+
+/// Whether `pieces`, of one bounds, border colour and border style, can be
+/// one split quad's: strips with a corner radius or a border width, all
+/// alike, and at most one interior in their fill; or a plain border's
+/// strips and at most one interior.
+fn fits(pieces: &[gpui::Quad]) -> bool {
+    let mut strips = pieces.iter().filter(|q| !flat(q));
+    let flats = pieces.iter().filter(|q| flat(q));
+    match strips.next() {
+        Some(first) => {
+            strips.all(|q| {
+                q.background == first.background
+                    && q.corner_radii == first.corner_radii
+                    && q.border_widths == first.border_widths
+            }) && flats.clone().all(|q| q.background == first.background)
+                && flats.count() <= 1
+        }
+        None => plain_interiors(pieces).len() <= 1,
+    }
+}
+
+/// A side of a quad: the index of its border width in [`touching`]'s order.
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+/// The side of its plain border the strip `shown` lies on: against the
+/// interior `inside` where there is one; else by the edges of `bounds` it
+/// touches, as an uncut strip touches them (top and bottom strips span the
+/// width, left and right ones lie between them, gpui-pre 0.3.15
+/// src/window.rs:5216-5237); else, for a strip a mask cut, by its shape (a
+/// strip wider than tall lies on the top or the bottom) and the nearer of
+/// the two edges.
+fn side_of(
+    shown: gpui::Bounds<gpui::ScaledPixels>,
+    bounds: gpui::Bounds<gpui::ScaledPixels>,
+    inside: Option<gpui::Bounds<gpui::ScaledPixels>>,
+) -> Option<Side> {
+    if let Some(i) = inside {
+        let at_most = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| a.0 <= b.0 + GRID_STEP;
+        return if at_most(shown.bottom(), i.top()) {
+            Some(Side::Top)
+        } else if at_most(i.bottom(), shown.top()) {
+            Some(Side::Bottom)
+        } else if at_most(shown.right(), i.left()) {
+            Some(Side::Left)
+        } else if at_most(i.right(), shown.left()) {
+            Some(Side::Right)
+        } else {
+            None
+        };
+    }
+    match touching(shown, bounds) {
+        [true, true, false, true] => return Some(Side::Top),
+        [false, true, true, true] => return Some(Side::Bottom),
+        [true, false, true, true] => return Some(Side::Left),
+        [true, true, true, false] => return Some(Side::Right),
+        _ => {}
+    }
+    let (width, height) = (shown.size.width.0, shown.size.height.0);
+    if width > height {
+        if shown.top().0 - bounds.top().0 <= bounds.bottom().0 - shown.bottom().0 {
+            Some(Side::Top)
+        } else {
+            Some(Side::Bottom)
+        }
+    } else if height > width {
+        if shown.left().0 - bounds.left().0 <= bounds.right().0 - shown.right().0 {
+            Some(Side::Left)
+        } else {
+            Some(Side::Right)
+        }
+    } else {
+        None
+    }
+}
+
+/// The quad `pieces`, one group of [`rebuild_quads_checked`], were split
+/// from, or `None` where they are not a split quad's.
+fn rebuild(pieces: &[gpui::Quad]) -> Option<Rebuilt> {
+    let last = pieces.last()?;
+    let order = pieces.iter().map(|q| q.order).max()?;
+    let content_mask = gpui::ContentMask {
+        bounds: pieces
+            .iter()
+            .map(|q| q.content_mask.bounds)
+            .reduce(|a, b| a.join(&b))?,
+    };
+    if let Some(strip) = pieces.iter().find(|q| !flat(q)) {
+        return (pieces.len() > 1).then_some(Rebuilt {
+            quad: gpui::Quad {
+                order,
+                content_mask,
+                ..*strip
+            },
+            clipped_plain_border: false,
+        });
+    }
+    let interior_ix = match plain_interiors(pieces).as_slice() {
+        [] => None,
+        [ix] => Some(*ix),
+        _ => return None,
+    };
+    let interior = interior_ix.and_then(|ix| pieces.get(ix));
+    let inside = interior.map(clipped);
+    let bounds = last.bounds;
+    let mut widths: [Option<(gpui::ScaledPixels, gpui::Bounds<gpui::ScaledPixels>)>; 4] = [None; 4];
+    let strips = pieces
+        .iter()
+        .enumerate()
+        .filter(|(ix, _)| Some(*ix) != interior_ix)
+        .map(|(_, q)| q);
+    for strip in strips {
+        let shown = clipped(strip);
+        let side = side_of(shown, bounds, inside)?;
+        let thickness = match side {
+            Side::Top | Side::Bottom => shown.size.height,
+            Side::Right | Side::Left => shown.size.width,
+        };
+        let slot = widths.get_mut(side as usize)?;
+        if slot.is_some() {
+            return None;
+        }
+        *slot = Some((thickness, shown));
+    }
+    if widths.iter().all(Option::is_none) {
+        return None;
+    }
+    let width = |side: Side| {
+        widths
+            .get(side as usize)
+            .copied()
+            .flatten()
+            .map_or(gpui::ScaledPixels(0.), |(w, _)| w)
+    };
+    let border_widths = gpui::Edges {
+        top: width(Side::Top),
+        right: width(Side::Right),
+        bottom: width(Side::Bottom),
+        left: width(Side::Left),
+    };
+    // The pieces a plain border of these widths is split into, uncut: where
+    // what shows differs, an enclosing mask cut the quad.
+    let (l, t, r, b) = (bounds.left(), bounds.top(), bounds.right(), bounds.bottom());
+    let (it, ib) = (t + border_widths.top, b - border_widths.bottom);
+    let corners =
+        |x0, y0, x1, y1| gpui::Bounds::from_corners(gpui::point(x0, y0), gpui::point(x1, y1));
+    let uncut = |side: Side| match side {
+        Side::Top => corners(l, t, r, it),
+        Side::Bottom => corners(l, ib, r, b),
+        Side::Left => corners(l, it, l + border_widths.left, ib),
+        Side::Right => corners(r - border_widths.right, it, r, ib),
+    };
+    let interior_uncut = corners(l + border_widths.left, it, r - border_widths.right, ib);
+    let whole = [Side::Top, Side::Right, Side::Bottom, Side::Left]
+        .into_iter()
+        .all(|side| {
+            widths
+                .get(side as usize)
+                .copied()
+                .flatten()
+                .is_none_or(|(_, shown)| same(shown, uncut(side)))
+        })
+        && inside.is_none_or(|i| same(i, interior_uncut));
+    Some(Rebuilt {
+        quad: gpui::Quad {
+            order,
+            border_style: last.border_style,
+            bounds,
+            content_mask,
+            background: interior.map_or_else(gpui::Background::default, |i| i.background),
+            border_color: last.border_color,
+            corner_radii: gpui::Corners::default(),
+            border_widths,
+        },
+        clipped_plain_border: !whole,
+    })
 }

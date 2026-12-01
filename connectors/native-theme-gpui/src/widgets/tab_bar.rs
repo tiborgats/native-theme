@@ -485,20 +485,24 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// gpui-component 0.9.1's `TabBar`, whose row locks its axis, does by a wheel
 /// mask (`tab/tab_bar.rs:691`, `:697`).
 ///
-/// The focus is gpui-base's `Tabs` list's: a click activates a tab and never
-/// moves the focus (the bar keeps a right and a middle press from focusing a
-/// tab, which gpui-base's `Tab` alone would let them); the tabs take it from
-/// the keyboard only, the list one tab stop that Tab enters on the selected
-/// tab, and the arrow keys, Home and End move it to the next, previous, first
-/// and last enabled tab. The tab that has it shows the theme's focus ring
+/// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
+/// the selected tab. A left click on an enabled tab activates and focuses
+/// it, as gpui-base's `Tab` does (gpui-base 0.12.0 `src/tabs.rs:196-207`); a
+/// right or a middle press moves no focus. The arrow keys, Home and End move
+/// the focus from the focused tab to the next, previous, first and last
+/// enabled tab. The tab that has it shows the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
-/// corners are the inset's ([`TabLook::ring_unmapped`]); where the theme says the platform
-/// shows its ring for keyboard focus only (`focus_ring.trigger`),
-/// only for a focus that followed a key press, kept until the focus moves, so
-/// through a click on another tab, which moves none; the strip scrolls the tab
-/// the focus moves to into view.
+/// corners are the inset's ([`TabLook::ring_unmapped`]). Where the theme says the
+/// platform shows its ring for keyboard focus only (`focus_ring.trigger` is
+/// `FocusTrigger::KeyboardOnly`: kde-breeze, windows-11, material-3) or states
+/// no trigger (adwaita, the macOS presets: the tab's own is
+/// `OwnTrigger::KeyboardOnly`), the ring shows only for a focus that followed
+/// a key press: a click draws none, and clears a keyboard ring on another
+/// tab, since it moves the focus; where it says `FocusTrigger::Always` (ios),
+/// a click focuses and rings the tab. The strip scrolls the tab the focus
+/// moves to into view.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
@@ -581,17 +585,16 @@ impl TabBar {
     ///
     /// Where an [`on_click`](Self::on_click) handler is set, a click on a tab
     /// asks the handle to scroll the tab at that index into view
-    /// (`ScrollHandle::scroll_to_item`) before the handler runs. The scroll
-    /// lands when the next frame lays the tabs out: the handler still sees
-    /// the old offset and the tab's old bounds, a reveal it asks for itself
-    /// replaces the bar's, and a handler that reorders or removes tabs
-    /// reveals whichever tab is then at that index. Under
-    /// [`wrap`](Self::wrap) the tabs do not scroll, so a click reveals
-    /// nothing. A change of the selection, the tabs or the layout scrolls
-    /// nothing, as in gpui-component's `TabBar::track_scroll`
-    /// (tab/tab_bar.rs:138-142); use `handle` to reveal a tab otherwise. The
-    /// keyboard focus moving to a tab asks the handle to scroll that tab into
-    /// view, as a click does.
+    /// (`ScrollHandle::scroll_to_item`) before the handler runs. The focus
+    /// moving to a tab, from a key or a press, asks the handle to scroll that
+    /// tab into view too; the press focuses the tab, so the strip has scrolled
+    /// to it by the time the handler runs, and on a click with no handler. A
+    /// reveal the handler asks for itself still replaces the bar's, and a
+    /// handler that reorders or removes tabs reveals whichever tab is then at
+    /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
+    /// click reveals nothing. A change of the selection, the tabs or the
+    /// layout scrolls nothing, as in gpui-component's `TabBar::track_scroll`
+    /// (tab/tab_bar.rs:138-142); use `handle` to reveal a tab otherwise.
     #[must_use]
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.scroll = Some(handle.clone());
@@ -803,11 +806,11 @@ impl RenderOnce for TabBar {
                 .when_some(tab.selector, |tab, selector| {
                     tab.debug_selector(|| selector)
                 })
-                // gpui-base's `Tab` keeps only the left button from focusing it
-                // (gpui-base 0.10.0 `src/tabs.rs:194`); a prevented default keeps
-                // the others from it too (gpui-pre 0.3.12
-                // `src/elements/div.rs:2828-2840`), and lets the press reach an
-                // enclosing element's handler.
+                // gpui-base's `Tab` focuses itself on a left press
+                // (gpui-base 0.12.0 `src/tabs.rs:196-207`); a right or a middle
+                // press moves no focus: a prevented default keeps it from the
+                // tab (gpui-pre 0.3.12 `src/elements/div.rs:2828-2840`), and
+                // lets the press reach an enclosing element's handler.
                 .on_mouse_down(gpui::MouseButton::Right, |_, window, _| {
                     window.prevent_default()
                 })
@@ -870,17 +873,20 @@ impl RenderOnce for TabBar {
                 .when(push_end && total.checked_sub(1) == Some(ix), |tab| {
                     tab.ml_auto()
                 })
-                // The probe's pixel takes no focus from a press either: its
-                // own listener, which runs before its focus listener, prevents
-                // the default, and the press still reaches the tab.
+                // The probe has no size: prepaint registers its focus handle
+                // whatever its size (gpui-pre 0.3.15
+                // `src/elements/div.rs:2417-2418`, gpui-fast 0.1.20
+                // `src/elements/div.rs:2446`), and a hitbox of no size holds
+                // no point (gpui-pre 0.3.15 `src/geometry.rs:1500-1505`,
+                // `Bounds::contains`), so a press at the tab's corner reaches
+                // the tab and focuses it.
                 .children(probes.get(ix).map(|probe| {
                     div()
                         .absolute()
                         .top_0()
                         .left_0()
-                        .size(px(1.))
+                        .size(px(0.))
                         .track_focus(probe)
-                        .on_any_mouse_down(|_, window, _| window.prevent_default())
                 }))
         });
         // Ids within the bar's own: the tabs within their row.

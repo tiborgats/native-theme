@@ -84,8 +84,7 @@ fails, except the OS probe's while its test list is empty), `native-theme`'s ign
 on Linux, against the installed Breeze and Adwaita themes; on a host with none
 of them it checks nothing and passes), the gpui connector's tests with no
 feature but its engine (`--no-default-features --features gpui-pre`) and on GPUI Fast (`--features gpui-fast,native,watch --all-targets`; the
-`--all-targets` leaves the doctests out, since each is a crate of its own that
-names gpui-pre as `gpui`, not GPUI through gpui-kit, and fails on GPUI Fast), the
+`--all-targets` leaves the doctests out; they run in the default core's step), the
 iced, egui and egui-widgets crates' other configurations (tests with no default features and, for iced, with
 `iced_aw,watch,native`, for egui and egui-widgets with all features; clippy with `iced_aw,watch,native`,
 for egui and egui-widgets with all features; for egui also that its graph holds

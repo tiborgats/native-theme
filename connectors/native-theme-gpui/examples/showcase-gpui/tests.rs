@@ -11848,7 +11848,8 @@ fn painted_edge(cx: &mut VisualTestContext, selector: &'static str) -> Option<gp
 /// The border colours of the boxes with a border painted exactly over
 /// `selector`'s bounds, the last-painted last: ordered by the quads' draw
 /// order, since `scene_quads` is not in paint order on GPUI Fast. A box with
-/// a border and no fill is painted as four quads, each over its whole bounds.
+/// a border is one quad here, whatever pieces the core recorded it as
+/// (`scene_read::rebuild_quads`).
 fn painted_edges(cx: &mut VisualTestContext, selector: &'static str) -> Vec<gpui::Hsla> {
     let bounds = bounds_of(cx, selector);
     cx.update(|window, _cx| {
@@ -11901,13 +11902,15 @@ fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
         "kde-breeze's unchecked box is edged in its hover colour, or in none, so the test could not tell the two apart"
     );
     let Some(rest) = rest else { return };
-    // The edge of the indicator, the one box with a border in the row.
+    // The edge of the indicator, the one box with a border in the row; of
+    // boxes that share a draw order, the one read last.
     let edge_of = |cx: &mut VisualTestContext, row: &'static str| {
         quads_inside(cx, row)
             .into_iter()
-            .filter(|q| q.border_widths.top.0 > 0.)
-            .max_by_key(|q| q.order)
-            .map(|q| q.border_color)
+            .enumerate()
+            .filter(|(_, q)| q.border_widths.top.0 > 0.)
+            .max_by_key(|(ix, q)| (q.order, *ix))
+            .map(|(_, q)| q.border_color)
     };
     let hover_row = |cx: &mut VisualTestContext, row: &'static str| {
         let bounds = bounds_of(cx, row);
@@ -12067,10 +12070,11 @@ fn a_hovered_drop_down_takes_the_hover_border(cx: &mut TestAppContext) {
 }
 
 /// The colour and width, in logical pixels, of the last-painted box with a
-/// border inside `selector`'s bounds, by the quads' draw order: a row's
-/// outline, the showcase's box laid over the row as its last child. A box
-/// with a border and no fill is painted as four quads with the same bounds,
-/// one per side; each of them names the same box.
+/// border inside `selector`'s bounds, by the quads' draw order and, where
+/// that ties, the order they are read in: a row's outline, the showcase's
+/// box laid over the row as its last child. A box with a border is one
+/// quad here, whatever pieces the core recorded it as
+/// (`scene_read::rebuild_quads`).
 fn last_edge_inside(
     cx: &mut VisualTestContext,
     selector: &'static str,
@@ -12078,9 +12082,10 @@ fn last_edge_inside(
     let scale = cx.update(|window, _| window.scale_factor());
     quads_inside(cx, selector)
         .into_iter()
-        .filter(|q| q.border_widths.top.0 > 0. && !q.border_color.is_transparent())
-        .max_by_key(|q| q.order)
-        .map(|q| (q.border_color, q.border_widths.top.0 / scale))
+        .enumerate()
+        .filter(|(_, q)| q.border_widths.top.0 > 0. && !q.border_color.is_transparent())
+        .max_by_key(|(ix, q)| (q.order, *ix))
+        .map(|(_, q)| (q.border_color, q.border_widths.top.0 / scale))
 }
 
 /// Open the menu titled `name` (`MenuBar::open_named`) and draw the frame.
@@ -13028,9 +13033,10 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
         let scale = cx.update(|window, _| window.scale_factor());
         let outlined = quads_inside(&mut cx, row)
             .into_iter()
-            .filter(|q| q.border_widths.top.0 > 0. && q.border_color == edge)
-            .max_by_key(|q| q.order)
-            .map(|q| {
+            .enumerate()
+            .filter(|(_, q)| q.border_widths.top.0 > 0. && q.border_color == edge)
+            .max_by_key(|(ix, q)| (q.order, *ix))
+            .map(|(_, q)| {
                 [
                     q.bounds.left().0,
                     q.bounds.top().0,

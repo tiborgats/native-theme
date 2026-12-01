@@ -1324,8 +1324,8 @@ run_tests "test (native-theme-gpui, gpui-pre alone)" \
     cargo_tests -p native-theme-gpui --lib --no-default-features --features gpui-pre
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset
-# leaves it to the full run and CI. Doctests excluded: each is a crate of its
-# own that names gpui-pre as `gpui`.
+# leaves it to the full run and CI. `--all-targets` leaves the doctests out:
+# they run in the default core's step above.
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch)${NC}\n"
     print_skipped "test (native-theme-gpui, gpui-fast, native, watch)"

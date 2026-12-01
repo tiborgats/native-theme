@@ -83,8 +83,8 @@ fn manifest_floors() -> BTreeMap<&'static str, String> {
 /// `[dependencies]`, `[dev-dependencies]` and `[target.'cfg(..)'.*]` tables
 /// alike, since a crate required on one platform is required.
 ///
-/// A name can be stated more than once -- `gpui` is both a dependency and a
-/// dev-dependency -- so the versions are collected as a set and the caller
+/// A name can be stated more than once -- `gpui-kit` is both a dependency and
+/// a dev-dependency -- so the versions are collected as a set and the caller
 /// decides what more than one of them means.
 fn manifest_versions(manifest: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

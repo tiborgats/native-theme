@@ -150,9 +150,17 @@ pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
 /// at.
 const WIDGET_ICON_SIZE: u32 = 16;
 
-/// The empty icon's path: the asset source answers it with nothing, so an
-/// icon drawn by it paints nothing.
+/// The empty icon's path: the asset source answers it with [`EMPTY_SVG`], so
+/// an icon drawn by it paints nothing.
 const EMPTY_PATH: &str = "native-theme-gpui/empty.svg";
+
+/// The empty icon: an SVG with nothing in it, which gpui rasterizes
+/// transparent (gpui-pre 0.3.15 src/svg_renderer.rs, `render_alpha_mask` and
+/// `rasterize_tree`). Answering the empty path with these bytes, not with
+/// nothing, keeps gpui-component's debug-build warning for an icon its asset
+/// source does not load (gpui-component 0.12.0 src/icon.rs,
+/// `warn_missing_icon`) from firing for an icon the set lacks.
+const EMPTY_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
 
 /// An icon set and the freedesktop icon theme of each colour mode, as the
 /// handle is told them. A 0.8.0 `ResolvedTheme`
@@ -1076,11 +1084,11 @@ pub struct WidgetIconAssets<A> {
 }
 
 impl<A: AssetSource> AssetSource for WidgetIconAssets<A> {
-    /// The empty icon's path: nothing. A path of the current serving: its
-    /// icon. Any other path: the application's asset source's answer.
+    /// The empty icon's path: the empty SVG. A path of the current serving:
+    /// its icon. Any other path: the application's asset source's answer.
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
         if path == EMPTY_PATH {
-            return Ok(None);
+            return Ok(Some(Cow::Borrowed(EMPTY_SVG)));
         }
         let state = self.shared.current();
         let served = state
@@ -1228,7 +1236,10 @@ mod tests {
                 drawn += 1;
             }
             assert_eq!(drawn, 105);
-            assert_eq!(assets.load(EMPTY_PATH).ok().flatten(), None);
+            assert_eq!(
+                assets.load(EMPTY_PATH).ok().flatten(),
+                Some(Cow::Borrowed(EMPTY_SVG))
+            );
             let WidgetIconsReport::Loaded(set) = icons.report() else {
                 panic!("Lucide is loaded: {:?}", icons.report());
             };
@@ -1241,8 +1252,9 @@ mod tests {
     }
 
     /// The wrapper around gpui-kit's `Assets`, which errs on a path it lacks
-    /// where `()` answers `Ok(None)`: the empty path is nothing, a served path
-    /// the set's icon, and every other path and every list the inner source's.
+    /// where `()` answers `Ok(None)`: the empty path is the empty SVG, a served
+    /// path the set's icon, and every other path and every list the inner
+    /// source's.
     #[cfg(feature = "lucide-icons")]
     #[gpui::test]
     fn the_asset_source_answers_only_its_own_paths(cx: &mut TestAppContext) {
@@ -1260,7 +1272,10 @@ mod tests {
             icons.install(cx);
             icons.set_theme_icons(ThemeIcons::new(IconSet::Lucide, None, None), cx);
             assert_eq!(serving(&icons), Some((IconSet::Lucide, false)));
-            assert!(matches!(assets.load(EMPTY_PATH), Ok(None)));
+            assert_eq!(
+                text(assets.load(EMPTY_PATH)),
+                Ok(Some(Cow::Borrowed(EMPTY_SVG)))
+            );
             let upstream = "icons/check.svg";
             let inner = text(Assets.load(upstream));
             assert!(matches!(inner, Ok(Some(_))), "{inner:?}");

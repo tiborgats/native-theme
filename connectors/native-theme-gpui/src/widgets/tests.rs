@@ -1813,8 +1813,8 @@ fn the_selected_tab_curves_out_at_its_feet(cx: &mut TestAppContext) {
     );
 }
 
-/// On gpui-pre, whose `painted_quads()` is the scene in paint order: every
-/// quad of a tab, its indicator's included, comes before the flares' first.
+/// On gpui-pre, whose `scene_quads` is the scene in paint order: every quad
+/// of a tab, its indicator's included, comes before the flares' first.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn the_flares_are_painted_after_every_tab(cx: &mut TestAppContext) {
@@ -1829,7 +1829,7 @@ fn the_flares_are_painted_after_every_tab(cx: &mut TestAppContext) {
     let flares = tab_bar::flare_quads(tabs[1], &look);
     let order = cx.update(|window, _| {
         let s = window.scale_factor();
-        let quads = window.painted_quads();
+        let quads = scene_quads(window);
         let tabs = tabs.map(|b| b.scale(s));
         let clips: Vec<_> = flares.iter().map(|f| f.clip.scale(s)).collect();
         (
@@ -2193,7 +2193,7 @@ fn a_separator_is_painted_as_a_filled_line_at_scale_one(cx: &mut TestAppContext)
         let line = bounds(cx, "native-separator");
         let filled = cx.update(|window, _| {
             let line = line.scale(window.scale_factor());
-            window.painted_quads().iter().any(|q| {
+            scene_quads(window).iter().any(|q| {
                 q.bounds == line
                     && line.size.height.0 >= 1.0
                     && q.background.as_solid() == Some(colour)
@@ -2333,9 +2333,10 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext)
     );
 }
 
-/// M6-26: the bar asks for the clicked tab before the caller's handler runs,
-/// and the scroll lands on the next frame: the handler still sees the old
-/// offset, and a reveal it asks for itself replaces the bar's.
+/// M6-26: the press focuses the half-hidden tab, and the focus moving to it
+/// scrolls the strip before the caller's handler runs: the handler sees the
+/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click_only`]
+/// reveals it, and a reveal it asks for itself still replaces the bar's.
 #[gpui::test]
 fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
@@ -2356,7 +2357,11 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
-    assert_eq!(seen.get(), Some(px(0.)), "the handler saw the old offset");
+    assert_eq!(
+        seen.get(),
+        Some(bar.right() - tab.right()),
+        "the handler saw the tab revealed"
+    );
     assert_eq!(handle.offset().x, px(0.), "the handler's reveal won");
 }
 
@@ -2699,15 +2704,18 @@ fn switch_draws_the_stated_outlines(
     // The thumb lies over the track's outline, as qqc2-desktop-style's
     // handle lies over its track (SwitchIndicator.qml:38-79): gpui paints a
     // box's border after its children, so an outline on the track itself
-    // would cross the thumb. Read from `painted_quads()`, which is in paint
-    // order where `scene_quads` is not.
+    // would cross the thumb. Read from `scene_quads`, where a bordered
+    // quad is one quad, not an interior piece with no border, by draw order
+    // and, where that ties, the order the quads are read in.
     let order = cx.update(|window, _| {
-        let quads = window.painted_quads();
+        let quads = scene_quads(window);
         let at = |b: Bounds<Pixels>, edge: bool| {
             let b = b.scale(window.scale_factor());
             quads
                 .iter()
-                .position(|q| q.bounds == b && (q.border_widths.top.0 > 0.) == edge)
+                .enumerate()
+                .find(|(_, q)| q.bounds == b && (q.border_widths.top.0 > 0.) == edge)
+                .map(|(ix, q)| (q.order, ix))
         };
         (at(track, true), at(thumb, false))
     });
@@ -4702,20 +4710,16 @@ fn anything_focused(cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| window.focused(cx).is_some())
 }
 
-/// T4: a click activates a tab and leaves the focus where it was, none or
-/// another tab; Tab enters the list on the selected tab, and the arrow keys,
-/// Home and End move the focus to the next, previous, first and last tab.
+/// T4: Tab enters the list on the selected tab; a click on a tab activates
+/// and focuses it, as gpui-base's `Tab` does (gpui-base 0.12.0
+/// `src/tabs.rs:196-207`); the arrow keys, Home and End move the focus from
+/// the clicked tab to the next, previous, first and last tab; and a click on
+/// a tab moves the focus to it from the one the keys focused.
 #[gpui::test]
-fn a_click_keeps_the_focus_and_the_keys_move_it(cx: &mut TestAppContext) {
+fn a_click_focuses_the_tab_and_the_keys_move_it(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 2, activated.clone());
     assert!(!anything_focused(cx));
-    let tab1 = bounds(cx, "tab1");
-    cx.simulate_click(centre(tab1), Modifiers::default());
-    redraw(cx);
-    assert_eq!(*activated.borrow(), [1], "the click activated tab 1");
-    assert!(!anything_focused(cx), "the click moved no focus");
-
     focus_next(cx);
     redraw(cx);
     assert_eq!(
@@ -4723,7 +4727,17 @@ fn a_click_keeps_the_focus_and_the_keys_move_it(cx: &mut TestAppContext) {
         Some(2),
         "Tab enters on the selected tab"
     );
-    for (keys, tab) in [("right", 3), ("left", 2), ("end", 7), ("home", 0)] {
+
+    let tab1 = bounds(cx, "tab1");
+    cx.simulate_click(centre(tab1), Modifiers::default());
+    redraw(cx);
+    assert_eq!(*activated.borrow(), [1], "the click activated tab 1");
+    assert_eq!(
+        focused_tab(cx, &activated),
+        Some(1),
+        "the click focused tab 1"
+    );
+    for (keys, tab) in [("right", 2), ("left", 1), ("end", 7), ("home", 0)] {
         cx.simulate_keystrokes(keys);
         redraw(cx);
         assert_eq!(focused_tab(cx, &activated), Some(tab), "{keys}");
@@ -4735,8 +4749,8 @@ fn a_click_keeps_the_focus_and_the_keys_move_it(cx: &mut TestAppContext) {
     assert_eq!(*activated.borrow(), [1], "the click activated tab 1");
     assert_eq!(
         focused_tab(cx, &activated),
-        Some(0),
-        "the keyboard focus stayed on tab 0"
+        Some(1),
+        "the click moved the focus from tab 0 to tab 1"
     );
 }
 
@@ -4757,15 +4771,16 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
 
 /// T4 (b'): no tab draws a ring at rest; the tab the keyboard focuses draws
 /// the theme's, one inset shadow in `focus_ring.stroke`'s colour whose
-/// spread is its width, inside the tab; after a click on
-/// another tab, which moves no focus, it stays (D4). It reads the painted
-/// shadows, which GPUI Fast's scene holds.
+/// spread is its width, inside the tab; a click on another tab moves the
+/// focus to it, and under kde-breeze, which says keyboard only, no tab draws
+/// a ring after it (D4). It reads the painted shadows, which GPUI Fast's
+/// scene holds.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated);
+    let cx = keyboard_tab_window(cx, 0, activated.clone());
     let bar = bounds(cx, "native-tab-bar");
     let painted = shadows_over(cx, bar);
     assert!(painted.is_empty(), "no ring at rest: {painted:?}");
@@ -4804,14 +4819,22 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
         "spread by the ring's width"
     );
 
+    // Tab 2 runs past the bar's right edge: the click lands on its visible
+    // part.
     let tab2 = bounds(cx, "tab2");
-    cx.simulate_click(centre(tab2), Modifiers::default());
+    let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
+    cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
+    assert_eq!(*activated.borrow(), [2], "the click activated tab 2");
     let painted = shadows_over(cx, bar);
-    let tab = bounds(cx, "tab1").scale(scale);
     assert!(
-        painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center())),
-        "after the click, which moved no focus, one ring on tab 1: {painted:?}"
+        painted.is_empty(),
+        "no ring after the click, keyboard only: {painted:?}"
+    );
+    assert_eq!(
+        focused_tab(cx, &activated),
+        Some(2),
+        "the click moved the focus to tab 2"
     );
 }
 
@@ -4819,7 +4842,7 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
 /// focuses with no key before draws no ring; an arrow key's move rings the
 /// tab it reaches, and a mouse move leaves that ring. With
 /// `focus_ring.trigger` set to `Always`, the same focus rings the selected
-/// tab.
+/// tab, and a click on another tab focuses and rings that one.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
@@ -4860,6 +4883,13 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
     assert!(
         one_ring_on(cx, bar, "tab0"),
         "always: one ring on the selected tab"
+    );
+    let tab1 = bounds(cx, "tab1");
+    cx.simulate_click(centre(tab1), Modifiers::default());
+    redraw(cx);
+    assert!(
+        one_ring_on(cx, bar, "tab1"),
+        "always: one ring on the clicked tab"
     );
 }
 
@@ -4946,9 +4976,9 @@ fn pressed_tab_window(
     cx
 }
 
-/// gpui-base's `Tab` keeps only the left button from focusing it; the bar
-/// keeps a right and a middle press from it too, neither activates a tab,
-/// and both reach the element round the bar.
+/// gpui-base's `Tab` focuses itself on a left press; the bar keeps a right
+/// and a middle press from focusing it, neither activates a tab, and both
+/// reach the element round the bar.
 #[gpui::test]
 fn a_right_or_a_middle_press_moves_no_focus(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
@@ -4979,11 +5009,12 @@ fn a_right_or_a_middle_press_moves_no_focus(cx: &mut TestAppContext) {
     }
 }
 
-/// A press of any button on the pixel of a tab's scroll probe, the focus
-/// handle inside the tab at its padding box's top left corner, moves no
-/// focus either; a left press there still activates the tab.
+/// A press at the top left corner of a tab's padding box, where its focus
+/// probe sits, reaches the tab: the probe has no size, so it holds no
+/// pointer. A right or a middle press there activates nothing and moves no
+/// focus; a left click there activates and focuses the tab.
 #[gpui::test]
-fn a_press_on_a_tabs_scroll_probe_moves_no_focus(cx: &mut TestAppContext) {
+fn a_press_at_a_tabs_focus_probe_reaches_the_tab(cx: &mut TestAppContext) {
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()));
     let Some(look) = mapped(look, "kde-breeze's tab look") else {
         return;
@@ -4991,31 +5022,30 @@ fn a_press_on_a_tabs_scroll_probe_moves_no_focus(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
     let inset = f32::from(look.border_width) + 0.5;
-    for button in [
-        gpui::MouseButton::Left,
-        gpui::MouseButton::Right,
-        gpui::MouseButton::Middle,
-    ] {
-        activated.borrow_mut().clear();
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
         let at = bounds(cx, "tab1").origin + point(px(inset), px(inset));
         cx.simulate_mouse_down(at, button, Modifiers::default());
         cx.simulate_mouse_up(at, button, Modifiers::default());
         redraw(cx);
         assert!(
             !anything_focused(cx),
-            "{button:?}: the press on the probe moved the focus"
+            "{button:?}: the press at the probe moved the focus"
         );
-        let want: &[usize] = if button == gpui::MouseButton::Left {
-            &[1]
-        } else {
-            &[]
-        };
-        assert_eq!(
-            activated.borrow().as_slice(),
-            want,
-            "{button:?}: the tabs the press activated"
+        assert!(
+            activated.borrow().is_empty(),
+            "{button:?}: the press activated {:?}",
+            activated.borrow()
         );
     }
+    let at = bounds(cx, "tab1").origin + point(px(inset), px(inset));
+    cx.simulate_click(at, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*activated.borrow(), [1], "the click activated tab 1");
+    assert_eq!(
+        focused_tab(cx, &activated),
+        Some(1),
+        "the click focused tab 1"
+    );
 }
 
 /// T4: where the focus moves to a tab outside the strip, the strip scrolls
@@ -8602,4 +8632,558 @@ fn a_mixed_box_reads_its_ring_where_a_rule_for_two_flags_states_it() {
     assert_eq!(checkbox::mixed_state(&both, at, true), mixed, "(i)");
     let other = patched(WidgetState::FOCUS_VISIBLE);
     assert_eq!(checkbox::mixed_state(&other, at, true), at, "(ii)");
+}
+
+// ---------------------------------------------------------------------------
+// Split quads, rebuilt from their pieces (`scene_read::rebuild_quads`)
+// ---------------------------------------------------------------------------
+
+/// Where the split-quad tests paint, in logical pixels.
+fn split_at() -> Bounds<Pixels> {
+    Bounds::new(point(px(20.), px(20.)), gpui::size(px(40.), px(30.)))
+}
+
+/// What a split-quad test reads: the pieces the last frame recorded at the
+/// bounds it painted, the quads `rebuild_quads_checked` rebuilds from them,
+/// those bounds in device pixels and the window's scale.
+struct Split {
+    pieces: Vec<gpui::Quad>,
+    rebuilt: Vec<scene_read::Rebuilt>,
+    at: Bounds<gpui::ScaledPixels>,
+    scale: f32,
+}
+
+/// A window whose frame is what `paint` paints, read at `at`
+/// ([`scene_read::scene_quad_pieces`]).
+fn split_pieces(
+    cx: &mut TestAppContext,
+    at: Bounds<Pixels>,
+    paint: impl Fn(&mut Window) + 'static,
+) -> Split {
+    split_pieces_at(cx, at, None, paint)
+}
+
+/// [`split_pieces`] with the window at `scale` where one is given.
+fn split_pieces_at(
+    cx: &mut TestAppContext,
+    at: Bounds<Pixels>,
+    scale: Option<f32>,
+    paint: impl Fn(&mut Window) + 'static,
+) -> Split {
+    let paint: Rc<dyn Fn(&mut Window)> = Rc::new(paint);
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(move |_, _| {
+            let paint = paint.clone();
+            gpui::canvas(|_, _, _| {}, move |_, (), window, _| paint(window))
+                .size(px(200.))
+                .into_any_element()
+        }),
+    );
+    if let Some(scale) = scale {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let taken = cx.update(|window, _| window.scale_factor());
+        assert_eq!(taken, scale, "the window took the scale");
+    }
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let at = at.scale(scale);
+        let pieces: Vec<gpui::Quad> = scene_read::scene_quad_pieces(window)
+            .into_iter()
+            .filter(|q| q.bounds == at)
+            .collect();
+        let rebuilt = scene_read::rebuild_quads_checked(&pieces);
+        Split {
+            pieces,
+            rebuilt,
+            at,
+            scale,
+        }
+    })
+}
+
+/// The one quad `split` rebuilt, asserted one.
+fn one_rebuilt(split: &Split) -> Option<scene_read::Rebuilt> {
+    assert_eq!(split.rebuilt.len(), 1, "one quad: {:?}", split.rebuilt);
+    split.rebuilt.first().copied()
+}
+
+/// A rebuilt quad's look: its fill, border colour, top-left corner radius
+/// and border widths (top, right, bottom, left), in device pixels, and
+/// whether a mask cut its plain border.
+fn rebuilt_look(r: &scene_read::Rebuilt) -> (gpui::Background, gpui::Hsla, f32, [f32; 4], bool) {
+    let (q, e) = (r.quad, r.quad.border_widths);
+    (
+        q.background,
+        q.border_color,
+        q.corner_radii.top_left.0,
+        [e.top.0, e.right.0, e.bottom.0, e.left.0],
+        r.clipped_plain_border,
+    )
+}
+
+/// `paint_quad` of a quad at `at` with every corner `radius` round and
+/// every side `width` wide.
+fn paint_split(
+    window: &mut Window,
+    at: Bounds<Pixels>,
+    radius: f32,
+    fill: gpui::Hsla,
+    width: f32,
+    border: gpui::Hsla,
+) {
+    window.paint_quad(gpui::quad(
+        at,
+        px(radius),
+        fill,
+        px(width),
+        border,
+        gpui::BorderStyle::Solid,
+    ));
+}
+
+/// The bounds and the mask of each rebuilt quad of `split` are its own.
+fn assert_in_place(split: &Split, what: &str) {
+    for r in &split.rebuilt {
+        assert_eq!(r.quad.bounds, split.at, "{what}: {r:?}");
+        assert_eq!(r.quad.content_mask.bounds, split.at, "{what}: {r:?}");
+    }
+}
+
+/// A quad with neither a border nor a corner radius is recorded whole and
+/// read as it is.
+#[gpui::test]
+fn an_unsplit_rectangle_is_read_as_it_is(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        window.paint_quad(gpui::fill(at, gpui::red()))
+    });
+    assert_eq!(split.pieces.len(), 1, "{:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    assert_eq!(
+        rebuilt_look(&r),
+        (
+            gpui::red().into(),
+            gpui::transparent_black(),
+            0.,
+            [0.; 4],
+            false
+        )
+    );
+    assert_eq!(r.quad.bounds, split.at);
+    assert_eq!(
+        Some(r.quad.content_mask.bounds),
+        split.pieces.first().map(|q| q.content_mask.bounds),
+        "the mask as recorded"
+    );
+}
+
+/// A rounded fill with no border, recorded as an interior and strips, is
+/// read as one quad with its corners.
+#[gpui::test]
+fn a_rounded_fill_is_rebuilt_from_its_pieces(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 6., gpui::red(), 0., gpui::transparent_black())
+    });
+    assert!(split.pieces.len() > 1, "split: {:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    assert_eq!(
+        rebuilt_look(&r),
+        (
+            gpui::red().into(),
+            gpui::transparent_black(),
+            6. * split.scale,
+            [0.; 4],
+            false
+        )
+    );
+    assert_in_place(&split, "the rounded fill");
+}
+
+/// A rounded fill with a border is read as one quad with its corners, its
+/// border and its fill.
+#[gpui::test]
+fn a_rounded_fill_with_a_border_is_rebuilt(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 6., gpui::red(), 2., gpui::blue())
+    });
+    assert!(split.pieces.len() > 1, "split: {:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    let (w, s) = (2. * split.scale, split.scale);
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::red().into(), gpui::blue(), 6. * s, [w; 4], false)
+    );
+    assert_in_place(&split, "the rounded bordered fill");
+}
+
+/// A plain border round a fill, recorded as the fill and four strips in the
+/// border colour, is read as one quad with the border's widths.
+#[gpui::test]
+fn a_plain_border_with_a_fill_is_rebuilt(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 0., gpui::red(), 2., gpui::blue())
+    });
+    assert_eq!(split.pieces.len(), 5, "{:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    let w = 2. * split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::red().into(), gpui::blue(), 0., [w; 4], false)
+    );
+    assert_in_place(&split, "the plain border round a fill");
+}
+
+/// A plain border with no fill, recorded as four strips, is read as one
+/// quad with no fill.
+#[gpui::test]
+fn a_plain_border_with_no_fill_is_rebuilt(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 0., gpui::transparent_black(), 2., gpui::blue())
+    });
+    assert_eq!(split.pieces.len(), 4, "{:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    let w = 2. * split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::Background::default(), gpui::blue(), 0., [w; 4], false)
+    );
+    assert_in_place(&split, "the plain border");
+}
+
+/// A plain border on one, two or three sides, with a fill or with none, is
+/// read as one quad with those sides' widths and none on the others.
+#[gpui::test]
+fn plain_borders_on_one_two_and_three_sides_are_rebuilt(cx: &mut TestAppContext) {
+    let at = split_at();
+    // Top, right, bottom and left widths, and the fill.
+    for (sides, fill) in [
+        ([0., 0., 2., 0.], gpui::transparent_black()),
+        ([0., 0., 2., 0.], gpui::red()),
+        ([2., 0., 0., 2.], gpui::red()),
+        ([2., 0., 0., 2.], gpui::transparent_black()),
+        ([2., 2., 0., 2.], gpui::transparent_black()),
+        ([2., 2., 0., 2.], gpui::red()),
+    ] {
+        let split = split_pieces(cx, at, move |window| {
+            let [top, right, bottom, left] = sides.map(px);
+            window.paint_quad(gpui::quad(
+                at,
+                px(0.),
+                fill,
+                gpui::Edges {
+                    top,
+                    right,
+                    bottom,
+                    left,
+                },
+                gpui::blue(),
+                gpui::BorderStyle::Solid,
+            ))
+        });
+        let drawn = sides.iter().filter(|w| **w > 0.).count() + usize::from(!fill.is_transparent());
+        assert_eq!(split.pieces.len(), drawn, "{sides:?}: {:?}", split.pieces);
+        let Some(r) = one_rebuilt(&split) else { return };
+        let fill = if fill.is_transparent() {
+            gpui::Background::default()
+        } else {
+            fill.into()
+        };
+        assert_eq!(
+            rebuilt_look(&r),
+            (
+                fill,
+                gpui::blue(),
+                0.,
+                sides.map(|w| w * split.scale),
+                false
+            ),
+            "{sides:?}"
+        );
+        assert_eq!(r.quad.bounds, split.at, "{sides:?}");
+        // The mask is what shows: with no fill, a bottom edge alone is its
+        // strip.
+        let shown = if fill.is_transparent() && sides == [0., 0., 2., 0.] {
+            Bounds::from_corners(
+                point(
+                    split.at.left(),
+                    split.at.bottom() - gpui::ScaledPixels(2. * split.scale),
+                ),
+                split.at.bottom_right(),
+            )
+        } else {
+            split.at
+        };
+        assert_eq!(r.quad.content_mask.bounds, shown, "{sides:?}");
+    }
+}
+
+/// A plain border an enclosing mask cuts is still one quad, flagged: each
+/// side as wide as what shows of its strip, the side cut away none.
+#[gpui::test]
+fn a_plain_border_a_mask_cuts_is_flagged(cx: &mut TestAppContext) {
+    let at = split_at();
+    let around = |left: f32, top: f32| gpui::ContentMask {
+        bounds: Bounds::from_corners(
+            at.origin + point(px(left), px(top)),
+            at.bottom_right() + point(px(10.), px(10.)),
+        ),
+    };
+    // The left strip cut away, round a fill.
+    let mask = around(10., -10.);
+    let split = split_pieces(cx, at, move |window| {
+        window.with_content_mask(Some(mask), |window| {
+            paint_split(window, at, 0., gpui::red(), 2., gpui::blue())
+        })
+    });
+    let Some(r) = one_rebuilt(&split) else { return };
+    let w = 2. * split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::red().into(), gpui::blue(), 0., [w, w, w, 0.], true),
+        "the left strip cut away"
+    );
+    assert_eq!(
+        r.quad.content_mask.bounds,
+        Bounds::from_corners(
+            point(
+                split.at.left() + gpui::ScaledPixels(10. * split.scale),
+                split.at.top()
+            ),
+            split.at.bottom_right()
+        ),
+        "the mask is what shows"
+    );
+    // Half the top strip cut away, with no fill.
+    let mask = around(-10., 1.);
+    let split = split_pieces(cx, at, move |window| {
+        window.with_content_mask(Some(mask), |window| {
+            paint_split(window, at, 0., gpui::transparent_black(), 2., gpui::blue())
+        })
+    });
+    let Some(r) = one_rebuilt(&split) else { return };
+    let s = split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (
+            gpui::Background::default(),
+            gpui::blue(),
+            0.,
+            [s, 2. * s, 2. * s, 2. * s],
+            true
+        ),
+        "half the top strip cut away"
+    );
+    // A mask round the whole quad cuts nothing.
+    let mask = around(-10., -10.);
+    let split = split_pieces(cx, at, move |window| {
+        window.with_content_mask(Some(mask), |window| {
+            paint_split(window, at, 0., gpui::red(), 2., gpui::blue())
+        })
+    });
+    let Some(r) = one_rebuilt(&split) else { return };
+    assert!(!r.clipped_plain_border, "nothing cut: {r:?}");
+}
+
+/// Two quads painted at one bounds with different fills stay two, each
+/// with its own fill, the later read later.
+#[gpui::test]
+fn two_stacked_quads_at_one_bounds_stay_two(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 0., gpui::red(), 2., gpui::blue());
+        paint_split(window, at, 0., gpui::green(), 2., gpui::blue());
+    });
+    assert_eq!(split.pieces.len(), 10, "{:?}", split.pieces);
+    let w = 2. * split.scale;
+    let looks: Vec<_> = split.rebuilt.iter().map(rebuilt_look).collect();
+    assert_eq!(
+        looks,
+        [
+            (gpui::red().into(), gpui::blue(), 0., [w; 4], false),
+            (gpui::green().into(), gpui::blue(), 0., [w; 4], false),
+        ]
+    );
+    assert_in_place(&split, "the stacked quads");
+}
+
+/// Two identical quads painted at one bounds, as a slider paints its box
+/// and its disc, stay two.
+#[gpui::test]
+fn two_identical_paints_at_one_bounds_stay_two(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        for _ in 0..2 {
+            paint_split(window, at, 6., gpui::red(), 2., gpui::blue());
+        }
+    });
+    let one = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 6., gpui::red(), 2., gpui::blue())
+    });
+    assert!(one.pieces.len() > 1, "split: {:?}", one.pieces);
+    assert_eq!(
+        split.pieces.len(),
+        2 * one.pieces.len(),
+        "each paint split: {:?}",
+        split.pieces
+    );
+    let (w, s) = (2. * split.scale, split.scale);
+    let looks: Vec<_> = split.rebuilt.iter().map(rebuilt_look).collect();
+    assert_eq!(
+        looks,
+        [(gpui::red().into(), gpui::blue(), 6. * s, [w; 4], false); 2]
+    );
+    assert_in_place(&split, "the identical quads");
+}
+
+/// A square translucent border over a fill is no plain border: its strips
+/// keep the border, and it is read as one quad.
+#[gpui::test]
+fn a_square_translucent_border_over_a_fill_is_rebuilt(cx: &mut TestAppContext) {
+    let at = split_at();
+    let border = gpui::blue().opacity(0.5);
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 0., gpui::red(), 2., border)
+    });
+    assert!(split.pieces.len() > 1, "split: {:?}", split.pieces);
+    assert!(
+        split.pieces.iter().any(|q| q.border_widths.top.0 > 0.),
+        "the strips keep the border: {:?}",
+        split.pieces
+    );
+    let Some(r) = one_rebuilt(&split) else { return };
+    let w = 2. * split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::red().into(), border, 0., [w; 4], false)
+    );
+    assert_in_place(&split, "the translucent border");
+}
+
+/// A rounded border with no fill, recorded as strips alone, is read as one
+/// quad with no fill.
+#[gpui::test]
+fn a_rounded_border_with_no_fill_is_rebuilt_from_its_strips(cx: &mut TestAppContext) {
+    let at = split_at();
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 6., gpui::transparent_black(), 2., gpui::blue())
+    });
+    assert!(split.pieces.len() > 1, "split: {:?}", split.pieces);
+    assert!(
+        split.pieces.iter().all(|q| q.border_widths.top.0 > 0.),
+        "strips alone: {:?}",
+        split.pieces
+    );
+    let Some(r) = one_rebuilt(&split) else { return };
+    let (w, s) = (2. * split.scale, split.scale);
+    assert_eq!(
+        rebuilt_look(&r),
+        (
+            gpui::transparent_black().into(),
+            gpui::blue(),
+            6. * s,
+            [w; 4],
+            false
+        )
+    );
+    assert_in_place(&split, "the rounded border");
+}
+
+/// A rounded quad too small for an interior is recorded whole and read as
+/// it is.
+#[gpui::test]
+fn a_quad_with_an_empty_interior_is_recorded_whole(cx: &mut TestAppContext) {
+    let at = Bounds::new(point(px(20.), px(20.)), gpui::size(px(2.), px(2.)));
+    let split = split_pieces(cx, at, move |window| {
+        paint_split(window, at, 1., gpui::red(), 1., gpui::blue())
+    });
+    assert_eq!(split.pieces.len(), 1, "recorded whole: {:?}", split.pieces);
+    let (Some(piece), Some(r)) = (split.pieces.first().copied(), one_rebuilt(&split)) else {
+        return;
+    };
+    let s = split.scale;
+    assert_eq!(
+        rebuilt_look(&r),
+        (gpui::red().into(), gpui::blue(), s, [s; 4], false)
+    );
+    assert_eq!(r.quad.content_mask.bounds, piece.content_mask.bounds);
+    assert_eq!(r.quad.order, piece.order);
+}
+
+/// A plain border 2px wide whose strips a mask cuts inside their thickness
+/// is one quad, flagged, with the fill it has or none: the left strip cut
+/// 1px into it is 1px wide; then the top strip cut at its outer edge and
+/// both its ends, with the left and the right strips, is 1px wide too.
+#[gpui::test]
+fn a_plain_border_a_mask_cuts_inside_its_strips_keeps_its_sides(cx: &mut TestAppContext) {
+    let at = split_at();
+    // The mask's left and top inset into the quad, its right inset (a
+    // negative one lies outside), its bottom 10px outside; the widths each
+    // leaves, top, right, bottom and left, in logical pixels.
+    for (left, top, right, widths) in [
+        (1., -10., -10., [2., 2., 2., 1.]),
+        (1., 1., 1., [1., 1., 2., 1.]),
+    ] {
+        for fill in [gpui::red(), gpui::transparent_black()] {
+            let mask = gpui::ContentMask {
+                bounds: Bounds::from_corners(
+                    at.origin + point(px(left), px(top)),
+                    at.bottom_right() + point(px(-right), px(10.)),
+                ),
+            };
+            let split = split_pieces(cx, at, move |window| {
+                window.with_content_mask(Some(mask), |window| {
+                    paint_split(window, at, 0., fill, 2., gpui::blue())
+                })
+            });
+            let Some(r) = one_rebuilt(&split) else { return };
+            let want_fill = if fill.is_transparent() {
+                gpui::Background::default()
+            } else {
+                fill.into()
+            };
+            assert_eq!(
+                rebuilt_look(&r),
+                (
+                    want_fill,
+                    gpui::blue(),
+                    0.,
+                    widths.map(|w| w * split.scale),
+                    true
+                ),
+                "mask inset {left}, {top}, {right}, fill {fill:?}"
+            );
+        }
+    }
+}
+
+/// At a fractional scale a plain border round a fill is rebuilt to its
+/// width within one of GPUI Fast's interior grid steps: 2.4px at 1.25 is
+/// three device pixels, a width gpui's snapping to device pixels keeps,
+/// on bounds that lie on device pixels there.
+#[gpui::test]
+fn a_plain_border_at_a_fractional_scale_is_rebuilt_to_its_width(cx: &mut TestAppContext) {
+    let at = Bounds::new(point(px(20.), px(20.)), gpui::size(px(40.), px(32.)));
+    let split = split_pieces_at(cx, at, Some(1.25), move |window| {
+        paint_split(window, at, 0., gpui::red(), 2.4, gpui::blue())
+    });
+    assert_eq!(split.pieces.len(), 5, "{:?}", split.pieces);
+    let Some(r) = one_rebuilt(&split) else { return };
+    let (fill, border, _, widths, clipped) = rebuilt_look(&r);
+    assert_eq!(
+        (fill, border, clipped),
+        (gpui::red().into(), gpui::blue(), false)
+    );
+    assert!(
+        widths
+            .iter()
+            .all(|w| (w - 3.).abs() <= scene_read::GRID_STEP),
+        "not 3 device pixels within a grid step: {widths:?}"
+    );
 }
