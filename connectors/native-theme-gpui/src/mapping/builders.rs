@@ -708,7 +708,7 @@ pub(crate) fn toolbar_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinemen
 
 /// The toolbar button states, what [`super::variants::toolbar_button`]
 /// gives its variant: the toolbar
-/// button's hovered fill and stroke and pressed fill, soft options, each
+/// button's hovered fill, stroke and label and pressed fill, soft options, each
 /// where a rule states it for its state (module doc of `next`), else `None`.
 pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonStates> {
     let t = &r.toolbar;
@@ -719,6 +719,10 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
         active: state_fill_of(
             &t.button(WidgetState::PRESSED),
             "toolbar.button(PRESSED).fill",
+        )?,
+        hover_foreground: state_text_color(
+            &t.button_label(WidgetState::HOVER),
+            "toolbar.button_label(HOVER).color",
         )?,
     })
 }
@@ -842,6 +846,17 @@ pub(crate) fn hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
     )
 }
 
+/// The hovered label of [`super::variants::bordered_button`]'s variant:
+/// `button.label(HOVER).color`, a soft option, where a rule states it for
+/// the state (module doc of `next`), else `None`, and the label keeps the
+/// variant's foreground under the pointer.
+pub(crate) fn hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
+    state_text_color(
+        &r.button.label(WidgetState::HOVER),
+        "button.label(HOVER).color",
+    )
+}
+
 /// The default button's frame hovered and pressed: the hovered body's stroke
 /// where a rule states it for the state (`button.hover_border_color`), else
 /// the default body's stroke (`button.default_button_border_color`, else
@@ -861,12 +876,20 @@ fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Mapped<Hsla>
 /// and the frame [`default_hover_frame`] gives. `DEFAULT` is a state, so
 /// `button.default_button_background` is unset, and the states `None` as in
 /// 0.7.2, where no rule states the default body's fill (its `from_state` bit).
+///
+/// The default button's own hovered label, `button.label(DEFAULT|HOVER).color`,
+/// a soft option, is asked for both states (0.8.0 spec §2, `from_state`):
+/// `Some` only where a rule that requires both writes it. A rule for
+/// `DEFAULT` alone is the rest label above, and one for `HOVER` alone the
+/// plain hovered button's, which belongs to that button's hovered fill: the
+/// variant keeps the default fill under the pointer.
 pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultButtonStates>> {
     let b = &r.button;
     let default = b.body(WidgetState::DEFAULT);
     let Some(hover) = state_fill_of(&default, "button.body(DEFAULT).fill")? else {
         return Ok(None);
     };
+    let both = WidgetState::DEFAULT | WidgetState::HOVER;
     Ok(Some(DefaultButtonStates {
         hover,
         foreground: text_color(
@@ -874,6 +897,10 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
             "button.label(DEFAULT).color",
         )?,
         hover_frame: default_hover_frame(&b.body(WidgetState::HOVER), &default)?,
+        hover_foreground: state_text_color(
+            &b.label(ButtonQuery::new(both).asking(both)),
+            "button.label(DEFAULT|HOVER).color",
+        )?,
     }))
 }
 
@@ -888,6 +915,20 @@ pub(crate) fn ghost_hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
     state_stroke_color(
         &r.button.body(ButtonQuery::flat().state(WidgetState::HOVER)),
         "button.body(HOVER; variant=Flat).stroke.color",
+    )
+}
+
+/// The flat button's hovered label, that of
+/// [`super::variants::ghost_button`]'s variant:
+/// `button.label(HOVER; variant=Flat).color`, a soft option, where a rule
+/// states it for the state (module doc of `next`), else `None`, and the
+/// label keeps the variant's foreground under the pointer. A rule that names
+/// no variant is the flat button's too, as for [`ghost_hover_border`].
+pub(crate) fn ghost_hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
+    state_text_color(
+        &r.button
+            .label(ButtonQuery::flat().state(WidgetState::HOVER)),
+        "button.label(HOVER; variant=Flat).color",
     )
 }
 
@@ -1009,7 +1050,8 @@ pub(crate) fn toolbar_button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefineme
 /// drawn in: an untinted `Icon` takes the Button's text colour
 /// (gpui-component 0.10.0 `src/icon.rs`, `into_svg`), so a checked Button's
 /// icon follows its checked label, the toolkit's own treatment (0.8.0 spec §10,
-/// rule 0). An `Icon` takes one
+/// rule 0), and under the pointer the hovered label where the variant has
+/// one ([`super::variants::toolbar_button`]). An `Icon` takes one
 /// colour (gpui-component 0.10.0 `src/icon.rs`, `Styled for Icon`), so the
 /// tint of the state a Button is built in stays under the pointer and
 /// pressed.
@@ -1021,7 +1063,9 @@ pub(crate) fn toolbar_button_icon_color(r: &ResolvedTheme, state: WidgetState) -
 /// [`super::variants::ghost_button`]: `button.icon(NONE; variant=Flat).color`
 /// at rest where stated; in another state
 /// `button.icon(state; variant=Flat).color` where a rule states it for the
-/// state; else `None`, and the icon keeps the Button's text colour.
+/// state; else `None`, and the icon keeps the Button's text colour, which
+/// under the pointer is the hovered label where the variant has one
+/// ([`super::variants::ghost_button`]).
 pub(crate) fn ghost_button_icon_color(r: &ResolvedTheme, state: WidgetState) -> Option<Hsla> {
     icon_color_in(&r.button.icon(ButtonQuery::flat().state(state)), state)
 }

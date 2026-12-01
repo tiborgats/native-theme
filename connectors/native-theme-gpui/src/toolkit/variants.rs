@@ -54,8 +54,8 @@ use gpui_component::button::ButtonCustomVariant;
 /// `button.body(PRESSED; variant=Flat).fill` (else gpui-component's own
 /// hovered and pressed fills stay), so a button built in `render` follows a
 /// light/dark switch.
-/// The label keeps its colour on hover, as docs/platform-facts.md records
-/// for all four platforms (§2.3, `hover_text_color`).
+/// It reads the installed theme alone, whose `ThemeColor` has no hovered label,
+/// so the label keeps its colour; [`crate::variants::ghost_button`] takes the theme's.
 #[must_use]
 pub fn ghost_button(cx: &App) -> ButtonCustomVariant {
     let theme = cx.theme();
@@ -66,20 +66,35 @@ pub fn ghost_button(cx: &App) -> ButtonCustomVariant {
 }
 
 /// [`crate::variants::bordered_button`]
-/// of the hover border `hover_border`.
+/// of the hover border `hover_border` and the hovered label
+/// `hover_foreground`, the latter drawn only where it is `Some`.
 pub(crate) fn bordered_button_from(
     hover_border: Option<Hsla>,
+    hover_foreground: Option<Hsla>,
     cx: &App,
 ) -> Option<ButtonCustomVariant> {
     hover_border.map(|c| {
         let theme = cx.theme();
-        ButtonCustomVariant::new(cx)
+        let variant = ButtonCustomVariant::new(cx)
             .color(c)
             .foreground(theme.button_foreground)
             .hover(theme.button_hover)
             .active(theme.button_active)
-            .shadow(false)
+            .shadow(false);
+        with_hover_foreground(variant, hover_foreground)
     })
+}
+
+/// `variant` with the hovered label `hover_foreground` where it is `Some`;
+/// else as it is, and the label keeps its foreground under the pointer.
+fn with_hover_foreground(
+    variant: ButtonCustomVariant,
+    hover_foreground: Option<Hsla>,
+) -> ButtonCustomVariant {
+    match hover_foreground {
+        Some(c) => variant.hover_foreground(c),
+        None => variant,
+    }
 }
 
 /// The toolbar button states the theme states, each `None` where it states
@@ -94,6 +109,8 @@ pub(crate) struct ToolbarButtonStates {
     pub hover_border: Option<Hsla>,
     /// `toolbar.button(PRESSED).fill`.
     pub active: Option<Hsla>,
+    /// `toolbar.button_label(HOVER).color`.
+    pub hover_foreground: Option<Hsla>,
 }
 
 /// [`crate::variants::toolbar_button`]
@@ -108,10 +125,11 @@ pub(crate) fn toolbar_button_from(states: ToolbarButtonStates, cx: &App) -> Butt
         Some(active) => variant.active(active),
         None => variant,
     };
-    match states.hover_border {
+    let variant = match states.hover_border {
         Some(edge) => variant.color(edge),
         None => variant,
-    }
+    };
+    with_hover_foreground(variant, states.hover_foreground)
 }
 
 /// What [`crate::variants::default_button`]
@@ -121,12 +139,16 @@ pub(crate) fn toolbar_button_from(states: ToolbarButtonStates, cx: &App) -> Butt
 pub(crate) struct DefaultButtonStates {
     /// `button.body(DEFAULT).fill`: the fill under the pointer.
     pub hover: Hsla,
-    /// `button.label(DEFAULT).color`: the label in every state.
+    /// `button.label(DEFAULT).color`: the label at rest and pressed, and
+    /// under the pointer where `hover_foreground` is `None`.
     pub foreground: Hsla,
     /// `button.body(HOVER).stroke.color` where a rule states it, else the
     /// default button's frame, `button.body(DEFAULT).stroke.color`: the
     /// border hovered and pressed.
     pub hover_frame: Hsla,
+    /// `button.label(DEFAULT|HOVER).color` where a rule that requires both
+    /// states it: the label under the pointer.
+    pub hover_foreground: Option<Hsla>,
 }
 
 /// [`crate::variants::default_button`]
@@ -136,12 +158,13 @@ pub(crate) fn default_button_from(
     cx: &App,
 ) -> Option<ButtonCustomVariant> {
     states.map(|s| {
-        ButtonCustomVariant::new(cx)
+        let variant = ButtonCustomVariant::new(cx)
             .color(s.hover_frame)
             .foreground(s.foreground)
             .hover(s.hover)
             .active(cx.theme().button_active)
-            .shadow(false)
+            .shadow(false);
+        with_hover_foreground(variant, s.hover_foreground)
     })
 }
 
@@ -192,6 +215,87 @@ mod tests {
             Ok(())
         });
         assert_eq!(built, Ok(()));
+    }
+
+    /// `bordered_button_from`, `toolbar_button_from` and
+    /// `default_button_from` set the hovered label only where it is `Some`,
+    /// and give the variant they built without it where it is `None`; the
+    /// bordered and the default button stay unbuilt without their stroke
+    /// or fill, whatever hovered label they are handed.
+    #[gpui::test]
+    fn a_hovered_label_is_set_only_where_it_is_given(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            let edge = cx.theme().ring;
+            let label = cx.theme().danger;
+            assert_ne!(label, cx.theme().button_foreground);
+            let bordered = bordered_button_from(Some(edge), None, cx);
+            assert_eq!(
+                bordered,
+                Some(
+                    ButtonCustomVariant::new(cx)
+                        .color(edge)
+                        .foreground(cx.theme().button_foreground)
+                        .hover(cx.theme().button_hover)
+                        .active(cx.theme().button_active)
+                        .shadow(false)
+                )
+            );
+            assert_eq!(
+                bordered_button_from(Some(edge), Some(label), cx),
+                bordered.map(|v| v.hover_foreground(label))
+            );
+            assert_eq!(bordered_button_from(None, Some(label), cx), None);
+
+            let states = ToolbarButtonStates {
+                hover: None,
+                hover_border: Some(edge),
+                active: None,
+                hover_foreground: None,
+            };
+            let toolbar = toolbar_button_from(states, cx);
+            assert_eq!(toolbar, ghost_button(cx).color(edge));
+            assert_eq!(
+                toolbar_button_from(
+                    ToolbarButtonStates {
+                        hover_foreground: Some(label),
+                        ..states
+                    },
+                    cx
+                ),
+                toolbar.hover_foreground(label)
+            );
+
+            let states = DefaultButtonStates {
+                hover: cx.theme().button,
+                foreground: cx.theme().button_foreground,
+                hover_frame: edge,
+                hover_foreground: None,
+            };
+            let default = default_button_from(Some(states), cx);
+            assert_eq!(
+                default,
+                Some(
+                    ButtonCustomVariant::new(cx)
+                        .color(edge)
+                        .foreground(cx.theme().button_foreground)
+                        .hover(cx.theme().button)
+                        .active(cx.theme().button_active)
+                        .shadow(false)
+                )
+            );
+            assert_eq!(
+                default_button_from(
+                    Some(DefaultButtonStates {
+                        hover_foreground: Some(label),
+                        ..states
+                    }),
+                    cx
+                ),
+                default.map(|v| v.hover_foreground(label))
+            );
+            assert_eq!(default_button_from(None, cx), None);
+        });
     }
 
     /// Built in `render`, the variant follows a scheme switch: the dark

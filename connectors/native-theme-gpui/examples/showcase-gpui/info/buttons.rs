@@ -131,7 +131,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "native-theme-gpui/toolkit/variants.rs:78",
+                "native-theme-gpui/toolkit/variants.rs:80",
             ),
         ],
         ButtonKind::Link => vec![claim(
@@ -292,13 +292,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_hover",
                 t.button_hover,
-                "native-theme-gpui/toolkit/variants.rs:79",
+                "native-theme-gpui/toolkit/variants.rs:81",
             ),
             claim(
                 "active",
                 "button_active",
                 t.button_active,
-                "native-theme-gpui/toolkit/variants.rs:80",
+                "native-theme-gpui/toolkit/variants.rs:82",
             ),
         ],
         ButtonKind::Link => vec![
@@ -388,7 +388,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
                 "button.body(HOVER).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:841",
+                "native-theme-gpui/mapping/builders.rs:845",
             )
         }),
         (ButtonKind::Default | ButtonKind::DefaultOutline, true) => Some(claim(
@@ -691,7 +691,7 @@ pub fn button(
     let info = match kind {
         ButtonKind::Default => info.instance("variant", "no variant method, so ButtonVariant::Default -- the button family, whose own edge colour is input, not border (button/button.rs, ButtonVariant::border_color)"),
         ButtonKind::Ghost => ghost_outline_line(ghost_variant(info), native),
-        ButtonKind::Bordered => info.instance("variant", "native_theme_gpui::variants::bordered_button: a custom variant with the Default Button's text, hover and press colours (button_foreground, button_hover, button_active) and button.body(HOVER).stroke.color as its border, which upstream's Default variant draws in input (button/button.rs, ButtonVariant::border_color). A custom variant fills itself at rest with its border colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color), so the showcase gives the Button ThemeColor button, the Default Button's rest fill. Built only where the theme states a hover border; elsewhere the Button is the Default variant"),
+        ButtonKind::Bordered => info.instance("variant", "native_theme_gpui::variants::bordered_button: a custom variant with the Default Button's text, hover and press colours (button_foreground, button_hover, button_active), under the pointer the push button's hovered label, button.label(HOVER).color, as its hover_foreground where a rule states it for the state (pressed the label keeps button_foreground), and button.body(HOVER).stroke.color as its border, which upstream's Default variant draws in input (button/button.rs, ButtonVariant::border_color). A custom variant fills itself at rest with its border colour mixed toward transparent (button/button.rs, ButtonVariant::bg_color), so the showcase gives the Button ThemeColor button, the Default Button's rest fill. Built only where the theme states a hover border; elsewhere the Button is the Default variant"),
         ButtonKind::Link => info
             .not_themeable("fill", "transparent in every state (button/button.rs, ButtonVariant::bg_color, hovered and active)")
             .not_themeable("underline", "always on for this variant (button/button.rs, ButtonVariant::underline)"),
@@ -770,7 +770,9 @@ pub fn button(
 /// gives it a look of its own, `r` (`demo::dialog_default_button`): at rest
 /// `native_theme_gpui::geometry::default_button_rest`'s fill and frame, under the pointer
 /// the variant's hover fill and its colour as the frame, pressed the plain
-/// button's `button_active` in that frame, and one label in every state.
+/// button's `button_active` in that frame, and the rest label at rest and
+/// pressed, under the pointer the default button's own hovered label where a
+/// rule that requires both states states it.
 pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
     let width = stroke_width_of(&r.button.body(WidgetState::NONE));
     let info = WidgetInfo::new("Button").variant("Dialog default");
@@ -788,7 +790,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/mapping/builders.rs:874",
+            "native-theme-gpui/mapping/builders.rs:897",
         ));
     let rest = edge_claim(
         "border at rest",
@@ -811,7 +813,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
         "button.body(HOVER).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
         width,
-        "native-theme-gpui/mapping/builders.rs:850",
+        "native-theme-gpui/mapping/builders.rs:865",
     )
     .or_else(|| {
         edge_claim(
@@ -819,7 +821,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "button.body(DEFAULT).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
             width,
-            "native-theme-gpui/mapping/builders.rs:852",
+            "native-theme-gpui/mapping/builders.rs:867",
         )
     });
     let info = info.colors(rest).colors(hovered);
@@ -831,13 +833,13 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:867",
+            "native-theme-gpui/mapping/builders.rs:889",
         ))
         .color(claim(
             "active",
             "button_active",
             t.button_active,
-            "native-theme-gpui/toolkit/variants.rs:143",
+            "native-theme-gpui/toolkit/variants.rs:165",
         ));
     let edge_note = if width.is_some_and(|width| width <= 0.0) {
         "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)"
@@ -847,7 +849,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
     styled_label_notes(info)
         .not_themeable("edge", edge_note)
         .not_themeable("shadow", "none: native_theme_gpui::variants::default_button builds its custom variant with .shadow(false) (native-theme-gpui/toolkit/variants.rs, default_button_from; button/button.rs, ButtonVariant::shadow)")
-        .instance("variant", "native_theme_gpui::variants::default_button: a custom variant with the default button's hover fill (button.body(DEFAULT).fill), label (button.label(DEFAULT).color) and hovered and pressed frame and the plain button's pressed fill (button_active); its rest fill and frame are native_theme_gpui::geometry::default_button_rest's, refined after native_theme_gpui::geometry::button")
+        .instance("variant", "native_theme_gpui::variants::default_button: a custom variant with the default button's hover fill (button.body(DEFAULT).fill), label (button.label(DEFAULT).color) at rest and pressed, its own hovered label (button.label(DEFAULT|HOVER).color, where a rule that requires both states states it; else the rest label under the pointer too, and never the plain hovered button's, which belongs to that button's hovered fill) and hovered and pressed frame and the plain button's pressed fill (button_active); its rest fill and frame are native_theme_gpui::geometry::default_button_rest's, refined after native_theme_gpui::geometry::button")
 }
 
 /// `info` with the label's two config lines of a Button the installed 0.8.0
@@ -951,20 +953,20 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
 
 /// `info` with the hovered label of a Button built on a custom variant over
 /// `native_theme_gpui::toolkit::variants::ghost_button`, whose label is `hovered`'s
-/// home where a rule states it: the variant's one foreground in every state,
-/// where gpui-component's own ghost letters `accent_foreground` under the
-/// pointer.
-fn one_label(info: WidgetInfo, hovered: &str) -> WidgetInfo {
-    info.not_themeable(
+/// home where a rule states it: the variant's `hover_foreground` under the
+/// pointer, else its foreground as at rest, where gpui-component's own ghost
+/// letters `accent_foreground` under the pointer.
+fn hovered_label(info: WidgetInfo, hovered: &str) -> WidgetInfo {
+    info.config(
         "hover text",
-        format!("secondary_foreground, as at rest: a custom variant letters every state in its one foreground (button/button.rs, ButtonVariant::text_color, Custom arm), so neither a hovered label a rule states, {hovered}, nor, where none does, gpui-component's own ghost's, accent_foreground under the pointer (button/button.rs, ButtonVariant::hovered, Ghost arm), can be drawn"),
+        format!("{hovered} where a rule states it for the state, the variant's hover_foreground; else secondary_foreground, as at rest, and so wherever the Button falls back to toolkit::variants::ghost_button: no 0.8.0 theme is installed, or it states a home the variant reads (the hovered outline or label) in a form gpui cannot take (gpui-component/button/button.rs, ButtonVariant::hovered, Custom arm). Pressed the label keeps secondary_foreground (gpui-component/button/button.rs, ButtonVariant::active). gpui-component's own ghost's accent_foreground under the pointer (gpui-component/button/button.rs, ButtonVariant::hovered, Ghost arm) is not drawn"),
     )
 }
 
 /// The variant line of a Ghost Button built with
-/// `native_theme_gpui::variants::ghost_button`, and its one label.
+/// `native_theme_gpui::variants::ghost_button`, and its hovered label.
 fn ghost_variant(info: WidgetInfo) -> WidgetInfo {
-    one_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.body(HOVER; variant=Flat).fill / button.body(PRESSED; variant=Flat).fill, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.item(HOVER).fill`), not a button hover")
+    hovered_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.body(HOVER; variant=Flat).fill / button.body(PRESSED; variant=Flat).fill, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline or the flat button's hovered label in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.item(HOVER).fill`), not a button hover")
 }
 
 /// `info` with what the page's Ghost Button paints, unrefined but for
@@ -979,9 +981,9 @@ pub(super) fn native_ghost(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>
 }
 
 /// The variant line of a tool Button built with
-/// `native_theme_gpui::variants::toolbar_button`, and its one label.
+/// `native_theme_gpui::variants::toolbar_button`, and its hovered label.
 fn toolbar_variant(info: WidgetInfo) -> WidgetInfo {
-    one_label(info, "toolbar.button_label(HOVER).color").instance("variant", "native_theme_gpui::variants::toolbar_button: native_theme_gpui::toolkit::variants::ghost_button with the platform's toolbar button states where a rule of the theme states them for the state, toolbar.button(HOVER).fill, toolbar.button(PRESSED).fill and the outline toolbar.button(HOVER).stroke.color; for each fill it leaves unstated gpui-component's own toolbar button's, the ghost one a Toolbar makes of a Button it takes by child (accent, at half alpha in dark mode, under the pointer, button_active pressed; button/button.rs, Button::prepare_for_toolbar and ButtonVariant::hovered / active, Ghost arms), not the flat button's; and no edge where it states no outline (support::toolbar_variant). It goes into a Toolbar by content, not child, which would make it a .ghost() again (toolbar.rs, ToolbarItem), whose hover would recolour the label too")
+    hovered_label(info, "toolbar.button_label(HOVER).color").instance("variant", "native_theme_gpui::variants::toolbar_button: native_theme_gpui::toolkit::variants::ghost_button with the platform's toolbar button states where a rule of the theme states them for the state, toolbar.button(HOVER).fill, toolbar.button(PRESSED).fill and the outline toolbar.button(HOVER).stroke.color; for each fill it leaves unstated gpui-component's own toolbar button's, the ghost one a Toolbar makes of a Button it takes by child (accent, at half alpha in dark mode, under the pointer, button_active pressed; button/button.rs, Button::prepare_for_toolbar and ButtonVariant::hovered / active, Ghost arms), not the flat button's; and no edge where it states no outline (support::toolbar_variant). It goes into a Toolbar by content, not child, which would make it a .ghost() again (toolbar.rs, ToolbarItem), whose hover would recolour the label too")
 }
 
 /// What a tool Button built from the theme's toolbar states
@@ -995,14 +997,14 @@ fn own_toolbar_hover(t: &Theme) -> ColorClaim {
             "hover bg",
             "accent",
             t.accent.opacity(0.5),
-            "native-theme-gpui/mapping/variants.rs:112",
+            "native-theme-gpui/mapping/variants.rs:129",
         )
     } else {
         claim(
             "hover bg",
             "accent",
             t.accent,
-            "native-theme-gpui/mapping/variants.rs:110",
+            "native-theme-gpui/mapping/variants.rs:127",
         )
     }
 }
@@ -1016,7 +1018,7 @@ fn own_toolbar_active(t: &Theme) -> ColorClaim {
         "active bg",
         "button_active",
         t.button_active,
-        "native-theme-gpui/mapping/variants.rs:119",
+        "native-theme-gpui/mapping/variants.rs:136",
     )
 }
 
@@ -1444,7 +1446,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:958",
+                    "native-theme-gpui/mapping/builders.rs:999",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",
@@ -1464,7 +1466,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "button_active",
                     t.button_active,
-                    "native-theme-gpui/mapping/variants.rs:119",
+                    "native-theme-gpui/mapping/variants.rs:136",
                 )),
                 (None, _) => info.color(claim(
                     "selected bg",

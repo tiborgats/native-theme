@@ -375,8 +375,9 @@ pub(crate) fn toolbar_variant(cx: &App) -> (ButtonCustomVariant, ToolVariant) {
 
 /// The flat buttons' variant for the installed 0.8.0 theme,
 /// `native_theme_gpui::variants::ghost_button`, edged in the flat button's hovered
-/// outline where a rule states it; where no theme is installed, or it states
-/// that outline in a form gpui cannot take, `toolkit::variants::ghost_button`, the
+/// outline and lettered in its hovered label under the pointer where a rule
+/// states each; where no theme is installed, or it states that outline or
+/// that label in a form gpui cannot take, `toolkit::variants::ghost_button`, the
 /// variant that builder starts from. A Button of it is refined by
 /// `native_theme_gpui::geometry::ghost_button_rest` after its box, which fails for the
 /// same home and then says so in the Button's info.

@@ -6204,6 +6204,11 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                         .hover(theme.button_hover)
                         .active(theme.button_active)
                         .shadow(false);
+                    let label = crate::builders::hover_label(&r);
+                    let want = match &label {
+                        Ok(Some(label)) => want.hover_foreground(*label),
+                        _ => want,
+                    };
                     let got = crate::variants::bordered_button(&r, cx).ok().flatten();
                     let other_fg = want.foreground(theme.muted_foreground);
                     let distinct =
@@ -6214,14 +6219,20 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                         got == Some(want),
                         distinct,
                         theme.focus_ring,
+                        label.err(),
                     ))
                 });
-                let Some((h, i, text_ok, text_distinct, band)) = read else {
+                let Some((h, i, text_ok, text_distinct, band, label_unmapped)) = read else {
                     unexpected.push(format!(
                         "{combo}: no native theme or no hover border on the resolved theme"
                     ));
                     continue;
                 };
+                if let Some(unmapped) = label_unmapped {
+                    unexpected.push(format!(
+                        "{combo}: the hovered label, button.label(HOVER).color, is stated in a form gpui cannot take: {unmapped:?}"
+                    ));
+                }
                 hover = Some(h);
                 input = Some(i);
                 if band != band_on {
@@ -6232,7 +6243,7 @@ fn bordered_button_matches_the_default_button_but_its_hover_border(cx: &mut Test
                 }
                 if !text_ok {
                     unexpected.push(format!(
-                        "{combo}: the variant is not color(hover_border).foreground(button_foreground).hover(button_hover).active(button_active).shadow(false)"
+                        "{combo}: the variant is not color(hover_border).foreground(button_foreground).hover(button_hover).active(button_active).shadow(false), with hover_foreground(button.label(HOVER).color) where a rule states it"
                     ));
                 }
                 if !text_distinct {

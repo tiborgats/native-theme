@@ -276,19 +276,23 @@ unrelated colours:
 - `variants::ghost_button(r, cx)` for flat buttons, which upstream hovers in
   `accent` (a `.ghost()` button) or `muted` (an `InputGroupButton`): the
   platform's button hover and pressed colours, edged in the flat button's
-  hovered outline where the theme states one. Refine it after
+  hovered outline and lettered in its hovered label where the theme states
+  them. Refine it after
   `geometry::button` with `geometry::ghost_button_rest` (or
   `ghost_button_rest_own_padding` for a button that keeps the toolkit's
   padding), which hides the edge at rest.
 - `variants::bordered_button(r, cx)`: the platform's hover and press border
-  (KDE Breeze's highlight); `None` where the theme states none. Its rest fill
+  (KDE Breeze's highlight), and its hovered label where the theme states one;
+  `None` where the theme states no hovered border. Its rest fill
   is a fifth of its border colour, so give an unselected button
   `.bg(cx.theme().button)` after `geometry::button`.
 - `variants::default_button(r, cx)` with `geometry::default_button_rest(r)`
   after `geometry::button`: a dialog's default button where the theme gives it
-  a look of its own (KDE's tinted fill and frame); both `None` where it does
+  a look of its own (KDE's tinted fill and frame), with the default button's
+  own hovered label where the theme states one; both `None` where it does
   not, and the button is `.primary()`.
-- `variants::toolbar_button(r, cx)`: the platform's toolbar button states. Add
+- `variants::toolbar_button(r, cx)`: the platform's toolbar button states,
+  its hovered label among them. Add
   it with `Toolbar::content`, not `child` (which turns it into a compact
   ghost), refine it with `geometry::toolbar_button_rest`, and a checked one
   after that with `geometry::toolbar_button_checked`.
@@ -663,9 +667,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `Unmapped`, its fill and label then not applied either. The bordered,
   default and toolbar variants are custom variants, with one border colour for
   hover and press, so a pressed stroke stated apart from the hovered one is not
-  drawn. A button's `Icon` takes one colour, the tint of the state it is built
-  in (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
-  keeps it under the pointer and pressed.
+  drawn. A custom variant draws the hovered label and keeps the rest label
+  pressed, so a pressed label stated apart from the rest one is not drawn; a
+  hovered label stated without the stroke or fill that builds the bordered or
+  default variant is not drawn either. A tinted `Icon` takes one colour, the
+  tint of the state its button is built in
+  (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
+  keeps it under the pointer and pressed; an untinted one takes the button's
+  text colour, so under the pointer it follows the hovered label.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor

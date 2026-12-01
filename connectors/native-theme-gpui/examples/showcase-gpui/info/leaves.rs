@@ -268,7 +268,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.menu",
         &["button.label(HOVER).color"],
-        CUSTOM_NO_HOVER_TEXT,
+        GHOST_PUSH_HOVER_LABEL,
     ),
     (
         "chrome.page_tabs.menu",
@@ -609,24 +609,28 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     ),
     (
         "chrome.toolbar.",
-        &[
-            "button.label(HOVER).color",
-            "toolbar.button_label(HOVER).color",
-        ],
-        CUSTOM_NO_HOVER_TEXT,
+        &["button.label(HOVER).color"],
+        TOOL_PUSH_HOVER_LABEL,
+    ),
+    (
+        "chrome.toolbar.",
+        &["toolbar.button_label(HOVER).color"],
+        TOOL_HOVER_LABEL,
     ),
     (
         "basic.icons.",
-        &[
-            "button.label(HOVER).color",
-            "toolbar.button_label(HOVER).color",
-        ],
-        CUSTOM_NO_HOVER_TEXT,
+        &["button.label(HOVER).color"],
+        TOOL_PUSH_HOVER_LABEL,
+    ),
+    (
+        "basic.icons.",
+        &["toolbar.button_label(HOVER).color"],
+        TOOL_HOVER_LABEL,
     ),
     (
         "chrome.status_bar.toggle",
         &["button.label(HOVER).color"],
-        CUSTOM_NO_HOVER_TEXT,
+        GHOST_PUSH_HOVER_LABEL,
     ),
     (
         "chrome.toolbar.",
@@ -804,12 +808,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.menu",
         &["button.label(HOVER; variant=Flat).color"],
-        CUSTOM_NO_HOVER_TEXT,
+        FLAT_HOVER_LABEL,
     ),
     (
         "chrome.status_bar.toggle",
         &["button.label(HOVER; variant=Flat).color"],
-        CUSTOM_NO_HOVER_TEXT,
+        FLAT_HOVER_LABEL,
     ),
     (
         "chrome.page_tabs.menu",
@@ -1013,7 +1017,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["button.label(HOVER).color"],
-        "not reachable: a hovered Button keeps its variant's text colour (gpui-component/button/button.rs:1260-1266, text_color)",
+        "gpui: native_theme_gpui::variants::bordered_button's hover_foreground, where the variant is built and a rule states the colour for the state (demo::bordered); where the theme states no hovered stroke the Button is the stock Default variant, which keeps its text colour under the pointer (gpui-component/button/button.rs:1260-1266, text_color)",
     ),
     (
         "",
@@ -3480,7 +3484,7 @@ const TOOL_REST_FILL: &str = "gpui: native_theme_gpui::geometry::toolbar_button_
 const TOOL_REST_CORNERS: &str = "gpui: native_theme_gpui::geometry::toolbar_button_rest's corner radius, where stated, which upstream replays over every state (native-theme-gpui mapping/builders.rs, toolbar_capsule; gpui-component 0.12.0 button/button.rs:854-870, styles)";
 
 /// A tool button's icon colour at rest.
-const TOOL_ICON_REST: &str = "gpui: the SVG Icon's colour, native_theme_gpui::geometry::toolbar_button_icon_color at rest, where stated; else the Button's text colour (demo::tool_icon_tinted; gpui-component 0.10.0 src/icon.rs, into_svg)";
+const TOOL_ICON_REST: &str = "gpui: the SVG Icon's colour, native_theme_gpui::geometry::toolbar_button_icon_color at rest, where stated; else the Button's text colour, which under the pointer is the hovered label where the variant has one (demo::tool_icon_tinted; gpui-component 0.10.0 src/icon.rs, into_svg)";
 
 /// A tool button's icon colours under the pointer and pressed.
 const TOOL_ICON_STATES: &[&str] = &[
@@ -3572,8 +3576,18 @@ const FLAT_TOOL_BOX_CORNERS: &str = "not drawn: the Button is rounded by the pus
 /// Why [`FLAT_FOCUS_HOMES`] are not drawn.
 const FLAT_FOCUS_RING: &str = "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style)";
 
-/// Why a Custom variant's label under the pointer is not drawn.
-const CUSTOM_NO_HOVER_TEXT: &str = "not reachable: a Custom variant has no hover text colour (gpui-component/button/button.rs:105-157, ButtonCustomVariant; :1246, Custom; :1260-1266, text_color)";
+/// A flat button's label under the pointer, the Pages menu button's and the
+/// side-panel toggle's.
+const FLAT_HOVER_LABEL: &str = "gpui: native_theme_gpui::variants::ghost_button's hover_foreground, where a rule states the colour for the state; with no theme installed, or a home gpui cannot take, the variant is toolkit::variants::ghost_button (support::ghost_variant) and the hovered label keeps the rest colour";
+
+/// A tool button's label under the pointer.
+const TOOL_HOVER_LABEL: &str = "gpui: native_theme_gpui::variants::toolbar_button's hover_foreground, where a rule states the colour for the state; with no theme installed, or a home gpui cannot take, the variant is toolkit::variants::ghost_button (support::toolbar_variant) and the hovered label keeps the rest colour";
+
+/// Why the push button's label under the pointer is not drawn on a flat button.
+const GHOST_PUSH_HOVER_LABEL: &str = "not drawn: the Button is native_theme_gpui::variants::ghost_button, which reads the flat button's hovered label, button.label(HOVER; variant=Flat).color, in its place (a rule that names no variant states it for the flat button too), where a rule states it for the state; the push button's is not drawn there. With no theme installed, or a home gpui cannot take, the variant is toolkit::variants::ghost_button (support::ghost_variant) and the hovered label keeps the rest colour";
+
+/// Why the push button's label under the pointer is not drawn on a tool button.
+const TOOL_PUSH_HOVER_LABEL: &str = "not drawn: the Button is native_theme_gpui::variants::toolbar_button, which reads the toolbar button's hovered label, toolbar.button_label(HOVER).color, in its place, where a rule states it for the state; the push button's is not drawn there. With no theme installed, or a home gpui cannot take, the variant is toolkit::variants::ghost_button (support::toolbar_variant) and the hovered label keeps the rest colour";
 
 /// Why a pressed Button's label is not drawn.
 const PRESSED_KEEPS_TEXT: &str = "not reachable: a pressed Button keeps its variant's text colour (gpui-component/button/button.rs:1337-1341, text_color)";

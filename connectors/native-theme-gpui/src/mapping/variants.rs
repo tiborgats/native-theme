@@ -5,7 +5,7 @@
 //! name, which reads the installed theme.
 //!
 //! [`ghost_button`] adds to [`crate::toolkit::variants::ghost_button`], which reads
-//! only the installed theme, the flat button's hovered outline. Each
+//! only the installed theme, the flat button's hovered outline and label. Each
 //! variant below takes, as its 0.7.2 counterpart does, its other colours from
 //! that installed theme.
 
@@ -45,8 +45,19 @@ pub fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// fill, as upstream fills it with the variant's `active`; disabled,
 /// [`geometry::button_disabled`](super::geometry::button_disabled)'s fill
 /// replaces the rest fill.
+///
+/// Under the pointer the label is the push button's hovered label,
+/// `button.label(HOVER).color`, where a rule states it for the state, else
+/// the Default Button's text; pressed it keeps that text. A theme that
+/// states the hovered label but no hovered stroke gets `None` all the same:
+/// a custom variant draws its colour as a border, so a variant built for
+/// the label alone would add an edge the theme does not state, and the
+/// stock `Default` variant keeps its text colour.
 pub fn bordered_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustomVariant>> {
-    Ok(bordered_button_from(builders::hover_border(r)?, cx))
+    Ok(match builders::hover_border(r)? {
+        Some(edge) => bordered_button_from(Some(edge), builders::hover_label(r)?, cx),
+        None => None,
+    })
 }
 
 /// A toolbar's flat button: the toolbar button states `r` states, over
@@ -71,6 +82,10 @@ pub fn bordered_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCusto
 /// `button.body(NONE)`'s padding, which that builder assumes, and then
 /// refines it with the builder.
 ///
+/// Under the pointer the label is the toolbar button's hovered label,
+/// `toolbar.button_label(HOVER).color`, where a rule states it for the
+/// state, else the variant's foreground; pressed it keeps the foreground.
+///
 /// A checked toolbar button (`Button::selected(true)`) takes
 /// [`geometry::toolbar_button_checked`](super::geometry::toolbar_button_checked)
 /// after the rest refinement: a custom variant fills a selected Button with
@@ -91,6 +106,7 @@ pub fn toolbar_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant
             hover: stated.hover.or(own.hover),
             hover_border: stated.hover_border,
             active: stated.active.or(own.active),
+            hover_foreground: stated.hover_foreground,
         },
         cx,
     ))
@@ -104,7 +120,8 @@ pub fn toolbar_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant
 /// pressed in `tokens.button_active` (`:1281`). Its label and its rest fill
 /// and border are [`crate::toolkit::variants::ghost_button`]'s already: the ghost's
 /// text is `secondary_foreground` (`:1065`), its fill and border
-/// transparent (`:1043`, `:1133`). No outline is its own.
+/// transparent (`:1043`, `:1133`). No outline and no hovered label is its
+/// own.
 fn own_toolbar_states(cx: &App) -> ToolbarButtonStates {
     let theme = cx.theme();
     let accent = Hsla::from(theme.tokens.accent);
@@ -117,24 +134,34 @@ fn own_toolbar_states(cx: &App) -> ToolbarButtonStates {
         hover: Some(hover),
         hover_border: None,
         active: Some(Hsla::from(theme.tokens.button_active)),
+        hover_foreground: None,
     }
 }
 
 /// A dialog's default button where the theme gives it a look of its own
 /// (`button.body(DEFAULT).fill`, KDE): `None` where no rule of the theme
 /// states the default button's fill, and the caller builds the primary button
-/// (`.primary()`), as macOS and Windows draw it.
+/// (`.primary()`), as macOS and Windows draw it. A theme that states the
+/// default button's hovered label but not that fill gets `None` all the same:
+/// a custom variant draws its colour as a border, so a variant built for the
+/// label alone would add an edge the theme does not state.
 ///
 /// The variant's `color` is the border hovered and pressed,
 /// `button.body(HOVER).stroke.color` where a rule states it, else the default
 /// button's frame (`button.body(DEFAULT).stroke.color`); its `hover` the
 /// default fill, which Breeze keeps under the pointer; its `active` the plain
-/// button's pressed fill, the installed `button_active` token; and its
-/// `foreground` `button.label(DEFAULT).color`. A custom variant has one
-/// foreground for every state (gpui-component 0.10.0
-/// `button/button.rs:1096`), so a pressed default button keeps that label
-/// where a plain pressed button is lettered in its pressed label's colour: on
-/// a theme that states the two apart, the pressed label differs.
+/// button's pressed fill, the installed `button_active` token; its
+/// `foreground` `button.label(DEFAULT).color`; and its `hover_foreground` the
+/// default button's own hovered label, `button.label(DEFAULT|HOVER).color`,
+/// where a rule that requires both states it (asked for both,
+/// `StyleQuery::asking`), else none, and the label keeps its foreground
+/// under the pointer. A rule for `HOVER` alone does not count: the variant
+/// keeps the default fill under the pointer, and a label stated for the
+/// plain hovered button belongs to that button's hovered fill. Hovered it
+/// takes the stated label, pressed it keeps the rest label (gpui-component
+/// 0.12.0 `button/button.rs:1264`, `:1117`, `:1340`), where a plain pressed
+/// button is lettered in its pressed label's colour: on a theme that states
+/// the two apart, the pressed label differs.
 ///
 /// The variant's own rest fill is a fifth of its `color` (0.10.0
 /// `button/button.rs:1044`), so an enabled Button takes
@@ -157,8 +184,10 @@ pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustom
 
 /// [`crate::toolkit::variants::ghost_button`], from the 0.8.0 model, with the flat
 /// button's hovered outline, `button.body(HOVER; variant=Flat).stroke.color`,
-/// as its colour where a rule states it for the state; with none, the 0.7.2
-/// variant as it is.
+/// as its colour where a rule states it for the state, and the flat button's
+/// hovered label, `button.label(HOVER; variant=Flat).color`, under the
+/// pointer where a rule states it for the state; with neither, the 0.7.2
+/// variant as it is. Pressed the label keeps the variant's foreground.
 ///
 /// Upstream draws a custom variant's colour as the border in every state and
 /// mixes it toward transparent into the fill at rest, with no border width
@@ -175,8 +204,12 @@ pub fn default_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCustom
 /// button's hovered stroke.
 pub fn ghost_button(r: &ResolvedTheme, cx: &App) -> Mapped<ButtonCustomVariant> {
     let variant = crate::toolkit::variants::ghost_button(cx);
-    Ok(match builders::ghost_hover_border(r)? {
+    let variant = match builders::ghost_hover_border(r)? {
         Some(edge) => variant.color(edge),
+        None => variant,
+    };
+    Ok(match builders::ghost_hover_label(r)? {
+        Some(label) => variant.hover_foreground(label),
         None => variant,
     })
 }
@@ -189,34 +222,76 @@ mod tests {
     use super::*;
 
     /// Every public function returns what the internal mapping, which the
-    /// parity test compares with 0.7.2's, gives the variant.
+    /// parity test compares with 0.7.2's, gives the variant, in every
+    /// bundled preset and scheme. It records which of them state a hovered
+    /// label for which home, read as the readers read it: no value is
+    /// assumed (docs/platform-facts.md §2.3, `hover_text_color`). Every one
+    /// states the push and the flat button's, every one but ios-13 the
+    /// toolbar button's, and none the default button's own.
     #[gpui::test]
     fn every_variant_is_built_from_the_internal_mappings_values(cx: &mut TestAppContext) {
+        use native_theme::{ButtonQuery, WidgetState};
         cx.update(|cx| {
             gpui_component::init(cx);
-            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-                let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
-                assert_eq!(switch_color(&r), builders::switch_color(&r));
-                assert_eq!(
-                    bordered_button(&r, cx),
-                    builders::hover_border(&r).map(|c| bordered_button_from(c, cx))
-                );
-                let own = own_toolbar_states(cx);
-                assert_eq!(
-                    toolbar_button(&r, cx),
-                    builders::toolbar_button_states(&r).map(|s| toolbar_button_from(
-                        ToolbarButtonStates {
-                            hover: s.hover.or(own.hover),
-                            hover_border: s.hover_border,
-                            active: s.active.or(own.active),
-                        },
-                        cx
-                    ))
-                );
-                assert_eq!(
-                    default_button(&r, cx),
-                    builders::default_button_states(&r).map(|s| default_button_from(s, cx))
-                );
+            let both = WidgetState::DEFAULT | WidgetState::HOVER;
+            for &preset in Preset::ALL {
+                for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                    let r = Theme::preset(preset).resolve(&ctx);
+                    let at = format!("{preset:?}/{:?}", ctx.scheme);
+                    assert_eq!(switch_color(&r), builders::switch_color(&r), "{at}");
+                    assert_eq!(
+                        bordered_button(&r, cx),
+                        builders::hover_border(&r).and_then(|edge| match edge {
+                            Some(edge) => builders::hover_label(&r)
+                                .map(|label| bordered_button_from(Some(edge), label, cx)),
+                            None => Ok(None),
+                        }),
+                        "{at}"
+                    );
+                    let own = own_toolbar_states(cx);
+                    assert_eq!(
+                        toolbar_button(&r, cx),
+                        builders::toolbar_button_states(&r).map(|s| toolbar_button_from(
+                            ToolbarButtonStates {
+                                hover: s.hover.or(own.hover),
+                                hover_border: s.hover_border,
+                                active: s.active.or(own.active),
+                                hover_foreground: s.hover_foreground,
+                            },
+                            cx
+                        )),
+                        "{at}"
+                    );
+                    assert_eq!(
+                        default_button(&r, cx),
+                        builders::default_button_states(&r).map(|s| default_button_from(s, cx)),
+                        "{at}"
+                    );
+                    let ghost = crate::toolkit::variants::ghost_button(cx);
+                    assert_eq!(
+                        ghost_button(&r, cx),
+                        builders::ghost_hover_border(&r).and_then(|edge| {
+                            let ghost = edge.map_or(ghost, |edge| ghost.color(edge));
+                            builders::ghost_hover_label(&r)
+                                .map(|label| label.map_or(ghost, |l| ghost.hover_foreground(l)))
+                        }),
+                        "{at}"
+                    );
+                    let b = &r.button;
+                    let states_one = |label| super::super::state_text_color_of(&label).is_some();
+                    assert_eq!(
+                        (
+                            states_one(b.label(WidgetState::HOVER)),
+                            states_one(b.label(ButtonQuery::flat().state(WidgetState::HOVER))),
+                            states_one(b.label(ButtonQuery::new(both).asking(both))),
+                            states_one(r.toolbar.button_label(WidgetState::HOVER)),
+                        ),
+                        (true, true, false, preset != Preset::Ios13),
+                        "{at}: is a hovered label stated for (button.label(HOVER), \
+                         button.label(HOVER; variant=Flat), button.label(DEFAULT|HOVER), \
+                         toolbar.button_label(HOVER))"
+                    );
+                }
             }
         });
     }
@@ -226,10 +301,12 @@ mod tests {
     /// and presses as gpui-component's own toolbar button, its ghost one:
     /// `tokens.accent`, at half its alpha in the dark scheme, and
     /// `tokens.button_active`, not the flat button's `secondary_hover` and
-    /// `secondary_active`; its label and its rest are the flat button's,
-    /// which are the ghost's too. The flat button's pressed fill is patched
-    /// to one of its own, so the pressed fills differ whatever the preset
-    /// states for it.
+    /// `secondary_active`; its label at rest and its rest are the flat
+    /// button's, which are the ghost's too, and its label under the pointer
+    /// the toolbar's hovered label where a rule states it (material-3 does),
+    /// which gpui-component's own toolbar button does not give. The flat
+    /// button's pressed fill is patched to one of its own, so the pressed
+    /// fills differ whatever the preset states for it.
     #[gpui::test]
     fn an_unstated_toolbar_state_is_gpui_components_own(cx: &mut TestAppContext) {
         use native_theme::{
@@ -247,12 +324,20 @@ mod tests {
                             .body(PartPatch::new().fill(Paint::Solid(Color::rgb(1.0, 0.0, 0.0)))),
                     ),
                 );
+                let label =
+                    super::super::state_text_color_of(&r.toolbar.button_label(WidgetState::HOVER));
+                assert!(
+                    label.is_some(),
+                    "material-3 {:?} states no hovered toolbar label",
+                    ctx.scheme
+                );
                 assert_eq!(
                     builders::toolbar_button_states(&r),
                     Ok(ToolbarButtonStates {
                         hover: None,
                         hover_border: None,
                         active: None,
+                        hover_foreground: label,
                     }),
                     "material-3 {:?} states a toolbar button state",
                     ctx.scheme
@@ -273,9 +358,10 @@ mod tests {
                      proves nothing",
                     ctx.scheme
                 );
+                let own = flat.hover(hover).active(active);
                 assert_eq!(
                     toolbar_button(&r, cx),
-                    Ok(flat.hover(hover).active(active)),
+                    Ok(label.map_or(own, |label| own.hover_foreground(label))),
                     "material-3 {:?}",
                     ctx.scheme
                 );
@@ -284,10 +370,11 @@ mod tests {
     }
 
     /// `toolbar_button` takes the toolbar's states where the theme states
-    /// them: kde-breeze light hovers transparent, presses in #3daee94d and
+    /// them: kde-breeze light hovers transparent, presses in #3daee94d,
     /// draws its outline, `toolbar.button(HOVER).stroke.color`, as the
-    /// variant's colour. A theme that states none of the three keeps
-    /// gpui-component's own toolbar button
+    /// variant's colour and letters the hovered button in
+    /// `toolbar.button_label(HOVER).color`. A theme that states none of the
+    /// fills and no outline keeps gpui-component's own toolbar button
     /// (`an_unstated_toolbar_state_is_gpui_components_own`).
     #[gpui::test]
     fn toolbar_button_takes_the_toolbars_states(cx: &mut TestAppContext) {
@@ -297,8 +384,13 @@ mod tests {
             let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
             super::super::apply(&r, cx)?;
             let edge = super::super::state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER));
-            assert!(edge.is_some(), "kde-breeze states the toolbar's outline");
-            let Some(edge) = edge else {
+            let label =
+                super::super::state_text_color_of(&r.toolbar.button_label(WidgetState::HOVER));
+            assert!(
+                edge.is_some() && label.is_some(),
+                "kde-breeze states the toolbar's outline and hovered label"
+            );
+            let (Some(edge), Some(label)) = (edge, label) else {
                 return Ok(());
             };
             assert_eq!(
@@ -308,7 +400,8 @@ mod tests {
                     .active(super::super::hsla(Color::from_srgb8(
                         0x3d, 0xae, 0xe9, 0x4d
                     )))
-                    .color(edge),
+                    .color(edge)
+                    .hover_foreground(label),
                 "kde-breeze light"
             );
             Ok(())
@@ -318,7 +411,8 @@ mod tests {
 
     /// A ghost button whose flat hovered outline a rule states (kde-breeze's
     /// flat button's Highlight pen, its push button's hovered outline too)
-    /// takes it as its variant's colour, over 0.7.2's variant; a patched flat
+    /// takes it as its variant's colour, over 0.7.2's variant with the flat
+    /// button's hovered label, which kde-breeze states too; a patched flat
     /// rule's outline replaces it; and the rest refinement lays out that
     /// rule's width inside the push button's padding, with a transparent fill
     /// and border.
@@ -341,11 +435,21 @@ mod tests {
                     ctx.scheme
                 );
                 assert_eq!(builders::ghost_hover_border(&r), push, "{:?}", ctx.scheme);
+                let label = builders::ghost_hover_label(&r);
+                assert!(
+                    matches!(label, Ok(Some(_))),
+                    "kde-breeze {:?} states no hovered flat label",
+                    ctx.scheme
+                );
+                let Ok(Some(label)) = label else {
+                    continue;
+                };
+                let ghost = crate::toolkit::variants::ghost_button(cx).hover_foreground(label);
                 assert_eq!(
                     ghost_button(&r, cx),
                     push.map(|edge| match edge {
-                        Some(edge) => crate::toolkit::variants::ghost_button(cx).color(edge),
-                        None => crate::toolkit::variants::ghost_button(cx),
+                        Some(edge) => ghost.color(edge),
+                        None => ghost,
                     }),
                     "{:?}",
                     ctx.scheme
@@ -361,7 +465,9 @@ mod tests {
                 assert_eq!(super::super::apply(&r, cx), Ok(()));
                 assert_eq!(
                     ghost_button(&r, cx),
-                    Ok(crate::toolkit::variants::ghost_button(cx).color(super::super::hsla(GREEN))),
+                    Ok(crate::toolkit::variants::ghost_button(cx)
+                        .color(super::super::hsla(GREEN))
+                        .hover_foreground(label)),
                     "{:?}",
                     ctx.scheme
                 );
@@ -456,7 +562,7 @@ mod tests {
             // `state_stroke_color_of` gives a part without the state's rule
             // (`a_hover_stroke_without_a_state_rule_is_unset`), here.
             if unstated.is_empty() {
-                assert!(bordered_button_from(None, cx).is_none());
+                assert!(bordered_button_from(None, None, cx).is_none());
             }
             Ok(())
         });
@@ -555,6 +661,168 @@ mod tests {
                         .shadow(false)
                 )
             );
+            Ok(())
+        });
+        assert_eq!(built, Ok(()));
+    }
+
+    /// A hovered label a rule states, patched in a colour no rest label of
+    /// kde-breeze's has, is the variant's `hover_foreground`, over the
+    /// variant built before the patch, for each of the four variants and
+    /// its home: `button.label(HOVER)`, `button.label(HOVER; variant=Flat)`,
+    /// `toolbar.button_label(HOVER)` and `button.label(DEFAULT|HOVER)`. A
+    /// rule that names no variant is the flat button's too, so the ghost
+    /// takes the push button's patched label; a flat rule's label reaches
+    /// neither the bordered nor the default button. The default button takes
+    /// no label stated for `DEFAULT` alone, which is its rest label, nor one
+    /// stated for the plain hovered button.
+    #[gpui::test]
+    fn a_stated_hovered_label_is_the_variants_hover_foreground(cx: &mut TestAppContext) {
+        use native_theme::{
+            ButtonQuery, ButtonRule, ButtonVariant, Color, TextPatch, ThemePatch, ToolbarRule,
+            WidgetState,
+        };
+        const LABEL: Color = Color::rgb(1.0, 0.0, 1.0);
+        let built = cx.update(|cx| -> Mapped<()> {
+            gpui_component::init(cx);
+            let hovered = super::super::hsla(LABEL);
+            let label = || TextPatch::new().color(LABEL);
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+                super::super::apply(&r, cx)?;
+                let rest = [
+                    cx.theme().button_foreground,
+                    cx.theme().secondary_foreground,
+                    super::super::text_color(
+                        &r.button.label(WidgetState::DEFAULT),
+                        "button.label(DEFAULT).color",
+                    )?,
+                ];
+                assert!(
+                    !rest.contains(&hovered),
+                    "kde-breeze {:?} letters a rest label in the patched colour",
+                    ctx.scheme
+                );
+                let patched = |patch: ThemePatch| {
+                    let mut p = r.clone();
+                    p.apply_patch(&patch);
+                    p
+                };
+                let (bordered, ghost, toolbar, default) = (
+                    bordered_button(&r, cx)?,
+                    ghost_button(&r, cx)?,
+                    toolbar_button(&r, cx)?,
+                    default_button(&r, cx)?,
+                );
+                assert!(
+                    bordered.is_some() && default.is_some(),
+                    "kde-breeze {:?} builds no bordered or default button, so this proves \
+                     nothing",
+                    ctx.scheme
+                );
+                let both = WidgetState::DEFAULT | WidgetState::HOVER;
+                assert!(
+                    super::super::state_text_color_of(
+                        &r.button.label(ButtonQuery::new(both).asking(both))
+                    )
+                    .is_none(),
+                    "kde-breeze {:?} states the default button's own hovered label, so the \
+                     variant before the patch is not one without it",
+                    ctx.scheme
+                );
+
+                let push = patched(
+                    ThemePatch::new()
+                        .button(ButtonRule::new().states(WidgetState::HOVER).label(label())),
+                );
+                assert_eq!(
+                    bordered_button(&push, cx)?,
+                    bordered.map(|v| v.hover_foreground(hovered)),
+                    "{:?}: button.label(HOVER)",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    default_button(&push, cx)?,
+                    default,
+                    "{:?}: the plain hovered label on the default button",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    ghost_button(&push, cx)?,
+                    ghost.hover_foreground(hovered),
+                    "{:?}: a hovered label rule that names no variant is the flat button's too",
+                    ctx.scheme
+                );
+
+                let flat = patched(
+                    ThemePatch::new().button(
+                        ButtonRule::new()
+                            .variant(ButtonVariant::Flat)
+                            .states(WidgetState::HOVER)
+                            .label(label()),
+                    ),
+                );
+                assert_eq!(
+                    ghost_button(&flat, cx)?,
+                    ghost.hover_foreground(hovered),
+                    "{:?}: button.label(HOVER; variant=Flat)",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    bordered_button(&flat, cx)?,
+                    bordered,
+                    "{:?}: the flat hovered label on the bordered button",
+                    ctx.scheme
+                );
+                assert_eq!(
+                    default_button(&flat, cx)?,
+                    default,
+                    "{:?}: the flat hovered label on the default button",
+                    ctx.scheme
+                );
+
+                let tool = patched(
+                    ThemePatch::new().toolbar(
+                        ToolbarRule::new()
+                            .states(WidgetState::HOVER)
+                            .button_label(label()),
+                    ),
+                );
+                assert_eq!(
+                    toolbar_button(&tool, cx)?,
+                    toolbar.hover_foreground(hovered),
+                    "{:?}: toolbar.button_label(HOVER)",
+                    ctx.scheme
+                );
+
+                let own = patched(
+                    ThemePatch::new().button(
+                        ButtonRule::new()
+                            .states(WidgetState::DEFAULT | WidgetState::HOVER)
+                            .label(label()),
+                    ),
+                );
+                assert_eq!(
+                    default_button(&own, cx)?,
+                    default.map(|v| v.hover_foreground(hovered)),
+                    "{:?}: button.label(DEFAULT|HOVER)",
+                    ctx.scheme
+                );
+
+                let at_rest = patched(
+                    ThemePatch::new().button(
+                        ButtonRule::new()
+                            .states(WidgetState::DEFAULT)
+                            .label(label()),
+                    ),
+                );
+                assert_eq!(
+                    default_button(&at_rest, cx)?,
+                    default.map(|v| v.foreground(hovered)),
+                    "{:?}: button.label(DEFAULT) alone",
+                    ctx.scheme
+                );
+            }
             Ok(())
         });
         assert_eq!(built, Ok(()));
