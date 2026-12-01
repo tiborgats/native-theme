@@ -11,7 +11,8 @@ use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
-    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_SELECT_HIGHLIGHT, INPUTS_TEXTAREA, PROBE_RATING, probe,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPELLING_INPUT,
+    INPUTS_TEXTAREA, PROBE_RATING, probe,
 };
 
 impl Showcase {
@@ -457,6 +458,39 @@ impl Showcase {
                     cx,
                     "inputs-token-input",
                     &self.token_input_state,
+                    px(360.0),
+                )
+                .self_start(),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
+                "inputs-heading-list-input",
+                "Input with suggestion list (Input::list): type or press Down",
+            ))
+            .child(
+                demo::list_input(
+                    ui,
+                    cx,
+                    INPUTS_LIST_INPUT,
+                    &self.list_input_state,
+                    &self.list_input_suggestions,
+                    px(360.0),
+                )
+                .self_start(),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
+                "inputs-heading-spelling-input",
+                "Input with spell checking (SpellChecker): a fixed word list",
+            ))
+            .child(
+                demo::spelling_input(
+                    ui,
+                    cx,
+                    INPUTS_SPELLING_INPUT,
+                    &self.spelling_input_state,
                     px(360.0),
                 )
                 .self_start(),

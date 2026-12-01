@@ -488,6 +488,13 @@ pub(crate) const INPUTS_TEXTAREA: &str = "inputs-textarea";
 /// `the_copy_boxes_draw_the_flat_hover_outline_around_their_own_padding`
 /// hovers and measures.
 pub(crate) const INPUTS_GROUP_COPY: &str = "inputs-group-copy";
+/// The id and debug selector of the Inputs page's Input with a suggestion
+/// list (`Input::list`), whose popup `the_list_input_opens_its_popup_below_the_field`
+/// opens with Down.
+pub(crate) const INPUTS_LIST_INPUT: &str = "inputs-list-input";
+/// The id and debug selector of the Inputs page's spell-checked Input, whose
+/// underlines `the_spelling_input_underlines_its_two_misspellings` reads.
+pub(crate) const INPUTS_SPELLING_INPUT: &str = "inputs-spelling-input";
 
 /// The debug selectors the List and the Tree demo boxes carry, so
 /// `a_nested_scroller_keeps_the_wheel_to_itself` can put a wheel event inside

@@ -11492,6 +11492,248 @@ fn the_token_input_holds_its_token(cx: &mut TestAppContext) {
     );
 }
 
+/// The quads of the window's last frame filled `fill` whose top lies below
+/// the bottom of `field` (in logical pixels) by less than its height and
+/// which overlap it across: those directly under the field.
+fn quads_below(
+    cx: &mut VisualTestContext,
+    field: Bounds<Pixels>,
+    fill: gpui::Hsla,
+) -> Vec<Bounds<gpui::ScaledPixels>> {
+    cx.update(|window, _| {
+        let field = field.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(fill))
+            .map(|q| q.bounds)
+            .filter(|b| {
+                b.top() >= field.bottom()
+                    && b.top() < field.bottom() + field.size.height
+                    && b.left() < field.right()
+                    && b.right() > field.left()
+            })
+            .collect()
+    })
+}
+
+/// The Inputs page's Input with a suggestion list (spec §4.1) shows nothing
+/// under it at rest; focused, Down opens its popup below the Input's root, a
+/// `popover` fill as wide as the root inside its border, and a second Down selects the
+/// first row (the first only searches, gpui-component input/list_popup.rs,
+/// `Menu::open_with`), whose fill lies inside the popup. Enter writes that
+/// row, Adwaita, into the field.
+#[gpui::test]
+fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // The popup slides in, and the test platform's clock stands still.
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Inputs);
+    let field = bounds_of(&mut cx, crate::INPUTS_LIST_INPUT);
+    let (popover, selected) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (
+            t.popover,
+            if t.list.active_highlight {
+                t.list_active
+            } else {
+                t.accent
+            },
+        )
+    });
+    assert!(
+        quads_below(&mut cx, field, popover).is_empty(),
+        "a popover fill lies under the list Input before it is focused"
+    );
+    click(&mut cx, crate::INPUTS_LIST_INPUT);
+    press(&mut cx, "down");
+    // The Input's root, focused: the quad inside the field's frame edged in
+    // `ring`, the colour a focused Input gives its own border, the ring band
+    // or not (gpui-component styled.rs, `focus_style`).
+    let ring = read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring);
+    let root = cx.update(|window, _| {
+        let across = field.scale(window.scale_factor());
+        scene_quads(window).into_iter().find(|q| {
+            q.border_color == ring
+                && q.border_widths.left > gpui::ScaledPixels(0.)
+                && q.bounds.left() >= across.left()
+                && q.bounds.top() >= across.top()
+                && q.bounds.right() <= across.right()
+                && q.bounds.bottom() <= across.bottom()
+        })
+    });
+    assert!(
+        root.is_some(),
+        "the focused list Input drew no root edged in ring {ring:?} inside its field"
+    );
+    let Some(root) = root else { return };
+    // Upstream sets the popup to the bounds the Input's root reports in
+    // prepaint (gpui-component input/list_popup.rs:407, `.w(field.size.width)`),
+    // and those are its box inside its border: they come from an absolute
+    // canvas child (gpui-base element_ext.rs, `ElementExt::on_prepaint`).
+    let edge = root.border_widths;
+    let (left, width) = (
+        root.bounds.left() + edge.left,
+        root.bounds.size.width - edge.left - edge.right,
+    );
+    let popups = quads_below(&mut cx, field, popover);
+    let popup = popups
+        .iter()
+        .find(|b| b.left() == left && b.size.width == width && b.top() >= root.bounds.bottom())
+        .copied();
+    assert!(
+        popup.is_some(),
+        "Down drew no popover fill below the Input's root {root:?} at its inner left {left:?} \
+         and as wide as it inside its border, {width:?}: {popups:?}"
+    );
+    let Some(popup) = popup else { return };
+    press(&mut cx, "down");
+    let rows = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(selected))
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        rows.iter()
+            .any(|row| popup.contains(&row.origin) && popup.contains(&row.bottom_right())),
+        "the selected row's fill {selected:?} does not lie inside the popup {popup:?}: {rows:?}"
+    );
+    press(&mut cx, "enter");
+    let value = read(&mut cx, &showcase, |this, cx| {
+        this.list_input_state.read(cx).value().to_string()
+    });
+    assert_eq!(
+        value,
+        crate::demo::HIGHLIGHT_SELECT_ROWS[0],
+        "Enter on the first row did not write it into the field"
+    );
+}
+
+/// The underlines painted inside the field `field`, from left to right.
+fn underlines_in(cx: &mut VisualTestContext, field: Bounds<Pixels>) -> Vec<gpui::Underline> {
+    cx.update(|window, _| {
+        let field = field.scale(window.scale_factor());
+        let mut found: Vec<_> = scene_underlines(window)
+            .into_iter()
+            .filter(|u| u.bounds.intersects(&field))
+            .collect();
+        found.sort_by(|a, b| a.bounds.left().0.total_cmp(&b.bounds.left().0));
+        found
+    })
+}
+
+/// The Inputs page's spell-checked Input (spec §4.2) underlines its two
+/// misspellings, Teh and recieve, each with a wavy 1px underline in `red`,
+/// the colour its info claims, centred under the word's laid-out text. With the
+/// caret inside Teh, not at its end, where upstream would hide the
+/// underline, Learn Spelling learns it, and one underline is left, the same,
+/// under recieve as the redrawn frame lays it out.
+#[gpui::test]
+fn the_spelling_input_underlines_its_two_misspellings(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Inputs);
+    let field = bounds_of(&mut cx, crate::INPUTS_SPELLING_INPUT);
+    let red = read(&mut cx, &showcase, |_, cx| Theme::global(cx).red);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let state = read(&mut cx, &showcase, |this, _| {
+        this.spelling_input_state.clone()
+    });
+    // The field's underlines are each wavy, 1px and red, and each centred
+    // under one of `words` as the frame just drawn laid it out, by its byte
+    // range in the value.
+    let underlined = |cx: &mut VisualTestContext, words: &[&str], when: &str| {
+        let marked = underlines_in(cx, field);
+        assert_eq!(
+            marked.len(),
+            words.len(),
+            "{when}: the spelling Input does not paint one underline under each of {words:?}: \
+             {marked:?}"
+        );
+        let laid = cx.update(|window, cx| {
+            let state = state.read(cx);
+            let value = state.value().to_string();
+            words
+                .iter()
+                .map(|word| {
+                    value
+                        .find(word)
+                        .and_then(|at| state.range_to_bounds(&(at..at + word.len())))
+                        .map(|b| b.scale(window.scale_factor()))
+                })
+                .collect::<Vec<_>>()
+        });
+        for ((word, u), laid) in words.iter().zip(&marked).zip(&laid) {
+            assert!(
+                u.wavy.as_bool() && u.color == red && u.thickness == px(1.).scale(scale),
+                "{when}: {word}'s underline is not wavy, 1px and red {red:?}: {u:?}"
+            );
+            assert!(
+                laid.is_some_and(
+                    |b| b.left() <= u.bounds.center().x && u.bounds.center().x <= b.right()
+                ),
+                "{when}: the underline {u:?} is not under {word}, laid out at {laid:?}"
+            );
+        }
+    };
+    underlined(&mut cx, &["Teh", "recieve"], "at rest");
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.focus(window, cx);
+            state.set_selected_range(1..1, cx);
+        })
+    });
+    cx.dispatch_action(gpui_component::input::LearnSpelling);
+    cx.run_until_parked();
+    draw(&mut cx);
+    underlined(&mut cx, &["recieve"], "after Learn Spelling on Teh");
+}
+
+/// The Inputs page's spell checker (spec §4.2) marks the whole words its
+/// table holds, ignoring ASCII case, at byte ranges on character
+/// boundaries; a word that only starts with one, or one learned, is not
+/// marked, and its guess is the table's correction.
+#[gpui::test]
+fn the_sample_spell_checker_marks_whole_words_on_character_boundaries(cx: &mut TestAppContext) {
+    use gpui_component::input::SpellChecker as _;
+    let checker = crate::demo::SampleSpellChecker::default();
+    cx.update(|cx| {
+        let text = "Teh parcel will recieve a label.";
+        let marked = checker.misspelled_words(text, cx);
+        assert_eq!(marked, [0..3, 16..23], "in {text:?}");
+        let text = "ő tehén TEH, téh teh";
+        let marked = checker.misspelled_words(text, cx);
+        assert_eq!(
+            marked
+                .iter()
+                .map(|r| text.get(r.clone()))
+                .collect::<Vec<_>>(),
+            [Some("TEH"), Some("teh")],
+            "in {text:?}: {marked:?}"
+        );
+        assert!(
+            checker.misspelled_words("", cx).is_empty(),
+            "the empty text has a misspelling"
+        );
+        // A table word that ends the text right after a three-byte character
+        // that is not a letter.
+        let text = "€teh";
+        assert_eq!(
+            checker.misspelled_words(text, cx),
+            vec![3..text.len()],
+            "in {text:?}"
+        );
+        assert_eq!(checker.guesses("Recieve", cx), ["receive"]);
+        assert!(checker.guesses("label", cx).is_empty());
+        checker.learn("teh", cx);
+        assert_eq!(
+            checker.misspelled_words("Teh parcel will recieve a label.", cx),
+            vec![16..23],
+            "a learned word is still marked"
+        );
+    });
+}
+
 /// Every sample whose gpui-component widget draws icons of its own says
 /// how they are drawn (decision D1): by asset path, through the icon
 /// resolver, which the showcase's widget icons answer from the chosen icon
@@ -11794,6 +12036,55 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
          over the row's text colour {s:?}, {m:?}, and the rest in {s:?} under \
          {matched_apart:?}: {lines:?}"
     );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Layout page's Settings list their pages under two section headings
+/// (spec §4.4), General and Input, each drawn in its info's claimed colour,
+/// `sidebar_foreground` at 70% (gpui-component sidebar/group.rs:97). The
+/// sidebar is the part of the Settings' frame left of its rows, where the row
+/// probe starts; its glyphs are read line by line. Read in the GPUI Fast
+/// form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_settings_section_headings_are_drawn_in_the_claimed_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let frame = bounds_of(&mut cx, "settings-frame");
+    let row = bounds_of(&mut cx, PROBE_SETTINGS_ROW);
+    let heading = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).sidebar_foreground.opacity(0.7)
+    });
+    let lines = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let (frame, row) = (frame.scale(scale), row.scale(scale));
+        let mut inside: Vec<_> = scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| frame.contains(&b.origin) && b.origin.x < row.left())
+            .collect();
+        inside.sort_by(|a, b| {
+            let (a, b) = (a.0.origin, b.0.origin);
+            a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0))
+        });
+        inside
+            .chunk_by(|a, b| a.0.origin.y == b.0.origin.y)
+            .map(|line| line.iter().map(|(_, colour)| *colour).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    });
+    for word in ["General", "Input"] {
+        assert!(
+            lines.contains(&vec![heading; word.chars().count()]),
+            "the Settings' sidebar draws no line of {word}'s glyphs in {heading:?}: {lines:?}"
+        );
+    }
     drop(cx);
     app.run_until_parked();
     app.update(|cx| cx.quit());

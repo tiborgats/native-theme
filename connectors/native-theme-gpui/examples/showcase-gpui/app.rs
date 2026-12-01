@@ -519,6 +519,12 @@ pub(crate) struct Showcase {
     pub(crate) time_field_state: Entity<TimeFieldState>,
     /// The Inputs page's Input holding one inline token (GPUI Kit 0.7 spec §8.3).
     pub(crate) token_input_state: Entity<InputState>,
+    /// The Inputs page's Input with a suggestion list, and the list it
+    /// offers (`Input::list`).
+    pub(crate) list_input_state: Entity<InputState>,
+    pub(crate) list_input_suggestions: Entity<ListState<demo::SuggestionListDelegate>>,
+    /// The Inputs page's spell-checked Input (`demo::SampleSpellChecker`).
+    pub(crate) spelling_input_state: Entity<InputState>,
     pub(crate) calendar_state: Entity<gpui_component::calendar::CalendarState>,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
@@ -1707,6 +1713,22 @@ impl Showcase {
             }
             state
         });
+        // An input offering the Select's rows as suggestions, and one whose
+        // spelling a fixed word list checks.
+        let list_input_state = cx
+            .new(|cx| InputState::new(window, cx).placeholder("Type an icon theme or press Down…"));
+        let list_input_suggestions = cx.new(|cx| {
+            ListState::new(
+                demo::SuggestionListDelegate::new(list_input_state.clone()),
+                window,
+                cx,
+            )
+        });
+        let spelling_input_state = cx.new(|cx| {
+            InputState::new(window, cx)
+                .spell_checker(demo::SampleSpellChecker::default())
+                .default_value("Teh parcel will recieve a label.")
+        });
 
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
@@ -1957,6 +1979,9 @@ impl Showcase {
             date_picker_state,
             time_field_state,
             token_input_state,
+            list_input_state,
+            list_input_suggestions,
+            spelling_input_state,
             calendar_state,
             checkbox_a: true,
             checkbox_b: false,

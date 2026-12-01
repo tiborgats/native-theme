@@ -1,20 +1,26 @@
 //! Demo helpers the pages share.
 
-use std::{cell::Cell, num::NonZeroU32, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    num::NonZeroU32,
+    ops::Range,
+    rc::Rc,
+    time::Duration,
+};
 
 use gpui::DefiniteLength;
 use gpui::{
     Action, AnyElement, App, Axis, ClickEvent, ClipboardItem, Context, Div, ElementId, Entity,
     FontWeight, Global, Hsla, ImageSource, KeyDownEvent, Keystroke, Length, MouseButton, Pixels,
-    Rems, RenderOnce, SharedString, Stateful, StyleRefinement, StyledText, Window, anchored,
+    Rems, RenderOnce, SharedString, Stateful, StyleRefinement, StyledText, Task, Window, anchored,
     deferred, div, prelude::*, px, relative, rems,
 };
 use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
 #[cfg(feature = "widgets")]
 use gpui_component::select::Caret;
 use gpui_component::{
-    ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, Selectable, Sizable,
-    Size, StyledExt as _, ThemeStyled as _, TitleBar, WindowExt as _,
+    ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
+    Selectable, Sizable, Size, StyledExt as _, ThemeStyled as _, TitleBar, WindowExt as _,
     accordion::Accordion,
     alert::Alert,
     attachment::{
@@ -59,12 +65,12 @@ use gpui_component::{
     input::{
         Editor, EditorState, Input, InputGroup, InputGroupAddon, InputGroupAddonAlignment,
         InputGroupButton, InputGroupText, InputGroupTextarea, InputState, InputToken, NumberInput,
-        OtpInput, OtpState, Textarea, TextareaState,
+        OtpInput, OtpState, SpellChecker, Textarea, TextareaState,
     },
     kbd::Kbd,
     label::Label,
     link::Link,
-    list::{List, ListItem, ListState},
+    list::{List, ListDelegate, ListItem, ListState},
     live_region::LiveRegion,
     marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant},
     menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
@@ -80,7 +86,10 @@ use gpui_component::{
     scroll::ScrollableElement as _,
     select::{SearchableVec, Select, SelectState},
     separator::Separator,
-    setting::{NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings},
+    setting::{
+        NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, SettingSection,
+        Settings,
+    },
     sheet::Sheet,
     shimmer::ShimmerText,
     sidebar::{Sidebar, SidebarItem, SidebarMenuItem},
@@ -4652,7 +4661,30 @@ pub(crate) fn text_input(
     disabled: bool,
     width: Pixels,
 ) -> Stateful<Div> {
-    text_field(ui, cx, id, state, field, disabled, width.into(), false)
+    text_field(
+        ui,
+        cx,
+        id,
+        state,
+        field,
+        disabled,
+        width.into(),
+        FieldSample::Plain,
+    )
+}
+
+/// What a [`text_field`] shows beyond the plain field.
+#[derive(Clone, Copy)]
+enum FieldSample<'a> {
+    /// The field alone.
+    Plain,
+    /// The state's inline tokens, drawn as `InputToken` chips.
+    Token,
+    /// The rows of the list, offered in a popup under the field
+    /// (`Input::list`).
+    List(&'a Entity<ListState<SuggestionListDelegate>>),
+    /// The state's spell checking, reported in the info.
+    Spelling,
 }
 
 /// The Inputs page's `Input` holding an inline token (GPUI Kit 0.7 spec §8.3):
@@ -4673,12 +4705,228 @@ pub(crate) fn token_input(
         InputField::Refined,
         false,
         width.into(),
-        true,
+        FieldSample::Token,
     )
 }
 
-/// [`text_input`], `width` wide, drawing the state's inline tokens as
-/// `InputToken` chips where `tokens`.
+/// The Inputs page's `Input` with a suggestion list (`Input::list`):
+/// [`text_input`]'s field, refined whole and enabled, offering `list`'s rows
+/// in a popup under it while it has focus.
+pub(crate) fn list_input(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<InputState>,
+    list: &Entity<ListState<SuggestionListDelegate>>,
+    width: Pixels,
+) -> Stateful<Div> {
+    text_field(
+        ui,
+        cx,
+        id,
+        state,
+        InputField::Refined,
+        false,
+        width.into(),
+        FieldSample::List(list),
+    )
+}
+
+/// The Inputs page's spell-checked `Input`: [`text_input`]'s field, refined
+/// whole and enabled, over a state checked by [`SampleSpellChecker`], which
+/// underlines the words it does not know.
+pub(crate) fn spelling_input(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<InputState>,
+    width: Pixels,
+) -> Stateful<Div> {
+    text_field(
+        ui,
+        cx,
+        id,
+        state,
+        InputField::Refined,
+        false,
+        width.into(),
+        FieldSample::Spelling,
+    )
+}
+
+/// The suggestions of the Inputs page's Input with a list ([`list_input`]):
+/// the rows of [`HIGHLIGHT_SELECT_ROWS`] that hold what is typed, ignoring
+/// case, all five for an empty field, so Down opens the popup on one. The row
+/// confirmed is written into `input` with `InputState::replace_all`, as
+/// `Input::list` asks (gpui-component input/input.rs:398-399).
+pub(crate) struct SuggestionListDelegate {
+    input: Entity<InputState>,
+    rows: Vec<&'static str>,
+    selected: Option<usize>,
+}
+
+impl SuggestionListDelegate {
+    /// The suggestions for `input`, all five rows shown.
+    pub(crate) fn new(input: Entity<InputState>) -> Self {
+        Self {
+            input,
+            rows: HIGHLIGHT_SELECT_ROWS.to_vec(),
+            selected: None,
+        }
+    }
+}
+
+impl ListDelegate for SuggestionListDelegate {
+    type Item = ListItem;
+
+    fn perform_search(
+        &mut self,
+        query: &str,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) -> Task<()> {
+        let query = query.to_lowercase();
+        self.rows = HIGHLIGHT_SELECT_ROWS
+            .into_iter()
+            .filter(|row| row.to_lowercase().contains(&query))
+            .collect();
+        Task::ready(())
+    }
+
+    fn items_count(&self, _section: usize, _cx: &App) -> usize {
+        self.rows.len()
+    }
+
+    /// The row a `ListItem` refined by `geometry::list_item`, and the
+    /// selected row lettered by `geometry::list_item_selected` after it, as
+    /// `ListRow::render` builds a List's row; upstream sets its fill under
+    /// the pointer and while selected (list/list_item.rs, `ListItem::render`).
+    /// Where a builder errs the row keeps upstream's, and the field's info
+    /// says at which home (`text_field`).
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<ListItem> {
+        let row = *self.rows.get(ix.row)?;
+        let style = value(cx, native_theme_gpui::geometry::list_item).and_then(Result::ok);
+        let selected_text = (self.selected == Some(ix.row))
+            .then(|| value(cx, native_theme_gpui::geometry::list_item_selected))
+            .flatten()
+            .and_then(Result::ok);
+        let item = refined(ListItem::new(ix.row), style.as_ref());
+        Some(refined(item, selected_text.as_ref()).child(row))
+    }
+
+    fn set_selected_index(
+        &mut self,
+        ix: Option<IndexPath>,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) {
+        self.selected = ix.map(|ix| ix.row);
+    }
+
+    fn confirm(
+        &mut self,
+        _secondary: bool,
+        window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) {
+        let Some(row) = self.selected.and_then(|ix| self.rows.get(ix)).copied() else {
+            return;
+        };
+        self.input
+            .update(cx, |input, cx| input.replace_all(row, window, cx));
+    }
+}
+
+/// The word list of the Inputs page's spell checker ([`SampleSpellChecker`]):
+/// each misspelling it marks, and the word it guesses for it.
+pub(crate) const SAMPLE_MISSPELLINGS: [(&str, &str); 2] = [("teh", "the"), ("recieve", "receive")];
+
+/// The Inputs page's `SpellChecker`: a fixed table, [`SAMPLE_MISSPELLINGS`],
+/// and the words learned from it, both compared ignoring ASCII case.
+#[derive(Default)]
+pub(crate) struct SampleSpellChecker {
+    /// The words *Learn Spelling* accepted.
+    learned: RefCell<Vec<String>>,
+}
+
+impl SampleSpellChecker {
+    /// The table's entry for `word`, unless `word` was learned. A learned set
+    /// already borrowed, which nothing here leaves so, counts as none
+    /// learned.
+    fn misspelling(&self, word: &str) -> Option<&'static (&'static str, &'static str)> {
+        let learned = self
+            .learned
+            .try_borrow()
+            .is_ok_and(|learned| learned.iter().any(|w| w.eq_ignore_ascii_case(word)));
+        if learned {
+            return None;
+        }
+        SAMPLE_MISSPELLINGS
+            .iter()
+            .find(|(wrong, _)| wrong.eq_ignore_ascii_case(word))
+    }
+}
+
+/// The byte ranges of the words of `text`, in order: each a run of
+/// alphabetic characters, found by `char_indices`, so every range lies on
+/// character boundaries inside `text`.
+fn word_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut words = Vec::new();
+    let mut start = None;
+    for (at, ch) in text.char_indices() {
+        match (ch.is_alphabetic(), start) {
+            (true, None) => start = Some(at),
+            (false, Some(from)) => {
+                words.push(from..at);
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(from) = start {
+        words.push(from..text.len());
+    }
+    words
+}
+
+impl SpellChecker for SampleSpellChecker {
+    /// The whole words of `text` the table holds and none learned. Upstream
+    /// slices the text at these ranges unchecked (gpui-base
+    /// input/base/spelling.rs, `misspelling_at`), so each is one of
+    /// [`word_ranges`]'.
+    fn misspelled_words(&self, text: &str, _cx: &App) -> Vec<Range<usize>> {
+        word_ranges(text)
+            .into_iter()
+            .filter(|range| {
+                text.get(range.clone())
+                    .is_some_and(|word| self.misspelling(word).is_some())
+            })
+            .collect()
+    }
+
+    fn guesses(&self, word: &str, _cx: &App) -> Vec<SharedString> {
+        self.misspelling(word)
+            .map(|(_, right)| SharedString::from(*right))
+            .into_iter()
+            .collect()
+    }
+
+    /// Adds `word` to the learned set; where the set is borrowed, which
+    /// nothing here leaves so, it learns nothing.
+    fn learn(&self, word: &str, _cx: &mut App) {
+        if let Ok(mut learned) = self.learned.try_borrow_mut() {
+            learned.push(word.to_owned());
+        }
+    }
+}
+
+/// [`text_input`], `width` wide, showing what `sample` names beyond the
+/// field ([`FieldSample`]).
 #[allow(clippy::too_many_arguments)]
 fn text_field(
     ui: &Entity<InfoRegistry>,
@@ -4688,7 +4936,7 @@ fn text_field(
     field: InputField,
     disabled: bool,
     width: Length,
-    tokens: bool,
+    sample: FieldSample<'_>,
 ) -> Stateful<Div> {
     let theme = resolved(cx);
     let built = match field {
@@ -4711,16 +4959,40 @@ fn text_field(
     if disabled {
         input_info = input_info.variant("disabled");
     }
-    if tokens {
-        input_info = info::inputs::with_token(input_info, cx.theme());
-    }
     let input = Input::new(state)
         .with_size(Size::Medium)
         .disabled(disabled)
-        .w(width)
-        .when(tokens, |input| {
+        .w(width);
+    let input = match sample {
+        FieldSample::Plain => input,
+        FieldSample::Token => {
+            input_info = info::inputs::with_token(input_info, cx.theme());
             input.token(|ctx, _, _| InputToken::new(ctx))
-        });
+        }
+        FieldSample::List(list) => {
+            input_info = info::inputs::with_list(input_info, cx.theme());
+            // The builders the delegate's rows take
+            // (`SuggestionListDelegate::render_item`), recorded here, where
+            // the field's info is made.
+            info::native_value(
+                cx,
+                native_theme_gpui::geometry::list_item,
+                "list_item",
+                &mut input_info,
+            );
+            info::native_value(
+                cx,
+                native_theme_gpui::geometry::list_item_selected,
+                "list_item_selected",
+                &mut input_info,
+            );
+            input.list(list)
+        }
+        FieldSample::Spelling => {
+            input_info = info::inputs::with_spelling(input_info, cx.theme());
+            input
+        }
+    };
     let input = match field {
         InputField::Refined => {
             let input = native_info(
@@ -5879,7 +6151,8 @@ pub(crate) fn select(
     select_drawn(ui, cx, id, state, placeholder, width, false)
 }
 
-/// The rows of the Inputs page's searchable `Select`.
+/// The rows of the Inputs page's searchable `Select`, and the suggestions of
+/// its Input with a list ([`SuggestionListDelegate`]).
 pub(crate) const HIGHLIGHT_SELECT_ROWS: [&str; 5] =
     ["Adwaita", "Breeze", "Breeze Dark", "Papirus", "Yaru"];
 
@@ -9833,7 +10106,7 @@ fn field_input(
         InputField::Refined,
         false,
         relative(1.).into(),
-        false,
+        FieldSample::Plain,
     )
 }
 
@@ -9865,10 +10138,12 @@ pub(crate) fn form(
         .debug_selector(move || id.into())
 }
 
-/// The Layout page's `Settings`: two pages of fields upstream builds, each
-/// group kept clear of the page's scrollbar by `geometry::scrollbar_gutter`,
-/// and a whole-row item carrying `PROBE_SETTINGS_ROW`. A `SettingGroup` is
-/// not an element the showcase can wrap, so the Settings reports for them.
+/// The Layout page's `Settings`: two sections of one page each, `Appearance`
+/// under the heading "General" and `Keyboard` under "Input" (`SettingSection`),
+/// their pages of fields upstream builds, each group kept clear of the page's
+/// scrollbar by `geometry::scrollbar_gutter`, and a whole-row item carrying
+/// `PROBE_SETTINGS_ROW`. A `SettingGroup` is not an element the showcase can
+/// wrap, so the Settings reports for them.
 pub(crate) fn settings(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) -> Stateful<Div> {
     let mut settings_info = info::layout::settings(cx.theme());
     // One refinement for the three groups, so its line is recorded once.
@@ -9880,63 +10155,61 @@ pub(crate) fn settings(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) ->
         &mut settings_info,
     );
     let group = |title: &'static str| refined(SettingGroup::new(), Some(&gutter)).title(title);
-    Settings::new(id)
-        .page(
-            SettingPage::new("Appearance")
-                .description("Customize the look and feel")
-                .default_open(true)
-                .group(
-                    group("Theme")
-                        .item(
-                            SettingItem::new(
-                                "Dark Mode",
-                                SettingField::switch(|_cx| false, |_val, _cx| {}),
-                            )
-                            .description("Toggle dark appearance"),
-                        )
-                        // The row probe is a whole-row item
-                        // (setting/item.rs, SettingItem::render): a field's
-                        // slot is only as wide as its content, so it would
-                        // not span the row.
-                        .item(SettingItem::render(|_, _, _| {
-                            div()
-                                .w_full()
-                                .h(px(1.))
-                                .debug_selector(|| PROBE_SETTINGS_ROW.into())
-                        }))
-                        .item(SettingItem::new(
-                            "Accent Color",
-                            SettingField::dropdown(
-                                vec![
-                                    ("blue".into(), "Blue".into()),
-                                    ("green".into(), "Green".into()),
-                                    ("red".into(), "Red".into()),
-                                ],
-                                |_cx| "blue".into(),
-                                |_val, _cx| {},
-                            ),
-                        )),
+    let appearance = SettingPage::new("Appearance")
+        .description("Customize the look and feel")
+        .default_open(true)
+        .group(
+            group("Theme")
+                .item(
+                    SettingItem::new(
+                        "Dark Mode",
+                        SettingField::switch(|_cx| false, |_val, _cx| {}),
+                    )
+                    .description("Toggle dark appearance"),
                 )
-                .group(
-                    group("Editor")
-                        .item(SettingItem::new(
-                            "Font Size",
-                            SettingField::input(|_cx| "14".into(), |_val, _cx| {}),
-                        ))
-                        .item(SettingItem::new(
-                            "Word Wrap",
-                            SettingField::checkbox(|_cx| true, |_val, _cx| {}),
-                        )),
-                ),
+                // The row probe is a whole-row item
+                // (setting/item.rs, SettingItem::render): a field's
+                // slot is only as wide as its content, so it would
+                // not span the row.
+                .item(SettingItem::render(|_, _, _| {
+                    div()
+                        .w_full()
+                        .h(px(1.))
+                        .debug_selector(|| PROBE_SETTINGS_ROW.into())
+                }))
+                .item(SettingItem::new(
+                    "Accent Color",
+                    SettingField::dropdown(
+                        vec![
+                            ("blue".into(), "Blue".into()),
+                            ("green".into(), "Green".into()),
+                            ("red".into(), "Red".into()),
+                        ],
+                        |_cx| "blue".into(),
+                        |_val, _cx| {},
+                    ),
+                )),
         )
-        .page(
-            SettingPage::new("Keyboard")
-                .description("Keyboard shortcuts and input")
-                .group(group("Shortcuts").item(SettingItem::new(
-                    "Vim Mode",
-                    SettingField::switch(|_cx| false, |_val, _cx| {}),
-                ))),
-        )
+        .group(
+            group("Editor")
+                .item(SettingItem::new(
+                    "Font Size",
+                    SettingField::input(|_cx| "14".into(), |_val, _cx| {}),
+                ))
+                .item(SettingItem::new(
+                    "Word Wrap",
+                    SettingField::checkbox(|_cx| true, |_val, _cx| {}),
+                )),
+        );
+    let keyboard = SettingPage::new("Keyboard")
+        .description("Keyboard shortcuts and input")
+        .group(group("Shortcuts").item(SettingItem::new(
+            "Vim Mode",
+            SettingField::switch(|_cx| false, |_val, _cx| {}),
+        )));
+    Settings::new(id)
+        .section(SettingSection::new("General").page(appearance))
+        .section(SettingSection::new("Input").page(keyboard))
         .info(ui, id, settings_info)
         .size_full()
         .debug_selector(move || id.into())

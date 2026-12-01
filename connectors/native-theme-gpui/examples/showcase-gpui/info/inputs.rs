@@ -3138,3 +3138,87 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }
+
+/// `info`, an `Input`'s, for one that offers a suggestion list
+/// (`Input::list`): the popup upstream draws under the field while it has
+/// focus and rows to show, and the rows of `demo::SuggestionListDelegate` in
+/// it, `ListItem`s.
+pub fn with_list(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+    let info = info
+        .variant("with a suggestion list")
+        .color(claim(
+            "popup bg",
+            "popover",
+            t.popover,
+            "gpui-component/styled.rs:190",
+        ))
+        .color(claim(
+            "popup text",
+            "popover_foreground",
+            t.popover_foreground,
+            "gpui-component/styled.rs:191",
+        ))
+        // POPOVER_RING_INK, a literal 0.1 (styled.rs:28).
+        .color(claim(
+            "popup edge ring, at 10%",
+            "foreground",
+            t.foreground.alpha(0.1),
+            "gpui-component/styled.rs:37",
+        ))
+        .color(claim(
+            "hovered row",
+            "list_hover",
+            t.list_hover,
+            "gpui-component/list/list_item.rs:233",
+        ));
+    // A selected row takes list_active where the theme's list settings ask
+    // for the active highlight (list/list_item.rs:261), else accent.
+    let info = if t.list.active_highlight {
+        info.color(claim(
+            "selected row",
+            "list_active",
+            t.list_active,
+            "gpui-component/list/list_item.rs:262",
+        ))
+    } else {
+        info.color(claim(
+            "selected row",
+            "accent",
+            t.accent,
+            "gpui-component/list/list_item.rs:264",
+        ))
+        .color(claim(
+            "selected row text",
+            "accent_foreground",
+            t.accent_foreground,
+            "gpui-component/list/list_item.rs:265",
+        ))
+    };
+    info.config(
+        "popup radius",
+        format!(
+            "radius: {}px, the popup's corners (gpui-component/styled.rs, popover_style)",
+            px_text(t.radius.as_f32())
+        ),
+    )
+    .not_themeable("popup edge", "no border: popover_style draws none; the edge is the 1px shadow ring of foreground at 10%, a literal (gpui-component/styled.rs, popover_style and popover_ring)")
+    .not_themeable("popup", "Input::list builds the popup itself and offers no hook for geometry::popover; its padding is a literal (gpui-component/sizing.rs, DROPDOWN_LIST_PADDING)")
+    .instance("row text", "the rows letter themselves over the popup's text: upstream's ListItem sets foreground, over which geometry::list_item sets list.item_label(NONE)'s colour, and the selected row geometry::list_item_selected's (demo::SuggestionListDelegate, render_item; gpui-component/list/list_item.rs, ListItem::render)")
+    .instance("suggestions", "the Select's five icon themes (demo::HIGHLIGHT_SELECT_ROWS), those holding what is typed, ignoring case, all five while the field is empty; Down opens the popup and moves through it, Enter writes the row into the field (demo::SuggestionListDelegate)")
+}
+
+/// `info`, an `Input`'s, for one whose state checks its spelling with
+/// `demo::SampleSpellChecker`: each word it does not know is underlined.
+pub fn with_spelling(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+    info.variant("with spell checking")
+        .color(claim(
+            "misspelling underline",
+            "red",
+            t.red,
+            "gpui-component/highlighter/registry.rs:361",
+        ))
+        .instance("underline colour", "red: the editor's error colour is the installed highlight scheme's status.error, which it does not state -- upstream's default scheme states only its error fills, and the connector replaces only the editor's two fills (native-theme-gpui/config.rs, highlight_style_of) -- so it falls back to red (gpui-component/highlighter/registry.rs, StatusColors::error), which the connector writes from the theme's danger colour (native-theme-gpui/colors.rs, assign_base_hues)")
+        .instance("underline", "wavy and 1px, literals (gpui-base/input/base/element.rs, diagnostic_highlight_style), under every misspelled word but one the caret ends while typing (gpui-base/input/base/spelling.rs, misspellings_shown)")
+        .instance("checker", "a fixed list of two words, teh and recieve, the showcase's own (demo::SampleSpellChecker); the context menu on one lists its guess and Learn Spelling (gpui-component/input/input.rs, spelling_context_menu)")
+        .not_themeable("misspelling colour", "the model states no spelling colour")
+}
