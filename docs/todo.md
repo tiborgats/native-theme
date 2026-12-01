@@ -5525,7 +5525,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
         the colours before tinting from the colour scheme file that `[General] ColorScheme` names; `kdeglobals` holds
         its tinted results, and whether it carries the two keys is not established. Applying an explicit accent as
         Plasma does needs the reader to read the scheme file. Deferred
-        (`docs/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`, K14).
+        (`docs/archive/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`, K14).
       - A palette does not recolour the Button colour set, `BackgroundAlternate`, or the preset colours the system
         path never replaces (the same holds for a non-Breeze system scheme in 0.7.2).
       - Citations in `kde.rs` (`scripts/check_preset_citations.py`, 2026-11-23): 416, of which 284 cite
