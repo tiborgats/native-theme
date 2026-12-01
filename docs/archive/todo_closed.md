@@ -1203,6 +1203,16 @@ and many have since drifted, as the archive's [README](README.md) warns.
       other 1.0 questions.
   *Closed 2026-11-28 in 0062c74df:* 0.8.0 removed `SystemTheme`; an icon by its role in the theme's set is `icons::load_custom_icon_in(provider, set, icon_theme, color, size)`, which takes the size, with the set and icon theme of the resolved theme (`icons.set`, `icons.theme`).
 
+### GPUI Kit 0.11.0 (released 2026-11-23)
+
+- [x] [v0.7.x] The gpui connector is built and verified against GPUI Kit
+      0.10.0 (`docs/COMPATIBILITY.toml`, 2026-11-29). 0.11.0 came out while
+      0.8.0 was being built. Supporting it means its new widgets and drawn
+      parts themed by the connector and shown in the showcase, not a green
+      build alone, so it is a release of its own after 0.8.0, as GPUI Kit
+      0.9.x was 0.7.1's. It moves gpui-pre past 0.3.12 too.
+  *Closed 2026-12-01 in 83681e20f:* 0.8.1 takes GPUI Kit 0.12.0 (released 2026-11-30) directly, with gpui-pre 0.3.15 and gpui-fast 0.1.20; 0.11.0 got no release of its own.
+
 ## Toolkit Connectors
 
 ### Closed items from native-theme-egui connector
@@ -1792,6 +1802,24 @@ and many have since drifted, as the archive's [README](README.md) warns.
   the icons its widgets build included (gpui-component 0.9.1 `src/icon.rs:77-106`).
   The work that uses it is the open entry *gpui: the widgets' own icons follow the
   theme's icon set*.
+- [x] [upstream] **Document `gpui_kit::GPUI_FAST`.** gpui-kit 0.10.0's constant
+      (`src/lib.rs:122`, `#[doc(hidden)]`, in 0.9.1 too) says what it is for
+      ("Crates layered on the Kit that keep a backend feature of their own check it
+      at compile time to stay in step"), but it is hidden from the documentation, and
+      a hidden item may go in any release a caret requirement admits, so the gpui
+      connector does not use it. Documented, it would let the connector check at
+      compile time that its `gpui-fast` feature matches gpui-kit's, for a message
+      naming the fix where an application turns on only `gpui-kit/gpui-fast` and
+      gets E0119 (whether that message would show beside E0119 was not tried)
+      (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T7). A draft, not sent
+      without the maintainer's approval:
+
+      > **Title:** Document `GPUI_FAST`
+      >
+      > `gpui_kit::GPUI_FAST` is `#[doc(hidden)]`, while its comment asks crates
+      > layered on the Kit with a backend feature of their own to check it at compile
+      > time. Could it be documented as public API, so such a crate can rely on it?
+  *Closed 2026-12-01 in 83681e20f:* not needed: both cores now implement `IntoElement` for every `Element` (gpui-pre 0.3.15 `src/element.rs:145`, gpui-fast 0.1.20 `src/element.rs:146`), so the connector's `A11yDisabled` copy has no impl of its own and the E0119 the message was to explain no longer arises; the connector's code outside its tests has no engine gate left (the `gpui-fast` gates left are in the test-only `src/widgets/scene_read.rs` and the tests). `GPUI_FAST` is still `#[doc(hidden)]` at gpui-kit 0.12.0 (`src/lib.rs:119-122`).
 
 ### Closed items from native-theme-iced: the same audit (found 2026-09-20, fixed in v0.5.9)
 
