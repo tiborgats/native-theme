@@ -1613,7 +1613,7 @@ pub fn swatch(t: &Theme, token: ThemeToken, native: Option<&NtTheme>) -> WidgetI
             "label",
             "foreground",
             t.foreground,
-            "gpui-component/label.rs:248",
+            "gpui-component/label.rs:246",
         ))
         .not_themeable(
             "geometry",

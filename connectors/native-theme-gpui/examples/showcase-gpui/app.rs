@@ -567,6 +567,11 @@ pub(crate) struct Showcase {
     /// and `on_cancel` so the section reports a real outcome.
     pub(crate) alert_choice: Option<SharedString>,
 
+    // Feedback page
+    /// How often the `LiveRegion` section's Count button was pressed, which
+    /// the `LiveRegion` beside it reads out.
+    pub(crate) live_count: usize,
+
     /// The theme settings' colour-mode Select (unstated-sizes spec §3.3): a row per
     /// `AppColorMode::ALL`, reading its `short_label`.
     pub(crate) color_mode_select: Entity<SelectState<SearchableVec<SharedString>>>,
@@ -1977,6 +1982,7 @@ impl Showcase {
             toggle_bold: false,
             toggle_italic: false,
             alert_choice: None,
+            live_count: 0,
             color_mode_select,
             icon_theme_select,
             icon_theme_name: String::new(),
@@ -2570,17 +2576,16 @@ impl Showcase {
     /// Add or take away the side panel.
     ///
     /// The group's state keeps its sizes by panel position (gpui-base
-    /// resizable/mod.rs, `ResizableState::sync_panels_count`), so a panel
-    /// leaving the group would hand its width to its neighbour; and a panel
-    /// kept but hidden (`ResizablePanel::visible`) keeps bounds that a drag of
-    /// another handle still counts (`ResizableState::resize_panel_at_handle`).
-    /// So the width the side panel has now is kept here, and a new state
-    /// takes over, the panel taking that width again as its first size. A new
-    /// state, not the old one cleared: `ResizableState::clear` leaves the
-    /// index of a handle being dragged (gpui-base resizable/mod.rs:266-269),
-    /// and the next pointer move would look that panel up in a state that no
-    /// longer has it (resizable/panel.rs:486). The old state stays with the
-    /// listeners the last frame painted, whole.
+    /// resizable/mod.rs, `ResizableState::sync_panels_count`, which truncates
+    /// them), so a panel leaving the group would hand its width to its
+    /// neighbour. So the width the side panel has now is kept here, and a new
+    /// state takes over, the panel taking that width again as its first size.
+    /// Since gpui-base 0.12.0 a hidden `ResizablePanel` takes no part in a
+    /// drag and `ResizableState::clear` resets the index of a handle being
+    /// dragged (gpui-base 0.12.0 resizable/mod.rs:214-232, :314-318,
+    /// :336-354); the new state is kept because a change to this would have
+    /// no visible effect. The old state stays with the listeners the last
+    /// frame painted, whole.
     fn rearrange(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Self)) {
         let sizes = self.body_layout.read(cx).sizes().clone();
         let panels = usize::from(self.side_panel_visible).saturating_add(1);

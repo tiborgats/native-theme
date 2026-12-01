@@ -96,19 +96,19 @@ pub fn bar_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/bar_chart.rs:842",
+            "gpui-component/chart/bar_chart.rs:856",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/bar_chart.rs:812",
+            "gpui-component/chart/bar_chart.rs:826",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/bar_chart.rs:878",
+            "gpui-component/chart/bar_chart.rs:892",
         ))
         .not_themeable(
             "colour source",
@@ -151,13 +151,13 @@ pub fn line_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/line_chart.rs:427",
+            "gpui-component/chart/line_chart.rs:441",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/line_chart.rs:414",
+            "gpui-component/chart/line_chart.rs:428",
         ))
         .color(claim(
             "grid",
@@ -209,13 +209,13 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/area_chart.rs:437",
+            "gpui-component/chart/area_chart.rs:451",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/area_chart.rs:424",
+            "gpui-component/chart/area_chart.rs:438",
         ))
         .color(claim(
             "grid",
@@ -317,31 +317,31 @@ pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
             "bullish candles",
             "chart_bullish",
             t.chart_bullish,
-            "gpui-component/chart/candlestick_chart.rs:249",
+            "gpui-component/chart/candlestick_chart.rs:268",
         ))
         .color(claim(
             "bearish candles",
             "chart_bearish",
             t.chart_bearish,
-            "gpui-component/chart/candlestick_chart.rs:250",
+            "gpui-component/chart/candlestick_chart.rs:269",
         ))
         .color(claim(
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/candlestick_chart.rs:316",
+            "gpui-component/chart/candlestick_chart.rs:370",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/candlestick_chart.rs:308",
+            "gpui-component/chart/candlestick_chart.rs:362",
         ))
         .color(claim(
             "grid",
             "border",
             t.border,
-            "gpui-component/chart/candlestick_chart.rs:326",
+            "gpui-component/chart/candlestick_chart.rs:380",
         ))
         .not_themeable(
             "candle colours",
@@ -399,19 +399,19 @@ pub fn radar_chart(t: &Theme) -> WidgetInfo {
             "dimension labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/radar_chart.rs:563",
+            "gpui-component/chart/radar_chart.rs:577",
         ))
         .color(claim(
             "grid rings and spokes",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/radar_chart.rs:507",
+            "gpui-component/chart/radar_chart.rs:521",
         ))
         .color(claim(
             "hovered dots' 1px edge",
             "background",
             t.background,
-            "gpui-component/chart/radar_chart.rs:656",
+            "gpui-component/chart/radar_chart.rs:674",
         ))
         // The halo is the dot's fill, the series colour, at 20%
         // (gpui-component/plot/tooltip.rs:264).
@@ -492,7 +492,7 @@ pub fn sankey_chart(t: &Theme) -> WidgetInfo {
             "node labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/sankey_chart.rs:391",
+            "gpui-component/chart/sankey_chart.rs:405",
         ))
         .not_themeable(
             "colour source",

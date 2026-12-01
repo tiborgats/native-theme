@@ -567,7 +567,7 @@ pub fn shimmer_text(t: &Theme, kind: ShimmerKind, text: &str, reduce_motion: boo
         )),
     };
     let info = info
-        .not_themeable("highlight", "the text colour mixed with background (light) or foreground (dark) -- or with the other one where the text's lightness is within 0.1 of it, as the Default and Reverse kinds' foreground text is in a dark theme -- at 75%/60% peak (gpui-component/shimmer.rs:14, MIN_HIGHLIGHT_LIGHTNESS_GAP; :448-454, MIN_HIGHLIGHT_LIGHTNESS_GAP, in shimmer_highlight_color)")
+        .not_themeable("highlight", "the text colour mixed with background (light) or foreground (dark) -- or with the other one where the text's lightness is within 0.1 of it, as the Default and Reverse kinds' foreground text is in a dark theme -- at 75%/60% peak (gpui-component/shimmer.rs:14, MIN_HIGHLIGHT_LIGHTNESS_GAP; :444-450, MIN_HIGHLIGHT_LIGHTNESS_GAP, in shimmer_highlight_color)")
         .not_themeable("reduced motion", "gpui's App::reduce_motion: the text renders once, unanimated (shimmer.rs, ShimmerText::render)")
         .not_themeable("sweep", "2s by default, a literal rather than a motion token (shimmer.rs, ShimmerStyle)")
         .instance("animation", if reduce_motion {
@@ -1064,4 +1064,27 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
         .not_themeable("autohide", "after 5s, a literal, unless Notification::autohide(false) or an action keeps it open (notification.rs, ToastOptions)")
         .instance("trigger", format!("a Default Button reading {label}: a click pushes the notification through WindowExt::push_notification. Its own colours are a Default Button's, which the Buttons page's Default Button states"))
         .instance("message", message.to_string())
+}
+
+/// The Feedback page's `LiveRegion`, after `count` presses of the Count
+/// button beside it.
+pub fn live_region(t: &Theme, count: usize) -> WidgetInfo {
+    WidgetInfo::new("LiveRegion")
+        // A LiveRegion draws its text in a div, which paints no colour of its
+        // own: the text takes the one the showcase sets on its window.
+        .color(claim(
+            "text, inherited",
+            "foreground",
+            t.foreground,
+            "showcase",
+        ))
+        .config("font", format!("font_family: {}", t.font_family))
+        .instance("role", "Status: assistive technology meets the text as one status node (gpui-component/live_region.rs, LiveRegion)")
+        .instance("announcement", "polite: when the text changes, assistive technology announces it once the current speech has finished, without moving the focus or the reader's place; empty text announces nothing (gpui-component/live_region.rs, LiveRegion)")
+        .instance("text", if count == 0 {
+            "empty: the Count button beside it has not been pressed yet".to_string()
+        } else {
+            format!("Counted {count}: the Count button beside it, a Secondary Button with its own info, raises the count by one on each press")
+        })
+        .not_themeable("style", "it reads no theme value: it is styled as a div, and its text inherits the window's colour and font (gpui-component/live_region.rs, LiveRegion)")
 }

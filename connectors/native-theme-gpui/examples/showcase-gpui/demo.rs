@@ -65,6 +65,7 @@ use gpui_component::{
     label::Label,
     link::Link,
     list::{List, ListItem, ListState},
+    live_region::LiveRegion,
     marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant},
     menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
     message::{Message, MessageAlignment, MessageContent},
@@ -120,12 +121,12 @@ use crate::support::{
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
-    CHROME_SPLITTER_LINE, CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, INPUTS_GROUP_COPY,
-    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
-    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
-    OVERLAYS_DIALOG_FOOTER, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY,
-    PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, probe,
+    CHROME_SPLITTER_LINE, CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON,
+    FEEDBACK_LIVE_REGION, INPUTS_GROUP_COPY, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME,
+    OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE,
+    OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER, PREF_HIGH_CONTRAST,
+    PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -4315,7 +4316,7 @@ pub(crate) fn spinner_note(icon: &SampleIcon, default: SpinnerDefault) -> String
             "the widget icons' Loader of {set}: the Button is given no icon to turn, so the Spinner turns its own default, gpui-component's Loader (gpui-component/spinner.rs, Spinner::new), which the connector's widget icons serve from {set} (native-theme-gpui/icons/widget.rs, WidgetIcons)"
         ),
         SpinnerDefault::Upstream => format!(
-            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:777-786, loading_icon)"
+            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:797-806, loading_icon)"
         ),
     }
 }
@@ -8047,6 +8048,63 @@ pub(crate) fn notification_button(
         window.push_notification(notification.title(severity.name()).autohide(true), cx);
     });
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
+}
+
+/// The Feedback page's `LiveRegion` section: a Secondary Button reading
+/// Count, refined by `geometry::button`, whose click `on_count` takes, and
+/// beside it a `LiveRegion` reading "Counted {count}", empty while `count`
+/// is 0, which assistive technology announces as it changes.
+pub(crate) fn live_region(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    count: usize,
+    gap: Option<Pixels>,
+    on_count: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let kind = ButtonKind::Secondary;
+    let mut button_info = info::buttons::button(
+        cx.theme(),
+        kind,
+        ButtonState::Idle,
+        false,
+        false,
+        None,
+        button_theme(cx),
+    );
+    let button = labelled(
+        ui,
+        cx,
+        native_info(
+            kind.apply(Button::new(FEEDBACK_LIVE_BUTTON), cx),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut button_info,
+        ),
+        FEEDBACK_LIVE_BUTTON,
+        "Count",
+    )
+    .on_click(on_count);
+    let text = if count == 0 {
+        String::new()
+    } else {
+        format!("Counted {count}")
+    };
+    with_gap(h_flex(), gap)
+        .items_center()
+        .child(
+            InfoExt::info(button, ui, FEEDBACK_LIVE_BUTTON, button_info)
+                .debug_selector(|| FEEDBACK_LIVE_BUTTON.into()),
+        )
+        .child(
+            LiveRegion::new(FEEDBACK_LIVE_REGION, text)
+                .info(
+                    ui,
+                    FEEDBACK_LIVE_REGION,
+                    info::feedback::live_region(cx.theme(), count),
+                )
+                .debug_selector(|| FEEDBACK_LIVE_REGION.into()),
+        )
 }
 
 // ---------------------------------------------------------------------------

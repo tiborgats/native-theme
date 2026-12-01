@@ -1334,11 +1334,12 @@ mod tests {
     }
 
     /// `input` and `text_area` letter the field in
-    /// `input.text(NONE).color`: the Input root sets no text colour
-    /// (`input/input.rs:715-808`) and gpui-base paints the field's text in
-    /// the window's (gpui-base `input/base/element.rs:3182-3185`), which is
-    /// `foreground`, fed from `colors.window.foreground`. Some preset states
-    /// another.
+    /// `input.text(NONE).color`: the Input root sets `foreground`, fed from
+    /// `colors.window.foreground`, before the refinement (gpui-component
+    /// 0.12.0 `input/input.rs:950-951`) and gpui-base paints the field's text
+    /// in the root's colour (gpui-base 0.12.0
+    /// `input/base/element.rs:3790-3793`), so the refinement's colour is the
+    /// text's. Some preset states another than `foreground`.
     #[test]
     fn a_field_draws_its_text_in_the_platforms_input_colour() -> Mapped<()> {
         let mut differs = Vec::new();
@@ -1363,8 +1364,8 @@ mod tests {
         }
         assert!(
             !differs.is_empty(),
-            "no preset states an input text colour other than the window's \
-             any more, so this test proves nothing"
+            "no preset states an input text colour other than foreground, \
+             the one Input sets on its root, any more, so this test proves nothing"
         );
         Ok(())
     }

@@ -39,25 +39,25 @@ use crate::{
     CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES,
     CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION,
     DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT,
-    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER,
-    FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
-    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO,
-    INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB,
-    LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
-    LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
-    LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
-    LAYOUT_SEPARATOR_SOLID, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
-    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
-    OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
-    OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD,
-    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT,
-    PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
-    PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
-    PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
-    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
-    WINDOW_SIZE, WINDOW_TITLE,
+    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
+    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
+    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
+    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
+    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
+    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
+    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
+    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
+    LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR,
+    LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT,
+    OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES,
+    OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
+    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
+    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
+    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
+    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
+    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
+    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
+    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -2971,7 +2971,8 @@ fn menu_item_disabled(menu: &str, item: &str) -> bool {
 ///
 /// The handle is the content panel's, laid over its left edge (gpui-base
 /// resizable/panel.rs, `ResizablePanel::render`), and a drag puts the side
-/// panel's right edge where the pointer is (`ResizePanelGroupElement::paint`),
+/// panel's right edge where the pointer is, from the move that starts it
+/// (`on_drag`) and on every move after it (`ResizePanelGroupElement::paint`),
 /// so pressing on the boundary itself makes the distance dragged the distance
 /// moved.
 #[gpui::test]
@@ -3103,7 +3104,9 @@ fn boundary(content: Bounds<Pixels>) -> Pixels {
 }
 
 /// Drag the handle whose line is at `x` by `by` along the row: the first move
-/// starts the drag, the second is the one that lands.
+/// starts the drag and already resizes to the pointer
+/// (gpui-base/resizable/panel.rs, `on_drag`), the second moves it to where
+/// the drag lands.
 fn drag_handle(cx: &mut VisualTestContext, x: Pixels, y: Pixels, by: Pixels) {
     let start = if by < px(0.) { px(-10.) } else { px(10.) };
     cx.simulate_mouse_down(point(x, y), MouseButton::Left, Modifiers::default());
@@ -9191,6 +9194,78 @@ fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
         Some(painted),
         "the fill painted inside the Info Alert is not its fill swatch"
     );
+}
+
+/// The Feedback page's Count button raises the showcase's count by one,
+/// and the page still draws the `LiveRegion` that reads it out. No test
+/// reads the region's role: gpui-kit's test API reaches only elements
+/// registered through its `TestSupportExt`, which `LiveRegion` is not, and
+/// upstream's own test covers it (gpui-component 0.12.0
+/// src/live_region.rs:146-155).
+#[gpui::test]
+fn the_count_button_raises_the_live_regions_count(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Feedback);
+    let before = read(&mut cx, &showcase, |this, _| this.live_count);
+    click(&mut cx, FEEDBACK_LIVE_BUTTON);
+    assert_eq!(
+        read(&mut cx, &showcase, |this, _| this.live_count),
+        before + 1,
+        "the Count button did not raise the count by one"
+    );
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds(FEEDBACK_LIVE_REGION).is_some(),
+        "the LiveRegion was not laid out after the press"
+    );
+}
+
+/// The `LiveRegion` draws no glyph before the first press of Count and the
+/// glyphs of "Counted 1" after it, in the theme's text colour, which it
+/// inherits from the window. Read in the GPUI Fast form, which paints glyphs
+/// under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_live_region_draws_its_count_in_the_text_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Feedback);
+    let glyphs = |cx: &mut VisualTestContext| {
+        let region = cx.debug_bounds(FEEDBACK_LIVE_REGION);
+        cx.update(|window, _| {
+            region.map(|region| {
+                let region = region.scale(window.scale_factor());
+                scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(glyph, _)| region.contains(&glyph.origin))
+                    .map(|(_, colour)| colour)
+                    .collect::<Vec<_>>()
+            })
+        })
+    };
+    assert_eq!(
+        glyphs(&mut cx),
+        Some(Vec::new()),
+        "the LiveRegion was not laid out, or drew glyphs, before the first press"
+    );
+    click(&mut cx, FEEDBACK_LIVE_BUTTON);
+    draw(&mut cx);
+    let text = read(&mut cx, &showcase, |_, cx| Theme::global(cx).foreground);
+    let counted = glyphs(&mut cx);
+    assert_eq!(
+        counted,
+        Some(vec![text; "Counted 1".chars().count()]),
+        "the LiveRegion does not draw the glyphs of \"Counted 1\" in the theme's text \
+         colour {text:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
 }
 
 /// A plain Label and a Label with secondary text show different infos (showcase-app spec

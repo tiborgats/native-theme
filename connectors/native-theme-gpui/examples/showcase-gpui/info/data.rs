@@ -81,19 +81,19 @@ pub fn data_table(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:1923",
+            "gpui-component/table/state.rs:2174",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:1915",
+            "gpui-component/table/state.rs:2166",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:1916",
+            "gpui-component/table/state.rs:2167",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -133,15 +133,16 @@ pub fn data_table_header(t: &Theme, columns: &str) -> WidgetInfo {
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:2134",
+            "gpui-component/table/state.rs:2392",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:2135",
+            "gpui-component/table/state.rs:2393",
         ))
         .instance("columns", columns.to_string())
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2093-2097, header_corner_radius); the Data page's table is bordered")
 }
 
 /// A row of the `DataTable` as the table paints it, reading `cells` where it
@@ -159,7 +160,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "stripe",
                     "table_even",
                     t.table_even,
-                    "gpui-component/table/state.rs:2586",
+                    "gpui-component/table/state.rs:2929",
                 ))
             } else {
                 info.color(claim(
@@ -174,7 +175,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "bottom border",
                     "table_row_border",
                     t.table_row_border,
-                    "gpui-component/table/state.rs:2585",
+                    "gpui-component/table/state.rs:2928",
                 ))
                 .not_themeable("purpose", "a row a striped table draws below its data to fill its height: no cells, and no hover (table/state.rs, TableState::render_table_row)");
         }
@@ -207,14 +208,14 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:2541",
+            "gpui-component/table/state.rs:2885",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:2380",
+            "gpui-component/table/state.rs:2839",
         ))
     } else {
         info.color(claim(
@@ -241,7 +242,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:2386",
+            "gpui-component/table/state.rs:2845",
         ))
     };
     let info = if body.right_clicked {
@@ -249,7 +250,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:2557",
+            "gpui-component/table/state.rs:2901",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
     } else {
@@ -257,7 +258,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:2378",
+            "gpui-component/table/state.rs:2837",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -732,25 +733,25 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
                 "current page text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1050",
+                "gpui-component/button/button.rs:1071",
             ))
             .color(claim(
                 "current page edge",
                 "input",
                 t.input,
-                "gpui-component/button/button.rs:1102",
+                "gpui-component/button/button.rs:1123",
             ))
             .color(claim(
                 "current page hover, 50% input mixed with 50% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.5),
-                "gpui-component/button/button.rs:961-965",
+                "gpui-component/button/button.rs:982-986",
             ))
             .color(claim(
                 "current page pressed, 70% input mixed with 30% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.7),
-                "gpui-component/button/button.rs:966-970",
+                "gpui-component/button/button.rs:987-991",
             ))
             .not_themeable("buttons", "built by the widget as ghost/outline Button (gpui-component/pagination.rs, Pagination::render page items); no refinement reaches them")
             .not_themeable("other pages", "no fill until hovered: a ghost Button is transparent, and it then hovers with accent -- the menu highlight, halved in dark mode (button/button.rs, ButtonVariant::hovered Ghost arm)")
@@ -769,7 +770,7 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
                 "disabled text, at 50%",
                 "muted_foreground",
                 t.muted_foreground.opacity(0.5),
-                "gpui-component/button/button.rs:1385",
+                "gpui-component/button/button.rs:1407",
             ))
             .instance("disabled", format!("{which}: there is no page beyond it (pagination.rs, Pagination::render_nav_button)")),
         None => info,
@@ -1108,21 +1109,21 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
                     "bg, destructive at 20% (bubble.rs:244)",
                     "danger",
                     t.danger.opacity(0.2),
-                    "gpui-component/theme/mod.rs:552",
+                    "gpui-component/theme/mod.rs:563",
                 )
             } else {
                 claim(
                     "bg, destructive at 10% (bubble.rs:244)",
                     "danger",
                     t.danger.opacity(0.1),
-                    "gpui-component/theme/mod.rs:552",
+                    "gpui-component/theme/mod.rs:563",
                 )
             },
             claim(
                 "text, destructive (bubble.rs:249)",
                 "danger",
                 t.danger,
-                "gpui-component/theme/mod.rs:552",
+                "gpui-component/theme/mod.rs:563",
             ),
         ],
     }
@@ -1185,25 +1186,25 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "scrollbar",
             "scrollbar_thumb",
             t.scrollbar_thumb,
-            "gpui-component/theme/mod.rs:440",
+            "gpui-component/theme/mod.rs:451",
         ))
         .color(claim(
             "jump button",
             "background",
             t.background,
-            "gpui-component/message_scroller.rs:488",
+            "gpui-component/message_scroller.rs:544",
         ))
         .color(claim(
             "jump button edge",
             "border",
             t.border,
-            "gpui-component/message_scroller.rs:487",
+            "gpui-component/message_scroller.rs:543",
         ))
         .color(claim(
             "jump button icon",
             "foreground",
             t.foreground,
-            "gpui-component/message_scroller.rs:489",
+            "gpui-component/message_scroller.rs:545",
         ))
         .color(claim("frame", "border", t.border, "showcase"))
         .not_themeable("jump button", "appears once the user scrolls away from the tail, fading over a 200ms module const rather than the theme's motion tokens (message_scroller.rs, JUMP_BUTTON_TRANSITION)")
@@ -1244,25 +1245,25 @@ pub fn attachment(
             "border, destructive (attachment.rs:426-427)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:552",
+            "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
             "media bg, destructive at 10% (attachment.rs:841-842)",
             "danger",
             t.danger.opacity(0.1),
-            "gpui-component/theme/mod.rs:552",
+            "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
             "status glyph, upstream's Ban, destructive (attachment.rs:801, 846-847)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:552",
+            "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
             "description, destructive (attachment.rs:1142-1143)",
             "danger",
             t.danger,
-            "gpui-component/theme/mod.rs:552",
+            "gpui-component/theme/mod.rs:563",
         ))
         .not_themeable("failed tint", "the semantic layer renames danger to destructive, and a failed card draws its border, status glyph and description in it (theme/mod.rs, color_tokens; attachment.rs, Attachment::render)")
     } else {

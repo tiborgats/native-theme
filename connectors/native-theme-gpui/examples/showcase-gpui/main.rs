@@ -521,6 +521,11 @@ pub(crate) const FEEDBACK_ALERT_INFO: &str = "feedback-alert-info";
 /// `an_animations_info_follows_reduced_motion` reads with motion on and off.
 pub(crate) const FEEDBACK_SPINNER_SMALL: &str = "feedback-spinner-small";
 pub(crate) const FEEDBACK_CIRCLE_LOADING: &str = "feedback-circle-loading";
+/// The ids and debug selectors of the Feedback page's `LiveRegion` and the
+/// Count button beside it, which
+/// `the_count_button_raises_the_live_regions_count` presses.
+pub(crate) const FEEDBACK_LIVE_REGION: &str = "feedback-live-region";
+pub(crate) const FEEDBACK_LIVE_BUTTON: &str = "feedback-live-button";
 
 /// The ids and debug selectors of the Typography page's plain Label and its
 /// Label with secondary text, which

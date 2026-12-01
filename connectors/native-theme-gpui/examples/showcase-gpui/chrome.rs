@@ -553,7 +553,10 @@ pub(crate) fn open_command_palette(app: &Showcase, window: &mut Window, cx: &mut
         demo::command_palette(&ui, cx, dialog, &state, groups.clone(), set.clone())
     });
     // After the Dialog took the focus for itself (root.rs, WindowState::open_dialog),
-    // so typing reaches the query at once.
+    // so typing reaches the query at once. Focusing the query here pre-empts
+    // upstream's move to the first tab stop after the first frame, which
+    // leaves a control the application focused itself alone
+    // (gpui-component/root.rs, schedule_initial_focus).
     app.palette_state
         .clone()
         .update(cx, |state, cx| state.focus(window, cx));

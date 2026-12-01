@@ -55,9 +55,8 @@
 //! earlier and applies its state colours after the refinement or on a child,
 //! or because upstream sets no colour on that element at all, so there is
 //! nothing to displace. [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`, and
-//! [`input`] and [`text_area`] the window's `foreground`, which the field's
-//! text inherits; four displace `foreground`: [`list_item`], [`radio`],
+//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; six
+//! displace `foreground`: [`input`], [`text_area`], [`list_item`], [`radio`],
 //! [`select`] and [`accordion_title`]; and [`title_bar`], [`dialog_title`]
 //! and [`toolbar`] displace nothing (`title_bar.rs:332-349` paints the fill
 //! and the border, then refines; `dialog/title.rs:39-46` and
@@ -204,12 +203,14 @@ builders! {
     /// `input/number_input.rs:173-180` each render an `Input`, which pads
     /// itself at `input/input.rs:789-791`).
     ///
-    /// The text is `input.text(NONE).color`. The root sets no text colour of
-    /// its own (`input/input.rs:715-808`; `input_style`'s foreground is
-    /// dropped at `:715`), and gpui-base paints the field's text in the
-    /// colour the root inherits (gpui-base `input/base/element.rs:3182-3185`),
-    /// so without the refinement it is the window's `foreground`. gpui-base
-    /// halves that colour's alpha in a disabled field (`:3184-3185`):
+    /// The text is `input.text(NONE).color`. `Input` sets `foreground` on the
+    /// root before `refine_style` (gpui-component 0.12.0
+    /// `input/input.rs:950-951`; it takes only the fill from `input_style`,
+    /// `:841`), so the refinement's colour wins, and gpui-base paints the
+    /// field's text in the colour the root hands down (gpui-base 0.12.0
+    /// `input/base/element.rs:3790-3793`); without the refinement it is
+    /// `foreground`. gpui-base halves that colour's alpha in a disabled field
+    /// (`:3792-3793`):
     /// [`input_fill`] for a disabled field gives it `input.text(DISABLED).color`
     /// to halve.
     input -> StyleRefinement;

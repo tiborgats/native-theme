@@ -215,6 +215,10 @@ impl Showcase {
         let spinner_icons = self.spinner_icons();
         let marker_icon = self.sample_icon(IconName::CircleCheck);
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let on_count = cx.listener(|this, _ev, _w, cx| {
+            this.live_count = this.live_count.saturating_add(1);
+            cx.notify();
+        });
         page_root(cx)
             .flex_1()
             .child(demo::heading(
@@ -494,5 +498,18 @@ impl Showcase {
                         demo::notification_button(ui, cx, id, severity, label, message)
                     })),
             )
+            .child(demo::heading(
+                ui,
+                cx,
+                "feedback-heading-live-region",
+                "LiveRegion: a status that screen readers announce",
+            ))
+            .child(demo::live_region(
+                ui,
+                cx,
+                self.live_count,
+                widget_gap,
+                on_count,
+            ))
     }
 }

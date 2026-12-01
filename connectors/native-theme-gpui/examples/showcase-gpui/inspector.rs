@@ -555,7 +555,7 @@ pub(crate) fn window_rows(
             ),
             (
                 "frame shadow",
-                "a literal two-layer box shadow (window_border.rs, WindowBorder)".to_string(),
+                "a literal two-layer box shadow (window_border.rs, WindowBorder), cast by a box of the frame's size inside clips around the frame, so it does not show through translucent content (gpui-component/window_border.rs, frame_shadow)".to_string(),
             ),
         ],
     }

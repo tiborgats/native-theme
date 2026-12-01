@@ -123,7 +123,15 @@ pub fn dialog(
         )
         .instance(
             "closes",
-            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:16; dialog/dialog.rs:739; gpui-base/dialog.rs:623)",
+            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:20; dialog/dialog.rs:795; gpui-base/dialog.rs:641). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:783-789)",
+        )
+        .instance(
+            "focus",
+            "after the Dialog's first frame upstream moves the focus to its first tab stop unless the application focused something itself, and gives the focus back on close only if nothing else took it (gpui-component/root.rs, schedule_initial_focus)",
+        )
+        .instance(
+            "name",
+            "upstream names a dialog for assistive technology from a plain-text title (gpui-component/dialog/dialog.rs, Dialog::title); the showcase's titles are elements, which carry their Widget Info, so its dialogs have no such name",
         )
 }
 
@@ -184,7 +192,7 @@ pub fn alert_dialog(
         "confirm button",
         "button_danger",
         t.button_danger,
-        "gpui-component/button/button.rs:1039",
+        "gpui-component/button/button.rs:1060",
     ))
     .not_themeable(
         "surface",
@@ -213,6 +221,14 @@ pub fn alert_dialog(
     .instance(
         "icon",
         icon.note("the AlertDialog is given none, and shows none: it draws an icon only where it is given one (dialog/alert_dialog.rs, AlertDialog::icon)"),
+    )
+    .instance(
+        "focus",
+        "after the AlertDialog's first frame upstream moves the focus to its first tab stop unless the application focused something itself, and gives the focus back on close only if nothing else took it (gpui-component/root.rs, schedule_initial_focus)",
+    )
+    .instance(
+        "name",
+        "upstream names a dialog for assistive technology from a plain-text title (gpui-component/dialog/dialog.rs, Dialog::title); the showcase's titles are elements, which carry their Widget Info, so its dialogs have no such name",
     )
 }
 
@@ -402,7 +418,7 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
         )
         .instance(
             "trigger",
-            "right-click (MouseButton::Right), or a long press on a touch screen (menu/context_menu.rs, open_menu)",
+            "right-click (MouseButton::Right), or a long press on a touch screen (menu/context_menu.rs, open_menu); Shift+F10 also opens the menu of a trigger that holds the focus (gpui-component/menu/context_menu.rs, ShowContextMenu), and the showcase's area takes no focus, so the first two are its ways",
         )
         .instance(
             "trait",

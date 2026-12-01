@@ -45,7 +45,7 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
         } else if cfg!(target_os = "macos") {
             "none of upstream's: the system draws the traffic lights, which the bar leaves room for (title_bar.rs, TITLE_BAR_LEFT_PADDING)"
         } else {
-            "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls)"
+            "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout)"
         },
     )
     .instance(
@@ -91,7 +91,7 @@ pub fn title_bar_sample(t: &Theme, label: &str) -> WidgetInfo {
             } else if cfg!(target_os = "macos") {
                 "none: upstream draws none on macOS (title_bar.rs, WindowControls)"
             } else {
-                "none: upstream draws them only in a client-decorated window, and this one is server-decorated (title_bar.rs, WindowControls)"
+                "none: upstream draws them only in a client-decorated window, and this one is server-decorated (title_bar.rs, WindowControls); under client-side decorations their placement follows cx.button_layout() (gpui-component/title_bar.rs, window_button_layout)"
             },
         )
 }
@@ -146,14 +146,14 @@ fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
             "bg",
             "title_bar",
             t.title_bar,
-            "gpui-component/title_bar.rs:357",
+            "gpui-component/title_bar.rs:478",
         ))
     };
     let info = info.color(claim(
         "border",
         "title_bar_border",
         t.title_bar_border,
-        "gpui-component/title_bar.rs:355",
+        "gpui-component/title_bar.rs:476",
     ));
     if !controls {
         return info;
@@ -162,44 +162,48 @@ fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
         "window control text",
         "foreground",
         t.foreground,
-        "gpui-component/title_bar.rs:221",
+        "gpui-component/title_bar.rs:271",
     ))
     .color(claim(
         "control hover",
         "secondary_hover",
         t.secondary_hover,
-        "gpui-component/title_bar.rs:184",
+        "gpui-component/title_bar.rs:221",
     ))
     .color(claim(
         "control hover icon",
         "secondary_foreground",
         t.secondary_foreground,
-        "gpui-component/title_bar.rs:175",
+        "gpui-component/title_bar.rs:212",
     ))
     .color(claim(
         "control pressed",
         "secondary_active",
         t.secondary_active,
-        "gpui-component/title_bar.rs:193",
+        "gpui-component/title_bar.rs:230",
     ))
     .color(claim(
         "close hover",
         "danger",
         t.danger,
-        "gpui-component/title_bar.rs:182",
+        "gpui-component/title_bar.rs:219",
     ))
     .color(claim(
         "close hover icon",
         "danger_foreground",
         t.danger_foreground,
-        "gpui-component/title_bar.rs:173",
+        "gpui-component/title_bar.rs:210",
     ))
     .color(claim(
         "close pressed",
         "danger_active",
         t.danger_active,
-        "gpui-component/title_bar.rs:191",
+        "gpui-component/title_bar.rs:228",
     ))
+    .not_themeable(
+        "control corners",
+        "the outermost control's hover and pressed fill is rounded to its share of the window's corner, the others square (gpui-component/title_bar.rs, control_corner_radii): the radius is the window's, not a theme value of the control",
+    )
 }
 
 /// What cannot be given to a `TitleBar`; `inactive` as
@@ -526,14 +530,14 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
                 "open title, gpui-component's own selected Ghost",
                 "secondary_active",
                 t.secondary_active,
-                "gpui-component/button/button.rs:1346",
+                "gpui-component/button/button.rs:1368",
             )),
         ),
         Ok(None) => info.color(claim(
             "open title, none stated: gpui-component's own selected Ghost",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/button/button.rs:1346",
+            "gpui-component/button/button.rs:1368",
         )),
     };
     let info = match (bar_open_text, text_color_of(&m.item_label(WidgetState::NONE))) {
@@ -781,25 +785,25 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "menu item text",
         "foreground",
         t.foreground,
-        "gpui-component/menu/menu_item.rs:122",
+        "gpui-component/menu/menu_item.rs:153",
     ))
     .color(claim(
         "menu item hover",
         "accent",
         t.accent,
-        "gpui-component/menu/menu_item.rs:135",
+        "gpui-component/menu/menu_item.rs:166",
     ))
     .color(claim(
         "menu item hover text",
         "accent_foreground",
         t.accent_foreground,
-        "gpui-component/menu/menu_item.rs:136",
+        "gpui-component/menu/menu_item.rs:167",
     ))
     .color(claim(
         "menu separator",
         "border",
         t.border,
-        "gpui-component/menu/popup_menu.rs:1387",
+        "gpui-component/menu/popup_menu.rs:1445",
     ))
     .config(
         "menu border-radius",
@@ -1140,31 +1144,31 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
             "text",
             "tab_foreground",
             t.tab_foreground,
-            "gpui-component/tab/tab.rs:201",
+            "gpui-component/tab/tab.rs:200",
         ))
         .color(claim(
             "hover text",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:255",
+            "gpui-component/tab/tab.rs:254",
         ))
         .color(claim(
             "active text",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:307",
+            "gpui-component/tab/tab.rs:306",
         ))
         .color(claim(
             "active underline",
             "primary",
             t.primary,
-            "gpui-component/tab/tab_bar.rs:294",
+            "gpui-component/tab/tab_bar.rs:314",
         ))
         .color(claim(
             "bottom rule",
             "border",
             t.border,
-            "gpui-component/tab/tab_bar.rs:676",
+            "gpui-component/tab/tab_bar.rs:719",
         ))
         .not_themeable(
             "tab fill",
@@ -1284,13 +1288,13 @@ pub(super) fn ghost_rest_and_hover(t: &Theme, content: GhostContent) -> Vec<Colo
                 "text",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/button/button.rs:1065",
+                "gpui-component/button/button.rs:1086",
             ),
             claim(
                 "hover text",
                 "accent_foreground",
                 t.accent_foreground,
-                "gpui-component/button/button.rs:1242",
+                "gpui-component/button/button.rs:1263",
             ),
         ),
         GhostContent::Icon => (
@@ -1298,13 +1302,13 @@ pub(super) fn ghost_rest_and_hover(t: &Theme, content: GhostContent) -> Vec<Colo
                 "icon",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/button/button.rs:1065",
+                "gpui-component/button/button.rs:1086",
             ),
             claim(
                 "icon on hover",
                 "accent_foreground",
                 t.accent_foreground,
-                "gpui-component/button/button.rs:1242",
+                "gpui-component/button/button.rs:1263",
             ),
         ),
         GhostContent::TextAndIcon => (
@@ -1312,13 +1316,13 @@ pub(super) fn ghost_rest_and_hover(t: &Theme, content: GhostContent) -> Vec<Colo
                 "text and icon",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/button/button.rs:1065",
+                "gpui-component/button/button.rs:1086",
             ),
             claim(
                 "text and icon on hover",
                 "accent_foreground",
                 t.accent_foreground,
-                "gpui-component/button/button.rs:1242",
+                "gpui-component/button/button.rs:1263",
             ),
         ),
     };
@@ -1334,7 +1338,7 @@ pub(super) fn ghost_colours(t: &Theme, content: GhostContent) -> Vec<ColorClaim>
         "pressed",
         "button_active",
         t.button_active,
-        "gpui-component/button/button.rs:1281",
+        "gpui-component/button/button.rs:1303",
     ));
     claims
 }
@@ -1347,14 +1351,14 @@ fn ghost_hover(t: &Theme) -> ColorClaim {
             "hover, at 50% (dark mode)",
             "accent",
             t.accent.opacity(0.5),
-            "gpui-component/button/button.rs:1229",
+            "gpui-component/button/button.rs:1250",
         )
     } else {
         claim(
             "hover",
             "accent",
             t.accent,
-            "gpui-component/button/button.rs:1227",
+            "gpui-component/button/button.rs:1248",
         )
     }
 }
@@ -1370,14 +1374,14 @@ pub(super) fn input_background(t: &Theme) -> ColorClaim {
             "bg, 30% input mixed with 70% transparent",
             "input",
             t.input.mix_oklab(t.transparent, 0.3),
-            "gpui-component/theme/mod.rs:505",
+            "gpui-component/theme/mod.rs:516",
         )
     } else {
         claim(
             "bg",
             "background",
             t.background,
-            "gpui-component/theme/mod.rs:507",
+            "gpui-component/theme/mod.rs:518",
         )
     }
 }
@@ -1394,7 +1398,7 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/input/input.rs:127",
+            "gpui-component/input/input.rs:218",
         ))
         .color(claim(
             "popup bg",
@@ -1750,7 +1754,7 @@ pub fn resize_handle(
             "line",
             "handle",
             base.resizable.handle.unwrap_or(base.tokens.colors.border),
-            "gpui-base/resizable/resize_handle.rs:536",
+            "gpui-base/resizable/resize_handle.rs:542",
         ))
         .color(claim(
             "line while pressed",
@@ -1758,7 +1762,7 @@ pub fn resize_handle(
             base.resizable
                 .active_handle
                 .unwrap_or(base.tokens.colors.ring),
-            "gpui-base/resizable/resize_handle.rs:533",
+            "gpui-base/resizable/resize_handle.rs:539",
         ))
         .instance(
             "colour source",
@@ -1935,13 +1939,13 @@ pub(super) fn dialog_surface(
             "bg",
             "background",
             t.background,
-            "gpui-component/dialog/dialog.rs:782",
+            "gpui-component/dialog/dialog.rs:835",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/dialog/dialog.rs:784",
+            "gpui-component/dialog/dialog.rs:837",
         ))
         .not_themeable(
             "fill",
@@ -1952,7 +1956,7 @@ pub(super) fn dialog_surface(
         "backdrop",
         "overlay",
         t.overlay,
-        "gpui-component/dialog/dialog.rs:342",
+        "gpui-component/dialog/dialog.rs:380",
     ))
     .not_themeable(
         "width",
@@ -1968,8 +1972,8 @@ pub(super) fn dialog_surface(
             (ThemedEntrance::NoneStated, _) => "none: the theme states an entrance without motion (dialog.entrance), which geometry::dialog_entrance gives as DialogEntrance::None, so the Dialog appears at rest at once and leaves at once, reduced motion on or off (dialog/entrance.rs, DialogEntrance::None; dialog/dialog.rs, Dialog::exit_duration)",
             (ThemedEntrance::Unstated | ThemedEntrance::Unmapped(_), true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 559-561), where it would slide and fade in as it opens, and out as it closes, over 0.25s on a literal curve, the same both ways, not the theme's motion tokens -- the default entrance, which the showcase keeps where the theme states no dialog.entrance (dialog/entrance.rs, DialogEntrance::SlideDown; dialog/dialog.rs, ANIMATION_DURATION; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
             (ThemedEntrance::Unstated | ThemedEntrance::Unmapped(_), false) => "a 0.25s slide and fade on a literal curve, not the theme's motion tokens, in as the Dialog opens and out as it closes, on the same curve and duration both ways: the default entrance, which the showcase keeps where the theme states no dialog.entrance; Dialog::entrance's Fade and FadeSlide take the motion tokens instead (dialog/entrance.rs, DialogEntrance::SlideDown; dialog/dialog.rs, ANIMATION_DURATION; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
-            (ThemedEntrance::Stated, true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 559-561), where it would fade in place as it opens, and out as it closes, over the motion tokens' duration_normal on their easing_enter, the same both ways, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:581, clamp) -- DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
-            (ThemedEntrance::Stated, false) => "a fade in place over the motion tokens' duration_normal on their easing_enter, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:581, clamp), not a literal, in as the Dialog opens and out as it closes, on the same curve and duration both ways: DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance, the nearest entrance gpui-component draws (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
+            (ThemedEntrance::Stated, true) => "none: reduced motion is on, so the Dialog appears at rest at once and leaves at once (dialog/dialog.rs, Dialog::exit_duration, lines 559-561), where it would fade in place as it opens, and out as it closes, over the motion tokens' duration_normal on their easing_enter, the same both ways, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:625, clamp) -- DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
+            (ThemedEntrance::Stated, false) => "a fade in place over the motion tokens' duration_normal on their easing_enter, held within 0 to 1 since it drives the opacity (dialog/dialog.rs:625, clamp), not a literal, in as the Dialog opens and out as it closes, on the same curve and duration both ways: DialogEntrance::Fade, which geometry::dialog_entrance gives the theme's dialog.entrance, the nearest entrance gpui-component draws (dialog/entrance.rs, DialogEntrance::Fade; dialog/dialog.rs, Dialog::entrance; dialog/dialog.rs, Dialog::exit_duration, lines 558-568; dialog/dialog.rs, Dialog::motion_transition, lines 570-580; gpui-component/root.rs, WindowState::dialog_layer, lines 264-269)",
         }),
     )
     .instance(
@@ -2012,7 +2016,7 @@ pub fn palette_dialog(
     )
     .instance(
         "closes",
-        "when an entry runs, on Escape with an empty query, from its close button, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:16; dialog/dialog.rs:739; gpui-base/dialog.rs:623)",
+        "when an entry runs, on Escape with an empty query, from its close button, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:20; dialog/dialog.rs:795; gpui-base/dialog.rs:641). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:783-789)",
     )
 }
 
@@ -2029,55 +2033,55 @@ pub fn command_palette(t: &Theme, set: &str) -> WidgetInfo {
             "surface bg",
             "popover",
             t.popover,
-            "gpui-component/command/state.rs:959",
+            "gpui-component/command/state.rs:961",
         ))
         .color(claim(
             "surface text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/command/state.rs:960",
+            "gpui-component/command/state.rs:962",
         ))
         .color(claim(
             "search divider",
             "border",
             t.border,
-            "gpui-component/command/state.rs:976",
+            "gpui-component/command/state.rs:978",
         ))
         .color(claim(
             "search icon",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:981",
+            "gpui-component/command/state.rs:984",
         ))
         .color(claim(
             "group label",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:761",
+            "gpui-component/command/state.rs:762",
         ))
         .color(claim(
             "row icon",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:840",
+            "gpui-component/command/state.rs:841",
         ))
         .color(claim(
             "highlighted row",
             "accent",
             t.accent,
-            "gpui-component/command/state.rs:749",
+            "gpui-component/command/state.rs:750",
         ))
         .color(claim(
             "highlighted row text",
             "accent_foreground",
             t.accent_foreground,
-            "gpui-component/command/state.rs:750",
+            "gpui-component/command/state.rs:751",
         ))
         .color(claim(
             "empty text",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:914",
+            "gpui-component/command/state.rs:916",
         ))
         .not_themeable(
             "geometry",
@@ -2141,7 +2145,7 @@ pub(super) fn sheet_surface(
             "backdrop",
             "overlay",
             t.overlay,
-            "gpui-component/dialog/dialog.rs:342",
+            "gpui-component/dialog/dialog.rs:380",
         ))
         .not_themeable(
             "fill",
@@ -2232,7 +2236,7 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
             "page item",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:321",
+            "gpui-component/sidebar/menu.rs:328",
         ))
         .color(claim(
             "header rule",
@@ -2327,20 +2331,20 @@ pub fn preference_switch(
             "track",
             "primary",
             t.primary,
-            "gpui-component/switch.rs:186",
+            "gpui-component/switch.rs:196",
         ))),
         (false, false, _) => info.color(claim(
             "track",
             "switch",
             t.switch,
-            "gpui-component/switch.rs:187",
+            "gpui-component/switch.rs:197",
         )),
     };
     info.color(claim(
         "thumb",
         "switch_thumb",
         t.switch_thumb,
-        "gpui-component/switch.rs:193",
+        "gpui-component/switch.rs:203",
     ))
     .not_themeable(
         "size",

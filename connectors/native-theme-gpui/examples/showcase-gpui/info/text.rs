@@ -30,7 +30,7 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:248",
+        "gpui-component/label.rs:246",
     ));
     let own = "semibold at text_base -- one rem, so it follows the platform's font, a step above the text_sm of the captions and labels -- in the foreground the Label paints itself (gpui-component/label.rs, Label::render)";
     match role {
@@ -120,7 +120,7 @@ pub fn label(t: &Theme) -> WidgetInfo {
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/label.rs:248",
+            "gpui-component/label.rs:246",
         ))
         .instance(
             "style",
@@ -143,7 +143,7 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:248",
+        "gpui-component/label.rs:246",
     ));
     let info = match kind {
         LabelKind::Plain => info.instance("text", text.to_string()),
@@ -152,7 +152,7 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
                 "secondary",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/label.rs:199",
+                "gpui-component/label.rs:198",
             ))
             .instance("text", text.to_string())
             .instance(
@@ -185,7 +185,7 @@ pub fn sized_label(t: &Theme, size: TextSize) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:248",
+        "gpui-component/label.rs:246",
     ));
     let info = match size {
         TextSize::Xs => info.instance("size", "text_xs: rems(0.75) (gpui-pre/styled.rs, text_xs)"),

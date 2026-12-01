@@ -491,8 +491,8 @@ pub(super) struct Parts {
 }
 
 impl Parts {
-    /// gpui-base's own tab order: a tab stop at index 0
-    /// (gpui-base 0.9.1 checkbox.rs:79-80, radio.rs:72-73).
+    /// gpui-base's own tab order, a tab stop at index 0 (gpui-base 0.9.1 checkbox.rs:79-80,
+    /// radio.rs:72-73); unused inside a [`RadioGroup`] (gpui-base 0.12.0 `src/radio.rs:203-218`).
     fn new(id: ElementId) -> Self {
         Self {
             id,
@@ -1241,7 +1241,10 @@ impl Radio {
         self
     }
 
-    /// Called with `true` when an unchecked radio is activated.
+    /// Called with `true` when an unchecked radio is activated. Inside a
+    /// [`RadioGroup`] that includes an arrow key moving the focus to it: the
+    /// group checks the radio it moves to (gpui-base 0.12.0
+    /// `src/radio_group.rs:188-252`).
     #[must_use]
     pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.parts.on_change = Some(Rc::new(handler));
@@ -1274,14 +1277,19 @@ impl Radio {
         self
     }
 
-    /// Whether Tab stops on it; `true` by default.
+    /// Whether Tab stops on it; `true` by default. A standalone radio's
+    /// setting: inside a [`RadioGroup`] the group is one Tab stop and this is
+    /// not used (gpui-base 0.12.0 `src/radio.rs:203-218`).
     #[must_use]
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.parts.tab_stop = tab_stop;
         self
     }
 
-    /// Its place in its tab group's Tab order; `0` by default.
+    /// Its place in its tab group's Tab order; `0` by default. A standalone
+    /// radio's setting: inside a [`RadioGroup`] the group decides the radio's
+    /// tab stop and this is not used (gpui-base 0.12.0
+    /// `src/radio.rs:203-218`).
     #[must_use]
     pub fn tab_index(mut self, tab_index: isize) -> Self {
         self.parts.tab_index = tab_index;
@@ -1353,6 +1361,14 @@ impl RenderOnce for Radio {
 /// orientation), each radio told its position in the set. It lays its radios
 /// out with the caller's style only: the model states no space between
 /// them.
+///
+/// The group is one Tab stop, which Tab enters on the checked radio (the
+/// first enabled one when none is checked); a radio's own
+/// [`Radio::tab_index`] and [`Radio::tab_stop`] are not used inside it. An
+/// arrow key moves the focus to the next or previous enabled radio, wrapping
+/// at both ends, and calls that radio's [`Radio::on_change`] with `true`
+/// (gpui-base 0.12.0 `src/radio_group.rs:15-32`, `:188-252`;
+/// `src/radio.rs:203-218`). Standalone radios keep their own settings.
 pub struct RadioGroup {
     id: ElementId,
     axis: Axis,
