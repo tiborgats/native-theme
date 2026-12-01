@@ -2,7 +2,7 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, Contrast, ListQuery, MotionPreference, StyleQuery};
-use crate::reader::{OsSelectionColors, SystemOverrides};
+use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
 use crate::style::PartStated;
 
 /// A test's result.
@@ -726,8 +726,12 @@ const UNFOCUSED_HOVER: WidgetState = WidgetState::HOVER.union(WidgetState::UNFOC
 /// `docs/issues/0004_kde-leftovers-rationale.md` (L2) measures the row #ecf5fb /
 /// #16232b and the outline's pixel #cce5f7 / #1a3a4b. The outline's pixel is
 /// exact, the line lying half a pixel in over a half-covered edge pixel (E5).
-/// The fill is within one 8-bit step: over the view the rule gives #edf6fc /
-/// #16232a; that residual is not explained.
+/// The fill is within one 8-bit step: Qt composites the Inactive Highlight,
+/// which it holds in 16 bits, at 0.3 in 16 bits, where the builder holds both
+/// in 8 bits; through `kcu_overlay` the stored fill gives #edf6fc against
+/// Qt's #ecf5fb in light and #16232b, exact, in dark (this test composites in
+/// floating point, #edf6fc / #16232a;
+/// `docs/evidence/breeze-offscreen/2026-12-01/`).
 #[test]
 fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() -> TestResult {
     let [light, dark] = both_schemes();
@@ -823,13 +827,23 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
     let stroke = outline_color(&row.stroke).ok_or("no outline")?;
     assert_eq!(fill.to_srgb8(), inactive.with_alpha(0.3).to_srgb8());
     assert_eq!(stroke.to_srgb8(), inactive.with_alpha(0.8).to_srgb8());
-    // `S3` on the same file: the plain handle's fill, derived, in every view.
+    // `S3` on the same file: the plain handle's fill, derived, in a view without the focus; in
+    // the view that has it, derived from the file's Window background #31363b and View
+    // DecorationFocus #f67400.
     let plain = theme.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW);
     assert_ne!(
         plain.fill,
         breeze.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW).fill
     );
-    assert_eq!(theme.scrollbar.thumb(WidgetState::NONE).fill, plain.fill);
+    let (window, focus) = (hex(0x31363b), hex(0xf67400));
+    assert_eq!(
+        solid(&theme.scrollbar.thumb(WidgetState::NONE).fill),
+        Some(overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA))
+    );
+    assert_eq!(
+        solid(&theme.scrollbar.thumb(WidgetState::HOVER_WITHIN).fill),
+        Some(overlay(window, focus, SCROLLBAR_HANDLE_ALPHA))
+    );
     // `S4` on the same file: derived from the file's window colours.
     let bar_hover = theme.scrollbar.thumb(BAR_HOVER_UNFOCUSED);
     assert!(bar_hover.stated.contains(PartStated::FILL));
@@ -945,18 +959,25 @@ fn the_handle_of_the_focused_view_and_of_a_view_without_the_focus() {
     }
 }
 
-/// `S3` under the system's colours: Breeze's measured handle is no other
-/// scheme's colour, and Breeze's rule, `focusColor()` through the idle
-/// handle's overlay, does not reproduce it (#d0e4ef / #253b48 on Breeze's
-/// colours), so the handle at rest is filled as the plain handle in every
-/// view, as 0.7.2 draws it; its outline (`S2`) follows the view's focus, from
-/// the system's DecorationFocus. 0.7.2's `scrollbar.thumb_color` is the
-/// handle in a view without the focus, so that state's rule states the fill
-/// (spec §2, `from_state`), and no rule the view with the focus. A system
-/// without window colours states no `S4`: that query returns the plain
-/// handle. No rule is dead.
+/// `S3` under the system's colours where the system states its focus colour
+/// but not the window's: the focused handle is not derived, so that the
+/// system's focus colour is not paired with Breeze's window colour, and the
+/// handle at rest is filled as the plain handle in every view, as 0.7.2
+/// draws it; its outline (`S2`) follows the view's focus, from the system's
+/// DecorationFocus. 0.7.2's `scrollbar.thumb_color` is the handle in a view
+/// without the focus, so that state's rule states the fill (spec §2,
+/// `from_state`), and no rule the view with the focus. Such a system states
+/// no `S4` either: those queries return the plain handle. No rule is dead.
 #[test]
-fn the_handle_at_rest_is_the_plain_handle_under_the_system_s_colours() {
+fn a_system_without_the_window_s_colours_keeps_the_plain_handle() -> TestResult {
+    let overrides = system(None);
+    let os = overrides
+        .colors_for(Scheme::Light, Contrast::Normal)
+        .ok_or("no light colours")?;
+    let mut c = LIGHT;
+    lay_system_over(&mut c, os);
+    assert_eq!(c.scrollbar_thumb_focused, None);
+    assert_eq!(c.scrollbar_thumb_focused_bar_hover, None);
     let theme = with_system(None);
     let [light, _] = both_schemes();
     let plain = light.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW);
@@ -985,23 +1006,25 @@ fn the_handle_at_rest_is_the_plain_handle_under_the_system_s_colours() {
         .filter(|(_, rules)| !rules.is_empty())
         .collect();
     assert!(dead.is_empty(), "{dead:?}");
+    Ok(())
 }
 
 const BAR_HOVER_UNFOCUSED: WidgetState =
     WidgetState::HOVER_WITHIN.union(WidgetState::UNFOCUSED_VIEW);
 
-/// `S4`, the handle of a view without the focus with the pointer on the bar
-/// but off the handle: the idle handle's overlay at the factor 1, #bcbebf /
-/// #57595b (`scrollbar.thumb_color`: platform-facts.md (§2.8), computed). The
-/// hovered and the pressed handle are over it; in the view that has the focus
-/// no source states this state, and the query returns the focused view's
-/// handle at rest.
+/// `S4`, the handle with the pointer on the bar but off the handle: in a view
+/// without the focus the idle handle's overlay at the factor 1, #bcbebf /
+/// #57595b (`scrollbar.thumb_color`: platform-facts.md (§2.8), measured); in
+/// the view that has the focus the focus colour's, #96cfed / #2f6888
+/// (measured, `docs/evidence/breeze-offscreen/2026-12-01/`), with the focus
+/// colour's outline of the handle at rest. The hovered and the pressed handle
+/// are over both.
 #[test]
-fn the_handle_with_the_pointer_on_the_bar_in_a_view_without_the_focus() {
+fn the_handle_with_the_pointer_on_the_bar_but_off_the_handle() {
     let [light, dark] = both_schemes();
-    for (theme, bar_hover) in [
-        (light, [0xbc, 0xbe, 0xbf, 0xff]),
-        (dark, [0x57, 0x59, 0x5b, 0xff]),
+    for (theme, bar_hover, focused_bar_hover) in [
+        (light, [0xbc, 0xbe, 0xbf, 0xff], [0x96, 0xcf, 0xed, 0xff]),
+        (dark, [0x57, 0x59, 0x5b, 0xff], [0x2f, 0x68, 0x88, 0xff]),
     ] {
         let scheme = theme.context.scheme;
         let thumb = |state| theme.scrollbar.thumb(state);
@@ -1010,19 +1033,175 @@ fn the_handle_with_the_pointer_on_the_bar_in_a_view_without_the_focus() {
             Some(bar_hover),
             "{scheme:?}"
         );
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            assert_eq!(
-                thumb(state.union(BAR_HOVER_UNFOCUSED)),
-                thumb(state),
-                "{scheme:?} {state:?}"
-            );
-        }
         assert_eq!(
-            thumb(WidgetState::HOVER_WITHIN),
-            thumb(WidgetState::NONE),
+            solid(&thumb(WidgetState::HOVER_WITHIN).fill).map(Color::to_srgb8),
+            Some(focused_bar_hover),
             "{scheme:?}"
         );
+        assert_eq!(
+            thumb(WidgetState::HOVER_WITHIN).stroke,
+            thumb(WidgetState::NONE).stroke,
+            "{scheme:?}"
+        );
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            for bar in [WidgetState::HOVER_WITHIN, BAR_HOVER_UNFOCUSED] {
+                assert_eq!(
+                    thumb(state.union(bar)),
+                    thumb(state),
+                    "{scheme:?} {state:?} {bar:?}"
+                );
+            }
+        }
     }
+}
+
+/// `S3` and `S4` in the view that has the focus are derived: the focus colour
+/// from 1.0, times 0.7 off the bar or 1.0 on it, overlaid at 0.5 over the
+/// window (`docs/evidence/breeze-offscreen/2026-12-01/`). On Breeze's own
+/// colours the derivation gives Breeze's four measured constants to the
+/// byte, and on the measured scheme of its own (Window #f0e0d0,
+/// DecorationFocus #e03050) its measured #eaa3a3 and #e88890.
+#[test]
+fn the_focused_handle_is_derived_to_breeze_s_measured_pixels() {
+    for (breeze, focused, focused_bar_hover) in
+        [(LIGHT, 0xb1d9ef, 0x96cfed), (DARK, 0x2a546b, 0x2f6888)]
+    {
+        assert_eq!(breeze.scrollbar_thumb_focused, Some(hex(focused)));
+        assert_eq!(
+            breeze.scrollbar_thumb_focused_bar_hover,
+            Some(hex(focused_bar_hover))
+        );
+        let stated = |value| Laid::stated(Some(value));
+        let unstated = Laid::stated(None);
+        let mut c = breeze;
+        c.scrollbar_thumb_focused = None;
+        c.scrollbar_thumb_focused_bar_hover = None;
+        derive(
+            &mut c,
+            &Settings {
+                window_bg: stated(breeze.window_background),
+                window_fg: unstated,
+                view_bg: unstated,
+                view_fg: unstated,
+                button_bg: unstated,
+                button_fg: unstated,
+                highlight: unstated,
+                highlight_fg: unstated,
+                focus: stated(breeze.accent),
+                hover: unstated,
+                header_bg: unstated,
+                header_fg: unstated,
+            },
+            Recompute::WhereEveryInputIsLaid,
+        );
+        assert_eq!(c.scrollbar_thumb_focused, Some(hex(focused)));
+        assert_eq!(
+            c.scrollbar_thumb_focused_bar_hover,
+            Some(hex(focused_bar_hover))
+        );
+    }
+    let (window, focus) = (hex(0xf0e0d0), hex(0xe03050));
+    assert_eq!(
+        overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA),
+        hex(0xeaa3a3)
+    );
+    assert_eq!(
+        overlay(window, focus, SCROLLBAR_HANDLE_ALPHA),
+        hex(0xe88890)
+    );
+}
+
+/// The measured scheme of its own (`docs/evidence/breeze-offscreen/2026-12-01/`,
+/// `cfg-custom`): Window #f0e0d0, WindowText #204060, View DecorationFocus
+/// #e03050 and DecorationHover #20b040, as a light system states them.
+fn custom_system() -> SystemOverrides {
+    let os = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: Some(SurfaceColors::new(
+                Some(hex(0xf0e0d0)),
+                Some(hex(0x204060)),
+                None,
+                None,
+                None,
+            )),
+            ..OsSurfaceOverrides::default()
+        }),
+        kde_decoration_focus: Some(hex(0xe03050)),
+        kde_decoration_hover: Some(hex(0x20b040)),
+        ..OsColors::default()
+    };
+    SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    }
+}
+
+/// Under a system that states the window's colours and two distinct
+/// decorations, the handle of each state is derived from them, filled and
+/// outlined in the colour `scrollBarHandleColor` picks (breezehelper.cpp:277-303
+/// at breeze f0b1d75): at rest the focus colour at 0.35, with the pointer on
+/// the bar the focus colour at 0.5 with the focus pen, not the hover pen; on
+/// the handle the hover colour at 0.5 with the hover pen; in a view without
+/// the focus with the pointer on the bar the window text at 0.25 with its
+/// pen. Each fill is the measured pixel of that scheme
+/// (`docs/evidence/breeze-offscreen/2026-12-01/scrollbar_custom.txt`). No rule
+/// is dead.
+#[test]
+fn the_handle_s_states_under_a_system_with_distinct_decorations() {
+    let theme = light_with(custom_system());
+    let (window, window_text) = (hex(0xf0e0d0), hex(0x204060));
+    let (focus, hover) = (hex(0xe03050), hex(0x20b040));
+    let pen = |color| {
+        Stroke::uniform_aligned(
+            SCROLLBAR_HANDLE_PEN_WIDTH,
+            translucent(color, FRAME_CONTRAST_DEFAULT as f32),
+            StrokeAlign::Center,
+        )
+    };
+    for (state, fill, measured, stroke) in [
+        (
+            WidgetState::NONE,
+            overlay(window, focus, SCROLLBAR_FOCUSED_HANDLE_ALPHA),
+            0xeaa3a3,
+            pen(focus),
+        ),
+        (
+            WidgetState::HOVER_WITHIN,
+            overlay(window, focus, SCROLLBAR_HANDLE_ALPHA),
+            0xe88890,
+            pen(focus),
+        ),
+        (
+            WidgetState::HOVER,
+            overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
+            0x88c888,
+            pen(hover),
+        ),
+        (
+            WidgetState::HOVER.union(WidgetState::HOVER_WITHIN),
+            overlay(window, hover, SCROLLBAR_HANDLE_ALPHA),
+            0x88c888,
+            pen(hover),
+        ),
+        (
+            BAR_HOVER_UNFOCUSED,
+            overlay(window, window_text, SCROLLBAR_BAR_HOVER_HANDLE_ALPHA),
+            0xbcb8b4,
+            pen(window_text),
+        ),
+    ] {
+        let thumb = theme.scrollbar.thumb(state);
+        assert_eq!(solid(&thumb.fill), Some(fill), "{state:?}");
+        assert_eq!(fill, hex(measured), "{state:?}");
+        assert_eq!(thumb.stroke, stroke, "{state:?}");
+    }
+    let dead: Vec<_> = theme
+        .dead_rules()
+        .into_iter()
+        .filter(|(_, rules)| !rules.is_empty())
+        .collect();
+    assert!(dead.is_empty(), "{dead:?}");
 }
 
 const DECORATION_HOVER: Color = Color::rgb(1.0, 0.0, 1.0);
@@ -1828,7 +2007,8 @@ fn an_explicit_accent_writes_plasma_s_measured_colours() {
 }
 
 /// A derived colour that reads an accent setting follows the accent; one that
-/// reads none keeps Breeze's colour, and `S3` is unstated.
+/// reads none keeps Breeze's colour; `S3` and the focused `S4` are derived
+/// from the accent's DecorationFocus over Breeze's window colour.
 #[test]
 fn an_explicit_accent_moves_only_what_reads_its_settings() {
     let (_, accent, selection, ..) = MEASURED_ACCENT_RUN[0];
@@ -1847,7 +2027,23 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     assert_eq!(c.checkbox_frame, LIGHT.checkbox_frame);
     assert_eq!(c.toolbar_border, LIGHT.toolbar_border);
     assert_eq!(c.title_bar_background, LIGHT.title_bar_background);
-    assert_eq!(c.scrollbar_thumb_focused, None);
+    assert_ne!(c.accent, LIGHT.accent);
+    assert_eq!(
+        c.scrollbar_thumb_focused,
+        Some(overlay(
+            LIGHT.window_background,
+            c.accent,
+            SCROLLBAR_FOCUSED_HANDLE_ALPHA
+        ))
+    );
+    assert_eq!(
+        c.scrollbar_thumb_focused_bar_hover,
+        Some(overlay(
+            LIGHT.window_background,
+            c.accent,
+            SCROLLBAR_HANDLE_ALPHA
+        ))
+    );
     assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
 }
 
@@ -1910,8 +2106,19 @@ fn a_palette_replaces_the_settings_its_slots_name() {
     assert_eq!(c.title_bar_foreground, Some(p.foreground));
     assert_eq!(c.view_foreground_muted, Some(p.foreground_muted));
     assert_eq!(c.caret, Some(p.caret));
-    assert_eq!(c.scrollbar_thumb_focused, None);
     // Derived again from the settings in force.
+    assert_eq!(
+        c.scrollbar_thumb_focused,
+        Some(overlay(
+            p.window_bg,
+            p.accent,
+            SCROLLBAR_FOCUSED_HANDLE_ALPHA
+        ))
+    );
+    assert_eq!(
+        c.scrollbar_thumb_focused_bar_hover,
+        Some(overlay(p.window_bg, p.accent, SCROLLBAR_HANDLE_ALPHA))
+    );
     assert_eq!(
         c.checkbox_frame,
         mix(p.window_bg, p.foreground, LIGHT.frame_contrast)
@@ -2176,4 +2383,56 @@ fn list_grid_under_breeze_s_own_colours_is_the_constant() {
     let mut c = LIGHT;
     lay_system_over(&mut c, &OsColors::default());
     assert_eq!(c.contrast, CONTRAST_DEFAULT);
+}
+
+/// `menu.shortcut`: the menu's font in the item label's colour of each state
+/// at [`MENU_SHORTCUT_ALPHA`] (breezestyle.cpp:6153-6166 at breeze f0b1d75;
+/// measured, `docs/evidence/breeze-offscreen/2026-12-01/`), on Breeze's light
+/// and dark colours, a system's, a palette and an explicit accent; the
+/// disabled colour over the pressed one, as on the label. `translucent` stores
+/// the alpha as 179, where Breeze's shortcut measures 178. No rule is dead.
+#[test]
+fn the_menu_shortcut_is_the_item_label_at_0_7() {
+    let [light, dark] = both_schemes();
+    let (_, accent, ..) = MEASURED_ACCENT_RUN[0];
+    let themes = [
+        light,
+        dark,
+        light_with(custom_system()),
+        Theme::preset(Preset::KdeBreeze)
+            .with_palette(distinct_palette())
+            .resolve(&ThemeContext::light()),
+        Theme::preset(Preset::KdeBreeze)
+            .with_accent(hex(accent))
+            .resolve(&ThemeContext::light()),
+    ];
+    for (index, theme) in themes.iter().enumerate() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+            WidgetState::DISABLED.union(WidgetState::PRESSED),
+        ] {
+            let (shortcut, label) = (theme.menu.shortcut(state), theme.menu.item_label(state));
+            assert_eq!(
+                shortcut.color,
+                translucent(label.color, MENU_SHORTCUT_ALPHA),
+                "{index} {state:?}"
+            );
+            assert_eq!(shortcut.color.to_srgb8()[3], 179, "{index} {state:?}");
+            // The whole style but its colour is the label's, the state bits
+            // included: a shortcut rule missing for a state the label states
+            // (HOVER, whose colour is the rest one) shows in `from_state`.
+            let mut want = label;
+            want.color = shortcut.color;
+            assert_eq!(shortcut, want, "{index} {state:?}");
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{index} {dead:?}");
+    }
 }

@@ -1,0 +1,15 @@
+[light] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[light] screen logicalDPI 96.0 dpr 1.0
+[light] XDG_CONFIG_HOME cfg-light
+[light] font Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0 | fm height 18 ascent 14 descent 4 capHeight 9
+[light] verticalHeader defaultSectionSize 30 minimumSectionSize 30 sectionResizeMode Interactive | showGrid True | PM_HeaderDefaultSectionSizeVertical 30
+[light] row 0 'Cell 10': rowHeight 30 rowViewportPosition 0 | visualRect x=0 y=0 w=99 h=29 | cell background #ffffff | pixel below the rect (y=29) #c4c8cc
+[light] row 0 'Cell 10': ink rows y=9..18 (10 px) x=7..45 | inset above 9 px, below 10 px (visualRect top 0, bottom 28)
+[light] row 0: column x=2 y=-1..30: outside #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #c4c8cc #ffffff
+[light] row 1 'HEH': rowHeight 30 rowViewportPosition 30 | visualRect x=0 y=30 w=99 h=29 | cell background #ffffff | pixel below the rect (y=59) #c4c8cc
+[light] row 1 'HEH': ink rows y=40..48 (9 px) x=7..30 | inset above 10 px, below 10 px (visualRect top 30, bottom 58)
+[light] row 1: column x=2 y=29..60: #c4c8cc #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #c4c8cc #ffffff
+[light] row 2 'Row gy': rowHeight 30 rowViewportPosition 60 | visualRect x=0 y=60 w=99 h=29 | cell background #ffffff | pixel below the rect (y=89) #c4c8cc
+[light] row 2 'Row gy': ink rows y=70..81 (12 px) x=7..49 | inset above 10 px, below 7 px (visualRect top 60, bottom 88)
+[light] row 2: column x=2 y=59..90: #c4c8cc #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #ffffff #c4c8cc #ffffff
+[light] done

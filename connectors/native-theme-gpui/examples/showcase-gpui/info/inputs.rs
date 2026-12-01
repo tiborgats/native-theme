@@ -844,7 +844,22 @@ pub fn switch(
     disabled: bool,
     native: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let info = WidgetInfo::new("Switch");
+    // The label's side the showcase hands `Switch::label_side`
+    // (`demo::switch`), where the installed theme states one.
+    let info = WidgetInfo::new("Switch").instance(
+        "label side",
+        match native.and_then(|r| r.switch.label_side) {
+            Some(native_theme::LabelSide::Leading) => "switch.label_side Leading: the label before the track, in the reading direction, through Side::Left, which upstream keeps before the track in a right-to-left layout too (gpui-component/switch.rs, Switch::label_side)",
+            Some(native_theme::LabelSide::Trailing) => "switch.label_side Trailing: the label after the track, in the reading direction, through Side::Right, which upstream keeps after the track in a right-to-left layout too (gpui-component/switch.rs, Switch::label_side)",
+            None => "none stated at switch.label_side: gpui-component's own, the label after the track (gpui-component/switch.rs, Switch::label_side, Side::Right)",
+        },
+    );
+    // Where `variants::switch_color` cannot map the installed theme's checked
+    // track, the switch keeps upstream's and the info names the home.
+    let info = match native.map(native_theme_gpui::variants::switch_color) {
+        Some(read) => info.fill_read("on track", &read),
+        None => info,
+    };
     // The theme whose checked track the showcase hands `Switch::color`
     // (`demo::switch`): one `variants::switch_color` maps.
     let native = native.filter(|r| native_theme_gpui::variants::switch_color(r).is_ok());

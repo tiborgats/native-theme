@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 100, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 752, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 101, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 753, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,7 +349,7 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 100 rows of [`MODEL_ONLY`] (Surfaces 1 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
+/// the 101 rows of [`MODEL_ONLY`] (Surfaces 2 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
 /// UNMAPPABLE, Inputs 12 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED and 1
 /// UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
@@ -387,7 +387,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 43, 10],
-        [8, 62, 40, 16],
+        [8, 63, 40, 16],
         [17, 101, 38, 79],
         [3, 52, 41, 27],
         [5, 19, 15, 24],
@@ -1374,7 +1374,8 @@ const HOMES: &[&str] = &[
 /// a probe of the outline width states with it; and the six homes adwaita states that
 /// native-theme-egui-widgets draws (M5 B8): the expander frame's fill, the segments' own
 /// corners and the segmented control's track padding on each side, unmappable widgets-crate,
-/// as no egui `Style` field holds them. Each row has no `leaf` and
+/// as no egui `Style` field holds them; and the menu item's resting shortcut colour, which
+/// kde-breeze states since 0.8.1 and the menu's cell writes. Each row has no `leaf` and
 /// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -1407,6 +1408,7 @@ const MODEL_ONLY: &[&str] = &[
     "expander.header(PRESSED).fill",
     "input.field(PRESSED).stroke.color",
     "menu.item(HOVER).stroke.width",
+    "menu.shortcut(NONE).color",
     "scrollbar.thumb(NONE).corners",
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",

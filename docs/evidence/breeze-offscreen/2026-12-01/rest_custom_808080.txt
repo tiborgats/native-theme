@@ -1,0 +1,3 @@
+WindowText #204060 at 178/255 over #808080: #3d546a | at 0.7: #3c5369
+Text #14283c at 178/255 over #808080: #354351
+custom WindowText #204060 @0.25 over Window #f0e0d0: #bcb8b4 | over Base #faf8f5: #c3cad0

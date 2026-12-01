@@ -1,0 +1,33 @@
+[dark] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[dark] screen logicalDPI 96.0 dpr 1.0
+[dark] XDG_CONFIG_HOME cfg-dark
+[dark] cfg [Colors:Window] ForegroundInactive #a1a9b1 | [Colors:View] DecorationFocus #3daee9 DecorationHover #3daee9
+[dark] menu visible True size 324x233 font Noto Sans,36,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0 isActiveWindow True
+[dark] menu palette Active: Window=#202326 WindowText=#fcfcfc Base=#141618 Text=#fcfcfc Button=#292c30 ButtonText=#fcfcfc Highlight=#3daee9 HighlightedText=#fcfcfc PlaceholderText=#a1a9b1 BrightText=#ffffff Light=#393e43 Mid=#1c1f21 Dark=#131516
+[dark] menu palette Inactive: Window=#202326 WindowText=#fcfcfc Base=#141618 Text=#fcfcfc Button=#292c30 ButtonText=#fcfcfc Highlight=#1b4155 HighlightedText=#fcfcfc PlaceholderText=#a1a9b1 BrightText=#ffffff Light=#393e43 Mid=#1c1f21 Dark=#131516
+[dark] menu palette Disabled: Window=#1f2124 WindowText=#686a6c Base=#131517 Text=#606263 Button=#272a2e ButtonText=#6d6f72 Highlight=#1f2124 HighlightedText=#686a6c PlaceholderText=#42464a BrightText=#ffffff Light=#383d42 Mid=#1b1d20 Dark=#121415
+[dark] rest: activeAction None | mouseButtons 0
+[dark] rest enabled: actionGeometry (4, 4, 316, 75) | background sample (12,41) #1c1f22 | ink column runs [[24, 52], [60, 80], [87, 115], [145, 171], [174, 192], [197, 214], [219, 225], [232, 254], [261, 289]]
+[dark] rest enabled: background in the gap between label and shortcut (130,41) #1c1f22; right of the shortcut (292,41) #1c1f22
+[dark] rest enabled label: x=24..115 core #fcfcfc (count 1504) on #1c1f22; max distance 224; top [('#fcfcfc', 1504), ('#e8e8e8', 35), ('#dededf', 1)]
+[dark] rest enabled shortcut: x=145..289 core #b8b9ba (count 1788) on #1c1f22; max distance 156; top [('#b8b9ba', 1788), ('#aaabac', 19), ('#b6b7b8', 8), ('#b8b8b9', 5), ('#b0b1b2', 4)]
+[dark] rest disabled: actionGeometry (4, 79, 316, 75) | background sample (12,116) #1c1f22 | ink column runs [[24, 51], [61, 80], [88, 123], [137, 162], [166, 183], [189, 205], [211, 216], [224, 245], [253, 288]]
+[dark] rest disabled: background in the gap between label and shortcut (130,116) #1c1f22; right of the shortcut (291,116) #1c1f22
+[dark] rest disabled label: x=24..123 core #686a6c (count 1688) on #1c1f22; max distance 76; top [('#686a6c', 1688), ('#67696b', 4), ('#646768', 3), ('#66686b', 3), ('#636566', 3)]
+[dark] rest disabled shortcut: x=137..288 core #515355 (count 1942) on #1c1f22; max distance 54; top [('#515355', 1942), ('#4f5153', 49), ('#4c4e50', 11), ('#4a4c4e', 10), ('#525355', 9)]
+[dark] hover: activeAction HEH | mouseButtons 0
+[dark] hover enabled: actionGeometry (4, 4, 316, 75) | background sample (12,41) #264a5e | ink column runs [[24, 52], [61, 80], [88, 115], [145, 171], [174, 192], [197, 214], [219, 225], [232, 254], [261, 289]]
+[dark] hover enabled: background in the gap between label and shortcut (130,41) #264a5e; right of the shortcut (292,41) #264a5e
+[dark] hover enabled label: x=24..115 core #fcfcfc (count 1504) on #264a5e; max distance 214; top [('#fcfcfc', 1504), ('#e8eced', 35), ('#dfe4e7', 1)]
+[dark] hover enabled shortcut: x=145..289 core #bbc6cc (count 1793) on #264a5e; max distance 149; top [('#bbc6cc', 1793), ('#aebbc2', 19), ('#b9c4ca', 8), ('#b1bec5', 4), ('#b3bfc6', 3)]
+[dark] pressed: activeAction HEH | mouseButtons 1
+[dark] pressed enabled: actionGeometry (4, 4, 316, 75) | background sample (12,41) #3daee9 | ink column runs [[24, 52], [61, 80], [88, 115], [145, 170], [174, 192], [197, 214], [219, 225], [232, 254], [261, 289]]
+[dark] pressed enabled: background in the gap between label and shortcut (130,41) #3daee9; right of the shortcut (292,41) #3daee9
+[dark] pressed enabled label: x=24..115 core #fcfcfc (count 1504) on #3daee9; max distance 191; top [('#fcfcfc', 1504), ('#ebf5fa', 35), ('#e2f1f9', 1)]
+[dark] pressed enabled shortcut: x=145..289 core #c2e5f6 (count 1788) on #3daee9; max distance 133; top [('#c2e5f6', 1788), ('#b6dff5', 19), ('#c0e4f6', 8), ('#c2e4f6', 5), ('#bce2f6', 4)]
+[dark] pointer on disabled: activeAction None | mouseButtons 1
+[dark] pointer-on disabled: actionGeometry (4, 79, 316, 75) | background sample (12,116) #1c1f22 | ink column runs [[24, 51], [61, 80], [88, 123], [137, 162], [166, 183], [189, 205], [211, 216], [224, 245], [253, 288]]
+[dark] pointer-on disabled: background in the gap between label and shortcut (130,116) #1c1f22; right of the shortcut (291,116) #1c1f22
+[dark] pointer-on disabled label: x=24..123 core #686a6c (count 1688) on #1c1f22; max distance 76; top [('#686a6c', 1688), ('#67696b', 4), ('#646768', 3), ('#66686b', 3), ('#636566', 3)]
+[dark] pointer-on disabled shortcut: x=137..288 core #515355 (count 1942) on #1c1f22; max distance 54; top [('#515355', 1942), ('#4f5153', 49), ('#4c4e50', 11), ('#4a4c4e', 10), ('#525355', 9)]
+[dark] done

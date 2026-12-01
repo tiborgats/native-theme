@@ -61,15 +61,16 @@
 //!   highlight 4.5 and draws a table's square"; spec §5: a `QTableView`'s
 //!   highlight covers the full cell). The row's label: the text of a view without the focus's
 //!   selection over the selection's, the disabled colour over both;
-//! - the scroll bar's handle: the handle of a view without the focus with the
-//!   pointer on the bar but off the handle (`HOVER_WITHIN | UNFOCUSED_VIEW`)
-//!   over that view's handle (`UNFOCUSED_VIEW`), its rule after that one;
-//!   the hovered and the pressed handle over both, their rules last, as the
-//!   pointer on the handle is on the bar too and 0.7.2's hovered handle has
-//!   one colour whatever the view's focus (`scrollbar.thumb_hover_color`:
-//!   platform-facts.md (§2.8)). In the view that has the focus no source
-//!   states the handle with the pointer on the bar but off the handle: that
-//!   query (`HOVER_WITHIN`) returns the focused view's handle at rest. The
+//! - the scroll bar's handle: the handle of the view that has the focus with
+//!   the pointer on the bar but off the handle (`HOVER_WITHIN`, not in a view
+//!   without the focus) first, over that view's handle at rest; the handle of
+//!   a view without the focus with the pointer on the bar but off the handle
+//!   (`HOVER_WITHIN | UNFOCUSED_VIEW`) over that view's handle
+//!   (`UNFOCUSED_VIEW`), its rule after that one; the hovered and the pressed
+//!   handle over all of them, their rules last, as the pointer on the handle
+//!   is on the bar too and 0.7.2's hovered handle has one colour whatever the
+//!   view's focus (`scrollbar.thumb_hover_color`: platform-facts.md (§2.8);
+//!   measured, `docs/evidence/breeze-offscreen/2026-12-01/`). The
 //!   handle's outline (`S2`) follows the same rules: DecorationFocus's pen at
 //!   rest, WindowText's in a view without the focus, DecorationHover's on the
 //!   hovered and the pressed handle, as `scrollBarHandleColor` picks the
@@ -126,9 +127,12 @@
 //!   rationale, L2: such a view's rows are "drawn … from the Inactive
 //!   group"). Against the rationale's measurements the rule gives the
 //!   outline's edge pixel exactly (#cce5f7 / #1a3a4b, under E5's
-//!   half-covered pixel) and the row's fill within one 8-bit step (#edf6fc /
-//!   #16232a over the view, measured #ecf5fb / #16232b); that residual is
-//!   not explained.
+//!   half-covered pixel) and the row's fill within one 8-bit step: over the
+//!   view through `kcu_overlay` the stored fill gives #edf6fc against the
+//!   measured #ecf5fb in light, and #16232b, exact, in dark. Qt composites
+//!   the Inactive Highlight, which it holds in 16 bits (not the 8-bit
+//!   #c2e0f5 / #1b4155), at 0.3 in 16 bits; the builder holds both in 8 bits
+//!   (`docs/evidence/breeze-offscreen/2026-12-01/`).
 //! - `L3`, a selected row under the pointer: `Highlight.lighter(110)`
 //!   (breezestyle.cpp:4876 at breeze f0b1d75), through the clean-room
 //!   `qt_lighter`, on Breeze's colours and on the system's; in a view without
@@ -145,16 +149,19 @@
 //! - `S1`, the scroll bar's line along its inner edge, and `S2`, the
 //!   handle's outline: their sources are on the builder's `scrollbar`.
 //! - `S3`, the handle in the view that has the focus: Breeze's measured
-//!   colour. Under the system's colours, a palette or an explicit accent the
-//!   handle at rest is the plain handle in every view, as 0.7.2 draws it
-//!   under the system's colours: Breeze's rule, `focusColor()`
-//!   (platform-facts.md (§2.8)), through the idle handle's overlay gives
-//!   #d0e4ef / #253b48 on Breeze's colours, not the measured #b1d9ef /
-//!   #2a546b, so no derivation from another scheme's colours is stated.
-//! - `S4`, the handle of a view without the focus with the pointer on the
-//!   bar but off the handle: the idle handle's overlay at the factor 1
+//!   colour, #b1d9ef / #2a546b, which `focusColor()`, View's DecorationFocus,
+//!   from 1.0, times 0.7 off the bar, overlaid at 0.5 over the window
+//!   ([`SCROLLBAR_FOCUSED_HANDLE_ALPHA`]; platform-facts.md (§2.8)) gives to
+//!   the byte; under the system's colours, a palette or an explicit accent it
+//!   is derived so from the window's and the focus colour in force, and a
+//!   system that does not state both keeps the plain handle in every view,
+//!   as 0.7.2 draws it.
+//! - `S4`, the handle with the pointer on the bar but off the handle: in a
+//!   view without the focus the idle handle's overlay at the factor 1
 //!   instead of 0.7 (platform-facts.md (§2.8)), from the window's colours
-//!   where they are stated.
+//!   where they are stated; in the view that has the focus the focus
+//!   colour's at the factor 1, #96cfed / #2f6888 (measured), derived as
+//!   `S3`'s.
 //! - `Z2`, the dialog's size limits: unstated, as no source gives KDE's
 //!   (spec §5); 0.7.2's are uncited, a listed difference of the parity tests.
 //!
@@ -193,7 +200,7 @@
 //! states 0.7.2 has no field for (spec §5, "Issue #4's leftovers and their
 //! homes": `L2`, `L3`, `L4`, `S3`, `S4`, `Z2`); Breeze's `kstyle/` at
 //! f0b1d75 and qtbase at v6.11.0, each cited where used, for `L3`, `L4`'s
-//! padding, `S1` and `S2`.
+//! padding, `S1` to `S4` and the menu's shortcut.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -316,10 +323,16 @@ struct SchemeColors {
     tooltip_background: Color,
     tooltip_foreground: Color,
     selection_unfocused_foreground: Color,
-    /// The handle in the view that has the focus: Breeze's measured colour,
-    /// which no derivation from the scheme's colours reproduces, so none
-    /// where the system's colours, a palette or an explicit accent apply.
+    /// The handle in the view that has the focus with the pointer off the
+    /// bar: Breeze's measured colour, which [`derive()`] reproduces from the
+    /// window's colour and the focus colour
+    /// ([`SCROLLBAR_FOCUSED_HANDLE_ALPHA`]); under the system's colours only
+    /// where the system states both, else none (the plain handle).
     scrollbar_thumb_focused: Option<Color>,
+    /// The handle in the view that has the focus with the pointer on the bar
+    /// but off the handle: Breeze's measured colour, derived as
+    /// `scrollbar_thumb_focused` is at [`SCROLLBAR_HANDLE_ALPHA`].
+    scrollbar_thumb_focused_bar_hover: Option<Color>,
     /// The handle of a view without the focus with the pointer on the bar
     /// but off the handle: no constant; [`resolve`] computes it from the
     /// window's colours ([`bar_hover_handle`]), under the system's colours
@@ -695,8 +708,13 @@ const LIGHT: SchemeColors = SchemeColors {
     // (BreezeLight.colors:137, breeze v6.7.5)
     selection_unfocused_foreground: srgb8(0x2326_29ff),
     // `scrollbar.thumb` in the view that has the focus: docs/issues/0004_kde-leftovers-rationale.md
-    // (S3): measured #b1d9ef (docs/evidence/breeze-offscreen/2026-11-13/)
+    // (S3): measured #b1d9ef (docs/evidence/breeze-offscreen/2026-11-13/,
+    // docs/evidence/breeze-offscreen/2026-12-01/)
     scrollbar_thumb_focused: Some(srgb8(0xb1d9_efff)),
+    // `scrollbar.thumb` in the view that has the focus, the pointer on the bar but off the
+    // handle: platform-facts.md (§2.8): measured #96cfed
+    // (docs/evidence/breeze-offscreen/2026-12-01/)
+    scrollbar_thumb_focused_bar_hover: Some(srgb8(0x96cf_edff)),
     scrollbar_thumb_bar_hover: None,
     caret: None,
     view_foreground_muted: None,
@@ -1153,8 +1171,13 @@ const DARK: SchemeColors = SchemeColors {
     // (BreezeDark.colors:138, breeze v6.7.5)
     selection_unfocused_foreground: srgb8(0xfcfc_fcff),
     // `scrollbar.thumb` in the view that has the focus: docs/issues/0004_kde-leftovers-rationale.md
-    // (S3): measured #2a546b (docs/evidence/breeze-offscreen/2026-11-13/)
+    // (S3): measured #2a546b (docs/evidence/breeze-offscreen/2026-11-13/,
+    // docs/evidence/breeze-offscreen/2026-12-01/)
     scrollbar_thumb_focused: Some(srgb8(0x2a54_6bff)),
+    // `scrollbar.thumb` in the view that has the focus, the pointer on the bar but off the
+    // handle: platform-facts.md (§2.8): measured #2f6888
+    // (docs/evidence/breeze-offscreen/2026-12-01/)
+    scrollbar_thumb_focused_bar_hover: Some(srgb8(0x2f68_88ff)),
     scrollbar_thumb_bar_hover: None,
     caret: None,
     view_foreground_muted: None,
@@ -2139,6 +2162,18 @@ const SCROLLBAR_IDLE_HANDLE_ALPHA: f32 = 0.175;
 /// breeze f0b1d75; docs/platform-facts.md §2.8.
 const SCROLLBAR_BAR_HOVER_HANDLE_ALPHA: f32 = 0.25;
 
+/// The alpha of the focus colour over the window in a Breeze scroll-bar handle
+/// of the view that has the focus, the pointer off the bar: the handle colour
+/// `focusColor()`, View's `DecorationFocus`, at 1.0 (breezehelper.cpp:298-299),
+/// times 0.7 off the bar (breezestyle.cpp:6401-6403), filled at half of that
+/// over the window (breezehelper.cpp:1284, :349-355; breezestyle.cpp:6405) at
+/// breeze f0b1d75, 1.0 × 0.7 × 0.5; platform-facts.md (§2.8). Through
+/// `kcu_overlay` it gives the measured #b1d9ef / #2a546b on Breeze's colours
+/// and #eaa3a3 on a scheme of its own
+/// (`docs/evidence/breeze-offscreen/2026-12-01/`). With the pointer on the bar
+/// the factor is 1, [`SCROLLBAR_HANDLE_ALPHA`].
+const SCROLLBAR_FOCUSED_HANDLE_ALPHA: f32 = 0.35;
+
 /// The alpha of the button text a checked flat Breeze button is filled
 /// with, `alphaColor(palette.buttonText().color(), 0.125)`
 /// (breezehelper.cpp:681-684 at breeze f0b1d75; docs/platform-facts.md §2.13).
@@ -2163,6 +2198,14 @@ const MENU_PANEL_MIX: f64 = 0.3;
 /// WindowText, 0.15)` (breezehelper.cpp:172-175, breezestyle.cpp:6021-6049 at
 /// breeze f0b1d75; docs/platform-facts.md §2.6).
 const MENU_HOVER_OUTLINE_MIX: f64 = 0.15;
+
+/// The opacity Breeze draws a menu item's shortcut at, in the item label's
+/// colour role and font: `WindowText`, `HighlightedText` on a pressed item,
+/// the Disabled group's on a disabled one (`drawMenuItemControl`,
+/// breezestyle.cpp:6153-6166 at breeze f0b1d75; platform-facts.md (§2.6)).
+/// Breeze's shortcut measures 178/255 where [`translucent`] stores 179
+/// (`docs/evidence/breeze-offscreen/2026-12-01/`).
+const MENU_SHORTCUT_ALPHA: f32 = 0.7;
 
 /// The alpha of the hover decoration a hovered, unselected Breeze tab is
 /// filled with, `alphaColor(hoverColor(palette), 0.2)` (breezehelper.cpp:1497
@@ -2276,8 +2319,6 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     );
     replace(&mut c.toolbar_background, header_bg);
     c.caret = focus.or(c.caret);
-    // Breeze's measured pixel is not another scheme's colour.
-    c.scrollbar_thumb_focused = None;
 
     derive(
         c,
@@ -2304,10 +2345,9 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// spec §8, "The KDE part", *Palette* and *Explicit accent*, state: each
 /// setting a slot names replaced by the slot's colour, then the six settings
 /// Plasma writes from the accent replaced by what it writes over them
-/// ([`lay_accent_over`]); a derived colour that reads a replaced setting is
-/// derived again from the settings in force, every other one kept. Under
-/// either the handle of the view that has the focus (`S3`) is unstated:
-/// Breeze's measured pixel is not another scheme's colour.
+/// ([`lay_accent_over`]); a derived colour that reads a replaced setting, the
+/// handle of the view that has the focus (`S3`) among them, is derived again
+/// from the settings in force, every other one kept.
 fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Option<Color>) {
     let by_palette = palette.is_some();
     if let Some(p) = palette {
@@ -2323,7 +2363,6 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
         value: Some(value),
         laid: by,
     };
-    c.scrollbar_thumb_focused = None;
     // The selection's pair and the two decorations: both layers state them.
     derive(
         c,
@@ -2598,6 +2637,15 @@ fn derive(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         .map(|[bg, fg]| bar_hover_handle(bg, fg));
     if bar_hover.is_some() || rule == Recompute::WhereEveryInputIsLaid {
         c.scrollbar_thumb_bar_hover = bar_hover;
+    }
+    // Unstated under the system's colours where they do not state both, so that a system's focus
+    // colour is never paired with Breeze's window colour.
+    let focused = rule.given([s.window_bg, s.focus]);
+    if focused.is_some() || rule == Recompute::WhereEveryInputIsLaid {
+        c.scrollbar_thumb_focused =
+            focused.map(|[bg, fc]| overlay(bg, fc, SCROLLBAR_FOCUSED_HANDLE_ALPHA));
+        c.scrollbar_thumb_focused_bar_hover =
+            focused.map(|[bg, fc]| overlay(bg, fc, SCROLLBAR_HANDLE_ALPHA));
     }
     replace(
         &mut c.progress_fill,
@@ -3769,7 +3817,9 @@ fn list(
     // `L2`: a view without the focus draws its rows from the Inactive group
     // (docs/issues/0004_kde-leftovers-rationale.md, L2), so its hovered row takes the inactive
     // selection colour at the alphas of a focused view's (E5): derived, the outline's measured
-    // pixel exact and the fill's within one 8-bit step, a residual not explained.
+    // pixel exact and the fill's within one 8-bit step, as Qt composites the 16-bit Inactive
+    // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
+    // (docs/evidence/breeze-offscreen/2026-12-01/).
     let inactive_highlight = c.selection_unfocused_background;
     // `L4`: a text-only row's content inset from the row's rectangle, the highlight's margin,
     // Breeze's item padding and, left and right, Qt's text margin.
@@ -3912,9 +3962,11 @@ fn list(
 /// The scroll bar: a groove without fill and a handle of exact thicknesses
 /// across the bar; the handle at rest is the focused view's handle (spec §5,
 /// `S3`) where stated, with 0.7.2's plain handle in a view without the focus,
-/// else the plain handle in every view; in a view without the focus with the
-/// pointer on the bar but off the handle, the handle of `S4` where stated;
-/// the hovered one serves the pressed one too (`scrollbar.thumb_active_color`:
+/// else the plain handle in every view; with the pointer on the bar but off
+/// the handle, the handle of `S4` where stated: the focus colour at the factor
+/// 1 in the view that has the focus, the window text at the factor 1 in a
+/// view without it; the hovered one serves the pressed one too
+/// (`scrollbar.thumb_active_color`:
 /// platform-facts.md (§2.8), "no pressed colour of its own, the hovered
 /// one").
 ///
@@ -3925,7 +3977,10 @@ fn list(
 /// breezestyle.cpp:8213-8232 at breeze f0b1d75, `QStyle::alignedRect`
 /// through `visualAlignment`, qstyle.cpp:2180-2212 and
 /// qguiapplication_p.h:176-186 at qtbase v6.11.0; measured from left to right
-/// on a vertical bar, docs/evidence/breeze-offscreen/2026-11-13/). `S2`: the
+/// on a vertical bar, docs/evidence/breeze-offscreen/2026-11-13/, and on both
+/// bars in both directions, a vertical bar's column `x = 0` from left to
+/// right and `x = width - 1` from right to left, a horizontal bar's top row
+/// in both, docs/evidence/breeze-offscreen/2026-12-01/). `S2`: the
 /// handle's outline, the handle's own colour at alpha frameContrast in every
 /// state, centred on the fill's edge half a pen inside the handle
 /// (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287,
@@ -3986,6 +4041,13 @@ fn scrollbar(c: &SchemeColors, direction: Direction) -> ScrollbarWidget {
             PartProp::Corners(Corners::pill()),
         ]),
         SCROLLBAR_THUMB_WIDTH,
+    )
+    // `S4` in the view that has the focus: the focus colour at the factor 1, its pen kept.
+    .rules(
+        c.scrollbar_thumb_focused_bar_hover.map(|_| {
+            RuleSelector::on(WidgetState::HOVER_WITHIN).except(WidgetState::UNFOCUSED_VIEW)
+        }),
+        c.scrollbar_thumb_focused_bar_hover.map(fill),
     )
     // `scrollbar.thumb_color`: platform-facts.md (§2.8), the handle at rest with the pointer off
     // the bar, stated for `UNFOCUSED_VIEW` (spec §2, `from_state`) also where the view with the
@@ -4412,8 +4474,10 @@ fn spinner(roles: &ColorRoles) -> SpinnerWidget {
 /// the menu font `font` in the window text (0.7.2: `menu.font` is
 /// `defaults.font` where unstated), the accent's text on the pressed
 /// DecorationFocus (spec §8, *Text on a fill*), the disabled window text
-/// when disabled; 16 px icons; separators in `separatorColor()`. The item's
-/// padding is on the physical sides of `direction`.
+/// when disabled; the shortcut in the menu font and the label's colour of each
+/// state at [`MENU_SHORTCUT_ALPHA`]; 16 px icons; separators in
+/// `separatorColor()`. The item's padding is on the physical sides of
+/// `direction`.
 fn menu(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -4474,6 +4538,23 @@ fn menu(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
+    // `menu.shortcut`: platform-facts.md (§2.6): the item label's colour of each state at
+    // MENU_SHORTCUT_ALPHA, in the label's order of precedence.
+    let shortcut_color = |color: Color| translucent(color, MENU_SHORTCUT_ALPHA);
+    let shortcut = RuleBuilder::new(label(font, Some(shortcut_color(c.window_foreground))))
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [TextProp::Color(shortcut_color(c.window_foreground))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
+            [TextProp::Color(shortcut_color(roles.accent.foreground))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(shortcut_color(c.disabled_text))],
+        )
+        .build();
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(MENU_ICON_SIZE)])
         .build();
@@ -4485,7 +4566,7 @@ fn menu(
         panel,
         item,
         item_label,
-        RuleBuilder::new(TextStyle::default()).build(),
+        shortcut,
         icon,
         RuleBuilder::new(IconStyle::default()).build(),
         separator,

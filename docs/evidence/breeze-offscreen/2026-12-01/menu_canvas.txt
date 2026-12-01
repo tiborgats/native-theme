@@ -1,0 +1,8 @@
+[light] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[light] screen logicalDPI 96.0 dpr 1.0
+[light] app palette: WindowText #232629 | label side most frequent [('#232629', 1504), ('#3025252b', 70), ('#10202030', 53)] | shortcut side most frequent [('#b222272a', 1788), ('#4e24272b', 44), ('#2d222828', 37)]
+[light] WindowText #ffffff: WindowText #ffffff | label side most frequent [('#ffffff', 1504), ('#30ffffff', 70), ('#10ffffff', 53)] | shortcut side most frequent [('#b2ffffff', 1788), ('#4effffff', 44), ('#2dffffff', 37)]
+[custom] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[custom] screen logicalDPI 96.0 dpr 1.0
+[custom] app palette: WindowText #204060 | label side most frequent [('#204060', 1504), ('#30204060', 70), ('#10204060', 53)] | shortcut side most frequent [('#b2204060', 1788), ('#4e21415f', 44), ('#2d223e60', 37)]
+[custom] WindowText #ffffff: WindowText #ffffff | label side most frequent [('#ffffff', 1504), ('#30ffffff', 70), ('#10ffffff', 53)] | shortcut side most frequent [('#b2ffffff', 1788), ('#4effffff', 44), ('#2dffffff', 37)]

@@ -1,0 +1,28 @@
+[weak] platform offscreen | style breeze Breeze::Style | Qt 6.12.0 | PySide6 6.12.0
+[weak] screen logicalDPI 96.0 dpr 1.0
+[weak] XDG_CONFIG_HOME cfg-weak
+[weak] breezerc: [Style] | MenuItemDrawStrongFocus=false |  | RTL False
+[weak] cfg [Colors:View] DecorationFocus #3daee9 DecorationHover #3daee9
+[weak] menu 114x95 | Edit actionGeometry (4, 33, 106, 29) | font Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+[weak] rest: panel #f4f5f5 | text+shortcut ink bbox x=21..82 y=42..51
+[weak] hover: activeAction Edit | pixels changed vs rest: 25
+[weak] hover: changed bbox x=20..44 y=58..58 | colours [('#3daee9', 25)]
+[weak] hover: row y=58: 25 px x=20..44 colours [('#3daee9', 25)]
+[weak] hover: columns changed over (nearly) the whole item height: []
+[weak] hover: fill sample at (12,47) #f4f5f5; row y=47 x=3..10: ['#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5']; x=103..110: ['#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5']
+[weak] pressed: activeAction Edit | pixels changed vs rest: 317
+[weak] pressed: changed bbox x=20..83 y=42..58 | colours [('#fcfcfc', 37), ('#f4f5f5', 35), ('#f7f8f8', 34), ('#f5f6f6', 26), ('#fbfbfb', 25), ('#3daee9', 25)]
+[weak] pressed: row y=42: 6 px x=32..68 colours [('#f7f8f8', 1), ('#fefefe', 1), ('#fdfdfd', 1)]
+[weak] pressed: row y=43: 27 px x=21..83 colours [('#fcfcfc', 6), ('#ffffff', 4), ('#f7f8f8', 2)]
+[weak] pressed: row y=44: 29 px x=21..82 colours [('#f4f5f5', 8), ('#f5f6f6', 6), ('#f6f7f7', 3)]
+[weak] pressed: row y=45: 35 px x=21..79 colours [('#fcfcfc', 5), ('#fefefe', 5), ('#f9f9f9', 4)]
+[weak] pressed: row y=46: 29 px x=21..79 colours [('#f4f5f5', 4), ('#f5f6f6', 4), ('#f7f8f8', 4)]
+[weak] pressed: row y=47: 38 px x=21..82 colours [('#fcfcfc', 6), ('#fbfbfb', 6), ('#ffffff', 5)]
+[weak] pressed: row y=48: 23 px x=21..79 colours [('#f7f8f8', 6), ('#fcfcfc', 3), ('#fefefe', 3)]
+[weak] pressed: row y=49: 25 px x=21..79 colours [('#fcfcfc', 4), ('#f7f8f8', 4), ('#f6f7f7', 3)]
+[weak] pressed: row y=50: 41 px x=21..82 colours [('#f4f5f5', 13), ('#f5f6f6', 3), ('#f7f8f8', 3)]
+[weak] pressed: row y=51: 39 px x=21..83 colours [('#fcfcfc', 6), ('#ffffff', 4), ('#fefefe', 4)]
+[weak] pressed: row y=58: 25 px x=20..44 colours [('#3daee9', 25)]
+[weak] pressed: columns changed over (nearly) the whole item height: []
+[weak] pressed: fill sample at (12,47) #f4f5f5; row y=47 x=3..10: ['#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5']; x=103..110: ['#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5', '#f4f5f5']
+[weak] done

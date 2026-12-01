@@ -6833,6 +6833,10 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
             let shortcut = text(binding(key))
                 .text(&font, &r.typography)
                 .wrapping(text::Wrapping::None);
+            let shortcut = match menu_shortcut_color(r) {
+                Some(colour) => shortcut.color(colour),
+                None => shortcut,
+            };
             match id {
                 Some("chrome.menu.theme.preferences") => {
                     Element::from(tagged("chrome.menu.theme.preferences.shortcut", shortcut))
@@ -11607,6 +11611,16 @@ fn tab_layout_route(
     Some(route)
 }
 
+/// A menu row's shortcut colour under `r`: `menu.shortcut(NONE).color`,
+/// set on the shortcut's `Text` where stated; `None` where unstated, the
+/// `Text` then drawn in the row button's text colour of each status
+/// ([`menu_row`]; iced_widget 0.14.2 src/button.rs:401-410). A `Text`'s own
+/// colour wins over its button's (iced_core 0.14.0 src/widget/text.rs:355),
+/// so a stated one stays on a hovered or pressed row.
+fn menu_shortcut_color(r: &native_theme::ResolvedTheme) -> Option<Color> {
+    native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE))
+}
+
 /// The route of a window menu's colour home `home` under `r`, of a title
 /// of the menu bar where `title` ([`menu_title`]), else of a menu's row or
 /// panel ([`menu_row`], [`menu_bar_style`]): what the function draws of the
@@ -11746,6 +11760,14 @@ fn menu_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -> Optio
         }
         "menu.item_label(PRESSED).color" => {
             "menu_row: the Pressed text_color, menu.item_label(PRESSED).color"
+        }
+        "menu.shortcut(NONE).color" if menu_shortcut_color(r).is_none() => {
+            "not drawn: menu.shortcut(NONE).color is unstated, so the shortcut's Text takes the \
+             row's text_color in each status (menu_row)"
+        }
+        "menu.shortcut(NONE).color" => {
+            "menu_shortcut_color: the shortcut Text's own colour, menu.shortcut(NONE).color, in \
+             every status of the row"
         }
         "popover.panel.stroke.color" if menu_frame(r).stated.contains(PartStated::STROKE) => {
             if m.panel(WidgetState::NONE)
@@ -13757,6 +13779,15 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
         "Menu" => vec![
             "menu width: its widest row, the label and the shortcut \
              layout.widget_gap apart (none where unstated) inside the row's padding"
+                .into(),
+        ],
+        // A stated shortcut colour is the shortcut Text's own
+        // ([`menu_shortcut_color`]), which the row's status does not reach.
+        "Menu shortcut" if menu_shortcut_color(state.shown()).is_some() => vec![
+            "shortcut colour on a hovered or pressed row: menu.shortcut(NONE).color, as at \
+             rest: iced's button gives its status to its own text colour, not to a child Text \
+             with a colour of its own (iced_widget 0.14.2 src/button.rs:401-410, iced_core \
+             0.14.0 src/widget/text.rs:355), so a pressed row's shortcut keeps its rest colour"
                 .into(),
         ],
         "Menu shortcut" => vec!["shortcut colour: the row's label colour".into()],
@@ -37797,6 +37828,7 @@ mod tests {
             // The one colour it draws an OS icon theme's icon in on Save.
             "disabled_tool_tint" => format!("{:?}", disabled_tool_tint(r)),
             "menu_row" => buttons(&theme, &menu_row(r)),
+            "menu_shortcut_color" => format!("{:?}", menu_shortcut_color(r)),
             "menu_title" => [false, true]
                 .map(|open| buttons(&theme, &menu_title(r, open)))
                 .join("|"),
@@ -43954,6 +43986,134 @@ mod tests {
         } else {
             Err(format!("{failures:#?}"))
         }
+    }
+
+    /// A menu row's shortcut is lettered `menu.shortcut(NONE).color`, its
+    /// `Text`'s own colour ([`menu_shortcut_color`]), under kde-breeze, which
+    /// states it apart from the row's text at rest, in both schemes; under
+    /// adwaita, which states none, no colour is set, so the shortcut takes the
+    /// row button's text colour ([`menu_row`]). The Widget Info route line
+    /// says which.
+    #[test]
+    fn the_menu_shortcut_takes_its_stated_colour_else_the_rows() -> Result<(), String> {
+        let id = "chrome.menu.theme.preferences.shortcut";
+        let home = "menu.shortcut(NONE).color";
+        let mut failures = Vec::new();
+        for dark in [false, true] {
+            let label = format!("kde-breeze dark {dark}");
+            let state = loaded("kde-breeze", dark);
+            let r = state.shown();
+            let stated = native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE));
+            let row = menu_row(r)(&state.current_theme, button::Status::Active).text_color;
+            if stated.is_none() || menu_shortcut_color(r) != stated || stated == Some(row) {
+                failures.push(format!(
+                    "{label}: the shortcut's colour is {:?}, menu.shortcut(NONE).color {stated:?}, \
+                     the row's text {row:?}",
+                    menu_shortcut_color(r)
+                ));
+            }
+            let route = menu_home_route(r, id, home);
+            if !route
+                .as_deref()
+                .is_some_and(|line| line.starts_with("menu_shortcut_color: "))
+            {
+                failures.push(format!("{label}: the route is {route:?}"));
+            }
+            let label = format!("adwaita dark {dark}");
+            let state = loaded("adwaita", dark);
+            let r = state.shown();
+            let stated = native_theme_iced::text_color_of(&r.menu.shortcut(WidgetState::NONE));
+            if stated.is_some() || menu_shortcut_color(r).is_some() {
+                failures.push(format!(
+                    "{label}: menu.shortcut(NONE).color is {stated:?}, the shortcut's own \
+                     colour {:?}, where the row's text is wanted",
+                    menu_shortcut_color(r)
+                ));
+            }
+            let route = menu_home_route(r, id, home);
+            if !route
+                .as_deref()
+                .is_some_and(|line| line.starts_with("not drawn: "))
+            {
+                failures.push(format!("{label}: the route is {route:?}"));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("{failures:#?}"))
+        }
+    }
+
+    /// The Theme menu, held open ([`held_menu`]), draws Preferences'
+    /// shortcut in `menu.shortcut(NONE).color` ([`menu_shortcut_color`],
+    /// `tagged_entry`): under kde-breeze light with the colour patched to
+    /// #ff00ff, which no other text of the menu has, pixels of it lie inside
+    /// the shortcut's rectangle; under adwaita light, which states no
+    /// shortcut, the rectangle holds the drawn text and none of it. A pixel
+    /// counts as the colour where its green lies 60 below both its red and
+    /// its blue, as the magenta's edge pixels blended over the menu's grey
+    /// panel do, whatever font CI's runner draws the text in.
+    #[test]
+    fn the_menu_shortcut_is_drawn_in_its_stated_colour() -> Result<(), String> {
+        let id = "chrome.menu.theme.preferences.shortcut";
+        let theme_menu = held_menu("theme")?;
+        let magenta = |p: &[u8; 4]| {
+            let [r, g, b, _] = p.map(i32::from);
+            g + 60 < r && g + 60 < b
+        };
+        for (preset, patched) in [("kde-breeze", true), ("adwaita", false)] {
+            let mut state = State {
+                accessibility: native_theme_iced::AccessibilityPreferences::default(),
+                held_menu: Some(theme_menu),
+                ..State::default()
+            };
+            if !state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light) {
+                return Err(format!("{preset} does not install"));
+            }
+            if patched {
+                for next in [&mut state.resolved, &mut state.inactive] {
+                    *next = with_home(next, "menu.shortcut(NONE).color", "#ff00ff")
+                        .ok_or("no patch reaches menu.shortcut(NONE).color")?;
+                }
+            } else if menu_shortcut_color(state.shown()).is_some() {
+                return Err(format!("{preset} now states a menu shortcut"));
+            }
+            let (image, rects, scale) = frame_after(
+                &state,
+                view(&state),
+                Size::new(WINDOW_SIZE.0, WINDOW_SIZE.1),
+                |ui| {
+                    // The held menu opens on the frames after the first.
+                    for _ in 0..2 {
+                        let _ = ui.simulate([Event::Window(iced::window::Event::RedrawRequested(
+                            std::time::Instant::now(),
+                        ))]);
+                    }
+                },
+            );
+            let rect = rects
+                .get(id)
+                .copied()
+                .ok_or_else(|| format!("{preset}: {id} is not drawn with the Theme menu held"))?;
+            let pixels = pixels_in(&image, rect, scale);
+            let inked = pixels.iter().filter(|p| magenta(p)).count();
+            let ground = pixels.first().copied();
+            let text = pixels.iter().filter(|p| Some(**p) != ground).count();
+            if patched && inked == 0 {
+                return Err(format!(
+                    "{preset}: no pixel of {} in {rect:?} is menu.shortcut(NONE).color",
+                    pixels.len()
+                ));
+            }
+            if !patched && (inked != 0 || text == 0) {
+                return Err(format!(
+                    "{preset}: {inked} magenta and {text} text pixels of {} in {rect:?}",
+                    pixels.len()
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Issue #4's leftovers, E3: a menu-bar title takes the bar's own fills,

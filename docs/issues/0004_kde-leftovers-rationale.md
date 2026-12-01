@@ -474,6 +474,13 @@ painting, lacks a value that can be reproduced, or does not fit the budget (§4)
   exactly; the fill over the view's background comes out #edf6fc / #16232a, one 8-bit step from
   the measured values in both schemes, which is not explained (`docs/todo.md`, *KDE: what
   0.8.0's first slice left of issue #4's list and scroll bar items*).
+  *0.8.1 (2026-12-01):* explained. Qt holds the Inactive Highlight in 16 bits, not as the
+  8-bit #c2e0f5 / #1b4155, and composites it at 0.3 in 16 bits; the builder holds both
+  in 8 bits. Through `kcu_overlay` at the stored values the light fill is #edf6fc against
+  Qt's #ecf5fb, one step, and the dark one #16232b, exact (#16232a was a test's floating
+  compositing); with the 16-bit Inactive Highlight at 0.3 both come out exactly
+  (`docs/evidence/breeze-offscreen/2026-12-01/`, `l2_qt.txt`, `l2_recompute.txt`). No
+  value changed.
 - **A selected row under the pointer (L3).** Breeze fills it with
   `Highlight.lighter(110)`, #44bfff (`st:4876`; measured). The reader would compute it
   with `QColor::lighter`, which is Qt's (LGPL): only a clean-room description may be
@@ -505,6 +512,15 @@ painting, lacks a value that can be reproduced, or does not fit the budget (§4)
   in a colour of its own at rest, under the pointer and pressed (measured, E2); the
   model has no field for it in any state. A new backlog entry; no showcase draws a
   shortcut in another colour than the item's text today.
+  *0.8.1 (2026-12-01):* the scroll bar's handle and the shortcut settled, measured on
+  Breeze 6.8.3 (`docs/evidence/breeze-offscreen/2026-12-01/`). The handle of the view
+  that has the focus is View's DecorationFocus from 1.0, times 0.7 off the bar or 1.0 on
+  it, overlaid at 0.5 over the window: #b1d9ef / #2a546b off the bar and #96cfed /
+  #2f6888 on it, to the byte, on a scheme of its own too; kde-breeze derives both from
+  the window's and the focus colour in force, under the system's colours where the
+  system states both. The shortcut is the menu's font in the item label's colour at 0.7
+  (painted 178/255): WindowText at rest and hovered, HighlightedText pressed, the
+  Disabled group's WindowText disabled; kde-breeze states it as `menu.shortcut`.
 
 ## 4. Size, order and the line drawn
 

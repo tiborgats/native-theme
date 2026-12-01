@@ -1,0 +1,14 @@
+2026-12-01T02:34:27+01:00
+breeze 6.8.3-1.1
+qt6-base 6.12.0-5.1
+pyside6 6.12.0-3.1
+plasma-integration 6.8.3-1.1
+python 3.14.10-2
+Name            : breeze
+Version         : 6.8.3-1.1
+Install Date    : vie 20 nov 2026 23:14:50
+Name            : plasma-integration
+Version         : 6.8.3-1.1
+Install Date    : vie 20 nov 2026 23:15:03
+PySide6 6.12.0 Qt runtime 6.12.0
+2

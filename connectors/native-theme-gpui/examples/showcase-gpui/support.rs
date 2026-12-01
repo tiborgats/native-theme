@@ -210,6 +210,13 @@ pub(crate) const DIFF_SAMPLE: &str = r#"diff --git a/src/install.rs b/src/instal
 pub(crate) const DIFF_DECORATED_PATH: &str = "src/install.rs";
 pub(crate) const DIFF_DECORATED_LINE: usize = 7;
 
+/// The line of DIFF_SAMPLE's modified side whose span the Typography page's
+/// `Diff` highlights (`DiffSpanHighlight`), `fn install(cx: &mut App) ->
+/// Result<(), Box<dyn std::error::Error>> {`, and the span, the bytes of
+/// `install` in it.
+pub(crate) const DIFF_SPAN_LINE: usize = 6;
+pub(crate) const DIFF_SPAN_RANGE: std::ops::Range<usize> = 3..10;
+
 /// The Markdown source rendered by the `TextView` of the Typography page.
 pub(crate) const MARKDOWN_SAMPLE: &str = r#"## What native-theme maps
 

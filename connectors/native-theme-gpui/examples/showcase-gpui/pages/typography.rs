@@ -7,7 +7,10 @@ use crate::app::Showcase;
 use crate::demo::{self, DecorationKind, HeadingLevel, LabelKind, TextSize, WeightKind};
 use crate::pages::page_root;
 use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
-use crate::{TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY};
+use crate::{
+    TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN,
+    TYPOGRAPHY_LABEL_SECONDARY,
+};
 
 /// The Labels above the masked one, as `(id, kind, text)`.
 const LABELS: [(&str, LabelKind, &str); 2] = [
@@ -103,6 +106,10 @@ pub(crate) const KBDS: [(&str, &str); 4] = [
     ("typography-kbd-undo", "secondary-z"),
 ];
 
+/// The text of the Kbd after the keystrokes, `Kbd::label`'s: a hint that is
+/// not a keystroke.
+pub(crate) const KBD_LABEL: &str = "Click";
+
 impl Showcase {
     // -----------------------------------------------------------------------
     // Page: Typography
@@ -194,10 +201,13 @@ impl Showcase {
                 "Kbd (keyboard shortcuts)",
             ))
             .child(
-                row().items_center().children(
-                    KBDS.iter()
-                        .filter_map(|&(id, keys)| demo::kbd(ui, cx, id, keys)),
-                ),
+                row()
+                    .items_center()
+                    .children(
+                        KBDS.iter()
+                            .filter_map(|&(id, keys)| demo::kbd(ui, cx, id, keys)),
+                    )
+                    .child(demo::kbd_label(ui, cx, TYPOGRAPHY_KBD_LABEL, KBD_LABEL)),
             )
             .child(demo::heading(
                 ui,
