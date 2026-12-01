@@ -2046,6 +2046,16 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       `docs/archive/todo_v0.8.0_model-completeness-gap-map-macos.md`), Windows (W1-048,
       `docs/archive/todo_v0.8.0_model-completeness-gap-map-windows.md`) and Material (MAT-M4,
       `docs/archive/todo_v0.8.0_model-completeness-gap-map-material.md`).
+      *0.8.1 (2026-12-01):* settled for KDE. Measured on Breeze 6.8.3
+      (`docs/evidence/breeze-offscreen/2026-12-01/`, `menu_shortcut_*.txt`, `menu_canvas.txt`), the shortcut is
+      the menu's font in the item label's colour at 0.7, painted at 178/255: `WindowText` at rest and hovered,
+      `HighlightedText` pressed, the Disabled group's `WindowText` disabled. "The model has no field for it in
+      any state" above is untrue since 0.8.0: the field is `menu.shortcut`. `kde-breeze` states it in those four
+      states (`MENU_SHORTCUT_ALPHA`, `menu()`, 09ccf52db), and `docs/platform-facts.md` §2.6 has a `shortcut` row.
+      The egui connector's menu role draws `menu.shortcut(NONE)`'s colour as its weak text colour, the hovered,
+      pressed and disabled shortcut unmapped; the gpui showcase draws the shortcut at rest, on the highlighted row
+      and pressed, and the iced showcase at rest, a pressed row's shortcut keeping that colour (ea4b8a992). The
+      other platforms' shortcut colours (MAC-MN04, W1-048, MAT-M4) stay open.
 - [ ] [v0.7.x] **Qt Quick's menu fill, for the facts.** `docs/platform-facts.md`
       §2.6's KDE `background_color` cell states a Qt Widgets menu's panel, `mix(Window, Base, 0.3)`, which kde-breeze and
       the KDE reader follow since 0.7.1, and marks Qt Quick's as not read. Read and
@@ -5483,12 +5493,39 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
         not settled (Breeze cites a Qt quirk not found in `qcommonstyle.cpp` v6.11.0).
       - **S3 under another colour scheme**: the focused view's handle is stated for Breeze's own colours only
         (#b1d9ef / #2a546b, measured); `docs/platform-facts.md` §2.8's `focusColor()` rule does not reproduce it.
+        *0.8.1 (2026-12-01):* settled, derived (09ccf52db). Measured on Breeze 6.8.3
+        (`docs/evidence/breeze-offscreen/2026-12-01/`, `scrollbar_*.txt`, `analysis.txt`), the focused view's handle
+        with the pointer off the bar is View's `DecorationFocus` from 1.0, times 0.7 off the bar, overlaid at 0.5 over
+        `Window`: #b1d9ef / #2a546b to the byte, and #eaa3a3 on a scheme of its own (`cfg-custom`); with the
+        decorations custom in `[Colors:View]` alone the handle is the custom one's, in `[Colors:Window]` alone
+        Breeze's blue's. `kde-breeze` derives it (`SCROLLBAR_FOCUSED_HANDLE_ALPHA` 0.35, `derive()`) from the window's
+        and the focus colour in force, under a palette, an accent and the system's colours where the system states
+        both, and keeps the plain handle where it does not; §2.8's handle cell gives the chain.
       - **S4 in the view that has the focus**: no source states the handle there while the pointer is on the bar.
+        *0.8.1 (2026-12-01):* settled, derived (09ccf52db). Measured (the same folder), it is the focus colour's
+        chain at the factor 1, overlaid at 0.5 over `Window`: #96cfed / #2f6888, #e88890 on the custom scheme, with
+        the focus colour's outline. `kde-breeze` states it as `scrollbar_thumb_focused_bar_hover`, derived as `S3`,
+        in a `HOVER_WITHIN` rule outside `UNFOCUSED_VIEW` that keeps the focus pen (`scrollbar()`).
       - **L2's fill**: one 8-bit step from the measurement in both schemes; not explained.
+        *0.8.1 (2026-12-01):* explained, not changed (09ccf52db). Qt holds the Inactive `Highlight` in 16 bits (not the
+        8-bit #c2e0f5 / #1b4155) and composites it at 0.3 in 16 bits, which gives the measured #ecf5fb / #16232b
+        (`docs/evidence/breeze-offscreen/2026-12-01/`, `l2_qt.txt`); through `kcu_overlay` the stored 8-bit colours
+        give #edf6fc in light, one step, and #16232b in dark, exact, and the 16-bit Highlight at 0.3 gives both
+        exactly (`l2_recompute.txt`). No value changed; `docs/issues/0004_kde-leftovers-rationale.md` notes it.
       - **S1 for a horizontal bar and under right-to-left**: from Breeze's source only, not measured.
+        *0.8.1 (2026-12-01):* settled, measured (`docs/evidence/breeze-offscreen/2026-12-01/`, the `S1 …` lines of
+        `scrollbar_*.txt`): the 1 px line is a vertical bar's column `x = 0` from left to right and `x = width - 1`
+        from right to left, and a horizontal bar's top row in both directions, in `Text` at `frameContrast` over
+        what lies behind the bar. `kde-breeze`'s `scrollbar()` cites it (09ccf52db), §2.8's track cell too; no value
+        changed.
       - `MotionPreference::Reduced`: no KDE source states a policy; it changes nothing.
       - Plasma's `TintFactor` and `TitlebarIsAccentColored` (`[General]` of kdeglobals) are not read, so an explicit
         accent runs without tint and without an accent-coloured title bar (Plasma's code defaults).
+        *0.8.1 (2026-12-01):* stays open, the text above corrected: Plasma's `applyScheme()` reads the two options and
+        the colours before tinting from the colour scheme file that `[General] ColorScheme` names; `kdeglobals` holds
+        its tinted results, and whether it carries the two keys is not established. Applying an explicit accent as
+        Plasma does needs the reader to read the scheme file. Deferred
+        (`docs/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`, K14).
       - A palette does not recolour the Button colour set, `BackgroundAlternate`, or the preset colours the system
         path never replaces (the same holds for a non-Breeze system scheme in 0.7.2).
       - Citations in `kde.rs` (`scripts/check_preset_citations.py`, 2026-11-23): 416, of which 284 cite
