@@ -9,7 +9,7 @@ use super::{
     claim, px_text,
 };
 use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
-use crate::support::DIFF_DECORATED_LINE;
+use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
 
 /// One level of the showcase's own heading ladder: plain text in a div, no
 /// widget, at a rem size and a weight the showcase sets.
@@ -262,47 +262,59 @@ fn link_colours(t: &Theme, underline: Option<bool>) -> WidgetInfo {
 /// What a Link does not take of the hovered and pressed link colours the
 /// connector writes, from `hover` and `pressed`, their homes.
 fn link_states(info: WidgetInfo, hover: &str, pressed: &str) -> WidgetInfo {
-    info.not_themeable("hover text", format!("link at 0.8, computed from the one token (gpui-component/link.rs, Link). Upstream has a link_hover token, the connector writes it from {hover}, and a Button::link() reads it (button/button.rs, ButtonVariant) -- this widget is the one place that does not. Tier U"))
+    info.not_themeable("hover text", format!("link at 0.8, computed from the one token (gpui-component/link.rs, Link). Upstream has a link_hover token, the connector writes it from {hover}, and a Button::link() reads it (button/button.rs, ButtonVariant), as a TextView's links do under the pointer (gpui-component/text/mod.rs, base_text_view_style) -- this widget is the one that does not. Tier U"))
         .not_themeable("pressed text", format!("link at 0.6, the same story: link_active is written by the connector from {pressed} and read by the Button variant, not here (gpui-component/link.rs, Link)"))
 }
 
 /// A `Kbd` for `keys`, which `Kbd::format` draws as `drawn` on this
 /// platform.
 pub fn kbd(t: &Theme, keys: &str, drawn: &str) -> WidgetInfo {
+    kbd_look(WidgetInfo::new("Kbd"), t).instance(
+        "keys",
+        format!("{keys}, drawn as \"{drawn}\" on this platform (kbd.rs, Kbd::format)"),
+    )
+}
+
+/// A `Kbd` that shows `text` (`Kbd::label`): a hint, not a keystroke.
+pub fn kbd_label(t: &Theme, text: &str) -> WidgetInfo {
+    kbd_look(WidgetInfo::new("Kbd").variant("label"), t).instance(
+        "text",
+        format!("{text}, drawn as it is, with no keystroke formatting, as a hint that is not one keystroke (gpui-component/kbd.rs, Kbd::label)"),
+    )
+}
+
+/// What every `Kbd` paints, a keystroke's or a label's, and what cannot be
+/// given to it.
+fn kbd_look(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     let rem = t.font_size.as_f32();
-    WidgetInfo::new("Kbd")
-        .color(claim(
-            "bg",
-            "muted",
-            t.muted,
-            "gpui-component/kbd.rs:276",
-        ))
-        .color(claim(
-            "text",
-            "muted_foreground",
-            t.muted_foreground,
-            "gpui-component/kbd.rs:275",
-        ))
-        .config(
-            "border-radius",
-            format!("radius / 2: {}px", px_text(t.radius.as_f32() / 2.0)),
-        )
-        .config(
-            "size",
-            format!(
-                "{}px: text_xs, {} rem at a font_size of {}px",
-                px_text(TextSize::Xs.rems() * rem),
-                TextSize::Xs.rems(),
-                px_text(rem)
-            ),
-        )
-        .not_themeable("edge", "none: only an outline Kbd draws one, in border, and these are not outlined (kbd.rs, Kbd)")
-        .not_themeable("padding", "py_0p5 and px_1 (kbd.rs, Kbd) -- rems, so already proportional to the platform font")
-        .not_themeable("font", "not monospace, and not set at all: kbd.rs states a text size and a colour and no family (kbd.rs, Kbd), so a Kbd inherits the window's -- the platform UI font gpui-component's WindowState root plugin applies (gpui-component/root.rs, WindowState::style). The panel claimed a family nothing produces")
-        .instance(
-            "keys",
-            format!("{keys}, drawn as \"{drawn}\" on this platform (kbd.rs, Kbd::format)"),
-        )
+    info.color(claim(
+        "bg",
+        "muted",
+        t.muted,
+        "gpui-component/kbd.rs:276",
+    ))
+    .color(claim(
+        "text",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/kbd.rs:275",
+    ))
+    .config(
+        "border-radius",
+        format!("radius / 2: {}px", px_text(t.radius.as_f32() / 2.0)),
+    )
+    .config(
+        "size",
+        format!(
+            "{}px: text_xs, {} rem at a font_size of {}px",
+            px_text(TextSize::Xs.rems() * rem),
+            TextSize::Xs.rems(),
+            px_text(rem)
+        ),
+    )
+    .not_themeable("edge", "none: only an outline Kbd draws one, in border, and these are not outlined (kbd.rs, Kbd)")
+    .not_themeable("padding", "py_0p5 and px_1 (kbd.rs, Kbd) -- rems, so already proportional to the platform font")
+    .not_themeable("font", "not monospace, and not set at all: kbd.rs states a text size and a colour and no family (kbd.rs, Kbd), so a Kbd inherits the window's -- the platform UI font gpui-component's WindowState root plugin applies (gpui-component/root.rs, WindowState::style). The panel claimed a family nothing produces")
 }
 
 /// The Rust code `Editor`.
@@ -421,6 +433,14 @@ pub fn markdown(t: &Theme) -> WidgetInfo {
             "link",
             t.link,
             "gpui-component/text/mod.rs:53",
+        ))
+        // Laid out in link_hover while the pointer is over the link, where
+        // it differs from link (gpui-base/text/inline.rs, hovered_link_highlights).
+        .color(claim(
+            "link, hovered",
+            "link_hover",
+            t.link_hover,
+            "gpui-component/text/mod.rs:54",
         ))
         .color(claim(
             "code block bg",
@@ -557,8 +577,8 @@ pub fn diff(t: &Theme) -> WidgetInfo {
             "gpui-component/diff/mod.rs:1662",
         ))
         // A changed line's colour is read once, as `status`, and then
-        // painted as its sign, its fill at 12% (diff/mod.rs:1810-1812) and
-        // its changed words at 30% (:1570).
+        // painted as its sign, its fill at 12% (diff/mod.rs:2179) and its
+        // changed words at 30% (:1847).
         .color(claim(
             "removed sign",
             "danger",
@@ -619,6 +639,20 @@ pub fn diff(t: &Theme) -> WidgetInfo {
             t.warning.opacity(0.2),
             "gpui-component/diff/mod.rs:2080",
         ))
+        .color(claim(
+            "span highlight, warning at 50%",
+            "warning",
+            t.warning.opacity(0.5),
+            "gpui-component/diff/mod.rs:1876",
+        ))
+        // The pinned copy of the file header is filled with the Diff's own
+        // background where the caller set one, and this one sets none.
+        .color(claim(
+            "pinned header",
+            "background",
+            t.background,
+            "gpui-component/diff/mod.rs:716",
+        ))
         .config(
             "mono font",
             format!("mono_font_family: {}", t.mono_font_family),
@@ -633,12 +667,14 @@ pub fn diff(t: &Theme) -> WidgetInfo {
             ),
         )
         .not_themeable("code size", "the code is sized rem × mono_font_size / 16 and its rows 1.6 times that (diff/mod.rs, render_diff), so it is mono_font_size only where the rem is 16px: a smaller platform font makes the code smaller than the platform's monospace size. No builder reaches it without changing every other monospace text; an upstream item")
-        .not_themeable("alphas", "the 12% of a changed line's fill (diff/mod.rs, code_line: lines 1810-1812), the 30% of its changed words (diff/mod.rs, line_highlights: line 1570), the 35% of the hunk separator (diff/mod.rs, render_hunk_separator: line 1020) and the 20% of a decorated line's default background (gpui-component/diff/mod.rs, code_line: line 1773) are upstream literals over the theme's colours")
+        .not_themeable("alphas", "the 12% of a changed line's fill, in code_line (gpui-component 0.12.0 diff/mod.rs:2179, status), the 30% of its changed words, in line_highlights (gpui-component 0.12.0 diff/mod.rs:1847, status), the 35% of the hunk separator, in render_hunk_separator (gpui-component 0.12.0 diff/mod.rs:1175, muted), the 20% of a decorated line's default background, in code_line (gpui-component 0.12.0 diff/mod.rs:2080, warning), and the 50% of a highlighted span's default fill, in line_highlights (gpui-component 0.12.0 diff/mod.rs:1876, warning), are upstream literals over the theme's colours")
         .not_themeable("syntax colors", "highlight_theme: default_light / default_dark per color mode (diff/mod.rs, line_highlights)")
-        .not_themeable("collapse button", "the icon, hover and pressed swatches are the file header's ghost collapse Button, which the widget builds and no refinement reaches (diff/mod.rs, render_file_header)")
-        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the file header's collapse button (diff/mod.rs, render_file_header)"))
+        .not_themeable("collapse button", "the icon, hover and pressed swatches are the file header's ghost collapse Button, which the widget builds, in the list and on the pinned copy alike, and no refinement reaches (gpui-component/diff/mod.rs, file_header_bar)")
+        .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the file header's collapse button (gpui-component/diff/mod.rs, file_header_bar)"))
         .instance("hover", "DiffHoverHighlight::Both, set by the showcase: upstream highlights nothing by default (diff/mod.rs, DiffHoverHighlight)")
         .instance("decoration", format!("the showcase decorates the modified side's line {DIFF_DECORATED_LINE}, a line both sides keep, with a DiffDecoration of upstream's default background; it is painted under the text, over a changed line's 12% fill where a line has one, which this unchanged line has not, and a selected line shows the selection instead (gpui-component/diff/decoration.rs, DiffDecoration; gpui-component/diff/mod.rs, code_line)"))
-        .instance("add-annotation button", "none: it is shown only when on_add_annotation is set (diff/mod.rs, add_annotation_button: line 1597), and this one is not. It would paint primary, primary_foreground and radius (diff/mod.rs, add_annotation_button: lines 1626-1628)")
-        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (diff/conflict.rs, parse_conflicts: lines 264-265), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info (diff/mod.rs, conflict_tint: lines 1185-1186)")
+        .instance("span highlight", format!("the showcase highlights bytes {}..{} of the modified side's line {DIFF_SPAN_LINE}, the function's name, install, with a DiffSpanHighlight of upstream's default fill; it is painted above the syntax colours, the changed words' emphasis and a DiffDecoration, and below a text selection (gpui-component/diff/decoration.rs, DiffSpanHighlight)", DIFF_SPAN_RANGE.start, DIFF_SPAN_RANGE.end))
+        .instance("pinned header", "as soon as a file's header row is scrolled at all, a copy of its header bar, with the header's rule, counts and collapse button, is pinned at the top of the list, filled with the Diff's background, until the next file's header pushes it out (gpui-component/diff/mod.rs, pinned_file); Diff::sticky_header(false) turns it off (gpui-component/diff/mod.rs, render_pinned_header)")
+        .instance("add-annotation button", "none: add_annotation_button shows it only when on_add_annotation is set (gpui-component 0.12.0 diff/mod.rs:1901, on_add_annotation), and this one is not. It would paint primary, primary_foreground and radius (gpui-component 0.12.0 diff/mod.rs:1930-1932, primary_foreground)")
+        .instance("conflict sides", "none: only a file read by DiffFile::parse_conflicts is conflicted (gpui-component 0.12.0 diff/conflict.rs:294, Conflicted), and this patch is read by DiffFile::parse. Its current side would be tinted success and its incoming side info, by conflict_tint (gpui-component 0.12.0 diff/mod.rs:1340-1341, ConflictPart)")
 }

@@ -20,7 +20,7 @@ use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
 use gpui_component::select::Caret;
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
-    Selectable, Sizable, Size, StyledExt as _, ThemeStyled as _, TitleBar, WindowExt as _,
+    Selectable, Side, Sizable, Size, StyledExt as _, ThemeStyled as _, TitleBar, WindowExt as _,
     accordion::Accordion,
     alert::Alert,
     attachment::{
@@ -52,7 +52,10 @@ use gpui_component::{
         AlertDialog, Dialog, DialogButtonProps, DialogClose, DialogDescription, DialogEntrance,
         DialogFooter, DialogTitle,
     },
-    diff::{Diff, DiffDecoration, DiffHoverHighlight, DiffLineRange, DiffSide, DiffState},
+    diff::{
+        Diff, DiffDecoration, DiffHoverHighlight, DiffLinePosition, DiffLineRange, DiffSide,
+        DiffSpanHighlight, DiffState,
+    },
     empty::{
         Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant,
         EmptyTitle,
@@ -123,10 +126,10 @@ use crate::info::buttons::GhostChecked;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info};
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
-    GRID_LAYOUT_ITEMS, NativeStyled as _, PresetDelegate, STEPPER_STEPS, SampleIcon,
-    SampleListDelegate, SampleTableDelegate, contrast_held, demo_border_width, drawn_fill,
-    drawn_state_fill, geometry, ghost_variant, inactive, metric, refined, requested_preferences,
-    resolved, toolbar_variant, value, with_gap, with_padding,
+    DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, PresetDelegate,
+    STEPPER_STEPS, SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held,
+    demo_border_width, drawn_fill, drawn_state_fill, geometry, ghost_variant, inactive, metric,
+    refined, requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -6002,7 +6005,8 @@ pub(crate) fn radio_column(
 
 /// A `Switch` reading `label`, `checked` or not, its checked track in the
 /// installed 0.8.0 theme's `switch.track(CHECKED).fill` through
-/// `Switch::color` and `native_theme_gpui::variants::switch_color`. A disabled one takes
+/// `Switch::color` and `native_theme_gpui::variants::switch_color`, its label at
+/// the theme's `switch.label_side` where it states one. A disabled one takes
 /// no `on_click`. The theme-drawn switch is laid out `stretched` wide where
 /// `switch.label_gap_stretches` is true, the label and the track at its ends; elsewhere it
 /// is no wider than its content.
@@ -6036,10 +6040,20 @@ pub(crate) fn switch(
     let _ = stretched;
     let theme = resolved(cx);
     let checked_background = theme.and_then(|r| native_theme_gpui::variants::switch_color(r).ok());
+    // Upstream's sides are logical: Left stays before the track and Right
+    // after it in a right-to-left layout too (gpui-component switch.rs,
+    // `Switch::label_side`). A `switch_color` error is reported by the info.
+    let label_side = theme
+        .and_then(|r| r.switch.label_side)
+        .map(|side| match side {
+            native_theme::LabelSide::Leading => Side::Left,
+            native_theme::LabelSide::Trailing => Side::Right,
+        });
     Switch::new(id)
         .label(label)
         .checked(checked)
         .disabled(disabled)
+        .when_some(label_side, |switch, side| switch.label_side(side))
         .when_some(checked_background, |switch, color| switch.color(color))
         .when_some(on_click, |switch, on_click| switch.on_click(on_click))
         .info(
@@ -8818,6 +8832,19 @@ pub(crate) fn kbd(
     )
 }
 
+/// A `Kbd` that shows `text` as it is (`Kbd::label`), for a hint that is
+/// not a keystroke.
+pub(crate) fn kbd_label(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    text: &'static str,
+) -> Stateful<Div> {
+    Kbd::label(text)
+        .info(ui, id, info::typography::kbd_label(cx.theme(), text))
+        .debug_selector(move || id.into())
+}
+
 /// The Rust code `Editor` over `state`, `height` tall.
 pub(crate) fn editor(
     ui: &Entity<InfoRegistry>,
@@ -8855,8 +8882,9 @@ pub(crate) fn markdown(
 }
 
 /// A `Diff` over `state`, `height` tall, its hovered line and line number
-/// highlighted, and one line decorated in upstream's default background.
-/// `Diff` is `Styled` and refines its frame last, so the height stands.
+/// highlighted, one line decorated and one span highlighted, both in
+/// upstream's default background. `Diff` is `Styled` and refines its frame
+/// last, so the height stands.
 pub(crate) fn diff(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8872,6 +8900,10 @@ pub(crate) fn diff(
             DIFF_DECORATED_LINE,
             DIFF_DECORATED_LINE,
         ))])
+        .span_highlights([DiffSpanHighlight::new(
+            DiffLinePosition::new(DIFF_DECORATED_PATH, DiffSide::Modified, DIFF_SPAN_LINE),
+            DIFF_SPAN_RANGE,
+        )])
         .h(height)
         .info(ui, id, info::typography::diff(cx.theme()))
         .debug_selector(move || id.into())
@@ -10288,12 +10320,14 @@ impl Overlay {
 }
 
 /// The items of the Overlays page's two menus: a group, then, after a
-/// separator, one more.
-pub(crate) const SAMPLE_MENU: ([&str; 3], &str) = (["Cut", "Copy", "Paste"], "Select All");
+/// separator, one more, and, after a second separator, a danger item
+/// (`PopupMenuItem::danger`).
+pub(crate) const SAMPLE_MENU: ([&str; 3], &str, &str) =
+    (["Cut", "Copy", "Paste"], "Select All", "Delete");
 
 /// `menu` holding `SAMPLE_MENU`, each item running `gpui::NoAction`.
 fn sample_menu(menu: PopupMenu) -> PopupMenu {
-    let (first, last) = SAMPLE_MENU;
+    let (first, last, danger) = SAMPLE_MENU;
     first
         .iter()
         .fold(menu, |menu, &label| {
@@ -10301,6 +10335,12 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
         })
         .separator()
         .menu(last, Box::new(gpui::NoAction))
+        .separator()
+        .item(
+            PopupMenuItem::new(danger)
+                .action(Box::new(gpui::NoAction))
+                .danger(),
+        )
 }
 
 /// A Button of the variant `overlay` asks for, refined by `geometry::button`,

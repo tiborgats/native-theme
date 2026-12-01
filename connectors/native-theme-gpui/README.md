@@ -297,7 +297,10 @@ unrelated colours:
   ghost), refine it with `geometry::toolbar_button_rest`, and a checked one
   after that with `geometry::toolbar_button_checked`.
 - `variants::switch_color(r)`: the platform's checked track for
-  gpui-component's `Switch::color` (`widgets::Switch` draws it itself).
+  gpui-component's `Switch::color` (`widgets::Switch` draws it itself). The
+  label's side is the application's to set, with gpui-component's
+  `Switch::label_side` from `switch.label_side` (`Side::Left` for `Leading`,
+  `Side::Right` for `Trailing`); `widgets::Switch` does it itself.
 
 Buttons gpui-component builds internally (a dialog's close button, calendar
 navigation, the tab bar's) cannot be reached.

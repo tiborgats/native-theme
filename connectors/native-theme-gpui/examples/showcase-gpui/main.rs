@@ -543,6 +543,9 @@ pub(crate) const TYPOGRAPHY_LABEL_SECONDARY: &str = "typography-label-secondary"
 /// levels, which `two_heading_levels_show_different_infos` hovers.
 pub(crate) const TYPOGRAPHY_H1: &str = "typography-h1";
 pub(crate) const TYPOGRAPHY_H2: &str = "typography-h2";
+/// The id and debug selector of the Typography page's `Kbd::label`, whose
+/// glyphs `the_kbd_label_paints_its_text_in_muted_foreground` reads.
+pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";
 
 /// The ids and debug selectors of the Layout page's Normal and Outline
 /// GroupBoxes, which `two_group_boxes_of_different_variants_show_different_infos`

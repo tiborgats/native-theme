@@ -811,7 +811,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .not_themeable(
         "menu text",
-        "foreground on every item: the menu sets popover_foreground on itself (menu/popup_menu.rs, PopupMenu::render) and each item sets foreground over it (menu/menu_item.rs, MenuItemElement::render), so popover_foreground reaches none of its text",
+        "foreground on every item but a danger one, which sets danger over it: the menu sets popover_foreground on itself (menu/popup_menu.rs, PopupMenu::render) and each item sets foreground over it (menu/menu_item.rs, MenuItemElement::render), so popover_foreground reaches none of its text",
     )
     .not_themeable(
         "menu edge",
@@ -2308,6 +2308,12 @@ pub fn preference_switch(
         (true, false) => "on",
         (false, false) => "off",
     });
+    // Where `variants::switch_color` cannot map the installed theme's checked
+    // track, the switch keeps upstream's and the info names the home.
+    let info = match native.map(native_theme_gpui::variants::switch_color) {
+        Some(read) => info.fill_read("on track", &read),
+        None => info,
+    };
     let native = native.filter(|r| native_theme_gpui::variants::switch_color(r).is_ok());
     let on = native
         .map(|r| {

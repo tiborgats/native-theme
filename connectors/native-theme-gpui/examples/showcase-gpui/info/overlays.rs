@@ -393,10 +393,31 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
 
 /// What the page's two menus hold, as `SAMPLE_MENU` lists it.
 fn menu_items() -> String {
-    let (first, last) = SAMPLE_MENU;
+    let (first, last, danger) = SAMPLE_MENU;
     format!(
-        "{}, a separator, then {last}; each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last}, a second separator, then {danger}, a danger item (gpui-component/menu/popup_menu.rs, PopupMenuItem::danger); each runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
+    )
+}
+
+/// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
+/// third part, over what every `PopupMenu` paints.
+fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+    info.color(claim(
+        "danger item text",
+        "danger",
+        t.danger,
+        "gpui-component/menu/menu_item.rs:173",
+    ))
+    .color(claim(
+        "danger item, hovered",
+        "danger",
+        t.danger.opacity(0.12),
+        "gpui-component/menu/menu_item.rs:163",
+    ))
+    .not_themeable(
+        "alphas",
+        "the 12% of a danger item's fill, hovered or selected with the keyboard, under its text in danger, is an upstream literal over the theme's danger (gpui-component/menu/menu_item.rs, MenuItemElement::render)",
     )
 }
 
@@ -411,7 +432,7 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("area frame", "border", t.border, "showcase"));
-    popup_menu(info, t)
+    danger_item(popup_menu(info, t), t)
         .not_themeable(
             "surface",
             "a ContextMenu is a PopupMenu wrapper and reads no theme field itself (menu/context_menu.rs)",
@@ -450,8 +471,11 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
 /// reports. Its geometry line is recorded where `demo::dropdown_menu`
 /// applies `geometry::button` to the Button.
 pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
-    popup_menu(
-        WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
+    danger_item(
+        popup_menu(
+            WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
+            t,
+        ),
         t,
     )
     .instance(

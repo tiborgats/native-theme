@@ -678,9 +678,25 @@ type ScrolledTo = fn(&mut VisualTestContext, &Entity<Showcase>) -> String;
 /// fold row hold a button there instead, which a click presses: the
 /// header's collapse button (`:1278-1296`) or the fold's expand buttons
 /// (`:1071-1092`), which would change what the Diff shows. Today's sample is
-/// one file, whose header lies above the quarter point. Each click starts
+/// one file. Its header row lies above the quarter point at rest, and once
+/// the row is scrolled at all a copy of its header bar, collapse button and
+/// all, is pinned at the Diff's top (gpui-component 0.12.0 diff/mod.rs,
+/// `pinned_file`, `render_pinned_header`): 28px tall under windows-11, as
+/// the nested-scroll test runs it, measured on 2026-12-01, against the
+/// quarter point's 60px of the 240px Diff. That the pinned bar ends above
+/// the quarter point is asserted here, before the clicks, and the
+/// nested-scroll test requires the bar to be there after its turn towards
+/// the end, so the check cannot pass on a bar it failed to find. Each click starts
 /// from no selection: it is cleared before each one.
 fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> String {
+    let background = read(cx, showcase, |_, cx| Theme::global(cx).background);
+    let (pinned, scaled) = pinned_header_quads(cx, background);
+    let quarter = scaled.top() + scaled.size.height * 0.25;
+    assert!(
+        pinned.iter().all(|bar| bar.bottom() < quarter),
+        "typography-diff: the pinned file header {pinned:?} reaches the quarter point \
+         {quarter:?}, where a click would press its collapse button"
+    );
     let diff = bounds_of(cx, "typography-diff");
     let lines: Vec<_> = [0.25, 0.5, 0.75]
         .into_iter()
@@ -826,6 +842,19 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
                 if towards_end { -delta } else { delta },
             );
             let inner_after = scrolled_to(&mut cx, &showcase);
+            // The turn towards the end scrolls the Diff's header row, so its
+            // header is pinned: `diff_lines_down_the_middle` has just found
+            // the bar it keeps its clicks below, not nothing.
+            if selector == "typography-diff" && towards_end {
+                let background = read(&mut cx, &showcase, |_, cx| Theme::global(cx).background);
+                let (pinned, _) = pinned_header_quads(&mut cx, background);
+                assert_eq!(
+                    pinned.len(),
+                    1,
+                    "typography-diff: the turn towards its end pinned not one file header: \
+                     {pinned:?}"
+                );
+            }
             let page_after = bounds_of(&mut cx, CONTENT_SCROLL).top();
             assert_eq!(
                 page_after, page_before,
@@ -9500,6 +9529,44 @@ fn the_diff_samples_file_is_the_decorated_one() {
     );
 }
 
+/// The Diff's highlighted span is the function's name: the modified side's
+/// line `DIFF_SPAN_LINE` of the sample, counted from the hunk header's
+/// modified start over the lines the modified side holds, sliced by
+/// `DIFF_SPAN_RANGE`, is `install`.
+#[test]
+fn the_diffs_highlighted_span_is_the_functions_name() {
+    use crate::support::{DIFF_SAMPLE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
+
+    let start = DIFF_SAMPLE
+        .lines()
+        .find(|line| line.starts_with("@@"))
+        .and_then(|header| header.split_whitespace().find(|w| w.starts_with('+')))
+        .and_then(|modified| modified.trim_start_matches('+').split(',').next())
+        .and_then(|start| start.parse::<usize>().ok());
+    let line = start
+        .and_then(|start| DIFF_SPAN_LINE.checked_sub(start))
+        .and_then(|offset| {
+            DIFF_SAMPLE
+                .lines()
+                .skip_while(|line| !line.starts_with("@@"))
+                .skip(1)
+                .filter(|line| !line.starts_with('-'))
+                .nth(offset)
+        })
+        .and_then(|line| line.get(1..));
+    assert_eq!(
+        line,
+        Some("fn install(cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {"),
+        "the modified side's line {DIFF_SPAN_LINE} is not the `fn install` line"
+    );
+    assert_eq!(
+        line.and_then(|line| line.get(DIFF_SPAN_RANGE)),
+        Some("install"),
+        "DIFF_SPAN_RANGE does not slice `install` out of the modified side's line \
+         {DIFF_SPAN_LINE}"
+    );
+}
+
 /// The Typography page shows a `Diff`.
 #[gpui::test]
 fn the_typography_page_shows_a_diff(cx: &mut TestAppContext) {
@@ -9554,6 +9621,117 @@ fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     assert!(
         !painted.is_empty(),
         "no quad inside the Diff is painted in its `{ROLE}` claim, {claimed:?}"
+    );
+}
+
+/// The Diff's highlighted span is painted in the colour its Widget Info
+/// claims, upstream's default span fill, warning at 50% (gpui-component
+/// diff/mod.rs, line_highlights), on a quad of its own apart from the
+/// decorated line's: the fill of a few characters, narrower than the
+/// decorated line's fill across the row.
+#[gpui::test]
+fn the_diffs_highlighted_span_is_painted_in_its_claim(cx: &mut TestAppContext) {
+    const ROLE: &str = "span highlight, warning at 50%";
+    const DECORATION: &str = "decorated line, warning at 20%";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
+    let decoration = settled_claim(&mut cx, &showcase, "typography-diff", DECORATION);
+    assert!(
+        claimed.is_some() && decoration.is_some(),
+        "the Diff's info has no `{ROLE}` or no `{DECORATION}` claim"
+    );
+    let warning = read(&mut cx, &showcase, |_, cx| Theme::global(cx).warning);
+    assert_eq!(
+        claimed,
+        Some(warning.opacity(0.5)),
+        "the Diff's `{ROLE}` claim is not warning at 50%"
+    );
+    let span = claimed
+        .map(|colour| quads_filled_in(&mut cx, "typography-diff", colour))
+        .unwrap_or_default();
+    let line = decoration
+        .map(|colour| quads_filled_in(&mut cx, "typography-diff", colour))
+        .unwrap_or_default();
+    assert!(
+        !span.is_empty() && !line.is_empty(),
+        "the Diff paints no quad in its `{ROLE}` claim {claimed:?} ({span:?}), or none in its \
+         `{DECORATION}` claim {decoration:?} ({line:?})"
+    );
+    assert!(
+        span.iter()
+            .all(|s| line.iter().all(|l| s.size.width < l.size.width)),
+        "the Diff's span fill {span:?} is not narrower than its decorated line's {line:?}"
+    );
+}
+
+/// The quads filled `fill` inside the `Diff` that are as wide as its list,
+/// the box inside its frame's edge, and shorter than the Diff: the pinned
+/// file header's, which is filled with the Diff's own background
+/// (gpui-component diff/mod.rs, render_pinned_header), and not the Diff's
+/// own fill, which is as tall as it. Each with the Diff's bounds, in scaled
+/// pixels.
+fn pinned_header_quads(
+    cx: &mut VisualTestContext,
+    fill: gpui::Hsla,
+) -> (Vec<Bounds<gpui::ScaledPixels>>, Bounds<gpui::ScaledPixels>) {
+    let diff = bounds_of(cx, "typography-diff");
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let diff = diff.scale(scale);
+        // The Diff's frame is edged by a literal border_1 (diff/mod.rs,
+        // render_diff), which the list lies inside; a device pixel more is
+        // what rounding may move each side by.
+        let edge = gpui::ScaledPixels(2. * scale);
+        let quads = scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(fill))
+            .map(|q| q.bounds)
+            .filter(|b| {
+                b.left() >= diff.left()
+                    && b.right() <= diff.right()
+                    && b.top() >= diff.top()
+                    && b.bottom() <= diff.bottom()
+                    && b.size.width >= diff.size.width - edge - edge
+                    && b.size.height < diff.size.height - edge - edge
+            })
+            .collect();
+        (quads, diff)
+    })
+}
+
+/// The Diff pins its file's header over the list once the header row is
+/// scrolled (gpui-component diff/mod.rs, pinned_file): before a scroll no
+/// quad inside the Diff is filled `background`, the colour its info claims
+/// for the pinned header, as wide as the Diff's list and shorter than the
+/// Diff; after a wheel turn over it, as the nested-scroll test turns it, one
+/// is, at the Diff's top edge, inside its frame.
+#[gpui::test]
+fn the_diff_pins_its_file_header_once_scrolled(cx: &mut TestAppContext) {
+    const ROLE: &str = "pinned header";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
+    let background = read(&mut cx, &showcase, |_, cx| Theme::global(cx).background);
+    assert_eq!(
+        claimed,
+        Some(background),
+        "the Diff's `{ROLE}` claim is not background"
+    );
+    let (before, _) = pinned_header_quads(&mut cx, background);
+    assert!(
+        before.is_empty(),
+        "before a scroll the Diff already paints a pinned header: {before:?}"
+    );
+    let diff = bounds_of(&mut cx, "typography-diff");
+    scroll_at(&mut cx, diff.center(), -(diff.size.height / 4.));
+    draw(&mut cx);
+    let (after, diff) = pinned_header_quads(&mut cx, background);
+    let edge = cx.update(|window, _| gpui::ScaledPixels(2. * window.scale_factor()));
+    assert!(
+        after.len() == 1 && after.iter().all(|bar| bar.top() <= diff.top() + edge),
+        "after a wheel turn the Diff {diff:?} paints no pinned header filled background at its \
+         top edge, or more than one: {after:?}"
     );
 }
 
@@ -12084,6 +12262,369 @@ fn the_settings_section_headings_are_drawn_in_the_claimed_colour(base: &mut Test
             lines.contains(&vec![heading; word.chars().count()]),
             "the Settings' sidebar draws no line of {word}'s glyphs in {heading:?}: {lines:?}"
         );
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The glyphs painted last frame whose origin lies inside the element tagged
+/// `selector`, with their colours: the glyph sprites [`PaintedGlyphs`] gives
+/// a pixel each.
+#[cfg(feature = "gpui-fast")]
+fn glyph_colours_in(cx: &mut VisualTestContext, selector: &'static str) -> Vec<gpui::Hsla> {
+    let bounds = bounds_of(cx, selector);
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| bounds.contains(&b.origin))
+            .map(|(_, colour)| colour)
+            .collect()
+    })
+}
+
+/// The colours of the glyphs painted last frame on the one line of text the
+/// element tagged `selector` holds, from left to right: of the glyphs whose
+/// origin lies across the element's width, those on the baseline nearest
+/// its middle, within its height of it. A glyph's sprite lies at its origin
+/// on the baseline, which [`PaintedGlyphs`]' metrics may put on the box's
+/// bottom edge in a box one line tall, so the box's bounds alone would miss
+/// it.
+#[cfg(feature = "gpui-fast")]
+fn line_glyph_colours(cx: &mut VisualTestContext, selector: &'static str) -> Vec<gpui::Hsla> {
+    let bounds = bounds_of(cx, selector);
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        let middle = bounds.center().y.0;
+        let mut across: Vec<_> = scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| b.origin.x >= bounds.left() && b.origin.x < bounds.right())
+            .filter(|(b, _)| (b.origin.y.0 - middle).abs() <= bounds.size.height.0)
+            .collect();
+        let baseline = across
+            .iter()
+            .map(|(b, _)| b.origin.y.0)
+            .min_by(|a, b| (a - middle).abs().total_cmp(&(b - middle).abs()));
+        across.retain(|(b, _)| Some(b.origin.y.0) == baseline);
+        across.sort_by(|a, b| a.0.origin.x.0.total_cmp(&b.0.origin.x.0));
+        across.into_iter().map(|(_, colour)| colour).collect()
+    })
+}
+
+/// The Typography page's `Kbd::label` (spec §4.6) paints its text, a glyph
+/// for each of its characters, in `muted_foreground`, the colour its info
+/// claims (gpui-component kbd.rs:275). Read in the GPUI Fast form, which
+/// paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let muted = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).muted_foreground
+    });
+    let glyphs = line_glyph_colours(&mut cx, crate::TYPOGRAPHY_KBD_LABEL);
+    let text = crate::pages::typography::KBD_LABEL;
+    assert_eq!(
+        glyphs,
+        vec![muted; text.chars().count()],
+        "the Kbd label does not paint {text}'s glyphs, each in muted_foreground {muted:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Typography page's Markdown letters its link, "project README", in
+/// `link` at rest and in `link_hover` while the pointer is over it
+/// (gpui-component text/mod.rs:54; gpui-base text/inline.rs,
+/// `hovered_link_highlights`), and in `link` again once the pointer leaves.
+/// The test runs under the first preset the showcase installs
+/// (`native_theme::Preset::ALL`), in its light variant and with no palette,
+/// whose `link_hover` differs from its `link`, else it would prove nothing:
+/// windows-11 in its light variant states its hovered link's colour apart;
+/// its dark variant and the other presets state the rest colour for it or
+/// none, so no patch of the theme is needed. The link is the only text the
+/// Markdown letters in either colour. Read in the GPUI Fast form, which
+/// paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut TestAppContext) {
+    const MARKDOWN: &str = "typography-markdown";
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    lay_palette(&mut cx, &showcase, crate::support::NO_PALETTE);
+    let apart = native_theme::Preset::ALL.iter().find(|preset| {
+        use_light_preset(&mut cx, &showcase, preset.as_str());
+        read(&mut cx, &showcase, |_, cx| {
+            let t = Theme::global(cx);
+            t.link_hover != t.link
+        })
+    });
+    assert!(
+        apart.is_some(),
+        "no preset states a hovered link's colour apart from its link's, so this proves nothing"
+    );
+    show(&mut cx, &showcase, Page::Typography);
+    let (link, link_hover) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.link, t.link_hover)
+    });
+    let count = |glyphs: &[gpui::Hsla], colour: gpui::Hsla| {
+        glyphs.iter().filter(|&&glyph| glyph == colour).count()
+    };
+    let markdown = bounds_of(&mut cx, MARKDOWN);
+    let (at_rest, first) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let bounds = markdown.scale(scale);
+        let glyphs: Vec<_> = scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| bounds.contains(&b.origin))
+            .collect();
+        // A point inside the link's first glyph: its sprite lies at the
+        // glyph's origin on the baseline, so a little right of it and above.
+        let first = glyphs
+            .iter()
+            .filter(|(_, colour)| *colour == link)
+            .map(|(b, _)| {
+                point(px(b.origin.x.0 / scale), px(b.origin.y.0 / scale)) + point(px(2.), -px(2.))
+            })
+            .next();
+        (
+            glyphs
+                .into_iter()
+                .map(|(_, colour)| colour)
+                .collect::<Vec<_>>(),
+            first,
+        )
+    });
+    let lettered = count(&at_rest, link);
+    assert!(
+        lettered > 0 && count(&at_rest, link_hover) == 0,
+        "at rest the Markdown letters its link in no glyph of link {link:?}, or in some of \
+         link_hover {link_hover:?} under {apart:?}: {at_rest:?}"
+    );
+    assert!(
+        first.is_some(),
+        "no glyph of the Markdown's link in link {link:?} was found to put the pointer over"
+    );
+    let Some(over) = first else { return };
+    hover(&mut cx, over);
+    draw(&mut cx);
+    let hovered = glyph_colours_in(&mut cx, MARKDOWN);
+    assert!(
+        count(&hovered, link_hover) == lettered && count(&hovered, link) == 0,
+        "with the pointer over the link at {over:?}, the Markdown does not letter its \
+         {lettered} link glyphs in link_hover {link_hover:?} under {apart:?}: {hovered:?}"
+    );
+    hover(&mut cx, point(markdown.left() - px(40.), markdown.top()));
+    draw(&mut cx);
+    let left = glyph_colours_in(&mut cx, MARKDOWN);
+    assert!(
+        count(&left, link) == lettered && count(&left, link_hover) == 0,
+        "with the pointer off the link, the Markdown does not letter its {lettered} link \
+         glyphs in link {link:?} again: {left:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The menus the Overlays page opens, as `(selector, how)`: its ContextMenu
+/// area, right-clicked at its middle, and its Click for Menu Button, clicked.
+const OVERLAYS_MENUS: [(&str, MouseButton); 2] = [
+    ("overlays-context-menu", MouseButton::Right),
+    ("overlays-dropdown-menu", MouseButton::Left),
+];
+
+/// The bounds of the quads of the last frame filled `fill`, in scaled
+/// pixels.
+fn quads_filled(cx: &mut VisualTestContext, fill: gpui::Hsla) -> Vec<Bounds<gpui::ScaledPixels>> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(fill))
+            .map(|q| q.bounds)
+            .collect()
+    })
+}
+
+/// Open the Overlays page's menu on `selector` with `button`, as
+/// [`OVERLAYS_MENUS`] lists it, draw the frames that mount it, and return its
+/// surface: the quads filled `popover` (gpui-component styled.rs,
+/// `popover_style`) the frame did not paint before the menu opened, as the
+/// page's own popover-filled parts stay where they were under a menu on a
+/// layer above them.
+fn open_overlays_menu(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    button: MouseButton,
+    popover: gpui::Hsla,
+) -> Vec<Bounds<gpui::ScaledPixels>> {
+    let before = quads_filled(cx, popover);
+    let bounds = bounds_of(cx, selector);
+    let at = match button {
+        MouseButton::Right => bounds.center(),
+        _ => point(bounds.left() + px(8.), bounds.center().y),
+    };
+    cx.simulate_mouse_down(at, button, Modifiers::default());
+    cx.simulate_mouse_up(at, button, Modifiers::default());
+    cx.run_until_parked();
+    draw(cx);
+    draw(cx);
+    quads_filled(cx, popover)
+        .into_iter()
+        .filter(|quad| !before.contains(quad))
+        .collect()
+}
+
+/// The bounds of the quads of the last frame filled `fill` that lie wholly
+/// inside one of `menus` and are not among `page`, the quads filled `fill`
+/// the frame painted before the menu opened: what the menu paints, not the
+/// page's quads under it. In scaled pixels.
+fn quads_inside_menus(
+    cx: &mut VisualTestContext,
+    menus: &[Bounds<gpui::ScaledPixels>],
+    page: &[Bounds<gpui::ScaledPixels>],
+    fill: gpui::Hsla,
+) -> Vec<Bounds<gpui::ScaledPixels>> {
+    quads_filled(cx, fill)
+        .into_iter()
+        .filter(|b| !page.contains(b))
+        .filter(|b| {
+            menus
+                .iter()
+                .any(|menu| menu.contains(&b.origin) && menu.contains(&b.bottom_right()))
+        })
+        .collect()
+}
+
+/// The Overlays page's two menus (spec §4.5) end with a danger item, Delete:
+/// at rest the menu paints no quad filled `danger` at 12% (the page's own,
+/// painted before the menu opened, left out); with the
+/// keyboard selection on the last item, which Up puts there from none
+/// (gpui-component menu/popup_menu.rs, `select_up`), one is, the colour the
+/// menus' info claims for a hovered or selected danger item
+/// (menu/menu_item.rs:163). Escape closes each before the next opens.
+#[gpui::test]
+fn the_menus_danger_item_is_filled_in_its_claim_when_selected(cx: &mut TestAppContext) {
+    const ROLE: &str = "danger item, hovered";
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // The menu fades in, and the test platform's clock stands still.
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    let (popover, danger) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.popover, t.danger.opacity(0.12))
+    });
+    for (selector, button) in OVERLAYS_MENUS {
+        let claimed = settled_claim(&mut cx, &showcase, selector, ROLE);
+        assert_eq!(
+            claimed,
+            Some(danger),
+            "{selector}: the menu's info does not claim danger at 12% for `{ROLE}`"
+        );
+        let page = quads_filled(&mut cx, danger);
+        let menus = open_overlays_menu(&mut cx, selector, button, popover);
+        assert!(
+            !menus.is_empty(),
+            "{selector}: no menu surface filled popover {popover:?} opened"
+        );
+        let at_rest = quads_inside_menus(&mut cx, &menus, &page, danger);
+        assert!(
+            at_rest.is_empty(),
+            "{selector}: a quad inside the menu {menus:?} is filled danger at 12% before any \
+             item is selected: {at_rest:?}"
+        );
+        press(&mut cx, "up");
+        let selected = quads_inside_menus(&mut cx, &menus, &page, danger);
+        assert!(
+            !selected.is_empty(),
+            "{selector}: with the last item selected, no quad inside the menu {menus:?} is \
+             filled danger at 12% {danger:?}"
+        );
+        press(&mut cx, "escape");
+    }
+}
+
+/// The Overlays page's two menus letter their danger item, Delete, in
+/// `danger` at rest (gpui-component menu/menu_item.rs:173), the colour the
+/// menus' info claims: a line inside a menu's `popover` surface holds a
+/// glyph in `danger` for each character of the item's label. The surface's
+/// bounds hold the page's glyphs under the menu too, which may share the
+/// line, so only the line's glyphs in `danger` are counted. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_menus_danger_item_is_lettered_in_danger(base: &mut TestAppContext) {
+    const ROLE: &str = "danger item text";
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    let (popover, danger) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.popover, t.danger)
+    });
+    let (_, _, label) = crate::demo::SAMPLE_MENU;
+    for (selector, button) in OVERLAYS_MENUS {
+        let claimed = settled_claim(&mut cx, &showcase, selector, ROLE);
+        assert_eq!(
+            claimed,
+            Some(danger),
+            "{selector}: the menu's info does not claim danger for `{ROLE}`"
+        );
+        let menus = open_overlays_menu(&mut cx, selector, button, popover);
+        assert!(
+            !menus.is_empty(),
+            "{selector}: no menu surface filled popover {popover:?} opened"
+        );
+        let lines = cx.update(|window, _| {
+            let glyphs = scene_glyphs(window);
+            menus
+                .iter()
+                .flat_map(|menu| {
+                    let mut inside: Vec<_> = glyphs
+                        .iter()
+                        .filter(|(b, _)| menu.contains(&b.origin))
+                        .copied()
+                        .collect();
+                    inside.sort_by(|a, b| {
+                        let (a, b) = (a.0.origin, b.0.origin);
+                        a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0))
+                    });
+                    inside
+                        .chunk_by(|a, b| a.0.origin.y == b.0.origin.y)
+                        .map(|line| line.iter().map(|(_, colour)| *colour).collect::<Vec<_>>())
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            lines.iter().any(
+                |line| line.iter().filter(|&&colour| colour == danger).count()
+                    == label.chars().count()
+            ),
+            "{selector}: no line inside the menu letters {label} in danger {danger:?}: {lines:?}"
+        );
+        press(&mut cx, "escape");
     }
     drop(cx);
     app.run_until_parked();
