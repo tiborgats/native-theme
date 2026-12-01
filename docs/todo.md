@@ -804,6 +804,11 @@ model, the platform presets and the three connectors
       `Textarea`'s `Size` is still `src/input/textarea.rs:172-177`, handed to its
       `Input` at `:205`, and the four paddings are still `src/sizing.rs:147-166`, those
       two files unchanged.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-component 0.12.0 pads a multi-line
+      field's editor by its `Size` (`src/input/input.rs:741-763`), a `Textarea` still
+      takes a `Size` (`src/input/textarea.rs:172-177`, handed to its `Input` at `:205`)
+      and has no padding setter, and the four paddings are still `src/sizing.rs:147-166`;
+      `textarea.rs` and `sizing.rs` are unchanged since 0.10.0.
 - [ ] [1.0] **macOS text area padding.** NSTextView's `lineFragmentPadding` is 5, but
       `textContainerInset`'s default is not stated on its documentation page, so
       the total is not sourced and macos-monterey states none.
@@ -1853,14 +1858,17 @@ model, the platform presets and the three connectors
       gpui-component, gpui-kit; the entry below) and gpui-pre 0.3.14 (GPUI Kit
       0.10.0 requires `=0.3.12`). The other five stay for the reasons above.
 
-### GPUI Kit 0.11.0 (released 2026-11-23)
-
-- [ ] [v0.7.x] The gpui connector is built and verified against GPUI Kit
-      0.10.0 (`docs/COMPATIBILITY.toml`, 2026-11-29). 0.11.0 came out while
-      0.8.0 was being built. Supporting it means its new widgets and drawn
-      parts themed by the connector and shown in the showcase, not a green
-      build alone, so it is a release of its own after 0.8.0, as GPUI Kit
-      0.9.x was 0.7.1's. It moves gpui-pre past 0.3.12 too.
+      *0.8.1 (2026-12-01, 83681e20f):* GPUI Kit 0.12.0 (gpui-base, gpui-component,
+      gpui-kit) and gpui-pre 0.3.15 are taken. notify 9.0.0 is in `Cargo.lock` through
+      gpui-component 0.12.0, while native-theme stays on `notify = "8.2"` (8.2.2 in the
+      lock; 9.0.0 declares Rust 1.91, above native-theme's 1.88), so a gpui application
+      with `watch` builds both; the `notify-types` 2.3.1 they share (Rust 1.91) is the
+      one exception of `scripts/check_msrv_floor.sh`. A workspace minimum of Rust 1.91
+      would let native-theme take notify 9.0, empty that exception list and remove the
+      second notify. fontdb 0.24.0 and resvg 0.49.0 are in the GPUI graph (gpui-pre
+      0.3.15's and gpui-fast 0.1.20's usvg 0.49.0 takes fontdb 0.24.0), beside fontdb
+      0.23.0 (cosmic-text 0.19.0, through gpui-pre-wgpu and gpui-fast-wgpu, and
+      native-theme) and native-theme's resvg 0.50.0.
 
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
@@ -2443,6 +2451,23 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       its source; the connector's mapping follows what it finds
       (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T9).
 
+### platform-facts: a misspelled word's mark
+
+- [ ] [0.8.x] gpui-component 0.12.0 checks an `Input`'s spelling with a checker the
+      application gives (gpui-base 0.12.0 `src/input/base/spelling.rs:72-85`) and
+      marks a misspelled word as it marks an error diagnostic: a wavy underline 1px
+      thick, both literals (gpui-base 0.12.0 `src/input/base/element.rs:39-57`,
+      `diagnostic_highlight_style`, called for the misspellings at `:3362-3369`), in
+      the editor's error colour, which gpui-component takes from the highlight scheme's
+      `status.error` (`src/input/input.rs:713-718`) and, where the scheme states none,
+      from the theme's `red` (`src/highlighter/registry.rs:360-362`). So the gpui
+      showcase's spell-checked Input draws the mark in the connector's danger colour
+      (`info::inputs::with_spelling`, 55f67f2f7). The model states no look for a
+      misspelled word, neither the underline's colour nor its wave nor its thickness,
+      and `docs/platform-facts.md` has no row for it. Which mark each platform draws is
+      a platform fact nobody has gathered: gather it, with its sources, then add a model
+      field for it, which the connector maps where gpui-component can take it.
+
 ---
 
 ## Toolkit Connectors
@@ -2613,6 +2638,13 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       (`src/window.rs:3229-3231`) and `painted_underlines()` (`:3235-3237`), which
       return the rendered scene's own primitives only; `src/fast/rounded_clip_scene.rs`
       is unchanged (`:1-10`, `:60-75`).
+      *GPUI Kit 0.12.0 (2026-12-01):* still so: gpui-fast 0.1.20's `painted_quads()`
+      (`src/window.rs:3314-3316`) and `painted_underlines()` (`:3320-3322`) return the
+      rendered scene's own primitives only, and `src/fast/rounded_clip_scene.rs` still
+      paints a rounded clip's children into a clip-group `LayerFrame` (`:1-10`, the
+      groups opened and closed at `:58-80`). The tests' descent is
+      `connectors/native-theme-gpui/src/widgets/scene_read.rs` (`scene_quads`,
+      `scene_underlines`), which both test modules include.
 
 - [ ] [1.0] **The layout dump on GPUI Fast is stale inside a scrolled,
       composited scroll layer.** The showcase's Widget Info registry
@@ -2743,6 +2775,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       0.1.16's `src/style.rs` and `src/fast/rounded_clip.rs` are unchanged from
       0.1.15, so its lines hold (`src/style.rs:743`, `src/fast/rounded_clip.rs:68-70`).
       gpui-pre was not read again here.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-pre 0.3.15's `ContentMask` still
+      says "only rectangular content masks are supported" (`src/window.rs:2544-2552`, the
+      words at `:2545`), and gpui-fast 0.1.20's lines hold (`src/style.rs:743`, the file
+      unchanged from 0.1.16; `src/fast/rounded_clip.rs:68-70`).
 - [ ] [upstream] **File the gpui-kit issue: a non-panicking
       `TextSystem::try_resolve_font`.** For the maintainer to file on
       longbridge/gpui-kit (an agent files nothing); gpui-pre is a snapshot of
@@ -2808,6 +2844,41 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `resolve_font_uncached` (`src/text_system.rs:566`), the `panic!` at `:617-624`;
       the fallback stack stays `pub(crate)` (`:238`), and there is no `font_id` and no
       non-panicking resolve. `src/text_system.rs` changed only in `layout_line`.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; neither core has a `try_resolve_font` or
+      a `font_id`. gpui-pre 0.3.15's `TextSystem::resolve_font`
+      (`src/text_system.rs:352-359`) reads its cache and otherwise calls the private
+      `resolve_font_uncached` (`:570`), the `panic!` at `:621-628`; the fallback stack
+      stays private (`:238`). gpui-fast 0.1.20's (`src/text_system.rs:354-356`) goes
+      through `src/fast/text.rs:1091` and `:1130-1186`, which since 0.1.20 returns,
+      with an error logged, the first font the text system resolved
+      (`first_resolved_font`, `:1190-1200`) where no family of the stack resolves, and
+      reaches the `pub(crate)` `resolve_font_uncached` (`src/text_system.rs:567`), the
+      `panic!` at `:618-625`, only where no font has resolved yet; its fallback stack
+      stays `pub(crate)` (`:239`).
+- [ ] [upstream] **File the gpui-fast issue: gpui-fast-macros 0.1.20 needs Rust 1.100
+      and declares no `rust-version`.** For the maintainer to file on
+      longbridge/gpui-fast (an agent files nothing). gpui-fast-macros 0.1.20 calls
+      `str::trim_prefix` (`src/derive_inspector_reflection.rs:169`), which Rust 1.99.0
+      refuses as unstable (E0658, `trim_prefix_suffix`; measured on gpui-pre-macros
+      0.3.15's same call, `connectors/native-theme-gpui/Cargo.toml`, the comment on
+      `rust-version`) and 1.100.0 builds, while its manifest declares no
+      `rust-version`; 0.1.19 does not call it. gpui-fast 0.1.16, 0.1.17 and 0.1.19
+      require `^0.1.16`, `^0.1.17` and `^0.1.19` of it, which 0.1.20 meets, so a fresh
+      resolve of GPUI Kit 0.10.0 or 0.11.0 on GPUI Fast takes it and fails below Rust
+      1.100 (measured on 0.10.0 with Rust 1.95.0 while 0.8.1 was specified); with
+      gpui-fast-macros held at 0.1.19 it builds. Found 2026-12-01 (0.8.1). The
+      request, a draft not sent without the maintainer's approval:
+
+      > **Title:** gpui-fast-macros 0.1.20 needs Rust 1.100 but declares no
+      > `rust-version`
+      >
+      > gpui-fast-macros 0.1.20 calls `str::trim_prefix`
+      > (`src/derive_inspector_reflection.rs:169`), stable since Rust 1.100, and its
+      > manifest declares no `rust-version`. gpui-fast 0.1.16 to 0.1.19 accept it
+      > (`^0.1.16` and the like), so a fresh resolve of an earlier GPUI Kit on GPUI
+      > Fast fails on an older toolchain with an unstable-feature error instead of
+      > Cargo's version-aware resolution keeping 0.1.19. Could gpui-fast-macros
+      > declare its `rust-version`, or keep such a change out of a patch release?
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -3168,6 +3239,13 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       half; gpui-component 0.9.1's `Link` computes both from `link` (`src/link.rs:80`,
       `:85`, the file unchanged), and a `Button::link()` reads the two tokens at
       `src/button/button.rs:1224`, `:1300` and `:1342`.
+      *GPUI Kit 0.12.0 (2026-12-01):* `TextView` reads `link_hover` since 0.12.0:
+      gpui-component 0.12.0 gives its style `with_link_hover(theme.link_hover)`
+      (`src/text/mod.rs:54`; no such call in 0.11.0), which gpui-base 0.12.0 draws on a
+      hovered link (`src/text/inline.rs:1378`), and it reads no `link_active`. `Link`
+      still reads neither: it computes both from `link` (`src/link.rs:80`, `:85`, the
+      file unchanged since 0.10.0), while a `Button::link()` reads the two tokens at
+      `src/button/button.rs:1261`, `:1338` and `:1380`.
 - [ ] [upstream] a `PopupMenu` item style hook; a `Button::tooltip` style hook
       *GPUI Kit 0.9.1 (2026-11-17):* still so; gpui-component 0.9.1's `PopupMenu` builds
       each item in its private `render_item` (`src/menu/popup_menu.rs:1310-1317`), and
@@ -4680,6 +4758,16 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       *GPUI Fast 0.1.16 (2026-11-18):* still so; gpui-fast 0.1.16 has no
       `aria_disabled`: its `div` has the same 21 `aria_*` setters as 0.1.15
       (`src/elements/div.rs:1380-1542`), none of them for a disabled state.
+      *GPUI Kit 0.12.0 (2026-12-01):* still no public route: gpui-base 0.12.0's
+      `A11yDisabledExt` is `pub` in a private module (`src/a11y_disabled.rs:28`) and
+      re-exported `#[doc(hidden)]` as "not a public API" (`src/lib.rs:124-127`), and the
+      `A11yDisabled` struct is not exported, its constructor `pub(crate)`
+      (`src/a11y_disabled.rs:13`, `:19`); gpui-pre 0.3.15 and gpui-fast 0.1.20 have no
+      `aria_disabled` (21 `aria_*` setters each, `src/elements/div.rs`). So the request
+      for a public way stands. The 0.10.0 E0119 reason is gone: both cores implement
+      `IntoElement` for every `Element` (gpui-pre 0.3.15 `src/element.rs:145`, gpui-fast
+      0.1.20 `:146`), and the connector's copy no longer has an impl of its own
+      (83681e20f).
 - [ ] [upstream] PR: an `Icon` that draws an image, or an icon slot that takes any
       element, in gpui-component's widgets that take an `Icon` alone.
       gpui-component 0.8.0's `Icon` draws a path or SVG bytes and nothing else
@@ -4777,6 +4865,10 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > seen, on the row the keyboard cursor is on. Could the highlight keep the
       > row's own text colour and mark the match another way (a weight or an
       > underline), or take a second colour for a selected row?
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-component 0.12.0 draws the match in
+      `list_highlight_foreground` (`src/label.rs:262-273`, `highlight_matches`), and a
+      hovered or selected row still letters its text `accent_foreground`
+      (`src/searchable_list/item.rs:112-123`, the file unchanged since 0.10.0).
 - [ ] [upstream] **A focus callback on gpui-base's `Tabs`.** From 0.10.0 each tab in
       gpui-base's `Tabs` has a focus handle, the list is one tab stop, and the
       arrows, Home and End move the focus (`src/tabs.rs:160-173`), but `Tabs` gives
@@ -4792,23 +4884,13 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > tabs, but its owner cannot learn which tab has it, for example to scroll a
       > tab strip to the focused tab. Could `Tabs` take a callback with the focused
       > tab's index, or expose that index?
-- [ ] [upstream] **Document `gpui_kit::GPUI_FAST`.** gpui-kit 0.10.0's constant
-      (`src/lib.rs:122`, `#[doc(hidden)]`, in 0.9.1 too) says what it is for
-      ("Crates layered on the Kit that keep a backend feature of their own check it
-      at compile time to stay in step"), but it is hidden from the documentation, and
-      a hidden item may go in any release a caret requirement admits, so the gpui
-      connector does not use it. Documented, it would let the connector check at
-      compile time that its `gpui-fast` feature matches gpui-kit's, for a message
-      naming the fix where an application turns on only `gpui-kit/gpui-fast` and
-      gets E0119 (whether that message would show beside E0119 was not tried)
-      (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T7). A draft, not sent
-      without the maintainer's approval:
-
-      > **Title:** Document `GPUI_FAST`
-      >
-      > `gpui_kit::GPUI_FAST` is `#[doc(hidden)]`, while its comment asks crates
-      > layered on the Kit with a backend feature of their own to check it at compile
-      > time. Could it be documented as public API, so such a crate can rely on it?
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-base 0.12.0's `Tabs` has `new` and
+      `axis` alone (`src/tabs.rs:248`, `:261`) and a `Tab` no focus callback (its
+      builder methods `:41-94`), so neither tells its owner which tab has the focus.
+      Since 0.11.0 a left press on an enabled tab focuses it (`:196-207`), so the
+      connector's probe in each tab is now a zero-size child with no listener, not a
+      one-pixel one: a press at the tab's corner reaches the tab
+      (`widgets::TabBar`, 5aca18f43).
 - [ ] [upstream] **A getter for gpui-base's reduce-motion preference.** gpui-base
       0.10.0 publishes `ReduceMotionPreference` and `set_reduce_motion_preference`
       (`src/reduce_motion.rs:85-127`), which protect an application's explicit
@@ -4826,6 +4908,27 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > there is no way to read it back. A theme layer that forwards the system's
       > reduce-motion request cannot tell whether the application has chosen. Could
       > gpui-base add a getter for the `ReduceMotionPreference` in effect?
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-base 0.12.0 publishes
+      `ReduceMotionPreference` (`src/reduce_motion.rs:85`), `set_reduce_motion_preference`
+      (`:111-128`) and `apply_system_reduce_motion` (`:68`), and no getter
+      (`src/lib.rs:173-175`); the file changed only in its Windows imports.
+- [ ] [upstream] **An accessible name for a `Dialog` whose title is an element.**
+      gpui-component 0.12.0's `Dialog::title` names the dialog for assistive
+      technology only from a plain-text title, a `&str`, `String` or `SharedString`
+      (`src/dialog/dialog.rs:444-452`, `plain_text` `:363-373`), and a `Dialog` takes
+      the name no other way: the label it hands gpui-base's dialog root is that title's
+      (`:791`), through `BaseDialogRoot`, a private type (`:236`, `:271-276`). The gpui
+      showcase's dialog titles are elements, which carry their Widget Info, so its
+      dialogs have no accessible name (the gpui showcase's `info::overlays::dialog` and
+      `alert_dialog` say so). Found 2026-12-01 (0.8.1). A draft, not sent without the
+      maintainer's approval:
+
+      > **Title:** `Dialog`: an accessible name when the title is an element
+      >
+      > `Dialog::title` names the dialog for assistive technology only when the title
+      > is plain text. A dialog whose title is a composed element (an icon beside the
+      > text, say) has no name a screen reader can announce. Could `Dialog` take the
+      > name on its own, used where the title gives none?
 
 ### gpui: a tab scrolled into view loses its outer flare
 
@@ -5002,6 +5105,17 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       `src/highlighter/registry.rs`, `src/highlighter/diagnostic_styles.rs` and
       `src/input/popovers/diagnostic_popover.rs` are as in 0.9.1; the underline's colours
       are `src/input/input.rs:584-589`.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so: the scheme's status colours are unchanged
+      (gpui-component 0.12.0 `src/theme/default-theme.json:114-129`, `:317-342`; the file
+      changed only in its link keys), and `src/highlighter/registry.rs`,
+      `src/highlighter/diagnostic_styles.rs` and `src/input/popovers/diagnostic_popover.rs`
+      are as in 0.10.0. The input now hands the error, warning, info and hint colours to
+      gpui-base's editor (`src/input/input.rs:713-718`), which draws a diagnostic's wavy
+      1px underline in them (gpui-base 0.12.0 `src/input/base/element.rs:39-57`,
+      `diagnostic_highlight_style`) and, new in 0.12.0, a misspelled word's in the error
+      one (`:3362-3369`; *platform-facts: a misspelled word's mark* above). The scheme
+      states no `error`, so it is the theme's `red` (`src/highlighter/registry.rs:360-362`),
+      which the gpui showcase's spell-checked Input shows (`info::inputs::with_spelling`).
 
 ### gpui: the widgets' own icons under SF Symbols and Segoe Fluent
 
@@ -5176,6 +5290,15 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       edge handle is `resize_handle` (`src/dock/dock.rs:142`, `src/resizable.rs:46`) and
       its splits draw `render_resize_handle` (`src/dock/dock.rs:58`), that file
       unchanged.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; `Settings` builds its divider with
+      gpui-component's `h_resizable` (gpui-component 0.12.0 `src/setting/settings.rs:667`),
+      which installs `resize_handle_appearance` (`src/resizable.rs:30`, `:51-53`); the
+      dock's edge handle is `resize_handle` (`src/dock/dock.rs:153`, `src/resizable.rs:46`)
+      and its splits draw `render_resize_handle_with` (`src/dock/dock.rs:61-69`). That
+      renderer paints the line in `border` and the pill in `muted_foreground`
+      (`src/resizable.rs:119`, `:134`), not the `ResizableTheme` colours the connector
+      writes, and `Settings` has no setter for its handle (its builder methods
+      `src/setting/settings.rs:53-137`).
 
 ### Popover arrow
 - [ ] [1.0] Record per platform whether a popover draws an arrow (`docs/platform-facts.md`, sources first), then model it.
