@@ -6047,7 +6047,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "ashpd 0.13.13",
  "async-io",
@@ -6079,7 +6079,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme-build"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "heck 0.5.0",
  "native-theme",
@@ -6089,7 +6089,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme-egui"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "eframe",
  "egui",
@@ -6110,7 +6110,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme-egui-widgets"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "egui",
  "native-theme-egui",
@@ -6120,7 +6120,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme-gpui"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "futures",
  "gpui-base",
@@ -6137,7 +6137,7 @@ dependencies = [
 
 [[package]]
 name = "native-theme-iced"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "iced",
  "iced_aw",

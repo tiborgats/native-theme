@@ -272,6 +272,24 @@ Measured after the cut, on a release build (2026-11-28): the preset builders
 `resolve()` takes 11–14 µs for any preset (limit 1 ms) and a part query at most
 55 ns (limit 100 ns).
 
+## v0.8.1 — GPUI Kit 0.12.0 & KDE Breeze polish
+
+**Delivered:** the gpui connector builds against GPUI Kit 0.12.0 and requires
+gpui-component, gpui-base and gpui-kit 0.12.0 on gpui-pre 0.3.15 (on the
+`gpui-fast` feature, GPUI Fast 0.1.20) and Rust 1.100.0, which GPUI Kit 0.12.0
+itself needs; GPUI Kit 0.11.0 was skipped. The engine is a feature of its own,
+`gpui-pre`, on by default beside `gpui-fast`, so a build on GPUI Fast alone
+holds no upstream GPUI. The four public custom button variants draw the theme's
+hovered label through 0.12.0's `ButtonCustomVariant::hover_foreground`, the
+theme-drawn tab bar and radio group follow gpui-base 0.12.0's focus and keys,
+and the showcase shows 0.12.0's new parts (`Input::list`, spell checking,
+`LiveRegion`, sectioned `Settings`, a danger menu item, a labelled `Kbd`,
+`DiffSpanHighlight`), its Widget Info read again at 0.12.0. From an offscreen
+Breeze 6.8.3 run (`docs/evidence/breeze-offscreen/2026-12-01/`), kde-breeze
+derives the focused view's scroll-bar handle from the colour scheme and states
+a menu's shortcut text, which the egui connector and the gpui and iced
+showcases draw.
+
 ## Model completeness: what native-theme does not carry
 
 native-theme is to carry everything a platform draws visibly. The gap map lists,

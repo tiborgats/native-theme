@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.1] - unreleased
 
 ### Added
 
@@ -16,6 +16,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - it deletes the release branch and waits for docs.rs.
 
   Before changing anything it checks the tree, the commit's title, the CHANGELOG entry dated today, the commit on origin, both stamps and CI. Each step skips itself once done, so the same command resumes after a failure. It offers to rerun the jobs GitHub found no runner for and an upload crates.io answered with a server error.
+
+### Changed
+
+- **native-theme**: under kde-breeze, the scroll-bar handle of a focused view, and of a focused view with the pointer on the bar, is derived from the view's focus colour over the window colour (0.35 and 0.5), so it follows a custom colour scheme, a palette and an explicit accent; `menu.shortcut` is stated at rest, hovered, pressed and disabled, the item label's colour at 0.7. Both were measured on Breeze 6.8.3 in an offscreen run kept in `docs/evidence/breeze-offscreen/2026-12-01/`.
+- **native-theme-egui**: the menu role writes `visuals.weak_text_color` from `menu.shortcut(NONE).color` where the theme states it, which egui's menu shortcuts (and other weak text inside a menu) take.
+- **Showcases (gpui, iced)**: a menu's shortcut is drawn in `menu.shortcut` where the theme states it.
+- **native-theme-gpui**: requires GPUI Kit 0.12.0 (gpui-component, gpui-base and gpui-kit 0.12.0 on gpui-pre 0.3.15; on the `gpui-fast` feature GPUI Fast 0.1.20) and **Rust 1.100.0** (was 1.95.0), which GPUI Kit 0.12.0 itself needs. Cargo keeps a GPUI Kit 0.10.0 application on `native-theme-gpui` 0.8.0 through the `gpui-pre` pin (or pin `native-theme-gpui = "=0.8.0"`). GPUI Kit 0.11.0 has no matching release.
+- **native-theme-gpui** (**breaking**): the engine is a feature. `gpui-pre` is a default feature; an application that takes `native-theme-gpui` with `default-features = false`, and whose own `gpui-kit` does not turn an engine on with `component` (gpui-kit's defaults do), adds `gpui-pre` or `gpui-fast`. With the defaults off on the connector and on gpui-kit and `gpui-fast` named, a Linux, macOS or Windows build holds no upstream GPUI.
+- **native-theme-gpui**: enabling `gpui-kit/gpui-fast` with gpui-kit's `component` feature and without the connector's feature compiles again (0.7.2's E0119 is gone: both cores now implement `IntoElement` for every `Element`).
+- **native-theme-gpui**: a note for applications that stay on `native-theme-gpui` 0.8.0 with its `gpui-fast` feature and a Rust below 1.100: upstream's `gpui-fast-macros` 0.1.20 needs Rust 1.100 and declares no minimum, and a fresh resolve takes it; `cargo update -p gpui-fast-macros --precise 0.1.19` holds the version 0.8.0 was verified with.
+- **native-theme-gpui**: `widgets::TabBar` follows gpui-base 0.12.0: a left click on an enabled tab focuses it (the ring's rules by `focus_ring.trigger` are unchanged); `widgets::RadioGroup` is one Tab stop with arrow-key movement, as gpui-base 0.12.0's group.
+- **native-theme-gpui**: `variants::bordered_button`, `default_button`, `ghost_button` and `toolbar_button` draw the label colour the theme states for the hovered button, through GPUI Kit 0.12.0's `ButtonCustomVariant::hover_foreground`.
+- **native-theme-gpui**: the empty widget icon (an icon the theme's set lacks) no longer triggers gpui-component's debug missing-icon warning: the widget icons' asset source answers the empty path with an empty SVG.
+- **Showcases (gpui)**: GPUI Kit 0.12.0's new parts, each with its Widget Info: `Input::list`, spell checking, `LiveRegion`, sectioned `Settings`, a danger menu item, a labelled `Kbd` and `DiffSpanHighlight`; built without the `widgets` feature, its `Switch` follows `switch.label_side`; Widget Info for the pinned diff header, the hovered Markdown link, `GutterStyle`, the Linux title bar's button layout and corners, `Dialog` framing, focus and naming, the table header's corners, the window frame's shadow, the radio group's keys, Shift+F10 and `ScrollbarPlacement`.
+- **Development**: `scripts/check_widget_coverage.py` discovers `Element`-only widgets; `scripts/check_msrv_floor.sh` runs the workspace's Rust 1.88 check, which Cargo refuses for `notify-types` 2.3.1 alone (gpui-component's `notify` 9); the gpui connector's panic lint list (`connectors/native-theme-gpui/clippy.toml`) adds `DiffFile::excerpts`, `SliderState::mapping` and `StyledText::with_font_family_overrides` and removes `RopeExt::char_at`, whose one implementation cannot panic.
+- **Development**: `Cargo.lock` refreshed by a full `cargo update` before the move (patch and compatible releases, no toolkit's version moving; `gpui-fast-macros` held at 0.1.19 until the move to GPUI Kit 0.12.0); `.cargo/audit.toml`'s comments re-read on the new lock, and RUSTSEC-2026-0441's entry removed, `pin-utils` no longer being in the lock.
 
 ## [0.8.0] - 2026-11-30
 
@@ -2024,7 +2040,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
-[Unreleased]: https://github.com/tiborgats/native-theme/compare/v0.8.0...HEAD
+[0.8.1]: https://github.com/tiborgats/native-theme/compare/v0.8.0...HEAD
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tiborgats/native-theme/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/tiborgats/native-theme/compare/v0.7.0...v0.7.1
