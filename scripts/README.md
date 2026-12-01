@@ -309,7 +309,7 @@ There is no verb that writes the stamp without the run.
 
 The workspace's quality gate: source hygiene, the step cache's self-test (in
 `--commit` and `--quick`; `step_cache.sh`, below), `cargo check`, CI's MSRV
-checks (`ci.yml`'s `msrv` job, on its two toolchains) and the check that they
+checks (`ci.yml`'s `msrv` job, on its three toolchains) and the check that they
 are the job's (these two in `--commit` and `--quick`; `msrv_checks.sh`,
 below), the feature
 combinations, the cross-target checks (`cargo check` and clippy on the
@@ -341,7 +341,8 @@ run on the last commit of every fix phase and before the release commit.
 
 With `--quick` it runs the per-task gate: every step of `--commit` (the panic
 scan and its self-test, the step cache's self-test, `cargo check`, the check
-against `ci.yml` and the four MSRV checks on the connectors' toolchain, the
+against `ci.yml`, `check_msrv_floor.sh`'s self-test and the four MSRV checks
+on the egui connectors' and `native-theme-gpui`'s toolchains, the
 feature combinations, the cross-target checks, clippy and the strict lints,
 formatting, the connectors' other configurations, the examples, the Python
 checks and the audit), skipping the same release-only checks, each printing
@@ -598,34 +599,44 @@ to `--commit` and CI. `--quick` runs the two at the workspace's `rust-version`
 only where their `--quick` key changed (`step_cache.sh`, above: their crates'
 reach and included files, the files outside the crates but those
 `QUICK_UNREAD` lists,
-the tools, the environment, and their toolchain, `rustc +<rust-version> -vV`,
-read only once the toolchain is found installed); the four on the connectors'
-toolchain build in the shared build folder, where Cargo's fingerprints make
-an unchanged crate cheap, and run every time, as the check against `ci.yml`
-does. Sourcing it defines the six checks' arguments and its functions and
-runs nothing. The toolchains are read when the section starts: the
-workspace's `rust-version` from the root `Cargo.toml`, and the connectors'
-toolchain, the second `dtolnay/rust-toolchain@<version>` of `ci.yml`'s `msrv`
-job; an empty read fails the run, naming the file. Then seven steps:
+`check_msrv_floor.sh` among them, the tools, the environment, and their
+toolchain, `rustc +<rust-version> -vV`, read only once the toolchain is found
+installed); the other four build in the shared build folder, where Cargo's
+fingerprints make an unchanged crate cheap, and run every time, as the check
+against `ci.yml` and `check_msrv_floor.sh`'s self-test do. Sourcing it
+defines the six checks' arguments and its functions and runs nothing. The
+three toolchains are read when the section starts: the workspace's
+`rust-version` from the root `Cargo.toml`, the egui connectors' toolchain,
+the second `dtolnay/rust-toolchain@<version>` of `ci.yml`'s `msrv` job, and
+`native-theme-gpui`'s `rust-version` from
+`connectors/native-theme-gpui/Cargo.toml`, which the job's third must be; an
+empty read fails the run, naming the file. Then eight steps:
 
 - `MSRV: the six checks are ci.yml's msrv job` (`msrv_ci_check
   .github/workflows/ci.yml`): the job, read from its header line `  msrv:` to
   the next job's, may hold only the line shapes it has (`runs-on`, a job-level
   `env` holding `RUSTFLAGS: -Dwarnings` alone, `steps`, the checkout, the
-  toolchain steps, `run: cargo check …` steps, the system-dependency step,
-  comments and blank lines), its `cargo check` lines must be the six below on
-  their toolchains, in order, the file's top-level keys `name`, `on`, `env`
+  toolchain steps, `run: cargo check …` steps, the `run: bash
+  scripts/check_msrv_floor.sh …` step, the system-dependency step, comments
+  and blank lines), its check lines must be the six below on their
+  toolchains, in order (the first through `check_msrv_floor.sh`), its third
+  toolchain `native-theme-gpui`'s `rust-version`, the file's top-level keys `name`, `on`, `env`
   and `jobs`, and its `env` `CARGO_TERM_COLOR: always` alone. A change of
   `ci.yml` this file does not follow fails here, each difference printed. It
   can be run on any copy: `bash -c 'source scripts/msrv_checks.sh &&
   msrv_ci_check <path>'`, from the repository's root.
+- `MSRV: check_msrv_floor.sh's self-test` (`check_msrv_floor.sh
+  --self-test`), also where `--quick` leaves the first check out as
+  unchanged.
 - the six checks, `cargo +<toolchain> check …` under `RUSTFLAGS=-Dwarnings`
   with `CARGO_ENCODED_RUSTFLAGS` unset (Cargo reads it in `RUSTFLAGS`' place
   where it is set), as the job runs them: on the workspace's
-  `rust-version`, the workspace but the gpui and egui crates with all features,
-  and `native-theme` with its default features; on the connectors' toolchain,
-  the egui crates with all features, and `native-theme-gpui` with its default
-  features, with `native,watch` and with `gpui-fast,native,watch`.
+  `rust-version`, the workspace but the gpui and egui crates with all features
+  (through `check_msrv_floor.sh +<rust-version> …`, below), and
+  `native-theme` with its default features; on the egui connectors'
+  toolchain, the egui crates with all features; on `native-theme-gpui`'s
+  `rust-version`, `native-theme-gpui` with its default features, with
+  `native,watch` and with `gpui-fast,native,watch`.
 
 `rustup toolchain list` is read once before the six, each toolchain matched
 exactly as `<version>-<host>` (the host from `rustc -vV`); a toolchain it does
@@ -640,6 +651,42 @@ passed as `--target-dir`, the one argument the script adds to the job's. An
 EXIT trap set when the section starts prints the folder's `du -sb` and
 deletes it however the run ends, keeping the run's exit status; a folder a
 killed run left behind is removed before the first check.
+
+## check_msrv_floor.sh
+
+A `cargo check` at a crate's `rust-version` that Cargo may refuse for a
+dependency the workspace's lock forces above that version: one lock holds one
+version of a package, and `gpui-component`'s `notify 9` forces `notify-types`
+to 2.3.x (`rust-version` 1.91), while `native-theme`'s `notify 8.2` accepts
+2.2.0 (`rust-version` 1.88), which Cargo's version-aware resolver takes on
+Rust 1.88 and which an application on the older resolver pins. The script
+lists each such package with its reason; the list is `notify-types` alone.
+
+Step 1 runs `cargo [+<toolchain>] check <arguments>` as given. Where it
+passes, the list must be empty: each entry is named as stale and fails the
+run. Where Cargo refuses it (`error: rustc <version> is not supported by the
+following package:`, then one line `  <name>@<version> requires rustc
+<version>` per package), the refused names must be exactly the listed ones:
+an unlisted name fails, and so does a listed name Cargo did not refuse
+(stale). Any other failure of step 1 is passed through with Cargo's output
+and status. Step 2, only after an exact match, runs the same command with
+`--ignore-rust-version` and exits with its status; on success it prints each
+exception it applied. The script names the step that failed. Cargo's colour
+is turned off for its runs (CI forces it), since the parsing reads Cargo's
+lines from their first character.
+
+`--self-test` runs the parsing and the decision on canned outputs (the
+refusal measured on 2026-12-01, a two-package refusal, an unrelated compile
+error, an empty output, and a passing check with and without an entry
+listed) and runs no cargo; it exits 1 where a case fails. `ci.yml`'s `msrv`
+job runs the script for its first check on the workspace's `rust-version`,
+`msrv_checks.sh` (above) does so for the same check and runs the self-test,
+and `ci.yml`'s `parity` job runs the self-test.
+
+```sh
+./scripts/check_msrv_floor.sh +1.88.0 --workspace --exclude native-theme-gpui --exclude native-theme-egui --exclude native-theme-egui-widgets --all-features --locked
+./scripts/check_msrv_floor.sh --self-test
+```
 
 ## check_panic_patterns.py
 
@@ -673,7 +720,28 @@ feature in its `[features]` table except `default`, and with
 the extra tool. A feature that moves a crate to other dependencies instead of
 adding to them is checked alone but left out of the all-features run, which
 then names every other feature: native-theme-gpui's `gpui-fast`, which
-switches the connector to another GPUI core. A combination fails when it does not build or when cargo
+switches the connector to another GPUI core. native-theme-gpui has an engine
+feature too, `gpui-pre` (without an engine GPUI Kit does not build), and
+every combination of it names one: "no default features" is
+`--no-default-features --features gpui-pre`, "feature F alone"
+`--no-default-features --features gpui-pre,F` for every other feature, and
+`gpui-fast` alone `--no-default-features --features gpui-fast`; beside "all
+features but gpui-fast", "all features but gpui-pre" is checked, the form a
+GPUI Fast application builds. Two more for that crate: its default features
+with `--features gpui-kit/gpui-fast,gpui-kit/component` (an application's own
+gpui-kit switching the engine), and the GPUI Fast-only form's tree, `cargo
+tree -p native-theme-gpui --no-default-features --features gpui-fast -e
+normal --prefix none` with `--target` `x86_64-unknown-linux-gnu`,
+`x86_64-apple-darwin`, `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`
+together, which fails where it lists one of upstream GPUI's engine crates
+(`gpui-pre`, `gpui-pre-platform`, `gpui-pre-linux`, `gpui-pre-macos`,
+`gpui-pre-windows`, `gpui-pre-wgpu`, `gpui-pre-scheduler`; the helper crates
+such as `gpui-pre-collections` stay, GPUI Fast depends on them). The claim
+is made for Linux, macOS and Windows: `--target all` joins every target's
+conditions and shows `gpui-pre` through `gpui-fast-platform`'s iOS
+dependency, a path the connector's tree has on no single target, and an iOS
+application that brings GPUI Fast's platform crate itself still builds
+`gpui-pre` through it. A combination fails when it does not build or when cargo
 prints a `warning:` line; cargo caps lints for dependencies, so those come
 from the workspace's own crates, and no `RUSTFLAGS` is set, so the
 dependencies are not rebuilt. Colour is turned off inside the script, and so

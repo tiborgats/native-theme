@@ -4749,7 +4749,7 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
             .painted_scene()
             .shadows
             .iter()
-            .filter(|s| s.element_bounds.intersects(&bar))
+            .filter(|s| s.bounds.intersects(&bar))
             .cloned()
             .collect()
     })
@@ -4780,19 +4780,19 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     };
     let scale = cx.update(|window, _| window.scale_factor());
     let want = tab.scale(scale);
-    assert_eq!(ring.inset, 1, "inset");
+    assert!(ring.inset.as_bool(), "inset");
     let global = FocusRing::of(&r).ok().flatten();
     assert_eq!(Some(ring.color), global.map(|g| g.color));
     assert!(
-        ring.element_bounds.contains(&want.center()) && ring.element_bounds.size == want.size,
+        ring.bounds.contains(&want.center()) && ring.bounds.size == want.size,
         "on the focused tab: {:?}, tab {want:?}",
-        ring.element_bounds
+        ring.bounds
     );
     let Some(spread) = global.map(|g| g.width * scale) else {
         return;
     };
-    let e = ring.element_bounds;
-    let hole = ring.bounds;
+    let e = ring.bounds;
+    let hole = ring.shape_bounds;
     assert_eq!(
         [
             hole.origin.x.0 - e.origin.x.0,
@@ -4810,10 +4810,7 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let painted = shadows_over(cx, bar);
     let tab = bounds(cx, "tab1").scale(scale);
     assert!(
-        painted.len() == 1
-            && painted
-                .iter()
-                .all(|s| s.element_bounds.contains(&tab.center())),
+        painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center())),
         "after the click, which moved no focus, one ring on tab 1: {painted:?}"
     );
 }
@@ -4832,10 +4829,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         let painted = shadows_over(cx, bar);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
-        painted.len() == 1
-            && painted
-                .iter()
-                .all(|s| s.element_bounds.contains(&tab.center()))
+        painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center()))
     };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
@@ -7464,7 +7458,7 @@ fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAp
         painted.len() == 1
             && painted
                 .first()
-                .is_some_and(|s| s.element_bounds.contains(&tab.center())),
+                .is_some_and(|s| s.bounds.contains(&tab.center())),
         "one ring on tab 1 after Right: {painted:?}"
     );
 }

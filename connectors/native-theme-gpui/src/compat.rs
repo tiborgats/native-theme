@@ -108,8 +108,8 @@ fn manifest_versions(manifest: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// version of its own.
 ///
 /// Three shapes appear in this workspace: `iced_core = "0.14"`,
-/// `gpui-kit = { version = "0.10.0", features = [..] }` and
-/// `gpui = { package = "gpui-pre", version = "0.3.12" }`, whose package name is
+/// `gpui-kit = { version = "0.12.0", features = [..] }` and
+/// `gpui = { package = "gpui-pre", version = "0.3.15" }`, whose package name is
 /// not its key. A dependency inherited from the workspace
 /// (`native-theme = { workspace = true }`) states no version and is not one of
 /// these floors.

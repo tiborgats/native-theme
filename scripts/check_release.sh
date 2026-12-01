@@ -42,7 +42,9 @@
 #                  emulation, packaging, semver checks, outdated
 #                  dependencies, and the visual-asset and compatibility stamp
 #                  checks), each printing "skipped (--commit mode)", and names
-#                  them in the final summary. The security audit runs in it
+#                  them in the final summary. CI's MSRV checks (ci.yml's
+#                  msrv job, on its three toolchains) run in it, and in
+#                  --quick. The security audit runs in it
 #                  too, and offline falls back to the cached advisory
 #                  database with a warning (the section says how). Run every
 #                  third code task (unit), counted from the last --commit, on
@@ -59,9 +61,11 @@
 #                  command. Its summary names the steps it left to --commit.
 #                  Run at a task's end.
 #
-# CI's MSRV job (every `cargo check` it runs, each on its toolchain, -D
-# warnings) runs in --commit and --quick (in --quick the rust-version checks
-# where anything their key follows changed: their crates' reach and included
+# CI's MSRV job (every check it runs, each on its toolchain of three: the
+# workspace's rust-version, the egui connectors' toolchain and
+# native-theme-gpui's rust-version; -D warnings) runs in --commit and --quick
+# (in --quick the two checks at the workspace's rust-version run only where
+# anything their key follows changed: their crates' reach and included
 # files, the files outside the crates but QUICK_UNREAD, the tools, the
 # environment, their toolchain); the full run leaves them to --commit and CI.
 #
@@ -95,7 +99,8 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
                  every fix phase and before the release commit
   --commit       the per-commit subset: every lint, check, test, docs,
                  widget-coverage, showcase-parity and archive-index gate,
-                 CI's MSRV checks and the security audit (offline: the cached
+                 CI's MSRV checks (on the msrv job's three toolchains)
+                 and the security audit (offline: the cached
                  advisory database, a warning); skips the release-tag check,
                  the gpui connector's tests on GPUI Fast, native-theme's
                  ignored stem-index test, docs.rs emulation, packaging,
@@ -594,7 +599,7 @@ step_failed() {
 # The kind of --quick key a step takes ($1 "test" for a test step, $2... its
 # command), printed: "test"; "msrv" for a check msrv_check marks as keyed
 # (MSRV_QUICK_TOOLCHAIN set while it runs: the two at the workspace's
-# rust-version; the connectors' toolchain's checks build in the shared build
+# rust-version; the other two toolchains' checks build in the shared build
 # folder and keep running, as every compile-only step does); "docs" where
 # the command's first `cargo` word is followed by `doc`. Returns 1 for any
 # other step.
@@ -801,7 +806,7 @@ declare -A CACHE_INPUTS=(
     ["clippy (native-theme, Linux features)"]="@rust:native-theme"
     ["clippy (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui"
-    ["clippy (native-theme-gpui, no features)"]="@rust:native-theme-gpui"
+    ["clippy (native-theme-gpui, gpui-pre alone)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced"
     ["clippy (native-theme-iced, the showcase's required features)"]="@rust:native-theme-iced"
     ["clippy (native-theme-egui, all features)"]="@rust:native-theme-egui"
@@ -1028,10 +1033,12 @@ done
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: CI's MSRV job
 #
-# scripts/msrv_checks.sh runs every `cargo check` of ci.yml's `msrv` job, each
-# on its toolchain with warnings denied, after checking that they are the
-# job's; a toolchain rustup does not list fails, since a gate nobody runs is
-# not a gate. --commit and --quick only: the full run leaves them to --commit
+# scripts/msrv_checks.sh runs every check of ci.yml's `msrv` job, each on its
+# toolchain (three: the workspace's rust-version, the egui connectors'
+# toolchain, native-theme-gpui's rust-version) with warnings denied, the
+# first through scripts/check_msrv_floor.sh, after checking that they are the
+# job's and running check_msrv_floor.sh's self-test; a toolchain rustup does
+# not list fails, since a gate nobody runs is not a gate. --commit and --quick only: the full run leaves them to --commit
 # and CI; --quick keys the two at the workspace's rust-version (step_cached).
 # Its EXIT trap deletes the workspace rust-version's build folder (the file's
 # header says why); a later EXIT trap here must be merged into it.
@@ -1156,12 +1163,12 @@ done
 # features leave off, with `native` and `watch` as in the loop.
 run_check "clippy (native-theme-gpui, gpui-fast, native, watch)" \
     cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch -- -D warnings
-# The gpui connector with no features, its showcase included: the showcase
-# builds without `widgets` and the bundled icon sets (gpui-component's own
-# widgets, and the connector's separator line drawn by the showcase), and only
-# this run compiles that code.
-run_check "clippy (native-theme-gpui, no features)" \
-    cargo clippy -p native-theme-gpui --all-targets --no-default-features -- -D warnings
+# The gpui connector with no feature but its engine, `gpui-pre`, its showcase
+# included: the showcase builds without `widgets` and the bundled icon sets
+# (gpui-component's own widgets, and the connector's separator line drawn by
+# the showcase), and only this run compiles that code.
+run_check "clippy (native-theme-gpui, gpui-pre alone)" \
+    cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: strict panic lints (library code and the three showcases)
@@ -1312,9 +1319,9 @@ else
 fi
 # The loop above runs the gpui connector with its default features, which
 # include `svg-rasterize`; its tests for the SVG path without rasterization only
-# compile without it.
-run_tests "test (native-theme-gpui, no features)" \
-    cargo_tests -p native-theme-gpui --lib --no-default-features
+# compile without it, so they run with no feature but the engine, `gpui-pre`.
+run_tests "test (native-theme-gpui, gpui-pre alone)" \
+    cargo_tests -p native-theme-gpui --lib --no-default-features --features gpui-pre
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset
 # leaves it to the full run and CI. Doctests excluded: each is a crate of its

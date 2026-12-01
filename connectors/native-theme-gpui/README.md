@@ -49,19 +49,19 @@ each crate sits.
 
 | Crate | Required |
 |---|---|
-| `gpui-component` | 0.10.0 |
-| `gpui-base` | 0.10.0 |
-| `gpui-pre` (GPUI, named `gpui` in the manifest) | 0.3.12 |
-| `gpui-kit` (GPUI as the code names it; the showcase) | 0.10.0 |
-| `rust-version` | 1.95.0 |
+| `gpui-component` | 0.12.0 |
+| `gpui-base` | 0.12.0 |
+| `gpui-pre` (GPUI, named `gpui` in the manifest) | 0.3.15 |
+| `gpui-kit` (GPUI as the code names it; the showcase) | 0.12.0 |
+| `rust-version` | 1.100.0 |
 
 Each row is a floor. Cargo may resolve any later semver-compatible release,
 but only the *Verified* line below claims the connector builds on one: patch
 releases of these crates have broken it before (gpui-component 0.6.2 removed
 `ThemeColor::tiles`, which the published 0.5.8 wrote).
 
-With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.16+, which
-`gpui-kit` 0.10.0 requires.
+With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.20+, which
+`gpui-kit` 0.12.0 requires.
 
 **Verified** — the versions `scripts/update_compatibility.sh run` last resolved
 and ran this connector's gates against:
@@ -79,7 +79,7 @@ CHANGELOG.
 ```toml
 [dependencies]
 native-theme-gpui = { version = "0.8", features = ["native"] }
-gpui-kit = "0.10.0"       # or gpui-component + gpui-base + gpui-pre directly
+gpui-kit = "0.12.0"       # or gpui-component + gpui-base + gpui-pre directly
 ```
 
 Initialize `gpui-kit`, install `WidgetIcons` (optional, for themed built-in
@@ -158,7 +158,7 @@ builder applied to it ([Geometry & variants](#geometry--variants)).
 The examples name GPUI and gpui-component through gpui-kit
 (`gpui_kit::Window`, `gpui_kit::component`). An application that depends on
 gpui-component and GPUI directly, GPUI under the name gpui-component gives it
-(`gpui = { package = "gpui-pre", version = "0.3.12" }`), names them `gpui::…`
+(`gpui = { package = "gpui-pre", version = "0.3.15" }`), names them `gpui::…`
 and `gpui_component::…`.
 
 ### Bundled preset (light + dark)

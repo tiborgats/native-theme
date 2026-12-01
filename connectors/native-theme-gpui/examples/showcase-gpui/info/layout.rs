@@ -1344,14 +1344,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:506",
+            "native-theme-gpui/widgets/mod.rs:499",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:507",
+                "native-theme-gpui/widgets/mod.rs:500",
             )
         }))
     } else {

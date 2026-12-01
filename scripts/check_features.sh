@@ -15,6 +15,26 @@
 # left out of that crate's all-features run (it is still checked alone):
 # native-theme-gpui's `gpui-fast` moves the connector to another GPUI core.
 #
+# A crate with an engine feature (native-theme-gpui's `gpui-pre`, its default
+# GPUI engine; without an engine GPUI Kit does not build) names an engine in
+# every combination: "no default features" is `--no-default-features
+# --features gpui-pre`, and "feature F alone" `--no-default-features
+# --features gpui-pre,F`, but a backend switch alone (`gpui-fast`), which is
+# the other engine. Its all-features run is "all features but gpui-fast",
+# and "all features but gpui-pre" is added, the form an application on GPUI
+# Fast builds. Two more for native-theme-gpui: its default features with
+# `gpui-kit/gpui-fast,gpui-kit/component`, an application's own gpui-kit
+# switching the engine; and the GPUI Fast-only form's tree, `cargo tree -p
+# native-theme-gpui --no-default-features --features gpui-fast -e normal` on
+# Linux, macOS (x86_64 and aarch64) and Windows together, which must hold
+# none of upstream GPUI's engine crates (GPUI_PRE_ENGINE_CRATES; the helper
+# crates such as gpui-pre-collections, gpui-pre-util and gpui-pre-sum-tree
+# stay, GPUI Fast depends on them). The claim is made for those three
+# platforms: `--target all` joins every target's conditions and shows
+# gpui-pre through gpui-fast-platform's iOS dependency, a path the
+# connector's tree has on no single target, and an iOS application that
+# brings GPUI Fast's platform crate itself still builds gpui-pre through it.
+#
 #   scripts/check_features.sh
 #
 # Requires jq. scripts/check_release.sh, ci.yml (and through it publish.yml's
@@ -51,6 +71,23 @@ backend_switches() {
     esac
 }
 
+# The feature that gives a crate its default engine, named in every
+# combination but a backend switch's alone (see the header).
+engine_feature() {
+    case "$1" in
+        native-theme-gpui) echo "gpui-pre" ;;
+        *) echo "" ;;
+    esac
+}
+
+# Upstream GPUI's engine crates, none of which the GPUI Fast-only form of
+# native-theme-gpui may depend on (see the header), and the targets its tree
+# is read on.
+GPUI_PRE_ENGINE_CRATES=(gpui-pre gpui-pre-platform gpui-pre-linux gpui-pre-macos gpui-pre-windows
+    gpui-pre-wgpu gpui-pre-scheduler)
+GPUI_FAST_ONLY_TARGETS=(x86_64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin
+    x86_64-pc-windows-msvc)
+
 FAILURES=()
 TOTAL=0
 
@@ -78,20 +115,66 @@ check() {
     FAILURES+=("$crate: $label, $reason (cargo check -p $crate --lib $*)")
 }
 
+# The GPUI Fast-only form's tree (see the header): fails where it lists one
+# of GPUI_PRE_ENGINE_CRATES or cannot be read.
+gpui_fast_only_tree() {
+    local label="GPUI Fast alone: no gpui-pre engine crate in the tree"
+    local tree status=0 found
+    local -a target_flags=()
+    local target
+    for target in "${GPUI_FAST_ONLY_TARGETS[@]}"; do
+        target_flags+=(--target "$target")
+    done
+    TOTAL=$((TOTAL + 1))
+    tree=$(cargo tree -p native-theme-gpui --no-default-features --features gpui-fast -e normal \
+        --prefix none "${target_flags[@]}" 2>&1) || status=$?
+    if [ "$status" -ne 0 ]; then
+        printf "FAIL  %-22s %s (cargo tree fails)\n" native-theme-gpui "$label"
+        sed -n '1,40p' <<<"$tree" | sed 's/^/        /'
+        FAILURES+=("native-theme-gpui: $label, cargo tree fails")
+        return
+    fi
+    found=$(awk '{print $1}' <<<"$tree" | grep -xF -f <(printf "%s\n" "${GPUI_PRE_ENGINE_CRATES[@]}") \
+        | sort -u | paste -sd' ' - || true)
+    if [ -z "$found" ]; then
+        printf "ok    %-22s %s\n" native-theme-gpui "$label"
+        return
+    fi
+    printf "FAIL  %-22s %s (it holds %s)\n" native-theme-gpui "$label" "$found"
+    FAILURES+=("native-theme-gpui: $label, it holds $found (cargo tree -p native-theme-gpui --no-default-features --features gpui-fast -e normal --prefix none ${target_flags[*]})")
+}
+
 for crate in $CRATES; do
-    check "$crate" "no default features" --no-default-features
     features=$(printf "%s" "$METADATA" \
         | jq -r --arg name "$crate" \
             '.packages[] | select(.name == $name) | .features | keys[] | select(. != "default")')
-    for feature in $features; do
-        check "$crate" "feature $feature alone" --no-default-features --features "$feature"
-    done
     switches=$(backend_switches "$crate")
+    engine=$(engine_feature "$crate")
+    if [ -z "$engine" ]; then
+        check "$crate" "no default features" --no-default-features
+    else
+        check "$crate" "no default features" --no-default-features --features "$engine"
+    fi
+    for feature in $features; do
+        if [ -z "$engine" ] || grep -qxF "$feature" <<<"$switches"; then
+            check "$crate" "feature $feature alone" --no-default-features --features "$feature"
+        elif [ "$feature" != "$engine" ]; then
+            check "$crate" "feature $feature alone" --no-default-features --features "$engine,$feature"
+        fi
+    done
     if [ -z "$switches" ]; then
         check "$crate" "all features" --all-features
     else
         all=$(printf "%s\n" $features | grep -vxF -f <(printf "%s\n" $switches) | paste -sd, -)
         check "$crate" "all features but $switches" --no-default-features --features "$all"
+    fi
+    if [ -n "$engine" ]; then
+        all=$(printf "%s\n" $features | grep -vxF "$engine" | paste -sd, -)
+        check "$crate" "all features but $engine" --no-default-features --features "$all"
+    fi
+    if [ "$crate" = native-theme-gpui ]; then
+        check "$crate" "default features, gpui-kit's own gpui-fast" --features gpui-kit/gpui-fast,gpui-kit/component
+        gpui_fast_only_tree
     fi
 done
 

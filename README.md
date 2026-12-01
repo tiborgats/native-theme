@@ -32,7 +32,7 @@ the theme states and nothing invented where it does not.
 
 | Your GUI framework | Add this crate | MSRV |
 |---|---|---|
-| [gpui](https://www.gpui.rs) (`gpui-component` / GPUI Kit) | [`native-theme-gpui`](connectors/native-theme-gpui/) | 1.95 |
+| [gpui](https://www.gpui.rs) (`gpui-component` / GPUI Kit) | [`native-theme-gpui`](connectors/native-theme-gpui/) | 1.100 |
 | [iced](https://iced.rs) | [`native-theme-iced`](connectors/native-theme-iced/) | 1.88 |
 | [egui](https://www.egui.rs) | [`native-theme-egui`](connectors/native-theme-egui/) | 1.95 |
 | egui + extra theme-drawn widgets (switch, segmented control, slider, …) | [`native-theme-egui-widgets`](connectors/native-theme-egui-widgets/), beside `native-theme-egui` | 1.95 |

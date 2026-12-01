@@ -1,15 +1,19 @@
 # CI's MSRV job (.github/workflows/ci.yml, `msrv`), sourced by
 # scripts/check_release.sh: a lint can fire at the MSRV and not on stable, so
 # the job denies warnings, and it runs every command below, each on its
-# toolchain: the workspace's rust-version, then the connectors' (the job's
-# second toolchain, read from ci.yml). --commit and --quick run them, --quick
-# the two at the workspace's rust-version only where anything their key
-# follows changed (their crates' reach and included files, the files outside
-# the crates but QUICK_UNREAD, the tools, the environment, their toolchain);
-# the full run leaves them to --commit and CI.
+# toolchain, three in all: the workspace's rust-version, the egui
+# connectors' toolchain (the job's second, read from ci.yml) and
+# native-theme-gpui's rust-version (read from its Cargo.toml; the job's
+# third). The first check runs through scripts/check_msrv_floor.sh, which
+# lets Cargo's refusal of the packages it lists through (its header says
+# why). --commit and --quick run them, --quick the two at the workspace's
+# rust-version only where anything their key follows changed (their crates'
+# reach and included files, the files outside the crates but QUICK_UNREAD,
+# check_msrv_floor.sh among them, the tools, the environment, their
+# toolchain); the full run leaves them to --commit and CI.
 #
 # Sourcing this file defines the six checks' arguments and the functions
-# below and runs nothing. msrv_toolchains reads the two toolchains;
+# below and runs nothing. msrv_toolchains reads the three toolchains;
 # msrv_ci_check checks that the six checks are the job's, so a change of
 # ci.yml this file does not follow fails locally; msrv_checks runs the
 # section, with check_release.sh's run_check and print_fail.
@@ -22,9 +26,10 @@
 # folder's `du -sb` and deletes it however the run ends; a folder a killed run
 # left behind is removed before the first check.
 
-# The six checks' arguments after `cargo <toolchain> check`, in the job's
-# order: the first two on the workspace's rust-version, the other four on
-# the connectors' toolchain.
+# The six checks' arguments after `cargo <toolchain> check` (the first's
+# after `scripts/check_msrv_floor.sh <toolchain>`), in the job's order: the
+# first two on the workspace's rust-version, the third on the egui
+# connectors' toolchain, the last three on native-theme-gpui's rust-version.
 MSRV_CHECK_ARGS_1=(--workspace --exclude native-theme-gpui --exclude native-theme-egui --exclude native-theme-egui-widgets --all-features --locked)
 MSRV_CHECK_ARGS_2=(-p native-theme --locked)
 MSRV_CHECK_ARGS_3=(-p native-theme-egui -p native-theme-egui-widgets --all-features --locked)
@@ -44,14 +49,24 @@ msrv_rust_version() {
     grep -E '^rust-version\s*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/'
 }
 
+# The gpui connector's manifest, whose rust-version is the job's third
+# toolchain.
+MSRV_GPUI_MANIFEST=connectors/native-theme-gpui/Cargo.toml
+
+# native-theme-gpui's rust-version, from its Cargo.toml.
+msrv_gpui_rust_version() {
+    grep -E '^rust-version\s*=' "$MSRV_GPUI_MANIFEST" | sed -E 's/.*"([^"]+)".*/\1/'
+}
+
 # The `msrv` job of the ci.yml at $1: its header line up to, not including,
 # the next job's header line, or to the file's end.
 msrv_job() {
     awk '/^  msrv:$/{f=1;print;next} f&&/^  [a-z-]*:$/{exit} f' "$1"
 }
 
-# Sets MSRV_TOOLCHAIN and CONNECTOR_TOOLCHAIN ("+<version>"). Where a version
-# reads empty, sets MSRV_TOOLCHAINS_ERROR, naming the file, and returns 1.
+# Sets MSRV_TOOLCHAIN, CONNECTOR_TOOLCHAIN and GPUI_TOOLCHAIN ("+<version>").
+# Where a version reads empty, sets MSRV_TOOLCHAINS_ERROR, naming the file,
+# and returns 1.
 msrv_toolchains() {
     local version
     MSRV_TOOLCHAINS_ERROR=""
@@ -68,6 +83,12 @@ msrv_toolchains() {
         return 1
     fi
     CONNECTOR_TOOLCHAIN="+$version"
+    version=$(msrv_gpui_rust_version)
+    if [ -z "$version" ]; then
+        MSRV_TOOLCHAINS_ERROR="$MSRV_GPUI_MANIFEST: no rust-version read"
+        return 1
+    fi
+    GPUI_TOOLCHAIN="+$version"
 }
 
 # The lines given, each quoted, comma-separated; "nothing" where none is.
@@ -86,20 +107,26 @@ msrv_lines() {
 
 # Checks the ci.yml at $1: its `msrv` job runs exactly the six checks above,
 # each on its toolchain (the first from Cargo.toml's rust-version, the second
-# read from the job), under RUSTFLAGS=-Dwarnings and nothing else that would
-# change them. The job accepts only the line shapes it has: runs-on, a
-# job-level env holding RUSTFLAGS alone, steps, the checkout, the toolchain
-# steps, `cargo check` steps, the system-dependency step, comments and blank
+# read from the job, the third native-theme-gpui's rust-version), the first
+# through `bash scripts/check_msrv_floor.sh`, under RUSTFLAGS=-Dwarnings and
+# nothing else that would change them. The job accepts only the line shapes
+# it has: runs-on, a job-level env holding RUSTFLAGS alone, steps, the
+# checkout, the toolchain steps, `cargo check` steps, the
+# `check_msrv_floor.sh` step, the system-dependency step, comments and blank
 # lines. The file's top-level keys are name, on, env and jobs, and its env
 # holds CARGO_TERM_COLOR alone. Returns 0, or prints each difference and
 # returns 1.
 msrv_ci_check() {
     local file="$1"
     local -a problems=()
-    local rust_version
+    local rust_version gpui_version
     rust_version=$(msrv_rust_version)
     if [ -z "$rust_version" ]; then
         problems+=("Cargo.toml: no rust-version read")
+    fi
+    gpui_version=$(msrv_gpui_rust_version)
+    if [ -z "$gpui_version" ]; then
+        problems+=("$MSRV_GPUI_MANIFEST: no rust-version read")
     fi
 
     local line key
@@ -174,6 +201,9 @@ msrv_ci_check() {
         elif [[ $line =~ ^\ {6}-\ run:\ cargo\ check\ (.*)$ ]]; then
             read -ra words <<<"${BASH_REMATCH[1]}"
             runs+=("+$toolchain check ${words[*]}")
+        elif [[ $line =~ ^\ {6}-\ run:\ bash\ scripts/check_msrv_floor\.sh\ (.*)$ ]]; then
+            read -ra words <<<"${BASH_REMATCH[1]}"
+            runs+=("+$toolchain check_msrv_floor.sh ${words[*]}")
         elif [ "$line" = "      - name: Install system dependencies (gpui)" ]; then
             previous="dependencies"
         else
@@ -192,25 +222,31 @@ msrv_ci_check() {
     if [ -z "$connector" ]; then
         problems+=("$file: the msrv job's second toolchain has no version")
     fi
+    if [ "${#toolchains[@]}" -ne 3 ]; then
+        problems+=("$file: the msrv job sets up ${#toolchains[@]} toolchain(s), not 3")
+    fi
+    if [ -n "$gpui_version" ] && [ "${toolchains[2]-}" != "$gpui_version" ]; then
+        problems+=("$file: the msrv job's third toolchain is '${toolchains[2]-(none)}', not $MSRV_GPUI_MANIFEST's rust-version $gpui_version")
+    fi
     local -a expected=(
-        "+$rust_version check ${MSRV_CHECK_ARGS_1[*]}"
+        "+$rust_version check_msrv_floor.sh ${MSRV_CHECK_ARGS_1[*]}"
         "+$rust_version check ${MSRV_CHECK_ARGS_2[*]}"
         "+$connector check ${MSRV_CHECK_ARGS_3[*]}"
-        "+$connector check ${MSRV_CHECK_ARGS_4[*]}"
-        "+$connector check ${MSRV_CHECK_ARGS_5[*]}"
-        "+$connector check ${MSRV_CHECK_ARGS_6[*]}"
+        "+$gpui_version check ${MSRV_CHECK_ARGS_4[*]}"
+        "+$gpui_version check ${MSRV_CHECK_ARGS_5[*]}"
+        "+$gpui_version check ${MSRV_CHECK_ARGS_6[*]}"
     )
     if [ "${#runs[@]}" -ne "${#expected[@]}" ]; then
-        problems+=("$file: the msrv job runs ${#runs[@]} cargo check line(s), scripts/msrv_checks.sh ${#expected[@]}")
+        problems+=("$file: the msrv job runs ${#runs[@]} check line(s), scripts/msrv_checks.sh ${#expected[@]}")
     fi
     local i
     for i in "${!expected[@]}"; do
         if [ "${runs[$i]-}" != "${expected[$i]}" ]; then
-            problems+=("$file: the msrv job's cargo check $((i + 1)) is 'cargo ${runs[$i]-(none)}', scripts/msrv_checks.sh runs 'cargo ${expected[$i]}'")
+            problems+=("$file: the msrv job's check $((i + 1)) is '${runs[$i]-(none)}', scripts/msrv_checks.sh runs '${expected[$i]}'")
         fi
     done
     for ((i = ${#expected[@]}; i < ${#runs[@]}; i++)); do
-        problems+=("$file: the msrv job's cargo check $((i + 1)), 'cargo ${runs[$i]}', is not one of scripts/msrv_checks.sh's")
+        problems+=("$file: the msrv job's check $((i + 1)), '${runs[$i]}', is not one of scripts/msrv_checks.sh's")
     done
 
     if [ "${#problems[@]}" -gt 0 ]; then
@@ -262,16 +298,21 @@ msrv_toolchain_installed() {
 # One check: $1 = toolchain, $2 = description, $3... = the arguments after
 # `check`; `--quick-keyed` first marks a check --quick keys (the two at the
 # workspace's rust-version): MSRV_QUICK_TOOLCHAIN holds its toolchain while
-# it runs, which check_release.sh's quick_key_kind and quick_step_base read.
+# it runs, which check_release.sh's quick_key_kind and quick_step_base read;
+# `--floor` (after it) runs the check through scripts/check_msrv_floor.sh.
 # A toolchain the listing lacks fails it without running cargo, and before
 # run_check computes a rust-version check's --quick key, which runs `rustc
 # <toolchain> -vV` (quick_step_base): rustup may install a toolchain it is
 # asked for. The check denies warnings through RUSTFLAGS, as the job does,
 # with CARGO_ENCODED_RUSTFLAGS unset, which Cargo would read in its place.
 msrv_check() {
-    local quick_keyed=""
+    local quick_keyed="" floor=""
     if [ "$1" = "--quick-keyed" ]; then
         quick_keyed=1
+        shift
+    fi
+    if [ "$1" = "--floor" ]; then
+        floor=1
         shift
     fi
     local toolchain="$1"
@@ -287,12 +328,19 @@ msrv_check() {
     if [[ $quick_keyed ]]; then
         MSRV_QUICK_TOOLCHAIN="$toolchain"
     fi
-    run_check "$description" env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS=-Dwarnings cargo "$toolchain" check "$@"
+    if [[ $floor ]]; then
+        run_check "$description" env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS=-Dwarnings \
+            bash scripts/check_msrv_floor.sh "$toolchain" "$@"
+    else
+        run_check "$description" env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS=-Dwarnings cargo "$toolchain" check "$@"
+    fi
     MSRV_QUICK_TOOLCHAIN=""
 }
 
 # The section: the toolchains, the folder and its trap, the check against
-# ci.yml, then the six checks.
+# ci.yml, check_msrv_floor.sh's self-test (in every mode that runs the
+# section, also where --quick skips the first check as unchanged), then the
+# six checks.
 msrv_checks() {
     if ! msrv_toolchains; then
         print_fail "MSRV toolchains not read: $MSRV_TOOLCHAINS_ERROR"
@@ -311,18 +359,19 @@ msrv_checks() {
     fi
 
     run_check "MSRV: the six checks are ci.yml's msrv job" msrv_ci_check .github/workflows/ci.yml
+    run_check "MSRV: check_msrv_floor.sh's self-test" bash scripts/check_msrv_floor.sh --self-test
     msrv_toolchain_list
-    msrv_check --quick-keyed "$MSRV_TOOLCHAIN" \
+    msrv_check --quick-keyed --floor "$MSRV_TOOLCHAIN" \
         "MSRV $MSRV_TOOLCHAIN, -D warnings (the workspace but the gpui and egui crates, all features)" \
         "${MSRV_CHECK_ARGS_1[@]}" --target-dir "$MSRV_TARGET_DIR"
     msrv_check --quick-keyed "$MSRV_TOOLCHAIN" "MSRV $MSRV_TOOLCHAIN, -D warnings (native-theme, default features)" \
         "${MSRV_CHECK_ARGS_2[@]}" --target-dir "$MSRV_TARGET_DIR"
     msrv_check "$CONNECTOR_TOOLCHAIN" "MSRV $CONNECTOR_TOOLCHAIN, -D warnings (the egui crates, all features)" \
         "${MSRV_CHECK_ARGS_3[@]}"
-    msrv_check "$CONNECTOR_TOOLCHAIN" "MSRV $CONNECTOR_TOOLCHAIN, -D warnings (native-theme-gpui)" \
+    msrv_check "$GPUI_TOOLCHAIN" "MSRV $GPUI_TOOLCHAIN, -D warnings (native-theme-gpui)" \
         "${MSRV_CHECK_ARGS_4[@]}"
-    msrv_check "$CONNECTOR_TOOLCHAIN" "MSRV $CONNECTOR_TOOLCHAIN, -D warnings (native-theme-gpui, native, watch)" \
+    msrv_check "$GPUI_TOOLCHAIN" "MSRV $GPUI_TOOLCHAIN, -D warnings (native-theme-gpui, native, watch)" \
         "${MSRV_CHECK_ARGS_5[@]}"
-    msrv_check "$CONNECTOR_TOOLCHAIN" "MSRV $CONNECTOR_TOOLCHAIN, -D warnings (native-theme-gpui, gpui-fast, native, watch)" \
+    msrv_check "$GPUI_TOOLCHAIN" "MSRV $GPUI_TOOLCHAIN, -D warnings (native-theme-gpui, gpui-fast, native, watch)" \
         "${MSRV_CHECK_ARGS_6[@]}"
 }

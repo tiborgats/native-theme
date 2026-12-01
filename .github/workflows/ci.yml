@@ -52,9 +52,9 @@ jobs:
       - name: Clippy (gpui connector, gpui-fast, native, watch)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch
-      - name: Clippy (gpui connector, no features)
+      - name: Clippy (gpui connector, gpui-pre alone)
         if: matrix.package == 'native-theme-gpui'
-        run: cargo clippy -p native-theme-gpui --all-targets --no-default-features
+        run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre
       - name: Clippy (iced connector, iced_aw, watch, native)
         if: matrix.package == 'native-theme-iced'
         run: cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native
@@ -263,7 +263,10 @@ jobs:
   # A lint can fire at an MSRV and not on stable (native-theme without its
   # Linux readers once warned of an unused binding at 1.95.0 alone), so the
   # whole job denies warnings, and native-theme is checked without its
-  # readers, its default features, at its own MSRV too.
+  # readers, its default features, at its own MSRV too. Three toolchains,
+  # each the `rust-version` of the crates checked on it: 1.88.0 the
+  # workspace's (every crate but the gpui and egui connectors), 1.95.0 the
+  # egui connectors', 1.100.0 native-theme-gpui's.
   msrv:
     runs-on: ubuntu-latest
     env:
@@ -271,12 +274,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@1.88.0
-      - run: cargo check --workspace --exclude native-theme-gpui --exclude native-theme-egui --exclude native-theme-egui-widgets --all-features --locked
+      # The workspace's lock holds notify-types 2.3.1 (gpui-component's
+      # notify 9), whose rust-version is above 1.88: the script checks that
+      # Cargo refuses exactly the packages it lists, then checks with
+      # `--ignore-rust-version`.
+      - run: bash scripts/check_msrv_floor.sh --workspace --exclude native-theme-gpui --exclude native-theme-egui --exclude native-theme-egui-widgets --all-features --locked
       - run: cargo check -p native-theme --locked
       - uses: dtolnay/rust-toolchain@1.95.0
       - run: cargo check -p native-theme-egui -p native-theme-egui-widgets --all-features --locked
       - name: Install system dependencies (gpui)
         run: sudo apt-get update && sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
       # `--all-features` would turn on `gpui-fast`, which changes the GPUI
       # core: the default core and GPUI Fast are checked one at a time.
       - run: cargo check -p native-theme-gpui --locked
@@ -336,10 +344,11 @@ jobs:
           cargo test -p native-theme-egui-widgets --no-default-features
           cargo test -p native-theme-egui-widgets --all-features
       # Without `svg-rasterize` the gpui connector hands gpui the SVG itself;
-      # the tests for that path compile only without the default features.
-      - name: Test the gpui connector without default features
+      # the tests for that path compile only without the default features,
+      # so they run with no feature but the engine, `gpui-pre`.
+      - name: Test the gpui connector with gpui-pre alone
         if: matrix.package == 'native-theme-gpui'
-        run: cargo test -p native-theme-gpui --lib --no-default-features
+        run: cargo test -p native-theme-gpui --lib --no-default-features --features gpui-pre
       # `on_theme_change`'s tests and the showcase's `watch` code; the tests
       # start no OS watcher.
       - name: Test the gpui connector with native and watch
@@ -419,6 +428,9 @@ jobs:
       - run: python3 scripts/check_todo_citations.py --self-test
       - run: python3 scripts/check_preset_citations.py
       - run: python3 scripts/check_preset_citations.py --self-test
+      # The parsing of Cargo's rust-version refusal the msrv job's first
+      # check relies on, on canned outputs; it runs no cargo.
+      - run: bash scripts/check_msrv_floor.sh --self-test
 
   doc:
     name: Documentation

@@ -5,9 +5,9 @@ Thank you for your interest in contributing.
 ## Quick start
 
 1. Fork and clone the repository
-2. Install Rust stable (workspace MSRV **1.88.0**, edition **2024**; the gpui,
-   egui and egui-widgets crates need **1.95**, so `cargo test --workspace` needs
-   1.95.0 or newer)
+2. Install Rust stable (workspace MSRV **1.88.0**, edition **2024**; the gpui
+   connector needs **1.100.0**, so `cargo test --workspace` needs 1.100.0 or
+   newer; the egui and egui-widgets crates still need **1.95**)
 3. Verify the workspace builds and tests pass:
 
    ```bash
@@ -50,15 +50,19 @@ member's `src/` outside its test modules and test-only files (not `build.rs`,
 `examples/`, `tests/` or `benches/`), the step cache's self-test
 (`scripts/step_cache.sh --self-test`; in `--commit` and `--quick` only: the
 full run uses no cache), per-crate `cargo check --all-targets`,
-CI's MSRV checks (`ci.yml`'s `msrv` job: the workspace's `rust-version` and the
-connectors' toolchain, with `RUSTFLAGS=-Dwarnings`; a toolchain not installed
-fails) and the check that they are the job's (`scripts/msrv_checks.sh`; these
+CI's MSRV checks (`ci.yml`'s `msrv` job, on three toolchains: the workspace's
+`rust-version`, the egui connectors' and `native-theme-gpui`'s `rust-version`,
+with `RUSTFLAGS=-Dwarnings`; a toolchain not installed fails) and the check that they are the job's (`scripts/msrv_checks.sh`; these
 two in `--commit` and `--quick` only: the full run leaves them to `--commit`
 and CI),
 the feature-combination check (`scripts/check_features.sh`: every crate's
 library with no default features, with each feature alone and with all
-features — for `native-theme-gpui` all but `gpui-fast` — failing on a
-warning), the cross-target checks on `x86_64-pc-windows-gnu` and `x86_64-apple-darwin` where the target is
+features — for `native-theme-gpui` every combination names an engine, its
+`gpui-pre` beside each feature but `gpui-fast`, which is checked alone, and
+both all features but `gpui-fast` and all features but `gpui-pre`; also its
+default features with gpui-kit's own `gpui-fast`, and that its GPUI
+Fast-only tree on Linux, macOS and Windows holds no upstream GPUI engine
+crate — failing on a warning), the cross-target checks on `x86_64-pc-windows-gnu` and `x86_64-apple-darwin` where the target is
 installed, and for windows-gnu the `x86_64-w64-mingw32-gcc` linker too (a
 missing target or linker skips the check with a warning the summary repeats)
 (`native-theme` with `system-icons` alone, and with all features
@@ -79,7 +83,7 @@ Adwaita theme run on a host that has them; a test leg that passes no test
 fails, except the OS probe's while its test list is empty), `native-theme`'s ignored stem-index test (`--ignored`, ~30-50 s,
 on Linux, against the installed Breeze and Adwaita themes; on a host with none
 of them it checks nothing and passes), the gpui connector's tests with no
-default features and on GPUI Fast (`--features gpui-fast,native,watch --all-targets`; the
+feature but its engine (`--no-default-features --features gpui-pre`) and on GPUI Fast (`--features gpui-fast,native,watch --all-targets`; the
 `--all-targets` leaves the doctests out, since each is a crate of its own that
 names gpui-pre as `gpui`, not GPUI through gpui-kit, and fails on GPUI Fast), the
 iced, egui and egui-widgets crates' other configurations (tests with no default features and, for iced, with

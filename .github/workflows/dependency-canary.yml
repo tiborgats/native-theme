@@ -114,7 +114,7 @@ jobs:
           cargo test -p native-theme-iced --no-default-features
           cargo test -p native-theme-iced --features iced_aw,watch,native
           cargo test -p native-theme-gpui
-          cargo test -p native-theme-gpui --lib --no-default-features
+          cargo test -p native-theme-gpui --lib --no-default-features --features gpui-pre
           cargo test -p native-theme-gpui --features native,watch
           cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
           cargo test -p native-theme-egui

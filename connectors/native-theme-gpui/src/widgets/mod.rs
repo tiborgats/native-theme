@@ -187,12 +187,14 @@ where
 /// while `disabled` is true; every other `Element` method is its inner
 /// element's, and so is its `InteractiveElement` interactivity, so a
 /// registration or a focus binding made on the wrapper lands on the inner
-/// element (as gpui-base's forwards it, a11y_disabled.rs:71-75). GPUI has no
-/// `aria_disabled`, and gpui-base's wrapper of this
-/// shape, `A11yDisabled` (gpui-base a11y_disabled.rs:13-144), which its own
-/// controls are marked with, is `pub(crate)` there (:13, :28). gpui-base's
-/// copy now gates its `IntoElement` on the core, as this one does (gpui-base
-/// 0.10.0 a11y_disabled.rs:63-70).
+/// element (as gpui-base's forwards it, gpui-base 0.12.0
+/// src/a11y_disabled.rs:63-67). GPUI has no `aria_disabled`. gpui-base's
+/// wrapper of this shape, which its own controls are marked with, is not
+/// offered as public API: `A11yDisabled` and `A11yDisabledExt` are `pub` in a
+/// private module (gpui-base 0.12.0 src/a11y_disabled.rs:13, :28), the trait
+/// is re-exported hidden as "not a public API" (src/lib.rs:124-127), the
+/// struct is not exported and its constructor is `pub(crate)`
+/// (src/a11y_disabled.rs:19). So the connector keeps its own copy.
 struct A11yDisabled<E> {
     inner: E,
     disabled: bool,
@@ -207,15 +209,6 @@ impl<E> A11yDisabled<E> {
 impl<E: InteractiveElement> InteractiveElement for A11yDisabled<E> {
     fn interactivity(&mut self) -> &mut Interactivity {
         self.inner.interactivity()
-    }
-}
-
-#[cfg(not(feature = "gpui-fast"))]
-impl<E: Element> IntoElement for A11yDisabled<E> {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

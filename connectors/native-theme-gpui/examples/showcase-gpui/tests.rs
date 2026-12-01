@@ -4196,11 +4196,34 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
         }
         #[cfg(feature = "gpui-fast")]
         {
+            // A drop shadow stores no element bounds, only its shape: the
+            // element moved by the layer's offset and grown by its spread,
+            // the near edges floored and the far ones ceiled to the device
+            // pixel (`cover_bounds`, gpui-fast 0.1.20 src/window.rs:3763,
+            // from `paint_drop_shadows`, :5067-5102).
+            let layers = expander.shadows.clone().unwrap_or_default();
             let mut cast = cx.update(|window, _| {
-                let item = item.scale(window.scale_factor());
+                let scale = window.scale_factor();
+                let shapes: Vec<[f32; 4]> = layers
+                    .iter()
+                    .map(|layer| {
+                        let shape = (item + layer.offset).dilate(layer.spread_radius);
+                        [
+                            (shape.left().as_f32() * scale).floor(),
+                            (shape.top().as_f32() * scale).floor(),
+                            (shape.right().as_f32() * scale).ceil(),
+                            (shape.bottom().as_f32() * scale).ceil(),
+                        ]
+                    })
+                    .collect();
                 scene_shadows(window)
                     .into_iter()
-                    .filter(|s| s.element_bounds == item)
+                    .filter(|s| {
+                        let at = s.shape_bounds;
+                        let far = at.bottom_right();
+                        !s.inset.as_bool()
+                            && shapes.contains(&[at.origin.x.0, at.origin.y.0, far.x.0, far.y.0])
+                    })
                     .collect::<Vec<_>>()
             });
             if cast.len() != 2 {
@@ -15297,8 +15320,8 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 }
 
 /// The showcase's copy of gpui's fallback stack (`inspector::GPUI_FALLBACK_STACK`) is each
-/// core's, at the lines its doc cites: gpui-pre 0.3.12 `src/text_system.rs:261-272`, gpui-fast
-/// 0.1.16 `:262-273`, read from the sources `cargo metadata` names. The field is private in
+/// core's, at the lines its doc cites: gpui-pre 0.3.15 `src/text_system.rs:262-273`, gpui-fast
+/// 0.1.20 `:263-274`, read from the sources `cargo metadata` names. The field is private in
 /// both, so the source is the only place to read it whole. Each core is found by its name,
 /// at whatever version the lockfile holds: the cited lines are read there, so a compatibility
 /// run on a newer release (`scripts/update_compatibility.sh run`) checks the copy against the
@@ -15322,8 +15345,8 @@ fn the_fallback_stack_copy_is_gpuis() {
         .as_array()
         .expect("cargo metadata lists packages");
     for (core, version, first, last) in [
-        ("gpui-pre", "0.3.12", 261, 272),
-        ("gpui-fast", "0.1.16", 262, 273),
+        ("gpui-pre", "0.3.15", 262, 273),
+        ("gpui-fast", "0.1.20", 263, 274),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()
@@ -23037,7 +23060,7 @@ fn look_findings(
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:506); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:499); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -23068,7 +23091,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:506",
+                "native-theme-gpui/widgets/mod.rs:499",
             )
         });
     let mut wrong = Vec::new();
