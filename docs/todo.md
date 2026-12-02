@@ -1876,6 +1876,12 @@ model, the platform presets and the three connectors
       2026-12-02), so the MSRV no longer holds windows-version back as it held
       0.100.0 (Rust 1.95); each is an API move of its own, not yet read. The 0.8.0
       line's GPUI Kit 0.11.0 entry is closed (`docs/archive/todo_closed.md`).
+      The full check of 2026-12-02 (at 9f4e17727) lists twelve: jiff's newest is
+      1.1.0 (2026-12-02), and egui 0.38.0 (2026-12-01, Rust 1.95) adds egui,
+      eframe, egui_extras, egui_kittest and epaint_default_fonts, which the egui
+      connector, its widgets crate and its showcase require at 0.37.0. A move to
+      egui 0.38 is a connector upgrade with its own rationale, as 0.37's was (the
+      first sub-entry above), and is not part of 0.8.1.
 
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
