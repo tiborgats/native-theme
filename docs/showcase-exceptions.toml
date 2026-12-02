@@ -415,6 +415,9 @@ keys = [
     # adwaita light and material-3 light.
     "menu@adwaita/light:chrome.page_tabs.basic.fill",
     "menu@material-3/light:chrome.page_tabs.basic.fill",
+    "menu@kde-breeze:chrome.side_panel.settings.palette.fill",
+    "menu@kde-breeze:chrome.side_panel.settings.palette.border",
+    "menu@kde-breeze/dark:chrome.menu_bar.theme.text",
 ]
 
 [[parity.group]]
@@ -456,6 +459,15 @@ keys = [
     "rest@kde-breeze/light:basic.table.header.size.text",
     "adwaita:basic.buttons.dialog_default.label.text",
     "rest@material-3/light:basic.segmented.day.text",
+    "menu@kde-breeze/light:chrome.menu_bar.file.text",
+    "menu@kde-breeze/light:chrome.menu_bar.view.text",
+    "menu@kde-breeze/light:chrome.menu.theme.dark.text",
+    "menu@kde-breeze/light:chrome.side_panel.settings.palette.text",
+    "menu@kde-breeze/light:basic.number_input.field.text.text",
+    "menu@kde-breeze/light:basic.segmented.day.text",
+    "menu@kde-breeze/light:basic.table.header.name.text",
+    "menu@kde-breeze/light:basic.table.header.size.text",
+    "menu@kde-breeze/dark:basic.switches.on.label.text",
 ]
 
 [[parity.group]]
@@ -518,6 +530,7 @@ keys = [
 reason = "theme silence: kde-breeze states no outline of a selected row for SELECTED (spec §2, from_state: list.highlight's SELECTED rules state its fill and corners alone, its outlined rules are HOVER and PRESSED except SELECTED; native-theme/src/presets/kde.rs, fn list), so a selected row keeps each toolkit's own outline (spec §10, rule 0): none in gpui and iced; egui's selected row keeps the widget's bg_stroke, the List scope's resting line, under the selection's fill (egui 0.37.0 src/style.rs:360-369, Style::interact_selectable; src/theme/default_style.rs:47-51, :62-71, a selected Button's frame), which the showcase's own_row draws. The Table's highlight has no margin, so the line lies on the row's outermost pixels, the ring the text sample takes its ground from (scripts/check_showcase_parity.py, sample_colour): egui's ground is the line and its sample the fill. Breeze outlines a selected row 1 px in its own fill colour, opaque (kstyle/breezestyle.cpp:4880-4884, :4888-4893; breezehelper.cpp:1705-1709, :369-401 at f0b1d753), which reads as the fill alone"
 keys = [
     "rest@kde-breeze/light:basic.table.row_2.text",
+    "menu@kde-breeze/light:basic.table.row_2.text",
 ]
 
 [[parity.group]]
@@ -718,6 +731,7 @@ keys = [
     "kde-breeze:basic.switches.disabled.label.y",
     "kde-breeze:basic.switches.off.label.y",
     "kde-breeze:basic.switches.on.label.y",
+    "menu@kde-breeze:chrome.menu.theme.preferences.shortcut.y",
 ]
 
 [[parity.group]]
@@ -767,9 +781,9 @@ keys = [
 [[parity.group]]
 reason = "toolkit limit, the caret's blink phase: the focused field's caret blinks in each showcase from the moment the field took the focus or its last edit (egui 0.37.0 src/text_selection/visuals.rs:291-311, the visuals' text_cursor on and off durations over the time since the last interaction; iced_widget 0.14.2 src/text_input.rs:515-518, its 500 ms phases since the focus; gpui-base 0.10.0 src/input/base/blink_cursor.rs:29, CursorBlink::blinking), and a capture is taken at no set moment of it, so the caret shows in one capture and not in another. The text sample takes the pixel of the line box that differs most from its ground (scripts/check_showcase_parity.py, sample_colour), which is the caret where it shows and outshines the text: adwaita/dark's caret under the catppuccin-mocha palette, #f5e0dc, against its text #cdd6f4; where gpui's caret is off, the pixel of its subpixel-antialiased text with the most colour (kde-breeze/light, 2026-12-02: #2d272d, an orange fringe, against the text #232629 and iced's and egui's carets #232629 and #24272a, where 0.8.0's capture held gpui's caret). The phase falls anew in each run, so every preset's focused text is listed"
 keys = [
-    "rest@adwaita:basic.text_inputs.focused.text.text",
-    "rest@kde-breeze:basic.text_inputs.focused.text.text",
-    "rest@material-3:basic.text_inputs.focused.text.text",
+    "adwaita:basic.text_inputs.focused.text.text",
+    "kde-breeze:basic.text_inputs.focused.text.text",
+    "material-3:basic.text_inputs.focused.text.text",
 ]
 
 [[parity.group]]
