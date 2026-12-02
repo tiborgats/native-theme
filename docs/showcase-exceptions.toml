@@ -765,9 +765,11 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "toolkit limit, the caret's blink phase: the focused field's caret blinks in each showcase from the moment the field took the focus or its last edit (egui 0.37.0 src/text_selection/visuals.rs:291-311, the visuals' text_cursor on and off durations over the time since the last interaction; iced_widget 0.14.2 src/text_input.rs:515-518, its 500 ms phases since the focus; gpui-base 0.10.0 src/input/base/blink_cursor.rs:29, CursorBlink::blinking), and a capture is taken at no set moment of it, so the caret shows in one capture and not in another. The text sample takes the pixel of the line box that differs most from its ground (scripts/check_showcase_parity.py, sample_colour), which is the caret where it shows and outshines the text: adwaita/dark's caret under the catppuccin-mocha palette, #f5e0dc, against its text #cdd6f4"
+reason = "toolkit limit, the caret's blink phase: the focused field's caret blinks in each showcase from the moment the field took the focus or its last edit (egui 0.37.0 src/text_selection/visuals.rs:291-311, the visuals' text_cursor on and off durations over the time since the last interaction; iced_widget 0.14.2 src/text_input.rs:515-518, its 500 ms phases since the focus; gpui-base 0.10.0 src/input/base/blink_cursor.rs:29, CursorBlink::blinking), and a capture is taken at no set moment of it, so the caret shows in one capture and not in another. The text sample takes the pixel of the line box that differs most from its ground (scripts/check_showcase_parity.py, sample_colour), which is the caret where it shows and outshines the text: adwaita/dark's caret under the catppuccin-mocha palette, #f5e0dc, against its text #cdd6f4; where gpui's caret is off, the pixel of its subpixel-antialiased text with the most colour (kde-breeze/light, 2026-12-02: #2d272d, an orange fringe, against the text #232629 and iced's and egui's carets #232629 and #24272a, where 0.8.0's capture held gpui's caret). The phase falls anew in each run, so every preset's focused text is listed"
 keys = [
-    "rest@adwaita/dark:basic.text_inputs.focused.text.text",
+    "rest@adwaita:basic.text_inputs.focused.text.text",
+    "rest@kde-breeze:basic.text_inputs.focused.text.text",
+    "rest@material-3:basic.text_inputs.focused.text.text",
 ]
 
 [[parity.group]]
