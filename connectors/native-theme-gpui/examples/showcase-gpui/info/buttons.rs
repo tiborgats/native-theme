@@ -790,7 +790,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/mapping/builders.rs:897",
+            "native-theme-gpui/mapping/builders.rs:901",
         ));
     let rest = edge_claim(
         "border at rest",
@@ -833,7 +833,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:889",
+            "native-theme-gpui/mapping/builders.rs:893",
         ))
         .color(claim(
             "active",
@@ -1446,7 +1446,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:999",
+                    "native-theme-gpui/mapping/builders.rs:1003",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",

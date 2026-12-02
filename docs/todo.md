@@ -1868,7 +1868,14 @@ model, the platform presets and the three connectors
       second notify. fontdb 0.24.0 and resvg 0.49.0 are in the GPUI graph (gpui-pre
       0.3.15's and gpui-fast 0.1.20's usvg 0.49.0 takes fontdb 0.24.0), beside fontdb
       0.23.0 (cosmic-text 0.19.0, through gpui-pre-wgpu and gpui-fast-wgpu, and
-      native-theme) and native-theme's resvg 0.50.0.
+      native-theme) and native-theme's resvg 0.50.0. Seven stay listed (the full
+      `check_release.sh`, 2026-12-01): ashpd 0.14.3, fontdb 0.24.0, jiff 1.0.3,
+      notify 9.0.0 and skrifa 0.50.0 for the reasons above, and windows-version
+      0.101.0 and windows 0.101.0 (native-theme's own `windows = "0.62.2"`, which no
+      line above named): both 0.101.0 releases declare Rust 1.85 (`cargo info`,
+      2026-12-02), so the MSRV no longer holds windows-version back as it held
+      0.100.0 (Rust 1.95); each is an API move of its own, not yet read. The 0.8.0
+      line's GPUI Kit 0.11.0 entry is closed (`docs/archive/todo_closed.md`).
 
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 

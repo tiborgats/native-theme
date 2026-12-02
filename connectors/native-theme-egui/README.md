@@ -506,7 +506,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   track, progress bar track, canvas) and `widgets.inactive.bg_fill` (unfocused
   scrollbar thumb, unscoped slider rail and handle, checkbox, radio button);
   wrap controls in their matching `Role` scope (`Role::ProgressBar`,
-  `Role::Slider`, etc.) so they get their dedicated colours.
+  `Role::Slider`, etc.) so they get their dedicated colours. A menu's shortcut
+  takes `menu.shortcut(NONE).color` through `visuals.weak_text_color`, egui's
+  one weak colour: its hovered, pressed and disabled colours are not drawn, and
+  other weak text inside the menu's scope (a hint, `RichText::weak()`) takes it
+  too.
 - **Strokes & borders:** egui draws one uniform stroke per rect and ends the
   fill at the stroke's inner edge. A per-side stroke whose four sides have one
   width and solid colours, at least three of them one colour, is drawn as that

@@ -9,7 +9,7 @@
   stated below. The builder reads neither rationale
   (`docs/todo_v0.8.1_gpui-kit-0.11.0-rationale.md`, decisions D1 to D12;
   `docs/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`, decisions K1 to K17). This document
-  replaces `docs/todo_v0.8.1_gpui-kit-0.11.0-spec.md`.
+  replaces the 0.11.0 draft specification, which was never approved or committed.
 - **Abbreviations:** `GC`, `GB`, `GP`, `GF` are the `src/` directories of
   `gpui-component 0.12.0`, `gpui-base 0.12.0`, `gpui-pre 0.3.15` and `gpui-fast 0.1.20` in
   Cargo's registry. `CN` is `connectors/native-theme-gpui`; `SC` is
@@ -19,11 +19,14 @@
   the batch's confirming check; then, with Part 7 added, a second check of the whole
   (three reviews, an independent re-measurement of every Breeze value, five trial
   measurements), and a third (two end-to-end reviews, four more measurements); their
-  findings are applied. Approved by the maintainer on 2026-12-01.
+  findings are applied. Approved by the maintainer on 2026-12-01. Built on 2026-12-01
+  (`9d0430d9e`, R, then `394d5c6be` to `90c794351`) and checked again after the build on 2026-12-02: a
+  statement the build found false is corrected in place, and what the build settled
+  otherwise is marked *As built*.
 - **What was measured:** a trial build on 2026-12-01 (the 0.12.0 rationale, §1.7) and
   offscreen probes of Breeze `6.8.3` on Qt `6.12.0` that day (§1.8 there). The records
   are outside the repository, in the maintainer's scratch-keep folder,
-  `/home/tibi/.claude/projects/-home-tibi-Rust-native-theme/scratch-keep/`:
+  `~/.claude/projects/<project>/scratch-keep/`:
   `todo_v0.8.1_gpui-kit-0.12.0-plan/` there is "the record folder" below (`trial-0.12.0/`,
   `facts/`, `kde-probe-2026-12-01/`, `refresh-2026-12-01/`).
   Where a section says "measured", it is those results; everything else is read from
@@ -78,12 +81,14 @@
 
 A full `cargo update` on `main`'s manifests, GPUI Kit still `0.10.0`. Measured on
 2026-12-01 (`refresh-2026-12-01/` in the record folder): it moves 174 packages, patch
-releases, no toolkit among them; `cargo audit` passes; the whole workspace checks clean
+releases; no GPUI Kit, gpui-pre, iced or egui release among them (GPUI Fast moves
+`0.1.16 → 0.1.17`, `iced_winit` `0.14.0 → 0.14.1`, `wgpu-core`, `wgpu-hal`, `wgpu-types` and `naga` a patch
+release each); `cargo audit` passes; the whole workspace checks clean
 with every target; the `1.88` checks and the egui connectors on `1.95` pass.
 
 - **Commands:** `cargo update`, then `cargo update -p gpui-fast-macros --precise 0.1.19`.
   The hold is needed: the update takes `gpui-fast-macros 0.1.20`, which `gpui-fast
-  0.1.17` accepts, which uses `str::trim_prefix` (Rust `1.100`) and declares no
+  0.1.17` accepts; `0.1.20` uses `str::trim_prefix` (Rust `1.100`) and declares no
   `rust-version`; with it the gpui connector's GPUI Fast form fails on its minimum, Rust
   `1.95.0` (measured), and at `0.1.19`, the version the compatibility stamp verified, it
   passes. §1.1 lifts the hold when the GPUI family and the minimum Rust move.
@@ -184,7 +189,8 @@ mirrors it, so an application on GPUI Fast can build without upstream GPUI.
 Both cores use `std::mem::DropGuard` (`gpui-pre 0.3.15 src/app.rs:7, :3794, :3802`;
 `gpui-fast 0.1.20 src/app.rs:8, :3809, :3817`) and `str::trim_prefix`
 (`gpui-pre-macros 0.3.15 src/derive_inspector_reflection.rs:169`, the same line in
-`gpui-fast-macros 0.1.20`), both stable since Rust `1.100.0`. Measured: `cargo +1.95.0
+`gpui-fast-macros 0.1.20`), both stable since Rust `1.100.0` (the standard library's
+documentation; `trim_prefix` also measured, E0658 on `1.99.0`). Measured: `cargo +1.95.0
 check -p native-theme-gpui --locked` fails on both cores and `cargo +1.99.0 check` on the
 default core (E0658, `trim_prefix_suffix`); stable `1.100.1` builds.
 
@@ -516,6 +522,18 @@ and `:5219-5311`, which also snaps the interior with `snap_inside` (`:5247`;
 - **Make tie-breaking explicit at the three `max_by_key(|q| q.order)` border readers of
   `SC/tests.rs`** (`a_hovered_checkbox_takes_the_hover_border`'s `edge_of`,
   `last_edge_inside`, and the tree row's `outlined` reader): select by `(q.order, idx)`.
+- *As built:* `rebuild_quads_checked`' doc lists the rebuild's limits, which invariants 1
+  and 3 above do not state. Two paints at one bounds, in one border colour and style,
+  whose pieces fit together as one quad are read as one: disjointness does not separate
+  them, and paint order does not either (on GPUI Fast one hover halo's five pieces carried
+  orders 6, 6, 7, 7, 7, so grouping by order split a real quad). A fill equal to its
+  opaque border colour with fewer than four sides is read with its interior as a strip.
+  Where a mask leaves so little that two strips claim one side, the group stays as its
+  recorded pieces, not one quad (against invariant 3's "still rebuilt"). No widget the
+  tests read hits them. A plain-border strip cut by a mask inside its thickness reads as
+  a strip, not as the interior; tests
+  `a_plain_border_a_mask_cuts_inside_its_strips_keeps_its_sides` and
+  `a_plain_border_at_a_fractional_scale_is_rebuilt_to_its_width` were added.
 
 ### 1.9 `gpui::Shadow` in the `gpui-fast` tests
 
@@ -778,7 +796,9 @@ No test names the changed role strings.
   `src/radio.rs:203-218`). Standalone radios keep their own settings.
 - **`SC/info/inputs.rs` (`radio_group`, `radio_column`, `native_radio_column`):** one
   instance note, the same on each: one Tab stop, the arrow keys move focus and selection
-  (`gpui-base/radio_group.rs, RadioGroup`).
+  (`gpui-base/radio_group.rs, RadioGroup`). *As built:* the note is on `radio_group` and
+  on both `native_radio_column` branches; `radio_column` is laid out Radio by Radio, has
+  no `RadioGroup`, and drops the note.
 
 **Part 2 is done when:** both claim gates pass and the three forms' tests are green. The
 coverage gate still names `LiveRegion` until §4.3 is built; the plan builds §4.3 with this
@@ -797,7 +817,7 @@ pressed label keeps `foreground` in both cases. The four public variants of
 - **`CN/src/mapping/builders.rs`:** four readers, each with `mapping::state_text_color`
   (`CN/src/mapping.rs`; the reader `button_checked` and `toolbar_button_checked` already
   use): `Some` where a rule of the theme states the label's colour for the hovered
-  state, `None` where the value is only a rule's without it, the `Unmapped` error where
+  state, `None` where no rule states it for the hovered state, the `Unmapped` error where
   it is stated in a form gpui cannot take.
   - the push button's hovered label, `button.label(HOVER).color`;
   - the flat button's, `button.label(HOVER; variant=Flat).color` (a rule that names no
@@ -809,7 +829,12 @@ pressed label keeps `foreground` in both cases. The four public variants of
     A rule for `DEFAULT` alone is the rest label the variant already has, and the push
     button's rule for `HOVER` alone does not count either: the variant keeps the default
     fill under the pointer (`default_button`'s doc), and a label stated for the plain
-    hovered button belongs to that button's hovered fill, not to this one;
+    hovered button belongs to that button's hovered fill, not to this one. *As built:* a
+    rule for `HOVER` alone that comes after one for both still writes the colour and
+    keeps the mark (`StateMark::Keep` in `native-theme/src/rules.rs`; later rules win),
+    so the reader then returns that rule's colour, as the theme resolves the hovered
+    default button; no bundled preset has a label rule for `DEFAULT|HOVER`, and the
+    reader's doc says so;
   - the toolbar button's, `toolbar.button_label(HOVER).color`.
 - **`CN/src/toolkit/variants.rs`:** `bordered_button_from`, `default_button_from`
   (`DefaultButtonStates` gains the field) and `toolbar_button_from` (`ToolbarButtonStates`
@@ -850,7 +875,7 @@ pressed label keeps `foreground` in both cases. The four public variants of
     hover_foreground, where a rule states the colour for the state`;
   - `toolbar.button_label(HOVER).color` on `chrome.toolbar.` and `basic.icons.`: the same
     line with `toolbar_button`;
-  - `button.label(HOVER).color` on those four elements, which draw a ghost or a toolbar
+  - `button.label(HOVER).color` on the elements of the two lines above, which draw a ghost or a toolbar
     variant and not a push button: the line says which home the element's variant reads
     in its place (the flat button's, the toolbar button's) and that the push button's is
     not drawn there.
@@ -912,7 +937,7 @@ parity key.
     (`["Adwaita", "Breeze", "Breeze Dark", "Papirus", "Yaru"]`) that filters
     case-insensitively in `perform_search` (all five rows on an empty query, so Down
     opens the popup) and writes the confirmed row into the `InputState` with
-    `InputState::replace_all` in `confirm` (as `GC/input/input.rs:398-399` describes).
+    `InputState::replace_all` in `confirm` (as `GC/input/input.rs:399-401` describes).
   - `demo::list_input`, in the form of `demo::token_input`: built through
     `demo::text_field` (so `RefinedField::of`, `FieldGround` and `FieldTaken`), which
     takes a `list` parameter as it takes `tokens`, and attaches `.list(list_state)`.
@@ -1094,7 +1119,7 @@ at rest (`GC/menu/menu_item.rs:173`) and, hovered or keyboard-selected, `danger`
     header row is scrolled at all a copy of it is pinned at the top of the list
     (`gpui-component/diff/mod.rs, pinned_file`), with the header's rule, counts and
     collapse button, and that `Diff::sticky_header(false)` turns it off
-    (`gpui-component/diff/mod.rs, render_pinned_header`); where the not-themeable notes
+    (`gpui-component/diff/mod.rs, Diff::sticky_header`); where the not-themeable notes
     cite `render_file_header` for the bar's parts, they cite `file_header_bar`, which
     builds both.
 - **Tests (`SC/tests.rs`):**
@@ -1158,6 +1183,9 @@ pass, `check_widget_coverage.py` passes with no missing widget, and
 
 - Re-verify the 19 entries at `gpui-pre 0.3.15`, `gpui-fast 0.1.20` and `gpui-base 0.12.0`.
   Read on 2026-12-01: every path exists in both cores and still panics on its argument
+  (*as built*: but `RopeExt::char_at`, whose trait doc states a panic,
+  `gpui-base 0.12.0 src/input/base/rope_ext.rs:187`, while the only implementation returns
+  `None`, `:358-364`; the build removed it by the rule below)
   (`KeyBinding::new` `src/keymap/binding.rs:32`; `TextSystem::resolve_font` doc
   `gpui-pre 0.3.15 src/text_system.rs:351`, `gpui-fast 0.1.20 :353`, where GPUI Fast now
   returns an already resolved font when no fallback loads and still panics when none has;
@@ -1166,11 +1194,13 @@ pass, `check_widget_coverage.py` passes with no missing widget, and
   versioned citation stays: it is true of the version it names and no gate reads it. An
   entry that no longer panics on its argument is removed, with the reason in the sweep
   paragraph.
-- **Add two entries** (21 in all):
+- **Add two entries** (21 in all; *as built*: three added, `StyledText::with_font_family_overrides`
+  too, which debug-asserts its ranges' char boundaries, `gpui-pre 0.3.15
+  src/elements/text.rs:472-473`, and one removed, so 21):
   - `gpui_component::diff::DiffFile::excerpts`: `debug_assert!` when excerpt parts are out
     of file order or overlap (`gpui-component 0.12.0 src/diff/conflict.rs:155`).
   - `gpui_base::slider::SliderState::mapping`: asserts, for a logarithmic mapping, that
-    `min` is above zero and `max` above `min` (`gpui-base 0.12.0 src/slider.rs:262-279`).
+    `min` is above zero and `max` above `min` (`gpui-base 0.12.0 src/slider.rs:265-272`).
     The deprecated `SliderState::scale` forwards to it (`:280-284`) and gets no entry: a
     call of it already fails the `-D warnings` builds.
 - **The remaining sweep** for caller-input panics (`panic!`, `assert!`, `debug_assert!`,
@@ -1327,7 +1357,8 @@ Sections as they stand at `e8c07e7c4`:
   and `Cargo.lock`. The crate READMEs say `"0.8"` and stay.
 - **`CHANGELOG.md`:** the entry is `## [0.8.1] - unreleased`. Where `main` holds an
   `## [Unreleased]` heading (the release script's entry), that heading becomes it and its
-  compare link follows.
+  compare link becomes `[0.8.1]: …/compare/v0.8.0...HEAD`; the release commit points it at
+  `...v0.8.1` (Part 6, step 4).
   Under `### Changed`:
   - `native-theme` (`kde-breeze`): the scrollbar handle of a focused view, and of a
     focused view with the pointer on the bar, is derived from the view's focus colour over
@@ -1369,7 +1400,8 @@ Sections as they stand at `e8c07e7c4`:
     `ScrollbarPlacement`.
   - Development: `scripts/check_widget_coverage.py` discovers `Element`-only widgets;
     `scripts/check_msrv_floor.sh`; `CN/clippy.toml` adds `DiffFile::excerpts` and
-    `SliderState::mapping`.
+    `SliderState::mapping` (*as built*: and `StyledText::with_font_family_overrides`, and
+    removes `RopeExt::char_at`, §5.1).
 - **`ROADMAP.md`:** `## v0.8.1 — GPUI Kit 0.12.0 & KDE Breeze polish`, in the form of
   `v0.7.1`'s entry, after `## v0.8.0`.
 
@@ -1393,10 +1425,14 @@ In order, after Parts 1 to 5 and Part 7 are green on `v0.8.1-rc1`:
      an egui stamp source): it records `docs/COMPATIBILITY.toml` (with
      `gpui-fast-scheduler`) and `CN/README.md`'s `compat:begin..end` line.
    - `cargo audit` clean.
-   - The full `scripts/check_release.sh` with only the two stamp warnings left ("Visual
-     assets", "Compatibility claims").
+   - The full `scripts/check_release.sh` with two warnings left: "Visual assets" (stale
+     until step 2) and the standing "Outdated dependencies" (native-theme's own major
+     moves, in the backlog's *Dependencies* entry); "Compatibility claims" is ok after
+     the run above.
    - Push; CI green on Linux, macOS, Windows, the `msrv` job and GPUI Fast.
-2. **Visual assets** (needs the maintainer's "capture now"):
+2. **Visual assets** (needs the maintainer's "capture now": the desktop unlocked and
+   untouched until the run ends; the session's rust-analyzer stopped first, since the run
+   rewrites `Cargo.lock`; the three showcases built beforehand):
    `scripts/generate_assets_release.sh`. It writes `docs/assets/PROVENANCE.toml` and ends
    with `update_compatibility.sh run`, whose stamp is the one committed. Commit the
    assets, both stamps and the READMEs it rewrote. Compare the captures with
@@ -1413,22 +1449,36 @@ In order, after Parts 1 to 5 and Part 7 are green on `v0.8.1-rc1`:
      `PROBE_RATING`), the Feedback page (`LiveRegion`), the Layout page (the settings'
      headings), the Overlays page's menus (the danger item), the Typography page (the
      labelled `Kbd`, the span highlight on line 6 beside the decoration on line 7);
-   - the `kde-breeze` Theme menu capture (`--open-menu theme`) of the three showcases:
-     the `Preferences…` shortcut is drawn in `menu.shortcut(NONE).color`, and
-     `check_showcase_parity.py` passes on it.
+   - the `kde-breeze` Theme menu, in a run of its own in the same capture window (the
+     asset run captures at rest only, and `e8c07e7c4` has no such capture): each
+     showcase under `kde-breeze` light and dark with `--capture --open-menu theme
+     --dump-layout <dir>/<kind>-kde-breeze-<variant>.json`, captured by a scratch script
+     through `capture_showcase` of `scripts/capture_window.sh` (`--screenshot` works on
+     macOS and Windows only), the capture and its offset written beside the dump as
+     `.png` and `.offset`; `python3 scripts/check_showcase_parity.py menu=<dir>` passes
+     (geometry), and the `Preferences…` shortcut's colour, which the elements file gives
+     no sample, is read on the captures against `menu.shortcut(NONE).color`. The asset
+     sources (`capture_window.sh` among them) are not edited for it.
    A difference that is not one of the changes this document describes is a finding:
    root-cause it and fix it on the branch, then make the assets again.
 3. **The full release gate and CI:** the full `scripts/check_release.sh` again (every
    section: the GPUI Fast tests, `check_features.sh`, `check_widget_coverage.py`,
    `check_showcase_parity.py`, `check_todo_citations.py`, `cargo audit`, the docs.rs
-   emulation, packaging). "Visual assets" and "Compatibility claims" print ok. The full
+   emulation, packaging). "Visual assets" and "Compatibility claims" print ok; the
+   standing "Outdated dependencies" warning stays. The full
    run leaves the `msrv` checks to `--commit` and CI: CI's `msrv` job is green on the same
-   commit. CI green.
+   commit. CI green. The merged documents branch `v0.8.1-docs`, its worktree and its
+   build folder are removed.
 4. **The builder stops here.** Dating `[0.8.1]` and the release commit
-   (`chore(release): v0.8.1`) are the maintainer's, or made on his word;
-   `scripts/publish_release.sh` (`scripts/README.md`) then checks them and CI and does
-   the rest (`main`, the tag, the publish, the GitHub release, the branch). The script
-   is pull request #13's content: `main` holds it once that is merged.
+   (`chore(release): v0.8.1`, which also points the compare link at
+   `compare/v0.8.0...v0.8.1`) are the maintainer's, or made on his word; on that commit
+   the full `scripts/check_release.sh` (its stamp checks are hard once the entry is
+   dated) and CI green; then `scripts/publish_release.sh` (`scripts/README.md`; on `main`
+   since pull request #13, `cc48ac653`) checks them and CI and does the rest (`main`, the
+   tag, the publish, the GitHub release, the branch). The script takes the GitHub
+   release's `--title` and `--notes` file: the builder drafts them from the `[0.8.1]`
+   entry for the maintainer's approval. The script accepts only today's date on the
+   entry, so the release commit, its full check, CI and the publish fall on one day.
 
 **Compatibility stamp versions:** the run records the newest compatible releases at run
 time. A patch release newer than `0.12.0` / `0.3.15` / `0.1.20` that resolves and fails a
@@ -1470,8 +1520,9 @@ The measurements exist: `kde-probe-2026-12-01/` in the record folder holds the s
      over `Window`; the focused handle's colour is View's `DecorationFocus`;
   3. the menu shortcut's colour in four states: the item label's colour at a painted alpha
      of 178/255 (Breeze sets 0.7);
-  4. `L2`: the four measured fills come out exactly from the 16-bit Inactive Highlight
-     composited in 16 bits, and one step off from 8-bit inputs;
+  4. `L2`: the measured fills (`#ecf5fb` light, `#16232b` dark) come out exactly from the
+     16-bit Inactive Highlight composited in 16 bits; from the 8-bit colours the light
+     one is one step off and the dark one exact;
   5. `MenuItemDrawStrongFocus=false`: a 1 px line under the hovered item's label.
 
 ### 7.2 The scrollbar handle (`native-theme/src/presets/kde.rs`)
@@ -1624,6 +1675,10 @@ is drawn as in `0.8.0`.
     `0.8.0` let it inherit the pressed label's colour).
   - A test of the route: on `kde-breeze` the shortcut's colour is
     `menu.shortcut(NONE).color`; on a preset that states none, the row's.
+  - *As built:* the iced contract lists the new home as unread
+    (`connectors/native-theme-iced/src/contract/homes.rs`, `UNREAD_HOMES`: iced's menu
+    style has no shortcut colour) and `contract-homes.toml` was regenerated (318 homes),
+    which the iced showcase's gate requires.
 - **`docs/showcase-elements.toml`:** `chrome.menu.theme.preferences.shortcut`'s `homes`
   gain `menu.shortcut(NONE).color`, and `model_only_homes` names it with its reason, as
   the file's header requires of a home with no `0.7.2` field.
@@ -1646,7 +1701,7 @@ is drawn as in `0.8.0`.
 **Part 7 is done when:** `cargo test -p native-theme --all-features` passes with the
 regenerated `kde-breeze` snapshots; `python3 scripts/check_preset_citations.py` passes;
 the egui connector's mapping, contract and probe tests pass; the iced connector's and its
-showcase's tests pass; the gpui connector and its showcase pass in the three forms with
+showcase's tests pass, its contract's walk listing the new home; the gpui connector and its showcase pass in the three forms with
 both claim gates; `scripts/check_connector_parity.py`, `scripts/check_showcase_parity.py
 --self-test` and `scripts/check_todo_citations.py` pass. The `msrv` checks are the
 unit's gate's (`check_release.sh --quick` and `--commit` run them).

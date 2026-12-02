@@ -346,17 +346,19 @@ uploaded. Docs-only changes leave the hash untouched and need no recapture.
 3. Date the CHANGELOG entry and set its compare link; commit as
    `chore(release): vX.Y.Z`.
 4. `./scripts/check_release.sh` on that commit (the asset check is hard now).
-5. Fast-forward `main` to it and push; CI runs on the exact commit.
-6. `git tag vX.Y.Z` on that commit and push the one tag by name. The publish
-   workflow runs its release gate (the tag names this version; the asset and
-   compatibility stamps are current), then all of CI on the tag's commit,
-   `cargo package` of every crate and the docs.rs emulation, and only when
-   all of them pass uploads the crates in dependency order. CI's security
-   audit is one of those gates: an advisory published on release day blocks
-   the upload until it is fixed or ignored, with its reason, in
-   `.cargo/audit.toml`.
-7. Create the GitHub release page from the tag with the CHANGELOG section as
-   notes, then check the docs.rs build pages.
+5. Push the release branch and wait for CI on that commit.
+6. `./scripts/publish_release.sh --title "…" --notes <file> --dry-run`, then
+   the same without `--dry-run` ([scripts/README.md](scripts/README.md#publish_releasesh)).
+   It checks the commit, the CHANGELOG entry and link, both stamps and CI,
+   fast-forwards `main`, pushes the one tag, watches the publish workflow,
+   checks every crate on crates.io, creates the GitHub release, deletes the
+   release branch and waits for docs.rs. The publish workflow runs its
+   release gate (the tag names this version; the asset and compatibility
+   stamps are current), then all of CI on the tag's commit, `cargo package`
+   of every crate and the docs.rs emulation, and only when all of them pass
+   uploads the crates in dependency order. CI's security audit is one of
+   those gates: an advisory published on release day blocks the upload until
+   it is fixed or ignored, with its reason, in `.cargo/audit.toml`.
 
 ## License
 

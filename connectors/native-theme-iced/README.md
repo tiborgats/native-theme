@@ -549,6 +549,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `SelectionList` row's highlight is a square, unframed quad; iced's menu
   `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
+  neither iced's nor `iced_aw`'s menu style has a shortcut colour, so an
+  application gives its shortcut `Text` `menu.shortcut(NONE).color` itself,
+  as the showcase does;
   iced `Button` does not propagate hover/pressed states to child SVG/image
   icons; and minimum widths have no receiver on `PickList` or `ProgressBar`.
 - **Contrast and transparency:** see [Accessibility](#accessibility).

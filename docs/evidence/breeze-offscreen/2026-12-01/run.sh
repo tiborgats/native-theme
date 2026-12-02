@@ -1,7 +1,7 @@
 #!/bin/sh
-# Usage: ./run.sh <script.py> <scheme> [args...]   scheme: light dark custom custom-vdeco custom-wdeco weak
+# Usage: ./run.sh <script.py> <scheme> [args...]   scheme: light dark custom custom-vdeco custom-wdeco weak weak-custom
 # The 2026-11-20 set-up (docs/evidence/breeze-offscreen/2026-11-20/run.sh) plus private
-# XDG_CACHE_HOME and XDG_DATA_HOME: private kdeglobals (and breezerc for "weak"), no system
+# XDG_CACHE_HOME and XDG_DATA_HOME: private kdeglobals (and breezerc for "weak" and "weak-custom"), no system
 # config, a private HOME, platform offscreen, Plasma's platform theme, scale 1.
 D=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$D/cache/$2" "$D/data" "$D/empty" "$D/home"

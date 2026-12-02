@@ -407,7 +407,7 @@ and more:
 
 - a tree with no tracked changes;
 - the commit's title;
-- the CHANGELOG entry, dated today, and its link;
+- the CHANGELOG entry, dated today, and its compare link, ending in `...vX.Y.Z`;
 - the commit on origin, with `main` able to fast-forward to it;
 - both stamps;
 - a successful CI run on the commit.

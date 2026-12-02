@@ -10,7 +10,9 @@ green twice, 136 of 136, the second time with the step cache keying again; the G
 legs 1008 and 454 tests green; logs in `<record>/refresh-2026-12-01/`). Approved by the
 maintainer on 2026-12-01, with the rationale and the specification; the same day pull request
 #13 was merged and `main` merged into `v0.8.1-rc1`, and Rust `1.100.0` installed. The build
-started at P1 that day; its ledger is `<record>/record.md`.
+started at P1 that day; its ledger is `<record>/record.md`. Built through V that day and
+checked again after the build on 2026-12-02: what the build did otherwise than written
+below is marked *As built*.
 
 It builds `docs/todo_v0.8.1_gpui-kit-0.12.0-spec.md` ("the specification", Parts 1 to 7),
 which states what the two rationales decided
@@ -40,7 +42,7 @@ Nothing here lowers a gate, a review of code or a fact's standard. The savings:
    are re-pointed from line maps a `worker` computes without cargo while U1a and U1b are
    built.
 6. **Tests where the change reaches.** A builder runs the named tests of its unit;
-   `check_release.sh --quick` at a unit's end; `--commit` four times (§5); the full run
+   `check_release.sh --quick` at a unit's end; `--commit` five times (§5); the full run
    only in the close-out, beside CI. `check_release.sh` stops at its first failure, so
    it is first used where the tree is whole (U2); before that the gate is named commands.
 7. **A brief is a unit's sections of the specification.** No agent reads a rationale or
@@ -55,8 +57,9 @@ which the gate takes one; the capture window, which is the maintainer's; CI's ru
 
 ## 1. Places
 
-- **Branch:** `v0.8.1-rc1`, made from `main` at P1. Pull request #13 (the release script,
-  open on 2026-12-01) is merged by the maintainer before the release: the script the
+- **Branch:** `v0.8.1-rc1`, made from `main` for R (before P1). Pull request #13 (the
+  release script, open on 2026-12-01) is merged by the maintainer before the release
+  (*as built*: merged on 2026-12-01, `cc48ac653`, before P1): the script the
   release runs is its content, and it checks that `main` fast-forwards to the release
   commit. Whenever `main` moves, the orchestrator merges `main` into `v0.8.1-rc1` (the
   `[Unreleased]` heading it brings is folded into `[0.8.1]`, §5.6). The maintainer is
@@ -65,8 +68,9 @@ which the gate takes one; the capture window, which is the maintainer's; CI's ru
 - **The build tree:** the main checkout, on `v0.8.1-rc1`. Its build folder is the
   workspace's, already built.
 - **The documents worktree:** `.claude/worktrees/v081-docs`, branch `v0.8.1-docs`, made at
-  U2's commit; no cargo runs there, so it has no build folder. Removed with its branch
-  in K.
+  U2's commit (*as built*: at U4a's, `55f67f2f7`, as D started after U4a; it took
+  `v0.8.1-rc1` once before M, `d3c42a876`); no cargo runs there, so it has no build
+  folder. Removed with its branch in K (*as built*: once M had merged it, on 2026-12-02).
 - `<work>` is `.superpowers/sdd/todo_v0.8.1_gpui-kit-0.12.0-plan/` in the main checkout
   (`tools/` with the copies of `slot.sh` and `lowprio.sh`, the gate logs, the line maps).
 - `<record>` is `todo_v0.8.1_gpui-kit-0.12.0-plan/` in the maintainer's scratch-keep
@@ -99,7 +103,7 @@ which the gate takes one; the capture window, which is the maintainer's; CI's ru
 | M | The documents branch merged into `v0.8.1-rc1`, once, with no review open. `CN/README.md` is the one file both lanes change (U1a, U3 and U4b each a named paragraph, D the others): a conflict there is resolved by hand | orchestrator | with L |
 | L | Part 5, §5.1 to §5.3, in the build tree: the lint entries from Z's reading with the planted-call verification in the three clippy forms; the family lists; `check_release.sh`'s comment; `.cargo/audit.toml` from `cargo tree -i` and `cargo audit` | `implement` | the planted counts; `cargo audit`; then `--quick` |
 | V | §5.6: the version commit, `CHANGELOG.md` (GPUI Kit `0.12.0` + KDE Breeze polish), `ROADMAP.md` | `worker` | `--commit` with the GPUI Fast legs |
-| K | Part 6, in its order: the four documents archived first; the compatibility run, the full check, the push and CI, the asset run in its capture window, the captures compared (including `kde-breeze` Theme menu across all three showcases and `check_showcase_parity.py`), the full check again. Then `~/.claude/scripts/sweep-target.sh`, and the documents worktree and its branch removed | orchestrator; `implement` for a finding | the full run |
+| K | Part 6, in its order: the four documents archived first; the compatibility run, the full check, the push and CI, the asset run in its capture window (the session's rust-analyzer stopped and the three showcases built first; the maintainer's "capture now"; the desktop unlocked and untouched until the run ends), the `kde-breeze` Theme menu run of the three showcases in the same window (`--capture --open-menu theme` and a layout dump each, captured through `scripts/capture_window.sh`'s `capture_showcase`; `check_showcase_parity.py menu=<dir>`; the shortcut's colour read on the captures), the captures compared, the full check again. Then `~/.claude/scripts/sweep-target.sh`, and the documents worktree and its branch removed; draft pull request #14 shows merged once `main` takes the release commit, else it is closed | orchestrator; `implement` for a finding | the full run |
 
 **The GPUI Fast legs** are `cargo nextest run -p native-theme-gpui --features
 gpui-fast,native,watch --all-targets` through `slot.sh` and `lowprio.sh`, run by the
@@ -144,7 +148,7 @@ re-points that claim in the same commit.
 ## 4. Order, and the units' sizes
 
 ```
-P1 -> R -> U1a -> U1b -> U2 -> U3 -> U4a -> U4b -> U5a -> U5b -> M, L -> V -> K
+R -> P1 -> U1a -> U1b -> U2 -> U3 -> U4a -> U4b -> U5a -> U5b -> M, L -> V -> K
         \-> Z (maps, sweep reading) --^                      ^
                        \-> D (documents) --------------------/
 ```
@@ -168,7 +172,9 @@ and not measured; a unit at twice its figure is a stop (§6):
 | V, K | 1 to 1.5 | `0.7.2`'s close-out |
 
 The lane's rows (all but Z and D; L at a quarter to half a day of its row, R at a quarter)
-add to about 7 to 11.5 days.
+add to about 7 to 11.5 days. *As built:* P1 to V's gate took under six hours of wall time on
+2026-12-01 (05:28 to 10:56, the ledger): a next plan sizes its units from the ledger's
+measured unit and gate times, not from `0.7.2`'s.
 
 ## 5. The gates, counted
 
@@ -181,7 +187,8 @@ add to about 7 to 11.5 days.
 - `--quick`: U3, U4a, U5a, L: four, and one per must-fix.
 - The GPUI Fast legs: once inside U1a, as a measurement; then with U1b's commands, U2,
   U3, U4a, U4b, U5b and V.
-- The full run: twice in K (before and after the asset run), as Part 6 orders. The `msrv`
+- The full run: twice in K (before and after the asset run), as Part 6 orders, and once
+  on the release commit (§7). The `msrv`
   checks are `--quick`'s, `--commit`'s and CI's, not the full run's.
 - CI: from U2's push on, every push; a red run mails the maintainer, so nothing is pushed
   before U2's gate is green.
@@ -220,9 +227,13 @@ specification does not decide:
   the measurement of §1.2 and the `msrv` checks; it stays installed).
 - The capture window of the asset run.
 - Approving, changing or dropping the draft reply to issue #4 (D).
-- Merging pull request #13 before the release (§1).
-- After K: dating the `CHANGELOG` entry and the release commit (`chore(release): v0.8.1`),
-  or his word to make them; then `scripts/publish_release.sh`, which checks them and CI
+- Merging pull request #13 before the release (§1; done 2026-12-01).
+- After K: dating the `CHANGELOG` entry and the release commit (`chore(release): v0.8.1`,
+  with the compare link pointed at `compare/v0.8.0...v0.8.1`), or his word to make them;
+  on that commit the full `scripts/check_release.sh` (its stamp checks are hard once the
+  entry is dated) and CI green, all on the publishing day (the script accepts only today's
+  date); approving the GitHub release's title and notes, which the builder drafts from the
+  entry; then `scripts/publish_release.sh`, which checks them and CI
   and does the rest (`main`, the tag, the publish, the GitHub release, the branch);
   sending any upstream request.
 
@@ -260,7 +271,8 @@ standing grants.
 - **What does each agent read?** Its sections of the specification, the files they name,
   `<record>/facts/` for upstream lines; Z's maps for U2.
 - **Which tests run when?** Named tests in the unit; named commands at U1a and U1b;
-  `--quick` four times; `--commit` five times; the full run twice in K.
+  `--quick` four times; `--commit` five times; the full run twice in K and once on the
+  release commit.
 - **Where is the conversation compacted?** After U2, after U4b, before K.
 
 ## 9. The record

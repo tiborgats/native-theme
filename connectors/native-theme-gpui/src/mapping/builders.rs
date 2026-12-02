@@ -879,10 +879,14 @@ fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Mapped<Hsla>
 ///
 /// The default button's own hovered label, `button.label(DEFAULT|HOVER).color`,
 /// a soft option, is asked for both states (0.8.0 spec §2, `from_state`):
-/// `Some` only where a rule that requires both writes it. A rule for
+/// `Some` where a rule that requires both has written it. A rule for
 /// `DEFAULT` alone is the rest label above, and one for `HOVER` alone the
 /// plain hovered button's, which belongs to that button's hovered fill: the
-/// variant keeps the default fill under the pointer.
+/// variant keeps the default fill under the pointer. A rule for `HOVER`
+/// alone that comes after one for both still writes the colour and keeps the
+/// mark (`StateMark::Keep`, later rules win), so the label is then that
+/// rule's, as the theme resolves the hovered default button; no bundled
+/// preset has a label rule for `DEFAULT|HOVER`.
 pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultButtonStates>> {
     let b = &r.button;
     let default = b.body(WidgetState::DEFAULT);

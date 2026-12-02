@@ -278,8 +278,9 @@ Measured after the cut, on a release build (2026-11-28): the preset builders
 gpui-component, gpui-base and gpui-kit 0.12.0 on gpui-pre 0.3.15 (on the
 `gpui-fast` feature, GPUI Fast 0.1.20) and Rust 1.100.0, which GPUI Kit 0.12.0
 itself needs; GPUI Kit 0.11.0 was skipped. The engine is a feature of its own,
-`gpui-pre`, on by default beside `gpui-fast`, so a build on GPUI Fast alone
-holds no upstream GPUI. The four public custom button variants draw the theme's
+`gpui-pre`, on by default, or `gpui-fast`: with the default features off on
+the connector and on gpui-kit and `gpui-fast` on, a Linux, macOS or Windows
+build holds no upstream GPUI engine crate. The four public custom button variants draw the theme's
 hovered label through 0.12.0's `ButtonCustomVariant::hover_foreground`, the
 theme-drawn tab bar and radio group follow gpui-base 0.12.0's focus and keys,
 and the showcase shows 0.12.0's new parts (`Input::list`, spell checking,

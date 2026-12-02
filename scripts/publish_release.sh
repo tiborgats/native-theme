@@ -22,8 +22,8 @@
 #
 # Before anything is changed, the script checks: a tree without tracked
 # changes; the release commit's title; the CHANGELOG entry `## [X.Y.Z]` dated
-# today, with its `[X.Y.Z]:` link (until the tag is pushed: the date is the
-# publishing day); the commit on origin; main an ancestor of it; the asset and
+# today, with its `[X.Y.Z]:` link ending in `...vX.Y.Z` (until the tag is
+# pushed: the date is the publishing day); the commit on origin; main an ancestor of it; the asset and
 # compatibility stamps (what publish.yml's gate checks); a successful CI run on
 # the commit; a tag of the version, where one exists, on that commit; the notes
 # file. Then it shows what it will do and waits for the tag to be typed.
@@ -149,12 +149,12 @@ ok "no tracked changes"
 
 changelog_heading=$(git show "$commit:CHANGELOG.md" | grep -m1 -E "^## \[$version\]" || true)
 [ -n "$changelog_heading" ] || die "CHANGELOG.md has no '## [$version]' entry"
-git show "$commit:CHANGELOG.md" | grep -q -E "^\[$version\]: https://" \
-    || die "CHANGELOG.md has no '[$version]: https://…' link"
+git show "$commit:CHANGELOG.md" | grep -q -E "^\[${version//./\\.}\]: https://.*\.\.\.${tag//./\\.}\$" \
+    || die "CHANGELOG.md has no '[$version]: https://…...$tag' link: point its compare link at the tag in the release commit"
 today=$(date +%F)
 if [ -z "$remote_tag_commit" ]; then
     [ "$changelog_heading" = "## [$version] - $today" ] \
-        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, then run scripts/check_release.sh --commit and wait for CI"
+        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, then run scripts/check_release.sh (the full run) and wait for CI"
     ok "CHANGELOG: $changelog_heading"
 else
     ok "CHANGELOG: $changelog_heading (published under that date)"

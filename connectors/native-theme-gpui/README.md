@@ -370,8 +370,8 @@ Separator::horizontal();
 Each has a `…Look` type (`CheckboxLook::of(&resolved, …)`, `TabLook::of(&resolved)`,
 …) with the values it paints, or the `Unmapped` home it lacks, for an
 application that draws something of its own alike. `TabBar` leaves the bar's
-own style (a rule under it, its inset) to the caller; a click focuses a tab
-and reveals it, the strip scrolling a tab the bar clips into view, with or
+own style (a rule under it, its inset) to the caller; a left click focuses an
+enabled tab and reveals it, the strip scrolling a tab the bar clips into view, with or
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
@@ -434,7 +434,7 @@ What the handle leaves as it is:
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
 | `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux) |
 | `gpui-pre` | yes | Builds on upstream GPUI (`gpui-pre`) |
-| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.20+) is the engine; with the default features off here and on gpui-kit, a desktop build holds no upstream GPUI |
+| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.20+) is the engine; with the default features off here and on gpui-kit, a desktop build holds no upstream GPUI engine crate |
 | `native` | no | OS theme readers (`Theme::from_system`) |
 | `watch` | no | `on_theme_change(window, cx, ...)` live OS watcher (requires a reader feature) |
 | `serde`, `toml` | no | Forwarded to `native-theme` (`Theme::from_toml`, `ThemePatch::from_toml`, etc.) |
@@ -458,7 +458,8 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   of the two, unless its own `gpui-kit` dependency already turns one on with
   gpui-kit's `component` feature (gpui-kit's default features do). With the
   default features off here and on gpui-kit, and `gpui-fast` named, the build
-  holds no upstream GPUI on Linux, macOS and Windows (on iOS, GPUI Fast's own
+  holds no upstream GPUI engine crate on Linux, macOS and Windows (GPUI Fast
+  keeps upstream's helper crates, such as `gpui-pre-collections`; on iOS, GPUI Fast's own
   platform crate builds on `gpui-pre-ios`). `gpui-kit/gpui-fast` with
   gpui-kit's `component` feature still switches every crate without this
   crate's feature; `gpui-component/gpui-fast` alone leaves gpui-kit on
@@ -653,7 +654,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   separator thickness, splitter width, a button's icon gap, the hover of the
   flat buttons it builds internally (`accent`), a `Tab`'s height, radius and
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
-  rows' inset, gap, padding and height), `AppMenuBar`'s bar and titles, a
+  rows' inset, gap, padding and height, and a shortcut's own colour,
+  `menu.shortcut`: a row draws its key binding as a `Kbd` in the
+  `muted_foreground` token in every state, so an application that wants
+  Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
+  showcase's menu bar does), `AppMenuBar`'s bar and titles, a
   hovered `ListItem` or `DataTable` row's outline and the header's separators,
   and an open `Select`'s fill and frame. The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and

@@ -10,7 +10,10 @@ decision record in its context window.
 Approved by the maintainer on 2026-11-29. Extended on 2026-12-01 by
 `docs/todo_v0.8.1_gpui-kit-0.12.0-rationale.md`: `0.8.1` takes GPUI Kit `0.12.0`, released
 before any of this was built; D1 to D12 stand as that document's K5 amends them, and the
-text below is left as approved.
+text below is left as approved. Its facts, counts and upstream lines are of `0.11.0`; the
+0.12.0 rationale's §1 restates what holds at `0.12.0`. The specification drafted from it
+was never approved or committed: the 0.12.0 specification replaced it. The branch was made
+from `main` at the `v0.8.0` tag, not from `1d52741c9` (K5).
 
 Names used below. `GC` and `GB` are the `src/` directories of `gpui-component` and `gpui-base`
 in Cargo's registry, at `0.11.0` unless a citation names `0.10.0`. Upstream lines carry their
