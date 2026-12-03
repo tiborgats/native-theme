@@ -9424,7 +9424,7 @@ fn tessellated_extent(
         .into_iter()
         .filter_map(|p| match p.primitive {
             egui::epaint::Primitive::Mesh(mesh) => Some(mesh),
-            egui::epaint::Primitive::Callback(_) => None,
+            egui::epaint::Primitive::Callback(_) | egui::epaint::Primitive::Clear(_) => None,
         })
         .flat_map(|mesh| mesh.vertices.into_iter().map(|v| v.pos.distance(centre)))
         .collect();
@@ -10407,10 +10407,10 @@ fn a_held_pointer_hovers_and_presses_the_control_under_it() -> Result<(), String
         args.press = press;
         let mut harness = open(egui::Theme::Light, args);
         install_under(&mut harness, egui::Theme::Light, "kde-breeze");
-        for step in 0..16u32 {
+        for _ in 0..16u32 {
             let ctx = harness.ctx.clone();
             let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(f64::from(step) * 0.5);
+            input.time = Some(held_step_time(&ctx));
             eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
             *harness.input_mut() = input;
             harness.step();
@@ -10480,10 +10480,10 @@ fn the_dialog_default_button_is_drawn_in_its_state() -> Result<(), String> {
             let ctx = harness.ctx.clone();
             harness.state_mut().adopt_pair(&ctx, patched);
         }
-        for step in 0..16u32 {
+        for _ in 0..16u32 {
             let ctx = harness.ctx.clone();
             let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(f64::from(step) * 0.5);
+            input.time = Some(held_step_time(&ctx));
             eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
             *harness.input_mut() = input;
             harness.step();
@@ -10616,10 +10616,10 @@ fn a_held_pointer_opens_the_tooltip_under_it() {
         harness.query_by_label("A tooltip").is_none(),
         "the tooltip is open before the pointer is held"
     );
-    for step in 0..16u32 {
+    for _ in 0..16u32 {
         let ctx = harness.ctx.clone();
         let mut input = std::mem::take(harness.input_mut());
-        input.time = Some(f64::from(step) * 0.5);
+        input.time = Some(held_step_time(&ctx));
         eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
         *harness.input_mut() = input;
         harness.step();
@@ -10656,7 +10656,7 @@ fn a_capture_is_drawn_at_rest_under_the_pointer() {
         for step in 0..16u32 {
             let ctx = harness.ctx.clone();
             let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(f64::from(step) * 0.5);
+            input.time = Some(held_step_time(&ctx));
             if step == 0 {
                 input.events.push(egui::Event::PointerMoved(rect.center()));
             }
@@ -14009,7 +14009,7 @@ fn a_layout_dump_is_the_same_under_the_pointer() {
         for step in 0..16u32 {
             let ctx = harness.ctx.clone();
             let mut input = std::mem::take(harness.input_mut());
-            input.time = Some(f64::from(step) * 0.5);
+            input.time = Some(held_step_time(&ctx));
             if pointer && step == 0 {
                 input.events.push(egui::Event::PointerMoved(at));
             }
@@ -17157,6 +17157,23 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
     Ok(())
 }
 
+/// How much later than the pass before it a held pointer's step is, in seconds of input time.
+const HELD_STEP: f64 = 0.5;
+
+/// The input time of a held pointer's next step: `HELD_STEP` after the context's own, since
+/// egui's input time is "Monotonically increasing" (`egui-0.38.0/src/data/input/raw_input.rs`,
+/// `RawInput::time`) and the harness has run passes before the first step. A step is longer than
+/// the context's `animation_time`, so a held step is read after every fade of the hover highlight
+/// (`egui-0.38.0/src/style/interaction.rs`, `DelayedHighlight`) has ended.
+fn held_step_time(ctx: &egui::Context) -> f64 {
+    let animation_time = ctx.global_style().animation_time;
+    assert!(
+        HELD_STEP > f64::from(animation_time),
+        "a held step of {HELD_STEP} s ends inside a fade of {animation_time} s"
+    );
+    ctx.input(|i| i.time) + HELD_STEP
+}
+
 /// The showcase on the Basic page under `preset` light, with `patch` over its 0.8.0 themes where
 /// given (`OldAtlas::patched`), and the pointer held at `point`, pressed or not, for sixteen
 /// passes.
@@ -17176,10 +17193,10 @@ fn held_at(
         let ctx = harness.ctx.clone();
         harness.state_mut().adopt_pair(&ctx, patched);
     }
-    for step in 0..16u32 {
+    for _ in 0..16u32 {
         let ctx = harness.ctx.clone();
         let mut input = std::mem::take(harness.input_mut());
-        input.time = Some(f64::from(step) * 0.5);
+        input.time = Some(held_step_time(&ctx));
         eframe::App::raw_input_hook(harness.state_mut(), &ctx, &mut input);
         *harness.input_mut() = input;
         harness.step();

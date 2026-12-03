@@ -29,7 +29,7 @@ own. Without an atlas installed, each renders as egui's own counterpart.
 
 ## Compatibility
 
-Built for egui 0.37.0, which it reaches through the connector (re-exported as
+Built for egui 0.38.0, which it reaches through the connector (re-exported as
 `native_theme_egui_widgets::connector::egui`), with `rust-version = "1.95"`, as
 the connector. The connector's
 [Compatibility](../native-theme-egui/README.md#compatibility) section lists the
@@ -39,7 +39,7 @@ floors and the versions verified.
 
 ```toml
 [dependencies]
-eframe = "0.37.0"
+eframe = "0.38.0"
 native-theme-egui = { version = "0.8", features = ["native"] }
 native-theme-egui-widgets = "0.8"
 ```

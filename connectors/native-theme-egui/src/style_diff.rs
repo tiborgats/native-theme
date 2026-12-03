@@ -19,8 +19,9 @@ use std::sync::Arc;
 
 use egui::epaint::text::TextOptions;
 use egui::style::{
-    ImeComposition, Interaction, KineticScrollStyle, ScrollAnimation, ScrollFadeStyle, ScrollStyle,
-    Selection, Spacing, Style, TextCursorStyle, Visuals, WidgetVisuals, Widgets,
+    CodeVisuals, DelayedHighlight, GridStyle, ImeComposition, Interaction, KineticScrollStyle,
+    ScrollAnimation, ScrollFadeStyle, ScrollStyle, Selection, Spacing, Style, TableStyle,
+    TextCursorStyle, Visuals, WidgetVisuals, Widgets,
 };
 use egui::{FontId, Frame, Margin, Shadow, Stroke, Vec2};
 
@@ -104,6 +105,22 @@ fn stroke(p: &str, field: &str, a: Stroke, b: Stroke, f: Emit<'_>) {
     let p = format!("{p}{field}");
     leaf_f32(&p, ".width", aw, bw, f);
     leaf(&p, ".color", &ac, &bc, f);
+}
+
+fn opt_stroke(p: &str, field: &str, a: Option<Stroke>, b: Option<Stroke>, f: Emit<'_>) {
+    match (a, b) {
+        (Some(a), Some(b)) => stroke(p, field, a, b, f),
+        (None, None) => {
+            let p = format!("{p}{field}");
+            f(&p, ".width", false);
+            f(&p, ".color", false);
+        }
+        _ => {
+            let p = format!("{p}{field}");
+            f(&p, ".width", true);
+            f(&p, ".color", true);
+        }
+    }
 }
 
 fn shadow(p: &str, field: &str, a: Shadow, b: Shadow, f: Emit<'_>) {
@@ -255,6 +272,107 @@ fn text_cursor(p: &str, field: &str, a: &TextCursorStyle, b: &TextCursorStyle, f
     leaf(&p, ".blink", &abl, &bbl, f);
     leaf_f32(&p, ".on_duration", aon, bon, f);
     leaf_f32(&p, ".off_duration", aoff, boff, f);
+}
+
+fn code_visuals(p: &str, field: &str, a: &CodeVisuals, b: &CodeVisuals, f: Emit<'_>) {
+    let CodeVisuals {
+        bg_color: abg,
+        stroke: ast,
+        text_color: atc,
+        corner_radius: acr,
+        margin: am,
+    } = *a;
+    let CodeVisuals {
+        bg_color: bbg,
+        stroke: bst,
+        text_color: btc,
+        corner_radius: bcr,
+        margin: bm,
+    } = *b;
+    let p = format!("{p}{field}");
+    leaf(&p, ".bg_color", &abg, &bbg, f);
+    stroke(&p, ".stroke", ast, bst, f);
+    leaf(&p, ".text_color", &atc, &btc, f);
+    leaf(&p, ".corner_radius", &acr, &bcr, f);
+    margin(&p, ".margin", am, bm, f);
+}
+
+fn grid_style(p: &str, field: &str, a: &GridStyle, b: &GridStyle, f: Emit<'_>) {
+    let GridStyle {
+        striped: ast,
+        stripe_fill: asf,
+    } = *a;
+    let GridStyle {
+        striped: bst,
+        stripe_fill: bsf,
+    } = *b;
+    let p = format!("{p}{field}");
+    leaf(&p, ".striped", &ast, &bst, f);
+    leaf(&p, ".stripe_fill", &asf, &bsf, f);
+}
+
+fn table_style(p: &str, field: &str, a: &TableStyle, b: &TableStyle, f: Emit<'_>) {
+    let TableStyle {
+        striped: ast,
+        stripe_fill: asf,
+        header_fill: ahf,
+        hovered_row_fill: ahr,
+        selected_row_fill: asr,
+        outer_stroke: aos,
+        corner_radius: acr,
+        header_stroke: ahs,
+        row_stroke: ars,
+        column_stroke: acs,
+        resize_stroke: azs,
+        cell_margin: acm,
+    } = *a;
+    let TableStyle {
+        striped: bst,
+        stripe_fill: bsf,
+        header_fill: bhf,
+        hovered_row_fill: bhr,
+        selected_row_fill: bsr,
+        outer_stroke: bos,
+        corner_radius: bcr,
+        header_stroke: bhs,
+        row_stroke: brs,
+        column_stroke: bcs,
+        resize_stroke: bzs,
+        cell_margin: bcm,
+    } = *b;
+    let p = format!("{p}{field}");
+    leaf(&p, ".striped", &ast, &bst, f);
+    leaf(&p, ".stripe_fill", &asf, &bsf, f);
+    leaf(&p, ".header_fill", &ahf, &bhf, f);
+    leaf(&p, ".hovered_row_fill", &ahr, &bhr, f);
+    leaf(&p, ".selected_row_fill", &asr, &bsr, f);
+    stroke(&p, ".outer_stroke", aos, bos, f);
+    leaf(&p, ".corner_radius", &acr, &bcr, f);
+    stroke(&p, ".header_stroke", ahs, bhs, f);
+    stroke(&p, ".row_stroke", ars, brs, f);
+    stroke(&p, ".column_stroke", acs, bcs, f);
+    opt_stroke(&p, ".resize_stroke", azs, bzs, f);
+    margin(&p, ".cell_margin", acm, bcm, f);
+}
+
+fn delayed_highlight(
+    p: &str,
+    field: &str,
+    a: &DelayedHighlight,
+    b: &DelayedHighlight,
+    f: Emit<'_>,
+) {
+    let DelayedHighlight {
+        delay: ad,
+        easing: ae,
+    } = *a;
+    let DelayedHighlight {
+        delay: bd,
+        easing: be,
+    } = *b;
+    let p = format!("{p}{field}");
+    leaf_f32(&p, ".delay", ad, bd, f);
+    leaf(&p, ".easing", &ae, &be, f);
 }
 
 fn text_options(p: &str, field: &str, a: &TextOptions, b: &TextOptions, f: Emit<'_>) {
@@ -499,7 +617,8 @@ fn spacing(p: &str, field: &str, a: &Spacing, b: &Spacing, f: Emit<'_>) {
     scroll(&p, ".scroll", asc, bsc, f);
 }
 
-/// `clip_rect_margin` is deprecated upstream (`egui/src/style.rs:1086`) and still a field.
+/// `clip_rect_margin` (`egui/src/style.rs:1086`) and `striped`
+/// (`egui-0.38.0/src/style/visuals.rs`, `Visuals`) are deprecated upstream and still fields.
 #[expect(deprecated)]
 fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
     let Visuals {
@@ -515,7 +634,7 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
         faint_bg_color: afb,
         extreme_bg_color: aeb,
         text_edit_bg_color: ate,
-        code_bg_color: acb,
+        code: acd,
         warn_fg_color: awf,
         error_fg_color: aef,
         window_corner_radius: awr,
@@ -528,6 +647,8 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
         popup_shadow: aps,
         resize_corner_size: arc,
         text_cursor: atc,
+        grid: agr,
+        table: atb,
         clip_rect_margin: acr,
         button_frame: abf,
         collapsing_header_frame: ach,
@@ -553,7 +674,7 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
         faint_bg_color: bfb,
         extreme_bg_color: beb,
         text_edit_bg_color: bte,
-        code_bg_color: bcb,
+        code: bcd,
         warn_fg_color: bwf,
         error_fg_color: bef,
         window_corner_radius: bwr,
@@ -566,6 +687,8 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
         popup_shadow: bps,
         resize_corner_size: brc,
         text_cursor: btc,
+        grid: bgr,
+        table: btb,
         clip_rect_margin: bcr,
         button_frame: bbf,
         collapsing_header_frame: bch,
@@ -591,7 +714,7 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
     leaf(&p, ".faint_bg_color", afb, bfb, f);
     leaf(&p, ".extreme_bg_color", aeb, beb, f);
     leaf(&p, ".text_edit_bg_color", ate, bte, f);
-    leaf(&p, ".code_bg_color", acb, bcb, f);
+    code_visuals(&p, ".code", acd, bcd, f);
     leaf(&p, ".warn_fg_color", awf, bwf, f);
     leaf(&p, ".error_fg_color", aef, bef, f);
     leaf(&p, ".window_corner_radius", awr, bwr, f);
@@ -604,6 +727,8 @@ fn visuals(p: &str, field: &str, a: &Visuals, b: &Visuals, f: Emit<'_>) {
     shadow(&p, ".popup_shadow", *aps, *bps, f);
     leaf_f32(&p, ".resize_corner_size", *arc, *brc, f);
     text_cursor(&p, ".text_cursor", atc, btc, f);
+    grid_style(&p, ".grid", agr, bgr, f);
+    table_style(&p, ".table", atb, btb, f);
     leaf_f32(&p, ".clip_rect_margin", *acr, *bcr, f);
     leaf(&p, ".button_frame", abf, bbf, f);
     leaf(&p, ".collapsing_header_frame", ach, bch, f);
@@ -632,13 +757,13 @@ pub(crate) fn walk_style(a: &Style, b: &Style, f: Emit<'_>) {
         interaction: ain,
         visuals: avi,
         animation_time: aat,
+        hover_highlight: ahh,
         #[cfg(debug_assertions)]
             debug: adb,
         explanation_tooltips: aet,
         url_in_tooltip: aut,
         always_scroll_the_only_direction: aas,
         scroll_animation: asa,
-        compact_menu_style: acm,
     } = a;
     let Style {
         override_text_style: bots,
@@ -652,13 +777,13 @@ pub(crate) fn walk_style(a: &Style, b: &Style, f: Emit<'_>) {
         interaction: bin,
         visuals: bvi,
         animation_time: bat,
+        hover_highlight: bhh,
         #[cfg(debug_assertions)]
             debug: bdb,
         explanation_tooltips: bet,
         url_in_tooltip: but,
         always_scroll_the_only_direction: bas,
         scroll_animation: bsa,
-        compact_menu_style: bcm,
     } = b;
     leaf("", "override_text_style", aots, bots, f);
     opt_font_id("", "override_font_id", aofi.as_ref(), bofi.as_ref(), f);
@@ -684,13 +809,13 @@ pub(crate) fn walk_style(a: &Style, b: &Style, f: Emit<'_>) {
     interaction("", "interaction", ain, bin, f);
     visuals("", "visuals", avi, bvi, f);
     leaf_f32("", "animation_time", *aat, *bat, f);
+    delayed_highlight("", "hover_highlight", ahh, bhh, f);
     #[cfg(debug_assertions)]
     leaf("", "debug", adb, bdb, f);
     leaf("", "explanation_tooltips", aet, bet, f);
     leaf("", "url_in_tooltip", aut, but, f);
     leaf("", "always_scroll_the_only_direction", aas, bas, f);
     scroll_animation("", "scroll_animation", asa, bsa, f);
-    leaf("", "compact_menu_style", acm, bcm, f);
 }
 
 /// Walk the six fields of two `Frame`s (`egui/src/containers/frame.rs:104-140`), spelled

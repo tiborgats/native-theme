@@ -11,8 +11,9 @@
 
 use egui::epaint::text::TextOptions;
 use egui::style::{
-    ImeComposition, Interaction, KineticScrollStyle, ScrollAnimation, ScrollFadeStyle, ScrollStyle,
-    Selection, Spacing, Style, TextCursorStyle, Visuals, WidgetVisuals, Widgets,
+    CodeVisuals, DelayedHighlight, GridStyle, ImeComposition, Interaction, KineticScrollStyle,
+    ScrollAnimation, ScrollFadeStyle, ScrollStyle, Selection, Spacing, Style, TableStyle,
+    TextCursorStyle, Visuals, WidgetVisuals, Widgets,
 };
 use egui::{CornerRadius, FontId, Frame, Margin, Shadow, Stroke};
 
@@ -21,8 +22,8 @@ use egui::{CornerRadius, FontId, Frame, Margin, Shadow, Stroke};
 /// type reachable from a destructured one is destructured separately below.
 #[test]
 fn every_style_type_is_destructured_exhaustively() {
-    // `Style`, 17 fields (egui/src/style.rs:244-342). `debug` exists only under
-    // `debug_assertions` (:323-324): a `cfg` on a field pattern is honoured, so this one
+    // `Style`, 17 fields (egui-0.38.0/src/style/mod.rs, `Style`). `debug` exists only under
+    // `debug_assertions`: a `cfg` on a field pattern is honoured, so this one
     // pattern compiles in both profiles (Step 2 builds both).
     let Style {
         override_text_style: _,
@@ -36,14 +37,20 @@ fn every_style_type_is_destructured_exhaustively() {
         interaction,
         visuals,
         animation_time: _,
+        hover_highlight,
         #[cfg(debug_assertions)]
             debug: _,
         explanation_tooltips: _,
         url_in_tooltip: _,
         always_scroll_the_only_direction: _,
         scroll_animation,
-        compact_menu_style: _,
     } = Style::default();
+
+    // `DelayedHighlight`, 2 fields (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`).
+    let DelayedHighlight {
+        delay: _,
+        easing: _,
+    } = hover_highlight;
 
     // `FontId`, 2 fields (epaint/src/text/fonts.rs:23, :26): the sizes the atlas writes.
     let FontId { size: _, family: _ } = text_styles
@@ -137,9 +144,10 @@ fn every_style_type_is_destructured_exhaustively() {
         multi_widget_text_select: _,
     } = interaction;
 
-    // `Visuals`, 36 fields (egui/src/style.rs:989-1130); `clip_rect_margin` is deprecated
-    // (:1086), so its pattern carries `#[expect(deprecated)]` — measured to compile clean
-    // under `#![deny(warnings)]` on rustc 1.98.1 (2026-09-26).
+    // `Visuals`, 38 fields (egui-0.38.0/src/style/visuals.rs, `Visuals`); `clip_rect_margin`
+    // and `striped` are deprecated, so each one's pattern carries `#[expect(deprecated)]` —
+    // measured to compile clean under `#![deny(warnings)]` on rustc 1.98.1 (2026-09-26, with
+    // `clip_rect_margin`'s).
     let Visuals {
         dark_mode: _,
         text_options,
@@ -153,7 +161,7 @@ fn every_style_type_is_destructured_exhaustively() {
         faint_bg_color: _,
         extreme_bg_color: _,
         text_edit_bg_color: _,
-        code_bg_color: _,
+        code,
         warn_fg_color: _,
         error_fg_color: _,
         window_corner_radius,
@@ -166,12 +174,15 @@ fn every_style_type_is_destructured_exhaustively() {
         popup_shadow: _,
         resize_corner_size: _,
         text_cursor,
+        grid,
+        table,
         #[expect(deprecated)]
             clip_rect_margin: _,
         button_frame: _,
         collapsing_header_frame: _,
         indent_has_left_vline: _,
-        striped: _,
+        #[expect(deprecated)]
+            striped: _,
         slider_trailing_fill: _,
         handle_shape: _,
         interact_cursor: _,
@@ -228,6 +239,37 @@ fn every_style_type_is_destructured_exhaustively() {
         on_duration: _,
         off_duration: _,
     } = text_cursor;
+
+    // `CodeVisuals`, 5 fields (egui-0.38.0/src/style/text_style.rs, `CodeVisuals`).
+    let CodeVisuals {
+        bg_color: _,
+        stroke: _,
+        text_color: _,
+        corner_radius: _,
+        margin: _,
+    } = code;
+
+    // `GridStyle`, 2 fields (egui-0.38.0/src/style/grid_style.rs, `GridStyle`).
+    let GridStyle {
+        striped: _,
+        stripe_fill: _,
+    } = grid;
+
+    // `TableStyle`, 12 fields (egui-0.38.0/src/style/table_style.rs, `TableStyle`).
+    let TableStyle {
+        striped: _,
+        stripe_fill: _,
+        header_fill: _,
+        hovered_row_fill: _,
+        selected_row_fill: _,
+        outer_stroke: _,
+        corner_radius: _,
+        header_stroke: _,
+        row_stroke: _,
+        column_stroke: _,
+        resize_stroke: _,
+        cell_margin: _,
+    } = table;
 
     // `CornerRadius` (epaint/src/corner_radius.rs:13-25), `Shadow` (epaint/src/shadow.rs:15-26)
     // and `Stroke` (epaint/src/stroke.rs:13-16).

@@ -68,14 +68,14 @@ or the API reference on docs.rs):
 
 | Crate | Required |
 |---|---|
-| `egui` | 0.37.0 |
-| `skrifa` | 0.44.0 |
-| `eframe` (dev-dependency: the showcase) | 0.37.0 |
-| `egui_extras` (dev-dependency: the showcase) | 0.37.0 |
-| `egui_kittest` (dev-dependency: the showcase's tests) | 0.37.0 |
+| `egui` | 0.38.0 |
+| `skrifa` | 0.49.0 |
+| `eframe` (dev-dependency: the showcase) | 0.38.0 |
+| `egui_extras` (dev-dependency: the showcase) | 0.38.0 |
+| `egui_kittest` (dev-dependency: the showcase's tests) | 0.38.0 |
 | `rust-version` | 1.95 |
 
-`egui = "0.37.0"` accepts 0.37 patch updates (`>=0.37.0, <0.38.0`). Because
+`egui = "0.38.0"` accepts 0.38 patch updates (`>=0.38.0, <0.39.0`). Because
 Cargo cannot unify two semver-incompatible `egui` versions, each minor of
 `egui` corresponds to a breaking release line of `native-theme-egui`.
 
@@ -91,7 +91,7 @@ Verified against ecolor 0.37.0, eframe 0.37.0, egui 0.37.0, egui-wgpu 0.37.0, eg
 
 ```toml
 [dependencies]
-eframe = "0.37.0"
+eframe = "0.38.0"
 native-theme-egui = { version = "0.8", features = ["native"] }
 ```
 

@@ -29,7 +29,8 @@
 # note: optional, on any row: a fact about the home's route the sinks cannot carry (an egui
 #   limit, a reader, egui's own value where the theme states none), in the note column.
 # [unwritten]: sink path → why egui's own value stands there (T10b).
-# An egui-family line cited without a version, written before 0.7.2, is egui 0.36.2's.
+# An egui-family line cited without a version, written before 0.7.2, is egui 0.36.2's. An
+# egui-family line cited without a version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 
 # ---- §5.1 Foundation — colors, typography, layout, focus ring, icons, caret, timings
 
@@ -5055,7 +5056,8 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "explanation_tooltips"  = "whether widgets explain themselves in tooltips is application behaviour (§5.10)"
 "url_in_tooltip"        = "application behaviour (§5.10)"
 "always_scroll_the_only_direction" = "input behaviour (§5.10)"
-"compact_menu_style"    = "no reader in egui 0.37.0 but its style editor's checkbox for it (egui-0.37.0/src/style.rs, `Style::ui`) (§5.10)"
+"hover_highlight.delay" = "no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`)"
+"hover_highlight.easing" = "as hover_highlight.delay"
 "debug"                 = "egui's developer debug painting, DebugOptions (egui/src/style.rs:324, :1333): not appearance data"
 "spacing.menu_width"    = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
 "spacing.menu_spacing"  = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
@@ -5087,7 +5089,23 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "visuals.ime_composition.inactive_underline_stroke.width" = "as visuals.ime_composition.active_underline_stroke.width"
 "visuals.ime_composition.inactive_underline_stroke.color" = "as visuals.ime_composition.active_underline_stroke.width"
 "visuals.ime_composition.legacy_visuals" = "a winit workaround, platform behaviour rather than theme data (§5.10)"
-"visuals.code_bg_color"             = "ResolvedTheme has no code-block colour (§5.10)"
+"visuals.code.bg_color" = "ResolvedTheme has no inline-code look (§5.10)"
+"visuals.code.stroke.width" = "as visuals.code.bg_color"
+"visuals.code.stroke.color" = "as visuals.code.bg_color"
+"visuals.code.corner_radius" = "as visuals.code.bg_color"
+"visuals.code.margin.left" = "as visuals.code.bg_color"
+"visuals.code.margin.right" = "as visuals.code.bg_color"
+"visuals.code.margin.top" = "as visuals.code.bg_color"
+"visuals.code.margin.bottom" = "as visuals.code.bg_color"
+"visuals.code.text_color" = "unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525)"
+"visuals.grid.striped" = "striping is the caller's (`Grid::striped`)"
+"visuals.grid.stripe_fill" = "unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill"
+"visuals.table.striped" = "native-theme has no are-tables-striped boolean; striping is the caller's (`TableBuilder::striped`)"
+"visuals.table.row_stroke.width" = "the list states no line between body rows"
+"visuals.table.row_stroke.color" = "as visuals.table.row_stroke.width"
+"visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is the application's, drawn per call from list.container(NONE)"
+"visuals.table.outer_stroke.color" = "as visuals.table.outer_stroke.width"
+"visuals.table.corner_radius" = "as visuals.table.outer_stroke.width: the application sets the corner radius of the corners its table touches"
 "visuals.window_highlight_topmost"  = "no consumer (§5.10)"
 "visuals.resize_corner_size"        = "native-theme states no resize-grip size (§5.10)"
 "visuals.text_cursor.preview"       = "caret preview is input behaviour with no native leaf (§5.9)"

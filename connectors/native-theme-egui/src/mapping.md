@@ -992,7 +992,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `central_panel.shadow.spread` | as central_panel.stroke.width |
 | `central_panel.stroke.color` | as central_panel.stroke.width |
 | `central_panel.stroke.width` | Frame::central_panel has no stroke, radius or shadow (frame.rs:191-193); Surface::CentralPanel writes only its inner margin, from layout.window_margin (§4.4) |
-| `compact_menu_style` | no reader in egui 0.37.0 but its style editor's checkbox for it (egui-0.37.0/src/style.rs, `Style::ui`) (§5.10) |
 | `debug` | egui's developer debug painting, DebugOptions (egui/src/style.rs:324, :1333): not appearance data |
 | `dialog.outer_margin.bottom` | as window.outer_margin.left |
 | `dialog.outer_margin.left` | as window.outer_margin.left |
@@ -1000,6 +999,8 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `dialog.outer_margin.top` | as window.outer_margin.left |
 | `drag_value_text_style` | left at egui's TextStyle::Button (egui/src/style.rs:1434), whose size button.font writes (§5.9) |
 | `explanation_tooltips` | whether widgets explain themselves in tooltips is application behaviour (§5.10) |
+| `hover_highlight.delay` | no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`) |
+| `hover_highlight.easing` | as hover_highlight.delay |
 | `interaction.interact_radius` | input-behaviour policy with no ResolvedTheme field (§5.10) |
 | `interaction.multi_widget_text_select` | as interaction.interact_radius |
 | `interaction.resize_grab_radius_corner` | as interaction.interact_radius |
@@ -1074,8 +1075,18 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `url_in_tooltip` | application behaviour (§5.10) |
 | `visuals.button_frame` | left at egui's true (egui/src/style.rs:1546): native-theme has no leaf for whether buttons draw a frame |
 | `visuals.clip_rect_margin` | deprecated; setting it has no effect (§5.10) |
-| `visuals.code_bg_color` | ResolvedTheme has no code-block colour (§5.10) |
+| `visuals.code.bg_color` | ResolvedTheme has no inline-code look (§5.10) |
+| `visuals.code.corner_radius` | as visuals.code.bg_color |
+| `visuals.code.margin.bottom` | as visuals.code.bg_color |
+| `visuals.code.margin.left` | as visuals.code.bg_color |
+| `visuals.code.margin.right` | as visuals.code.bg_color |
+| `visuals.code.margin.top` | as visuals.code.bg_color |
+| `visuals.code.stroke.color` | as visuals.code.bg_color |
+| `visuals.code.stroke.width` | as visuals.code.bg_color |
+| `visuals.code.text_color` | unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525) |
 | `visuals.dark_mode` | egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567); a 0.8.0 theme's style starts from the scheme the theme was resolved in (context.scheme), which a palette may lock against the slot |
+| `visuals.grid.stripe_fill` | unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill |
+| `visuals.grid.striped` | striping is the caller's (`Grid::striped`) |
 | `visuals.image_loading_spinners` | application behaviour (§5.10) |
 | `visuals.ime_composition.active_underline_stroke.color` | as visuals.ime_composition.active_underline_stroke.width |
 | `visuals.ime_composition.active_underline_stroke.width` | native-theme carries no IME-composition colour or width (§5.10) |
@@ -1088,6 +1099,12 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.resize_corner_size` | native-theme states no resize-grip size (§5.10) |
 | `visuals.selection.stroke.width` | no native source; egui's 1.0 (§6.2) |
 | `visuals.striped` | native-theme has no are-lists-striped boolean (§5.10) |
+| `visuals.table.corner_radius` | as visuals.table.outer_stroke.width: the application sets the corner radius of the corners its table touches |
+| `visuals.table.outer_stroke.color` | as visuals.table.outer_stroke.width |
+| `visuals.table.outer_stroke.width` | egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is the application's, drawn per call from list.container(NONE) |
+| `visuals.table.row_stroke.color` | as visuals.table.row_stroke.width |
+| `visuals.table.row_stroke.width` | the list states no line between body rows |
+| `visuals.table.striped` | native-theme has no are-tables-striped boolean; striping is the caller's (`TableBuilder::striped`) |
 | `visuals.text_cursor.preview` | caret preview is input behaviour with no native leaf (§5.9) |
 | `visuals.text_cursor.stroke.width` | no native caret width exists (§5.9) |
 | `visuals.text_options.color_transfer_function` | how epaint writes glyph colours into the font atlas; native-theme carries no leaf for it (epaint/src/text/mod.rs:31-32) |
