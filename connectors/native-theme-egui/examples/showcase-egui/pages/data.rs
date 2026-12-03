@@ -89,6 +89,21 @@ pub(crate) const HEADER_SIDE_NOTE: (&str, &str) = (
      src/table.rs, new_table_ui)",
 );
 
+/// What the grids' Widget Info says of egui's own `Grid` in the list scope.
+const GRID_NOTES: [(&str, &str); 2] = [
+    (
+        "the stripes",
+        "visuals.grid.stripe_fill, which the connector leaves unwritten, so \
+         visuals.faint_bg_color (egui-0.38.0 src/style/visuals.rs:218-220): \
+         list.row(NONE; alternate=true).fill where the theme states it",
+    ),
+    (
+        "the cells' padding",
+        "half of item_spacing on each side (egui-0.38.0 src/grid.rs:23, :514-515, \
+         cell_margin_from_spacing)",
+    ),
+];
+
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let head = TableHeader::of(ui, r);
@@ -196,6 +211,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .response
             },
         );
+        for (what, note) in GRID_NOTES {
+            reg.note_last(what, note);
+        }
         demo::scoped_container(
             reg,
             ui,
@@ -210,6 +228,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .response
             },
         );
+        for (what, note) in GRID_NOTES {
+            reg.note_last(what, note);
+        }
     });
 
     caption(reg, ui, "StripBuilder (the base style)");

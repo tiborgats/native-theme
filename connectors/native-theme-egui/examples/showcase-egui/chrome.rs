@@ -1362,6 +1362,13 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             app.registry
                 .note_element("chrome.side_panel", "padding", &note);
         }
+        app.registry.note_element(
+            "chrome.side_panel",
+            "the splitter under the pointer",
+            "its highlight fades in over animation_time (egui-0.38.0 src/ui.rs:977, \
+             Ui::delayed_highlight), and is immediate under reduced motion, where the connector \
+             sets animation_time to 0",
+        );
         // egui paints the panel's line in its outer margin, at its outer edge, in the
         // splitter scope's `noninteractive.bg_stroke` (`egui/src/containers/panel.rs:909-931`).
         let rect = out.response.rect;

@@ -210,6 +210,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     demo::base(reg, ui, "DatePickerButton", |ui| {
         ui.add(egui_extras::DatePickerButton::new(&mut state.date))
     });
+    reg.note_last(
+        "the calendar",
+        "an egui_extras table in the base style (egui_extras-0.38.0 \
+         src/datepicker/popup.rs:286-290), so egui's own table style, with the cell margins of \
+         egui 0.38; the list scope's table style does not reach it",
+    );
 }
 
 /// The bundled presets whose key begins with `word`, each a suggestion that inserts it; none for

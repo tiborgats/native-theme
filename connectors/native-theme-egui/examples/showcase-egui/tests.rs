@@ -8921,6 +8921,152 @@ fn the_containers_expander_takes_the_08_arrow_colour() -> Result<(), String> {
     Ok(())
 }
 
+/// The focus ring a widget in no scope takes by the keyboard from `r`: `button.body`'s own where
+/// it states one, else the theme's.
+fn unscoped_ring(r: &native_theme::ResolvedTheme) -> Result<native_theme::FocusIndicator, String> {
+    let body = r.button.body(native_theme::WidgetState::FOCUS_VISIBLE);
+    if !body.stated.contains(native_theme::PartStated::FOCUS) {
+        return Ok(r.focus_ring.clone());
+    }
+    body.focus
+        .as_deref()
+        .cloned()
+        .ok_or_else(|| "button.body(FOCUS_VISIBLE) states no ring".to_owned())
+}
+
+/// Tab pressed until a widget recorded as `kind` has the focus, then that widget scrolled into
+/// view: its whole rect. An error where the focus comes back to a place it was before without it.
+fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect, String> {
+    let mut seen = Vec::new();
+    let id = loop {
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(SETTLE);
+        let focused = harness.ctx.memory(|m| m.focused());
+        if let Some(record) = harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| Some(r.id) == focused && r.info.kind == kind)
+        {
+            break record.id;
+        }
+        if seen.contains(&focused) {
+            return Err(format!(
+                "{kind}: {} Tab presses, then {focused:?} has the focus again",
+                seen.len()
+            ));
+        }
+        seen.push(focused);
+    };
+    harness
+        .query_all(By::new().predicate(move |n| n.locate().0 == id.accesskit_id()))
+        .next()
+        .ok_or_else(|| format!("{kind}: no node"))?
+        .scroll_to_me();
+    harness.run_steps(3 + usize::from(crate::demo::REPLAY_PASSES));
+    let focused = harness.ctx.memory(|m| m.focused());
+    harness
+        .state()
+        .registry
+        .records()
+        .iter()
+        .find(|r| Some(r.id) == focused && r.id == id)
+        .map(|r| r.whole)
+        .ok_or_else(|| format!("{kind}: not focused after its scroll"))
+}
+
+/// An `EmbeddedView` takes the keyboard focus, and the ring round it is the theme's, as round any
+/// other widget in no scope: on the Containers page, reached by Tab, under kde-breeze and under
+/// windows-11, whose ring states an inner line, the view's ring and the base style's drag source's
+/// (`ui.dnd_drag_source`) have the same pens at the same offset ([`unscoped_ring`]), the second
+/// pen inside, and the corners of `paint_focus_ring` (`src/plugin.rs`): the ring's own where the
+/// theme states them, else the base style's `widgets.active.corner_radius` grown by the offset.
+#[test]
+fn the_embedded_view_takes_the_themes_focus_ring() -> Result<(), String> {
+    use egui::StrokeKind;
+    use native_theme::{CornerRadius, Stroke};
+    use native_theme_egui::convert::u8_from_f32_saturating;
+    fn rects(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| rects(s, out)),
+            egui::Shape::Rect(r) => out.push(r.clone()),
+            _ => {}
+        }
+    }
+    let mut inner_lines = 0usize;
+    for preset in ["kde-breeze", "windows-11"] {
+        let mut harness = open_page_under(Page::Containers, egui::Theme::Light, preset);
+        let ring = unscoped_ring(
+            harness
+                .state()
+                .atlas
+                .resolved(egui::Theme::Light)
+                .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?,
+        )?;
+        let pen = |stroke: &Stroke| match stroke {
+            Stroke::None => Ok(None),
+            Stroke::Uniform { width, color, .. } => Ok(Some(egui::Stroke::new(
+                *width,
+                native_theme_egui::to_color32(*color),
+            ))),
+            other => Err(format!("{preset}: the ring's stroke is {other:?}")),
+        };
+        let outer = pen(&ring.stroke)?.ok_or_else(|| format!("{preset} states no ring"))?;
+        let inner = pen(&ring.inner_stroke)?;
+        inner_lines += usize::from(inner.is_some());
+        let mut pens = vec![(outer, StrokeKind::Outside)];
+        pens.extend(inner.map(|inner| (inner, StrokeKind::Inside)));
+        let base = harness
+            .ctx
+            .global_style()
+            .visuals
+            .widgets
+            .active
+            .corner_radius;
+        let grown = |c: u8| u8_from_f32_saturating(f32::from(c) + ring.offset);
+        let corners = match ring.corners.map(|c| c.radius) {
+            None => egui::CornerRadius {
+                nw: grown(base.nw),
+                ne: grown(base.ne),
+                sw: grown(base.sw),
+                se: grown(base.se),
+            },
+            Some(CornerRadius::None) => egui::CornerRadius::ZERO,
+            Some(CornerRadius::Uniform(v)) => egui::CornerRadius::same(u8_from_f32_saturating(v)),
+            Some(other) => return Err(format!("{preset}: the ring's corners are {other:?}")),
+        };
+        for kind in ["EmbeddedView", "ui.dnd_drag_source"] {
+            let rect = tab_to(&mut harness, kind)?.expand(ring.offset);
+            let mut painted = Vec::new();
+            for clipped in &harness.output().shapes {
+                let mut found = Vec::new();
+                rects(&clipped.shape, &mut found);
+                painted.extend(
+                    found
+                        .into_iter()
+                        .filter(|r| {
+                            !r.stroke.is_empty()
+                                && near_rect(r.rect, rect)
+                                && clipped.clip_rect.contains_rect(rect)
+                        })
+                        .map(|r| (r.stroke, r.stroke_kind, r.corner_radius)),
+                );
+            }
+            let want: Vec<_> = pens
+                .iter()
+                .map(|&(pen, side)| (pen, side, corners))
+                .collect();
+            assert_eq!(painted, want, "{preset}: the ring round {kind} at {rect:?}");
+        }
+    }
+    assert!(
+        inner_lines > 0,
+        "neither ring states an inner line, so the test proves nothing of it"
+    );
+    Ok(())
+}
+
 /// The kinds drawn with egui's own selectable button (`Button::selectable`, frameless at rest
 /// and framed when hovered), which are one border width narrower at rest on each side than
 /// hovered under a theme whose buttons have a resting border: egui lays the frameless resting
