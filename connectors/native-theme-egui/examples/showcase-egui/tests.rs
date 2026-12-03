@@ -7252,6 +7252,177 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
     assert!(off_grid, "a list line off the whole-pixel grid");
 }
 
+/// The first point of the outline of `rect`, rounded by `radius`, that lies past an arc of
+/// `inside`, a rounded rectangle of radius `inner`: in the square of one of its corners, and
+/// farther than `inner` from that arc's centre, by more than egui's layout grid moves a
+/// rectangle's two edges (`emath-0.38.0/src/gui_rounding.rs`, `GUI_ROUNDING`).
+fn past_an_arc(
+    rect: egui::Rect,
+    radius: egui::CornerRadius,
+    (inside, inner): (egui::Rect, f32),
+) -> Option<egui::Pos2> {
+    const STEPS: u8 = 8;
+    let slack = egui::Vec2::splat(egui::emath::GUI_ROUNDING).length();
+    let most = 0.5 * rect.width().min(rect.height());
+    let corners = [
+        (rect.left_top(), [1.0, 1.0], radius.nw),
+        (rect.right_top(), [-1.0, 1.0], radius.ne),
+        (rect.left_bottom(), [1.0, -1.0], radius.sw),
+        (rect.right_bottom(), [-1.0, -1.0], radius.se),
+    ];
+    corners.into_iter().find_map(|(corner, [x, y], radius)| {
+        let radius = f32::from(radius).min(most);
+        (0..=STEPS).find_map(|step| {
+            let turn = std::f32::consts::FRAC_PI_2 * f32::from(step) / f32::from(STEPS);
+            let at = corner + radius * egui::vec2(x * (1.0 - turn.cos()), y * (1.0 - turn.sin()));
+            // how far in from the inside's nearer edges the point lies
+            let dx = (at.x - inside.left()).min(inside.right() - at.x);
+            let dy = (at.y - inside.top()).min(inside.bottom() - at.y);
+            let past = dx < inner && dy < inner && (inner - dx).hypot(inner - dy) > inner + slack;
+            past.then_some(at)
+        })
+    })
+}
+
+/// A wheel turned over whatever the pointer is on, moving its content by `delta`.
+fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta,
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+}
+
+/// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
+/// end, under material-3, whose bar lies nearer the frame's inside than the inside's radius, and
+/// under kde-breeze, whose bar lies farther in than that, so it is the inside's whole height. The
+/// frame's inside is its place less its line, rounded by `list.container(NONE)`'s radius less
+/// that line; the bar is each `Shape::Rect` in the scope's groove or thumb colour beside the
+/// rows. No corner of one lies past an arc; the groove is the inside's height less, at each end,
+/// how far down the arc a square end `bar_outer_margin` in from the side meets it; the parity
+/// list's bar is the one drawn.
+#[test]
+fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), String> {
+    use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
+    use native_theme::WidgetState;
+    const SLACK: f32 = egui::emath::GUI_ROUNDING;
+    let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
+    let mut wrong = Vec::new();
+    let mut shortened = Vec::new();
+    for preset in ["material-3", "kde-breeze"] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let part = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
+            .list
+            .container(WidgetState::NONE);
+        let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
+        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
+        let style = scope_style(&harness, native_theme_egui::Role::List)?;
+        let scroll = style.spacing.scroll;
+        assert!(
+            inner > 0.0 && !scroll.floating,
+            "{preset}: the list's frame is rounded inside its line, and its bar is solid"
+        );
+        let groove_fill = style.visuals.extreme_bg_color;
+        let resting = &style.visuals.widgets.inactive;
+        let thumb_fill = if scroll.foreground_color {
+            resting.fg_stroke.color
+        } else {
+            resting.bg_fill
+        };
+        assert_ne!(groove_fill, thumb_fill, "{preset}: the bar's two fills");
+        // the arc's height at `bar_outer_margin` from the side, from its centre's circle
+        let off = scroll.bar_outer_margin;
+        let inset = if off < inner {
+            let across = inner - off;
+            inner - (inner * inner - across * across).sqrt()
+        } else {
+            0.0
+        };
+        shortened.push(inset > 0.0);
+        let places = harness.state().registry.places().clone();
+        let row = places["basic.list.row_1"].height();
+        harness.hover_at(places["basic.list.row_1"].center());
+        harness.run_steps(SETTLE);
+        for at_end in [false, true] {
+            if at_end {
+                let rest = (LIST_ROWS - LIST_VISIBLE) as f32 * row;
+                wheel(&mut harness, egui::vec2(0.0, -rest));
+                harness.run_steps(30);
+            }
+            let at = format!("{preset}, at the end {at_end}");
+            let places = harness.state().registry.places();
+            let inside = places["basic.list.frame"].shrink(width);
+            let drawn = |fill: egui::Color32| -> Result<egui::epaint::RectShape, String> {
+                let found: Vec<egui::epaint::RectShape> = harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Rect(r)
+                            if r.fill == fill
+                                && inside.expand(SLACK).contains_rect(r.rect)
+                                && close(r.rect.right(), inside.right() - off)
+                                && close(r.rect.width(), scroll.bar_width) =>
+                        {
+                            Some(r.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                match found.as_slice() {
+                    [one] => Ok(one.clone()),
+                    _ => Err(format!("{at}: the bar's parts in {fill:?} are {found:?}")),
+                }
+            };
+            let (groove, thumb) = (drawn(groove_fill)?.rect, drawn(thumb_fill)?.rect);
+            for (what, rect) in [("groove", groove), ("thumb", thumb)] {
+                if let Some(point) = past_an_arc(rect, egui::CornerRadius::ZERO, (inside, inner)) {
+                    wrong.push(format!(
+                        "{at}: the {what} {rect:?} lies past an arc of radius {inner} of \
+                         {inside:?} at {point:?}"
+                    ));
+                }
+            }
+            let track = inside.y_range().shrink(inset);
+            if !close(groove.top(), track.min) || !close(groove.bottom(), track.max) {
+                wrong.push(format!("{at}: the groove {groove:?}, want {track:?}"));
+            }
+            let (end, want) = if at_end {
+                (thumb.bottom(), track.max)
+            } else {
+                (thumb.top(), track.min)
+            };
+            if !close(end, want) {
+                wrong.push(format!("{at}: the thumb {thumb:?} on {track:?}"));
+            }
+            for (id, rect) in [
+                ("basic.list.scrollbar", groove),
+                ("basic.list.scrollbar.thumb", thumb),
+            ] {
+                let place = places[id];
+                if !close(place.top(), rect.top()) || !close(place.bottom(), rect.bottom()) {
+                    wrong.push(format!(
+                        "{at}: {id} is placed at {place:?}, drawn at {rect:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(
+        shortened,
+        [true, false],
+        "a bar the arcs shorten, and one they do not"
+    );
+    Ok(())
+}
+
 /// The Data table's first column is clipped, so its cells do not grow their rows, and is never
 /// narrower than its widest text (`pages/data.rs`, `TableRows::widest`): under every bundled
 /// preset, at text scales 1 and the largest the Preferences offer (`chrome::TEXT_SCALE_MAX`),
@@ -7886,6 +8057,247 @@ fn the_theme_maps_right_corners_are_the_frames_where_no_bar_is_shown() -> Result
             "{window:?}: the header's last cell"
         );
     }
+    Ok(())
+}
+
+/// The Theme Map's table keeps inside its frame's arcs where its rows overrun their view, under
+/// material-3 and kde-breeze, whose bar takes room, and adwaita, whose bar floats over the cells
+/// and is shown under the pointer: at rest and scrolled by one row, no fill in the frame lies past
+/// an arc of its inside, as its clip shows it, and the body's view, which the bar is as tall as,
+/// ends where the bottom arcs begin, the inside's radius rounded up above its bottom. The inside
+/// is the frame's place less its line, rounded by `list.container(NONE)`'s radius less that line.
+/// With the filter that shows the fewest rows of those whose last row is striped, in a window in
+/// which they fit in the whole inside but not above the band, the frame hugs them and the last
+/// row's fill is rounded by that radius; and back in the usual window the band is there again.
+#[test]
+fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(), String> {
+    use crate::info::Verdict;
+    use native_theme::WidgetState;
+    /// egui lays a cell's edges out on its grid and the last column a tenth of a point short, and
+    /// a scroll area its rows on whole pixels.
+    const SLACK: f32 = 0.5;
+    let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
+    let manifest = Manifest::parse(MANIFEST)?;
+    // The header is row 0 of the stripes, so an odd number of rows ends with a striped one
+    // (egui_extras-0.38.0 `src/table.rs`, `TableBody::is_striped`).
+    let (count, shortest) = [
+        Verdict::Direct,
+        Verdict::Scoped,
+        Verdict::Derived,
+        Verdict::Unmappable,
+    ]
+    .into_iter()
+    .map(|verdict| {
+        let rows = manifest.rows.iter().filter(|r| r.verdict == verdict);
+        (rows.count(), verdict)
+    })
+    .filter(|(count, _)| count % 2 == 1)
+    .min_by_key(|(count, _)| *count)
+    .ok_or("no verdict's last row is striped")?;
+
+    /// The fills a frame's `inside` shows: each rectangle filled inside it, as its clip shows it,
+    /// with the corners it keeps, those the clip does not cut.
+    fn shown_in(
+        harness: &Harness<'_, App>,
+        inside: egui::Rect,
+    ) -> Vec<(egui::Rect, egui::CornerRadius, egui::Color32)> {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if r.fill.a() > 0 => {
+                    let shown = r.rect.intersect(clipped.clip_rect);
+                    let kept = |corner: egui::Pos2, radius: u8| {
+                        if clipped.clip_rect.contains(corner) {
+                            radius
+                        } else {
+                            0
+                        }
+                    };
+                    let corners = egui::CornerRadius {
+                        nw: kept(r.rect.left_top(), r.corner_radius.nw),
+                        ne: kept(r.rect.right_top(), r.corner_radius.ne),
+                        sw: kept(r.rect.left_bottom(), r.corner_radius.sw),
+                        se: kept(r.rect.right_bottom(), r.corner_radius.se),
+                    };
+                    (shown.is_positive() && inside.expand(SLACK).contains_rect(shown))
+                        .then_some((shown, corners, r.fill))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+    let table = |harness: &Harness<'_, App>, width: f32| -> Result<egui::Rect, String> {
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .find(|r| r.info.kind == "theme map")
+            .map(|r| r.whole.shrink(width))
+            .ok_or_else(|| "the table is not recorded".to_string())
+    };
+    let mut wrong = Vec::new();
+    let mut floats = Vec::new();
+    for preset in ["material-3", "kde-breeze", "adwaita"] {
+        let mut harness = open_page_under(Page::ThemeMap, egui::Theme::Light, preset);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(egui::Theme::Light)
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
+            .clone();
+        let part = r.list.container(table_query());
+        let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
+        let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
+        assert!(
+            inner > 0.0,
+            "{preset}: the list's frame is rounded inside its line"
+        );
+        let style = scope_style(&harness, native_theme_egui::Role::List)?;
+        let scroll = style.spacing.scroll;
+        let stripe = style.visuals.table_stripe_fill();
+        floats.push(scroll.floating);
+        let header = table_row(
+            &harness,
+            &r,
+            true,
+            r.list.header_label(table_query()).size_px,
+        )?;
+        let row = table_row(
+            &harness,
+            &r,
+            false,
+            r.list.item_label(WidgetState::NONE).size_px,
+        )?;
+
+        // The bar: each rectangle the bar's own room wide, whatever its fill.
+        let bar =
+            |harness: &Harness<'_, App>, inside: egui::Rect| -> Vec<egui::epaint::RectShape> {
+                harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Rect(r)
+                            if close(r.rect.right(), inside.right() - scroll.bar_outer_margin)
+                                && r.rect.width() <= scroll.bar_width + SLACK
+                                && r.rect.top() > inside.top() + header - SLACK
+                                && inside.expand(SLACK).contains_rect(r.rect) =>
+                        {
+                            Some(r.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            };
+        let inside = table(&harness, width)?;
+        harness.hover_at(egui::pos2(
+            inside.right() - scroll.bar_outer_margin - 0.5 * scroll.bar_width,
+            inside.center().y,
+        ));
+        harness.run_steps(30);
+        let mut tops = Vec::new();
+        for scrolled in [false, true] {
+            if scrolled {
+                wheel(&mut harness, egui::vec2(0.0, -row));
+                harness.run_steps(30);
+            }
+            let at = format!("{preset}, scrolled {scrolled}");
+            let inside = table(&harness, width)?;
+            let fills = shown_in(&harness, inside);
+            for (rect, corners, fill) in &fills {
+                if let Some(point) = past_an_arc(*rect, *corners, (inside, inner)) {
+                    wrong.push(format!(
+                        "{at}: the fill {fill:?} at {rect:?}, rounded {corners:?}, lies past an \
+                         arc of radius {inner} of {inside:?} at {point:?}"
+                    ));
+                }
+            }
+            let parts = bar(&harness, inside);
+            let [groove, thumb] = parts.as_slice() else {
+                return Err(format!("{at}: the bar's parts are {parts:?}"));
+            };
+            if thumb.fill.a() == 0 {
+                wrong.push(format!("{at}: the thumb is not shown"));
+            }
+            tops.push(thumb.rect.top());
+            let want = inside.bottom() - inner.ceil();
+            if !close(groove.rect.bottom(), want) {
+                wrong.push(format!(
+                    "{at}: the body's view ends at {}, not at {want}, in {inside:?}",
+                    groove.rect.bottom()
+                ));
+            }
+            let lowest = fills
+                .iter()
+                .map(|(rect, ..)| rect.bottom())
+                .fold(f32::NEG_INFINITY, f32::max);
+            if lowest > groove.rect.bottom() + SLACK {
+                wrong.push(format!("{at}: a fill ends at {lowest}, below the view"));
+            }
+        }
+        if let [rest, scrolled] = tops.as_slice()
+            && scrolled <= rest
+        {
+            wrong.push(format!("{preset}: the wheel moved nothing: {tops:?}"));
+        }
+
+        // The rows fit: in the whole inside, but not above the band.
+        harness.remove_cursor();
+        harness.state_mut().demo_state.theme_map_filter = Some(shortest);
+        harness.run_steps(8);
+        let usual = crate::WINDOW_SIZE;
+        let needed = header + count as f32 * row;
+        let over = needed - table(&harness, width)?.height();
+        assert!(over > 0.0, "{preset}: the rows fit in the usual window");
+        let tall = egui::vec2(usual.x, usual.y + over + 0.5 * inner.ceil());
+        let radius = native_theme_egui::convert::to_corner_radius(egui::CornerRadius::ZERO, inner);
+        for (window, fit) in [(usual, false), (tall, true), (usual, false)] {
+            harness.set_size(window);
+            harness.run_steps(8);
+            let at = format!("{preset}, {window:?}");
+            let inside = table(&harness, width)?;
+            let hugs = close(inside.height(), needed);
+            if hugs != fit {
+                wrong.push(format!(
+                    "{at}: the frame is {} tall inside, the rows {needed}",
+                    inside.height()
+                ));
+            }
+            let last: Vec<(egui::Rect, egui::CornerRadius)> = shown_in(&harness, inside)
+                .into_iter()
+                .filter(|(rect, _, fill)| *fill == stripe && close(rect.bottom(), inside.bottom()))
+                .map(|(rect, corners, _)| (rect, corners))
+                .collect();
+            if !fit {
+                if !last.is_empty() {
+                    wrong.push(format!("{at}: a row reaches the frame's bottom: {last:?}"));
+                }
+                continue;
+            }
+            let round = |at: &dyn Fn(&egui::Rect) -> bool| {
+                last.iter()
+                    .filter(|(rect, _)| at(rect))
+                    .map(|(_, corners)| (corners.sw, corners.se))
+                    .collect::<Vec<_>>()
+            };
+            let left = round(&|rect| close(rect.left(), inside.left()));
+            let right = round(&|rect| close(rect.right(), inside.right()));
+            if left != [(radius.sw, 0)] || right != [(0, radius.se)] {
+                wrong.push(format!(
+                    "{at}: the last row's fills are {last:?}, want its ends rounded {radius:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(
+        floats,
+        [false, false, true],
+        "bars that take room, and one that floats"
+    );
     Ok(())
 }
 

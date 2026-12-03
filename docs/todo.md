@@ -2626,14 +2626,14 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       scroll bar outside it (the `visuals.table.outer_stroke.width` line of
       `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
       application's. Read it again at the next egui.
-- [ ] [0.8.x] **A scrolled list's and table's frame has gaps at its bottom corners
-      (showcase).** Seen under material-3 in the egui 0.38 move (0.8.2). Two causes, read
-      from the shapes painted over the Theme Map's corners:
-      - Left: the fill of the row cut by the view's edge, with square corners, covers the
-        frame's arc. egui_extras rounds the first and the last row alone (egui-0.38.0
-        `src/style/table_style.rs`, `corner_radius`). The table's Widget Info says so.
-      - Right: the scroll bar's groove covers it. The Basic page's list has a gap there
-        too, in 0.8.1's screenshot as now; its cause was not read.
+- [ ] [upstream] **A scrolled table in a rounded frame needs a band below it.**
+      egui_extras 0.38's `TableBuilder` has no `scroll_bar_rect`, and egui rounds the
+      header's and the last row's fills alone (egui-0.38.0 `src/style/table_style.rs`,
+      `corner_radius`), so a row the view cuts is square. The showcase's Theme Map
+      therefore ends its view where the frame's bottom arcs begin
+      (`pages/theme_map.rs`, `show`). The row needs the rounding and the bar the
+      `scroll_bar_rect`, so the band goes when both have landed. Read it again at the next
+      egui.
 
 ### native-theme-gpui connector
 
@@ -5470,6 +5470,10 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       (4) gpui on gpui-pre (from code and arithmetic, M9c T9b round 1; the iced showcase's bar keeps inside its frame since then, ledger M9-158): the Basic list is a `geometry::list` box, rounded and `overflow_hidden` (`connectors/native-theme-gpui/src/geometry.rs:699-706`), whose `List` fills it (`size_full`, gpui-component 0.8.0 `src/list/list.rs:544-549`) and lays gpui-base's `Scrollbar` over itself (`:612-614`; absolute and full size, gpui-base 0.8.0 `src/scrollbar.rs:1281-1285`). gpui-base paints the track as a square quad `scrollbar.groove_width` wide at the right edge, the full height (`:1422-1446`, painted at `:1625`). gpui-pre's content mask is the box's inside as a rectangle (gpui-pre 0.3.9 `src/style.rs:638-678`), so the track's square corners lie in the inside's corners, `ri·√2` from the inner arc's centre (`ri` = `list.border.corner_radius` − `line_width`). gpui-pre paints a box's border after its children (`src/style.rs:742-755`), so the line stays whole; what shows is a nub past the frame's outer edge `r`. Shown at rest (`ScrollbarMode::Always`, `connectors/native-theme-gpui/src/lib.rs:337-341`): material-3 15.56 against 12 (+3.56), the ten r 8 / w 1 presets 9.90 against 8 (+1.90), kde-breeze 5.66 against 5 (+0.66), windows-11 4.24 against 4 (+0.24, a transparent track). While scrolling only (`Scrolling`): adwaita 11.31 against 9 (+2.31), ios-13 13.44 against 10 (+3.44), macos-tahoe 7.78 against 6 and macos-monterey 6.36 against 5 (transparent tracks). The thumb, inset `(groove − thumb) / 2` from the right and the top and rounded by `defaults.border.corner_radius` clamped to half its width (`connectors/native-theme-gpui/src/base_layer.rs`, `scrollbar_geometry`; gpui-base `:1209-1240`, `:1603-1607`), crosses only on ios-13, while shown: 10.69 against 10. GPUI Fast clips the box's children to its curved padding edge, so none of this shows there. It is the List case of the [upstream] entry "File the gpui-kit issue: gpui-pre clips a rounded box's children to a rectangle"; no gpui code changes for it.
       *Issue #4 (0.7.1):* kde-breeze's track is transparent now, as windows-11's is: its
       +0.66 nub no longer shows.
+      *Fixed (0.8.2, 2026-12-03):* items (1) and (2): the list's scroll bar ends where its
+      outer side meets the frame's arcs (`ScrollArea::scroll_bar_rect`, `pages/basic.rs`,
+      `fn list`, `arc_inset`), held under material-3 and kde-breeze by
+      `the_basic_lists_scroll_bar_keeps_inside_the_frames_corners`. Items (3) and (4) stay.
 
 ### egui: the font plan reads the light variant's families only
 - [ ] [1.0] Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
@@ -5645,6 +5649,11 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       accent differs from AppKit's pale variant (a fit on two accents is not built: a probe pass over the other six
       `AppleAccentColor` values would settle it); a palette accent's alpha is replaced in the focus ring and the
       disabled switch track (no source); 19 reader colours are checked only by the live CI run.
+- [ ] [0.8.x] **material-3**'s list frame: `docs/platform-facts.md` §2.15 gives Material's list no outline
+      (`border.color` none, `border.line_width` 0) and no rounded corners (`border.corner_radius` 0), while the
+      preset's `fn list` (`native-theme/src/presets/material.rs`) gives the list's container the default border, a
+      1 px line (`BORDER_WIDTH`) and a radius of 12 (`CORNER_RADIUS`), from 0.7.2's `resolve_border_inheritance`. To
+      settle: which is right.
 - [ ] [0.8.x] **material-3**: about 110 0.7.2 keys are carried `(uncited)` in `material.rs`; five state colours (expander
       hover; link hover, pressed and disabled; scroll bar pressed handle) have no source for what they become under a
       seed; whether `surface_bg` reaches the menu panel (the popover's token in Material) is not settled; many fields are

@@ -277,6 +277,8 @@ standing grants. `trial/egui-0.38` is never pushed.
   `check_release.sh` checks the egui connector for macOS in its cross-target section, and the
   connector with its showcase for macOS and for Windows in its strict-panic section (both
   targets are installed here); their tests are first run in CI at U4's push.
+  *As built (2026-12-03):* CI runs the egui crates' tests on Linux only; for macOS and Windows
+  it compiles them. The first planned run there is K's screenshots workflow.
   The trial answered the rest: the lock resolves, the connector compiles and keeps one skrifa
   at 0.49.0, the mechanical fixes are five, six tests fail for named causes, the panic is the
   tests' clock.

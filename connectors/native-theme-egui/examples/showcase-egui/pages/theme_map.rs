@@ -3,6 +3,7 @@
 //! manifest that maps egui's.
 
 use native_theme::ListVariant;
+use native_theme_egui::convert::to_margin;
 use native_theme_egui::{Role, RoleVariant};
 
 use super::basic::{inner_corners, list_frame};
@@ -112,6 +113,19 @@ pub(crate) fn show(
             // rows overran their view (`Prepared::end`, `content_is_too_large`), which egui
             // repaints for where it changes.
             let (frame, inner_radius) = list_frame(r, ListVariant::Table);
+            // Where the rows or the columns overran their view in the frame before, a band is left
+            // below the table, the inside's radius rounded up: the view then ends where the
+            // frame's bottom arcs begin, so neither the row it cuts, which is square, nor a scroll
+            // bar covers them. A table that fits has none, and its last row is rounded.
+            let cut_id = ui.scope_id().with("theme map/cut");
+            let cut = ui.data(|d| d.get_temp::<bool>(cut_id)) == Some(true);
+            let frame = if cut {
+                let bottom = [None, None, Some(inner_radius.ceil()), None];
+                frame.inner_margin(to_margin(frame.inner_margin, bottom))
+            } else {
+                frame
+            };
+            let band = f32::from(frame.inner_margin.bottom);
             let out = frame.show(ui, |ui| {
                 // No fade over the rows at the table's edges, as on the Basic page's list: it
                 // repaints the rows' text, and the theme states no such effect (egui-0.38.0
@@ -127,7 +141,7 @@ pub(crate) fn show(
                             let overran = ui.data(|d| d.get_temp::<bool>(overran_id)) == Some(true);
                             let right = bar <= 0.0 || !overran;
                             ui.visuals_mut().table.corner_radius =
-                                inner_corners(inner_radius, [true, right, true, right]);
+                                inner_corners(inner_radius, [true, right, !cut, right && !cut]);
                             let table = ui.visuals().table;
                             let room = ui.available_rect_before_wrap().width()
                                 - bar
@@ -197,17 +211,29 @@ pub(crate) fn show(
                                 });
                             let overran = body.inner_rect.height().ceil() < body.content_size.y;
                             ui.data_mut(|d| d.insert_temp(overran_id, overran));
+                            // The view without the band, so that rows which fit in it lose the
+                            // band they overran their view with.
+                            body.content_size.y > (body.inner_rect.height() + band).ceil()
                         })
                 })
             });
+            let across = out.inner;
+            let wide = across.content_size.x > across.inner_rect.width().ceil();
+            let overrun = across.inner || wide;
+            if overrun != cut {
+                ui.data_mut(|d| d.insert_temp(cut_id, overrun));
+                ui.ctx().request_repaint();
+            }
             out.response
         },
     );
     reg.note_last(
-        "the rows at the view's edge",
-        "a row the view cuts while the table scrolls keeps square corners inside the frame: egui \
-         rounds the header's and the last row's fills alone (egui-0.38.0 \
-         src/style/table_style.rs:62-66)",
+        "the band below a scrolled table",
+        "a table that scrolls ends its view where the frame's bottom arcs begin: egui clips a \
+         scroll area to a rectangle, rounds the header's and the last row's fills alone \
+         (egui-0.38.0 src/style/table_style.rs:62-66), and egui_extras' TableBuilder has no \
+         scroll_bar_rect, so in the arcs' height a cut row and the scroll bars would cover the \
+         frame's corners",
     );
     for (what, note) in header_notes.into_iter().flatten() {
         reg.note_last(what, note);

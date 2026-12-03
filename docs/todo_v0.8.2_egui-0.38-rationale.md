@@ -388,9 +388,12 @@ which of its table's corners touch the frame: all four where no scroll bar of th
 room, the two left ones where one does. The showcase's two tables set
 `visuals.table.corner_radius` per call to the frame's inner radius on those corners, and the
 Data table adds its rows with `TableBody::rows`, so the header's fill and the last row's round
-inside the frame (a last row added with `TableBody::row` keeps square corners, and so do rows
-cut by the view's edge while a table scrolls, `E38/style/table_style.rs:62-66`); both limits
-are stated in Widget Info and in `CN/README.md`'s "**Tables:**" passage.
+inside the frame (a last row added with `TableBody::row` keeps square corners, and a row the
+view cuts while a table scrolls is square too, `E38/style/table_style.rs:62-66`, so a scrolled
+table leaves a band below it, the frame's inner radius rounded up, and ends its view where the
+frame's bottom arcs begin); both are stated in Widget Info and in `CN/README.md`'s
+"**Tables:**" passage. *As built, 2026-12-03:* the cut rows were first left square inside the
+frame, where they and the scroll bar covered its arcs.
 
 egui gives a table one `cell_margin`, for its header and its body alike (`X38/layout.rs:172`,
 `X38/table.rs:666`); the showcase states the header's sides apart from a row's (`CellSides`, "The

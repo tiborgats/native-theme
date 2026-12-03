@@ -373,9 +373,13 @@ the available width less the scroll bar, 4 × 14 and 3 × 1.
    with `body.rows(inner, ROWS.len(), …)` and `row.index()` in place of the loop of `body.row`,
    since egui never rounds a row added with `row` (`E38/style/table_style.rs:62-66`). Theme
    Map: `widest` and `title_width` give inner widths; `room` is the available width less the
-   scroll bar's, less four cells' horizontal margins and three `column_stroke` widths. The
-   scroll bar's groove at the frame's right corners is treated as the Basic page's framed list
-   treats it. [G3, G10]
+   scroll bar's, less four cells' horizontal margins and three `column_stroke` widths. While
+   the Theme Map's rows or columns overrun their view, the frame's bottom margin is its inner
+   radius rounded up and the table's bottom corners are square, so its view ends where the
+   frame's bottom arcs begin; the Basic page's list ends its bar's track where the bar's outer
+   side meets the arcs (`ScrollArea::scroll_bar_rect`). [G3, G10]
+   *As built, 2026-12-03:* the sentence first said that the groove at the frame's right corners
+   is treated as the Basic page's framed list treats it; both covered the arcs.
 5. `SC/tests.rs`, the five table tests re-derived from the model, not from the trial's
    figures: the egui_extras tables' unstated side is the margin's side (where it was half
    `item_spacing`); a row's pitch is the theme's row height; the header's outer height and its
@@ -429,9 +433,11 @@ the available width less the scroll bar, 4 × 14 and 3 × 1.
    - The Data table against the Basic table: the lines lie between the cells and take their
      width as space, where the Basic table draws them inside the cell they close; a header
      sized to its content is the line's width taller (change 3).
-   - The Theme Map table: rows cut by the view's edge while it scrolls keep square corners
-     inside the frame (egui rounds the header's and the last row's only,
-     `E38/style/table_style.rs:62-66`).
+   - The Theme Map table: a scrolled table ends its view where the frame's bottom arcs begin:
+     egui clips a scroll area to a rectangle, rounds the header's and the last row's fills only
+     (`E38/style/table_style.rs:62-66`), and `TableBuilder` has no `scroll_bar_rect`. (*As
+     built, 2026-12-03:* the note first said that a row cut by the view's edge keeps square
+     corners inside the frame, where it covered the frame's arc.)
    - Where a theme states it: a header side that shows the row's (change 2).
 9. `docs/showcase-exceptions.toml`: a parity reason that names egui_extras' old inset (half
    `item_spacing`) as a table side is restated from the margin; searched, and none found is
@@ -518,8 +524,8 @@ README's passage on tables and the `Overlays` window's note are U4's.
    written: it leaves the scroll bar outside, `X38/table.rs:698-701`, `:961-971`); a part
    is left out by setting that field of `ui.visuals_mut().table` inside the scope; tables are
    striped by default in 0.38 (`TableBuilder::striped(false)` turns it off); the date picker's
-   calendar keeps egui's look; then the limits of U3's first note and the scrolled-edge
-   corners. "egui 0.38.0 cannot show everything a platform theme states". One line: around an
+   calendar keeps egui's look; then the limits of U3's first note and the band below a
+   scrolled table (as built, 2026-12-03; first the scrolled-edge corners). "egui 0.38.0 cannot show everything a platform theme states". One line: around an
    `EmbeddedView` native-theme themes egui and the view's focus ring, not the view.
 
 **Done when:** `SC`'s tests (change 2's among them); `scripts/check_widget_coverage.py` green

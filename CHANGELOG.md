@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - To leave a part out, an application changes that part's field of `ui.visuals_mut().table` inside the scope (for the column lines, `column_stroke` and `resize_stroke`).
   - egui 0.38 stripes tables by default, and the connector leaves that switch alone; `TableBuilder::striped(false)` turns the stripes off.
 - **Showcases (egui)**: the Data and the Theme Map tables draw from the connector's table style.
+- **Showcases (egui)**: the Basic list's scroll bar and the Theme Map's scrolled table no longer cover the corners of their rounded frames.
 
 ## [0.8.1] - 2026-12-02
 

@@ -599,8 +599,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
       the table;
     - a column's resize line fades to the hovered widget's stroke under the
       pointer, and takes the active widget's while it is dragged;
-    - a row cut by the view's edge while the table scrolls keeps square corners
-      inside a rounded frame.
+    - a scrolled table in a rounded frame leaves a band below it, the frame's
+      inner radius rounded up: egui clips a scroll area to a rectangle, rounds
+      only the header's and the last row's fills, and `TableBuilder` has no
+      `scroll_bar_rect`, so without it a cut row and the scroll bar cover the
+      frame's bottom corners. An application with a rounded frame does the same:
+      the frame's `inner_margin.bottom`, and square bottom corners in
+      `visuals.table.corner_radius`, while the rows do not fit.
   - The date picker's calendar keeps egui's look: the list's style does not
     reach it.
 - **Embedded views:** around an `EmbeddedView` native-theme themes egui and the

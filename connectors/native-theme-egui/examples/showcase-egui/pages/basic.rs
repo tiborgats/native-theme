@@ -61,7 +61,7 @@ const TABS: [&str; 2] = ["One", "Two"];
 const SEGMENTS: [&str; 3] = ["Day", "Week", "Month"];
 
 /// The list's rows, and how many of them it shows: data of the page.
-const LIST_ROWS: usize = 8;
+pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 
 /// The text area's text, three lines.
@@ -2447,6 +2447,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     let room = ui.max_rect();
                     // The frame's inside: the scroll area fills it, `visible` tall.
                     let edges = egui::Rect::from_min_size(room.min, egui::vec2(inner, visible));
+                    // The bar is painted over the frame and not clipped to its arcs, so its track
+                    // stops where its outer side meets them; epaint clamps the frame's radius to
+                    // half its sides.
+                    let arc = inner_radius.min(0.5 * edges.width().min(edges.height()));
+                    let end = arc_inset(arc, ui.spacing().scroll.bar_outer_margin);
+                    let track =
+                        egui::Rect::from_x_y_ranges(edges.x_range(), edges.y_range().shrink(end));
                     // nested in the page's, which a row scrolled to brings the list into view of
                     let area = demo::nested_scroll(ui, |ui| {
                         egui::ScrollArea::vertical()
@@ -2454,6 +2461,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                             .auto_shrink([false, false])
                             .min_scrolled_height(visible)
                             .max_height(visible)
+                            .scroll_bar_rect(track)
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 for i in 0..LIST_ROWS {
@@ -2484,7 +2492,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 }
                             })
                     });
-                    bar = scroll_bar(ui, &area, room);
+                    bar = scroll_bar(ui, &area, room, track.y_range());
                 })
                 .response
         },
@@ -2506,39 +2514,47 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     }
 }
 
-/// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, painted its
-/// solid bar at rest (`egui/src/containers/scroll_area.rs:1294-1400`): the groove from the
-/// content's right edge to `room`'s, as tall as the content's view, and the thumb across the
-/// groove less the bar's inner and outer margins, as long as the view's share of the content
-/// and at least `handle_min_length`, at the top while nothing is scrolled. `None` for a
-/// floating bar, which is not shown at rest.
+/// How far in from an edge of a rounded rectangle's inside, of radius `inner`, a square end lying
+/// `off` in from the adjacent edge meets the corner's arc: none where it lies past the arc.
+fn arc_inset(inner: f32, off: f32) -> f32 {
+    let off = off.max(0.0);
+    if off >= inner {
+        return 0.0;
+    }
+    let along = (off * (2.0 * inner - off)).max(0.0).sqrt();
+    (inner - along).max(0.0)
+}
+
+/// Where a vertical `ScrollArea` of `ui` whose output is `area`, laid out in `room`, its bar on
+/// `track` (`ScrollArea::scroll_bar_rect`), painted its solid bar at rest (egui-0.38.0
+/// `src/containers/scroll_area.rs`, `Prepared::end`, `calculate_handle_rect`): the groove from
+/// the content's right edge to `room`'s, as tall as the track, and the thumb across the groove
+/// less the bar's inner and outer margins, as long as the view's share of the content, measured
+/// on the track, and at least `handle_min_length`, at the track's top while nothing is scrolled.
+/// `None` for a floating bar, which is not shown at rest.
 fn scroll_bar(
     ui: &egui::Ui,
     area: &egui::scroll_area::ScrollAreaOutput<()>,
     room: egui::Rect,
+    track: egui::Rangef,
 ) -> Option<(egui::Rect, egui::Rect)> {
     let style = &ui.spacing().scroll;
     if style.floating {
         return None;
     }
     let view = area.inner_rect;
-    let groove = egui::Rect::from_x_y_ranges(view.right()..=room.right(), view.y_range());
+    let groove = egui::Rect::from_x_y_ranges(view.right()..=room.right(), track);
     let cross = (view.right() + style.bar_inner_margin)..=(room.right() - style.bar_outer_margin);
     let content = area.content_size.y;
-    let share = if content > 0.0 {
-        view.height() * (view.height() / content).min(1.0)
-    } else {
-        view.height()
-    };
-    let length = share.max(style.handle_min_length);
     let offset = area.state.clamped_offset().y;
-    let travel = (view.height() - length).max(0.0);
-    let scrollable = (content - view.height()).max(0.0);
-    let start = if scrollable > 0.0 {
-        view.top() + travel * (offset / scrollable).clamp(0.0, 1.0)
-    } else {
-        view.top()
-    };
+    let from_content = |at: f32| egui::remap_clamp(at, 0.0..=content, track.min..=track.max);
+    let length =
+        (from_content(offset + view.height()) - from_content(offset)).max(style.handle_min_length);
+    let start = egui::remap_clamp(
+        offset,
+        0.0..=content - view.height(),
+        track.min..=track.max - length,
+    );
     let thumb = egui::Rect::from_x_y_ranges(cross, start..=start + length);
     Some((groove, thumb))
 }
