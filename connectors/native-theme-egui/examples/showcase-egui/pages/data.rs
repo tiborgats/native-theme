@@ -11,10 +11,10 @@ use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
 /// The table's header: a datum.
-const TITLES: [&str; 2] = ["Theme", "Platform"];
+pub(crate) const TITLES: [&str; 2] = ["Theme", "Platform"];
 
 /// The rows the table and the grids show: a datum.
-const ROWS: [(&str, &str); 4] = [
+pub(crate) const ROWS: [(&str, &str); 4] = [
     ("kde-breeze", "KDE"),
     ("adwaita", "GNOME"),
     ("macos-monterey", "macOS"),
@@ -74,9 +74,9 @@ const TABLE_NOTES: [(&str, &str); 8] = [
     ),
     (
         "the header's height",
-        "a header sized to its content is the line's width taller than the Basic table's, the line \
-         lying below its content (egui_extras-0.38.0 src/layout.rs, StripLayout::add_row_line; \
-         pages::data::TableRows)",
+        "a header sized to its content, its top and bottom padding the row's, is the line's width \
+         taller than the Basic table's, the line lying below its content (egui_extras-0.38.0 \
+         src/layout.rs, StripLayout::add_row_line; pages::data::TableRows)",
     ),
 ];
 
@@ -87,6 +87,16 @@ pub(crate) const HEADER_SIDE_NOTE: (&str, &str) = (
     "a left or right side list.header(NONE).padding states smaller than the row's shows the row's: \
      egui_extras lays one cell_margin round the header's and the body's cells (egui_extras-0.38.0 \
      src/table.rs, new_table_ui)",
+);
+
+/// Where the theme states no header height and a header padding smaller, above and below
+/// together, than the row's, the Data and the Theme Map table's Widget Info alike.
+pub(crate) const HEADER_LOW_NOTE: (&str, &str) = (
+    "the header's top and bottom padding",
+    "list.header(NONE).padding's top and bottom, together smaller than the row's, show the row's: \
+     egui_extras lays one cell_margin round the header's and the body's cells (egui_extras-0.38.0 \
+     src/table.rs, new_table_ui), so the header, sized to its content, is the difference and the \
+     line's width taller than the Basic table's (pages::data::TableRows)",
 );
 
 /// What the grids' Widget Info says of egui's own `Grid` in the list scope.
@@ -114,12 +124,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         ui,
         "TableBuilder: striped, resizable columns, a selected row (Role::List)",
     );
-    let mut header_cut = false;
+    let mut header_notes = [None; 2];
     demo::scoped_container(reg, ui, Role::List, normal, "Table", |ui, list, reg| {
         // A table's row and header heights are call arguments no `Style` field reaches (§5.4
         // `list.row(NONE).min_size[1]`); a header the theme gives no height is a row.
         let heights = TableRows::of(ui, r, &head.font);
-        header_cut = heights.sides.header_cut();
+        header_notes = heights.header_notes();
         // The first column is clipped, so its cells do not grow their rows ([`one_line_cells`]),
         // and never narrower than its widest text, so none of it is cut short.
         let theme_column =
@@ -188,8 +198,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     for (what, note) in TABLE_NOTES {
         reg.note_last(what, note);
     }
-    if header_cut {
-        reg.note_last(HEADER_SIDE_NOTE.0, HEADER_SIDE_NOTE.1);
+    for (what, note) in header_notes.into_iter().flatten() {
+        reg.note_last(what, note);
     }
 
     caption(
@@ -308,9 +318,11 @@ impl TableHeader {
 /// row's height less the margin, and the header's less the margin and the line, so a stated
 /// header height with room for its line holds the line, as the Basic table's does; each at least
 /// the part's line box, so a header sized to its content, or stated too small for it, is its
-/// content's height with the line below it. Each cell is one line in its line box, of its font's
-/// drawn size ([`one_line_cells`]); in a row taller than its line the text is centred
-/// ([`centred_cells`]); across, each cell's content between its sides
+/// content's height with the line below it. A header sized to its content whose top and bottom
+/// padding the theme states smaller, together, than the margin's cannot be drawn so: it is as tall
+/// as with the margin's, which a note on the table says ([`Self::header_notes`]). Each cell is one
+/// line in its line box, of its font's drawn size ([`one_line_cells`]); in a row taller than its
+/// line the text is centred ([`centred_cells`]); across, each cell's content between its sides
 /// (`super::basic::CellSides`, each cell through [`Self::header_cell`] or [`Self::body_cell`]).
 /// Without an installed 0.8.0 theme, egui's own rows, the text's own line and egui_extras' own
 /// cells.
@@ -320,6 +332,8 @@ pub(crate) struct TableRows {
     pub(crate) body_line: Option<f32>,
     pub(crate) header_line: Option<f32>,
     pub(crate) sides: super::basic::CellSides,
+    /// Whether the header, sized to its content, states less above and below it than the margin.
+    header_low: bool,
 }
 
 impl TableRows {
@@ -337,6 +351,7 @@ impl TableRows {
                 body_line: None,
                 header_line: None,
                 sides,
+                header_low: false,
             };
         };
         let own = super::basic::cell_margin(ui);
@@ -357,13 +372,29 @@ impl TableRows {
         let (body, body_line) = metrics(false, &body_font, none);
         let (header, header_line) =
             metrics(true, header_font, ui.visuals().table.header_stroke.width);
+        let q = super::basic::list_query(ListVariant::Table, WidgetState::NONE);
+        let part = r.list.header(q);
+        let sized = part.min_size[1].or(r.list.row(q).min_size[1]).is_none();
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
+        let padding = top.unwrap_or(margin_top) + bottom.unwrap_or(margin_bottom);
         Self {
             body,
             header,
             body_line: Some(body_line),
             header_line: Some(header_line),
             sides,
+            header_low: sized && padding < margin_top + margin_bottom,
         }
+    }
+
+    /// What the table's Widget Info says of a header padding the theme states that an egui_extras
+    /// table cannot draw: a left or right side smaller than the row's, and a top and bottom
+    /// together smaller than the row's round a header sized to its content.
+    pub(crate) fn header_notes(&self) -> [Option<(&'static str, &'static str)>; 2] {
+        [
+            self.sides.header_cut().then_some(HEADER_SIDE_NOTE),
+            self.header_low.then_some(HEADER_LOW_NOTE),
+        ]
     }
 
     /// A header cell's content, `add`, between the header's sides.
@@ -446,13 +477,13 @@ pub(crate) fn one_line_cells(ui: &mut egui::Ui) {
 
 /// The layout of a table's cells, the header's and the body's: left to right, each cell's
 /// content centred down the cell's inner rect, the row less the margin above and below it (the
-/// row's own centre where the two are equal, every bundled preset's), as the gpui showcase's table centres each cell's text
-/// in its row (`showcase-gpui/demo.rs`, `files_table`'s cells, `.h_full().flex().items_center()`)
-/// and the Basic table's painted cells are (`pages/basic.rs`, `paint_cell_text`). A horizontal
-/// layout centred on its cross axis gives each widget the inner rect's whole height and centres it
-/// there (egui `src/layout.rs:604-623`), where the table's default, the enclosing top-down
-/// layout (egui_extras-0.38.0 `src/table.rs`, `TableBuilder::new`), puts the text at its top and
-/// leaves a stated
+/// row's own centre where the two are equal, every bundled preset's), as the gpui showcase's table
+/// centres each cell's text in its row (`showcase-gpui/demo.rs`, `files_table`'s cells,
+/// `.h_full().flex().items_center()`) and the Basic table's painted cells are (`pages/basic.rs`,
+/// `paint_cell_text`). A horizontal layout centred on its cross axis gives each widget the inner
+/// rect's whole height and centres it there (egui `src/layout.rs:604-623`), where the table's
+/// default, the enclosing top-down layout (egui_extras-0.38.0 `src/table.rs`,
+/// `TableBuilder::new`), puts the text at its top and leaves a stated
 /// `list.header(NONE).min_size[1]` or `list.row(NONE).min_size[1]` taller than the line blank
 /// below it.
 pub(crate) fn centred_cells() -> egui::Layout {

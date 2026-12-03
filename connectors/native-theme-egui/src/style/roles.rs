@@ -1326,9 +1326,9 @@ fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
 mod tests {
     use egui::{FontFamily, FontId, TextStyle};
     use native_theme::{
-        ButtonQuery, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
-        ResolvedTheme, Stroke, TextStated, TextStyle as NtText, Theme, ThemeContext,
-        WidgetState as S,
+        ButtonQuery, Edges, IconStated, ListKind, ListQuery, ListRule, ListVariant, PartPatch,
+        PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TextStated, TextStyle as NtText,
+        Theme, ThemeContext, ThemePatch, WidgetState as S,
     };
 
     use super::*;
@@ -3113,6 +3113,101 @@ mod tests {
             }
         }
         assert_eq!(stated, 2, "kde-breeze in both schemes");
+    }
+
+    /// The table's fills and its cell margin are the table's, not the plain list's: kde-breeze
+    /// with rules for the table alone (`ListVariant::Table`), each of which states another of
+    /// the plain list's fills, and the row's left and right padding above and below it.
+    #[test]
+    fn the_list_cells_table_is_read_with_the_tables_query() -> TestResult {
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let plain = resolved(Preset::KdeBreeze, scheme);
+            let l = &plain.list;
+            let striped = ListQuery::new(S::NONE).variant(ListKind {
+                variant: ListVariant::Plain,
+                alternate: true,
+            });
+            // the header, its line, the hovered, the selected and the alternate row
+            let parts = [
+                l.header(S::NONE),
+                l.header_separator(S::NONE),
+                l.highlight(S::HOVER),
+                l.highlight(S::SELECTED),
+                l.row(striped),
+            ];
+            let color = |part: &PartStyle| {
+                fill_of(part, "the plain list's fill")
+                    .ok()
+                    .flatten()
+                    .ok_or("kde-breeze states the plain list's fill")
+            };
+            let [header, line, hovered, selected, stripe] = &parts;
+            // the fill each of the table's rules states, the next part's
+            let patched = [line, hovered, selected, stripe, header];
+            for (part, other) in parts.iter().zip(patched) {
+                assert_ne!(color(part)?, color(other)?, "{scheme:?}: the rule changes");
+            }
+            let [
+                table_header,
+                table_line,
+                table_hovered,
+                table_selected,
+                table_stripe,
+            ] = patched.map(|part| PartPatch::new().fill(part.fill.clone()));
+            let row = l.row(S::NONE).padding;
+            let padding = Edges::new(row.left, row.right, row.right, row.left);
+            assert!(
+                padding.top != row.top && padding.bottom != row.bottom,
+                "{scheme:?}: the rule changes the padding"
+            );
+            let rule = |states: S| ListRule::new().variant(ListVariant::Table).states(states);
+            let patch = ThemePatch::new()
+                .list(
+                    rule(S::NONE)
+                        .header(table_header)
+                        .header_separator(table_line)
+                        .row(PartPatch::new().padding(padding)),
+                )
+                .list(rule(S::HOVER).highlight(table_hovered))
+                .list(rule(S::SELECTED).highlight(table_selected))
+                .list(rule(S::NONE).alternate(true).row(table_stripe));
+            let mut r = plain.clone();
+            r.apply_patch(&patch);
+
+            let (c, _, _) = cell(&r, scheme, Role::List);
+            let table = c.visuals.table;
+            let [header, line, hovered, selected, stripe] = patched;
+            assert_eq!(table.header_fill, color(header)?, "{scheme:?}: the header");
+            assert_eq!(
+                table.header_stroke.color,
+                color(line)?,
+                "{scheme:?}: the line under the header"
+            );
+            assert_eq!(
+                table.hovered_row_fill,
+                Some(color(hovered)?),
+                "{scheme:?}: the hovered row"
+            );
+            assert_eq!(
+                table.selected_row_fill,
+                Some(color(selected)?),
+                "{scheme:?}: the selected row"
+            );
+            assert_eq!(
+                table.stripe_fill,
+                Some(color(stripe)?),
+                "{scheme:?}: the alternate row"
+            );
+            assert_eq!(
+                (table.cell_margin.top, table.cell_margin.bottom),
+                (
+                    i8_from_f32_saturating(padding.top),
+                    i8_from_f32_saturating(padding.bottom)
+                ),
+                "{scheme:?}: the row's top and bottom padding"
+            );
+        }
+        Ok(())
     }
 
     /// §5.5's Separator rows: the line's own colour, no opacity fold (§5.1), and its width.

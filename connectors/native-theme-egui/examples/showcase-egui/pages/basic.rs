@@ -2790,20 +2790,19 @@ pub(crate) fn header_section_fill(
 /// `TableBuilder` draws from the scope's `visuals.table` (the Data page's table), which cannot
 /// hold all the theme states of a table, so this one is painted here as the list's rows are, its
 /// lines inside the cells they close where a `TableBuilder`'s take room of their own
-/// (egui-0.38.0 `src/style/table_style.rs`, `TableStyle`, "For table widgets"): the header in `list.header(NONE).fill` where stated, its titles in
-/// `list.header_label(NONE)` (the Data page's `TableHeader`), `row_metrics` tall, the rows
-/// `row_metrics` tall, each cell's text between its sides ([`CellSides`]: in by its left, cut
-/// short its right in from the column's edge), each row in its `RowLook` (the row's own fill
-/// where stated, then over it
-/// the selected one's highlight inset by its margin and, where stated, rounded by its corners),
-/// the header's fill rounded at the top and
-/// the last row's highlight at the bottom where they meet the frame and the highlight states no
-/// corners (`inner_corners`); each header section hovered and pressed in its fill where a rule
-/// states it (`header_section_fill`), rounded where the section meets the frame's top corner; a
-/// vertical `list.grid_color` line between the columns through the header and the rows and a
-/// horizontal one under the header, each `separator.thickness` wide, inside the cell it closes,
-/// the header's share of them in `list.header_separator(NONE).fill` where the theme states it
-/// (E7). Without an installed 0.8.0 theme, egui's own: no fills and no grid.
+/// (egui-0.38.0 `src/style/table_style.rs`, `TableStyle`, "For table widgets"): the header in
+/// `list.header(NONE).fill` where stated, its titles in `list.header_label(NONE)` (the Data page's
+/// `TableHeader`), `row_metrics` tall, the rows `row_metrics` tall, each cell's text between its
+/// sides ([`CellSides`]: in by its left, cut short its right in from the column's edge), each row
+/// in its `RowLook` (the row's own fill where stated, then over it the selected one's highlight
+/// inset by its margin and, where stated, rounded by its corners), the header's fill rounded at
+/// the top and the last row's highlight at the bottom where they meet the frame and the highlight
+/// states no corners (`inner_corners`); each header section hovered and pressed in its fill where
+/// a rule states it (`header_section_fill`), rounded where the section meets the frame's top
+/// corner; a vertical `list.grid_color` line between the columns through the header and the rows
+/// and a horizontal one under the header, each `separator.thickness` wide, inside the cell it
+/// closes, the header's share of them in `list.header_separator(NONE).fill` where the theme states
+/// it (E7). Without an installed 0.8.0 theme, egui's own: no fills and no grid.
 fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let table = ListVariant::Table;

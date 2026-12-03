@@ -7261,13 +7261,9 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
 /// its texts, rounded up to a whole point: the line can be dragged that far and no farther.
 #[test]
 fn the_data_tables_first_column_keeps_its_widest_text() -> Result<(), String> {
-    const TEXTS: [&str; 5] = [
-        "Theme",
-        "kde-breeze",
-        "adwaita",
-        "macos-monterey",
-        "windows-11",
-    ];
+    use crate::pages::data::{ROWS, TITLES};
+    let [title, _] = TITLES;
+    let texts = || std::iter::once(title).chain(ROWS.into_iter().map(|(theme, _)| theme));
     // egui lays a column's edges out on its grid
     const SLACK: f32 = 0.05;
     let records = |page: &Harness<'_, App>, kind: &str| -> Vec<egui::Rect> {
@@ -7286,8 +7282,7 @@ fn the_data_tables_first_column_keeps_its_widest_text() -> Result<(), String> {
             .chain(records(page, "table cell"))
             .step_by(2)
             .collect();
-        TEXTS
-            .into_iter()
+        texts()
             .map(|text| {
                 page.output()
                     .shapes
@@ -7729,6 +7724,127 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
         ],
         "what the three presets state of the tables' look"
     );
+    Ok(())
+}
+
+/// Under kde-breeze, whose scroll bar takes room, the Theme Map's fills meet the frame's right
+/// corners where the table's vertical bar is not shown, and so are rounded by the frame's inner
+/// radius there too: in the usual window the rows overrun their view, the bar lies between the
+/// cells and the frame, and the header's fill is square at its top right; in a window tall enough
+/// for all the rows of the filter that shows the fewest, no bar is shown, the cells end at the
+/// frame's inside, and the fill is rounded there; and back in the usual window it is square again.
+/// Each is the last header cell's `Shape::Rect` in `header_fill`.
+#[test]
+fn the_theme_maps_right_corners_are_the_frames_where_no_bar_is_shown() -> Result<(), String> {
+    use crate::info::Verdict;
+    use native_theme::{ListVariant, WidgetState};
+    /// egui lays a cell's edges out on its grid and the last column a tenth of a point short.
+    const SLACK: f32 = 0.5;
+    let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
+    let manifest = Manifest::parse(MANIFEST)?;
+    let (count, shortest) = [
+        Verdict::Direct,
+        Verdict::Scoped,
+        Verdict::Derived,
+        Verdict::Unmappable,
+    ]
+    .into_iter()
+    .map(|verdict| {
+        let rows = manifest.rows.iter().filter(|r| r.verdict == verdict);
+        (rows.count(), verdict)
+    })
+    .min_by_key(|(count, _)| *count)
+    .ok_or("no verdict")?;
+
+    let mut harness = open_page_under(Page::ThemeMap, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("kde-breeze: no 0.8.0 theme installed")?
+        .clone();
+    let style = scope_style(&harness, native_theme_egui::Role::List)?;
+    let fill = style.visuals.table.header_fill;
+    let bar = style.spacing.scroll.allocated_width();
+    let (frame, inner_radius) = crate::pages::basic::list_frame(Some(&r), ListVariant::Table);
+    let radius =
+        native_theme_egui::convert::to_corner_radius(egui::CornerRadius::ZERO, inner_radius);
+    assert!(
+        bar > 0.0 && radius.ne > 0 && fill.a() > 0,
+        "kde-breeze's bar takes room, its frame is rounded inside and its header is filled"
+    );
+    let item = r.list.item_label(WidgetState::NONE);
+    let row = table_row(&harness, &r, false, item.size_px)?;
+    let usual = crate::WINDOW_SIZE;
+    let tall = egui::vec2(usual.x, usual.y + count as f32 * row);
+
+    harness.state_mut().demo_state.theme_map_filter = Some(shortest);
+    for (window, shown) in [(usual, true), (tall, false), (usual, true)] {
+        harness.set_size(window);
+        harness.run_steps(8);
+        let records = harness.state().registry.records();
+        let inside = records
+            .iter()
+            .find(|r| r.info.kind == "theme map")
+            .map(|r| r.whole.shrink(frame.stroke.width))
+            .ok_or("the table is not recorded")?;
+        let titles: Vec<egui::Rect> = records
+            .iter()
+            .filter(|r| r.info.kind == "theme map header")
+            .map(|r| r.whole)
+            .collect();
+        let cell = |title: Option<&egui::Rect>| -> Result<(egui::Rect, _), String> {
+            let title = title.ok_or("the table has no header")?;
+            let found: Vec<(egui::Rect, egui::CornerRadius)> = harness
+                .output()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(r) if r.fill == fill && r.rect.contains(title.center()) => {
+                        Some((r.rect, r.corner_radius))
+                    }
+                    _ => None,
+                })
+                .collect();
+            match found.as_slice() {
+                [one] => Ok(*one),
+                _ => Err(format!("{window:?}: a header cell's fills are {found:?}")),
+            }
+        };
+        let ((first, left), (last, right)) = (cell(titles.first())?, cell(titles.last())?);
+        let room = if shown { bar } else { 0.0 };
+        assert!(
+            close(first.left(), inside.left()) && close(last.right(), inside.right() - room),
+            "{window:?}: the header spans {first:?} to {last:?} in {inside:?}, the bar's room {room}"
+        );
+        let rows = records
+            .iter()
+            .filter(|r| r.info.kind == "theme map cell")
+            .count()
+            / titles.len();
+        assert_eq!(
+            rows < count,
+            shown,
+            "{window:?}: {rows} rows laid out of {count}"
+        );
+        let square = egui::CornerRadius::ZERO;
+        assert_eq!(
+            left,
+            egui::CornerRadius {
+                nw: radius.nw,
+                ..square
+            },
+            "{window:?}: the header's first cell"
+        );
+        assert_eq!(
+            right,
+            egui::CornerRadius {
+                ne: if shown { 0 } else { radius.ne },
+                ..square
+            },
+            "{window:?}: the header's last cell"
+        );
+    }
     Ok(())
 }
 
@@ -14068,9 +14184,10 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
     }
 }
 
-/// The Basic page uses no `TableBuilder`, so no listed element of it names a field of the list
-/// scope's `visuals.table`, which only egui's tables read: the List's and the table's elements
-/// in their `Role::List` scope, every other in none.
+/// The Basic page uses no `TableBuilder`: of the list scope's `visuals.table` it reads the cell
+/// margin alone, through `pages::basic::cell_margin`, and the other fields only egui's tables
+/// read. So no listed element of it names a field there, the List's and the table's elements in
+/// their `Role::List` scope, every other in none: a route names the call.
 #[test]
 fn no_basic_route_names_the_table_style() {
     let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
@@ -17610,20 +17727,13 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
             "{page:?}: the cells' margin is the patched row's sides"
         );
         // the table says that its header's right side shows the row's, and only where it does
-        let noted = |harness: &Harness<'_, App>| {
-            let (what, note) = crate::pages::data::HEADER_SIDE_NOTE;
-            harness.state().registry.records().iter().any(|r| {
-                r.info
-                    .not_themeable
-                    .iter()
-                    .any(|(w, n)| *w == what && n == note)
-            })
-        };
+        let side_noted =
+            |harness: &Harness<'_, App>| noted(harness, crate::pages::data::HEADER_SIDE_NOTE);
         assert!(
-            noted(&harness) && !noted(&unpatched),
+            side_noted(&harness) && !side_noted(&unpatched),
             "{page:?}: the header side note, patched {}, unpatched {}",
-            noted(&harness),
-            noted(&unpatched)
+            side_noted(&harness),
+            side_noted(&unpatched)
         );
         // the line between the first column and the second, in a gap of its own
         let line = if exact {
@@ -17744,6 +17854,127 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
              sides, {want}"
         );
     }
+    Ok(())
+}
+
+/// Whether a record of the page carries the note `what: note` in its Widget Info.
+fn noted(harness: &Harness<'_, App>, (what, note): (&str, &str)) -> bool {
+    harness.state().registry.records().iter().any(|r| {
+        r.info
+            .not_themeable
+            .iter()
+            .any(|(w, n)| *w == what && n == note)
+    })
+}
+
+/// A header's top and bottom padding in the egui_extras tables and the Basic page's painted one,
+/// under kde-breeze, which states no height of a header or a row, its table's
+/// `list.header(NONE)` padding patched: a header padded as the row is the line's width taller in
+/// the Data and Theme Map tables than in the Basic one, and one with half the row's top the
+/// difference too, which the two tables then say (`pages::data::HEADER_LOW_NOTE`); with the
+/// header's height stated as well, room for its line in it, the three are as tall as it states,
+/// and no table says so; nor does one unpatched.
+#[test]
+fn the_tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> {
+    use native_theme::{Edges, ListRule, ListVariant, PartPatch, ThemePatch};
+    const SLACK: f32 = 0.05;
+    let down = |share: f32, height: Option<f32>| {
+        move |r: &native_theme::ResolvedTheme| {
+            let p = r.list.row(table_query()).padding;
+            let header =
+                PartPatch::new().padding(Edges::new(share * p.top, p.right, p.bottom, p.left));
+            Some(
+                ThemePatch::new().list(
+                    ListRule::new()
+                        .variant(ListVariant::Table)
+                        .header(header.min_size([None, height])),
+                ),
+            )
+        }
+    };
+    let (line, margin_top) = {
+        let plain = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
+        assert!(
+            !noted(&plain, crate::pages::data::HEADER_LOW_NOTE),
+            "the low header's note, unpatched"
+        );
+        let table = list_table(&plain)?;
+        (table.header_stroke.width, f32::from(table.cell_margin.top))
+    };
+    // the header's height in the Basic table and, with its line, in the two others
+    let heights = |share: f32, height: Option<f32>| -> Result<[f32; 2], String> {
+        let patch = down(share, height);
+        let painted = {
+            let (basic, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", patch)?;
+            assert_eq!(
+                (
+                    r.list.header(table_query()).min_size[1],
+                    r.list.row(table_query()).min_size[1]
+                ),
+                (height, None),
+                "the header's and the row's stated heights"
+            );
+            place_of(&basic, "basic.table.header").height()
+        };
+        let low = height.is_none() && share < 1.0;
+        let mut built = None;
+        for (page, kind) in [
+            (Page::Data, "table header"),
+            (Page::ThemeMap, "theme map header"),
+        ] {
+            let (harness, _) = open_patched(page, egui::Theme::Light, "kde-breeze", patch)?;
+            assert_eq!(
+                noted(&harness, crate::pages::data::HEADER_LOW_NOTE),
+                low,
+                "{page:?}: the low header's note at {share} of the row's top, height {height:?}"
+            );
+            let title = harness
+                .state()
+                .registry
+                .records()
+                .iter()
+                .find(|r| r.info.kind == kind)
+                .map(|r| r.whole.center())
+                .ok_or_else(|| format!("{page:?}: no header recorded"))?;
+            let fill = list_table(&harness)?.header_fill;
+            let found: Vec<f32> = harness
+                .output()
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(r) if r.fill == fill && r.rect.contains(title) => {
+                        Some(r.rect.height())
+                    }
+                    _ => None,
+                })
+                .collect();
+            let [tall] = found.as_slice() else {
+                return Err(format!("{page:?}: the header cell's fills are {found:?}"));
+            };
+            let same = built.is_none_or(|before: f32| (before - tall).abs() <= SLACK);
+            assert!(same, "{page:?}: a header {tall} tall, {built:?}");
+            built = Some(*tall);
+        }
+        Ok([painted, built.ok_or("no header measured")? + line])
+    };
+    let [basic, data] = heights(1.0, None)?;
+    assert!(
+        (data - basic - line).abs() <= SLACK,
+        "a header padded as the row: {data} in the Data table, {basic} in the Basic one, its \
+         line {line}"
+    );
+    let tall = data;
+    let [basic, data] = heights(0.5, None)?;
+    assert!(
+        (data - basic - line - 0.5 * margin_top).abs() <= SLACK && margin_top > 0.0,
+        "a header with half the row's top: {data} in the Data table, {basic} in the Basic one, \
+         its line {line}, the row's top {margin_top}"
+    );
+    let [basic, data] = heights(0.5, Some(tall))?;
+    assert!(
+        (data - basic).abs() <= SLACK,
+        "a header {tall} tall: {data} in the Data table, {basic} in the Basic one"
+    );
     Ok(())
 }
 

@@ -60,7 +60,7 @@ pub(crate) fn show(
     let r = atlas.shown(ui.ctx());
     // The header as the Data page's table has it (`TableHeader`).
     let head = super::data::TableHeader::of(ui, r);
-    let mut header_cut = false;
+    let mut header_notes = [None; 2];
     demo::scoped_container(
         reg,
         ui,
@@ -69,7 +69,7 @@ pub(crate) fn show(
         "theme map",
         |ui, list, reg| {
             let heights = super::data::TableRows::of(ui, r, &head.font);
-            header_cut = heights.sides.header_cut();
+            header_notes = heights.header_notes();
             const TITLES: [&str; 4] = ["Leaf", "Value", "Verdict", "Sinks / upstream"];
             let title_width = |ui: &egui::Ui, title: &str| heights.title_width(ui, &head, title);
             let (value_floor, sinks_floor) =
@@ -101,9 +101,16 @@ pub(crate) fn show(
             // the content of a horizontal `ScrollArea` is first given its width
             // (`egui/src/containers/scroll_area.rs:784-798`).
             // Nested in the page's scroll area (`demo::nested_scroll`), the table's own body in it.
-            // The list's frame round the table with its scroll bars; the table's fills rounded inside
-            // it, on the left alone where the vertical bar takes room between the cells and the
-            // frame.
+            // The list's frame round the table with its scroll bars; the table's fills rounded
+            // inside it, on the left alone where the vertical bar takes room between the cells and
+            // the frame. The columns are always laid out less the bar's width
+            // (`available_width`), but the body's area takes that width only while its bar is
+            // shown, else its cells' alone, which the frame then hugs; and whether it is shown
+            // while a frame is laid out is what the frame before found (egui-0.38.0
+            // `src/containers/scroll_area.rs`, `ScrollArea::begin`, `current_bar_use` from
+            // `State::show_scroll`). So the corners follow the frame before too: whether the
+            // rows overran their view (`Prepared::end`, `content_is_too_large`), which egui
+            // repaints for where it changes.
             let (frame, inner_radius) = list_frame(r, ListVariant::Table);
             let out = frame.show(ui, |ui| {
                 demo::nested_scroll(ui, |ui| {
@@ -112,7 +119,9 @@ pub(crate) fn show(
                         .show(ui, |ui| {
                             super::data::one_line_cells(ui);
                             let bar = ui.spacing().scroll.allocated_width();
-                            let right = bar <= 0.0;
+                            let overran_id = ui.scope_id().with("theme map/overran");
+                            let overran = ui.data(|d| d.get_temp::<bool>(overran_id)) == Some(true);
+                            let right = bar <= 0.0 || !overran;
                             ui.visuals_mut().table.corner_radius =
                                 inner_corners(inner_radius, [true, right, true, right]);
                             let table = ui.visuals().table;
@@ -123,7 +132,7 @@ pub(crate) fn show(
                             let leaf = leaf_text
                                 .min(room - verdict - value_floor - sinks_floor)
                                 .max(title_width(ui, TITLES[0]));
-                            egui_extras::TableBuilder::new(ui)
+                            let body = egui_extras::TableBuilder::new(ui)
                                 .striped(true)
                                 .cell_layout(super::data::centred_cells())
                                 .column(egui_extras::Column::exact(leaf))
@@ -182,6 +191,8 @@ pub(crate) fn show(
                                         }
                                     });
                                 });
+                            let overran = body.inner_rect.height().ceil() < body.content_size.y;
+                            ui.data_mut(|d| d.insert_temp(overran_id, overran));
                         })
                 })
             });
@@ -194,8 +205,7 @@ pub(crate) fn show(
          rounds the header's and the last row's fills alone (egui-0.38.0 \
          src/style/table_style.rs:62-66)",
     );
-    if header_cut {
-        let (what, note) = super::data::HEADER_SIDE_NOTE;
+    for (what, note) in header_notes.into_iter().flatten() {
         reg.note_last(what, note);
     }
 }

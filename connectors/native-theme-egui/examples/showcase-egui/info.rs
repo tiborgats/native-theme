@@ -690,8 +690,9 @@ const LIST_ROW_INSET: &str =
 const LIST_ROW_NO_RIGHT: &str =
     "not drawn: a list row's text is not cut short at its right (pages::basic::list_row)";
 /// The route of a table row's left and right padding.
-const TABLE_ROW_SIDE: &str = "egui: per call, the side of a row's cell, its text in by the left \
-     one and cut short the right one in (pages::basic::CellSides::of)";
+const TABLE_ROW_SIDE: &str = "egui: per call, the side of a row's cell \
+     (pages::basic::cell_margin), its text in by the left one and cut short the right one in \
+     (pages::basic::CellSides::of)";
 /// The route of a row's top and bottom padding on the table's header, which takes the row's side
 /// where it states none of its own.
 const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height, above and below its line \
@@ -1464,21 +1465,21 @@ pub(crate) const TOGGLE_FOCUS_PEN: &str = "egui: per call, the toggle's outline 
 /// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and
 /// the table's frames, which `pages::basic::list_frame` paints, the rows whose fills
 /// `pages::basic::inner_corners` rounds where they meet a frame, the rows' padding, which
-/// `pages::basic::row_metrics` and `pages::basic::CellSides` take, the table's header fill and
-/// lines, which `pages::basic::table` paints, the selected rows' unfocused look and a hovered list row's outline, which `pages::basic::RowLook::of` takes, the hover
-/// outline the Basic table's rows never take, the menu bar's fill, which
-/// `chrome::menu_panel` paints, the side-panel toggle's checked look, which `chrome::ghost_button`
-/// lays over egui's selected button, the Basic page's edit switch's checked fill and label, which
-/// `pages::basic::edit_look_at` hands it per state, and its checked pens, which
-/// `pages::basic::tool_pen` hands it, the On toggle's checked look per state, which
-/// `pages::basic::toggle_on_in` hands it, and its checked pens and the push button's outline they
-/// cover, which `pages::basic::toggle_on_pen` hands it, the flat buttons' hovered and pressed outlines, which
-/// `flat_button` lays over their scope, the scroll bar thumb's corners, which the atlas writes, the
-/// primary button's own outline and the dialog's default button's, which `pages::basic` hands
-/// each button, the segmented control's
-/// separator colour, which the companion crate's control paints its dividers in, the primary
-/// button's own corners, which egui reads none of, and
-/// the text selection the Theme row's `ComboBox` has none of.
+/// `pages::basic::row_metrics` and `pages::basic::CellSides` take, the table's sides across and
+/// its header's height through `pages::basic::cell_margin`, the table's header fill and lines,
+/// which `pages::basic::table` paints, the selected rows' unfocused look and a hovered list row's
+/// outline, which `pages::basic::RowLook::of` takes, the hover outline the Basic table's rows
+/// never take, the menu bar's fill, which `chrome::menu_panel` paints, the side-panel toggle's
+/// checked look, which `chrome::ghost_button` lays over egui's selected button, the Basic page's
+/// edit switch's checked fill and label, which `pages::basic::edit_look_at` hands it per state,
+/// and its checked pens, which `pages::basic::tool_pen` hands it, the On toggle's checked look per
+/// state, which `pages::basic::toggle_on_in` hands it, and its checked pens and the push button's
+/// outline they cover, which `pages::basic::toggle_on_pen` hands it, the flat buttons' hovered and
+/// pressed outlines, which `flat_button` lays over their scope, the scroll bar thumb's corners,
+/// which the atlas writes, the primary button's own outline and the dialog's default button's,
+/// which `pages::basic` hands each button, the segmented control's separator colour, which the
+/// companion crate's control paints its dividers in, the primary button's own corners, which egui
+/// reads none of, and the text selection the Theme row's `ComboBox` has none of.
 const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     // The disabled checked check box, in the check box's SelectedDisabled cell.
     (
