@@ -2626,6 +2626,14 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       scroll bar outside it (the `visuals.table.outer_stroke.width` line of
       `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
       application's. Read it again at the next egui.
+- [ ] [0.8.x] **A scrolled list's and table's frame has gaps at its bottom corners
+      (showcase).** Seen under material-3 in the egui 0.38 move (0.8.2). Two causes, read
+      from the shapes painted over the Theme Map's corners:
+      - Left: the fill of the row cut by the view's edge, with square corners, covers the
+        frame's arc. egui_extras rounds the first and the last row alone (egui-0.38.0
+        `src/style/table_style.rs`, `corner_radius`). The table's Widget Info says so.
+      - Right: the scroll bar's groove covers it. The Basic page's list has a gap there
+        too, in 0.8.1's screenshot as now; its cause was not read.
 
 ### native-theme-gpui connector
 

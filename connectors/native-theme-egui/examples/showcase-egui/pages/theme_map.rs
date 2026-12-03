@@ -113,6 +113,10 @@ pub(crate) fn show(
             // repaints for where it changes.
             let (frame, inner_radius) = list_frame(r, ListVariant::Table);
             let out = frame.show(ui, |ui| {
+                // No fade over the rows at the table's edges, as on the Basic page's list: it
+                // repaints the rows' text, and the theme states no such effect (egui-0.38.0
+                // `src/containers/scroll_area.rs`, `paint_fade_areas_impl`).
+                ui.spacing_mut().scroll.fade.strength = 0.0;
                 demo::nested_scroll(ui, |ui| {
                     egui::ScrollArea::horizontal()
                         .id_salt("theme map/across")

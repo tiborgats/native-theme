@@ -7727,6 +7727,47 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
     Ok(())
 }
 
+/// No fade is painted over the Theme Map's rows where they run past their view: the table's rect
+/// holds none of the gradients egui paints for one
+/// (`egui-0.38.0/src/containers/scroll_area.rs`, `paint_fade_areas_impl`), under kde-breeze and
+/// under material-3.
+#[test]
+fn the_theme_map_paints_no_fade_over_its_rows() -> Result<(), String> {
+    for preset in ["kde-breeze", "material-3"] {
+        let harness = open_page_under(Page::ThemeMap, egui::Theme::Light, preset);
+        let records = harness.state().registry.records();
+        let table = records
+            .iter()
+            .find(|r| r.info.kind == "theme map")
+            .map(|r| r.whole)
+            .ok_or_else(|| format!("{preset}: the table is not recorded"))?;
+        let laid_out = records
+            .iter()
+            .filter(|r| r.info.kind == "theme map cell")
+            .count();
+        let all = Manifest::parse(MANIFEST)?.rows.len();
+        assert!(
+            laid_out < all,
+            "{preset}: every row is in view, so nothing would fade"
+        );
+        let fades: Vec<egui::Rect> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+                _ => None,
+            })
+            .filter(|bounds| table.expand(1.0).contains_rect(*bounds))
+            .collect();
+        assert!(
+            fades.is_empty(),
+            "{preset}: fades at {fades:?} in {table:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Under kde-breeze, whose scroll bar takes room, the Theme Map's fills meet the frame's right
 /// corners where the table's vertical bar is not shown, and so are rounded by the frame's inner
 /// radius there too: in the usual window the rows overrun their view, the bar lies between the
