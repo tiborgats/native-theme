@@ -13408,6 +13408,37 @@ fn the_list_and_table_frame_routes_name_the_call_that_paints_them() {
     }
 }
 
+/// The Basic page uses no `TableBuilder`, so no listed element of it names a field of the list
+/// scope's `visuals.table`, which only egui's tables read: the List's and the table's elements
+/// in their `Role::List` scope, every other in none.
+#[test]
+fn no_basic_route_names_the_table_style() {
+    let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
+    let list = [crate::demo::Seam::Role(
+        native_theme_egui::Role::List,
+        RoleVariant::Normal,
+    )];
+    let mut checked = 0usize;
+    let mut wrong = Vec::new();
+    for element in listed_elements() {
+        let id = element.id.as_str();
+        if !id.starts_with("basic.") {
+            continue;
+        }
+        let in_list = id.starts_with("basic.list.") || id.starts_with("basic.table.");
+        let seams = if in_list { list.as_slice() } else { &[] };
+        for home in &element.homes {
+            checked += usize::from(in_list);
+            let how = crate::info::listed_how(&manifest, id, home, seams);
+            if how.contains("visuals.table") {
+                wrong.push(format!("{id} {home}: {how:?}"));
+            }
+        }
+    }
+    assert!(checked > 0, "no element of the List or the table is listed");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// A selected list or table row takes its unfocused look per call (`pages::basic::RowLook::of`,
 /// the highlight and the label queried with `UNFOCUSED_VIEW`), so the routes of its and its
 /// label's `colors.selection.unfocused_*` homes name that call and when it takes them.

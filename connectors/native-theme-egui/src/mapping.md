@@ -11,10 +11,10 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`) | 75 | 19 | 3 | 43 | 10 |
 | Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 127 | 8 | 63 | 40 | 16 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 38 | 79 |
-| Inputs (input, text area, combo box, list) | 123 | 3 | 52 | 41 | 27 |
+| Inputs (input, text area, combo box, list) | 123 | 3 | 58 | 35 | 27 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 63 | 5 | 19 | 15 | 24 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 130 | 0 | 79 | 33 | 18 |
-| **TOTAL** | **753** | **52** | **317** | **210** | **174** |
+| **TOTAL** | **753** | **52** | **323** | **204** | **174** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 73.
 
@@ -543,9 +543,9 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `list.container(NONE).shadows` | `list.border.shadow_enabled` | UNMAPPABLE |  | `egui-limited`: egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs) |
 | `list.container(NONE).stroke.color` | `list.border.color` | DERIVED | → T18(a) |  |
 | `list.container(NONE).stroke.width` | `list.border.line_width` | SCOPED | «list» `visuals.widgets.noninteractive.bg_stroke.width` |  |
-| `list.grid_color` | `list.grid_color` | SCOPED | «list» `visuals.widgets.noninteractive.bg_stroke.color` |  |
+| `list.grid_color` | `list.grid_color` | SCOPED | «list» `visuals.widgets.noninteractive.bg_stroke.color`; «list» `visuals.table.column_stroke.color`; «list» `visuals.table.resize_stroke.color`; «list» `visuals.table.header_stroke.color` (when: the theme states no list.header_separator(NONE).fill) |  |
 | `list.header(HOVER).fill` | `list.header_hover_background` | DERIVED | → T18(a) | hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so the showcase draws the header sections' fills |
-| `list.header(NONE).fill` | `list.header_background` | DERIVED | → T18(a) |  |
+| `list.header(NONE).fill` | `list.header_background` | SCOPED | «list» `visuals.table.header_fill` |  |
 | `list.header(NONE).min_size[1]` | `list.header_height` | DERIVED | → T18(e) |  |
 | `list.header(PRESSED).fill` | `list.header_active_background` | DERIVED | → T18(a) | hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so the showcase draws the header sections' fills |
 | `list.header_label(NONE).color` | `list.header_font.color` | SCOPED | «list» `visuals.widgets.active.fg_stroke.color` |  |
@@ -554,15 +554,15 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `list.header_label(NONE).size_px` | `list.header_font.size` | DERIVED | → T18(e) |  |
 | `list.header_label(NONE).style` | `list.header_font.style` | DERIVED | → T18(a) | probe `"italic"` |
 | `list.header_label(NONE).weight` | `list.header_font.weight` | DERIVED | → T18(a) | probe `700` |
-| `list.header_separator(NONE).fill` | `list.header_separator_color` | DERIVED | → T18(a) | per call: the showcase draws the Basic table's line under the header and its column line over the header in it, laid over the header's fill, the column line below in list.grid_color; egui_extras' TableBuilder draws one column line through header and body in noninteractive.bg_stroke (egui_extras-0.37.0/src/table.rs:891-900) |
-| `list.highlight(HOVER).fill` | `list.hover_background` | SCOPED | «list» `visuals.widgets.hovered.bg_fill` |  |
-| `list.highlight(HOVER).stroke.color` | `list.hover_border_color` | DERIVED | → T18(a) | per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row per cell with no stroke (egui_extras-0.37.0/src/layout.rs:145-151); probe `"#ff000080"` |
+| `list.header_separator(NONE).fill` | `list.header_separator_color` | SCOPED | «list» `visuals.table.header_stroke.color` | the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so the showcase draws it per call on the Basic table |
+| `list.highlight(HOVER).fill` | `list.hover_background` | SCOPED | «list» `visuals.widgets.hovered.bg_fill`; «list» `visuals.table.hovered_row_fill` |  |
+| `list.highlight(HOVER).stroke.color` | `list.hover_border_color` | DERIVED | → T18(a) | per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row with no stroke (egui_extras-0.38.0/src/layout.rs:281-298); probe `"#ff000080"` |
 | `list.highlight(NONE).margin.bottom` | `list.border.padding.bottom` | DERIVED | → T18(a) | only on `kde-breeze`; probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `list.highlight(NONE).margin.left` | `list.border.padding.left` | DERIVED | → T18(a) | only on `kde-breeze`; probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `list.highlight(NONE).margin.right` | `list.border.padding.right` | DERIVED | → T18(a) | only on `kde-breeze`; probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `list.highlight(NONE).margin.top` | `list.border.padding.top` | DERIVED | → T18(a) | only on `kde-breeze`; probe `{ bottom = 5.0, left = 5.0, right = 5.0, top = 5.0 }` |
 | `list.highlight(PRESSED).fill` | — (a home of the 0.8.0 model alone) | SCOPED | «list» `visuals.widgets.active.bg_fill` (when: a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)) | a home of the 0.8.0 model alone: 0.7.2's \[list\] has no pressed row fill; the fill a rule states for PRESSED (mapping::build::cell_source), else egui's own (0.8.0 spec §10, rule 0) |
-| `list.highlight(SELECTED).fill` | `list.selection_background` | SCOPED | «list» `visuals.selection.bg_fill` |  |
+| `list.highlight(SELECTED).fill` | `list.selection_background` | SCOPED | «list» `visuals.selection.bg_fill`; «list» `visuals.table.selected_row_fill` |  |
 | `list.item_label(DISABLED).color` | `list.disabled_text_color` | SCOPED | «list:disabled» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `list.item_label(HOVER).color` | `list.hover_text_color` | DERIVED | → T18(a) |  |
 | `list.item_label(NONE).color` | `list.item_font.color` | SCOPED | «list» `visuals.widgets.noninteractive.fg_stroke.color` |  |
@@ -573,11 +573,11 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `list.item_label(NONE).weight` | `list.item_font.weight` | DERIVED | → T18(c) | probe `700` |
 | `list.item_label(SELECTED).color` | `list.selection_text_color` | SCOPED | «list» `visuals.selection.stroke.color` |  |
 | `list.row(NONE).min_size[1]` | `list.row_height` | SCOPED | «list» `spacing.interact_size.y`; «list» `spacing.button_padding.y` (when: a one-line label and the padding overrun the stated list.row(NONE).min_size\[1\] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)) |  |
-| `list.row(NONE).padding.bottom` | `list.border.padding.bottom` | DERIVED | → T18(a) | not on `kde-breeze` |
-| `list.row(NONE).padding.left` | `list.border.padding.left` | DERIVED | → T18(a) | not on `kde-breeze` |
-| `list.row(NONE).padding.right` | `list.border.padding.right` | DERIVED | → T18(a) | not on `kde-breeze` |
-| `list.row(NONE).padding.top` | `list.border.padding.top` | DERIVED | → T18(a) | not on `kde-breeze` |
-| `list.row(NONE; alternate=true).fill` | `list.alternate_row_background` | DIRECT | `visuals.faint_bg_color` |  |
+| `list.row(NONE).padding.bottom` | `list.border.padding.bottom` | SCOPED | «list» `visuals.table.cell_margin.bottom` | not on `kde-breeze` |
+| `list.row(NONE).padding.left` | `list.border.padding.left` | SCOPED | «list» `visuals.table.cell_margin.left` | not on `kde-breeze` |
+| `list.row(NONE).padding.right` | `list.border.padding.right` | SCOPED | «list» `visuals.table.cell_margin.right` | not on `kde-breeze` |
+| `list.row(NONE).padding.top` | `list.border.padding.top` | SCOPED | «list» `visuals.table.cell_margin.top` | not on `kde-breeze` |
+| `list.row(NONE; alternate=true).fill` | `list.alternate_row_background` | DIRECT | `visuals.faint_bg_color`; «list» `visuals.table.stripe_fill` |  |
 | `text_area.disabled_opacity` | `input.disabled_opacity` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.field(DISABLED).fill` | `input.disabled_background` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.field(FOCUSED).stroke.color` | `input.focus_border_color` | DERIVED | → T18(h) |  |
@@ -634,7 +634,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `scrollbar.track(NONE; orientation=Vertical).max_size[0]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5) |  |
 | `scrollbar.track(NONE; orientation=Vertical).min_size[0]` | `scrollbar.groove_width` | DERIVED | `spacing.scroll.bar_width` (when: overlay mode, or a thumb wider than the groove, §6.5); `spacing.scroll.bar_inner_margin` (when: not overlay mode, §6.5); `spacing.scroll.bar_outer_margin` (when: not overlay mode, §6.5); `spacing.scroll.floating_width` (when: not overlay mode, or a thumb no wider than the groove, §6.5) |  |
 | `separator.color` | `separator.line_color` | SCOPED | «separator» `visuals.widgets.noninteractive.bg_stroke.color` |  |
-| `separator.thickness` | `separator.line_width` | SCOPED | «separator» `visuals.widgets.noninteractive.bg_stroke.width` |  |
+| `separator.thickness` | `separator.line_width` | SCOPED | «separator» `visuals.widgets.noninteractive.bg_stroke.width`; «list» `visuals.table.header_stroke.width`; «list» `visuals.table.column_stroke.width`; «list» `visuals.table.resize_stroke.width` |  |
 | `slider.active_track(DISABLED).fill` | `slider.disabled_fill_color` | SCOPED | «slider:disabled» `visuals.selection.bg_fill` (when: stated; else the resting fill stays) |  |
 | `slider.active_track(NONE).fill` | `slider.fill_color` | SCOPED | «slider» `visuals.selection.bg_fill`; `visuals.slider_trailing_fill` (when: never: written true in the base style, which every cell inherits, §5.9); «slider:disabled» `visuals.selection.bg_fill` (when: no rule states the fill for DISABLED; else slider.active_track(DISABLED).fill) |  |
 | `slider.disabled_opacity` | `slider.disabled_opacity` | SCOPED | «slider» `visuals.disabled_alpha`; «slider:disabled» `visuals.disabled_alpha` |  |
@@ -865,6 +865,20 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.selection.bg_fill` | `colors.selection.background` |  | `button.body(DISABLED; variant=Primary).fill` «button:disabled», `button.body(NONE; variant=Primary).fill` «button», `button.body(NONE; variant=Primary).fill` «button:disabled», `colors.text_selection.background` «input», `list.highlight(SELECTED).fill` «list», `progress_bar.fill(NONE).fill` «progress_bar», `segmented_control.segment(SELECTED).fill` «segmented_control», `sidebar.item(SELECTED).fill` «sidebar», `slider.active_track(DISABLED).fill` «slider:disabled», `slider.active_track(NONE).fill` «slider», `slider.active_track(NONE).fill` «slider:disabled», `switch.track(CHECKED).fill` «switch», `switch.track(DISABLED|CHECKED).fill` «switch:disabled», `tab.tab(SELECTED).fill` «tab» |
 | `visuals.selection.stroke.color` | `colors.selection.foreground` |  | `button.body(DISABLED; variant=Primary).fill` «button:disabled», `button.label(DISABLED; variant=Primary).color` «button:disabled», `button.label(NONE; variant=Primary).color` «button», `button.label(NONE; variant=Primary).color` «button:disabled», `colors.text_selection.foreground` «input», `list.item_label(SELECTED).color` «list», `segmented_control.label(SELECTED).color` «segmented_control», `sidebar.item_label(SELECTED).color` «sidebar», `tab.label(SELECTED).color` «tab» |
 | `visuals.slider_trailing_fill` | — (a constant this crate writes) | `slider.active_track(NONE).fill` forces it: written true in the base style, which every cell inherits, §5.9 |  |
+| `visuals.table.cell_margin.bottom` | — (egui's own value stands) |  | `list.row(NONE).padding.bottom` «list» |
+| `visuals.table.cell_margin.left` | — (egui's own value stands) |  | `list.row(NONE).padding.left` «list» |
+| `visuals.table.cell_margin.right` | — (egui's own value stands) |  | `list.row(NONE).padding.right` «list» |
+| `visuals.table.cell_margin.top` | — (egui's own value stands) |  | `list.row(NONE).padding.top` «list» |
+| `visuals.table.column_stroke.color` | — (egui's own value stands) |  | `list.grid_color` «list» |
+| `visuals.table.column_stroke.width` | — (egui's own value stands) |  | `separator.thickness` «list» |
+| `visuals.table.header_fill` | — (egui's own value stands) |  | `list.header(NONE).fill` «list» |
+| `visuals.table.header_stroke.color` | — (egui's own value stands) |  | `list.grid_color` «list», `list.header_separator(NONE).fill` «list» |
+| `visuals.table.header_stroke.width` | — (egui's own value stands) |  | `separator.thickness` «list» |
+| `visuals.table.hovered_row_fill` | — (egui's own value stands) |  | `list.highlight(HOVER).fill` «list» |
+| `visuals.table.resize_stroke.color` | — (egui's own value stands) |  | `list.grid_color` «list» |
+| `visuals.table.resize_stroke.width` | — (egui's own value stands) |  | `separator.thickness` «list» |
+| `visuals.table.selected_row_fill` | — (egui's own value stands) |  | `list.highlight(SELECTED).fill` «list» |
+| `visuals.table.stripe_fill` | — (egui's own value stands) |  | `list.row(NONE; alternate=true).fill` «list» |
 | `visuals.text_cursor.blink` | — (a formula's result) | `caret.blink_off_ms` |  |
 | `visuals.text_cursor.off_duration` | `caret.blink_off_ms` |  |  |
 | `visuals.text_cursor.on_duration` | — (a formula's result) | `caret.blink_off_ms`, `caret.blink_on_ms` |  |

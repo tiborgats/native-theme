@@ -3395,7 +3395,12 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "l
 ["list.grid_color"]
 leaf    = "list.grid_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" }]
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
+  { path = "visuals.table.column_stroke.color", scope = "list" },
+  { path = "visuals.table.resize_stroke.color", scope = "list" },
+  { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
+]
 
 ["list.header(HOVER).fill"]
 leaf    = "list.header_hover_background"
@@ -3405,8 +3410,8 @@ note      = "hovered and pressed: egui_extras' header row has no such state (egu
 
 ["list.header(NONE).fill"]
 leaf    = "list.header_background"
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
 
 ["list.header(NONE).min_size[1]"]
 leaf    = "list.header_height"
@@ -3455,20 +3460,23 @@ probe     = 700
 
 ["list.header_separator(NONE).fill"]
 leaf    = "list.header_separator_color"
-verdict   = "derived"
-tested_by = "T18(a)"
-note      = "per call: the showcase draws the Basic table's line under the header and its column line over the header in it, laid over the header's fill, the column line below in list.grid_color; egui_extras' TableBuilder draws one column line through header and body in noninteractive.bg_stroke (egui_extras-0.37.0/src/table.rs:891-900)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
+note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so the showcase draws it per call on the Basic table"
 
 ["list.highlight(HOVER).fill"]
 leaf    = "list.hover_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.hovered.bg_fill", scope = "list" }]
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_fill", scope = "list" },
+  { path = "visuals.table.hovered_row_fill", scope = "list" },
+]
 
 ["list.highlight(HOVER).stroke.color"]
 leaf    = "list.hover_border_color"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row per cell with no stroke (egui_extras-0.37.0/src/layout.rs:145-151)"
+note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row with no stroke (egui_extras-0.38.0/src/layout.rs:281-298)"
 probe   = "#ff000080"
 
 ["list.highlight(PRESSED).fill"]
@@ -3507,7 +3515,10 @@ probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 ["list.highlight(SELECTED).fill"]
 leaf    = "list.selection_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.selection.bg_fill", scope = "list" }]
+sinks   = [
+  { path = "visuals.selection.bg_fill", scope = "list" },
+  { path = "visuals.table.selected_row_fill", scope = "list" },
+]
 
 ["list.item_label(DISABLED).color"]
 leaf    = "list.disabled_text_color"
@@ -3572,31 +3583,34 @@ sinks   = [
 ["list.row(NONE).padding.bottom"]
 leaf    = "list.border.padding.bottom"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.bottom", scope = "list" }]
 
 ["list.row(NONE).padding.left"]
 leaf    = "list.border.padding.left"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.left", scope = "list" }]
 
 ["list.row(NONE).padding.right"]
 leaf    = "list.border.padding.right"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.right", scope = "list" }]
 
 ["list.row(NONE).padding.top"]
 leaf    = "list.border.padding.top"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.top", scope = "list" }]
 
 ["list.row(NONE; alternate=true).fill"]
 leaf    = "list.alternate_row_background"
 verdict = "direct"
-sinks   = [{ path = "visuals.faint_bg_color" }]
+sinks   = [
+  { path = "visuals.faint_bg_color" },
+  { path = "visuals.table.stripe_fill", scope = "list" },
+]
 
 ["text_area.disabled_opacity"]
 leaf    = "input.disabled_opacity"
@@ -3952,7 +3966,12 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "s
 ["separator.thickness"]
 leaf    = "separator.line_width"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" }]
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" },
+  { path = "visuals.table.header_stroke.width", scope = "list" },
+  { path = "visuals.table.column_stroke.width", scope = "list" },
+  { path = "visuals.table.resize_stroke.width", scope = "list" },
+]
 
 ["slider.active_track(DISABLED).fill"]
 leaf    = "slider.disabled_fill_color"

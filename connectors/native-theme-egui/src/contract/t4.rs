@@ -435,6 +435,7 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> B
             s.path.contains("inner_margin.")
                 || s.path.starts_with("spacing.window_margin.")
                 || s.path.starts_with("spacing.menu_margin.")
+                || s.path.starts_with("visuals.table.cell_margin.")
         });
         for (a, b) in own.iter().zip(case) {
             let (Ok(before), Ok(Native::Number(v))) = (at_home(a, home), at_home(b, home)) else {

@@ -1030,6 +1030,33 @@ fn list(
     set_color(&mut s.visuals.widgets.active.fg_stroke.color, l.header_text); // `strong_text_color` (§5.4)
     slot_size(s, TextStyle::Body, l.item.size, own, notes);
     fit_row_padding(s, l.row_height, TextStyle::Body, cx);
+    // egui_extras' table (egui-0.38.0/src/style/table_style.rs, `TableStyle`)
+    let own_table = &own.visuals.table;
+    let table = &mut s.visuals.table;
+    set_color(&mut table.header_fill, l.table_header);
+    for (line, own_line, color) in [
+        (
+            &mut table.header_stroke,
+            own_table.header_stroke,
+            l.table_header_line.or(l.grid),
+        ),
+        (&mut table.column_stroke, own_table.column_stroke, l.grid),
+    ] {
+        set_color(&mut line.color, color);
+        set_length(&mut line.width, src.separator.width, own_line.width, notes);
+    }
+    table.resize_stroke = Some(table.column_stroke);
+    // a row's fill is written as given (§6.1)
+    let [hovered, selected] = l.table_row;
+    table.hovered_row_fill = hovered.map(to_color32);
+    table.selected_row_fill = selected.map(to_color32);
+    table.stripe_fill = l.table_stripe.map(to_color32);
+    table.cell_margin = margin_of(
+        l.table_padding.paths,
+        own_table.cell_margin,
+        l.table_padding.values,
+        notes,
+    );
 }
 
 fn separator(s: &mut egui::Style, own: &egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
@@ -1299,13 +1326,14 @@ fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
 mod tests {
     use egui::{FontFamily, FontId, TextStyle};
     use native_theme::{
-        ButtonQuery, IconStated, PartStated, PartStyle, Preset, ResolvedTheme, Stroke, TextStated,
-        TextStyle as NtText, Theme, ThemeContext, WidgetState as S,
+        ButtonQuery, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, Preset,
+        ResolvedTheme, Stroke, TextStated, TextStyle as NtText, Theme, ThemeContext,
+        WidgetState as S,
     };
 
     use super::*;
     use crate::Note;
-    use crate::convert::{to_corner_radius, unit_interval};
+    use crate::convert::{i8_from_f32_saturating, to_corner_radius, unit_interval};
     use crate::mapping::build::{base_source, cell_source};
     use crate::style::base::base_style_from;
     use crate::{
@@ -3047,6 +3075,44 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    /// The table's cell margin under every bundled preset, kde-breeze among them, whose padding
+    /// rows T10 leaves out (`not_on`): egui's own with each side the table's row states laid
+    /// over it, rounded as `to_margin` rounds.
+    #[test]
+    fn the_list_cells_table_margin_is_the_table_rows_padding() {
+        let mut stated = 0usize;
+        for (preset, scheme) in every() {
+            let at = format!("{preset:?} {scheme:?}");
+            let r = resolved(preset, scheme);
+            let (c, _, _) = cell(&r, scheme, Role::List);
+            let own = scheme.default_style().visuals.table.cell_margin;
+            let row = ListQuery::new(S::NONE).variant(ListKind {
+                variant: ListVariant::Table,
+                alternate: false,
+            });
+            let [top, right, bottom, left] = sides_of(&r.list.row(row));
+            let side = |v: Option<f32>, own: i8| v.map_or(own, i8_from_f32_saturating);
+            assert_eq!(
+                c.visuals.table.cell_margin,
+                egui::Margin {
+                    left: side(left, own.left),
+                    right: side(right, own.right),
+                    top: side(top, own.top),
+                    bottom: side(bottom, own.bottom),
+                },
+                "{at}"
+            );
+            if preset == Preset::KdeBreeze {
+                assert!(
+                    [top, right, bottom, left].iter().all(Option::is_some),
+                    "{at}: the preset T10 leaves out states every side"
+                );
+                stated += 1;
+            }
+        }
+        assert_eq!(stated, 2, "kde-breeze in both schemes");
     }
 
     /// §5.5's Separator rows: the line's own colour, no opacity fold (§5.1), and its width.
