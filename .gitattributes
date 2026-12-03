@@ -5,3 +5,6 @@ docs/assets/*.svg binary
 # files to CRLF otherwise).
 native-theme/tests/snapshots/** text eol=lf
 native-theme/tests/vectors/** text eol=lf
+
+# The egui connector's mapping document is generated and compared byte for byte with a fresh render: keep LF, as above.
+connectors/native-theme-egui/src/mapping.md text eol=lf

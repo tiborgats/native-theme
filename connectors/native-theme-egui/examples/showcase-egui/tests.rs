@@ -3884,17 +3884,13 @@ fn the_code_view_follows_the_scheme() -> Result<(), String> {
         "the code view kept the light scheme's colours"
     );
 
-    // A preset whose `Monospace` slot differs from the test preset's, installed.
+    // A preset whose `Monospace` slot differs from the test preset's, installed on any platform:
+    // the presets one platform offers need not hold one.
     let before = monospace(&harness);
     let system = &Err("not read by the test".to_owned());
-    let other = harness
-        .state()
-        .theme_rows()
-        .into_iter()
-        .filter_map(|(choice, _)| match choice {
-            ThemeChoice::Preset(key) => Some(key),
-            ThemeChoice::Default => None,
-        })
+    let other = native_theme::Preset::ALL
+        .iter()
+        .map(|preset| preset.as_str())
         .find(|key| {
             preset_atlas_on(key, system).is_ok_and(|atlas| {
                 let probe = egui::Context::default();
@@ -3903,10 +3899,8 @@ fn the_code_view_follows_the_scheme() -> Result<(), String> {
                 egui::TextStyle::Monospace.resolve(&probe.global_style()) != before
             })
         })
-        .ok_or("no preset the Theme row offers has another monospace font")?;
-    harness.state_mut().settings.theme = ThemeChoice::Preset(other);
-    harness.state_mut().install(&ctx);
-    harness.run_steps(3);
+        .ok_or("no bundled preset has another monospace font")?;
+    install_under(&mut harness, egui::Theme::Dark, other);
     assert_ne!(monospace(&harness), before);
     assert_eq!(
         font(&harness),
@@ -4486,7 +4480,7 @@ fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gap
 /// `layout.container_margin`, as the gpui showcase's panel does, where egui's own panel margin
 /// stood: windows-11 states the horizontal sides alone, so the panel's top and bottom are the
 /// margin, and Widget Info says so (I m3, J m3 (a)); adwaita states all four, and the panel
-/// keeps them. windows-11 is a preset of another platform here, so it is installed directly.
+/// keeps them. No platform offers both presets, so each is installed directly.
 #[test]
 fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -4535,11 +4529,7 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
         element_notes(&harness, "chrome.side_panel")
     );
 
-    let mut harness = open(
-        egui::Theme::Light,
-        cli(&[("--theme", "adwaita"), ("--tab", "basic")]),
-    );
-    harness.run_steps(4);
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
     let ([top, _, bottom, left], _) = sides(&harness)?;
     let (Some(top), Some(bottom), Some(left)) = (top, bottom, left) else {
         return Err("adwaita does not state every side of sidebar.container(NONE).padding".into());
@@ -12974,26 +12964,68 @@ fn every_role_and_surface_is_demonstrated() {
 fn the_chrome_reports_itself() -> Result<(), String> {
     // Under every bundled preset, installed on any platform.
     let mut ownless = Vec::new();
+    let mut expected = Vec::new();
     for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
-        ownless.extend(
-            chrome_reports_itself_under(preset)?
-                .into_iter()
-                .map(|kind| (preset, kind)),
-        );
+        let (parts, tabs_fill) = chrome_reports_itself_under(preset)?;
+        ownless.extend(parts.into_iter().map(|kind| (preset, kind)));
+        if tabs_fill {
+            expected.extend(
+                CHROME_WITHOUT_A_POINT
+                    .iter()
+                    .copied()
+                    .filter(|(listed, _)| *listed == preset),
+            );
+        }
     }
     assert_eq!(
-        ownless, CHROME_WITHOUT_A_POINT,
+        ownless, expected,
         "the chrome parts with no point of their own"
     );
     Ok(())
 }
 
-/// The chrome parts egui leaves no point of their own, by preset: macos-tahoe's page tab row
-/// (measured at 1280 × 720: the strip 304-1280 × 63-87, no margin, `layout.container_margin`
-/// unstated; its twelve tabs as tall as the strip and `item_spacing.x` 8 apart, the Pages
-/// button 1241-1280, 63.5-86.5), where every gap, narrower than twice egui's interact radius
-/// of 5, is within the radius of a tab or the button, which egui so counts under the pointer.
+/// The chrome parts egui leaves no point of their own where the page tabs fill their strip
+/// ([`page_tabs_fill_their_strip`]), by preset: macos-tahoe's page tab row (no margin,
+/// `layout.container_margin` unstated; its tabs as tall as the strip and `item_spacing.x` 8
+/// apart), where every gap, narrower than twice egui's interact radius of 5, is within the
+/// radius of a tab or the Pages button, which egui so counts under the pointer. Whether the
+/// tabs reach as far as that button depends on the widths of the host's font: in a narrower
+/// one the strip keeps points between the last tab and the button, and has to show itself.
 const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[("macos-tahoe", "TabBar · Pages")];
+
+/// Each point's centre from `from` to `to`.
+fn point_centres(from: f32, to: f32) -> impl Iterator<Item = f32> {
+    (0_u16..)
+        .map(move |i| from + f32::from(i) + 0.5)
+        .take_while(move |v| *v < to)
+}
+
+/// Whether the page tabs and the Pages button leave no point of their strip: at each point's
+/// centre across it one of them, with egui's interact radius `radius` around it, covers the
+/// strip's whole height.
+fn page_tabs_fill_their_strip(harness: &Harness<'_, App>, radius: f32) -> Result<bool, String> {
+    let rects = |kinds: &[&str]| -> Vec<egui::Rect> {
+        harness
+            .state()
+            .registry
+            .records()
+            .iter()
+            .filter(|r| kinds.contains(&r.info.kind))
+            .map(|r| r.rect)
+            .collect()
+    };
+    let strip = rects(&["TabBar · Pages"])
+        .first()
+        .copied()
+        .ok_or("no TabBar · Pages record")?;
+    let items: Vec<egui::Rect> = rects(&["Tab · Page", "Menu button · Pages"])
+        .into_iter()
+        .map(|r| r.expand(radius))
+        .filter(|r| r.top() <= strip.top() && r.bottom() >= strip.bottom())
+        .collect();
+    Ok(point_centres(strip.left(), strip.right())
+        .all(|x| items.iter().any(|r| r.x_range().contains(x))))
+}
 
 /// Each chrome part under `preset` light has a point of its own, and hovered there Widget Info
 /// shows it: a point inside the part, inside no smaller record and outside the interact radius
@@ -13004,10 +13036,12 @@ const CHROME_WITHOUT_A_POINT: &[(&str, &str)] = &[("macos-tahoe", "TabBar · Pag
 /// `interact`, `egui-0.37.0/src/interaction.rs`, chains `hits.click` and `hits.drag` into
 /// `contains_pointer`), so the radius keeps a point from a clickable record alone, not from a
 /// container. The points are each point's centre of the part, fine enough for the few points a
-/// margin leaves. The parts with no such point come back.
-fn chrome_reports_itself_under(preset: &str) -> Result<Vec<&'static str>, String> {
+/// margin leaves. The parts with no such point come back, and whether the page tabs fill their
+/// strip ([`page_tabs_fill_their_strip`]).
+fn chrome_reports_itself_under(preset: &str) -> Result<(Vec<&'static str>, bool), String> {
     let mut harness = open_page_under(Page::Buttons, egui::Theme::Light, preset);
     let radius = harness.ctx.global_style().interaction.interact_radius;
+    let tabs_fill = page_tabs_fill_their_strip(&harness, radius)?;
     // The inspector's content is the hold zone, where nothing is chosen (§10.4).
     let hold = harness
         .state()
@@ -13054,13 +13088,8 @@ fn chrome_reports_itself_under(preset: &str) -> Result<Vec<&'static str>, String
             })
             .filter(|r| r.intersects(rect))
             .collect();
-        let along = |from: f32, to: f32| {
-            (0_u16..)
-                .map(move |i| from + f32::from(i) + 0.5)
-                .take_while(move |v| *v < to)
-        };
-        let Some(point) = along(rect.left(), rect.right())
-            .flat_map(|x| along(rect.top(), rect.bottom()).map(move |y| egui::pos2(x, y)))
+        let Some(point) = point_centres(rect.left(), rect.right())
+            .flat_map(|x| point_centres(rect.top(), rect.bottom()).map(move |y| egui::pos2(x, y)))
             .find(|p| !hold.contains(*p) && !smaller.iter().any(|r| r.contains(*p)))
         else {
             ownless.push(kind);
@@ -13081,7 +13110,7 @@ fn chrome_reports_itself_under(preset: &str) -> Result<Vec<&'static str>, String
         harness.query_all_by_label(&title).next().is_some(),
         "{preset}: the status bar does not show the title"
     );
-    Ok(ownless)
+    Ok((ownless, tabs_fill))
 }
 
 /// The exact call list of §13.2; a numeric literal among a call's arguments is the finding.
@@ -13331,49 +13360,89 @@ fn listed_elements() -> Vec<crate::elements::ShowcaseElement> {
     elements.unwrap_or_default()
 }
 
-/// Whether this build carries an icon set: without `material-icons`, `lucide-icons` and
-/// `system-icons` no icon loads, so the showcase draws no icon element (a tool button shows its
-/// label instead).
-const ICONS_BUILT: bool = cfg!(any(
-    feature = "material-icons",
-    feature = "lucide-icons",
-    feature = "system-icons"
-));
+/// Whether this build loads the icons of `set`: without its feature none does, so the showcase
+/// draws no icon element (a tool button shows its label instead).
+fn icon_set_built(set: native_theme::icons::IconSet) -> bool {
+    use native_theme::icons::IconSet;
+    match set {
+        IconSet::Material => cfg!(feature = "material-icons"),
+        IconSet::Lucide => cfg!(feature = "lucide-icons"),
+        _ => cfg!(feature = "system-icons"),
+    }
+}
 
-/// The list's elements that are an icon itself: a `.icon` part, or one of the Icons group's three
-/// sizes.
-fn is_icon_element(id: &str) -> bool {
-    id.ends_with(".icon")
-        || matches!(
-            id,
-            "basic.icons.small" | "basic.icons.toolbar" | "basic.icons.large"
-        )
+/// Whether the showcase draws the icon element `id` of the list from `set`: whether `set` names
+/// the icon. `None` for an element that is no icon. The named chrome icons have no SF Symbol and
+/// no Segoe glyph (`demo::ChromeIcon`), and SF Symbols has no open folder
+/// (`native_theme::icons::icon_name`); every other icon is of a role each set has to name.
+fn icon_drawn_from(id: &str, set: native_theme::icons::IconSet) -> Option<bool> {
+    use crate::demo::ChromeIcon;
+    use native_theme::icons::{IconProvider as _, IconRole, icon_name};
+    let named = match id {
+        "chrome.toolbar.command_palette.icon" => ChromeIcon::SquareTerminal.icon_name(set),
+        "chrome.toolbar.reload_theme.icon" => ChromeIcon::RotateCw.icon_name(set),
+        "chrome.status_bar.toggle.icon" => ChromeIcon::PanelLeft.icon_name(set),
+        "basic.icons.small" | "basic.icons.toolbar" | "basic.icons.large" => {
+            icon_name(IconRole::FolderOpen, set)
+        }
+        _ if id.ends_with(".icon") => return Some(icon_set_built(set)),
+        _ => return None,
+    };
+    Some(icon_set_built(set) && named.is_some())
 }
 
 /// R11 §C: the layout dump holds exactly the list's elements the showcase draws. On the Basic
 /// page at rest every element of the list is drawn but those shown only under a condition
 /// (`when`: an open menu, a hover, a tooltip), and the showcase places no id the list lacks;
 /// each parent the list measures an element against is placed where the element is. Under
-/// adwaita, whose page has the five columns the list names (`basic.column_5`).
+/// adwaita, whose page has the five columns the list names (`basic.column_5`). An icon is drawn
+/// exactly where the chosen set names it ([`icon_drawn_from`]): under the icon choice the theme
+/// makes, the host's own set where no Adwaita icon theme is installed, and under each bundled
+/// set this build carries, which has every icon on any platform. A chrome button without its
+/// icon shows its label in its place.
 #[test]
 fn the_layout_dump_names_every_listed_element_the_basic_page_draws() {
+    use native_theme::icons::IconSet;
     let elements = listed_elements();
     let ids: BTreeSet<&str> = elements.iter().map(|e| e.id.as_str()).collect();
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let harness = open_page_under(Page::Basic, theme, "adwaita");
+    let bundled = [
+        (IconSet::Material, IconSetChoice::Material),
+        (IconSet::Lucide, IconSetChoice::Lucide),
+    ]
+    .into_iter()
+    .filter(|(set, _)| icon_set_built(*set))
+    .map(|(_, choice)| Some(choice));
+    let choices: Vec<Option<IconSetChoice>> = std::iter::once(None).chain(bundled).collect();
+    for (theme, choice) in [egui::Theme::Light, egui::Theme::Dark]
+        .into_iter()
+        .flat_map(|theme| choices.iter().map(move |choice| (theme, choice)))
+    {
+        let mut harness = open_page_under(Page::Basic, theme, "adwaita");
+        if let Some(choice) = choice {
+            harness.state_mut().settings.pick_icon(Some(choice.clone()));
+            harness.run_steps(SETTLE);
+        }
+        let (set, _) = harness.state().chosen_icons();
+        let under = format!("{theme:?}, {}", set.name());
         let places = harness.state().registry.places();
         let unknown: Vec<&String> = places
             .keys()
             .filter(|id| !ids.contains(id.as_str()))
             .collect();
-        assert!(unknown.is_empty(), "placed but not listed: {unknown:?}");
+        assert!(
+            unknown.is_empty(),
+            "{under}: placed but not listed: {unknown:?}"
+        );
         let missing: Vec<&str> = elements
             .iter()
             .filter(|e| e.when.is_none() && !places.contains_key(&e.id))
-            .filter(|e| ICONS_BUILT || !is_icon_element(&e.id))
+            .filter(|e| icon_drawn_from(&e.id, set) != Some(false))
             .map(|e| e.id.as_str())
             .collect();
-        assert!(missing.is_empty(), "listed but not placed: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "{under}: listed but not placed: {missing:?}"
+        );
         for element in &elements {
             let placed = places.get(&element.id);
             let parent = places.get(&element.parent);
@@ -13381,11 +13450,37 @@ fn the_layout_dump_names_every_listed_element_the_basic_page_draws() {
                 placed.is_none()
                     || element.parent == "window"
                     || parent.is_some()
-                    || (!ICONS_BUILT && is_icon_element(&element.parent)),
-                "{} is placed but its parent {} is not",
+                    || icon_drawn_from(&element.parent, set) == Some(false),
+                "{under}: {} is placed but its parent {} is not",
                 element.id,
                 element.parent
             );
+            if icon_drawn_from(&element.id, set) != Some(false) {
+                continue;
+            }
+            assert!(
+                placed.is_none(),
+                "{under}: {} is placed, but the set has no such icon",
+                element.id
+            );
+            let button = element
+                .id
+                .strip_suffix(".icon")
+                .filter(|id| id.starts_with("chrome.toolbar.") || id.starts_with("chrome.status_"));
+            if let Some(button) = button {
+                let kinds: Vec<&str> = harness
+                    .state()
+                    .registry
+                    .records()
+                    .iter()
+                    .filter(|r| r.info.element.as_deref() == Some(button))
+                    .map(|r| r.info.kind)
+                    .collect();
+                assert!(
+                    !kinds.is_empty() && kinds.iter().all(|k| k.contains("labelled")),
+                    "{under}: {button} without its icon shows no label: {kinds:?}"
+                );
+            }
         }
     }
 }
