@@ -975,7 +975,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "theme silence: material-3 states no list.row(NONE).padding above or below and no list.row(NONE).min_size[1] (only the left and right sides, 16), so a table row is its line box and each toolkit's own cell padding above and below it: gpui-component's table cell padding at the default size, 4 (gpui-component 0.10.0 src/sizing.rs:89-94; demo::files_table), half the scope's item_spacing.y in egui, as egui_extras lays its cells item_spacing apart (egui_extras 0.37.0 src/layout.rs:98-104; 3 on material-3, whose layout.widget_gap is 6), and none in iced, whose Basic table is built of containers, which pad nothing (iced_widget 0.14.2 src/container.rs:95); the frame and the rows below follow"
+reason = "theme silence: material-3 states no list.row(NONE).padding above or below and no list.row(NONE).min_size[1] (only the left and right sides, 16), so a table row is its line box and each toolkit's own cell padding above and below it: gpui-component's table cell padding at the default size, 4 (gpui-component 0.10.0 src/sizing.rs:89-94; demo::files_table), the cell margin in egui, which egui_extras lays round each cell's content (visuals.table.cell_margin, egui's own 2 above and below where the theme states no side, egui 0.38.0 src/style/table_style.rs, TableStyle::default), and none in iced, whose Basic table is built of containers, which pad nothing (iced_widget 0.14.2 src/container.rs:95); the frame and the rows below follow"
 keys = [
     "material-3:basic.table.frame.h",
     "material-3:basic.table.row_1.h",

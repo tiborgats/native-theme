@@ -2134,7 +2134,7 @@ pub(crate) fn list_frame(r: Option<&ResolvedTheme>, variant: ListVariant) -> (eg
 
 /// `inner`, the radius of [`list_frame`]'s inside, on the corners `[nw, ne, sw, se]` marks,
 /// square on the others: a fill where a row meets the frame keeps inside the frame's arcs.
-fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::CornerRadius {
+pub(crate) fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::CornerRadius {
     let radius = to_corner_radius(egui::CornerRadius::ZERO, inner);
     let at = |rounded: bool, r: u8| if rounded { r } else { 0 };
     egui::CornerRadius {
@@ -2155,21 +2155,21 @@ fn inner_corners(inner: f32, [nw, ne, sw, se]: [bool; 4]) -> egui::CornerRadius 
 /// font as drawn, in `list.item_label(NONE)` (`list.header_label(NONE)`), `demo::line_box`,
 /// and the part's padding above and below it, its text the part's left padding in. A side the
 /// theme leaves unstated is `own`'s: for the list what egui gives a selectable row there, the
-/// scope's `button_padding` (`egui/src/widgets/button.rs:333-337`); for the table egui_extras'
-/// own cell inset ([`table_cell_inset`]). Without an installed 0.8.0 theme, egui's own line,
-/// the font's row height, padded by `own`.
+/// scope's `button_padding` (`egui/src/widgets/button.rs:333-337`); for the table the cell
+/// margin's ([`cell_margin`]). `own` is the top, right, bottom and left side. Without an installed
+/// 0.8.0 theme, egui's own line, the font's row height, padded by `own`.
 pub(crate) fn row_metrics(
     ui: &egui::Ui,
     r: Option<&ResolvedTheme>,
     (variant, header): (ListVariant, bool),
     font: &egui::FontId,
-    own: egui::Vec2,
+    [own_top, _, own_bottom, own_left]: [f32; 4],
     rule: f32,
 ) -> (f32, f32, f32) {
     let (height, inset, line) = match r {
         None => {
             let line = ui.ctx().fonts_mut(|f| f.row_height(font));
-            (line + own.y + own.y, own.x, line)
+            (line + own_top + own_bottom, own_left, line)
         }
         Some(r) => {
             let l = &r.list;
@@ -2183,7 +2183,7 @@ pub(crate) fn row_metrics(
                 (l.row(q), l.item_label(q), row_height)
             };
             let [top, _, bottom, left] = native_theme_egui::padding_of(&part);
-            let padding_y = top.unwrap_or(own.y) + bottom.unwrap_or(own.y);
+            let padding_y = top.unwrap_or(own_top) + bottom.unwrap_or(own_bottom);
             let line = demo::line_box(r, &label, font.size);
             let height = match stated {
                 Some(h) => {
@@ -2192,7 +2192,7 @@ pub(crate) fn row_metrics(
                 }
                 None => line + padding_y,
             };
-            (height, left.unwrap_or(own.x), line)
+            (height, left.unwrap_or(own_left), line)
         }
     };
     // On egui's layout grid (`emath::GUI_ROUNDING`), as `allocate_exact_size` lays each row out,
@@ -2423,12 +2423,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         "List",
         |ui, rows, reg| {
             let font = egui::TextStyle::Body.resolve(ui.style());
+            let padding = ui.spacing().button_padding;
             let (row_height, inset, line) = row_metrics(
                 ui,
                 r,
                 (ListVariant::Plain, false),
                 &font,
-                ui.spacing().button_padding,
+                [padding.y, padding.x, padding.y, padding.x],
                 0.0,
             );
             let (frame, inner_radius) = list_frame(r, ListVariant::Plain);
@@ -2671,71 +2672,43 @@ fn paint_cell_text(
     cell
 }
 
-/// egui_extras' own space between a table cell's painted background and its content, in `ui`,
-/// the table's scope (0.8.0 spec §10, rule 0, for a side of the cell padding the theme leaves
-/// unstated): half its `item_spacing` on each side, as egui_extras lays its cells
-/// `item_spacing.x` apart and its rows `item_spacing.y` apart (egui_extras-0.37.0
-/// `src/layout.rs:98-104`, `StripLayout::set_pos`; `src/table.rs:1033-1034`, `TableBody::rows`)
-/// and paints a cell's stripe and selection across the cell grown by half that spacing each
-/// way, so no gap shows between neighbouring cells (`src/layout.rs:125-127`, `gapless_rect`).
-pub(crate) fn table_cell_inset(ui: &egui::Ui) -> egui::Vec2 {
-    let spacing = ui.spacing().item_spacing;
-    egui::vec2(0.5 * spacing.x, 0.5 * spacing.y)
+/// The space round a table cell's content, top, right, bottom and left, in `ui`, the table's
+/// `Role::List` scope: `visuals.table.cell_margin`, the theme's `list.row(NONE)` padding of the
+/// table on a side it states and egui's own on one it does not (0.8.0 spec §10, rule 0), which
+/// egui_extras lays round each cell's inner rect and paints its fills across (egui_extras-0.38.0
+/// `src/layout.rs`, `StripLayout::outer_rect`, `StripLayout::add`).
+pub(crate) fn cell_margin(ui: &egui::Ui) -> [f32; 4] {
+    let margin = ui.visuals().table.cell_margin;
+    [margin.top, margin.right, margin.bottom, margin.left].map(f32::from)
 }
 
 /// A table cell's sides across, the Basic, Data and Theme Map tables' alike, of the installed
-/// 0.8.0 theme `r`, in `ui`, the table's scope: the header's and a body row's left and right
-/// padding, `list.header(NONE)` and `list.row(NONE)` of the table (`ListVariant::Table`), each
-/// side where the theme states it (0.8.0 spec §10, rule 0), else egui_extras' own, half the scope's
-/// `item_spacing.x` ([`table_cell_inset`]). egui_extras pads both sides of every cell by that
-/// half alike, as it lays its cells `item_spacing.x` apart (egui_extras-0.37.0
-/// `src/layout.rs:98-104`, `StripLayout::set_pos`; `src/table.rs:806-807`, a column's line half
-/// of it past its cells), so where the theme states a side of either part an egui_extras
-/// table is laid out with the scope's `item_spacing.x` 0 ([`Self::lay_out`]) and each cell's
-/// content between its own two sides, a cell's inner margin ([`Self::cell`]); where it states
-/// none, and without an installed 0.8.0 theme, egui_extras' own spacing stays and a cell's
-/// content is laid out as egui_extras lays it.
+/// 0.8.0 theme `r`, in `ui`, the table's scope: a body row's left and right side, the cell
+/// margin's ([`cell_margin`]), and the header's, `list.header(NONE)`'s padding of the table
+/// (`ListVariant::Table`) on a side the theme states, else a body row's. The Basic table draws
+/// them whole. An egui_extras table lays its margin round every cell of the header and the body
+/// alike (egui_extras-0.38.0 `src/table.rs`, `new_table_ui`), so a header cell adds what its side
+/// is larger by ([`Self::cell`]), and one smaller than the margin's cannot be drawn there: the
+/// cell shows the margin's, which a note on the table says ([`Self::header_cut`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CellSides {
     /// The header's left and right side.
     header: [f32; 2],
-    /// A body row's left and right side.
+    /// A body row's left and right side, the margin's.
     body: [f32; 2],
-    /// The scope's `item_spacing.x`, egui's own between the widgets of one cell, kept inside it.
-    spacing: f32,
-    /// Whether the theme states a side of either part.
-    stated: bool,
 }
 
 impl CellSides {
     pub(crate) fn of(ui: &egui::Ui, r: Option<&ResolvedTheme>) -> Self {
-        let own = table_cell_inset(ui).x;
-        let spacing = ui.spacing().item_spacing.x;
-        let Some(r) = r else {
-            return Self {
-                header: [own, own],
-                body: [own, own],
-                spacing,
-                stated: false,
-            };
-        };
-        let q = list_query(ListVariant::Table, NtState::NONE);
-        let across = |part: &native_theme::PartStyle| {
-            let [_, right, _, left] = native_theme_egui::padding_of(part);
-            (left, right)
-        };
-        let (header, body) = (across(&r.list.header(q)), across(&r.list.row(q)));
-        let stated = [header.0, header.1, body.0, body.1]
-            .iter()
-            .any(Option::is_some);
-        let sides =
-            |(left, right): (Option<f32>, Option<f32>)| [left.unwrap_or(own), right.unwrap_or(own)];
-        Self {
-            header: sides(header),
-            body: sides(body),
-            spacing,
-            stated,
-        }
+        let [_, right, _, left] = cell_margin(ui);
+        let body = [left, right];
+        let header = r.map_or(body, |r| {
+            let q = list_query(ListVariant::Table, NtState::NONE);
+            let [_, header_right, _, header_left] =
+                native_theme_egui::padding_of(&r.list.header(q));
+            [header_left.unwrap_or(left), header_right.unwrap_or(right)]
+        });
+        Self { header, body }
     }
 
     /// The left and right side of the header (`header`) or a body row.
@@ -2743,53 +2716,50 @@ impl CellSides {
         if header { self.header } else { self.body }
     }
 
-    /// The width the sides of a header (`header`) or body cell take inside an egui_extras
-    /// column: both where the theme states a side ([`Self::cell`]); else none, egui_extras'
-    /// own half spacing lying outside the column's width.
-    pub(crate) fn inside(&self, header: bool) -> f32 {
-        if self.stated {
-            self.sides(header).iter().sum()
-        } else {
-            0.0
-        }
+    /// Whether the header's left or right side is smaller than the margin's, which an egui_extras
+    /// table's header cell shows in its place.
+    pub(crate) fn header_cut(&self) -> bool {
+        let ([left, right], [own_left, own_right]) = (self.header, self.body);
+        left < own_left || right < own_right
     }
 
-    /// `ui`, the scope an egui_extras table is about to be laid out in, with its cells
-    /// `item_spacing.x` 0 apart where the theme states a side; else left as it is.
-    pub(crate) fn lay_out(&self, ui: &mut egui::Ui) {
-        if self.stated {
-            ui.spacing_mut().item_spacing.x = 0.0;
-        }
+    /// What a header (`header`) or body cell's left and right side add, inside an egui_extras
+    /// cell, to the margin egui_extras lays round it.
+    fn excess(&self, header: bool) -> [f32; 2] {
+        let ([left, right], [own_left, own_right]) = (self.sides(header), self.body);
+        [(left - own_left).max(0.0), (right - own_right).max(0.0)]
+    }
+
+    /// The width the sides of a header (`header`) or body cell take inside an egui_extras
+    /// column, whose width is its cells' inner width: what they add to the margin
+    /// ([`Self::cell`]), nothing in a body cell.
+    pub(crate) fn inside(&self, header: bool) -> f32 {
+        self.excess(header).iter().sum()
     }
 
     /// An egui_extras cell's content, `add`, in `ui`, the cell of the header (`header`) or a
-    /// body row: where the theme states a side, the left side, then the content in the room
-    /// the cell has less the right side, at the scope's own `item_spacing.x`, then the right
-    /// side, so an auto-sized column takes both sides with its widest content (egui_extras
-    /// `table.rs:836-846`) and a clipped one cuts its text short the right side in; else the
-    /// content as egui_extras lays it.
+    /// body row: between what its sides add to the margin, so a column takes them with its
+    /// widest content (egui_extras-0.38.0 `src/table.rs`, `TableRow::col`, the widths its cells
+    /// used) and a clipped one cuts its text short the right side in; else, and in every body
+    /// cell, the content as egui_extras lays it.
     pub(crate) fn cell<R>(
         &self,
         ui: &mut egui::Ui,
         header: bool,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
-        if !self.stated {
+        let [left, right] = self.excess(header);
+        if left + right <= 0.0 {
             return add(ui);
         }
-        let [left, right] = self.sides(header);
         ui.add_space(left);
         let mut room = ui.available_rect_before_wrap();
         room.max.x = (room.max.x - right).max(room.min.x);
-        let spacing = self.spacing;
         let inner = ui.scope_builder(
             egui::UiBuilder::new().max_rect(room).layout(*ui.layout()),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = spacing;
-                add(ui)
-            },
+            add,
         );
-        ui.add_space(right);
+        ui.expand_to_include_x(inner.response.rect.right() + right);
         inner.inner
     }
 }
@@ -2816,9 +2786,11 @@ pub(crate) fn header_section_fill(
 
 /// The table: a header and two rows, the second selected, `BASIC_WIDE` across the list's
 /// frame (`list_frame`), the two columns half the width inside it each, in one `Role::List`
-/// scope, of the installed 0.8.0 theme, a table's (`ListVariant::Table`). egui has no table the
-/// theme reaches (egui_extras' `TableBuilder` paints only its stripes), so it is painted here as
-/// the list's rows are: the header in `list.header(NONE).fill` where stated, its titles in
+/// scope, of the installed 0.8.0 theme, a table's (`ListVariant::Table`). egui_extras'
+/// `TableBuilder` draws from the scope's `visuals.table` (the Data page's table), which cannot
+/// hold all the theme states of a table, so this one is painted here as the list's rows are, its
+/// lines inside the cells they close where a `TableBuilder`'s take room of their own
+/// (egui-0.38.0 `src/style/table_style.rs`, `TableStyle`, "For table widgets"): the header in `list.header(NONE).fill` where stated, its titles in
 /// `list.header_label(NONE)` (the Data page's `TableHeader`), `row_metrics` tall, the rows
 /// `row_metrics` tall, each cell's text between its sides ([`CellSides`]: in by its left, cut
 /// short its right in from the column's edge), each row in its `RowLook` (the row's own fill
@@ -2857,7 +2829,7 @@ fn table(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             let header_fill = r.and_then(|r| demo::drawn_fill(&r.list.header(rest)));
             let header_line_colour =
                 r.and_then(|r| demo::drawn_fill(&r.list.header_separator(rest)));
-            let own = table_cell_inset(ui);
+            let own = cell_margin(ui);
             let sides = CellSides::of(ui, r);
             let (row_height, _, line) = row_metrics(ui, r, (table, false), &item_font, own, 0.0);
             // the grid's line under the header lies inside it

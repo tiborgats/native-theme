@@ -692,12 +692,17 @@ const LIST_ROW_NO_RIGHT: &str =
 /// The route of a table row's left and right padding.
 const TABLE_ROW_SIDE: &str = "egui: per call, the side of a row's cell, its text in by the left \
      one and cut short the right one in (pages::basic::CellSides::of)";
-/// The route of a row's top and bottom padding on the table's header.
-const TABLE_HEADER_HEIGHT: &str = "not drawn: the header's height takes \
-     list.header(NONE).padding, not the row's (pages::basic::row_metrics)";
-/// The route of a row's left and right padding on the table's header.
-const TABLE_HEADER_SIDE: &str = "not drawn: the header's cells take list.header(NONE).padding, \
-     not the row's (pages::basic::CellSides::of)";
+/// The route of a row's top and bottom padding on the table's header, which takes the row's side
+/// where it states none of its own.
+const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height, above and below its line \
+     box, the row's side (pages::basic::cell_margin) where list.header(NONE).padding states none \
+     there, and neither list.header(NONE).min_size[1] nor list.row(NONE).min_size[1] is stated \
+     or the text scale is above 1 (pages::basic::row_metrics)";
+/// The route of a row's left and right padding on the table's header, as
+/// [`TABLE_HEADER_HEIGHT`].
+const TABLE_HEADER_SIDE: &str = "egui: per call, the side of a header's cell, the row's \
+     (pages::basic::cell_margin) where list.header(NONE).padding states none there \
+     (pages::basic::CellSides::of)";
 /// The route of the table header's fill.
 const TABLE_HEADER_FILL: &str = "egui: per call, the header's fill (pages::basic::table)";
 /// The route of the table header's own line colour.
