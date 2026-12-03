@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Showcases (egui)**: a sample of egui's `EmbeddedView`.
+
+### Changed
+
+- **native-theme-egui**, **native-theme-egui-widgets** (**breaking**): require egui 0.38.0, with `skrifa` 0.49.0. An application on egui 0.37 stays on `native-theme-egui = "=0.8.1"`.
+- **native-theme-egui**: an `egui_extras` table in a `Role::List` scope is themed by itself.
+  - The scope writes `visuals.table` where the theme states the value: the header's fill, the line under the header, the column and resize lines, the hovered, the selected and the striped rows' fills, and the cell margin. A value the theme does not state stays egui's own.
+  - `TableBuilder` in egui_extras 0.38 takes inner heights: a row's height less the cell margin above and below it. The line under the header takes its own room below the header's cells.
+  - The frame round the table stays the application's: the connector writes no `outer_stroke` and no `corner_radius` in `visuals.table`.
+  - To leave a part out, an application changes that part's field of `ui.visuals_mut().table` inside the scope (for the column lines, `column_stroke` and `resize_stroke`).
+  - egui 0.38 stripes tables by default, and the connector leaves that switch alone; `TableBuilder::striped(false)` turns the stripes off.
+- **Showcases (egui)**: the Data and the Theme Map tables draw from the connector's table style.
+
 ## [0.8.1] - 2026-12-02
 
 ### Added

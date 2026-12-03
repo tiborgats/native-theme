@@ -1883,6 +1883,13 @@ model, the platform presets and the three connectors
       egui 0.38 is a connector upgrade with its own rationale, as 0.37's was (the
       first sub-entry above), and is not part of 0.8.1.
 
+      *0.8.2 (2026-12-03, d548f188c):* egui, eframe, egui_extras, egui_kittest and
+      epaint_default_fonts 0.38.0 are taken, and jiff 1.0 with them (1.0.3 in
+      `Cargo.lock`; egui_extras 0.38.0 takes jiff 1.0, the copy the egui connector's
+      tests share). skrifa moved to 0.49.0, epaint 0.38.0's own requirement, and stays
+      listed, 0.50.0 its newest. windows, windows-version, notify, ashpd and fontdb
+      are as they were.
+
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
 - [ ] [v0.7.x] From M4's final review (P2-2, 2026-10-13):
@@ -2493,6 +2500,25 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 
 ---
 
+### Model: a hover's timing (2026-12-03)
+
+- [ ] [0.8.x] Breeze animates a scroll bar's hover
+      (`kstyle/animations/breezescrollbarengine.cpp`, KDE/breeze; its duration was not
+      read), and no preset states a hover transition. Once one does, egui 0.38's
+      `Style::hover_highlight` is the route in the egui connector, which leaves it
+      unwritten today (`connectors/native-theme-egui/mapping.toml`, `[unwritten]`).
+      Splitters were not checked. Found in the egui 0.38 move (0.8.2).
+
+### Model: whether a table shows a grid or stripes by default (2026-12-03)
+
+- [ ] [0.8.x] The model states a grid colour (`list.grid_color`) and an alternate row's
+      fill (`list.row(NONE; alternate=true).fill`), but not whether a platform's tables
+      show a grid or stripes by default. The egui 0.38 move (0.8.2) read this on no
+      platform. `docs/platform-facts.md` (§2.15) already answers two parts: Qt's
+      `QTableView` shows its grid by default (`grid_color`, KDE), and Material 3 has no
+      row striping (`alternate_row_background`). Gather the rest, then decide whether the
+      model states it.
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
@@ -2587,6 +2613,19 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       > which needs the `experimental` feature. Could the cap be made optional,
       > for example a `Style` or `Visuals` switch, so a style's stated radius is
       > drawn as stated?
+
+- [ ] [0.8.x] **The table row's padding is skipped on kde-breeze.** The four
+      `list.row(NONE).padding` rows of `connectors/native-theme-egui/mapping.toml` carry
+      `not_on = ["kde-breeze"]`, where the 0.7.2 leaf (`list.border.padding`) was placed.
+      0.8.0's kde-breeze preset states that padding, so Widget Info and T10 skip it there.
+      The drawn value is tested
+      (`the_list_cells_table_margin_is_the_table_rows_padding`). Found in the egui 0.38
+      move (0.8.2).
+- [ ] [upstream] **egui_extras' table outline leaves the scroll bar outside.**
+      egui_extras 0.38 draws a table's outline round the cells and leaves the table's own
+      scroll bar outside it (the `visuals.table.outer_stroke.width` line of
+      `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
+      application's. Read it again at the next egui.
 
 ### native-theme-gpui connector
 
