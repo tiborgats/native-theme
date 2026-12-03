@@ -18,7 +18,7 @@ role and per appearance variant (resting, selected, disabled) and applies them t
 egui's own seams (`UiBuilder::style`, `Ui::set_style`, `StyleModifier`, `Frame`), so
 per-widget geometry survives the contested-field collisions. Coverage is `mapping.toml`,
 one row per theme value, which the crate's tests hold to `ResolvedTheme` and to every
-published `Style`. It shipped on egui 0.36.2; since v0.7.2 the connector targets egui 0.37.0.
+published `Style`. It shipped on egui 0.36.2; since v0.8.2 the connector targets egui 0.38.0.
 
 Detailed design: [`docs/archive/todo_v0.6.0_egui-connector-spec.md`](docs/archive/todo_v0.6.0_egui-connector-spec.md),
 [`docs/archive/todo_v0.6.0_egui-connector-rationale.md`](docs/archive/todo_v0.6.0_egui-connector-rationale.md)
@@ -290,6 +290,17 @@ Breeze 6.8.3 run (`docs/evidence/breeze-offscreen/2026-12-01/`), kde-breeze
 derives the focused view's scroll-bar handle from the colour scheme and states
 a menu's shortcut text, which the egui connector and the gpui and iced
 showcases draw.
+
+## v0.8.2 — egui 0.38
+
+**Delivered:** the egui connector and the egui widgets crate require egui
+0.38.0, with skrifa 0.49.0; an application on egui 0.37 stays on the
+connector's 0.8.1. An `egui_extras` table in a `Role::List` scope is themed by
+itself where the theme states the value: the header's fill and the line under
+it, the column and resize lines, the hovered, selected and striped rows, and
+the cell margin. The frame round the table stays the application's. The egui
+showcase's Data and Theme Map tables draw from that style, and the showcase
+has a sample of egui's `EmbeddedView`.
 
 ## Model completeness: what native-theme does not carry
 

@@ -381,6 +381,25 @@ jobs:
           python3 scripts/check_connector_parity.py
           python3 scripts/check_connector_parity.py --self-test
 
+  # The egui crates' tests on Windows and macOS: test-connectors runs them on
+  # Linux, and the other jobs only compile their code for the other two. With
+  # every feature, the showcase's configuration in its capture scripts.
+  test-egui-platforms:
+    name: Test egui crates (${{ matrix.os }})
+    needs: fmt
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p native-theme-egui --all-features --no-fail-fast
+      - if: success() || failure()
+        run: cargo test -p native-theme-egui-widgets --all-features --no-fail-fast
+
   # The gpui connector on GPUI Fast is built for Windows and macOS too: no
   # other job on push builds it there, and linking the showcase catches what
   # a check cannot (one Windows manifest per binary, which GPUI Kit 0.7.3

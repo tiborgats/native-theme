@@ -235,6 +235,21 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["visuals", "text_cursor", "blink"] => Val::Bool(v.text_cursor.blink),
         ["visuals", "text_cursor", "on_duration"] => Val::F32(v.text_cursor.on_duration),
         ["visuals", "text_cursor", "off_duration"] => Val::F32(v.text_cursor.off_duration),
+        ["visuals", "table", "header_fill"] => Val::Color(v.table.header_fill),
+        ["visuals", "table", "hovered_row_fill"] => Val::OptColor(v.table.hovered_row_fill),
+        ["visuals", "table", "selected_row_fill"] => Val::OptColor(v.table.selected_row_fill),
+        ["visuals", "table", "stripe_fill"] => Val::OptColor(v.table.stripe_fill),
+        ["visuals", "table", "header_stroke", "color"] => Val::Color(v.table.header_stroke.color),
+        ["visuals", "table", "header_stroke", "width"] => Val::F32(v.table.header_stroke.width),
+        ["visuals", "table", "column_stroke", "color"] => Val::Color(v.table.column_stroke.color),
+        ["visuals", "table", "column_stroke", "width"] => Val::F32(v.table.column_stroke.width),
+        ["visuals", "table", "resize_stroke", "color"] => {
+            Val::OptColor(v.table.resize_stroke.map(|s| s.color))
+        }
+        ["visuals", "table", "resize_stroke", "width"] => {
+            Val::OptF32(v.table.resize_stroke.map(|s| s.width))
+        }
+        ["visuals", "table", "cell_margin", side] => margin_side(v.table.cell_margin, side)?,
         ["visuals", "slider_trailing_fill"] => Val::Bool(v.slider_trailing_fill),
         ["visuals", "collapsing_header_frame"] => Val::Bool(v.collapsing_header_frame),
         ["visuals", "handle_shape"] => Val::Handle(v.handle_shape),
@@ -1966,6 +1981,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             match (r.caret.blink_on_ms, r.caret.blink_off_ms) {
                 (Some(on), Some(_)) => Some(Val::F32((f64::from(on) / 1000.0) as f32)),
                 _ => None,
+            }
+        }
+        // ---- the table's line under its header (`style::roles::list`): its own colour where
+        // stated, else the grid's ----
+        (Some("list"), _, None, "visuals.table.header_stroke.color") => {
+            match colour_at(c, "list.header_separator(NONE).fill")? {
+                Some(x) => Some(c32(x)),
+                None => colour_at(c, "list.grid_color")?.map(c32),
             }
         }
         // ---- §6.16: the layout gap ----

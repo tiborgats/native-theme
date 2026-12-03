@@ -7,8 +7,8 @@
 
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
-    IconStated, IconStyle, ListQuery, Orientation, PartStated, PartStyle, Preset, ResolvedTheme,
-    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, PartStated, PartStyle,
+    Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -610,6 +610,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
     let bar = tool.bar(S::NONE);
     let l = &r.list;
     let list_box = l.container(S::NONE);
+    let table = |state, alternate| {
+        ListQuery::new(state).variant(ListKind {
+            variant: ListVariant::Table,
+            alternate,
+        })
+    };
     let sw = &r.switch;
     let sw_track = sw.track(S::NONE);
     let cb = &r.combo_box;
@@ -968,6 +974,42 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ],
             item: text(&l.item_label(S::NONE), "list.item_label(NONE).size_px"),
             header_text: text_color(&l.header_label(S::NONE)),
+            table_header: fill(
+                &l.header(table(S::NONE, false)),
+                "list.header(NONE).fill",
+                notes,
+            ),
+            table_header_line: fill(
+                &l.header_separator(table(S::NONE, false)),
+                "list.header_separator(NONE).fill",
+                notes,
+            ),
+            table_row: [
+                state_fill(
+                    &l.highlight(table(S::HOVER, false)),
+                    "list.highlight(HOVER).fill",
+                    notes,
+                ),
+                state_fill(
+                    &l.highlight(table(S::SELECTED, false)),
+                    "list.highlight(SELECTED).fill",
+                    notes,
+                ),
+            ],
+            table_stripe: fill(
+                &l.row(table(S::NONE, true)),
+                "list.row(NONE; alternate=true).fill",
+                notes,
+            ),
+            table_padding: sides(
+                &l.row(table(S::NONE, false)),
+                [
+                    "list.row(NONE).padding.top",
+                    "list.row(NONE).padding.right",
+                    "list.row(NONE).padding.bottom",
+                    "list.row(NONE).padding.left",
+                ],
+            ),
         },
         separator: SeparatorCell {
             color: Some(rgba(r.separator.color)),

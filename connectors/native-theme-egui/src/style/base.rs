@@ -880,7 +880,10 @@ mod tests {
             // untouched: egui's own (§3.4)
             assert_eq!(v.dark_mode, own.visuals.dark_mode);
             assert_eq!(v.text_options, own.visuals.text_options);
-            assert_eq!(v.code_bg_color, own.visuals.code_bg_color);
+            assert_eq!(v.code, own.visuals.code);
+            assert_eq!(v.grid, own.visuals.grid);
+            assert_eq!(v.table, own.visuals.table);
+            assert_eq!(s.hover_highlight, own.hover_highlight);
             assert_eq!(sp.menu_margin, osp.menu_margin);
             assert_eq!(sp.combo_height, osp.combo_height);
             assert_eq!(sp.text_edit_width, osp.text_edit_width);

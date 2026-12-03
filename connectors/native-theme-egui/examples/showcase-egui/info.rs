@@ -679,6 +679,39 @@ const HOVERED_ROW_EDGE: &str = "egui: per call, not this: the hovered row's outl
 /// The route of a Basic table home that only a hovered row would draw.
 const TABLE_ROW_NO_HOVER: &str =
     "not reachable: the Basic table's rows take no hover (pages::basic::table)";
+/// The route of a list or table row's top and bottom padding.
+const ROW_PADDING_HEIGHT: &str = "egui: per call, the row's height, above and below its line \
+     box, where list.row(NONE).min_size[1] is unstated or the text scale is above 1 \
+     (pages::basic::row_metrics)";
+/// The route of a list row's left padding.
+const LIST_ROW_INSET: &str =
+    "egui: per call, how far in the row's text begins (pages::basic::row_metrics)";
+/// The route of a list row's right padding.
+const LIST_ROW_NO_RIGHT: &str =
+    "not drawn: a list row's text is not cut short at its right (pages::basic::list_row)";
+/// The route of a table row's left and right padding.
+const TABLE_ROW_SIDE: &str = "egui: per call, the side of a row's cell \
+     (pages::basic::cell_margin), its text in by the left one and cut short the right one in \
+     (pages::basic::CellSides::of)";
+/// The route of a row's top and bottom padding on the table's header, which takes the row's side
+/// where it states none of its own.
+const TABLE_HEADER_HEIGHT: &str = "egui: per call, the header's height, above and below its line \
+     box, the row's side (pages::basic::cell_margin) where list.header(NONE).padding states none \
+     there, and neither list.header(NONE).min_size[1] nor list.row(NONE).min_size[1] is stated \
+     or the text scale is above 1 (pages::basic::row_metrics)";
+/// The route of a row's left and right padding on the table's header, as
+/// [`TABLE_HEADER_HEIGHT`].
+const TABLE_HEADER_SIDE: &str = "egui: per call, the side of a header's cell, the row's \
+     (pages::basic::cell_margin) where list.header(NONE).padding states none there \
+     (pages::basic::CellSides::of)";
+/// The route of the table header's fill.
+const TABLE_HEADER_FILL: &str = "egui: per call, the header's fill (pages::basic::table)";
+/// The route of the table header's own line colour.
+const TABLE_HEADER_LINES: &str = "egui: per call, the line under the header and the column line \
+     over it, where stated; else list.grid_color (pages::basic::table)";
+/// The route of the table's line width.
+const TABLE_GRID_WIDTH: &str = "egui: per call, the width of the line under the header and of \
+     the column line (pages::basic::table)";
 
 /// The route of a selected list or table row's `colors.selection.unfocused_background`, per call
 /// in `pages::basic::RowLook::of`.
@@ -1431,21 +1464,22 @@ pub(crate) const TOGGLE_FOCUS_PEN: &str = "egui: per call, the toggle's outline 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
 /// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and
 /// the table's frames, which `pages::basic::list_frame` paints, the rows whose fills
-/// `pages::basic::inner_corners` rounds where they meet a frame, the selected rows' unfocused
-/// look and a hovered list row's outline, which `pages::basic::RowLook::of` takes, the hover
-/// outline the Basic table's rows never take, the menu bar's fill, which
-/// `chrome::menu_panel` paints, the side-panel toggle's checked look, which `chrome::ghost_button`
-/// lays over egui's selected button, the Basic page's edit switch's checked fill and label, which
-/// `pages::basic::edit_look_at` hands it per state, and its checked pens, which
-/// `pages::basic::tool_pen` hands it, the On toggle's checked look per state, which
-/// `pages::basic::toggle_on_in` hands it, and its checked pens and the push button's outline they
-/// cover, which `pages::basic::toggle_on_pen` hands it, the flat buttons' hovered and pressed outlines, which
-/// `flat_button` lays over their scope, the scroll bar thumb's corners, which the atlas writes, the
-/// primary button's own outline and the dialog's default button's, which `pages::basic` hands
-/// each button, the segmented control's
-/// separator colour, which the companion crate's control paints its dividers in, the primary
-/// button's own corners, which egui reads none of, and
-/// the text selection the Theme row's `ComboBox` has none of.
+/// `pages::basic::inner_corners` rounds where they meet a frame, the rows' padding, which
+/// `pages::basic::row_metrics` and `pages::basic::CellSides` take, the table's sides across and
+/// its header's height through `pages::basic::cell_margin`, the table's header fill and lines,
+/// which `pages::basic::table` paints, the selected rows' unfocused look and a hovered list row's
+/// outline, which `pages::basic::RowLook::of` takes, the hover outline the Basic table's rows
+/// never take, the menu bar's fill, which `chrome::menu_panel` paints, the side-panel toggle's
+/// checked look, which `chrome::ghost_button` lays over egui's selected button, the Basic page's
+/// edit switch's checked fill and label, which `pages::basic::edit_look_at` hands it per state,
+/// and its checked pens, which `pages::basic::tool_pen` hands it, the On toggle's checked look per
+/// state, which `pages::basic::toggle_on_in` hands it, and its checked pens and the push button's
+/// outline they cover, which `pages::basic::toggle_on_pen` hands it, the flat buttons' hovered and
+/// pressed outlines, which `flat_button` lays over their scope, the scroll bar thumb's corners,
+/// which the atlas writes, the primary button's own outline and the dialog's default button's,
+/// which `pages::basic` hands each button, the segmented control's separator colour, which the
+/// companion crate's control paints its dividers in, the primary button's own corners, which egui
+/// reads none of, and the text selection the Theme row's `ComboBox` has none of.
 const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     // The disabled checked check box, in the check box's SelectedDisabled cell.
     (
@@ -1618,6 +1652,147 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     ),
     ("basic.list.row_", "layout.border_width", HOVERED_ROW_EDGE),
     ("basic.list.frame", "layout.border_width", HOVERED_ROW_EDGE),
+    (
+        "basic.list.frame",
+        "list.row(NONE).padding.top",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.list.frame",
+        "list.row(NONE).padding.bottom",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.list.frame",
+        "list.row(NONE).padding.left",
+        LIST_ROW_INSET,
+    ),
+    (
+        "basic.list.frame",
+        "list.row(NONE).padding.right",
+        LIST_ROW_NO_RIGHT,
+    ),
+    (
+        "basic.list.row_",
+        "list.row(NONE).padding.top",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.list.row_",
+        "list.row(NONE).padding.bottom",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.list.row_",
+        "list.row(NONE).padding.left",
+        LIST_ROW_INSET,
+    ),
+    (
+        "basic.list.row_",
+        "list.row(NONE).padding.right",
+        LIST_ROW_NO_RIGHT,
+    ),
+    (
+        "basic.table.frame",
+        "list.row(NONE).padding.top",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.table.frame",
+        "list.row(NONE).padding.bottom",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.table.frame",
+        "list.row(NONE).padding.left",
+        TABLE_ROW_SIDE,
+    ),
+    (
+        "basic.table.frame",
+        "list.row(NONE).padding.right",
+        TABLE_ROW_SIDE,
+    ),
+    (
+        "basic.table.row_",
+        "list.row(NONE).padding.top",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.table.row_",
+        "list.row(NONE).padding.bottom",
+        ROW_PADDING_HEIGHT,
+    ),
+    (
+        "basic.table.row_",
+        "list.row(NONE).padding.left",
+        TABLE_ROW_SIDE,
+    ),
+    (
+        "basic.table.row_",
+        "list.row(NONE).padding.right",
+        TABLE_ROW_SIDE,
+    ),
+    (
+        "basic.table.header",
+        "list.row(NONE).padding.top",
+        TABLE_HEADER_HEIGHT,
+    ),
+    (
+        "basic.table.header",
+        "list.row(NONE).padding.bottom",
+        TABLE_HEADER_HEIGHT,
+    ),
+    (
+        "basic.table.header",
+        "list.row(NONE).padding.left",
+        TABLE_HEADER_SIDE,
+    ),
+    (
+        "basic.table.header",
+        "list.row(NONE).padding.right",
+        TABLE_HEADER_SIDE,
+    ),
+    (
+        "basic.table.header.name",
+        "list.row(NONE).padding.left",
+        TABLE_HEADER_SIDE,
+    ),
+    (
+        "basic.table.header.size",
+        "list.row(NONE).padding.left",
+        TABLE_HEADER_SIDE,
+    ),
+    (
+        "basic.table.frame",
+        "list.header(NONE).fill",
+        TABLE_HEADER_FILL,
+    ),
+    (
+        "basic.table.header",
+        "list.header(NONE).fill",
+        TABLE_HEADER_FILL,
+    ),
+    (
+        "basic.table.frame",
+        "list.header_separator(NONE).fill",
+        TABLE_HEADER_LINES,
+    ),
+    (
+        "basic.table.header",
+        "list.header_separator(NONE).fill",
+        TABLE_HEADER_LINES,
+    ),
+    (
+        "basic.table.header.size",
+        "list.header_separator(NONE).fill",
+        TABLE_HEADER_LINES,
+    ),
+    ("basic.table.frame", "separator.thickness", TABLE_GRID_WIDTH),
+    (
+        "basic.table.header",
+        "separator.thickness",
+        TABLE_GRID_WIDTH,
+    ),
     (
         "basic.table.frame",
         "list.highlight(HOVER).stroke.color",

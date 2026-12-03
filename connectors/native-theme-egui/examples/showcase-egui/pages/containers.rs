@@ -16,6 +16,44 @@ use crate::demo::{self, Registry};
 /// The rows the scroll areas scroll: a datum.
 const SCROLL_ROWS: usize = 100;
 
+/// What an egui `CollapsingHeader`'s Widget Info says of its layout.
+const EXPANDER_NOTE: (&str, &str) = (
+    "the header's layout",
+    "egui 0.38 lays the header out from atoms, its frame, its icon and its title where they were \
+     (egui-0.38.0 src/containers/collapsing_header.rs:560-603); a title too long for its header \
+     is cut with an ellipsis where the caller asks for CollapsingHeader::wrap_mode(Truncate)",
+);
+
+/// What the scroll area's Widget Info says of its bar under the pointer.
+const SCROLL_BAR_NOTE: (&str, &str) = (
+    "the bar under the pointer",
+    "its highlight fades in over animation_time (egui-0.38.0 src/ui.rs:977, \
+     Ui::delayed_highlight), and is immediate under reduced motion, where the connector sets \
+     animation_time to 0",
+);
+
+/// What the embedded view's Widget Info says egui and the theme draw of it.
+const EMBEDDED_VIEW_NOTES: [(&str, &str); 3] = [
+    (
+        "the contents",
+        "the application's or the platform's: egui reports where the view goes and draws nothing \
+         in it (egui-0.38.0 src/embedded_view.rs, EmbeddedView); the showcase makes no platform \
+         view, so its room stays empty",
+    ),
+    (
+        "the focus ring",
+        "the view takes the keyboard focus, and the ring round it is the theme's, button.body's \
+         as for any widget in no scope; its corners are the ring's own where the theme states \
+         them, else the base style's widgets.active.corner_radius grown by the ring's offset \
+         (native-theme-egui src/plugin.rs, paint_focus_ring)",
+    ),
+    (
+        "what egui draws over it",
+        "a view placed above cannot show a popup's shadow, backdrop and rounded corners over it \
+         (egui-0.38.0 src/embedded_view.rs:7-9)",
+    ),
+];
+
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
@@ -73,10 +111,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             header.show(ui, |ui| ui.label("The body")).header_response
         },
     );
+    reg.note_last(EXPANDER_NOTE.0, EXPANDER_NOTE.1);
     demo::scoped(reg, ui, Role::Expander, normal, "ui.collapsing", |ui| {
         ui.collapsing("ui.collapsing, egui's own icon", |ui| ui.label("The body"))
             .header_response
     });
+    reg.note_last(EXPANDER_NOTE.0, EXPANDER_NOTE.1);
     demo::scoped(reg, ui, Role::Expander, normal, "CollapsingState", |ui| {
         let id = ui.make_persistent_id("containers/collapsing-state");
         let state =
@@ -163,6 +203,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     })
             },
         );
+        reg.note_last(SCROLL_BAR_NOTE.0, SCROLL_BAR_NOTE.1);
     });
 
     caption(reg, ui, "Containers with no counterpart (the base style)");
@@ -180,6 +221,23 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                 demo::base(reg, ui, "Resize label", |ui| {
                     ui.label("Resize: drag the corner")
                 });
+                ui.response()
+            })
+    });
+    demo::base(reg, ui, "EmbeddedView label", |ui| {
+        ui.label("EmbeddedView, placed above: egui keeps its room and draws nothing in it")
+    });
+    demo::contained(reg, ui, "EmbeddedView area", |ui, reg| {
+        egui::Resize::default()
+            .id_salt("containers/embedded-view-area")
+            .show(ui, |ui| {
+                demo::base(reg, ui, "EmbeddedView", |ui| {
+                    let id = egui::Id::unique("containers/embedded-view");
+                    ui.add(egui::EmbeddedView::new(id).above())
+                });
+                for (what, note) in EMBEDDED_VIEW_NOTES {
+                    reg.note_last(what, note);
+                }
                 ui.response()
             })
     });

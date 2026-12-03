@@ -43,6 +43,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         demo::base(reg, ui, "ui.heading", |ui| ui.heading("ui.heading"));
         demo::base(reg, ui, "ui.monospace", |ui| ui.monospace("ui.monospace"));
         demo::base(reg, ui, "ui.code", |ui| ui.code("ui.code"));
+        reg.note_last(
+            "the box",
+            "its fill, corners, margin and outline are egui's own visuals.code, which no theme \
+             value reaches (egui-0.38.0 src/style/text_style.rs, CodeVisuals); the text keeps \
+             its own colour",
+        );
         demo::base(reg, ui, "ui.small", |ui| ui.small("ui.small"));
         demo::base(reg, ui, "ui.strong", |ui| ui.strong("ui.strong"));
         demo::base(reg, ui, "ui.weak", |ui| ui.weak("ui.weak"));

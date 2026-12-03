@@ -141,9 +141,9 @@ pub enum Surface {
     /// uses this frame's inner margin as its padding (`:1352`) and paints its fill, stroke and
     /// corner radius without the shadow (`:1425`), the fill replaced by
     /// `widgets.open.weak_bg_fill` on the top-most window (`:1426-1428`) and the bottom corners
-    /// squared while the window is expanded (`:1429-1432`); egui 0.37.0, this crate's floor,
-    /// does the same (`egui-0.37.0/src/containers/window.rs:631`), where egui 0.36.1 fell back to
-    /// `Frame::window(&style)`. Hand
+    /// squared while the window is expanded (`:1429-1432`); egui 0.38.0, this crate's floor,
+    /// does the same (`egui-0.38.0/src/containers/window.rs:638-639`), where egui 0.36.1 fell back
+    /// to `Frame::window(&style)`. Hand
     /// [`Surface::WindowTitleBar`] to `title_frame` to give the title bar its own chrome.
     Window,
     /// `Window::title_frame` (`egui/src/containers/window.rs:272`). Without it the title bar

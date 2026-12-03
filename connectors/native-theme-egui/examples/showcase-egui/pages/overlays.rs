@@ -17,6 +17,22 @@ use crate::demo::{self, Registry};
 /// The lines the window scrolls: a datum.
 const WINDOW_LINES: usize = 30;
 
+/// What the resizable window's Widget Info says of its edges under the pointer.
+const WINDOW_EDGE_NOTES: [(&str, &str); 2] = [
+    (
+        "the edges' colours",
+        "a hovered edge fades to widgets.hovered.fg_stroke, a dragged one is \
+         widgets.active.fg_stroke (egui-0.38.0 src/ui.rs:1052-1062, Ui::resize_line_stroke); a \
+         native window draws no such highlight",
+    ),
+    (
+        "the edges' fade",
+        "the highlight fades in over animation_time (egui-0.38.0 src/ui.rs:977, \
+         Ui::delayed_highlight), and is immediate under reduced motion, where the connector sets \
+         animation_time to 0",
+    ),
+];
+
 /// The modal's two buttons in `order`, the platform's (`dialog.button_order`), and its message;
 /// where the theme states no order, egui having none of its own, the buttons in the order the
 /// page writes them, and the message says so.
@@ -78,7 +94,7 @@ pub(crate) fn show(
         title = title.color(color);
     }
     let window_open = &mut state.window_open;
-    demo::surfaced(
+    let window = demo::surfaced(
         reg,
         ui,
         Surface::Window,
@@ -111,6 +127,12 @@ pub(crate) fn show(
                 .map(|out| out.response)
         },
     );
+    // the window's record is the last one only while the window is shown
+    if window.is_some() {
+        for (what, note) in WINDOW_EDGE_NOTES {
+            reg.note_last(what, note);
+        }
+    }
 
     caption(
         reg,

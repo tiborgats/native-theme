@@ -29,7 +29,8 @@
 # note: optional, on any row: a fact about the home's route the sinks cannot carry (an egui
 #   limit, a reader, egui's own value where the theme states none), in the note column.
 # [unwritten]: sink path → why egui's own value stands there (T10b).
-# An egui-family line cited without a version, written before 0.7.2, is egui 0.36.2's.
+# An egui-family line cited without a version, written before 0.7.2, is egui 0.36.2's. An
+# egui-family line cited without a version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 
 # ---- §5.1 Foundation — colors, typography, layout, focus ring, icons, caret, timings
 
@@ -3394,7 +3395,12 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "l
 ["list.grid_color"]
 leaf    = "list.grid_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" }]
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
+  { path = "visuals.table.column_stroke.color", scope = "list" },
+  { path = "visuals.table.resize_stroke.color", scope = "list" },
+  { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
+]
 
 ["list.header(HOVER).fill"]
 leaf    = "list.header_hover_background"
@@ -3404,8 +3410,8 @@ note      = "hovered and pressed: egui_extras' header row has no such state (egu
 
 ["list.header(NONE).fill"]
 leaf    = "list.header_background"
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
 
 ["list.header(NONE).min_size[1]"]
 leaf    = "list.header_height"
@@ -3454,20 +3460,23 @@ probe     = 700
 
 ["list.header_separator(NONE).fill"]
 leaf    = "list.header_separator_color"
-verdict   = "derived"
-tested_by = "T18(a)"
-note      = "per call: the showcase draws the Basic table's line under the header and its column line over the header in it, laid over the header's fill, the column line below in list.grid_color; egui_extras' TableBuilder draws one column line through header and body in noninteractive.bg_stroke (egui_extras-0.37.0/src/table.rs:891-900)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.color", scope = "list" }]
+note    = "the table's line under its header; the column line's share over the header cannot take this colour, since egui_extras draws one column_stroke through header and body (egui_extras-0.38.0/src/layout.rs:300-304), so the showcase draws it per call on the Basic table"
 
 ["list.highlight(HOVER).fill"]
 leaf    = "list.hover_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.hovered.bg_fill", scope = "list" }]
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_fill", scope = "list" },
+  { path = "visuals.table.hovered_row_fill", scope = "list" },
+]
 
 ["list.highlight(HOVER).stroke.color"]
 leaf    = "list.hover_border_color"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row per cell with no stroke (egui_extras-0.37.0/src/layout.rs:145-151)"
+note      = "per call: the showcase outlines a hovered, unselected list row and command-palette row in the pen a rule states for list.highlight(HOVER), at the width it states (list.highlight(HOVER).stroke.width), inside the row's fill (StrokeKind::Inside); egui_extras' TableBuilder fills a hovered row with no stroke (egui_extras-0.38.0/src/layout.rs:281-298)"
 probe   = "#ff000080"
 
 ["list.highlight(PRESSED).fill"]
@@ -3506,7 +3515,10 @@ probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
 ["list.highlight(SELECTED).fill"]
 leaf    = "list.selection_background"
 verdict = "scoped"
-sinks   = [{ path = "visuals.selection.bg_fill", scope = "list" }]
+sinks   = [
+  { path = "visuals.selection.bg_fill", scope = "list" },
+  { path = "visuals.table.selected_row_fill", scope = "list" },
+]
 
 ["list.item_label(DISABLED).color"]
 leaf    = "list.disabled_text_color"
@@ -3571,31 +3583,34 @@ sinks   = [
 ["list.row(NONE).padding.bottom"]
 leaf    = "list.border.padding.bottom"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.bottom", scope = "list" }]
 
 ["list.row(NONE).padding.left"]
 leaf    = "list.border.padding.left"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.left", scope = "list" }]
 
 ["list.row(NONE).padding.right"]
 leaf    = "list.border.padding.right"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.right", scope = "list" }]
 
 ["list.row(NONE).padding.top"]
 leaf    = "list.border.padding.top"
 not_on  = ["kde-breeze"]
-verdict   = "derived"
-tested_by = "T18(a)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.cell_margin.top", scope = "list" }]
 
 ["list.row(NONE; alternate=true).fill"]
 leaf    = "list.alternate_row_background"
 verdict = "direct"
-sinks   = [{ path = "visuals.faint_bg_color" }]
+sinks   = [
+  { path = "visuals.faint_bg_color" },
+  { path = "visuals.table.stripe_fill", scope = "list" },
+]
 
 ["text_area.disabled_opacity"]
 leaf    = "input.disabled_opacity"
@@ -3951,7 +3966,12 @@ sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "s
 ["separator.thickness"]
 leaf    = "separator.line_width"
 verdict = "scoped"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" }]
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "separator" },
+  { path = "visuals.table.header_stroke.width", scope = "list" },
+  { path = "visuals.table.column_stroke.width", scope = "list" },
+  { path = "visuals.table.resize_stroke.width", scope = "list" },
+]
 
 ["slider.active_track(DISABLED).fill"]
 leaf    = "slider.disabled_fill_color"
@@ -5055,7 +5075,8 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "explanation_tooltips"  = "whether widgets explain themselves in tooltips is application behaviour (§5.10)"
 "url_in_tooltip"        = "application behaviour (§5.10)"
 "always_scroll_the_only_direction" = "input behaviour (§5.10)"
-"compact_menu_style"    = "no reader in egui 0.37.0 but its style editor's checkbox for it (egui-0.37.0/src/style.rs, `Style::ui`) (§5.10)"
+"hover_highlight.delay" = "no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`)"
+"hover_highlight.easing" = "as hover_highlight.delay"
 "debug"                 = "egui's developer debug painting, DebugOptions (egui/src/style.rs:324, :1333): not appearance data"
 "spacing.menu_width"    = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
 "spacing.menu_spacing"  = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
@@ -5087,7 +5108,23 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "visuals.ime_composition.inactive_underline_stroke.width" = "as visuals.ime_composition.active_underline_stroke.width"
 "visuals.ime_composition.inactive_underline_stroke.color" = "as visuals.ime_composition.active_underline_stroke.width"
 "visuals.ime_composition.legacy_visuals" = "a winit workaround, platform behaviour rather than theme data (§5.10)"
-"visuals.code_bg_color"             = "ResolvedTheme has no code-block colour (§5.10)"
+"visuals.code.bg_color" = "ResolvedTheme has no inline-code look (§5.10)"
+"visuals.code.stroke.width" = "as visuals.code.bg_color"
+"visuals.code.stroke.color" = "as visuals.code.bg_color"
+"visuals.code.corner_radius" = "as visuals.code.bg_color"
+"visuals.code.margin.left" = "as visuals.code.bg_color"
+"visuals.code.margin.right" = "as visuals.code.bg_color"
+"visuals.code.margin.top" = "as visuals.code.bg_color"
+"visuals.code.margin.bottom" = "as visuals.code.bg_color"
+"visuals.code.text_color" = "unwritten, code takes the text's own colour; written, it would override every other text colour of the Ui (egui-0.38.0/src/widget_text.rs:524-525)"
+"visuals.grid.striped" = "striping is the caller's (`Grid::striped`)"
+"visuals.grid.stripe_fill" = "unwritten it is visuals.faint_bg_color (egui-0.38.0/src/style/visuals.rs, `Visuals::grid_stripe_fill`), which carries list.row(NONE; alternate=true).fill"
+"visuals.table.striped" = "native-theme has no are-tables-striped boolean; striping is the caller's (`TableBuilder::striped`)"
+"visuals.table.row_stroke.width" = "the list states no line between body rows"
+"visuals.table.row_stroke.color" = "as visuals.table.row_stroke.width"
+"visuals.table.outer_stroke.width" = "egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is the application's, drawn per call from list.container(NONE)"
+"visuals.table.outer_stroke.color" = "as visuals.table.outer_stroke.width"
+"visuals.table.corner_radius" = "as visuals.table.outer_stroke.width: the application sets the corner radius of the corners its table touches"
 "visuals.window_highlight_topmost"  = "no consumer (§5.10)"
 "visuals.resize_corner_size"        = "native-theme states no resize-grip size (§5.10)"
 "visuals.text_cursor.preview"       = "caret preview is input behaviour with no native leaf (§5.9)"

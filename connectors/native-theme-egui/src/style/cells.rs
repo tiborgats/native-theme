@@ -196,6 +196,15 @@ pub(crate) struct ListCell {
     pub highlight: [Read<Rgba>; 2],
     pub item: Text,
     pub header_text: Option<Rgba>,
+    /// The table's header and its line under the header, at rest.
+    pub table_header: Option<Rgba>,
+    pub table_header_line: Option<Rgba>,
+    /// The table's hovered and selected row.
+    pub table_row: [Option<Rgba>; 2],
+    /// The table's alternate row at rest.
+    pub table_stripe: Option<Rgba>,
+    /// The padding of the table's body rows.
+    pub table_padding: Sides,
 }
 
 pub(crate) struct SeparatorCell {
