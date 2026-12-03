@@ -388,8 +388,6 @@ jobs:
     name: Test egui crates (${{ matrix.os }})
     needs: fmt
     runs-on: ${{ matrix.os }}
-    # For the first run only: it reports and fails nothing.
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
