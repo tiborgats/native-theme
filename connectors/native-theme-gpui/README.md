@@ -67,7 +67,7 @@ With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.22+, which
 and ran this connector's gates against:
 
 <!-- compat:begin -->
-Verified against gpui-base 0.12.0, gpui-component 0.12.0, gpui-fast 0.1.20, gpui-fast-apple 0.1.20, gpui-fast-linux 0.1.20, gpui-fast-macos 0.1.20, gpui-fast-macros 0.1.20, gpui-fast-platform 0.1.20, gpui-fast-scheduler 0.1.20, gpui-fast-web 0.1.20, gpui-fast-wgpu 0.1.20, gpui-fast-windows 0.1.20, gpui-kit 0.12.0, gpui-kit-assets 0.12.0 and gpui-pre 0.3.15 on 2026-12-02.
+Verified against gpui-base 0.13.0, gpui-component 0.13.0, gpui-fast 0.1.22, gpui-fast-apple 0.1.22, gpui-fast-d3d11 0.1.22, gpui-fast-linux 0.1.22, gpui-fast-macos 0.1.22, gpui-fast-macros 0.1.22, gpui-fast-platform 0.1.22, gpui-fast-scheduler 0.1.22, gpui-fast-web 0.1.22, gpui-fast-wgpu 0.1.22, gpui-fast-windows 0.1.22, gpui-kit 0.13.0, gpui-kit-assets 0.13.0 and gpui-pre 0.3.16 on 2026-12-09.
 <!-- compat:end -->
 
 Newer upstream releases are tested nightly by
