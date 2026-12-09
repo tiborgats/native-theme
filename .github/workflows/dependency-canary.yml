@@ -73,7 +73,7 @@ jobs:
             echo "## Resolved GPUI stack"
             echo
             echo '```'
-            for c in gpui-pre gpui-fast gpui-fast-apple gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-base gpui-component gpui-kit gpui-kit-assets; do
+            for c in gpui-pre gpui-fast gpui-fast-apple gpui-fast-d3d11 gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-base gpui-component gpui-kit gpui-kit-assets; do
               cargo pkgid "$c" 2>/dev/null | sed -E 's|.*#||; s|@| |'
             done
             echo '```'
