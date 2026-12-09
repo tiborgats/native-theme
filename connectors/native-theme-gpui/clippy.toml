@@ -30,7 +30,14 @@
 # now name. Each reason's line is of the version it names. The list also comes
 # from the review of what the listed text functions reach. A `gpui::` path
 # resolves in both cores' `gpui` crate, so one entry covers gpui-pre and GPUI
-# Fast.
+# Fast. Redone for GPUI Kit 0.13.0 (gpui-pre 0.3.16, gpui-fast 0.1.22,
+# gpui-base and gpui-component 0.13.0) the same way: gpui-pre 0.3.15 and
+# gpui-fast 0.1.20 and their sub-crates diffed against 0.3.16 and 0.1.22, and
+# gpui-base, gpui-component and gpui-kit 0.12.0 against 0.13.0. It added
+# SettingsState::reveal_item, whose panic is in the Settings' next render and
+# not in the function. SliderState::set_min, set_max and the builders min and
+# max get no entry, since each panics only under a logarithmic mapping, which
+# only the listed mapping (and its deprecated alias, scale) sets.
 # At each GPUI Kit upgrade the sweep and the planted-function count (one
 # temporary call per entry, one disallowed_methods error each, in the
 # gpui-pre, GPUI Fast and no-default-features clippy runs) are redone; the
@@ -59,4 +66,5 @@ disallowed-methods = [
     { path = "gpui_base::input::RopeExt::replace", reason = "panics if the range is not on a char boundary or is out of bounds (gpui-base 0.10.0 src/input/base/rope_ext.rs:172-175)" },
     { path = "gpui_base::slider::SliderState::mapping", reason = "panics, for a logarithmic mapping, unless min is above zero and max above min (gpui-base 0.12.0 src/slider.rs:265-272)" },
     { path = "gpui_component::diff::DiffFile::excerpts", reason = "panics, a debug_assert!, when the parts are out of file order or overlap (gpui-component 0.12.0 src/diff/conflict.rs:155-158)" },
+    { path = "gpui_component::setting::SettingsState::reveal_item", reason = "the Settings' next render panics, a debug_assert!, where two items carry the revealed id (gpui-component 0.13.0 src/setting/reveal.rs:50-53)" },
 ]

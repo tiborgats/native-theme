@@ -582,6 +582,12 @@ pub(crate) const LAYOUT_FOLDER_TAB_DISABLED: usize = 3;
 /// The id and debug selector of the Layout page's TitleBar sample, drawn
 /// while the window manager draws the window's own frame (showcase-layout S8).
 pub(crate) const LAYOUT_TITLE_BAR: &str = "layout-title-bar";
+/// The id and debug selector of the Layout page's "Reveal Word Wrap" button,
+/// and the id of the `Settings` item "Word Wrap" its click reveals
+/// (`SettingsState::reveal_item`), whose tint
+/// `the_reveal_button_tints_word_wrap_in_selection` finds.
+pub(crate) const LAYOUT_SETTINGS_REVEAL: &str = "layout-settings-reveal";
+pub(crate) const LAYOUT_SETTINGS_WORD_WRAP: &str = "layout-settings-word-wrap";
 /// The ids and debug selectors of the Layout page's two Sidebar samples,
 /// expanded and collapsed, and of their items, as `(label, icon, id in the
 /// expanded sample, id in the collapsed one)`, which

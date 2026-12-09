@@ -375,6 +375,12 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             t.foreground,
             "gpui-component/input/gutter_style.rs:78",
         ))
+        .color(claim(
+            "inlay hint",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-base/input/base/element.rs:3317-3321",
+        ))
         // The root's fill (input/input.rs:715-717, Theme::editor_background)
         // and the gutter's, painted over the text that scrolls under it
         // (gpui-base/input/base/element.rs:4049-4051, the root's fill where
@@ -413,7 +419,9 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("syntax colors", "highlight_theme: default_light / default_dark per color mode; the grammar comes from the tree-sitter-rust dev feature")
         .not_themeable("style block", "the editor takes one InputEditorStyle built in a single place (gpui-component/input/input.rs, set_editor_style), with the selection, the caret, the border that paints the indent guides and the placeholder's muted_foreground; the edge is the bordered Input's own input token (input/editor.rs, Editor::render). The line numbers are not the block's: an Input holds a GutterStyle, the default one unless Editor::gutter_style gives another (gpui-component/input/gutter_style.rs, GutterStyle), which Input::render_editor installs as the editor's line-number renderer (gpui-component/input/input.rs, render_editor) and which shapes the current line's number in foreground and the others in muted_foreground, so the block's foreground reaches no line number")
         .not_themeable("text colour", "Input's own: unhighlighted text takes the colour it inherits (gpui-base/input/base/element.rs, prepaint), the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:950, text_color), not the style block's. A syntax-highlighted run takes its colour from highlight_theme instead")
-        .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
+        .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
+        .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
+        .not_themeable("line numbers / search","on by default (gpui-base/input/base/state.rs, EditorMode)")
         .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer), and the icons of the search panel it opens (input/search.rs, SearchPanel)"))
         .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
 }

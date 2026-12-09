@@ -22,6 +22,7 @@ use gpui_component::{
     message_scroller::MessageScrollerState,
     resizable_panel,
     select::{SearchableVec, SelectEvent, SelectState},
+    setting::SettingsState,
     slider::{SliderEvent, SliderState},
     speech::SpeechState,
     table::{Column, TableEvent, TableState},
@@ -31,6 +32,7 @@ use gpui_component::{
     v_flex,
 };
 use std::num::NonZeroU32;
+use std::rc::Rc;
 use std::time::Duration;
 
 use native_theme::detect::{system_icon_set, system_icon_theme};
@@ -545,8 +547,13 @@ pub(crate) struct Showcase {
     /// The Layout page's GridLayout: GRID_LAYOUT_ITEMS's areas, which a drag or a
     /// resize changes.
     pub(crate) grid_layout_state: Entity<GridLayoutState>,
+    /// The Layout page's `Settings` state, which its "Reveal Word Wrap"
+    /// button asks to reveal an item.
+    pub(crate) settings_state: Entity<SettingsState>,
 
     // Typography page
+    /// The Typography page's code editor, with the inlay hints of
+    /// `demo::SampleInlayHints`.
     pub(crate) editor_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
@@ -1839,10 +1846,13 @@ impl Showcase {
         let initial_chat = initial_chat_messages();
         let chat_scroller = cx.new(|cx| MessageScrollerState::new(initial_chat.len(), cx));
 
+        let settings_state = cx.new(|cx| SettingsState::new(window, cx));
         let editor_state = cx.new(|cx| {
-            EditorState::new(window, cx)
+            let mut state = EditorState::new(window, cx)
                 .language("rust")
-                .default_value(EDITOR_SAMPLE)
+                .default_value(EDITOR_SAMPLE);
+            state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
+            state
         });
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
@@ -1996,6 +2006,7 @@ impl Showcase {
             step: 1,
             folder_tab: 0,
             grid_layout_state,
+            settings_state,
             editor_state,
             diff_state,
             table_state,

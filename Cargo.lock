@@ -6130,6 +6130,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "image",
+ "lsp-types",
  "native-theme",
  "native-theme-showcase-support",
  "native-theme-test-fixtures",

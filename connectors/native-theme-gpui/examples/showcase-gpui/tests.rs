@@ -47,18 +47,18 @@ use crate::{
     LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
     LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
     LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
-    LAYOUT_SEPARATOR_SOLID, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
-    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
-    OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
-    OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD,
-    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT,
-    PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
-    PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
-    PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
-    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
-    WINDOW_SIZE, WINDOW_TITLE,
+    LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
+    LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
+    OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
+    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
+    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
+    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
+    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
+    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
+    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
+    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -12565,6 +12565,157 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
     app.run_until_parked();
     app.update(|cx| cx.quit());
     app.run_until_parked();
+}
+
+/// The Typography page's code editor letters its first inlay hint, `: Theme`
+/// after `let theme` (`demo::SAMPLE_INLAY_HINTS`), in the colour its info
+/// claims for an inlay hint (gpui-base input/base/element.rs:3317-3321):
+/// once the editor's fetch has waited its 100 ms on the test clock (gpui-base
+/// input/editor/lsp/inlay_hints.rs, `update_inlay_hints`), the first glyphs
+/// right of `let theme` on its line are in that colour, one for each of the
+/// label's characters, and the code after them is in another. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`]: its layout
+/// gives every character a glyph, a space too (gpui-fast platform.rs,
+/// `NoopTextSystem::layout_line`), so the label's space is painted as well.
+/// The line's glyphs stand on its baseline, which that text system's
+/// metrics put at the line's bottom edge (`NoopTextSystem::font_metrics`,
+/// an ascent of 1.025 em), not inside the bounds the editor gives the code:
+/// the line is the row of glyphs nearest that edge. A glyph starts at its
+/// origin quantized to the device pixel grid (gpui-fast fast/glyphs.rs,
+/// `quantize_origin`), so the hint's first glyph is told from the code's
+/// last by half a character's width.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_first_inlay_hint_is_lettered_in_its_claimed_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    draw(&mut cx);
+    let (code, _, label, _) = crate::demo::SAMPLE_INLAY_HINTS[0];
+    let claimed = read(&mut cx, &showcase, |_, cx| {
+        crate::info::typography::editor(Theme::global(cx))
+            .colors
+            .iter()
+            .find(|c| c.role == "inlay hint")
+            .map(|c| c.value)
+    });
+    assert!(
+        claimed.is_some(),
+        "the editor's info claims no inlay hint colour"
+    );
+    let (bounds, right_of_code) = cx.update(|window, cx| {
+        let state = showcase.read(cx).editor_state.read(cx);
+        let bounds = state
+            .value()
+            .find(code)
+            .and_then(|at| state.range_to_bounds(&(at..at + code.len())))
+            .map(|b| b.scale(window.scale_factor()));
+        let Some(code_bounds) = bounds else {
+            return (bounds, Vec::new());
+        };
+        let glyphs = scene_glyphs(window);
+        let baseline = glyphs.iter().map(|(b, _)| b.origin.y.0).min_by(|a, b| {
+            (a - code_bounds.bottom().0)
+                .abs()
+                .total_cmp(&(b - code_bounds.bottom().0).abs())
+        });
+        let half_char = code_bounds.size.width.0 / code.chars().count() as f32 / 2.;
+        let mut line: Vec<_> = glyphs
+            .into_iter()
+            .filter(|(b, _)| {
+                Some(b.origin.y.0) == baseline && b.origin.x.0 >= code_bounds.right().0 - half_char
+            })
+            .collect();
+        line.sort_by(|a, b| a.0.origin.x.0.total_cmp(&b.0.origin.x.0));
+        (bounds, line.into_iter().map(|(_, c)| c).collect::<Vec<_>>())
+    });
+    assert!(bounds.is_some(), "`{code}` is not laid out in the editor");
+    let lettered = label.chars().count();
+    assert_eq!(
+        right_of_code
+            .iter()
+            .take(lettered)
+            .map(|c| Some(*c))
+            .collect::<Vec<_>>(),
+        vec![claimed; lettered],
+        "the first {lettered} glyphs right of `{code}` are not the hint {label:?} in its \
+         claimed colour {claimed:?}: {right_of_code:?}"
+    );
+    let after = right_of_code.get(lettered).copied();
+    assert!(
+        after.is_some() && after != claimed,
+        "the code after the hint {label:?} is not lettered in another colour than the hint's \
+         {claimed:?}: {right_of_code:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The code editor's inlay provider (`demo::SampleInlayHints`) answers both
+/// hints for `EDITOR_SAMPLE`, each at the code it belongs to: `: Theme`, a
+/// type hint, right after the name in `let theme`, and `r:`, a parameter
+/// hint followed by a space, right before `&resolved` in
+/// `apply(&resolved, cx)`; a text without that code gets none.
+#[test]
+fn the_sample_inlay_hints_sit_at_their_code() {
+    use gpui_component::input::{Position, Rope};
+    use lsp_types::{InlayHintKind, InlayHintLabel};
+    let sample = crate::support::EDITOR_SAMPLE;
+    // The place in `sample` right after `before` where `before` and `after`
+    // stand together, as a line and a count of characters.
+    let between = |before: &str, after: &str| {
+        let code = format!("{before}{after}");
+        sample.lines().enumerate().find_map(|(line, text)| {
+            let at = text.find(&code)? + before.len();
+            Some(Position::new(
+                u32::try_from(line).ok()?,
+                u32::try_from(text.get(..at)?.chars().count()).ok()?,
+            ))
+        })
+    };
+    let answered: Vec<_> = crate::demo::SampleInlayHints
+        .hints(&Rope::from(sample))
+        .into_iter()
+        .map(|hint| {
+            let label = match hint.label {
+                InlayHintLabel::String(label) => Some(label),
+                InlayHintLabel::LabelParts(_) => None,
+            };
+            (Some(hint.position), label, hint.kind, hint.padding_right)
+        })
+        .collect();
+    assert_eq!(
+        answered,
+        vec![
+            (
+                between("let theme", " = Theme::from_system()?"),
+                Some(": Theme".to_owned()),
+                Some(InlayHintKind::TYPE),
+                None,
+            ),
+            (
+                between("apply(", "&resolved, cx)"),
+                Some("r:".to_owned()),
+                Some(InlayHintKind::PARAMETER),
+                Some(true),
+            ),
+        ],
+        "the sample's inlay hints are not at their code"
+    );
+    assert!(
+        crate::demo::SampleInlayHints
+            .hints(&Rope::from("fn main() {}"))
+            .is_empty(),
+        "a text without the hints' code gets a hint"
+    );
 }
 
 /// The Typography page's Markdown letters its link, "project README", in
@@ -31040,6 +31191,80 @@ fn the_settings_sidebar_is_reached_by_tab_and_marks_its_focused_row(cx: &mut Tes
         (bands.len(), lines.len()),
         (0, 0),
         "a row stays marked after a pointer move: {bands:?}, {lines:?}"
+    );
+}
+
+/// The Layout page's "Reveal Word Wrap" button has the `Settings` tint the
+/// item Word Wrap in the colour the `settings` info claims for a revealed
+/// item (gpui-component setting/reveal.rs:209): under kde-breeze, after a
+/// click on the button, the `Settings` frame holds one quad filled in that
+/// colour that encloses another so filled (Word Wrap's checked box), and at
+/// rest none. Other quads of the `Settings` are filled `selection` at rest
+/// (the sidebar's marked row and the checked box), so the tint is told from
+/// them by what it encloses. The clock runs on in quarters of
+/// `duration_normal`, the fade-in (setting/reveal.rs, `fade_in`), until the
+/// tint is drawn whole, three times `duration_normal` at most: GPUI Fast
+/// draws no frame of the fade in a test window, and its tint shows whole
+/// some quarters after `duration_normal`.
+#[gpui::test]
+fn the_reveal_button_tints_word_wrap_in_selection(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let (claimed, fade_in) = read(&mut cx, &showcase, |_, cx| {
+        let theme = Theme::global(cx);
+        let claimed = crate::info::layout::settings(theme)
+            .colors
+            .iter()
+            .find(|c| c.role == "revealed item tint")
+            .map(|c| c.value);
+        (claimed, theme.motion.duration_normal)
+    });
+    assert!(
+        claimed.is_some(),
+        "the settings info claims no revealed item tint"
+    );
+    // The quads filled `claimed` inside the `Settings` frame that enclose
+    // another so filled.
+    let tints = |cx: &mut VisualTestContext| {
+        let filled: Vec<_> = quads_inside(cx, "settings-frame")
+            .into_iter()
+            .filter(|q| q.background.as_solid() == claimed)
+            .map(|q| q.bounds)
+            .collect();
+        filled
+            .iter()
+            .filter(|a| {
+                filled.iter().any(|b| {
+                    a != &b
+                        && a.left() <= b.left()
+                        && a.right() >= b.right()
+                        && a.top() <= b.top()
+                        && a.bottom() >= b.bottom()
+                })
+            })
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let at_rest = tints(&mut cx);
+    assert_eq!(at_rest, Vec::new(), "the Settings are tinted at rest");
+    click(&mut cx, LAYOUT_SETTINGS_REVEAL);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let mut elapsed = Duration::ZERO;
+    let mut tinted = tints(&mut cx);
+    while tinted.is_empty() && elapsed < fade_in * 3 {
+        cx.executor().advance_clock(fade_in / 4);
+        elapsed += fade_in / 4;
+        cx.run_until_parked();
+        draw(&mut cx);
+        tinted = tints(&mut cx);
+    }
+    assert_eq!(
+        tinted.len(),
+        1,
+        "a click on the Reveal Word Wrap button does not tint one item {claimed:?} within \
+         {elapsed:?}: {tinted:?}"
     );
 }
 

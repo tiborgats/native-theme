@@ -503,6 +503,7 @@ impl Showcase {
                 "layout-heading-settings",
                 "Settings (page with field types)",
             ))
+            .child(demo::reveal_word_wrap(ui, cx, &self.settings_state))
             .child(
                 div()
                     .id("layout-settings-frame")
@@ -510,7 +511,12 @@ impl Showcase {
                     .h(px(320.0))
                     .w_full()
                     .demo_frame(cx)
-                    .child(demo::settings(ui, cx, "layout-settings")),
+                    .child(demo::settings(
+                        ui,
+                        cx,
+                        "layout-settings",
+                        &self.settings_state,
+                    )),
             )
             .child(demo::heading(
                 ui,
