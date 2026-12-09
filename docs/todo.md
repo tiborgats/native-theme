@@ -1896,6 +1896,13 @@ model, the platform presets and the three connectors
       `Cargo.lock`) beside 1.0 is gpui-pre 0.3.16's; gpui-base, gpui-component and
       gpui-fast take jiff 1.0.
 
+      *0.8.2 K (2026-12-09, the full check at e9abab44a):* seven listed: ashpd 0.14.3,
+      fontdb 0.24.0, notify 9.0.0, skrifa 0.50.0, windows 0.101.0 and windows-version
+      0.101.0 as above, and resvg 0.51.0, new: a release outside native-theme's `0.50`
+      requirement that also declares Rust 1.89, above the workspace's 1.88
+      (`cargo update --dry-run --verbose`), so it waits for a raised floor, as notify 9
+      does. jiff is no longer listed: the release's refresh took 1.1.1.
+
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
 - [ ] [v0.7.x] From M4's final review (P2-2, 2026-10-13):
