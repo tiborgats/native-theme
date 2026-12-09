@@ -107,7 +107,7 @@ pub fn data_table(
             "sort button radius",
             format!("radius / 2: {}px", t.radius.as_f32() / 2.0),
         )
-        .not_themeable("sort button", "dimmed to 50% opacity while its column is unsorted, and given opacity literals of 7 hovered and 1 pressed (table/state.rs, render_sort_icon)")
+        .not_themeable("sort button", "dimmed to 50% opacity while its column is unsorted, and given opacity literals of 7 hovered, 1 pressed and 1 on keyboard focus (table/state.rs, render_sort_icon)")
         .not_themeable("sort priority", "the sort key's place, 1 for the first, beside the button's icon while its column is sorted: text_xs, a literal, in the header cell's own text colour (table/state.rs, render_sort_icon)")
         .not_themeable("own icons", super::own_icons("the sort button's ChevronsUpDown, SortAscending and SortDescending (table/state.rs, render_sort_icon)"))
         .not_themeable(

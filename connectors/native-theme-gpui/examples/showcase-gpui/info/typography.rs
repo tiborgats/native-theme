@@ -421,7 +421,7 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("text colour", "Input's own: unhighlighted text takes the colour it inherits (gpui-base/input/base/element.rs, prepaint), the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:950, text_color), not the style block's. A syntax-highlighted run takes its colour from highlight_theme instead")
         .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
         .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
-        .not_themeable("line numbers / search","on by default (gpui-base/input/base/state.rs, EditorMode)")
+        .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
         .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer), and the icons of the search panel it opens (input/search.rs, SearchPanel)"))
         .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
 }

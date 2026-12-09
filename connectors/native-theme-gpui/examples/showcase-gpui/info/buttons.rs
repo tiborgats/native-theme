@@ -877,8 +877,8 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
-/// variant's text colour at 60 % (styled.rs:250-298, focus_style;
-/// button/button.rs:23, FOCUS_LINE_OPACITY; :653-659). The trigger differs where a focus that did not
+/// variant's text colour at 60 % (gpui-component/styled.rs:261-309, focus_style;
+/// button/button.rs:23, FOCUS_LINE_OPACITY; :673-679). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
 /// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
 /// upstream draws no focus look for that focus. `info` as it is where no rule
@@ -916,7 +916,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
         (
             inside,
             format!(
-                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :653-659)",
+                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :673-679)",
                 super::as_rgba(inside)
             ),
         )
@@ -945,7 +945,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:957-959), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (styled.rs:250-298, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:957-959), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:261-309, focus_style). So {}",
             why.join("; and ")
         ),
     )

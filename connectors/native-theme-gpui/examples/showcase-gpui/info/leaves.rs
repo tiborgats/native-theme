@@ -89,7 +89,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
         ],
-        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so the focused default button, a Primary Button or one on the default button's own custom variant, is bordered in ThemeColor ring where it has a border width, and where it has none in a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.12.0 button/button.rs:957-959, focus_style; styled.rs:250-298, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
+        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so the focused default button, a Primary Button or one on the default button's own custom variant, is bordered in ThemeColor ring where it has a border width, and where it has none in a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.13.0 button/button.rs:957-959, focus_style; styled.rs:261-309, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     (
         "basic.buttons.dialog_default",
@@ -195,7 +195,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
         ],
-        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so a focused Primary Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.12.0 button/button.rs:957-959, focus_style; styled.rs:250-298, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
+        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so a focused Primary Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.13.0 button/button.rs:957-959, focus_style; styled.rs:261-309, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     // --- button: Widget Info's Copy, native_theme_gpui::variants::ghost_button ---------------
     (

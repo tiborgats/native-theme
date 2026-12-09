@@ -880,11 +880,11 @@ pub fn native_expander(
         .filter(|(_, open)| *open)
         .map(|(title, _)| *title)
         .collect();
-    let info = super::own_ring_not_drawn(
+    let info = super::own_focus_not_drawn(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
-        false,
+        "which gpui cannot hand to gpui-component: upstream's Accordion gives its title rows no focus handle and draws no focus look of its own (gpui-component 0.13.0 accordion.rs:98-158, RenderOnce for Accordion; :280-390, RenderOnce for AccordionItem)",
     );
     let fill = stated_claim(
         "fill",
@@ -1626,11 +1626,11 @@ pub fn segmented(
             .not_themeable("font", "text_sm, the Tab's own: no native theme is installed (tab/tab.rs, RenderOnce for Tab)"),
     };
     let info = match native {
-        Some(r) => super::own_ring_not_drawn(
+        Some(r) => super::own_focus_not_drawn(
             info,
             &r.segmented_control.segment(WidgetState::FOCUSED),
             "segmented_control.segment(FOCUSED).focus",
-            false,
+            "the showcase draws the segments itself, as boxes that take no keyboard focus, and draws no focus look on them (demo::segmented)",
         ),
         None => info,
     };
@@ -2129,7 +2129,7 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             "revealed item tint radius",
             format!("radius: {}px (setting/reveal.rs, ItemMark)", t.radius.as_f32()),
         )
-        .not_themeable("revealed item tint", "0.5 rem beyond the item on every side (setting/reveal.rs, ItemMark); it fades in over Theme::motion's duration_normal (setting/reveal.rs, fade_in) and out over its duration_slow (setting/reveal.rs, fade_out), also under reduced motion, and holds until a key, a press or a scroll in the settings (setting/reveal.rs, interaction_listener), at most 10 s (setting/reveal.rs, HIGHLIGHT_MAX_HOLD)")
+        .not_themeable("revealed item tint", "0.5 rem beyond the item on every side (setting/reveal.rs, ItemMark); it fades in over Theme::motion's duration_normal (setting/reveal.rs, fade_in) and out over its duration_slow (setting/reveal.rs, fade_out), also under reduced motion, and holds until a key (setting/settings.rs, Settings: capture_key_down, fade_highlight), a press or a scroll (setting/reveal.rs, interaction_listener) in the settings, at most 10 s counted while the window is active (setting/reveal.rs, HIGHLIGHT_MAX_HOLD; setting/settings.rs, hold_highlight)")
         .not_themeable("fill", "none of its own: nothing under setting/ sets a background, so a Settings page shows the window's (gpui-component setting/)")
         .not_themeable("sidebar width", "250px, upstream's default (setting/settings.rs, Settings::sidebar_width), kept between 160px and 360px (setting/settings.rs, sidebar_size_range), the range a drag of its handle stays in and a width set outside it is clamped to (gpui-base/resizable/panel.rs, ResizablePanel). px literals, and native-theme states no settings page")
         .not_themeable("layout", "the label above the field wherever the page is at most 480px wide, and beside it where it is wider (setting/settings.rs, STACKED_LAYOUT_MAX_WIDTH)")

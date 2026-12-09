@@ -23786,6 +23786,49 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
         None,
         "a keyboard-only focus stroke ring draws after a key only is reported"
     );
+    // A focus that did not follow a key stated with no stroke gives no visible
+    // one: the keyed stroke ring draws is not reported.
+    let mut r = NtTheme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+    r.apply_patch(
+        &ThemePatch::new()
+            .button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Flat)
+                    .states(WidgetState::FOCUSED)
+                    .body(PartPatch::new().stroke(Stroke::None)),
+            )
+            .button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Flat)
+                    .states(WidgetState::FOCUS_VISIBLE)
+                    .body(PartPatch::new().stroke(Stroke::uniform(1.0, GREEN))),
+            ),
+    );
+    let t = native_theme_gpui::to_theme(&r);
+    assert!(
+        t.is_ok(),
+        "kde-breeze light patched with a strokeless focus does not map: {t:?}"
+    );
+    let Ok(mut t) = t else { return };
+    let flat = |state| {
+        r.button
+            .body(native_theme::ButtonQuery::flat().state(state))
+    };
+    assert_eq!(
+        (
+            crate::info::state_stroke_color_of(&flat(WidgetState::FOCUSED)),
+            crate::info::state_stroke_color_of(&flat(WidgetState::FOCUS_VISIBLE)),
+        ),
+        (Some(stated(Color::TRANSPARENT)), Some(stated(GREEN))),
+        "the patch does not state no stroke for a focus that did not follow a key and the green one for a keyed focus"
+    );
+    t.ring = stated(GREEN);
+    assert_eq!(
+        note(&r, &t),
+        None,
+        "a focus that did not follow a key stated with no stroke is reported as a visible stroke upstream does not draw"
+    );
     let Some((r, mut t)) = patched(WidgetState::FOCUSED, true) else {
         return;
     };
@@ -31132,7 +31175,8 @@ fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
 
 /// The `Settings`' sidebar takes the keyboard focus by Tab alone: under
 /// kde-breeze, on the Layout page, Tab pressed from the window's first focus
-/// marks the sidebar's search box, then a row of the sidebar's menu, with the
+/// marks the sidebar's search box (the mark round the text input in the
+/// sidebar), then a row of the sidebar's menu, with the
 /// mark the shared `settings` info states -- the band where
 /// `Theme::focus_ring` is on, else the line ([`focus_marks`]); Down moves the
 /// mark a row down; a pointer move leaves no mark. No count of Tabs is
@@ -31174,6 +31218,21 @@ fn the_settings_sidebar_is_reached_by_tab_and_marks_its_focused_row(cx: &mut Tes
         search.is_some() && focused.is_some(),
         "{TAB_PRESSES} presses of Tab marked the sidebar's search box ({search:?}) and then no \
          row of its menu"
+    );
+    // The search box is the text input whose centre lies in the sidebar; the
+    // first mark is round it.
+    let search_box = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::TextInput)
+            .into_iter()
+            .map(|input| input.bounds())
+            .find(|bounds| sidebar.contains(&bounds.center()))
+    });
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert!(
+        search_box
+            .zip(search)
+            .is_some_and(|(input, at)| at.contains(&input.center().scale(scale))),
+        "the first mark in the sidebar, {search:?}, is not round its search box, {search_box:?}"
     );
     press(&mut cx, "down");
     let down = mark(&mut cx);
@@ -31268,10 +31327,14 @@ fn the_reveal_button_tints_word_wrap_in_selection(cx: &mut TestAppContext) {
     );
 }
 
-/// The Preferences sheet's text scale field disables its minus button at
-/// its bound: under kde-breeze, at a requested text scale of
-/// `TEXT_SCALE_MIN`, a click on the field's minus button leaves the scale
-/// there, and a click on its plus button raises it by `TEXT_SCALE_STEP`.
+/// The Preferences sheet's text scale field steps up only from its bound
+/// and disables its minus button there: under kde-breeze, at a requested
+/// text scale of `TEXT_SCALE_MIN` the field's minus button is disabled
+/// (gpui-base number_input.rs, `is_number_step_at_bound`); a click on its
+/// plus button raises the scale by `TEXT_SCALE_STEP` and enables the minus
+/// button, a click on which brings the scale back to `TEXT_SCALE_MIN` (so the
+/// click lands on the minus button), where it is disabled again and a further
+/// click leaves the scale there.
 #[gpui::test]
 fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
     use crate::demo::{TEXT_SCALE_MIN, TEXT_SCALE_STEP};
@@ -31283,6 +31346,18 @@ fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
         })
     });
     use_preset(&mut cx, &showcase, "kde-breeze");
+    // The sheet is opened over a page that holds no number input: a page's
+    // own step buttons, under the sheet, would otherwise be found inside its
+    // bounds too (the Basic page's are, once the raised scale moves them).
+    show(&mut cx, &showcase, Page::Charts);
+    let page_steps = cx.update(|window, _| {
+        gpui_kit::test::TestWindowExt::find_all(window, "decrement").len()
+            + gpui_kit::test::TestWindowExt::find_all(window, "increment").len()
+    });
+    assert_eq!(
+        page_steps, 0,
+        "the page behind the Preferences sheet holds step buttons"
+    );
     // The sheet slides in; without motion it stands where its buttons are
     // clicked.
     without_motion(&mut cx);
@@ -31296,13 +31371,15 @@ fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
         })
     };
     // The step buttons are gpui-base's `NumberInput`'s, named by their ids;
-    // the one inside the sheet is the text scale field's.
+    // the visible one inside the sheet is the text scale field's: its bounds, and whether it is disabled (`ElementSnapshot::disabled`
+    // gives `Some(true)` for a disabled one, `None` for one that is not).
     let step = |cx: &mut VisualTestContext, id: &'static str| {
         cx.update(|window, _| {
             gpui_kit::test::TestWindowExt::find_all(window, id)
                 .into_iter()
-                .map(|button| button.bounds())
-                .find(|bounds| sheet.contains(&bounds.center()))
+                .filter(|button| button.visible())
+                .map(|button| (button.bounds(), button.disabled() == Some(true)))
+                .find(|(bounds, _)| sheet.contains(&bounds.center()))
         })
     };
     assert_eq!(
@@ -31311,22 +31388,49 @@ fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
         "the text scale is not at its bound"
     );
     let minus = step(&mut cx, "decrement");
-    assert!(minus.is_some(), "the text scale field has no minus button");
-    let Some(minus) = minus else { return };
-    click_at(&mut cx, minus.center());
     assert_eq!(
-        scale(&mut cx),
-        Some(TEXT_SCALE_MIN),
-        "a click on the minus button moved the text scale below its bound"
+        minus.map(|(_, disabled)| disabled),
+        Some(true),
+        "the text scale field's minus button is missing or not disabled at its bound"
     );
     let plus = step(&mut cx, "increment");
-    assert!(plus.is_some(), "the text scale field has no plus button");
-    let Some(plus) = plus else { return };
+    assert_eq!(
+        plus.map(|(_, disabled)| disabled),
+        Some(false),
+        "the text scale field's plus button is missing or disabled at its lower bound"
+    );
+    let Some((plus, _)) = plus else { return };
     click_at(&mut cx, plus.center());
     assert_eq!(
         scale(&mut cx),
         Some(TEXT_SCALE_MIN + TEXT_SCALE_STEP),
         "a click on the plus button did not raise the text scale by its step"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert_eq!(
+        minus.map(|(_, disabled)| disabled),
+        Some(false),
+        "the text scale field's minus button is missing or still disabled above its bound"
+    );
+    let Some((minus, _)) = minus else { return };
+    click_at(&mut cx, minus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "a click on the minus button did not bring the text scale back down by its step"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert_eq!(
+        minus.map(|(_, disabled)| disabled),
+        Some(true),
+        "the text scale field's minus button is missing or not disabled back at its bound"
+    );
+    let Some((minus, _)) = minus else { return };
+    click_at(&mut cx, minus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "a click on the minus button moved the text scale below its bound"
     );
 }
 
