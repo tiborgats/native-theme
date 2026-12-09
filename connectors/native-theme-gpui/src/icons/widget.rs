@@ -389,10 +389,13 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 ///                 eprintln!("the theme was not installed: {error}");
 ///             }
 ///         }
-///         let opened = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| MyView));
-///         if let Err(error) = opened {
-///             eprintln!("could not open the window: {error}");
-///         }
+///         let opening = gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| MyView));
+///         cx.spawn(async move |_| {
+///             if let Err(error) = opening.await {
+///                 eprintln!("could not open the window: {error}");
+///             }
+///         })
+///         .detach();
 ///     });
 /// ```
 ///

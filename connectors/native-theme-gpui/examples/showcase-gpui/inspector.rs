@@ -287,10 +287,10 @@ pub(crate) fn font_rows(app: &Showcase, cx: &gpui::App) -> Vec<(&'static str, St
 
 /// gpui's fallback stack, in its order: what `TextSystem::resolve_font` draws text in where
 /// its text system finds no face of the family asked for, the first family it finds a face of
-/// (gpui-pre 0.3.15 `src/text_system.rs:262-273`, gpui-fast 0.1.20 `src/text_system.rs:263-274`;
+/// (gpui-pre 0.3.16 `src/text_system.rs:264-275`, gpui-fast 0.1.22 `src/text_system.rs:265-276`;
 /// private in both). `.ZedMono` and `.ZedSans` are aliases, which the platform text systems
-/// load as Lilex and IBM Plex Sans (`gpui::font_name_with_fallbacks`, gpui-pre `:1281-1286`,
-/// gpui-fast `:1273-1278`). Held against both cores' lines by
+/// load as Lilex and IBM Plex Sans (`gpui::font_name_with_fallbacks`, gpui-pre `:1283-1288`,
+/// gpui-fast `:1275-1280`). Held against both cores' lines by
 /// `tests::the_fallback_stack_copy_is_gpuis`.
 pub(crate) const GPUI_FALLBACK_STACK: [&str; 10] = [
     ".ZedMono",

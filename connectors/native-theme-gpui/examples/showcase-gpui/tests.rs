@@ -181,12 +181,14 @@ fn open_set_up(
         crate::app::init(cx);
         set_up(cx);
     });
-    let handle = cx
-        .update(|cx| {
-            gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| Showcase::new(window, cx))
-            })
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| Showcase::new(window, cx))
         })
+    });
+    let handle = cx
+        .foreground_executor()
+        .block_test(opening)
         .expect("the window opened");
     let (window_handle, showcase) = handle;
     let mut cx = VisualTestContext::from_window(window_handle, cx);
@@ -16394,8 +16396,8 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 }
 
 /// The showcase's copy of gpui's fallback stack (`inspector::GPUI_FALLBACK_STACK`) is each
-/// core's, at the lines its doc cites: gpui-pre 0.3.15 `src/text_system.rs:262-273`, gpui-fast
-/// 0.1.20 `:263-274`, read from the sources `cargo metadata` names. The field is private in
+/// core's, at the lines its doc cites: gpui-pre 0.3.16 `src/text_system.rs:264-275`, gpui-fast
+/// 0.1.22 `:265-276`, read from the sources `cargo metadata` names. The field is private in
 /// both, so the source is the only place to read it whole. Each core is found by its name,
 /// at whatever version the lockfile holds: the cited lines are read there, so a compatibility
 /// run on a newer release (`scripts/update_compatibility.sh run`) checks the copy against the
@@ -16419,8 +16421,8 @@ fn the_fallback_stack_copy_is_gpuis() {
         .as_array()
         .expect("cargo metadata lists packages");
     for (core, version, first, last) in [
-        ("gpui-pre", "0.3.15", 262, 273),
-        ("gpui-fast", "0.1.20", 263, 274),
+        ("gpui-pre", "0.3.16", 264, 275),
+        ("gpui-fast", "0.1.22", 265, 276),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()

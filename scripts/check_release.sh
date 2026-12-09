@@ -1858,7 +1858,7 @@ else
     # the exclusion visible. Remove both with the move to zbus 6.
     #
     # --exclude gpui (native-theme-gpui's name for gpui-pre): gpui-kit,
-    # gpui-base and gpui-component 0.12.0 each require gpui-pre `=0.3.15`
+    # gpui-base and gpui-component 0.13.0 each require gpui-pre `=0.3.16`
     # (their Cargo.toml), so raising the connector's requirement to a newer
     # gpui-pre, as cargo outdated does, has no resolution, and the run failed
     # and listed nothing (gpui-pre 0.3.13, 2026-11-19). gpui-pre moves with
@@ -1868,7 +1868,7 @@ else
     OUTDATED_STATUS=$?
     set -e
     printf "${DIM}   zbus is not compared: it stays at 5, see docs/todo.md (Dependencies: zbus 6)${NC}\n"
-    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.12.0 requires it at =0.3.15${NC}\n"
+    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.13.0 requires it at =0.3.16${NC}\n"
     # A row is outdated when Latest ($4) is a version other than Project ($2).
     # Compat ($3) is `---` when every newer release is semver-incompatible, as
     # each 0.x minor bump is, so it is not the column to read. `--workspace`

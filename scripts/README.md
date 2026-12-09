@@ -737,7 +737,7 @@ normal --prefix none` with `--target` `x86_64-unknown-linux-gnu`,
 together, which fails where it lists one of upstream GPUI's engine crates
 (`gpui-pre`, `gpui-pre-platform`, `gpui-pre-linux`, `gpui-pre-macos`,
 `gpui-pre-windows`, `gpui-pre-wgpu`, `gpui-pre-scheduler`; the helper crates
-such as `gpui-pre-collections` stay, GPUI Fast depends on them). The claim
+such as `gpui-pre-util` stay, GPUI Fast depends on them). The claim
 is made for Linux, macOS and Windows: `--target all` joins every target's
 conditions and shows `gpui-pre` through `gpui-fast-platform`'s iOS
 dependency, a path the connector's tree has on no single target, and an iOS

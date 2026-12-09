@@ -28,12 +28,12 @@
 # native-theme-gpui --no-default-features --features gpui-fast -e normal` on
 # Linux, macOS (x86_64 and aarch64) and Windows together, which must hold
 # none of upstream GPUI's engine crates (GPUI_PRE_ENGINE_CRATES; the helper
-# crates such as gpui-pre-collections, gpui-pre-util and gpui-pre-sum-tree
-# stay, GPUI Fast depends on them). The claim is made for those three
-# platforms: `--target all` joins every target's conditions and shows
-# gpui-pre through gpui-fast-platform's iOS dependency, a path the
-# connector's tree has on no single target, and an iOS application that
-# brings GPUI Fast's platform crate itself still builds gpui-pre through it.
+# crates such as gpui-pre-util and gpui-pre-sum-tree stay, GPUI Fast depends
+# on them). The claim is made for those three platforms: `--target all`
+# joins every target's conditions and shows gpui-pre through
+# gpui-fast-platform's iOS dependency, a path the connector's tree has on no
+# single target, and an iOS application that brings GPUI Fast's platform
+# crate itself still builds gpui-pre through it.
 #
 #   scripts/check_features.sh
 #
