@@ -30,34 +30,35 @@ use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
 use crate::{
     BASIC_INPUT_DISABLED, BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS,
-    BUTTONS_LOADING_NO_ICON, BUTTONS_PRIMARY, BUTTONS_TEXT, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
-    CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
-    CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
-    CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
-    CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SEPARATOR,
-    CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS,
-    CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES,
-    CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION,
-    DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT,
-    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
-    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
-    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
-    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
-    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
-    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
-    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
-    LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR,
-    LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT,
-    OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES,
-    OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
-    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
-    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
-    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
-    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
-    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    BUTTONS_LOADING_NO_ICON, BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART,
+    CHARTS_BAR_CHART, CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART,
+    CHARTS_RADAR_CHART, CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE,
+    CHROME_LABEL_ICON_THEME, CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME,
+    CHROME_MENU_BAR, CHROME_PAGE_TABS, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT,
+    CHROME_SIDE_PANEL_SEPARATOR, CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR,
+    CHROME_THEME_SETTINGS, CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE,
+    CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL,
+    CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER,
+    FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING,
+    FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER,
+    FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO,
+    INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB,
+    LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
+    LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
+    LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
+    LAYOUT_SEPARATOR_SOLID, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
+    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
+    OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE,
+    OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD,
+    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT,
+    PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX,
+    PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING,
+    PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE,
+    TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
+    WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -23254,10 +23255,11 @@ fn a_refined_buttons_info_claims_an_edge_only_where_one_is_drawn() {
 
 /// A Ghost Button's info reports the flat button's keyboard focus stroke,
 /// `button.body(FOCUS_VISIBLE; variant=Flat).stroke.color`, not mapped only
-/// where gpui-component's own focus treatment, `ring` on any focus (or, with
-/// no border width and the band off, a line in the variant's text colour),
-/// draws another colour or on another trigger; on kde-breeze light patched
-/// with flat focus rules, its `ring` and band set by hand.
+/// where gpui-component's own focus treatment, `ring` after a key press only
+/// (or, with no border width and the band off, a line in the variant's text
+/// colour), draws another colour, or where a focus that did not follow a key
+/// is given a visible stroke, which upstream does not draw; on kde-breeze
+/// light patched with flat focus rules, its `ring` and band set by hand.
 #[test]
 fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     use crate::demo::{ButtonKind, ButtonState};
@@ -23317,30 +23319,30 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     for band in [false, true] {
         t.focus_ring = band;
         t.ring = stated(GREEN);
-        assert_eq!(
-            note(&r, &t),
-            None,
-            "band {band}: a stated focus stroke ring draws on any focus is reported"
+        let text = note(&r, &t);
+        assert!(
+            text.as_deref()
+                .is_some_and(|text| text.contains("did not follow a key")
+                    && !text.contains("is drawn nowhere")),
+            "band {band}: a stated focus stroke ring draws after a key only is not reported by its trigger alone: {text:?}"
         );
         t.ring = stated(RED);
         let text = note(&r, &t);
         assert!(
             text.as_deref()
                 .is_some_and(|text| text.contains("is drawn nowhere")
-                    && !text.contains("did not follow a key")),
-            "band {band}: a focus stroke ring does not draw is not reported by its colour alone: {text:?}"
+                    && text.contains("did not follow a key")),
+            "band {band}: a focus stroke ring does not draw, on any focus, is not reported by its colour and its trigger: {text:?}"
         );
     }
     let Some((r, mut t)) = patched(WidgetState::FOCUS_VISIBLE, false) else {
         return;
     };
     t.ring = stated(GREEN);
-    let text = note(&r, &t);
-    assert!(
-        text.as_deref().is_some_and(
-            |text| text.contains("did not follow a key") && !text.contains("is drawn nowhere")
-        ),
-        "a keyboard-only focus stroke, drawn on any focus, is not reported by its trigger alone: {text:?}"
+    assert_eq!(
+        note(&r, &t),
+        None,
+        "a keyboard-only focus stroke ring draws after a key only is reported"
     );
     let Some((r, mut t)) = patched(WidgetState::FOCUSED, true) else {
         return;
@@ -23355,14 +23357,18 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     let text = note(&r, &t);
     assert!(
         text.as_deref()
-            .is_some_and(|text| text.contains("1 px line") && text.contains("is drawn nowhere")),
-        "a focus stroke an unbordered Button with the band off draws as its inside line is not reported: {text:?}"
+            .is_some_and(|text| text.contains("1 px line")
+                && text.contains("is drawn nowhere")
+                && text.contains("did not follow a key")),
+        "a focus stroke an unbordered Button with the band off draws as its inside line is not reported with its trigger: {text:?}"
     );
     t.focus_ring = true;
-    assert_eq!(
-        note(&r, &t),
-        None,
-        "a stated focus stroke the band's ring draws is reported on an unbordered Button"
+    let text = note(&r, &t);
+    assert!(
+        text.as_deref().is_some_and(
+            |text| text.contains("did not follow a key") && !text.contains("is drawn nowhere")
+        ),
+        "a stated focus stroke the band's ring draws after a key only is not reported by its trigger alone on an unbordered Button: {text:?}"
     );
     let unpatched = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
@@ -24199,6 +24205,53 @@ fn ring_findings(
     wrong
 }
 
+/// What is wrong with the trigger `info`'s focus ring line states, if
+/// anything, and the trigger of the ring the widget draws round `part` (read
+/// as `ring_findings` reads it), where it draws one: the line says the ring
+/// shows for a focus that followed a key press only, at the ring's trigger
+/// home, where the trigger says keyboard only, and `unstated`, the rule of
+/// gpui-component's own control, where the theme states no trigger.
+#[cfg(feature = "widgets")]
+fn trigger_findings(
+    whose: &str,
+    info: &WidgetInfo,
+    r: &native_theme::ResolvedTheme,
+    part: &native_theme::PartStyle,
+    homes: native_theme_gpui::widgets::RingHomes,
+    unstated: &str,
+) -> (Vec<String>, Option<Option<native_theme::FocusTrigger>>) {
+    use native_theme::FocusTrigger;
+    use native_theme_gpui::widgets::{part_focus, part_ring_unmapped};
+    let drawn = part_focus(r, part, homes)
+        .filter(|_| part_ring_unmapped(r, part, homes).is_none())
+        .filter(|(f, _)| {
+            matches!(&f.stroke, native_theme::Stroke::Uniform { width, .. }
+                if width.is_finite() && f.offset.is_finite() && *width > 0.0)
+        })
+        .map(|(f, _)| f.trigger);
+    let Some(trigger) = drawn else {
+        return (Vec::new(), None);
+    };
+    let lines: Vec<&str> = info
+        .config
+        .iter()
+        .filter(|note| note.what == "focus ring")
+        .map(|note| note.text.as_str())
+        .collect();
+    let says = |part: &str| lines.iter().any(|text| text.contains(part));
+    let keyed = says(".trigger (native-theme-gpui/widgets/mod.rs, ThemeSource::ring)");
+    let wrong = match trigger {
+        Some(FocusTrigger::KeyboardOnly) if !keyed => vec![format!(
+            "{whose}: the ring shows for keyboard focus only, at its trigger home, and no focus ring line says so: {lines:?}"
+        )],
+        None if !says(unstated) => vec![format!(
+            "{whose}: the theme states no trigger, and no focus ring line says {unstated:?}: {lines:?}"
+        )],
+        _ => Vec::new(),
+    };
+    (wrong, Some(trigger))
+}
+
 /// A theme-drawn Checkbox's, Radio's and Switch's info prints what the
 /// widget draws (M9-050, M9-051, M9-052, M9-053): each size it prints and
 /// each colour it claims is the field of the connector's Look the widget
@@ -24505,11 +24558,65 @@ fn a_theme_drawn_controls_info_prints_its_look() {
             }
         }
     }
+    // The trigger's wording, under each preset with the global ring's
+    // trigger unstated and said keyboard only: gpui-component's own check
+    // box, radio and switch ring a keyboard focus only.
+    let mut triggers = [[false; 2]; 3];
+    for (name, r, _) in every_next_variant() {
+        for (ix, trigger) in [None, Some(native_theme::FocusTrigger::KeyboardOnly)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut r = r.clone();
+            r.focus_ring.trigger = trigger;
+            for (control, (what, info, part, homes)) in [
+                (
+                    "check box",
+                    inputs::native_checkbox(&r, "label", false, false),
+                    r.checkbox.indicator(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::CHECKBOX,
+                ),
+                (
+                    "radio",
+                    inputs::native_radio_column(&r, &["A", "B"], None),
+                    r.radio.indicator(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::RADIO,
+                ),
+                (
+                    "switch",
+                    inputs::native_switch(&r, "label", false, false),
+                    r.switch.track(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::SWITCH,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (found, seen) = trigger_findings(
+                    &format!("{name}, focus_ring.trigger {trigger:?}: the {what}"),
+                    &info,
+                    &r,
+                    &part,
+                    homes,
+                    &format!(
+                        "for a focus that followed a key press only: the theme states no trigger, and gpui-component's own {what} rings a keyboard focus only"
+                    ),
+                );
+                wrong.extend(found);
+                triggers[control][ix] |= seen == Some(trigger);
+            }
+        }
+    }
     assert!(
         wrong.is_empty(),
         "{} of the theme-drawn controls' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert_eq!(
+        triggers, [[true; 2]; 3],
+        "no bundled preset drew the check box's, the radio's or the switch's global ring (in that \
+         order) with its trigger unstated and said keyboard only, so a wording went unread"
     );
     assert_eq!(
         reached, [true; 4],
@@ -24627,6 +24734,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
     let mut wrong = Vec::new();
+    let mut triggers = [false; 2];
     for (name, r, _) in every_next_variant() {
         let Some(ground) = r.colors.window.background.map(stated) else {
             wrong.push(format!("{name} states no colors.window.background"));
@@ -24735,12 +24843,36 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 ));
             }
         }
+        // The trigger's wording, with the global ring's trigger unstated and
+        // said keyboard only: gpui-component's own slider rings on any focus.
+        for (ix, trigger) in [None, Some(native_theme::FocusTrigger::KeyboardOnly)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut r = r.clone();
+            r.focus_ring.trigger = trigger;
+            let (found, seen) = trigger_findings(
+                &format!("{name}, focus_ring.trigger {trigger:?}: the Slider"),
+                &inputs::native_slider(&r, false, false),
+                &r,
+                &r.slider.thumb(WidgetState::FOCUSED),
+                native_theme_gpui::widgets::RingHomes::SLIDER,
+                "on any focus: the theme states no trigger, and gpui-component's own slider rings its end thumb on any focus",
+            );
+            wrong.extend(found);
+            triggers[ix] |= seen == Some(trigger);
+        }
     }
     assert!(
         wrong.is_empty(),
         "{} of the theme-drawn sliders' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert_eq!(
+        triggers, [true; 2],
+        "no bundled preset drew the slider's global ring with its trigger unstated and said \
+         keyboard only (in that order), so a wording went unread"
     );
 }
 
@@ -30444,4 +30576,290 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
         "a stated fill, its label unstated: the Overlays rows"
     );
     Ok(())
+}
+
+/// gpui-component's keyboard focus look (gpui-component 0.13.0
+/// `src/styled.rs`, `focus_style`): the band `FOCUS_RING_WIDTH` wide
+/// outside the control in `ring` with its alpha set to `FOCUS_RING_OPACITY`
+/// (`:11-12`), else a line `border_1` wide in `ring`.
+const UPSTREAM_BAND_WIDTH: f32 = 3.;
+const UPSTREAM_BAND_ALPHA: f32 = 0.5;
+const UPSTREAM_LINE_WIDTH: f32 = 1.;
+
+/// The keyboard focus marks of the last frame round `bounds`, in scaled
+/// pixels: the quads wholly inside `bounds` grown by a pixel more than the
+/// band's width, edged in `ring` at `UPSTREAM_BAND_ALPHA`,
+/// `UPSTREAM_BAND_WIDTH` wide (the band), and those edged in `ring`,
+/// `UPSTREAM_LINE_WIDTH` wide (the line).
+fn focus_marks(
+    cx: &mut VisualTestContext,
+    bounds: Bounds<Pixels>,
+) -> (
+    Vec<Bounds<gpui::ScaledPixels>>,
+    Vec<Bounds<gpui::ScaledPixels>>,
+) {
+    cx.update(|window, cx| {
+        let ring = Theme::global(cx).ring;
+        let scale = window.scale_factor();
+        let reach = px(UPSTREAM_BAND_WIDTH + 1.);
+        let grown = Bounds {
+            origin: point(bounds.left() - reach, bounds.top() - reach),
+            size: size(
+                bounds.size.width + reach * 2.,
+                bounds.size.height + reach * 2.,
+            ),
+        }
+        .scale(scale);
+        let quads: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.bounds.left() >= grown.left()
+                    && q.bounds.top() >= grown.top()
+                    && q.bounds.right() <= grown.right()
+                    && q.bounds.bottom() <= grown.bottom()
+            })
+            .collect();
+        let edged = |colour: gpui::Hsla, width: f32| {
+            quads
+                .iter()
+                .filter(|q| {
+                    q.border_color == colour
+                        && [
+                            q.border_widths.top,
+                            q.border_widths.right,
+                            q.border_widths.bottom,
+                            q.border_widths.left,
+                        ]
+                        .iter()
+                        .all(|w| (w.0 - width * scale).abs() < 0.01)
+                })
+                .map(|q| q.bounds)
+                .collect::<Vec<_>>()
+        };
+        (
+            edged(ring.alpha(UPSTREAM_BAND_ALPHA), UPSTREAM_BAND_WIDTH),
+            edged(ring, UPSTREAM_LINE_WIDTH),
+        )
+    })
+}
+
+/// An upstream Toggle marks its focus only while the last input was the
+/// keyboard (gpui-component/styled.rs, `is_focus_visible`): on the Buttons
+/// page, under kde-breeze and adwaita, a clicked Toggle is painted no mark;
+/// after a key that moves no focus it is painted the one the installed
+/// theme's `Theme::focus_ring` names, read after the key, since the
+/// connector's `Root` plugin sets it as the focus moves -- the band where it
+/// is on, the line where it is off ([`focus_marks`]); after a pointer move
+/// none. The two presets give both: the focus arrived by a click, so
+/// kde-breeze, which shows its ring for keyboard focus only, has the band
+/// off, and adwaita has it on.
+#[gpui::test]
+fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut marked = [false; 2];
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Buttons);
+        click(&mut cx, BUTTONS_TOGGLE_STAR);
+        let toggle = bounds_of(&mut cx, BUTTONS_TOGGLE_STAR);
+        let clicked = focus_marks(&mut cx, toggle);
+        press(&mut cx, "f13");
+        let band = cx.update(|_, cx| Theme::global(cx).focus_ring);
+        let keyed = focus_marks(&mut cx, toggle);
+        hover(
+            &mut cx,
+            point(toggle.right() + px(400.), toggle.bottom() + px(200.)),
+        );
+        draw(&mut cx);
+        let moved = focus_marks(&mut cx, toggle);
+        let count = |(band, line): &(Vec<_>, Vec<_>)| (band.len(), line.len());
+        assert_eq!(
+            (count(&clicked), count(&keyed), count(&moved)),
+            ((0, 0), if band { (1, 0) } else { (0, 1) }, (0, 0)),
+            "{preset}: the (band, line) marks after a click, after a key and after a pointer \
+             move, Theme::focus_ring {band} after the key: {keyed:?}"
+        );
+        marked[usize::from(band)] = true;
+    }
+    assert_eq!(
+        marked, [true; 2],
+        "kde-breeze and adwaita did not give the line and the band (in that order), so a mark \
+         went unread"
+    );
+}
+
+/// The `Settings`' sidebar takes the keyboard focus by Tab alone: under
+/// kde-breeze, on the Layout page, Tab pressed from the window's first focus
+/// marks the sidebar's search box, then a row of the sidebar's menu, with the
+/// mark the shared `settings` info states -- the band where
+/// `Theme::focus_ring` is on, else the line ([`focus_marks`]); Down moves the
+/// mark a row down; a pointer move leaves no mark. No count of Tabs is
+/// written: the Tab stops before the `Settings` are the page's.
+#[gpui::test]
+fn the_settings_sidebar_is_reached_by_tab_and_marks_its_focused_row(cx: &mut TestAppContext) {
+    // Tab presses before the test gives up: more than the Layout page has
+    // Tab stops before the `Settings`.
+    const TAB_PRESSES: usize = 400;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let frame = bounds_of(&mut cx, "settings-frame");
+    let row = bounds_of(&mut cx, PROBE_SETTINGS_ROW);
+    let sidebar = Bounds {
+        origin: frame.origin,
+        size: size(row.left() - frame.left(), frame.size.height),
+    };
+    let mark = |cx: &mut VisualTestContext| {
+        let band = cx.update(|_, cx| Theme::global(cx).focus_ring);
+        let (bands, lines) = focus_marks(cx, sidebar);
+        if band { bands } else { lines }
+    };
+    // The first mark in the sidebar is the search box's; the next, a row's.
+    let mut search = None;
+    let mut focused = None;
+    for _ in 0..TAB_PRESSES {
+        press(&mut cx, "tab");
+        match (mark(&mut cx).first().copied(), search) {
+            (Some(at), None) => search = Some(at),
+            (Some(at), Some(box_at)) if at != box_at => {
+                focused = Some(at);
+                break;
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        search.is_some() && focused.is_some(),
+        "{TAB_PRESSES} presses of Tab marked the sidebar's search box ({search:?}) and then no \
+         row of its menu"
+    );
+    press(&mut cx, "down");
+    let down = mark(&mut cx);
+    assert!(
+        focused.map(|b| b.top()) < down.first().map(|b| b.top()),
+        "Down does not move the mark down a row: {focused:?} -> {down:?}"
+    );
+    hover(
+        &mut cx,
+        point(frame.right() + px(40.), frame.bottom() + px(200.)),
+    );
+    draw(&mut cx);
+    let (bands, lines) = focus_marks(&mut cx, sidebar);
+    assert_eq!(
+        (bands.len(), lines.len()),
+        (0, 0),
+        "a row stays marked after a pointer move: {bands:?}, {lines:?}"
+    );
+}
+
+/// The Preferences sheet's text scale field disables its minus button at
+/// its bound: under kde-breeze, at a requested text scale of
+/// `TEXT_SCALE_MIN`, a click on the field's minus button leaves the scale
+/// there, and a click on its plus button raises it by `TEXT_SCALE_STEP`.
+#[gpui::test]
+fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
+    use crate::demo::{TEXT_SCALE_MIN, TEXT_SCALE_STEP};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    cx.update(|_window, cx| {
+        showcase.update(cx, |this, _| {
+            this.os_preferences_for_test =
+                Some(native_theme_gpui::AccessibilityPreferences::DEFAULT.clone())
+        })
+    });
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    // The sheet slides in; without motion it stands where its buttons are
+    // clicked.
+    without_motion(&mut cx);
+    press(&mut cx, "secondary-,");
+    let sheet = cx.debug_bounds(OVERLAY_PREFERENCES);
+    assert!(sheet.is_some(), "Ctrl+, did not open the Preferences sheet");
+    let Some(sheet) = sheet else { return };
+    let scale = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |_this, cx| {
+            crate::support::requested_preferences(cx).map(|p| f64::from(p.text_scaling_factor))
+        })
+    };
+    // The step buttons are gpui-base's `NumberInput`'s, named by their ids;
+    // the one inside the sheet is the text scale field's.
+    let step = |cx: &mut VisualTestContext, id: &'static str| {
+        cx.update(|window, _| {
+            gpui_kit::test::TestWindowExt::find_all(window, id)
+                .into_iter()
+                .map(|button| button.bounds())
+                .find(|bounds| sheet.contains(&bounds.center()))
+        })
+    };
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "the text scale is not at its bound"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert!(minus.is_some(), "the text scale field has no minus button");
+    let Some(minus) = minus else { return };
+    click_at(&mut cx, minus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "a click on the minus button moved the text scale below its bound"
+    );
+    let plus = step(&mut cx, "increment");
+    assert!(plus.is_some(), "the text scale field has no plus button");
+    let Some(plus) = plus else { return };
+    click_at(&mut cx, plus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN + TEXT_SCALE_STEP),
+        "a click on the plus button did not raise the text scale by its step"
+    );
+}
+
+/// The Data page's `DescriptionList` label cell is less tall than its row
+/// (the `label height` line of its info): under kde-breeze, the first row's
+/// quad filled `description_list_label` ends short of the row, the distance
+/// from its top to the next row's label quad's top less the row's 1px
+/// divider (`border_b_1`, gpui-component/description_list.rs,
+/// DescriptionList). It states upstream's defect, since GPUI Kit 0.13.0: once
+/// a label fills its row again, this fails, and the line and this test are
+/// taken out.
+#[gpui::test]
+fn the_description_label_cell_is_less_tall_than_its_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let fill = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).tokens.description_list_label.color
+    });
+    let top = bounds_of(&mut cx, "data-heading-description-list");
+    let end = bounds_of(&mut cx, "data-heading-table");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let (from, to) = (top.bottom().scale(scale), end.top().scale(scale));
+    let mut labels: Vec<_> = quads_filled(&mut cx, fill)
+        .into_iter()
+        .filter(|b| b.top() >= from && b.bottom() <= to)
+        .collect();
+    labels.sort_by(|a, b| {
+        a.top()
+            .0
+            .total_cmp(&b.top().0)
+            .then(a.left().0.total_cmp(&b.left().0))
+    });
+    let first = labels.first().copied();
+    let next = labels
+        .iter()
+        .find(|b| first.is_some_and(|f| b.top() > f.top()))
+        .copied();
+    assert!(
+        first.is_some() && next.is_some(),
+        "no two rows of label cells filled {fill:?}: {labels:?}"
+    );
+    let (Some(first), Some(next)) = (first, next) else {
+        return;
+    };
+    let label = first.size.height.0 / scale;
+    let row = (next.top().0 - first.top().0) / scale - 1.;
+    assert!(
+        label < row,
+        "the first label cell ({label}px) is as tall as its row ({row}px)"
+    );
 }

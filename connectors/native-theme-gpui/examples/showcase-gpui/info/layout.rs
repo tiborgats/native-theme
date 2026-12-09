@@ -158,7 +158,7 @@ pub fn separator(
         ),
         SeparatorKind::Vertical => info.not_themeable(
             "length",
-            "the height of the row it stands in: a vertical Separator is h_full (gpui-component/separator.rs, Separator::vertical)",
+            "the height of the row it stands in, because the sample's box stretches to the row (demo::separator, self_stretch): a vertical Separator is h_full (gpui-component/separator.rs, Separator::vertical), which alone takes no height in a row as tall as its content",
         ),
     }
 }
@@ -884,6 +884,7 @@ pub fn native_expander(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
+        false,
     );
     let fill = stated_claim(
         "fill",
@@ -1629,6 +1630,7 @@ pub fn segmented(
             info,
             &r.segmented_control.segment(WidgetState::FOCUSED),
             "segmented_control.segment(FOCUSED).focus",
+            false,
         ),
         None => info,
     };
@@ -1696,13 +1698,13 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:259",
+            "gpui-component/styled.rs:270",
         ))
         .color(claim(
             "focus ring, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:261",
+            "gpui-component/styled.rs:272",
         ))
     } else {
         info.color(claim(
@@ -1931,7 +1933,7 @@ pub fn stepper(
             "separator",
             "border",
             t.border,
-            "gpui-component/stepper/item.rs:265",
+            "gpui-component/stepper/item.rs:266",
         ))
     } else {
         info
@@ -1941,7 +1943,7 @@ pub fn stepper(
             "passed separator",
             "primary",
             t.primary,
-            "gpui-component/stepper/item.rs:266",
+            "gpui-component/stepper/item.rs:267",
         ))
     } else {
         info
@@ -2115,7 +2117,7 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             "section heading",
             "sidebar_foreground",
             t.sidebar_foreground.opacity(0.7),
-            "gpui-component/sidebar/group.rs:97",
+            "gpui-component/sidebar/group.rs:98",
         ))
         .not_themeable("fill", "none of its own: nothing under setting/ sets a background, so a Settings page shows the window's (gpui-component setting/)")
         .not_themeable("sidebar width", "250px, upstream's default (setting/settings.rs, Settings::sidebar_width), kept between 160px and 360px (setting/settings.rs, sidebar_size_range), the range a drag of its handle stays in and a width set outside it is clamped to (gpui-base/resizable/panel.rs, ResizablePanel). px literals, and native-theme states no settings page")
@@ -2274,13 +2276,13 @@ pub fn sidebar_item(
             "bg",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:328",
+            "gpui-component/sidebar/menu.rs:614",
         ))
         .color(claim(
             "text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:329",
+            "gpui-component/sidebar/menu.rs:615",
         ))
     } else {
         info.color(claim(
@@ -2293,13 +2295,13 @@ pub fn sidebar_item(
             "hover bg, at 80%",
             "sidebar_accent",
             t.sidebar_accent.opacity(0.8),
-            "gpui-component/sidebar/menu.rs:322",
+            "gpui-component/sidebar/menu.rs:608",
         ))
         .color(claim(
             "hover text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:323",
+            "gpui-component/sidebar/menu.rs:609",
         ))
     };
     let info = info
@@ -2315,6 +2317,10 @@ pub fn sidebar_item(
         .not_themeable(
             "height",
             "h_7 while expanded, set after the caller's refinement, so nothing reaches it -- rems, so the platform's font. sidebar.item(NONE).min_size[1] is read nowhere (sidebar/menu.rs, SidebarMenuItem)",
+        )
+        .not_themeable(
+            "label overflow",
+            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:637, truncate)",
         )
         .instance(
             "icon",

@@ -68,7 +68,7 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "tooltip label",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/plot/tooltip.rs:545",
+            "gpui-component/plot/tooltip.rs:546",
         ))
         .not_themeable("draw-in", "on first paint the data draws in over 1000ms on easeOutQuart (theme/mod.rs, PLOT_APPEAR and plot_appear_easing), and the tooltip waits for it; skipped under reduced motion, which this connector forwards from the platform (gpui-base/plot/appear.rs and motion/presence.rs); the page replays it on every visit");
     match guide {
@@ -76,13 +76,13 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "guide line, dashed: border mixed 80% toward foreground",
             "border",
             t.border.mix(t.foreground, 0.8),
-            "gpui-component/plot/tooltip.rs:126",
+            "gpui-component/plot/tooltip.rs:127",
         )),
         Guide::Band => info.color(claim(
             "guide band, foreground at 8%",
             "foreground",
             t.foreground.opacity(0.08),
-            "gpui-component/plot/tooltip.rs:128",
+            "gpui-component/plot/tooltip.rs:129",
         )),
         Guide::None => info,
     }
@@ -96,19 +96,19 @@ pub fn bar_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/bar_chart.rs:856",
+            "gpui-component/chart/bar_chart.rs:865",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/bar_chart.rs:826",
+            "gpui-component/chart/bar_chart.rs:835",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/bar_chart.rs:892",
+            "gpui-component/chart/bar_chart.rs:901",
         ))
         .not_themeable(
             "colour source",

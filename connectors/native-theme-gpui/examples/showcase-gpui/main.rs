@@ -465,6 +465,10 @@ pub(crate) const INPUTS_SELECT_HIGHLIGHT: &str = "inputs-select-highlight";
 /// The id and debug selector of the Buttons page's loading Button without an
 /// icon, whose spinner sits where an icon would.
 pub(crate) const BUTTONS_LOADING_NO_ICON: &str = "buttons-loading-no-icon";
+/// The id and debug selector of the Buttons page's first Toggle, the Star,
+/// whose keyboard focus mark `a_toggle_marks_its_focus_after_a_key_only`
+/// reads.
+pub(crate) const BUTTONS_TOGGLE_STAR: &str = "buttons-toggle-star";
 
 /// The ids and debug selectors of the Inputs page's first two Checkboxes,
 /// one checked and one not when the showcase starts, which

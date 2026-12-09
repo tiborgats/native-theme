@@ -1242,6 +1242,10 @@ impl Render for MenuBar {
                             this.open(ix, window, cx);
                         }
                     }))
+                    // Placed as upstream's `AppMenu` popup on the default
+                    // engine; with GPUI Fast upstream's extends beyond the
+                    // window (gpui-component/menu/app_menu_bar.rs:312) and
+                    // this one stays in it.
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
                         menu.child(deferred(
                             anchored()
@@ -1256,7 +1260,9 @@ impl Render for MenuBar {
 
 /// How near the window's edge a menu's popup may come: upstream's
 /// `AppMenu` popup's (menu/app_menu_bar.rs, `AppMenu::render`,
-/// `snap_to_window_with_margin(px(8.))`).
+/// `snap_to_window_with_margin(px(8.))`). On the default engine the popup is
+/// placed as upstream's; with GPUI Fast upstream's extends beyond the window
+/// (gpui-component/menu/app_menu_bar.rs:312) and the showcase's stays in it.
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
 /// The application's menus, `menus`, reporting themselves as the menus of
@@ -3760,11 +3766,11 @@ pub(crate) fn change_preferences(
 /// The smallest and largest text scale the Preferences sheet offers:
 /// Windows' `UISettings.TextScaleFactor` range (platform-facts §1.2.7), the
 /// one range the platform facts state. The model states none.
-const TEXT_SCALE_MIN: f64 = 1.0;
+pub(crate) const TEXT_SCALE_MIN: f64 = 1.0;
 const TEXT_SCALE_MAX: f64 = 2.25;
 /// The step the text scale field moves by: the showcase's own choice, which
 /// divides the range above evenly. The model states no step.
-const TEXT_SCALE_STEP: f64 = 0.25;
+pub(crate) const TEXT_SCALE_STEP: f64 = 0.25;
 
 /// The Reduce motion row's description in the Preferences sheet.
 pub(crate) const REDUCE_MOTION_DESCRIPTION: &str = "reduce_motion: forwarded to gpui's own reduce-motion flag; off is no request, so an OS request keeps motion reduced whatever the switch shows";
@@ -4563,10 +4569,11 @@ pub(crate) fn dropdown_button(
     )
 }
 
-/// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not; a
-/// click hands `on_click` the state it asks for. Where the icon theme has
-/// no such icon the Toggle shows `icon_name` as its label instead. `id` is
-/// its info's id and its debug selector.
+/// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not,
+/// named by its tooltip, `icon_name`; a click hands `on_click` the state it
+/// asks for. Where the icon theme has no such icon the Toggle shows
+/// `icon_name` as its label instead. `id` is its info's id and its debug
+/// selector.
 pub(crate) fn toggle(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -4582,10 +4589,11 @@ pub(crate) fn toggle(
         cx.theme(),
         icon.shown(),
         icon.note("the Toggle shows the icon's name as its label instead"),
+        icon_name,
         checked,
     );
     let toggle = match icon.icon() {
-        Some(drawn) => Toggle::new(id).icon(drawn),
+        Some(drawn) => Toggle::new(id).icon(drawn).tooltip(icon_name),
         None => Toggle::new(id).label(icon_name),
     };
     let style = info::native_value(
@@ -5563,6 +5571,10 @@ pub(crate) struct StepIcons {
 /// height (`info::inputs::StepGlyph`), or none where that theme has none.
 /// Without such a theme, upstream's `NumberInput`, which draws its own
 /// Minus and Plus.
+///
+/// Either way a field with bounds disables its step button at the bound
+/// (gpui-base's `NumberInput`, `is_number_step_at_bound`); the showcase's two
+/// number samples state no bounds.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn number_input(
     ui: &Entity<InfoRegistry>,

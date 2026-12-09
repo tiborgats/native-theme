@@ -46,6 +46,7 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("layout spacing", "per Size, in literal px (description_list.rs, DescriptionList), and the label column defaults to 120px -- a width DescriptionList::label_width does take")
+        .not_themeable("label height", "since GPUI Kit 0.13.0 a label cell is as tall as its own text, so its fill and its divider end short of a row that a taller value makes: the label and its item are h_full in a centred row (gpui-component/description_list.rs, DescriptionList), and taffy 0.16.1 no longer resolves a percentage against a height that comes from the box's own content (taffy 0.16.1 src/compute/flexbox.rs: known_cross_size_is_definite)")
         .instance("items", format!("{items}, in {columns} columns"))
 }
 
@@ -81,19 +82,19 @@ pub fn data_table(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:2174",
+            "gpui-component/table/state.rs:2326",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:2166",
+            "gpui-component/table/state.rs:2318",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2167",
+            "gpui-component/table/state.rs:2319",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -133,16 +134,16 @@ pub fn data_table_header(t: &Theme, columns: &str) -> WidgetInfo {
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:2392",
+            "gpui-component/table/state.rs:2552",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:2393",
+            "gpui-component/table/state.rs:2553",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2093-2097, header_corner_radius); the Data page's table is bordered")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2210-2214, header_corner_radius); the Data page's table is bordered")
 }
 
 /// A row of the `DataTable` as the table paints it, reading `cells` where it
@@ -160,7 +161,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "stripe",
                     "table_even",
                     t.table_even,
-                    "gpui-component/table/state.rs:2929",
+                    "gpui-component/table/state.rs:3089",
                 ))
             } else {
                 info.color(claim(
@@ -175,7 +176,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "bottom border",
                     "table_row_border",
                     t.table_row_border,
-                    "gpui-component/table/state.rs:2928",
+                    "gpui-component/table/state.rs:3088",
                 ))
                 .not_themeable("purpose", "a row a striped table draws below its data to fill its height: no cells, and no hover (table/state.rs, TableState::render_table_row)");
         }
@@ -208,14 +209,14 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:2885",
+            "gpui-component/table/state.rs:3045",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:2839",
+            "gpui-component/table/state.rs:2999",
         ))
     } else {
         info.color(claim(
@@ -242,7 +243,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:2845",
+            "gpui-component/table/state.rs:3005",
         ))
     };
     let info = if body.right_clicked {
@@ -250,7 +251,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:2901",
+            "gpui-component/table/state.rs:3061",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
     } else {
@@ -258,7 +259,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:2837",
+            "gpui-component/table/state.rs:2997",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -286,7 +287,7 @@ pub fn table(t: &Theme, rows: usize) -> WidgetInfo {
             "bg",
             "table",
             t.table,
-            "gpui-component/table/table.rs:114",
+            "gpui-component/table/table.rs:126",
         ))
         .not_themeable("cell padding", "inner (Tier U)")
         .instance("rows", format!("a header and {rows} body rows, written out rather than driven by a delegate; each reports itself"))
@@ -299,19 +300,19 @@ pub fn table_header(t: &Theme, columns: &str) -> WidgetInfo {
             "header bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/table.rs:217",
+            "gpui-component/table/table.rs:278",
         ))
         .color(claim(
             "header text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/table.rs:218",
+            "gpui-component/table/table.rs:279",
         ))
         .color(claim(
             "row border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:221",
+            "gpui-component/table/table.rs:282",
         ))
         .instance("columns", columns.to_string())
 }
@@ -324,7 +325,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/table.rs:114",
+            "gpui-component/table/table.rs:126",
         ))
         // Neither the Table nor the row sets a text colour, and
         // geometry::table carries no colour (native-theme-gpui geometry.rs,
@@ -342,7 +343,7 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
             "top border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/table.rs:452",
+            "gpui-component/table/table.rs:513",
         ))
     };
     info.instance("cells", cells.to_string())
@@ -813,6 +814,7 @@ pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
             info,
             &r.list.row(native_theme::WidgetState::FOCUSED),
             "list.row(FOCUSED).focus",
+            false,
         ),
         None => info,
     };
@@ -1192,19 +1194,19 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "jump button",
             "background",
             t.background,
-            "gpui-component/message_scroller.rs:544",
+            "gpui-component/message_scroller.rs:640",
         ))
         .color(claim(
             "jump button edge",
             "border",
             t.border,
-            "gpui-component/message_scroller.rs:543",
+            "gpui-component/message_scroller.rs:639",
         ))
         .color(claim(
             "jump button icon",
             "foreground",
             t.foreground,
-            "gpui-component/message_scroller.rs:545",
+            "gpui-component/message_scroller.rs:641",
         ))
         .color(claim("frame", "border", t.border, "showcase"))
         .not_themeable("jump button", "appears once the user scrolls away from the tail, fading over a 200ms module const rather than the theme's motion tokens (message_scroller.rs, JUMP_BUTTON_TRANSITION)")

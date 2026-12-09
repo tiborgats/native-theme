@@ -736,19 +736,29 @@ pub fn own_icons(icons: &str) -> String {
 /// ring, the global ring's colour, and takes no ring of a part's
 /// (gpui-component/styled.rs:179-184, focus_ring_style; :250-298,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
-/// `info` as it is where the part states none.
+/// Where `keyboard_only`, the widget is one of gpui-component's that draw
+/// their ring only while the last input was the keyboard (a `Button`,
+/// `Toggle`, `Checkbox`, `Radio` or `Switch`), and the note says so
+/// (gpui-component/styled.rs, is_focus_visible). `info` as it is where the
+/// part states none.
 pub fn own_ring_not_drawn(
     info: WidgetInfo,
     part: &native_theme::PartStyle,
     home: &str,
+    keyboard_only: bool,
 ) -> WidgetInfo {
     if !part.stated.contains(native_theme::PartStated::FOCUS) {
         return info;
     }
+    let when = if keyboard_only {
+        ", only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)"
+    } else {
+        ""
+    };
     info.config(
         "focus ring",
         format!(
-            "not mapped: the theme states {home}, a focus ring of the part's own, which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style), so the part's own ring is drawn nowhere (0.8.0 spec §10, rule 0)"
+            "not mapped: the theme states {home}, a focus ring of the part's own, which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style){when}, so the part's own ring is drawn nowhere (0.8.0 spec §10, rule 0)"
         ),
     )
 }

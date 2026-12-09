@@ -131,7 +131,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
         ThemeToken::Ring => (
             claim("value", "ring", t.ring, "native-theme-gpui/colors.rs:341"),
             |i| {
-                i.config("model", "colors.focus_ring, focus_ring.stroke.width, focus_ring.trigger").config("derived", "the colour as stated where gpui-component's band is on for any focus; made opaque where the theme says keyboard only or its ring width is not above 0: there ring colours a focused control's border or line and a Tab's keyboard ring, and the band after a key press takes it with its alpha set to 0.5 (native-theme-gpui/colors.rs, ring_colour)")
+                i.config("model", "colors.focus_ring, focus_ring.stroke.width, focus_ring.trigger").config("derived", "the colour as stated where gpui-component's band is on for any focus; made opaque where the theme says keyboard only or its ring width is not above 0: there ring colours a focused control's border or line and a Tab's keyboard ring, and the band after a key press takes it with its alpha set to 0.5 (native-theme-gpui/colors.rs, ring_colour). gpui-component's own Button, Toggle, Checkbox, Radio and Switch draw their focus look, band or line, only while the last input was the keyboard, so after a key press and until the next pointer move or press, whatever the band's flag (gpui-component/styled.rs, is_focus_visible)")
             },
         ),
         ThemeToken::Selection => (
