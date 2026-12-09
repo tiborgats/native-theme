@@ -4,7 +4,10 @@ Status: approved, written 2026-12-02 from the rationale and from two fact report
 `v0.8.1` (`19d7b66d6`); reviewed once that day in three parts (`doc-review`) and checked once (`design`), the
 findings applied: the last took the table's outline and corners out of the connector's writes;
 then, with the plan's cost check, the refresh at the start left (one refresh, in K). Approved by the maintainer on 2026-12-03. It states what the rationale decided, unit by unit; the
-reasons are the rationale's.
+reasons are the rationale's. U1 to U5 built on 2026-12-03 (`v0.8.2-rc1`, `de1d764de` P1, then
+`d548f188c` to `6feaebdec`) and checked against the build on 2026-12-09: a statement the build
+found false is corrected in place, and what the build settled otherwise is marked *As built*.
+K is not built yet.
 
 The rationale is `docs/todo_v0.8.2_egui-0.38-rationale.md` (decisions G1 to G13; rows B1 to B9
 and D1 to D11). The plan, `docs/todo_v0.8.2_egui-0.38-plan.md`, orders the units and holds their
@@ -198,6 +201,8 @@ changelog names the table, the grid, the style types or `EmbeddedView`.
 `CN/src/contract.rs` (the style reader and the formulas), `CN/mapping.toml`,
 `CN/src/mapping_tests.rs` (the verdict totals), `CN/src/mapping.rs` (one doc),
 `CN/src/mapping.md` (regenerated), `SC/info.rs` and `SC/tests.rs` (change 6 only).
+*As built:* also one line in `CN/src/contract/t4.rs`: T4's `predicted` counts
+`visuals.table.cell_margin.*` among the `i8` margins, as it counts `spacing.menu_margin.*`.
 
 **Changes:**
 1. The source. `ListCell` (`CN/src/style/cells.rs`) gains the table's values, built in
@@ -282,6 +287,11 @@ changelog names the table, the grid, the style types or `EmbeddedView`.
    (`not_on = ["kde-breeze"]`), the preset with the largest sides. That nothing is written
    outside the «list» cells, and that the disabled «list» cell equals the normal one, is
    T10c's and T2's already. [G3]
+   *As built:* the test is `the_list_cells_table_margin_is_the_table_rows_padding`
+   (`CN/src/style/roles.rs`). The review of U2 and U3 added a second,
+   `the_list_cells_table_is_read_with_the_tables_query`: kde-breeze patched with rules for the
+   table alone, each stating another fill and another top and bottom padding, which the cell
+   must take, so that no test can pass with the plain list's query (`60c116733`).
 6. What the changed rows state elsewhere, in this unit so that no statement is false between
    commits:
    - `CN/src/mapping.rs`, `list_header_height`'s doc ("for `TableBuilder::header(height, ..)`"):
@@ -295,6 +305,11 @@ changelog names the table, the grid, the style types or `EmbeddedView`.
      the Basic page uses no `TableBuilder`, so its Widget Info names no field a table reads.
      `SC/tests.rs`, `the_list_and_table_frame_routes_name_the_call_that_paints_them`, extended
      (or a test beside it): no listed Basic element's route names `visuals.table`. [G3, G9]
+     *As built:* a test beside it, `no_basic_route_names_the_table_style`. From U3 on the
+     Basic page reads one field of the scope's table style, `cell_margin`, for a side the theme
+     leaves unstated (`SC/pages/basic.rs`, `cell_margin`), and its routes name that call; U2's
+     two header routes that said "not drawn" (`TABLE_HEADER_HEIGHT`, `TABLE_HEADER_SIDE`) were
+     made false by U3's change 2 and rewritten in U3.
 
 **Done when:** `CN`'s library tests pass, with no features and with all (T2, T3, T10, T10b,
 T10c, the totals, `mapping_doc::mapping_md_is_current`, change 5's test); clippy `-D warnings`
@@ -317,7 +332,8 @@ first sink "(+n more)") for a cause change 6 does not cover.
 **Starts from:** U2's commit.
 
 **Files:** `SC/pages/data.rs`, `SC/pages/theme_map.rs`, `SC/pages/basic.rs`, `SC/tests.rs`,
-`docs/showcase-exceptions.toml` (only if change 9 finds a reason).
+`docs/showcase-exceptions.toml` (only if change 9 finds a reason). *As built:* also `SC/info.rs`,
+for the two header routes change 2 made false (U2, change 6).
 
 The model, from egui_extras 0.38.0 [G10]: a table's header height, row heights and column
 widths are inner sizes; each cell's outer rect is its inner rect plus the «list» cell's
@@ -380,6 +396,18 @@ the available width less the scroll bar, 4 × 14 and 3 × 1.
    side meets the arcs (`ScrollArea::scroll_bar_rect`). [G3, G10]
    *As built, 2026-12-03:* the sentence first said that the groove at the frame's right corners
    is treated as the Basic page's framed list treats it; both covered the arcs.
+   *As built:* three more. The Data table's first column is clipped, and never narrower than
+   its widest text (`Column::auto().resizable(true).clip(true).at_least(..)`, from
+   `TableRows::widest`): unclipped, egui_extras grew a row to the label's galley, a whole
+   number of pixels tall, so adwaita's and kde-breeze's rows were 22 and 24 against 21.75 and
+   23.6875 (U3's stop A, the orchestrator's decision; test
+   `the_data_tables_first_column_keeps_its_widest_text`). The Theme Map's right corners are
+   also rounded where its bar would take room but is not shown, since the rows did not overrun
+   their view in the frame before (the review of U2 and U3: a bar not shown takes no room;
+   test `the_theme_maps_right_corners_are_the_frames_where_no_bar_is_shown`). And the Theme
+   Map's frame sets `spacing.scroll.fade.strength` to 0, as the Basic list does: egui's scroll
+   fade greyed its last rows' text (the look at the screen; `70fa5ff00`, test
+   `the_theme_map_paints_no_fade_over_its_rows`).
 5. `SC/tests.rs`, the five table tests re-derived from the model, not from the trial's
    figures: the egui_extras tables' unstated side is the margin's side (where it was half
    `item_spacing`); a row's pitch is the theme's row height; the header's outer height and its
@@ -419,7 +447,9 @@ the available width less the scroll bar, 4 × 14 and 3 × 1.
    does not explain stops the unit early (Stops).
 8. Notes on the samples (`Registry::note_last`), each a sentence with its source [G3, G7, G9]:
    - The Data table: what egui_extras' table cannot draw from the theme: the header's title
-     colour and a header section's hovered and pressed fill (drawn per call here), the column
+     colour (drawn per call here) and a header section's hovered and pressed fill (not drawn
+     here: the Data page draws none; *as built*, the section first said "drawn per call here"
+     of both), the column
      line's share over the header in the header separator's colour, a pressed row's fill, a
      hovered row's outline, a hovered selected row's own fill, a highlight's stated margin and
      corners, an unfocused view's selection, and the list's frame (egui_extras' own outline
@@ -439,6 +469,10 @@ the available width less the scroll bar, 4 × 14 and 3 × 1.
      built, 2026-12-03:* the note first said that a row cut by the view's edge keeps square
      corners inside the frame, where it covered the frame's arc.)
    - Where a theme states it: a header side that shows the row's (change 2).
+     *As built:* after the review of U2 and U3, also where a theme states no header height and
+     a header's top and bottom padding smaller, together, than the row's: that header shows the
+     row's too (`HEADER_LOW_NOTE` beside `HEADER_SIDE_NOTE`, `TableRows::header_notes`; test
+     `the_tables_say_where_a_header_is_taller_than_its_padding`).
 9. `docs/showcase-exceptions.toml`: a parity reason that names egui_extras' old inset (half
    `item_spacing`) as a table side is restated from the margin; searched, and none found is
    recorded.
@@ -454,6 +488,14 @@ library tests still pass; `scripts/check_showcase_parity.py --check-list`.
 **Stops:** a table test fails for a cause the model does not explain; a stated preset value (not a patched one) meets change
 2's "cannot be drawn"; a test that reads the Data table's rows finds fewer because
 `TableBody::rows` lays out only the rows in view.
+*As built:* the first stop was met twice, both settled by the orchestrator without a change
+to G3 or G10 (the row height can be given). Stop A: the Data rows taller than the theme's under
+adwaita and kde-breeze, settled by clipping the first column (change 4's note). Stop B:
+`a_narrow_colour_cell_is_cut_short_and_whole_on_hover` counted tooltips with the pointer still
+on the Theme Map, where with the new row heights the cut cell lay under it, its tooltip
+already open; the test now moves the pointer away before its first count. With no features it
+had also failed at U2, likely for the taller rows (reproduced with rows made taller, not rerun
+on U2's code).
 
 **Not here:** the Basic page's painted table keeps its painting and its lines' places; the
 README's passage on tables and the `Overlays` window's note are U4's.
@@ -554,7 +596,9 @@ with U4's outcome.
    that stays the application's, how a part is left out), and egui 0.38 stripes tables by
    default. The showcase's Data and Theme Map tables draw
    from the connector's table style. *Added*: the showcase's `EmbeddedView` sample. No
-   migration section. [G1, G3, G13]
+   migration section. [G1, G3, G13] *As built:* the corner fix (`ed9f24b0d`) added one more
+   *Changed* line: the Basic list's scroll bar and the Theme Map's scrolled table no longer
+   cover the corners of their rounded frames.
 2. `ROADMAP.md`: "since v0.8.2 the connector targets egui 0.38.0" where it names 0.37.0 as the
    target, and the egui paragraph of a v0.8.2 entry (the GPUI Kit move adds its own). [G13]
 3. `docs/todo.md`: the dependency entry gains the 0.8.2 line (egui and jiff taken; skrifa at
@@ -569,6 +613,12 @@ with U4's outcome.
    0.8.0 kde-breeze preset states that padding, so Widget Info and T10 skip it there;
    egui_extras 0.38's table outline leaves the table's scroll bar outside it, to re-read at the
    next egui. [G3, G6, G9, G13]
+   *As built:* "not read on any platform" was false in part: `docs/platform-facts.md` (§2.15)
+   already holds that Qt's `QTableView` shows its grid by default and that Material 3 has no
+   row striping, so the entry names those two and leaves the rest to gather. The look and the
+   corner fix added two entries: a scrolled table in a rounded frame needs a band below it
+   (egui_extras has no `scroll_bar_rect` and rounds no cut row; upstream), and material-3's list
+   frame, whose outline and radius in the preset disagree with platform-facts (§2.15).
 
 **Done when:** `scripts/check_todo_citations.py` and its self-test.
 
@@ -604,6 +654,12 @@ share to the same steps. [G13]
    grids, the inline code, the collapsing headers and the new `EmbeddedView` sample are
    where pixels are expected to move; a difference elsewhere is root-caused before the assets
    are kept. Parity is rest-only, with new keys added by hand in `--merge`'s form.
+   *As built:* the corner fix (`ed9f24b0d`) moves the Basic list's scroll bar under material-3
+   too, which ends where it would cross the frame's arcs: `material-3:basic.list.scrollbar.y`
+   and `.thumb.y` move from 485.0 to 487.51 (read from the code, no dumps compared) and have no
+   exception yet, and the `.h` keys' reasons do not name this cause: to be added by hand from
+   the asset run's dumps. The Theme Map, scrolled, now ends its view a band above its frame's
+   bottom.
 6. The trial branch `trial/egui-0.38` deleted; `~/.claude/scripts/sweep-target.sh`.
 
 ## Recorded, nothing to build

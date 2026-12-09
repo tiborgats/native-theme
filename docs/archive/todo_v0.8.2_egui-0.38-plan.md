@@ -4,7 +4,9 @@ Status: approved, written 2026-12-02 with the specification it builds; reviewed 
 (`doc-review`) and checked once (`design`), the findings applied; planned again for cost the
 same day (§0, items 2, 5, 6, 7, 8 and 9), and that part reviewed once (`doc-review`), the
 findings applied. Approved by the maintainer on 2026-12-03, with the release not to be started
-after U5: more work goes into v0.8.2 the week after.
+after U5: more work goes into v0.8.2 the week after. Built on 2026-12-03 (`v0.8.2-rc1`,
+`de1d764de` P1, then `d548f188c` to `6feaebdec`) and checked against the build on 2026-12-09:
+what the build did otherwise than written below is marked *As built*.
 
 It builds `docs/todo_v0.8.2_egui-0.38-spec.md` ("the specification", units U1 to U5 and K),
 which states what the rationale decided (`docs/todo_v0.8.2_egui-0.38-rationale.md`, G1 to G13).
@@ -107,7 +109,9 @@ moved or added (`<facts>/trial/lock-moves.txt`), none is in the gpui connector's
 (`cargo tree -p native-theme-gpui --features gpui-fast,native,watch --target all`, read on
 2026-12-02: its harfrust, read-fonts, skrifa and jiff are the versions that update keeps). U1
 records its own lock moves; where they differ from the trial's (an egui 0.38.x), the tree is
-read again, and the legs are run after U4's gate if a crate of it moved.
+read again, and the legs are run after U4's gate if a crate of it moved. *As built:* U1's
+lock moves were the trial's; the legs were run once, after U4's gate (1038 passed, 4
+skipped), since that gate updated `pin-project-lite`, which is in the gpui tree (§5).
 
 **The look at the screen.** Twice: after U3's gate the Data, Theme Map and Basic pages, after
 U4's the Containers page; each under kde-breeze and material-3 (the presets this Linux desktop
@@ -119,6 +123,15 @@ first, since the window takes the focus for some seconds. The captures are looke
 0.8.1's and beside the Basic page's painted table. The tests do not replace this: a table can
 pass every assertion and still look wrong. What the look finds is root-caused and fixed in the
 unit it belongs to.
+*As built:* one look, not two: the screen was locked after U3's gate, so U4, U5 and the
+review of U2 and U3 went on first, and the look was made once (08:13 to 08:14), on the tree
+with U4 and the review's fixes: the Data, Theme Map, Basic and Containers pages under
+kde-breeze and material-3, light; `look.sh` takes a built showcase. `EmbeddedView` was seen
+on a hidden Xvfb display in a tall window. It found the scroll fade greying the Theme Map's
+last rows (fixed in `70fa5ff00`, test `the_theme_map_paints_no_fade_over_its_rows`) and gaps at
+the bottom corners of the Theme Map's and the Basic list's rounded frames under material-3,
+which the maintainer asked to be fixed in this work (one `design` agent, then `ed9f24b0d`,
+seen on the hidden display under both presets, light and dark).
 
 ## 3. How a unit runs
 
@@ -157,6 +170,9 @@ unit it belongs to.
   after U4 and U5 are gated and committed, with the fix's named tests and `--quick`, as a
   commit of its own. The first push waits for that review's report: it follows the must-fix,
   or U4's gate where the review asks for none.
+  *As built:* the review of U2 and U3 started before the look (§2) and asked for no must-fix;
+  its two "should" findings and four notes were all fixed after U4 and U5 were committed, in
+  one commit with its `--quick` (`60c116733`). U4's diff (386 lines) was the orchestrator's.
 - **Agents are fresh per unit.**
 - **Sessions.** The documents were written on Fable in one session; once they are approved,
   nothing of that session is in use (no agent, no worktree; the facts are in `<facts>`). The
@@ -189,6 +205,11 @@ figure is a stop (§6):
 
 About 3.5 to 6 hours for this move, before the second move and the close-out.
 
+*As built:* within the estimates. The builders took 17 minutes (U1), 9 (U2), 26 with two stops
+(U3) and 10 (U4); from P1's commit (05:01) to the fade fix's gate (08:38), before the first
+push, about three and a half hours, and to CI green on the macOS and Windows job (11:23) about
+six and a half, the corner fix and that job included (the ledger).
+
 ## 5. The gates, counted
 
 - U1: `--commit`, which stops in its test section at the egui connector's tests, and the
@@ -215,6 +236,14 @@ About 3.5 to 6 hours for this move, before the second move and the close-out.
 That is two partial script runs and one whole one before the push, where an earlier draft of
 this plan had two whole runs (one on a refreshed lock, with the GPUI Fast legs), three partial
 ones and a `--quick`.
+
+*As built:* U4's first `--commit` stopped at `cargo audit`: `pin-project-lite` 0.2.18 yanked.
+That one crate was updated (§6), with `.cargo/audit.toml`'s rustybuzz comment corrected
+(egui_extras 0.38.0 takes resvg and usvg 0.50.0), and the second whole run was green (137 of
+137), then the GPUI Fast legs (§2). Three commits followed it: the lock (`bd6ee4678`), U5
+(`658b47ca5`), U4 (`39e3d0006`). Before the first push came two more `--quick` runs, the review's
+fixes (`60c116733`) and the look's fade fix (`70fa5ff00`); the push and draft pull request #15
+were at `70fa5ff00`, and the corner fix (`ed9f24b0d`) had a `--quick` of its own.
 
 ## 6. Stops
 
@@ -244,6 +273,12 @@ specification does not decide:
 - A capture or the look at the screen shows a difference no change of the specification
   explains.
 - A red CI job at U4's push that the Linux gate did not show.
+
+*As built:* of these, the build met the `cargo audit` stop (a yanked crate, U4's gate, §5), a
+look that showed a difference (§2) and red tests in the macOS and Windows job added after the
+push (§8); a table test the model did not explain stopped U3 (the specification's U3,
+*Stops*). No stop that goes to the maintainer was hit; he asked for the corner gaps to be
+fixed, and was asked about the new CI job and agreed.
 
 ## 7. What is the maintainer's
 
@@ -279,7 +314,12 @@ standing grants. `trial/egui-0.38` is never pushed.
   targets are installed here); their tests are first run in CI at U4's push.
   *As built (2026-12-03):* CI runs the egui crates' tests on Linux only; for macOS and Windows
   it compiles them. Later that day the maintainer agreed to a job that runs them on both, with
-  every feature (`test-egui-platforms`, green on both at `bbf914135`).
+  every feature (`test-egui-platforms`, green on both at `bbf914135`). Its first run, which
+  reported only (`66b53b2db`), failed six tests there, all for the tests' own assumptions and
+  none for a showcase defect (`mapping_md_is_current` and
+  `every_listed_home_moves_its_widgets_look` on Windows, the side panel's and the layout dump's
+  tests on both, `the_code_view_follows_the_scheme` on Windows, `the_chrome_reports_itself` on
+  macOS); `bbf914135` fixed them, and `6feaebdec` made the job count.
   The trial answered the rest: the lock resolves, the connector compiles and keeps one skrifa
   at 0.49.0, the mechanical fixes are five, six tests fail for named causes, the panic is the
   tests' clock.

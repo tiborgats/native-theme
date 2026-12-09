@@ -9,7 +9,10 @@ cited lines, U2's changes 9 and 10, U3's change 9, the last look, and corrected 
 then the line map was made and eleven probe tests on six questions were run on the trial branch (rationale §1.8),
 which turned stops of U3, U4a and U4b into facts and corrected three statements (the
 sidebar's Tab stops, the revealed tint's test, the description list's figure); those parts
-were reviewed once more (`doc-review`), the findings applied; checked once more after the compaction. Approved by the maintainer on 2026-12-09. It states
+were reviewed once more (`doc-review`), the findings applied; checked once more after the compaction. Approved by the maintainer on 2026-12-09. Built
+that day (the audit repair `d5c1c4dd5`, then U1 `dc186359d` to the reviews' fixes, head
+`d527d0bea`) and checked against the build on 2026-12-09: what the build did otherwise than
+written below is marked *As built*. It states
 what the rationale decided, unit by unit; the reasons are the rationale's.
 
 The rationale is `docs/todo_v0.8.2_gpui-kit-0.13.0-rationale.md` (decisions H1 to H15; rows 1 to
@@ -195,7 +198,9 @@ example); `CN/src/compat.rs` (one doc comment); `SC/main.rs`; `SC/tests.rs`; `SC
 11. `SC/tests.rs`, `the_fallback_stack_copy_is_gpuis`: its table holds `("gpui-pre", "0.3.16",
     264, 275)` and `("gpui-fast", "0.1.22", 265, 276)`, and its doc names those versions and
     ranges; the doc of `GPUI_FALLBACK_STACK` in `SC/inspector.rs`, which cites the same lines,
-    follows. The list itself is unchanged upstream. [H12]
+    follows. The list itself is unchanged upstream. [H12] *As built:* the same doc's lines of
+    `font_name_with_fallbacks` were brought to gpui-pre `0.3.16` `:1283-1288` and GPUI Fast
+    `0.1.22` `:1275-1280` too (`dc186359d`).
 
 **Done when:**
 - `cargo check -p native-theme-gpui --all-targets` in the three forms and with GPUI Fast alone
@@ -264,7 +269,9 @@ lines (U3); `docs/COMPATIBILITY.toml` (K).
      painted round the field, and after a pointer move the flag is still on and the band is
      still round the field.
    The test's other steps and its adwaita parts stay. Its doc says which controls the plugin
-   still decides for. [H5, item 4]
+   still decides for. [H5, item 4] *As built:* the text field's step stands at the end of the
+   kde-breeze part, reached by a second Shift+Tab, so that the unchanged step that clicks into
+   the field again still holds (`0fdd55081`).
 4. **The focus documents.** `colors.rs`, `focus_band`; `lib.rs`, `FocusBand`; and the three
    docs that read "Whether gpui-component's focus band is on for any focus" (a field doc in
    `lib.rs`, one in `colors.rs`, and `focus_band_of`'s in `mapping.rs`): gpui-component draws the band on any focus round a text field,
@@ -300,7 +307,10 @@ lines (U3); `docs/COMPATIBILITY.toml` (K).
    installed theme compares it with the native colour. The two tests
    `a_mode_without_a_stored_variant_keeps_upstreams_colours_…` are not changed: no config
    states a `selection` there, and upstream still caps its own fallback at 0.3
-   (`theme/schema.rs:1076-1079`). [H7]
+   (`theme/schema.rs:1076-1079`). [H7] *As built* (`0fdd55081`): the helpers are `two`,
+   `two_natives` and `assert_two`, with `selection_of` and `assert_selection` for the
+   `selection` checks; a helper `selection_and_two` keeps the three colours for the two
+   unchanged `a_mode_without_a_stored_variant_…` tests.
 7. **The README** (`code-facts.md`, points 3, 4, 5, 10):
    - *What it does*: "uncapped `list_active` / `table_active` alphas" (no `selection`).
    - *Keyboard focus* (Features & backends): the plugin keeps gpui-component's band off a
@@ -308,7 +318,9 @@ lines (U3); `docs/COMPATIBILITY.toml` (K).
      own `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look only after
      a key press, under every theme; the theme-drawn `Checkbox`, `Radio` and `Switch` ring by
      the theme's trigger, and for a focus that followed a key press where it states none; the
-     theme-drawn `Slider` rings on any focus where it states none.
+     theme-drawn `Slider` rings on any focus where it states none. *As built:* "only while
+     the last input was the keyboard, under every theme (see *Limits*)", in place of "only
+     after a key press", which said less than *Limits* (R1, `0b837f963`).
    - *Apply user overrides*: the connector keeps `list_active` and `table_active` where they
      hold the alpha cap of the native colour (0.2); `selection` is not named.
    - *Limits*, the first bullet: the unchecked border of gpui-component's check box and radio
@@ -327,6 +339,11 @@ lines (U3); `docs/COMPATIBILITY.toml` (K).
 8. `CN/src/icons.rs`, the module doc's paragraph, `to_image_source`'s "# Memory" section and
    `rgba_to_render_source`'s doc: the same statement, with a `0.3.16` and a `0.1.22` citation
    (`window.rs`, `WindowImageAtlasCache`) in place of "nothing releases it on its own". [H15]
+   *As built:* the module doc also says that a kept image's tiles go when the window's tiles
+   that no frame paints pass 64 MiB (`MAX_INACTIVE_IMAGE_ATLAS_BYTES`): without it, "held
+   until `App::drop_image`" was false (R1, `0b837f963`). `rgba_to_render_source`'s
+   `image_cache.rs` lines name their versions, and two unversioned `drop_image` line
+   citations went with the rewritten statement.
 9. `CN/src/widgets/separator.rs`, the doc of `Separator::vertical`: the line is as tall as
    its container's height, so in a row whose height comes from its content it takes no height
    unless it, or a box round it, stretches to the row (`self_stretch`); gpui-component's own
@@ -434,6 +451,12 @@ The three claims of `SC/info/inputs.rs` on the unchecked and unselected border a
       "1 px line", "is drawn nowhere" and the trigger line; with the band on, a note that
       holds the trigger line and not "is drawn nowhere";
    4. the unpatched theme: no note, as today.
+
+   *As built:* a fifth case holds the rule on a visible stroke: `FOCUSED` stated with no
+   stroke and `FOCUS_VISIBLE` with a green one, the ring green: no note; it fails without the
+   alpha filter. The function's and its note's upstream lines were brought to `0.13.0`
+   (`styled.rs:261-309`, `focus_style`; `button/button.rs:673-679`; `:957-959`) (R1
+   `0b837f963`, R2 `d527d0bea`).
 3. **Upstream's five controls** [H5, item 6]. Every Widget Info that states the focus look of
    an upstream `Button`, `Toggle` or switch says when it is drawn: only while the last input
    was the keyboard, so after a key press and until the next pointer move or press
@@ -445,7 +468,12 @@ The three claims of `SC/info/inputs.rs` on the unchecked and unselected border a
    describe the band for every control (`SC/info/theme_map.rs`, the focus ring's "derived"
    line; `SC/info/leaves.rs`, the line beginning "gpui: when gpui-component's band is drawn")
    say it of those five. A text field's, a `Select`'s and a `Combobox`'s lines are
-   unchanged.
+   unchanged. *As built:* the `Button` lines of `SC/info/leaves.rs` were four, not three, and
+   their version words became `0.13.0` (R2). `own_ring_not_drawn` takes a `keyboard_only`
+   argument that adds the trigger to its note; for the expander and the theme-drawn segmented
+   control, which draw no focus look at all (upstream's accordion has none; the showcase's
+   segments take no focus), a new `own_focus_not_drawn` says so in its place (R2,
+   `d527d0bea`).
 4. **The theme-drawn controls' ring line** (`SC/info/inputs.rs`, the "focus ring" config whose
    text ends ", for a focus that followed a key press only, {at}.trigger …") [H5, item 1]. For
    a check box, a radio and a switch whose ring states no trigger it says: for a focus that
@@ -456,7 +484,9 @@ The three claims of `SC/info/inputs.rs` on the unchecked and unselected border a
    control it is for, since the slider differs. The two tests that call `ring_findings`
    (`a_theme_drawn_controls_info_prints_its_look`, `a_theme_drawn_sliders_info_prints_its_look`)
    gain one assertion per control on the trigger's wording, under a theme that states no
-   trigger and under one that says keyboard only.
+   trigger and under one that says keyboard only. *As built:* `focus_ring` takes a
+   `RingControl` (`Checkbox`, `Radio`, `Switch`, `Slider`), and the two tests assert the
+   wording through a helper, `trigger_findings` (`e6d0e7a47`).
 5. **The toggles** (`SC/pages/buttons.rs`, `SC/demo.rs`, `SC/info/buttons.rs`) [H5, item 6;
    row 2]. The two icon-only toggles each get a tooltip that names them (the icon's name).
    `toggle`, `toggle_group` and `toggle_notes` state: the keyboard focus look, drawn after the
@@ -489,7 +519,11 @@ The three claims of `SC/info/inputs.rs` on the unchecked and unselected border a
    mark a row; then a pointer move. No count of Tabs is written: U4b adds a Tab stop before
    the `Settings`. (The trial's other sidebar probe starts from a `settings_state` field,
    which the showcase gets only in U4b.) `sidebar_item`'s info states that an expanded item's label ends in an
-   ellipsis where it does not fit.
+   ellipsis where it does not fit. *As built:* the `settings` info states the keys as an
+   instance line and the focused row as a `.not_themeable` line, `ring` named in its text, no
+   colour claim; the test, `the_settings_sidebar_is_reached_by_tab_and_marks_its_focused_row`,
+   finds the band or the line in `ring` by `Theme::focus_ring`, and since R2 (`d527d0bea`)
+   also checks that the first mark is round the search box (it holds the box's centre).
 7. **The number field at a bound** (`SC/info/chrome.rs`, `preferences_settings`;
    `SC/info/inputs.rs`, the number input's info; `SC/demo.rs`, `number_input`'s doc) [H9, row
    16]. The Preferences sheet's info claims the step button's glyph at a bound:
@@ -501,6 +535,15 @@ The three claims of `SC/info/inputs.rs` on the unchecked and unselected border a
    and gpui keeps no record of a sprite's colour. The claim is the gate's; a test holds the
    behaviour: with the Preferences sheet open at a text scale of 1, a click on the minus
    button leaves the requested text scale at 1, and a click on plus raises it by the step.
+   *As built:* the bounds line stands in both number inputs' infos. The test,
+   `the_text_scale_field_steps_from_its_bound_up_only`, runs with motion off. As U3 left it,
+   it did not show that the minus button is disabled (upstream's step clamps at the bound
+   anyway), so R2 rewrote it (`d527d0bea`): it reads each step button's disabled state
+   (`ElementSnapshot::disabled`) and clicks plus, then minus, then minus again, finding only
+   visible step buttons (the first lookup had hit an invisible copy 0 px wide). It opens the
+   sheet over the Charts page and asserts that the page holds no step buttons: over the Basic
+   page, once the raised scale moved it, that page's own stepper lay inside the sheet's bounds
+   and was found first.
 8. **The remaining statements** [H8, H9, H15]:
    - `SC/info/feedback.rs`, `tooltip`, the "position" line of a `Button::tooltip` tooltip
      ("beside its trigger, flipping to stay in the window …"): on the default engine it flips
@@ -579,6 +622,12 @@ points 7, 8a, 8b, 8d, 9.
    the control has the keyboard focus, and none after a pointer move. The probes showed each
    of these (`<trial>/probes.md`, P2): the existing table tests pass unchanged; a first click
    sorts descending; after a click on Role's control one Tab puts the fill on Status's.
+   *As built* (`a9f8b6e7b`): `perform_multi_sort` skips a key that no column holds. The tests
+   are `a_shift_click_on_a_second_sort_button_sorts_by_both_columns`,
+   `a_sort_keys_place_is_one_glyph_in_the_header_text_colour` (GPUI Fast) and
+   `a_sort_button_is_filled_while_it_has_the_keyboard_focus`. The existing "sort button" note
+   gained the opacity of 1 on keyboard focus beside 7 hovered and 1 pressed
+   (`render_sort_icon`; R3's finding, fixed in `d527d0bea`).
 2. **`InputToken::label`** [H9, row 7]. The Inputs page gains, below the token input, the
    heading "Token outside an input (InputToken::label)" and one sample: `demo::token_label`,
    an `InputToken::label("@native-theme")` selected (`Selectable::selected(true)`), with an id
@@ -586,7 +635,9 @@ points 7, 8a, 8b, 8d, 9.
    edge `selection` made opaque, the text `foreground`, the radius, each cited at the
    `0.13.0` line of `input/token.rs` that reads it; a note that the chip is the one an input
    draws for its tokens, one line of the surrounding text tall. A test finds the sample's
-   painted fill and edge equal to the claims.
+   painted fill and edge equal to the claims. *As built:* the test,
+   `the_token_label_paints_its_claimed_fill_and_edge`, finds a filled and an edged quad of
+   the same bounds, since gpui-pre records the fill and the edge as two quads (`a9f8b6e7b`).
 3. **Footnotes and scripts** [H9, rows 10 and 11]. `MARKDOWN_SAMPLE` (`SC/support.rs`) gains,
    between the block quote and the table:
 
@@ -658,6 +709,16 @@ points 7, 8c, 8e, 9, 11.
    after them is in another; a
    second test, without a window, holds `hints` to the sample: both hints are answered for
    `EDITOR_SAMPLE`, each at the position of the code it belongs to.
+   *As built* (`767b6091a`): the two hints are the table `demo::SAMPLE_INLAY_HINTS`, and the
+   tests are `the_first_inlay_hint_is_lettered_in_its_claimed_colour` (GPUI Fast) and
+   `the_sample_inlay_hints_sit_at_their_code`. The first counts every character of the label,
+   7 glyphs for `: Theme`, the space included: the test text system draws a glyph for a space
+   (as the code's indentation shows), so "other than spaces" holds only for a real text system.
+   `<trial>/probes.md` (P1) said six; its filter had dropped the colon, whose glyph starts
+   just left of the code's right edge (x 969 against 969.6); the test allows half a
+   character. The test takes the glyph row nearest the code's bottom edge, not a band
+   of y. The offset sum in `hints` is a `checked_add`: U4b's first `--commit` was red at the
+   strict-panic step on a plain `+`.
 2. **A revealed setting** [H9, row 15]. `Showcase` owns the Layout sample's state: a field
    `settings_state: Entity<SettingsState>` built in `Showcase::new` (`SettingsState::new`).
    `demo::settings` takes it and hands it to `Settings::state`
@@ -681,6 +742,12 @@ points 7, 8c, 8e, 9, 11.
    `duration_normal` until the tint is whole, three times `duration_normal` at most: GPUI
    Fast draws no frame of the fade in a test window, and a single step of `duration_normal`
    fails there (the probe `probe_a_revealed_setting_is_tinted_in_selection`).
+   *As built:* the test is `the_reveal_button_tints_word_wrap_in_selection` (`767b6091a`).
+   The note on the hold cites where each end comes from: a key fades the tint in
+   `setting/settings.rs` (`capture_key_down`, `fade_highlight`), a press or a scroll in
+   `setting/reveal.rs` (`interaction_listener`), and the 10 s count only while the window is
+   active (`hold_highlight`); each of the two ids in `SC/main.rs` has a doc of its own (R3,
+   `d527d0bea`).
 3. **The lint list** [H11]. `CN/clippy.toml` gains the entry
    `gpui_component::setting::SettingsState::reveal_item`, its reason: the `Settings`' next
    render panics, a `debug_assert!`, where two items carry the revealed id
@@ -737,7 +804,9 @@ point 13; `<facts>/facts-backlog-and-versions.md`, part 1a.
      origin).
    No migration section.
 2. `ROADMAP.md`: the v0.8.2 entry's heading names both moves, and the entry gains the GPUI Kit
-   paragraph, in the form of v0.8.1's "Delivered" paragraph. [H14]
+   paragraph, in the form of v0.8.1's "Delivered" paragraph. [H14] *As built:* the heading is
+   "v0.8.2 — egui 0.38 and GPUI Kit 0.13.0", the paragraph opens "**Also delivered:**"
+   (`2f32b71ed`).
 3. `docs/todo.md` [H14; rationale §1.5]. Each entry below gains a dated line in the form the
    file uses (`code-facts.md`, point 13), "*GPUI Kit 0.13.0 (2026-12-09):*", with what
    `facts-backlog-and-versions.md` (1a) found:
@@ -797,7 +866,10 @@ some tests still fail): `--theme kde-breeze --variant light --tab basic --captur
 window is captured at 1280 × 720, the dump is written and is valid, and the Button under the
 pointer is drawn hovered. A defect is fixed in a commit of its own before the next unit
 starts. On a locked desktop U2 is built meanwhile (it changes no file of the port); the look
-is made before U3's push at the latest.
+is made before U3's push at the latest. *As built:* the first run (17:42) captured the window
+and wrote the dump, but did not draw the Button hovered; the trial's own build failed the
+same way then, so not U1's code. With the real pointer resting mid-screen the run passed at
+21:01 on `d527d0bea` (the plan's §2 and §4: after the one push).
 
 **The last look, on the head that is to be pushed after U4b** (after the last must-fix of the
 reviews) [H9]. The eleven pages, on the default engine under kde-breeze light, at rest, at 1280 × 720 and in the tall window,
@@ -817,6 +889,12 @@ A difference no unit explains, or an addition that is drawn wrong (clipped, misp
 wrong colour), is root-caused and fixed before the push. On a locked desktop the push is
 made, since CI does not depend on the look, and the look is made before the close-out
 starts; what it finds is then fixed and pushed before the close-out.
+*As built* (20:54 to 20:57, after the push, on `d527d0bea`): the tall window was 2044 px, so
+the pages were compared on their common 1280 × 1970. Status's new sort icon (drawn as
+Role's), the editor's two hints and the Markdown line with its footnote were looked at; the token row and the reveal button
+lie below 1970 px and were not seen, and rest on their tests. Beyond the additions only
+animated parts, the scroll bar's thumb (the pages grew) and the content the additions moved
+down differed. Nothing was found to fix.
 
 ## K — this move's share of the close-out
 
@@ -826,7 +904,8 @@ egui plan's refresh and V.
    P1, U1's change 1) are part of what the refresh
    finds already taken. A newer GPUI Kit `0.13.x`, gpui-pre or GPUI Fast patch that the refresh
    offers is taken only with its diff read against U1 to U4b; upstream's exact pin decides for
-   gpui-pre.
+   gpui-pre. *As built:* the refresh of 2026-12-09 (21:06) moved no GPUI Kit, gpui-pre or
+   GPUI Fast version: none newer within the manifests' requirements.
 2. Step 3 (the documents): this rationale, specification and plan are checked against what was
    built, get *As built* notes, and are archived with the egui move's.
 3. Step 4 (the compatibility run) writes the gpui stamp of `docs/COMPATIBILITY.toml` and the

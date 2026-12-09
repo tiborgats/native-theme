@@ -13,6 +13,8 @@ comparison of every page's whole painted scene under five presets on both engine
 trial branch (§1.8), which settled what the plan would have met as stops and found no further
 change of `0.13.0`; the parts rewritten for them were reviewed once more (`doc-review`), the
 findings applied; checked once more after the compaction. Approved by the maintainer on 2026-12-09.
+Built that day (head `d527d0bea`) and checked against the build on 2026-12-09: what the build
+did otherwise than written below is marked *As built*.
 The specification (`docs/todo_v0.8.2_gpui-kit-0.13.0-spec.md`) and the plan
 (`docs/todo_v0.8.2_gpui-kit-0.13.0-plan.md`) are written from this document, so the builder does
 not read it.
@@ -392,7 +394,13 @@ run on the trial's build (§1.7). No macOS or Windows run was
 made, and CI makes none: it compiles the showcase there on GPUI Fast and runs it on neither.
 The first run, on the default engine, is the screenshot workflow (`screenshots.yml`), which
 the release's asset run starts by hand; the plan starts it once earlier, after the first push,
-and a hang or an empty or blurred capture there is a stop of the plan.
+and a hang or an empty or blurred capture there is a stop of the plan. *As built:* CI compiled
+the port on macOS and Windows at the push of `d527d0bea` (one macOS test job rerun, as GitHub
+had acquired no runner for it), and the screenshot workflow ran the showcase there on the
+default engine: both gpui jobs passed, with no blurred or empty capture. On this desktop the
+run on the first unit's build did not draw the held pointer's hover; the trial's build failed
+the same way then, and the run passed at 21:01 on `d527d0bea` with the real pointer resting
+mid-screen. The cause was the real pointer lying outside the window, not the port.
 
 **The tests.** `open_set_up` drives the task with the foreground executor's `block_test`
 (`GP16 executor.rs:442`, in both engines, under `test-support`).
@@ -565,7 +573,7 @@ here.
 | Row (§1.3) | Decision | Options weighed and the reason |
 |---|---|---|
 | **1, 2** | **State and test** (H5, item 6). | On by default on samples already shown. |
-| **4. Settings sidebar** | **State and test**: the `Settings`' Widget Info gains the sidebar's keys and its focus row (`ring`; the band while `Theme::focus_ring`), and a test moves into the Layout page's `Settings` by Tab and finds the row's mark in the claimed colour. The sidebar sample's info gains the ellipsis. | On by default in both `Settings`. *Rebuild the sidebar sample on `SidebarMenu`, to show the keys there too?* The `Settings` already show them; the sample would change for no new drawing. |
+| **4. Settings sidebar** | **State and test**: the `Settings`' Widget Info gains the sidebar's keys and its focus row (`ring`; the band while `Theme::focus_ring`), and a test moves into the Layout page's `Settings` by Tab and finds the row's mark in the claimed colour. The sidebar sample's info gains the ellipsis. *As built:* the focus row is stated in text (`ring` named), not claimed; the test finds the mark in `ring`. | On by default in both `Settings`. *Rebuild the sidebar sample on `SidebarMenu`, to show the keys there too?* The `Settings` already show them; the sample would change for no new drawing. |
 | **5. Several sort keys** | **Show**: the Data page's table turns `multi_sort` on, its Status column becomes sortable beside Role, and its delegate sorts by the keys in order (`perform_multi_sort`); Widget Info notes the priority number (in the header's text colour) and claims the control's keyboard-focus fill (`secondary_active`); a test clicks Status's sort control and Shift+clicks Role's and finds the rows in that order of keys, a second finds one glyph more in each of the two headers, in the header's colour, and a third finds the fill after the control has the keyboard focus. | A new drawn part with a theme colour, drawn nowhere else. *Keep the one sortable column?* A single key would show a lone "1", and the info's "Shift+click adds a key" could not be tried on the sample. The Data table is the gpui showcase's own (the shared list holds the chrome and the Basic page), so a second sort icon in its header changes no comparison, only its capture. The sort controls become Tab stops, which is upstream's behaviour for such a table and is stated in the info. |
 | **6. Frozen rows, `th_bg`, `Table::id`** | **Record.** | Frozen rows are body rows drawn by the body's path; `th_bg` is the caller's colour; `Table::id` draws nothing. |
 | **7. `InputToken::label`** | **Show**: one labelled token beside the Inputs page's token input, selected, with the chip's claims and a test of its fill. | One more instance of a path already shown, so a note would do; as with `Kbd::label` in `0.8.1`, a sample costs a few lines and shows the selected look, which the in-input chip shows only while the caret selects it. |
@@ -709,7 +717,7 @@ application still holds.
   their info and tests (H9), the citations (H12), and the documents. By the `0.8.1` ledger,
   where a unit of this kind took an `implement` agent 15 to 45 minutes, a quick gate 8 to 14
   and a whole one 27 to 38, about six and a half to ten hours of build before the shared close-out (the
-  plan, §4).
+  plan, §4). *As built:* under three hours (17:10 to 19:55 on 2026-12-09, the plan's §4).
 - **What a build could refute.** (1) That the showcase runs as before with the after-open work
   in a task: the layout dump, the held pointer and the screenshot are what the release's
   captures and the parity gate are made of. The trial compiled it; it was then run on this desktop on

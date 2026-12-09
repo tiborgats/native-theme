@@ -7,7 +7,10 @@ looks and a page comparison, rationale §1.7), which moved the looks that were t
 into the record as made, added the last look and U2's share of the citations; then the line
 map Z was made, and probe tests and a comparison of every page's whole scene were run on the
 trial branch (rationale §1.8), so that the stops U3, U4a and U4b would have met are settled;
-those parts were reviewed once more (`doc-review`), the findings applied; checked once more after the compaction. Approved by the maintainer on 2026-12-09.
+those parts were reviewed once more (`doc-review`), the findings applied; checked once more after the compaction. Approved by the maintainer on 2026-12-09. Built
+that day (P1 `d8c533b69` to the reviews' fixes, head `d527d0bea`, pushed) and checked
+against the build on 2026-12-09: what the build did otherwise than written below is marked
+*As built*.
 
 It builds `docs/todo_v0.8.2_gpui-kit-0.13.0-spec.md` ("the specification": units U1, U2, Z, U3,
 U4a, U4b, U5, the looks, and "K — this move's share of the close-out"), which states what
@@ -111,13 +114,22 @@ on a locked one):
   that does not come, a dump that is not written or a pointer that is not held is
   root-caused and fixed in a commit of its own, with `--quick`'s steps up to the gpui tests,
   before U2 starts. On a locked desktop U2 is started and the look is made as soon as the
-  desktop is free, before U3's push at the latest.
+  desktop is free, before U3's push at the latest. *As built:* at 17:42 the window was
+  captured and the dump written (183 elements), but the Button under the held pointer was not
+  drawn hovered; the trial's own build, rebuilt, failed the same way then, so it was not U1's
+  code, and U2 went on. The check passed at 21:01, on `d527d0bea` with the real pointer
+  resting mid-screen: the Button hovered, Widget Info naming it, the capture identical to the
+  trial's. The cause was the real pointer lying outside the window. It came after the push,
+  which the locked screen did not hold back (§4).
 - **On the head that is to be pushed after U4b**, so after the last must-fix of R2 and R3 and
   the legs: the last look: 22 captures, some five minutes; `<record>/look-compare.py`
   compares them, and the orchestrator looks at the four pages the samples change.
   A difference no unit explains stops the push until it is root-caused. On a locked desktop
   the push is made (CI does not wait for it) and the close-out does not start before the
-  look.
+  look. *As built:* the screen was locked at the push, so the look was made after it (20:54
+  to 20:57, on `d527d0bea`), and before the close-out; the tall window was 2044 px (the
+  desktop's free area that day, 2072 px in the morning), so the pages were compared on their
+  common 1280 × 1970. It found no difference that no unit explains.
 
 **The screenshot workflow (after the first push).** CI compiles the showcase for macOS and
 Windows on GPUI Fast only (`ci.yml`, `gpui-fast-build`) and runs it on neither. The first run
@@ -127,6 +139,11 @@ starts it on the branch once the push's CI is green (`gh workflow run screenshot
 v0.8.2-rc1`), announced first as a diagnostic run, since a red job there mails the
 maintainer. Its gpui jobs' captures are looked at; nothing of them is committed (the release's
 assets are K's). A gpui job that hangs or captures a blurred or empty window is a stop (§6).
+*As built:* started once, after the one push (§4): run 48386257516 on `d527d0bea`. The gpui
+jobs passed on macOS and Windows; their captures differ from `0.8.1`'s assets only in the
+title's glyphs and, on Windows, in the window's 1 px edge, glyph edges, the spinner's phase
+and the caret, with no box moved and no blurred or empty window. The egui macOS job was
+cancelled, no runner acquired.
 
 ## 3. How a unit runs
 
@@ -160,7 +177,12 @@ assets are K's). A gpui job that hangs or captures a blurred or empty window is 
   after U3's commit; R2's and R3's after U4b's commit. Each is a commit of its own, with the
   named tests of the fix and `--quick`; the orchestrator reads its diff. The first push waits
   for R1 and carries U3 unreviewed; the second waits for R2 and R3. The legs are run on the
-  head after the last fix before each push.
+  head after the last fix before each push. *As built:* R1 found no must-fix of behaviour;
+  its five findings (documents only), with two stale citations, were fixed by the
+  orchestrator in `0b837f963`. R2's must-fix (the text scale test) and its minor findings
+  were made by one `implement` agent and R3's three minor findings by the orchestrator, both
+  in one commit, `d527d0bea`; its first `--quick` was red on that test, which the
+  orchestrator fixed before the commit (the specification's U3, change 7).
 - **Agents are fresh per unit.**
 - **Sessions.** The documents were written on Fable in one session; once they are approved,
   nothing of that session is in use (no agent, no worktree; the facts are in `<record>`). The
@@ -170,7 +192,8 @@ assets are K's). A gpui job that hangs or captures a blurred or empty window is 
   with the record and the project memory brought up to date first. At U4b's push the record,
   the memory and the pull request's description are brought up to date again, and the memory
   names the specification's K section as what the close-out adds. The close-out is the egui
-  plan's session.
+  plan's session. *As built:* the build ran in the documents' session, compacted, where the
+  maintainer said "implement it", not in a new one.
 
 ## 4. Order, and the units' sizes
 
@@ -180,6 +203,18 @@ assets are K's). A gpui job that hangs or captures a blurred or empty window is 
    -> push, CI, the screenshot workflow
    -> U4a -> U4b (U5 beside both) -> the reviews' fixes -> the last look -> push, CI
    -> [the egui plan: the refresh -> V -> K]
+```
+
+*As built:* one push, not two. After U3 the push waited for the held-pointer check, so U4a
+and U4b were built first (U5 beside U4b, 19:05 to 19:10); the screen was locked when the
+reviews' fixes were committed, and by §2 the push was made at 19:56 without the looks:
+`6feaebdec..d527d0bea`, every unit at once. Then CI, the screenshot workflow, the last look
+and the held-pointer check, all on `d527d0bea`:
+
+```
+P1 -> U1 -> [the look: no hover drawn, the desktop's state] -> U2 -> U3 -> U4a
+   -> U4b (U5 beside it) -> the reviews' fixes -> push, CI, the screenshot workflow
+   -> the last look -> the held-pointer check -> [the refresh]
 ```
 
 At most three agents at once (the builder, and two of U5 and the reviews); only the builder and
@@ -197,7 +232,10 @@ Estimates in hours of wall time; a unit at twice its figure is a stop (§6):
 | U4a | 0.75 to 1.25 | 0.8.1's U4a and U4b (1.1 together) for five samples; here three |
 | U4b, with U5 beside it, its gate, the legs and the last look | 1.5 to 2.5 | the same; here two samples that each need new state, the lint count, a whole `--commit` and the legs |
 
-About six and a half to ten hours for this move, before the shared close-out.
+About six and a half to ten hours for this move, before the shared close-out. *As built:* P1
+to the reviews' fixes took under three hours of wall time on 2026-12-09 (17:10 to 19:55, the
+ledger): U1 with its gate 27 minutes, U2 18, U3 with its gate 38, U4a 14, U4b with U5 and its
+gates 29; a whole `--commit` 11 to 15 minutes. A next plan sizes its units from these.
 
 ## 5. The gates, counted
 
@@ -227,7 +265,9 @@ About six and a half to ten hours for this move, before the shared close-out.
   whole run and the legs are green. `--commit` checks no stamp and CI checks none, so the
   stale compatibility and asset stamps do not turn a push red. The first push is the first
   compile of the port on macOS and Windows; its jobs are read before U4a's commit, and a red
-  job there is root-caused before anything else is built on it.
+  job there is root-caused before anything else is built on it. *As built:* the one push
+  (§4) came after U4b; its CI run (48379774842) was green but for one macOS test job that
+  GitHub cancelled, no runner acquired; that job was rerun and passed (20:32).
 - Not run before K: the full run of `scripts/check_release.sh`, with `cargo semver-checks`,
   the docs.rs emulation and the packaging checks. This move adds no public item and changes
   no feature, so none of the three is expected to move; K's first full run is where they are

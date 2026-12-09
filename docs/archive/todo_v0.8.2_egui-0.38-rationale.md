@@ -12,7 +12,10 @@ with an unstated state; once more while the specification was written, from two 
 on the connector's and the showcase's code; and after the three documents' review and
 confirming check, which took the table's outline and corners out of the connector's writes
 (G3, "The frame"); and once more for cost, with the plan, which left one dependency refresh,
-at the close-out (G1) (§4). Approved by the maintainer on 2026-12-03.
+at the close-out (G1) (§4). Approved by the maintainer on 2026-12-03. Built on 2026-12-03
+(`v0.8.2-rc1`, `de1d764de` and `d548f188c` to `6feaebdec`; the close-out is still to come) and
+checked against the build on 2026-12-09: a statement the build found false is corrected in
+place, and what the build settled otherwise is marked *As built*.
 
 Names used below. `E37`, `E38` are the `src/` folders of egui 0.37.0 and 0.38.0 in Cargo's
 registry (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/egui-0.38.0/src`); `X37`, `X38`
@@ -552,6 +555,11 @@ The Data and Theme Map tables follow 0.38's model (G3): sizes exclude margins an
 - Vertically: the showcase passes `row_inner_height` = the theme's row height less
   `cell_margin`'s vertical sum (the header's less its line too), never below the text's line
   box, so a row stays the theme's height (`the_data_and_theme_map_rows_are_the_themes_row_height` keeps its expected values).
+  *As built:* only with every column clipped. egui_extras grows a row to an unclipped cell's
+  galley, a whole number of pixels tall, so under adwaita and kde-breeze, whose line boxes are
+  fractional, the Data table's rows were 22 and 24 against 21.75 and 23.6875; its first column,
+  the one not clipped, is clipped since and kept no narrower than its widest text
+  (`the_data_tables_first_column_keeps_its_widest_text`).
 - Horizontally: the Theme Map's `Column::exact(leaf)` widths become inner widths, and its room
   ("- 3.0 * ui.spacing().item_spacing.x") becomes the room less four cells' margins and three
   column lines; `CellSides` keeps only a stated header side's excess over the row's (G3).
@@ -628,7 +636,9 @@ one egui line (`spinner.rs:49`) is the same text in 0.38.0.
   more gaps this move met: the model states a grid colour and an alternate fill but not
   whether a platform's tables show a grid or stripes by default (not read on any platform), and
   the mapping's `not_on` on the row's padding (G9); and egui_extras' outline that leaves the
-  scroll bar outside, to re-read at the next egui (G3).
+  scroll bar outside, to re-read at the next egui (G3). *As built:* the grid and stripes gap
+  was read in part already: `docs/platform-facts.md` (§2.15) has Qt's `QTableView` grid on by
+  default and no row striping in Material 3, and the backlog entry says so.
 - The asset run of every showcase (the stamps hash `Cargo.lock`), once, after both moves, with
   the egui showcase's captures compared with 0.8.1's: the tables, the grids, the inline code, the
   collapsing headers and the new `EmbeddedView` sample are where pixels are expected to move.
@@ -682,6 +692,13 @@ themes' statement of `layout.widget_gap`; the monospace colour of the presets ot
 windows (G5 does not depend on it); the focus ring round an `EmbeddedView`, read from
 `CN/src/plugin.rs` and egui's sources, not seen (G8's test is the check); what GPUI Kit 0.13.0
 moves in the shared lock (not released).
+
+*As built:* the build checked several of these. The connector's tests passed on skrifa
+0.49.0; G8's test, `the_embedded_view_takes_the_themes_focus_ring`, passes under kde-breeze and
+windows-11; the showcase was looked at on the screen once, the tables and the Containers page
+under kde-breeze and material-3 (the plan, §2); and the egui crates' tests now run in CI on
+macOS and Windows too, with every feature (`test-egui-platforms`, `66b53b2db`), where they
+first failed six tests on the tests' own assumptions, fixed in `bbf914135`.
 
 ## 6. Out of scope
 
