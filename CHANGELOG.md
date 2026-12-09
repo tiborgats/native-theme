@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.2] - unreleased
 
 ### Added
 
@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Showcases (egui)**: the Data and the Theme Map tables draw from the connector's table style.
 - **Showcases (egui)**: the Basic list's scroll bar and the Theme Map's scrolled table no longer cover the corners of their rounded frames.
 - **Showcases (gpui)**: the Charts page's Sankey chart draws its links in the chart; under GPUI Kit 0.12.0 they were drawn at the top of the page (gpui-component 0.13.0 builds them at the chart's own origin).
+- **Development**: `Cargo.lock` refreshed by a full `cargo update` before the release (patch and compatible releases, no toolkit's version moving); `.cargo/audit.toml`'s `chrono` entry removed, `chrono` no longer being in the lock; the gpui connector's panic lint list (`connectors/native-theme-gpui/clippy.toml`) adds `SettingsState::reveal_item`, whose next render debug-asserts where two items carry the revealed id.
 
 ## [0.8.1] - 2026-12-02
 
@@ -2064,6 +2065,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
+[0.8.2]: https://github.com/tiborgats/native-theme/compare/v0.8.1...HEAD
 [0.8.1]: https://github.com/tiborgats/native-theme/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tiborgats/native-theme/compare/v0.7.1...v0.7.2
