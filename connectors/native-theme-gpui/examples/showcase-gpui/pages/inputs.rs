@@ -12,7 +12,7 @@ use crate::support::{metric, with_gap};
 use crate::{
     INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
     INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPELLING_INPUT,
-    INPUTS_TEXTAREA, PROBE_RATING, probe,
+    INPUTS_TEXTAREA, INPUTS_TOKEN_LABEL, PROBE_RATING, probe,
 };
 
 impl Showcase {
@@ -462,6 +462,13 @@ impl Showcase {
                 )
                 .self_start(),
             )
+            .child(demo::heading(
+                ui,
+                cx,
+                "inputs-heading-token-label",
+                "Token outside an input (InputToken::label)",
+            ))
+            .child(demo::token_label(ui, cx, INPUTS_TOKEN_LABEL, "@native-theme").self_start())
             .child(demo::heading(
                 ui,
                 cx,

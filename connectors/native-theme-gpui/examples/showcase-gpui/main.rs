@@ -499,6 +499,9 @@ pub(crate) const INPUTS_LIST_INPUT: &str = "inputs-list-input";
 /// The id and debug selector of the Inputs page's spell-checked Input, whose
 /// underlines `the_spelling_input_underlines_its_two_misspellings` reads.
 pub(crate) const INPUTS_SPELLING_INPUT: &str = "inputs-spelling-input";
+/// The id and debug selector of the Inputs page's `InputToken::label`, whose
+/// fill and edge `the_token_label_paints_its_claimed_fill_and_edge` reads.
+pub(crate) const INPUTS_TOKEN_LABEL: &str = "inputs-token-label";
 
 /// The debug selectors the List and the Tree demo boxes carry, so
 /// `a_nested_scroller_keeps_the_wheel_to_itself` can put a wheel event inside

@@ -8792,8 +8792,34 @@ fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
     draw(cx);
 }
 
+/// Shift+click the sort button of the DataTable's column `col_ix`, which
+/// adds the column as a further sort key where the table sorts by several
+/// (gpui-component 0.13.0 table/state.rs, `TableState::perform_sort`).
+fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
+    cx.update(|window, cx| {
+        gpui_kit::test::TestWindowExt::click_with_modifiers(
+            window,
+            ("icon-sort", col_ix),
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// Where the DataTable laid out its part `id`, upstream's `(name, column)`
+/// id (gpui-component 0.13.0 table/state.rs, `render_sort_icon` and
+/// `render_th`, with `test_support()`).
+fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<Pixels> {
+    cx.update(|window, _| gpui_kit::test::TestWindowExt::find(window, id).bounds())
+}
+
 /// The Data page's sort button sorts the rows (`SampleTableDelegate::
-/// perform_sort`): one click descending by the Role column, the next
+/// perform_multi_sort`): one click descending by the Role column, the next
 /// ascending, the third back to the rows as given, the cycle upstream's
 /// `TableState::perform_sort` steps the button through.
 #[gpui::test]
@@ -8807,9 +8833,12 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
             .delegate()
             .columns
             .iter()
-            .position(|column| column.sort.is_some())
+            .position(|column| column.key == "role" && column.sort.is_some())
     });
-    assert!(sortable.is_some(), "the table has no sortable column");
+    assert!(
+        sortable.is_some(),
+        "the table's Role column is not sortable"
+    );
     let role = sortable.unwrap_or_default();
     for (descending, label) in [(true, "descending"), (false, "ascending")] {
         click_sort(&mut cx, role);
@@ -8871,6 +8900,165 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
         table_rows(&mut cx, &showcase),
         sorted(moved, 0, true),
         "the moved Role column's sort button did not sort the rows by the roles"
+    );
+}
+
+/// The Data page's table sorts by several keys (`TableState::multi_sort`,
+/// `SampleTableDelegate::perform_multi_sort`): a click on the Status
+/// column's sort button sorts the rows by Status, descending, the first step
+/// of upstream's cycle, and a Shift+click on Role's then adds Role as the
+/// second key, so the rows of one Status are ordered by Role, descending.
+/// The sample's Status values repeat and its Role values do not, so the
+/// second key decides an order the first leaves open.
+#[gpui::test]
+fn a_shift_click_on_a_second_sort_button_sorts_by_both_columns(cx: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    const STATUS: usize = 2;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    assert_eq!(
+        table_columns(&mut cx, &showcase),
+        ["name", "role", "status"],
+        "the table's columns are not the ones this test sorts"
+    );
+    let given = table_rows(&mut cx, &showcase);
+    let by_both = sorted(sorted(given.clone(), ROLE, true), STATUS, true);
+    assert_ne!(
+        sorted(given.clone(), STATUS, true),
+        by_both,
+        "the sample's Status alone orders its rows as Status and Role do, so this proves nothing"
+    );
+    click_sort(&mut cx, STATUS);
+    assert_eq!(
+        table_rows(&mut cx, &showcase),
+        sorted(given, STATUS, true),
+        "a click on Status's sort button did not sort the rows by Status, descending"
+    );
+    shift_click_sort(&mut cx, ROLE);
+    assert_eq!(
+        table_rows(&mut cx, &showcase),
+        by_both,
+        "a Shift+click on Role's sort button did not add Role as the second key"
+    );
+}
+
+/// A sorted column's sort button shows the column's place among the sort
+/// keys, one glyph in the header cell's own text colour, `table_head_foreground`
+/// (gpui-component 0.13.0 table/state.rs, `render_sort_icon`): after a click
+/// on Status's button and a Shift+click on Role's, each of the two header
+/// cells holds one glyph more than at rest, its name's and the number, all in
+/// that colour. Read in the GPUI Fast form, which paints glyphs under
+/// [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_sort_keys_place_is_one_glyph_in_the_header_text_colour(base: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    const STATUS: usize = 2;
+    const COLUMNS: [(usize, &str); 2] = [(ROLE, "Role"), (STATUS, "Status")];
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let names = read(&mut cx, &showcase, |this, cx| {
+        this.table_state
+            .read(cx)
+            .delegate()
+            .columns
+            .iter()
+            .map(|column| column.name.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        COLUMNS
+            .iter()
+            .all(|(ix, name)| names.get(*ix).map(String::as_str) == Some(*name)),
+        "the table's columns are not the ones this test sorts: {names:?}"
+    );
+    let text = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).table_head_foreground
+    });
+    let cell_glyphs = |cx: &mut VisualTestContext, ix: usize| {
+        let cell = table_part(cx, ("col-header", ix));
+        cx.update(|window, _| {
+            let cell = cell.scale(window.scale_factor());
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(b, _)| cell.contains(&b.origin))
+                .map(|(_, colour)| colour)
+                .collect::<Vec<_>>()
+        })
+    };
+    let at_rest = COLUMNS.map(|(ix, _)| cell_glyphs(&mut cx, ix));
+    click_sort(&mut cx, STATUS);
+    shift_click_sort(&mut cx, ROLE);
+    let sorted = COLUMNS.map(|(ix, _)| cell_glyphs(&mut cx, ix));
+    for (((_, name), at_rest), sorted) in COLUMNS.iter().zip(&at_rest).zip(&sorted) {
+        let glyphs = name.chars().count();
+        assert_eq!(
+            (at_rest.clone(), sorted.clone()),
+            (vec![text; glyphs], vec![text; glyphs + 1]),
+            "{name}'s header cell does not gain one glyph in table_head_foreground {text:?} \
+             once its column is a sort key"
+        );
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// A sort button is a Tab stop while the table sorts by several keys, and
+/// takes `secondary_active` while it has the keyboard focus (gpui-component
+/// 0.13.0 table/state.rs, `render_sort_icon`): after a click on Role's
+/// button neither button is so filled, the click's focus being the
+/// pointer's; after Tab Status's is; after a pointer move neither is.
+#[gpui::test]
+fn a_sort_button_is_filled_while_it_has_the_keyboard_focus(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let fill = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).secondary_active
+    });
+    let filled = |cx: &mut VisualTestContext| {
+        [1, 2].map(|ix| {
+            let control = table_part(cx, ("icon-sort", ix));
+            cx.update(|window, _| {
+                let control = control.scale(window.scale_factor());
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        q.background.as_solid() == Some(fill)
+                            && q.bounds.left() >= control.left()
+                            && q.bounds.top() >= control.top()
+                            && q.bounds.right() <= control.right()
+                            && q.bounds.bottom() <= control.bottom()
+                    })
+                    .count()
+            })
+        })
+    };
+    click_sort(&mut cx, 1);
+    assert_eq!(
+        filled(&mut cx),
+        [0, 0],
+        "a sort button is filled secondary_active {fill:?} after a click"
+    );
+    press(&mut cx, "tab");
+    assert_eq!(
+        filled(&mut cx),
+        [0, 1],
+        "Tab from Role's sort button does not fill Status's with secondary_active {fill:?}"
+    );
+    let away = bounds_of(&mut cx, "data-heading-description-list").center();
+    hover(&mut cx, away);
+    draw(&mut cx);
+    assert_eq!(
+        filled(&mut cx),
+        [0, 0],
+        "a sort button stays filled secondary_active {fill:?} after a pointer move"
     );
 }
 
@@ -11673,6 +11861,39 @@ fn the_token_input_holds_its_token(cx: &mut TestAppContext) {
     );
 }
 
+/// The Inputs page's selected `InputToken::label` paints the fill and the
+/// edge its info claims: `selection`, and `selection` made opaque
+/// (gpui-component 0.13.0 input/token.rs, `InputToken::render`), over one
+/// box: a core may record its fill and its edge as two quads of the same
+/// bounds.
+#[gpui::test]
+fn the_token_label_paints_its_claimed_fill_and_edge(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Inputs);
+    let fill = settled_claim(&mut cx, &showcase, crate::INPUTS_TOKEN_LABEL, "bg");
+    let edge = settled_claim(&mut cx, &showcase, crate::INPUTS_TOKEN_LABEL, "border");
+    assert!(
+        fill.is_some() && edge.is_some(),
+        "the token label's info claims no `bg` or no `border`: {fill:?}, {edge:?}"
+    );
+    let quads = quads_inside(&mut cx, crate::INPUTS_TOKEN_LABEL);
+    let filled: Vec<_> = quads
+        .iter()
+        .filter(|q| q.background.as_solid() == fill)
+        .map(|q| q.bounds)
+        .collect();
+    let edged: Vec<_> = quads
+        .iter()
+        .filter(|q| q.border_widths.top.0 > 0. && Some(q.border_color) == edge)
+        .map(|q| q.bounds)
+        .collect();
+    assert!(
+        filled.iter().any(|b| edged.contains(b)),
+        "no box inside the token label is filled {fill:?} and edged {edge:?}: filled \
+         {filled:?}, edged {edged:?}"
+    );
+}
+
 /// The quads of the window's last frame filled `fill` whose top lies below
 /// the bottom of `field` (in logical pixels) by less than its height and
 /// which overlap it across: those directly under the field.
@@ -12355,12 +12576,17 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
 /// whose `link_hover` differs from its `link`, else it would prove nothing:
 /// windows-11 in its light variant states its hovered link's colour apart;
 /// its dark variant and the other presets state the rest colour for it or
-/// none, so no patch of the theme is needed. The link is the only text the
-/// Markdown letters in either colour. Read in the GPUI Fast form, which
-/// paints glyphs under [`PaintedGlyphs`].
+/// none, so no patch of the theme is needed. The Markdown holds two more
+/// links, each one glyph: the footnote reference's number and the footnote's
+/// back arrow. So at rest the README link's glyphs and those two are in
+/// `link`; under the pointer the README link's are in `link_hover` and the
+/// two alone in `link`. The README link is the topmost; no other text is
+/// lettered in either colour. Read in the GPUI Fast form, which paints glyphs
+/// under [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut TestAppContext) {
+    const OTHER_LINKS: usize = 2;
     const MARKDOWN: &str = "typography-markdown";
     let mut app = TestAppContext::build_with_text_system(
         base.dispatcher.clone(),
@@ -12396,15 +12622,15 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
             .into_iter()
             .filter(|(b, _)| bounds.contains(&b.origin))
             .collect();
-        // A point inside the link's first glyph: its sprite lies at the
-        // glyph's origin on the baseline, so a little right of it and above.
+        // A point inside the README link's first glyph, the topmost and
+        // leftmost of the glyphs in link: its sprite lies at the glyph's
+        // origin on the baseline, so a little right of it and above.
         let first = glyphs
             .iter()
             .filter(|(_, colour)| *colour == link)
-            .map(|(b, _)| {
-                point(px(b.origin.x.0 / scale), px(b.origin.y.0 / scale)) + point(px(2.), -px(2.))
-            })
-            .next();
+            .map(|(b, _)| b.origin)
+            .min_by(|a, b| a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0)))
+            .map(|o| point(px(o.x.0 / scale), px(o.y.0 / scale)) + point(px(2.), -px(2.)));
         (
             glyphs
                 .into_iter()
@@ -12415,9 +12641,10 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
     });
     let lettered = count(&at_rest, link);
     assert!(
-        lettered > 0 && count(&at_rest, link_hover) == 0,
-        "at rest the Markdown letters its link in no glyph of link {link:?}, or in some of \
-         link_hover {link_hover:?} under {apart:?}: {at_rest:?}"
+        lettered > OTHER_LINKS && count(&at_rest, link_hover) == 0,
+        "at rest the Markdown does not letter the README link and {OTHER_LINKS} more glyphs \
+         in link {link:?}, or letters some in link_hover {link_hover:?} under {apart:?}: \
+         {at_rest:?}"
     );
     assert!(
         first.is_some(),
@@ -12427,10 +12654,12 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
     hover(&mut cx, over);
     draw(&mut cx);
     let hovered = glyph_colours_in(&mut cx, MARKDOWN);
+    let readme = lettered - OTHER_LINKS;
     assert!(
-        count(&hovered, link_hover) == lettered && count(&hovered, link) == 0,
-        "with the pointer over the link at {over:?}, the Markdown does not letter its \
-         {lettered} link glyphs in link_hover {link_hover:?} under {apart:?}: {hovered:?}"
+        count(&hovered, link_hover) == readme && count(&hovered, link) == OTHER_LINKS,
+        "with the pointer over the README link at {over:?}, the Markdown does not letter its \
+         {readme} glyphs in link_hover {link_hover:?} and {OTHER_LINKS} in link {link:?} under \
+         {apart:?}: {hovered:?}"
     );
     hover(&mut cx, point(markdown.left() - px(40.), markdown.top()));
     draw(&mut cx);
@@ -12439,6 +12668,68 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
         count(&left, link) == lettered && count(&left, link_hover) == 0,
         "with the pointer off the link, the Markdown does not letter its {lettered} link \
          glyphs in link {link:?} again: {left:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Markdown's footnote reference, the number its paragraph between the
+/// code block and the table ends with, is lettered in `link`, the colour of
+/// the link it is (gpui-base text/format/markdown.rs, the footnote reference's
+/// `LinkMark`): of the glyphs below the code block's fill (`muted`) and above
+/// the table head's (`table_head`), exactly one is in `link`. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext) {
+    const MARKDOWN: &str = "typography-markdown";
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let (link, code, head) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.link, t.muted, t.table_head)
+    });
+    let code_block = quads_filled_in(&mut cx, MARKDOWN, code)
+        .into_iter()
+        .min_by(|a, b| a.top().0.total_cmp(&b.top().0));
+    let table_head = code_block.and_then(|code_block| {
+        quads_filled_in(&mut cx, MARKDOWN, head)
+            .into_iter()
+            .filter(|b| b.top() >= code_block.bottom())
+            .min_by(|a, b| a.top().0.total_cmp(&b.top().0))
+    });
+    assert!(
+        code_block.is_some() && table_head.is_some(),
+        "the Markdown paints no code block in muted {code:?} or no table head below it in \
+         table_head {head:?}: {code_block:?}, {table_head:?}"
+    );
+    let (Some(code_block), Some(table_head)) = (code_block, table_head) else {
+        return;
+    };
+    let markdown = bounds_of(&mut cx, MARKDOWN);
+    let between: Vec<_> = cx.update(|window, _| {
+        let bounds = markdown.scale(window.scale_factor());
+        scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| {
+                bounds.contains(&b.origin)
+                    && b.origin.y > code_block.bottom()
+                    && b.origin.y < table_head.top()
+            })
+            .collect()
+    });
+    let lettered = between.iter().filter(|(_, colour)| *colour == link).count();
+    assert_eq!(
+        lettered, 1,
+        "between the Markdown's code block and its table not exactly one glyph, the footnote \
+         reference's, is in link {link:?}: {between:?}"
     );
     drop(cx);
     app.run_until_parked();

@@ -96,12 +96,19 @@ pub fn data_table(
             t.secondary_active,
             "gpui-component/table/state.rs:2319",
         ))
+        .color(claim(
+            "sort button keyboard focus",
+            "secondary_active",
+            t.secondary_active,
+            "gpui-component/table/state.rs:2299",
+        ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
             "sort button radius",
             format!("radius / 2: {}px", t.radius.as_f32() / 2.0),
         )
         .not_themeable("sort button", "dimmed to 50% opacity while its column is unsorted, and given opacity literals of 7 hovered and 1 pressed (table/state.rs, render_sort_icon)")
+        .not_themeable("sort priority", "the sort key's place, 1 for the first, beside the button's icon while its column is sorted: text_xs, a literal, in the header cell's own text colour (table/state.rs, render_sort_icon)")
         .not_themeable("own icons", super::own_icons("the sort button's ChevronsUpDown, SortAscending and SortDescending (table/state.rs, render_sort_icon)"))
         .not_themeable(
             "geometry",
@@ -122,7 +129,7 @@ pub fn data_table(
     info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:250-271, focus_style); DataTable::new turns it on (table/data_table.rs:114, 255-262)")
         .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
-        .instance("sortable", "the Role column only: its button cycles descending, ascending and unsorted (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match")
+        .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)")
         .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_table_row: line 2485), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 340) because selecting cells instead of rows would change the row panels")
 }
 

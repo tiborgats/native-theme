@@ -3208,6 +3208,39 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }
 
+/// An `InputToken` outside an input (`InputToken::label`) showing `label`,
+/// selected.
+pub fn token_label(t: &Theme, label: &str) -> WidgetInfo {
+    WidgetInfo::new("InputToken")
+        .variant("label, selected")
+        .color(claim(
+            "bg",
+            "selection",
+            t.selection,
+            "gpui-component/input/token.rs:88",
+        ))
+        // Upstream takes selection as a fill and selection made opaque as
+        // its edge.
+        .color(claim(
+            "border",
+            "selection",
+            t.selection.alpha(1.),
+            "gpui-component/input/token.rs:89",
+        ))
+        .color(claim(
+            "text",
+            "foreground",
+            t.foreground,
+            "gpui-component/input/token.rs:94",
+        ))
+        .config(
+            "radius",
+            format!("radius: {}px (input/token.rs:82)", t.radius.as_f32()),
+        )
+        .not_themeable("token", "the chip an Input draws for its inline tokens, drawn here outside one: one line of the surrounding text tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken::label)")
+        .instance("label", format!("{label}, selected (Selectable::selected)"))
+}
+
 /// `info`, an `Input`'s, for one that offers a suggestion list
 /// (`Input::list`): the popup upstream draws under the field while it has
 /// focus and rows to show, and the rows of `demo::SuggestionListDelegate` in

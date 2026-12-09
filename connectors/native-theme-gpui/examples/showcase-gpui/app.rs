@@ -1751,9 +1751,10 @@ impl Showcase {
                 ui: info_ui.clone(),
                 columns: vec![
                     Column::new("name", "Name"),
-                    // One sortable column shows the table's sort button.
+                    // Two sortable columns show the table's sort controls
+                    // and its sort by several keys.
                     Column::new("role", "Role").sortable(),
-                    Column::new("status", "Status"),
+                    Column::new("status", "Status").sortable(),
                 ],
                 unsorted: rows.clone(),
                 rows,
@@ -1761,7 +1762,7 @@ impl Showcase {
                 selection_shown: true,
                 right_clicked_row: None,
             };
-            TableState::new(delegate, window, cx)
+            TableState::new(delegate, window, cx).multi_sort(true)
         });
         // The rows' infos follow what the table selects (support.rs,
         // `SampleTableDelegate::follow`).

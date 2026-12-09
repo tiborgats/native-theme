@@ -4707,6 +4707,20 @@ enum FieldSample<'a> {
     Spelling,
 }
 
+/// The chip an input draws for a token, outside an input
+/// (`InputToken::label`): `label`, selected.
+pub(crate) fn token_label(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+) -> Stateful<Div> {
+    InputToken::label(label)
+        .selected(true)
+        .info(ui, id, info::inputs::token_label(cx.theme(), label))
+        .debug_selector(move || id.into())
+}
+
 /// The Inputs page's `Input` holding an inline token (GPUI Kit 0.7 spec §8.3):
 /// [`text_input`]'s field, refined whole and enabled, drawing its state's
 /// inline tokens as upstream's `InputToken` chips.
