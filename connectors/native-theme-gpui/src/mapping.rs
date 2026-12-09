@@ -409,9 +409,12 @@ fn font_of<'a>(text: &'a TextStyle, home: &'static str, also: TextStated) -> Map
     })
 }
 
-/// Whether gpui-component's focus band is on for any focus: the focus
-/// indicator's stroke width (no stroke is no width) and its trigger
-/// (0.7.2's `focus_ring_width` and `focus_ring_keyboard_only`).
+/// Whether gpui-component's focus band is on, from the focus indicator's
+/// stroke width (no stroke is no width) and its trigger (0.7.2's
+/// `focus_ring_width` and `focus_ring_keyboard_only`): on, gpui-component draws
+/// it on any focus round a text field, a `Select` and a `Combobox`, and since
+/// 0.13.0 round a `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` only
+/// while the last input was the keyboard.
 fn focus_band_of(r: &ResolvedTheme) -> Mapped<bool> {
     let ring = &r.focus_ring;
     let width = match &ring.stroke {
@@ -862,8 +865,10 @@ fn theme_mode(r: &ResolvedTheme) -> ThemeMode {
 /// `notification`, `list`, `sheet` and `motion` stay gpui-component's
 /// defaults, which native-theme does not model, and so does `cursor_blink`
 /// where the theme states no blink. The fields are written directly, not
-/// through gpui-component's `apply_config`, which would cap `selection`,
-/// `list_active` and `table_active`.
+/// through gpui-component's `apply_config`, which would cap `list_active` and
+/// `table_active` at an alpha of 0.2, a colour the config states included
+/// (gpui-component 0.13.0 `src/theme/schema.rs:1057-1067`); since 0.13.0 it
+/// keeps a `selection` the config states as given (`:1069-1079`).
 ///
 /// `scrollbar_mode` is `Scrolling` where the scroll bar is an overlay and
 /// `Always` where it is not, on every platform. Upstream's
@@ -954,10 +959,7 @@ impl Installed {
             scrollbar: scrollbar_geometry(r)?,
             resizable: resizable_theme(r)?,
             palette: theme.colors,
-            capped: capped_natives_of(
-                widget_colors(r)?.selection,
-                slice_colors(r)?.list_selection_bg,
-            ),
+            capped: capped_natives_of(slice_colors(r)?.list_selection_bg),
             caret_blink: caret_blink_of(
                 r.caret.blink_on_ms,
                 r.caret.blink_off_ms,
@@ -1018,11 +1020,12 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 ///    the theme (a `Theme::change` or `sync_system_appearance` mode switch among
 ///    them), restores the 12 base-palette colours a `ThemeConfig` cannot carry
 ///    (`red` … `cyan_light`, private in `ThemeConfigColors`); restores
-///    `selection`, `list_active` and `table_active`, with their tokens, where each
-///    holds what gpui-component's alpha cap made of the stored variant's colour
-///    (0.3, 0.2 and 0.2, gpui-component 0.10.0 src/theme/schema.rs:1043-1074), through
-///    `Theme::update`, which also rebuilds gpui-base's copies of `selection`;
-///    restores step 5; and installs step 7's delay for the mode then current;
+///    `list_active` and `table_active`, with their tokens, where each holds
+///    what gpui-component's alpha cap made of the stored variant's colour (0.2,
+///    a colour the config states included, gpui-component 0.13.0
+///    src/theme/schema.rs:1057-1067; since 0.13.0 a `selection` the config
+///    states is kept as given, `:1069-1079`), through `Theme::update`, which
+///    keeps the tokens in step and ends in `sync_base`; restores step 5; and installs step 7's delay for the mode then current;
 ///    together with one deferred repeat for the update that installs it (the
 ///    subscription activates only at the end of that update's effect flush);
 /// 9. registers the plugin of gpui-base's `Root` that, in every window whose

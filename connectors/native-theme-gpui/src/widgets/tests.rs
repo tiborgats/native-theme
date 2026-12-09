@@ -3426,9 +3426,11 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
 }
 
 /// A focused Checkbox, Radio, Switch and Slider each draw the theme's ring
-/// (C-06): kde-breeze's after a key press, as the theme says keyboard only,
-/// across the control's edge, from 1 px inside it to 1 px outside; adwaita's
-/// inset one as a band inside the edge of the borderless row, track and thumb.
+/// (C-06) after a key press: kde-breeze's, as the theme says keyboard only,
+/// across the control's edge, from 1 px inside it to 1 px outside; adwaita's,
+/// whose ring states no trigger, so the check box, the radio and the switch
+/// ring as gpui-component's own do, for a keyboard focus only (`OwnTrigger`),
+/// inset as a band inside the edge of the borderless row, track and thumb.
 #[gpui::test]
 fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
     type Build = Box<dyn Fn() -> AnyElement>;
@@ -3454,9 +3456,7 @@ fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
                 cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
                 "{preset:?} {name}: a ring before the focus"
             );
-            if preset == Preset::KdeBreeze {
-                a_key_that_moves_no_focus(cx);
-            }
+            a_key_that_moves_no_focus(cx);
             focus_next(cx);
             redraw(cx);
             assert!(
@@ -3507,8 +3507,10 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 
 /// D4: under kde-breeze, which says the platform shows its ring for keyboard
 /// focus only, a Checkbox, a Switch and a Slider the program focuses with no
-/// key before draw no ring; the same theme with
-/// `focus_ring_keyboard_only` unset rings the same focus.
+/// key before draw no ring. The same theme with `focus_ring.trigger` unset
+/// takes the trigger of gpui-component's own control (`OwnTrigger`): the
+/// Checkbox and the Switch ring a focus that followed a key press only, as
+/// gpui-component's own do since 0.13.0, and the Slider any focus.
 #[gpui::test]
 fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
@@ -3519,7 +3521,7 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
             .trigger,
         Some(FocusTrigger::KeyboardOnly)
     );
-    for (unset, drawn) in [(false, false), (true, true)] {
+    for unset in [false, true] {
         let state = d4_slider_state(cx);
         for (name, build) in d4_controls(&state) {
             let cx = window_with_resolved(
@@ -3537,9 +3539,20 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
             redraw(cx);
             assert_eq!(
                 cx.debug_bounds(FOCUS_RING_SELECTOR).is_some(),
-                drawn,
-                "{name}, focus_ring_keyboard_only unset: {unset}"
+                unset && name == "slider",
+                "{name} without a key, focus_ring.trigger unset: {unset}"
             );
+            if unset && name != "slider" {
+                cx.update(|window, cx| window.blur(cx));
+                redraw(cx);
+                a_key_that_moves_no_focus(cx);
+                focus_next(cx);
+                redraw(cx);
+                assert!(
+                    cx.debug_bounds(FOCUS_RING_SELECTOR).is_some(),
+                    "{name} after a key, focus_ring.trigger unset: no ring"
+                );
+            }
         }
     }
 }
@@ -5754,7 +5767,10 @@ fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
 /// `apply` registers on gpui-base's `Root` turns gpui-component's band on
 /// for a focus that followed a key and off for a click's, in a `Root` made
 /// after `apply` whose view calls nothing; gpui-component's `Root` binds Tab
-/// and Shift+Tab (gpui-base 0.10.0 `src/root.rs:44-45`). Under adwaita,
+/// and Shift+Tab (gpui-base 0.10.0 `src/root.rs:44-45`). The plugin still
+/// decides for the text field, which gpui-component bands on any focus; since
+/// 0.13.0 its button and switch show their band only while the last input was
+/// the keyboard, so a pointer move takes it off them, not off the field. Under adwaita,
 /// which leaves the field unset, the plugin writes nothing: the band stays
 /// as `apply` set it, or as the application wrote it after.
 #[gpui::test]
@@ -5786,9 +5802,13 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     );
     assert_band(cx, true, Some("band-switch"), "Tab to the switch");
 
+    // Upstream's rule for a switch: its focus look shows only while the last
+    // input was the keyboard (gpui-component 0.13.0 `src/styled.rs:255-257`,
+    // `is_focus_visible`), so a pointer move takes the band off it while the
+    // flag stays on.
     let over_button = centre(bounds(cx, "band-button"));
     cx.simulate_mouse_move(over_button, None, Modifiers::default());
-    assert_band(cx, true, Some("band-switch"), "a mouse move");
+    assert_band(cx, true, None, "a mouse move with the switch focused");
 
     click_on(cx, "band-field");
     assert_band(cx, false, None, "a click into the field again");
@@ -5801,6 +5821,17 @@ fn upstreams_band_shows_after_a_key_only_where_the_theme_says_so(cx: &mut TestAp
     cx.simulate_keystrokes("shift-tab");
     assert!(focused_is(cx, &w.button), "Shift+Tab focused the button");
     assert_band(cx, true, Some("band-button"), "Shift+Tab");
+
+    cx.simulate_keystrokes("shift-tab");
+    assert!(focused_is(cx, &w.field), "Shift+Tab focused the field");
+    assert_band(cx, true, Some("band-field"), "Shift+Tab to the field");
+    cx.simulate_mouse_move(over_button, None, Modifiers::default());
+    assert_band(
+        cx,
+        true,
+        Some("band-field"),
+        "a mouse move with the field focused",
+    );
 
     apply_light(cx, Preset::Adwaita);
     let opened = band_window(cx);
@@ -7194,7 +7225,8 @@ fn every_control_takes_its_look_from_a_next_theme(cx: &mut TestAppContext) {
 }
 
 /// A focused theme-drawn control draws the 0.8.0 theme's focus ring: adwaita
-/// shows its ring for any focus.
+/// states no trigger, so the check box rings a focus that followed a key
+/// press, as gpui-component's own does (`OwnTrigger`).
 #[gpui::test]
 fn a_focused_control_draws_a_next_themes_ring(cx: &mut TestAppContext) {
     let cx = window_with_next(
@@ -7204,6 +7236,7 @@ fn a_focused_control_draws_a_next_themes_ring(cx: &mut TestAppContext) {
         Box::new(|_, _| Checkbox::new("c").label("C").into_any_element()),
     );
     assert!(cx.debug_bounds(FOCUS_RING_SELECTOR).is_none());
+    a_key_that_moves_no_focus(cx);
     focus_next(cx);
     redraw(cx);
     assert!(
@@ -7272,6 +7305,7 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
     ];
     for ((name, build), part) in d4_controls(&state).into_iter().zip(parts) {
         let cx = window_with_preset_resolved(cx, &r, build);
+        a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
         let edge = bounds(cx, part);
@@ -7296,6 +7330,7 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
         &r,
         Box::new(|_, _| Radio::new("r").label("R").into_any_element()),
     );
+    a_key_that_moves_no_focus(cx);
     focus_next(cx);
     redraw(cx);
     let row = cx.debug_bounds("native-checkbox-row");
@@ -7338,6 +7373,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
                 .into_any_element()
         }),
     );
+    a_key_that_moves_no_focus(cx);
     focus_next(cx);
     redraw(cx);
     let edge = bounds(cx, "native-checkbox-indicator");
@@ -7356,6 +7392,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
                 .into_any_element()
         }),
     );
+    a_key_that_moves_no_focus(cx);
     focus_next(cx);
     redraw(cx);
     let row = cx.debug_bounds("native-checkbox-row");
@@ -7370,7 +7407,8 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
 
 /// FR4: a part whose rule states `focus` with no indicator draws none where
 /// it has the focus; one stated in a form gpui cannot draw is [`Unmapped`]
-/// at the part's own home, and none is drawn.
+/// at the part's own home, and none is drawn. Each is focused after a key
+/// press, where the fallback trigger alone would draw the ring.
 #[gpui::test]
 fn a_part_that_states_no_ring_or_one_gpui_cannot_draw_draws_none(cx: &mut TestAppContext) {
     use native_theme::{FocusKind, WidgetState};
@@ -7378,6 +7416,7 @@ fn a_part_that_states_no_ring_or_one_gpui_cannot_draw_draws_none(cx: &mut TestAp
     let state = d4_slider_state(cx);
     for (name, build) in d4_controls(&state) {
         let cx = window_with_preset_resolved(cx, &r, build);
+        a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
         assert!(
@@ -7400,6 +7439,7 @@ fn a_part_that_states_no_ring_or_one_gpui_cannot_draw_draws_none(cx: &mut TestAp
     );
     for (name, build) in d4_controls(&state) {
         let cx = window_with_preset_resolved(cx, &r, build);
+        a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
         assert!(

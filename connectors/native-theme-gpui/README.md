@@ -23,7 +23,7 @@ switches:
   it), `scrollbar_mode`, `cursor_blink`, and `TooltipDefaults` show delay.
 - **Base layer & persistence**: writes native scrollbar geometry/colours and
   `gpui-base` splitter handle colours, and installs a global observer that
-  restores private base-palette colours, uncapped `selection` / `list_active` /
+  restores private base-palette colours, uncapped `list_active` /
   `table_active` alphas, and scrollbar metrics after any `Theme::change` or
   `sync_system_appearance` rebuild.
 - **Per-widget geometry & button variants** (`geometry::*`, `variants::*`):
@@ -488,9 +488,14 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
 - **Keyboard focus:** where the theme shows its focus ring for keyboard focus
   only (`focus_ring.trigger`), `apply` registers a `Root` plugin that turns
   gpui-component's focus band on only for a focus that followed a key press,
-  in every window whose `Root` is made after the first `apply`. The
-  theme-drawn `Checkbox`, `Radio`, `Slider`, `Switch` and `TabBar` draw the
-  theme's own ring by the same rule (the tab bar inside the tab). A click on a
+  in every window whose `Root` is made after the first `apply`: it keeps the
+  band off a clicked text field, `Select` and `Combobox`. gpui-component's own
+  `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look
+  only after a key press, under every theme. The theme-drawn `Checkbox`,
+  `Radio`, `Switch` and `TabBar` draw the theme's own ring by the theme's
+  trigger (the tab bar inside the tab), and for a focus that followed a key
+  press where the theme states none; the theme-drawn `Slider` draws it by the
+  theme's trigger, and on any focus where the theme states none. A click on a
   `TabBar` tab focuses it and, where the theme shows the ring for keyboard
   focus only, draws no ring.
 
@@ -518,9 +523,9 @@ translucent `table_active`), write them with
 after every call that replaces them: `apply`, `Theme::change`,
 `Theme::sync_system_appearance`, a `ThemeRegistry` reload, and an `init` after
 `apply`. The connector keeps the 12 base-palette colours (`red` …
-`cyan_light`) at the native value itself, and `selection`, `list_active` and
-`table_active` where they hold gpui-component's alpha cap of the native colour
-(0.3, 0.2 and 0.2): an override there must differ from that capped colour.
+`cyan_light`) at the native value itself, and `list_active` and `table_active`
+where they hold gpui-component's alpha cap of the native colour (0.2): an
+override there must differ from that capped colour.
 
 ### Runtime theme change (`watch` + `native`)
 
@@ -593,8 +598,11 @@ if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(phy
 # }
 ```
 
-> When replacing rasterized `ImageSource::Render` handles (e.g. on icon-theme
-> switches), call `App::drop_image` on old handles to free sprite-atlas tiles.
+> Since gpui-pre 0.3.16 and GPUI Fast 0.1.22, gpui frees an image's
+> sprite-atlas tiles once its last handle is dropped and no frame paints it.
+> Where a rasterized `ImageSource::Render` handle is kept (e.g. one replaced on
+> an icon-theme switch but still held), `App::drop_image` frees its tiles: at
+> once where no frame paints the image, else once frames stop painting it.
 
 ### Animated spinners
 
@@ -656,7 +664,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 
 - **Out of the caller's reach:** parts gpui-component draws itself, after or
   inside the caller's style: checkbox and radio indicators (their unchecked
-  border takes the text input's border colour), the switch, the slider,
+  border takes `muted_foreground`), the switch, the slider,
   separator thickness, splitter width, a button's icon gap, the hover of the
   flat buttons it builds internally (`accent`), a `Tab`'s height, radius and
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
@@ -710,10 +718,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
   unpadded, in its text colour at 60 %), with a 3 px band of `ring` at alpha
-  0.5 round it while `Theme::focus_ring` is on, on a click as well as a key
-  (see *Keyboard focus* under [Features & backends](#features--backends)).
-  Its `Tab` and `Slider` keep rings of their own that `Theme::focus_ring` does
-  not switch.
+  0.5 round it while `Theme::focus_ring` is on (see *Keyboard focus* under
+  [Features & backends](#features--backends)). A text field, `Select` and
+  `Combobox` show it on any focus, a click's as well as a key's. A `Button`,
+  `Checkbox`, `Radio`, `Switch` and `Toggle` show it only while the last input
+  was the keyboard: not at a click, also under a theme whose ring shows on any
+  focus; at the next key press, whichever way the focus arrived (under a
+  keyboard-only theme the 1 px line or the border in `ring` then, since the
+  band is off for a focus that arrived by a click); and no longer once the
+  pointer moves. Its `Tab` and `Slider` keep rings of their own that
+  `Theme::focus_ring` does not switch.
 - **Expander edge:** `geometry::accordion` gives the edge's colour (and a width
   of 0 where the stroke is stated as none) but not a stated visible width: its
   one refinement lands on the `Accordion`, edged on every side, and on each

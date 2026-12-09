@@ -858,12 +858,14 @@ use crate::{Mapped, Unmapped};
 /// `FocusIndicator`: "toolkit default focus trigger").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OwnTrigger {
-    /// Any focus: gpui-component's check box, radio, switch and slider ring
-    /// whenever focused (gpui-component 0.10.0 checkbox.rs:328, radio.rs:226,
-    /// switch.rs:289, slider.rs:234-239).
+    /// Any focus: gpui-component's slider rings whenever focused
+    /// (gpui-component 0.13.0 slider.rs:240).
     AnyFocus,
     /// A focus that followed a key press: its tab, ringed in `focus_visible`
-    /// (gpui-component 0.10.0 tab/tab.rs:965).
+    /// (gpui-component 0.13.0 tab/tab.rs:963), and since 0.13.0 its check box,
+    /// radio and switch, which ring only while the last input was the keyboard
+    /// (styled.rs:255-257, `is_focus_visible`; checkbox.rs:292, radio.rs:191,
+    /// switch.rs:191).
     KeyboardOnly,
 }
 

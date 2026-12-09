@@ -356,9 +356,10 @@ fn the_base_palette_repair_keeps_the_tokens_with_the_colours(cx: &mut TestAppCon
 
 /// macos-tahoe's light and dark schemes, with the preconditions the tests
 /// of the capped colours rely on: both share one display name (so both are
-/// stored), the cap changes `selection` and `list_active` in each, and the
-/// four colours are distinct (so a restore from the wrong variant or the
-/// wrong field fails).
+/// stored), the cap changes the selected row's colour, `list_active`, in
+/// each, and the two row colours and the two selections are distinct (so a
+/// restore from the wrong variant fails); each selection is above the alpha
+/// upstream caps its own fallback at (0.3), so a cap of it would show.
 fn tahoe() -> TestResult<(ResolvedTheme, ResolvedTheme)> {
     let light = resolved(Preset::MacosTahoe, &ThemeContext::light());
     let dark = resolved(Preset::MacosTahoe, &ThemeContext::dark());
@@ -367,14 +368,14 @@ fn tahoe() -> TestResult<(ResolvedTheme, ResolvedTheme)> {
         to_theme(&dark)?.theme_name(),
         "precondition: one display name, so both variants are stored"
     );
-    let [light_selection, light_list, _] = natives(&light)?;
-    let [dark_selection, dark_list, _] = natives(&dark)?;
+    let [light_list, _] = two_natives(&light)?;
+    let [dark_list, _] = two_natives(&dark)?;
+    let (light_selection, dark_selection) = (selection_of(&light)?, selection_of(&dark)?);
     for (selection, list) in [(light_selection, light_list), (dark_selection, dark_list)] {
-        assert!(selection.a > 0.3, "precondition: the cap changes selection");
         assert!(list.a > 0.2, "precondition: the cap changes list_active");
-        assert_ne!(
-            selection, list,
-            "precondition: selection is not list_active"
+        assert!(
+            selection.a > 0.3,
+            "precondition: a cap of selection would change it"
         );
     }
     assert_ne!(
@@ -385,20 +386,20 @@ fn tahoe() -> TestResult<(ResolvedTheme, ResolvedTheme)> {
     Ok((light, dark))
 }
 
-/// The `selection`, `list_active` and `table_active` `apply` installs.
-fn natives(r: &ResolvedTheme) -> TestResult<[Hsla; 3]> {
+/// The `list_active` and `table_active` `apply` installs.
+fn two_natives(r: &ResolvedTheme) -> TestResult<[Hsla; 2]> {
     let tc = to_theme(r)?.colors;
-    Ok([tc.selection, tc.list_active, tc.table_active])
+    Ok([tc.list_active, tc.table_active])
 }
 
-/// The three capped fields of `styled`, each with its token.
-fn three(styled: &GpuiTheme) -> [(&'static str, Hsla, ThemeToken); 3] {
+/// The `selection` `apply` installs.
+fn selection_of(r: &ResolvedTheme) -> TestResult<Hsla> {
+    Ok(to_theme(r)?.colors.selection)
+}
+
+/// The two capped fields of `styled`, each with its token.
+fn two(styled: &GpuiTheme) -> [(&'static str, Hsla, ThemeToken); 2] {
     [
-        (
-            "selection",
-            styled.colors.selection,
-            styled.tokens.selection,
-        ),
         (
             "list_active",
             styled.colors.list_active,
@@ -412,25 +413,51 @@ fn three(styled: &GpuiTheme) -> [(&'static str, Hsla, ThemeToken); 3] {
     ]
 }
 
-/// Each of the three fields is `expected`, with its solid token, and
-/// gpui-base's selection token and the text view's selection are
-/// `expected[0]`.
-fn assert_three(cx: &App, expected: [Hsla; 3], what: &str) {
-    for ((name, color, token), want) in three(GpuiTheme::global(cx)).into_iter().zip(expected) {
+/// `selection` and the two capped fields of `styled`, each with its token:
+/// what upstream's own switch makes of all three where no stored variant
+/// states them.
+fn selection_and_two(styled: &GpuiTheme) -> [(&'static str, Hsla, ThemeToken); 3] {
+    let [list, table] = two(styled);
+    [
+        (
+            "selection",
+            styled.colors.selection,
+            styled.tokens.selection,
+        ),
+        list,
+        table,
+    ]
+}
+
+/// Each of the two fields is `expected`, with its solid token.
+fn assert_two(cx: &App, expected: [Hsla; 2], what: &str) {
+    for ((name, color, token), want) in two(GpuiTheme::global(cx)).into_iter().zip(expected) {
         assert_eq!(color, want, "{name}, {what}");
         assert_eq!(token, ThemeToken::from(want), "the token of {name}, {what}");
     }
-    let [selection, _, _] = expected;
+}
+
+/// `selection` is `expected`, the native colour as given, with its solid
+/// token, and gpui-base's selection token and the text view's selection are
+/// `expected` too.
+fn assert_selection(cx: &App, expected: Hsla, what: &str) {
+    let styled = GpuiTheme::global(cx);
+    assert_eq!(styled.colors.selection, expected, "selection, {what}");
+    assert_eq!(
+        styled.tokens.selection,
+        ThemeToken::from(expected),
+        "the token of selection, {what}"
+    );
     assert_eq!(
         gpui_base::Theme::global(cx).tokens.colors.selection,
-        selection,
+        expected,
         "gpui-base's selection token, {what}"
     );
     assert_eq!(
         gpui_base::text::editor_host::RenderContext::from_app(cx)
             .style()
             .selection(),
-        selection,
+        expected,
         "the text view's selection, {what}"
     );
 }
@@ -454,14 +481,16 @@ fn apply_both(light: &ResolvedTheme, dark: &ResolvedTheme, cx: &mut App) -> Test
 }
 
 /// The precondition of the restore and the exactness end to end: with no
-/// observer, upstream's `Theme::change` leaves each of the three exactly
-/// at the native colour with the cap's alpha, and its solid token, and
+/// observer, upstream's `Theme::change` keeps `selection` as the config
+/// states it, the native colour as given (gpui-component 0.13.0
+/// `src/theme/schema.rs:1069-1079`), and leaves each of the two row colours
+/// exactly at the native colour with the cap's alpha, and its solid token;
 /// `colors::restore_capped` recognises that and writes the native colour
 /// back. Once for macos-tahoe's opaque dark selections, once for a
-/// translucent native above both caps (`#3daee980`, written `#rrggbbaa`
-/// into the config).
+/// translucent native above the cap (`#3daee980`, written `#rrggbbaa` into
+/// the config), the selection too.
 #[gpui::test]
-fn theme_change_caps_the_three_without_the_restore(cx: &mut TestAppContext) {
+fn theme_change_caps_the_two_without_the_restore(cx: &mut TestAppContext) {
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (_, dark) = tahoe()?;
@@ -476,27 +505,31 @@ fn theme_change_caps_the_three_without_the_restore(cx: &mut TestAppContext) {
             ),
         );
         assert!(
-            natives(&translucent)?
-                .iter()
+            two_natives(&translucent)?
+                .into_iter()
+                .chain([selection_of(&translucent)?])
                 .all(|n| n.a > 0.3 && n.a < 1.0),
-            "precondition: a translucent native above both caps"
+            "precondition: a translucent native above the cap and upstream's fallback cap"
         );
         cx.update(gpui_component::init);
         for (what, variant) in [("macos-tahoe dark", &dark), ("#3daee980", &translucent)] {
             let theme = to_theme(variant)?;
-            let native = natives(variant)?;
+            let native = two_natives(variant)?;
+            let selection = selection_of(variant)?;
             let capped = Installed::of(variant, &theme)?.capped;
             cx.update(|cx| {
                 GpuiTheme::global_mut(cx).dark_theme = theme.dark_theme.clone();
                 GpuiTheme::change(ThemeMode::Dark, None, cx);
             });
             cx.update(|cx| {
-                let fields = three(GpuiTheme::global(cx));
-                for ((name, color, token), (n, cap)) in fields
-                    .into_iter()
-                    .zip(native.into_iter().zip([0.3, 0.2, 0.2]))
-                {
-                    let at_cap = n.alpha(cap);
+                assert_eq!(
+                    GpuiTheme::global(cx).colors.selection,
+                    selection,
+                    "{what}: selection is not the native colour as given"
+                );
+                let fields = two(GpuiTheme::global(cx));
+                for ((name, color, token), n) in fields.into_iter().zip(native) {
+                    let at_cap = n.alpha(colors::ROW_SELECTION_ALPHA_CAP);
                     assert_eq!(
                         color, at_cap,
                         "{what}: {name} is not the native colour at the cap"
@@ -513,7 +546,7 @@ fn theme_change_caps_the_three_without_the_restore(cx: &mut TestAppContext) {
                     colors::restore_capped(&capped, &mut restored),
                     "{what}: the cap is recognised"
                 );
-                for ((name, color, token), n) in three(&restored).into_iter().zip(native) {
+                for ((name, color, token), n) in two(&restored).into_iter().zip(native) {
                     assert_eq!(color, n, "{what}: {name} is not restored");
                     assert_eq!(
                         token,
@@ -527,16 +560,21 @@ fn theme_change_caps_the_three_without_the_restore(cx: &mut TestAppContext) {
     }
 }
 
-/// Sequence (a): a switch either way leaves the three native, with their
-/// tokens and gpui-base's copies, in two deliveries.
+/// Sequence (a): a switch either way leaves the two native, with their
+/// tokens, in two deliveries, and `selection` the native colour with
+/// gpui-base's copies.
 #[gpui::test]
-fn a_mode_switch_restores_the_three_capped_colours(cx: &mut TestAppContext) {
+fn a_mode_switch_restores_the_two_capped_colours(cx: &mut TestAppContext) {
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, dark) = tahoe()?;
-        let (native_light, native_dark) = (natives(&light)?, natives(&dark)?);
+        let (native_light, native_dark) = (two_natives(&light)?, two_natives(&dark)?);
+        let (selection_light, selection_dark) = (selection_of(&light)?, selection_of(&dark)?);
         cx.update(|cx| apply_both(&light, &dark, cx))?;
-        cx.update(|cx| assert_three(cx, native_dark, "after both applys"));
+        cx.update(|cx| {
+            assert_two(cx, native_dark, "after both applys");
+            assert_selection(cx, selection_dark, "after both applys");
+        });
         let count = cx.update(count_deliveries);
         cx.update(|cx| {
             count.set(0);
@@ -544,7 +582,8 @@ fn a_mode_switch_restores_the_three_capped_colours(cx: &mut TestAppContext) {
         });
         cx.update(|cx| {
             assert!(!GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_light, "after the switch to light");
+            assert_two(cx, native_light, "after the switch to light");
+            assert_selection(cx, selection_light, "after the switch to light");
             assert_eq!(count.get(), 2, "deliveries of the switch to light");
         });
         cx.update(|cx| {
@@ -553,7 +592,8 @@ fn a_mode_switch_restores_the_three_capped_colours(cx: &mut TestAppContext) {
         });
         cx.update(|cx| {
             assert!(GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_dark, "after the switch back to dark");
+            assert_two(cx, native_dark, "after the switch back to dark");
+            assert_selection(cx, selection_dark, "after the switch back to dark");
             assert_eq!(count.get(), 2, "deliveries of the switch to dark");
         });
         Ok(())
@@ -567,7 +607,8 @@ fn sync_system_appearance_in_the_first_applys_update_is_restored(cx: &mut TestAp
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, dark) = tahoe()?;
-        let native_light = natives(&light)?;
+        let native_light = two_natives(&light)?;
+        let selection_light = selection_of(&light)?;
         cx.update(|cx| -> TestResult {
             assert_eq!(
                 cx.window_appearance(),
@@ -580,7 +621,8 @@ fn sync_system_appearance_in_the_first_applys_update_is_restored(cx: &mut TestAp
         })?;
         cx.update(|cx| {
             assert!(!GpuiTheme::global(cx).is_dark());
-            assert_three(cx, native_light, "after the same-update sync");
+            assert_two(cx, native_light, "after the same-update sync");
+            assert_selection(cx, selection_light, "after the same-update sync");
         });
         Ok(())
     }
@@ -593,13 +635,17 @@ fn a_rebuild_merged_into_the_observers_own_notification_is_restored(cx: &mut Tes
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, dark) = tahoe()?;
-        let native_light = natives(&light)?;
+        let native_light = two_natives(&light)?;
+        let selection_light = selection_of(&light)?;
         cx.update(|cx| apply_both(&light, &dark, cx))?;
         cx.update(|cx| {
             let _ = gpui_base::Theme::global_mut(cx);
             cx.defer(|cx| GpuiTheme::change(ThemeMode::Light, None, cx));
         });
-        cx.update(|cx| assert_three(cx, native_light, "after the merged rebuild"));
+        cx.update(|cx| {
+            assert_two(cx, native_light, "after the merged rebuild");
+            assert_selection(cx, selection_light, "after the merged rebuild");
+        });
         Ok(())
     }
 }
@@ -612,8 +658,9 @@ fn an_applications_own_value_survives_the_delivery_after_its_write(cx: &mut Test
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, dark) = tahoe()?;
-        let (native_light, native_dark) = (natives(&light)?, natives(&dark)?);
-        let [dark_selection, dark_list, dark_table] = native_dark;
+        let (native_light, native_dark) = (two_natives(&light)?, two_natives(&dark)?);
+        let [dark_list, dark_table] = native_dark;
+        let (selection_light, dark_selection) = (selection_of(&light)?, selection_of(&dark)?);
         cx.update(|cx| apply_both(&light, &dark, cx))?;
         let count = cx.update(count_deliveries);
         let own = dark_table.alpha(0.25);
@@ -637,7 +684,10 @@ fn an_applications_own_value_survives_the_delivery_after_its_write(cx: &mut Test
             assert_eq!(count.get(), 2, "deliveries of the application's write");
         });
         cx.update(|cx| GpuiTheme::change(ThemeMode::Light, None, cx));
-        cx.update(|cx| assert_three(cx, native_light, "after the switch to light"));
+        cx.update(|cx| {
+            assert_two(cx, native_light, "after the switch to light");
+            assert_selection(cx, selection_light, "after the switch to light");
+        });
         cx.update(|cx| {
             GpuiTheme::change(ThemeMode::Dark, None, cx);
             GpuiTheme::update(cx, |t| t.table_active = t.table_active.alpha(0.25));
@@ -654,15 +704,17 @@ fn a_value_equal_to_the_cap_is_replaced(cx: &mut TestAppContext) {
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, dark) = tahoe()?;
-        let native_dark = natives(&dark)?;
+        let native_dark = two_natives(&dark)?;
         cx.update(|cx| apply_both(&light, &dark, cx))?;
         let count = cx.update(count_deliveries);
         cx.update(|cx| {
             count.set(0);
-            GpuiTheme::update(cx, |t| t.selection = t.selection.alpha(0.3));
+            GpuiTheme::update(cx, |t| {
+                t.list_active = t.list_active.alpha(colors::ROW_SELECTION_ALPHA_CAP);
+            });
         });
         cx.update(|cx| {
-            assert_three(cx, native_dark, "after a write of the capped colour");
+            assert_two(cx, native_dark, "after a write of the capped colour");
             assert_eq!(count.get(), 2, "deliveries of the write");
         });
         Ok(())
@@ -676,19 +728,22 @@ fn a_mode_without_a_stored_variant_keeps_upstreams_colours_dark_stored(cx: &mut 
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (_, dark) = tahoe()?;
-        let native_dark = natives(&dark)?;
+        let native_dark = two_natives(&dark)?;
+        let selection_dark = selection_of(&dark)?;
         cx.update(|cx| apply(&dark, cx))?;
         let expected = cx.update(|cx| {
             let mut probe = GpuiTheme::global(cx).clone();
             let cfg = probe.light_theme.clone();
             probe.apply_config(&cfg);
             GpuiTheme::change(ThemeMode::Light, None, cx);
-            three(&probe)
+            selection_and_two(&probe)
         });
         let [(_, expected_selection, _), _, _] = expected;
         cx.update(|cx| {
             for ((name, color, token), (_, want, want_token)) in
-                three(GpuiTheme::global(cx)).into_iter().zip(expected)
+                selection_and_two(GpuiTheme::global(cx))
+                    .into_iter()
+                    .zip(expected)
             {
                 assert_eq!(color, want, "{name} is not upstream's");
                 assert_eq!(token, want_token, "the token of {name} is not upstream's");
@@ -707,25 +762,29 @@ fn a_mode_without_a_stored_variant_keeps_upstreams_colours_dark_stored(cx: &mut 
             );
         });
         cx.update(|cx| GpuiTheme::change(ThemeMode::Dark, None, cx));
-        cx.update(|cx| assert_three(cx, native_dark, "after the switch back to dark"));
+        cx.update(|cx| {
+            assert_two(cx, native_dark, "after the switch back to dark");
+            assert_selection(cx, selection_dark, "after the switch back to dark");
+        });
         Ok(())
     }
 }
 
 /// Sequence (d), the light variant stored: a switch to dark installs the
-/// empty light config, and the three keep upstream's colours.
+/// empty light config, and `selection` and the two keep upstream's colours.
 #[gpui::test]
 fn a_mode_without_a_stored_variant_keeps_upstreams_colours_light_stored(cx: &mut TestAppContext) {
     passes(run(cx));
     fn run(cx: &mut TestAppContext) -> TestResult {
         let (light, _) = tahoe()?;
-        let native_light = natives(&light)?;
+        let [list_light, table_light] = two_natives(&light)?;
+        let native_light = [selection_of(&light)?, list_light, table_light];
         cx.update(|cx| apply(&light, cx))?;
         let expected = cx.update(|cx| {
             let mut probe = GpuiTheme::global(cx).clone();
             let cfg = probe.dark_theme.clone();
             probe.apply_config(&cfg);
-            let expected = three(&probe);
+            let expected = selection_and_two(&probe);
             for ((name, color, _), (n, cap)) in expected
                 .into_iter()
                 .zip(native_light.into_iter().zip([0.3, 0.2, 0.2]))
@@ -745,7 +804,9 @@ fn a_mode_without_a_stored_variant_keeps_upstreams_colours_light_stored(cx: &mut
                 "the empty config is a light one"
             );
             for ((name, color, token), (_, want, want_token)) in
-                three(GpuiTheme::global(cx)).into_iter().zip(expected)
+                selection_and_two(GpuiTheme::global(cx))
+                    .into_iter()
+                    .zip(expected)
             {
                 assert_eq!(color, want, "{name} is not upstream's");
                 assert_eq!(token, want_token, "the token of {name} is not upstream's");
@@ -760,7 +821,7 @@ fn a_mode_without_a_stored_variant_keeps_upstreams_colours_light_stored(cx: &mut
 /// GPUI merges the two (v0.5.8 spec §3.3, limit). The observer therefore repairs
 /// the handle colours when they no longer hold the native values. The
 /// deferred rebuild below is a bare `sync_base`, which applies no config
-/// and so caps none of `selection`, `list_active`, `table_active`: the
+/// and so caps neither `list_active` nor `table_active`: the
 /// delivery reaches the `reapplying` branch, and without that repair it
 /// would leave upstream's `drag_border` in `active_handle`. (A merged
 /// `Theme::change`, which caps them, is answered by the restore before
