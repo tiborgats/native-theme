@@ -75,7 +75,9 @@
 //! gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees a [`gpui::RenderImage`]'s
 //! tiles in the window's sprite atlas once its last handle is dropped and no
 //! frame paints it (`src/window.rs`, `WindowImageAtlasCache`); one the caller
-//! keeps holds them until it is handed to `App::drop_image`; see
+//! keeps holds them until it is handed to `App::drop_image`, or until gpui
+//! evicts them once the window's tiles that no frame paints pass 64 MiB
+//! (`MAX_INACTIVE_IMAGE_ATLAS_BYTES`); see
 //! [`to_image_source`] for what that asks of an application that rebuilds its
 //! icons.
 //!
@@ -1192,8 +1194,8 @@ fn svg_to_render_source(svg_bytes: &[u8], _size: u32) -> Option<ImageSource> {
 /// an image's tiles once its last handle is dropped and no frame paints it
 /// (`src/window.rs`, `WindowImageAtlasCache`). Where a handle is kept,
 /// `App::drop_image` / `Window::drop_image` frees them, as gpui's own image
-/// cache does when it evicts an entry (`src/elements/image_cache.rs:233, 262,
-/// 273`): at once where no frame paints the image, else once frames stop
+/// cache does when it evicts an entry (gpui-pre 0.3.16 and GPUI Fast 0.1.22
+/// `src/elements/image_cache.rs:233, 262, 273`): at once where no frame paints the image, else once frames stop
 /// painting it. An application that rebuilds its icons -- on an icon-theme
 /// change, or a colour change that re-colorizes them -- and keeps a replaced
 /// source should hand it to `App::drop_image`.

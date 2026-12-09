@@ -61,8 +61,7 @@ impl Separator {
         }
     }
 
-    /// A line down the container's height. The line is as tall as its
-    /// container's height, so in a row whose height comes from its content it
+    /// A line as tall as its container, so in a row whose height comes from its content it
     /// takes no height unless it, or a box round it, stretches to the row
     /// (`self_stretch`); gpui-component's own vertical separator is `h_full`
     /// too (gpui-component 0.13.0 separator.rs:81).

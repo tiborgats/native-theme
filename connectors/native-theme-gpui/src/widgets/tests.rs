@@ -3429,7 +3429,7 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
 /// (C-06) after a key press: kde-breeze's, as the theme says keyboard only,
 /// across the control's edge, from 1 px inside it to 1 px outside; adwaita's,
 /// whose ring states no trigger, so the check box, the radio and the switch
-/// ring as gpui-component's own do, for a keyboard focus only (`OwnTrigger`),
+/// ring for a focus that followed a key press only (`OwnTrigger`),
 /// inset as a band inside the edge of the borderless row, track and thumb.
 #[gpui::test]
 fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
@@ -3509,8 +3509,9 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 /// focus only, a Checkbox, a Switch and a Slider the program focuses with no
 /// key before draw no ring. The same theme with `focus_ring.trigger` unset
 /// takes the trigger of gpui-component's own control (`OwnTrigger`): the
-/// Checkbox and the Switch ring a focus that followed a key press only, as
-/// gpui-component's own do since 0.13.0, and the Slider any focus.
+/// Checkbox and the Switch ring a focus that followed a key press only
+/// (gpui-component's own ring while the last input was the keyboard since
+/// 0.13.0), and the Slider any focus.
 #[gpui::test]
 fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
@@ -7226,7 +7227,7 @@ fn every_control_takes_its_look_from_a_next_theme(cx: &mut TestAppContext) {
 
 /// A focused theme-drawn control draws the 0.8.0 theme's focus ring: adwaita
 /// states no trigger, so the check box rings a focus that followed a key
-/// press, as gpui-component's own does (`OwnTrigger`).
+/// press (`OwnTrigger`).
 #[gpui::test]
 fn a_focused_control_draws_a_next_themes_ring(cx: &mut TestAppContext) {
     let cx = window_with_next(

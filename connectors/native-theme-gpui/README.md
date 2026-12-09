@@ -491,7 +491,8 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   in every window whose `Root` is made after the first `apply`: it keeps the
   band off a clicked text field, `Select` and `Combobox`. gpui-component's own
   `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look
-  only after a key press, under every theme. The theme-drawn `Checkbox`,
+  only while the last input was the keyboard, under every theme (see
+  *Limits*). The theme-drawn `Checkbox`,
   `Radio`, `Switch` and `TabBar` draw the theme's own ring by the theme's
   trigger (the tab bar inside the tab), and for a focus that followed a key
   press where the theme states none; the theme-drawn `Slider` draws it by the

@@ -873,7 +873,7 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// Button `geometry::button` edges at `button.body(NONE).stroke.width`: not
 /// mapped where gpui-component's own focus treatment draws another colour or
 /// on another trigger. Upstream styles a focused Button after the caller's
-/// style and gives no hook for it (button/button.rs:936-938), only while the
+/// style and gives no hook for it (gpui-component/button/button.rs:957-959), only while the
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
@@ -945,7 +945,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (button/button.rs:936-938), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (styled.rs:250-298, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:957-959), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (styled.rs:250-298, focus_style). So {}",
             why.join("; and ")
         ),
     )
