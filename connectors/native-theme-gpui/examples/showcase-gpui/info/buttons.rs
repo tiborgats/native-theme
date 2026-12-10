@@ -743,6 +743,7 @@ pub fn button(
             info,
             &r.button.body(native_theme::WidgetState::FOCUSED),
             "button.body(FOCUSED).focus",
+            true,
         ),
         None => info,
     };
@@ -872,13 +873,15 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// Button `geometry::button` edges at `button.body(NONE).stroke.width`: not
 /// mapped where gpui-component's own focus treatment draws another colour or
 /// on another trigger. Upstream styles a focused Button after the caller's
-/// style and gives no hook for it (button/button.rs:936-938): on any focus,
+/// style and gives no hook for it (gpui-component/button/button.rs:957-959), only while the
+/// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
-/// variant's text colour at 60 % (styled.rs:250-298, focus_style;
-/// button/button.rs:23, FOCUS_LINE_OPACITY; :653-659). The trigger differs where a focus that did not
-/// follow a key, `button.body(FOCUSED; variant=Flat)`, gives another stroke
-/// colour or none (0.8.0 spec §2, `from_state`). `info` as it is where no rule
+/// variant's text colour at 60 % (gpui-component/styled.rs:261-309, focus_style;
+/// button/button.rs:23, FOCUS_LINE_OPACITY; :673-679). The trigger differs where a focus that did not
+/// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
+/// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
+/// upstream draws no focus look for that focus. `info` as it is where no rule
 /// states the stroke for the state, or where both agree with what upstream
 /// draws.
 pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
@@ -913,7 +916,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
         (
             inside,
             format!(
-                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :653-659)",
+                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :673-679)",
                 super::as_rgba(inside)
             ),
         )
@@ -930,14 +933,11 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
                 .to_string(),
         ),
     }
-    if pointer != stated {
-        why.push(match pointer {
-            Some(colour) => format!(
-                "a focus that did not follow a key, whose stroke button.body(FOCUSED; variant=Flat).stroke.color is {}, is drawn as one that did",
-                super::as_rgba(colour)
-            ),
-            None => "a focus that did not follow a key, for which no rule states button.body(FOCUSED; variant=Flat).stroke.color, is drawn as one that did".to_string(),
-        });
+    if let Some(colour) = pointer.filter(|colour| colour.a > 0.0) {
+        why.push(format!(
+            "a focus that did not follow a key, whose stroke button.body(FOCUSED; variant=Flat).stroke.color is {}, is not drawn",
+            super::as_rgba(colour)
+        ));
     }
     if why.is_empty() {
         return info;
@@ -945,7 +945,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (button/button.rs:936-938), on any focus: {line} (styled.rs:250-298, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:957-959), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:261-309, focus_style). So {}",
             why.join("; and ")
         ),
     )
@@ -1452,7 +1452,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/mapping.rs:748",
+                    "native-theme-gpui/mapping.rs:751",
                 )),
                 _ => None,
             };
@@ -1838,10 +1838,13 @@ pub fn dropdown_button(t: &Theme, kind: ButtonKind) -> WidgetInfo {
 }
 
 /// The notes every Toggle and ToggleGroup the showcase builds shares: all
-/// are at the default Size.
+/// are at the default Size, and each Toggle draws upstream's keyboard focus
+/// look and is named by its label, or an icon-only one by its tooltip.
 pub(super) fn toggle_notes(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("size", "min_w_8 / h_8 at the default Size, upstream's own: the model states no flat-button frame (button/toggle.rs, Toggle::render)")
+        .not_themeable("focus look", "the keyboard focus look, drawn after the caller's style with no switch to turn it off (gpui-component/button/toggle.rs, Toggle): while Theme::focus_ring is on, the 3px band in ring at alpha 0.5 round it; otherwise a 1px line at its edge, or an outlined toggle's border, in ring (gpui-component/styled.rs, focus_style). It is drawn only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)")
+        .not_themeable("accessible name", "a Toggle's label, or the tooltip of an icon-only one (gpui-component/button/toggle.rs, Toggle)")
 }
 
 /// `info` of a Toggle or ToggleGroup whose Toggles take `geometry::toggle`
@@ -1856,13 +1859,13 @@ pub(super) fn toggle_hover(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "hover bg",
         "accent",
         t.accent,
-        "gpui-component/button/toggle.rs:212",
+        "gpui-component/button/toggle.rs:238",
     ))
     .color(claim(
         "hover text",
         "accent_foreground",
         t.accent_foreground,
-        "gpui-component/button/toggle.rs:213",
+        "gpui-component/button/toggle.rs:239",
     ))
 }
 
@@ -1873,13 +1876,13 @@ pub(super) fn toggle_checked(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "checked bg",
         "accent",
         t.accent,
-        "gpui-component/button/toggle.rs:164",
+        "gpui-component/button/toggle.rs:187",
     ))
     .color(claim(
         "checked text",
         "accent_foreground",
         t.accent_foreground,
-        "gpui-component/button/toggle.rs:165",
+        "gpui-component/button/toggle.rs:188",
     ))
     .not_themeable("checked fill", "accent, the menu highlight, by default -- but not out of reach: a Toggle folds the caller's refinement into its checked style too (button/toggle.rs, Toggle::render), so an application that refines a checked Toggle with segmented_control.segment(SELECTED).fill and segmented_control.label(SELECTED).color gets them. Only an unchecked one's hover is Tier U. Nothing applies them: geometry::toggle carries the Toggle's text alone")
 }
@@ -1889,11 +1892,17 @@ fn ghost_toggle_fill(info: WidgetInfo) -> WidgetInfo {
     info.not_themeable("unchecked fill", "none: ToggleVariant defaults to Ghost (button/toggle.rs, ToggleVariant), which paints no background and no border; only .outline() fills")
 }
 
-/// A `Toggle`, `checked` or not, showing its icon where `drawn`, and its
-/// icon's name as its label where the chosen icon theme has none; `icon`
-/// says which. Where the Toggle takes `geometry::toggle`, the caller adds
-/// [`styled_toggle`]'s line.
-pub fn toggle(t: &Theme, drawn: bool, icon: String, checked: bool) -> WidgetInfo {
+/// A `Toggle`, `checked` or not, showing its icon where `drawn`, with the
+/// icon's name, `name`, as its tooltip, and the name as its label where the
+/// chosen icon theme has none; `icon` says which. Where the Toggle takes
+/// `geometry::toggle`, the caller adds [`styled_toggle`]'s line.
+pub fn toggle(
+    t: &Theme,
+    drawn: bool,
+    icon: String,
+    name: &'static str,
+    checked: bool,
+) -> WidgetInfo {
     let info = WidgetInfo::new("Toggle").variant(match (drawn, checked) {
         (true, true) => "Ghost, checked",
         (true, false) => "Ghost",
@@ -1905,10 +1914,20 @@ pub fn toggle(t: &Theme, drawn: bool, icon: String, checked: bool) -> WidgetInfo
     } else {
         ghost_toggle_fill(toggle_hover(info, t))
     };
-    toggle_notes(info, t).instance("icon", icon).instance(
-        "click",
-        "checks or unchecks it; the showcase keeps the state",
-    )
+    toggle_notes(info, t)
+        .instance("icon", icon)
+        .instance(
+            "name",
+            if drawn {
+                format!("{name}, its tooltip, the icon's name")
+            } else {
+                format!("{name}, its label, the icon's name")
+            },
+        )
+        .instance(
+            "click",
+            "checks or unchecks it; the showcase keeps the state",
+        )
 }
 
 /// A `ToggleGroup` of unchecked Toggles, which report through the group.

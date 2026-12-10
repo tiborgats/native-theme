@@ -30,27 +30,28 @@ use crate::inspector::InspectorTab;
 use crate::support::{CAROUSEL_SLIDES, ChromeIcon, drawn_fill, drawn_state_fill, load_gpui_icons};
 use crate::{
     BASIC_INPUT_DISABLED, BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS,
-    BUTTONS_LOADING_NO_ICON, BUTTONS_PRIMARY, BUTTONS_TEXT, CHARTS_AREA_CHART, CHARTS_BAR_CHART,
-    CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART, CHARTS_RADAR_CHART,
-    CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE, CHROME_LABEL_ICON_THEME,
-    CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME, CHROME_MENU_BAR, CHROME_PAGE_TABS,
-    CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SEPARATOR,
-    CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR, CHROME_THEME_SETTINGS,
-    CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE, CHROME_TOOLBAR_PREFERENCES,
-    CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL, CONTENT_SCROLL, DATA_PAGINATION,
-    DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER, FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT,
-    FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
-    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
-    INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
-    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
-    LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
-    LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
-    LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
-    LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR,
-    LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT,
-    OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES,
-    OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
+    BUTTONS_LOADING_NO_ICON, BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, CHARTS_AREA_CHART,
+    CHARTS_BAR_CHART, CHARTS_CANDLESTICK_CHART, CHARTS_LINE_CHART, CHARTS_PIE_CHART,
+    CHARTS_RADAR_CHART, CHARTS_SANKEY_CHART, CHROME_APP_MENU_BAR, CHROME_HANDLE,
+    CHROME_LABEL_ICON_THEME, CHROME_LABEL_MODE, CHROME_LABEL_PALETTE, CHROME_LABEL_THEME,
+    CHROME_MENU_BAR, CHROME_PAGE_TABS, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT,
+    CHROME_SIDE_PANEL_SEPARATOR, CHROME_SIDE_PANEL_TOGGLE, CHROME_SPLITTER_LINE, CHROME_STATUS_BAR,
+    CHROME_THEME_SETTINGS, CHROME_TITLE_BAR, CHROME_TOOLBAR, CHROME_TOOLBAR_PALETTE,
+    CHROME_TOOLBAR_PREFERENCES, CHROME_TOOLBAR_RELOAD, CONTENT_ALERT, CONTENT_PANEL,
+    CONTENT_SCROLL, DATA_PAGINATION, DATA_PAGINATION_COMPACT, DATA_TABLE_HEADER,
+    FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING,
+    FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER,
+    FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO,
+    INSPECTOR_PANEL, INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB,
+    LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
+    LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
+    LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
+    LAYOUT_SEPARATOR_SOLID, LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED,
+    LAYOUT_SIDEBAR_EXPANDED, LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
+    OVERLAYS_DIALOG_FOOTER, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
     OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
     PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
     PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
@@ -181,12 +182,14 @@ fn open_set_up(
         crate::app::init(cx);
         set_up(cx);
     });
-    let handle = cx
-        .update(|cx| {
-            gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| Showcase::new(window, cx))
-            })
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| Showcase::new(window, cx))
         })
+    });
+    let handle = cx
+        .foreground_executor()
+        .block_test(opening)
         .expect("the window opened");
     let (window_handle, showcase) = handle;
     let mut cx = VisualTestContext::from_window(window_handle, cx);
@@ -8789,8 +8792,34 @@ fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
     draw(cx);
 }
 
+/// Shift+click the sort button of the DataTable's column `col_ix`, which
+/// adds the column as a further sort key where the table sorts by several
+/// (gpui-component 0.13.0 table/state.rs, `TableState::perform_sort`).
+fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
+    cx.update(|window, cx| {
+        gpui_kit::test::TestWindowExt::click_with_modifiers(
+            window,
+            ("icon-sort", col_ix),
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// Where the DataTable laid out its part `id`, upstream's `(name, column)`
+/// id (gpui-component 0.13.0 table/state.rs, `render_sort_icon` and
+/// `render_th`, with `test_support()`).
+fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<Pixels> {
+    cx.update(|window, _| gpui_kit::test::TestWindowExt::find(window, id).bounds())
+}
+
 /// The Data page's sort button sorts the rows (`SampleTableDelegate::
-/// perform_sort`): one click descending by the Role column, the next
+/// perform_multi_sort`): one click descending by the Role column, the next
 /// ascending, the third back to the rows as given, the cycle upstream's
 /// `TableState::perform_sort` steps the button through.
 #[gpui::test]
@@ -8804,9 +8833,12 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
             .delegate()
             .columns
             .iter()
-            .position(|column| column.sort.is_some())
+            .position(|column| column.key == "role" && column.sort.is_some())
     });
-    assert!(sortable.is_some(), "the table has no sortable column");
+    assert!(
+        sortable.is_some(),
+        "the table's Role column is not sortable"
+    );
     let role = sortable.unwrap_or_default();
     for (descending, label) in [(true, "descending"), (false, "ascending")] {
         click_sort(&mut cx, role);
@@ -8868,6 +8900,165 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
         table_rows(&mut cx, &showcase),
         sorted(moved, 0, true),
         "the moved Role column's sort button did not sort the rows by the roles"
+    );
+}
+
+/// The Data page's table sorts by several keys (`TableState::multi_sort`,
+/// `SampleTableDelegate::perform_multi_sort`): a click on the Status
+/// column's sort button sorts the rows by Status, descending, the first step
+/// of upstream's cycle, and a Shift+click on Role's then adds Role as the
+/// second key, so the rows of one Status are ordered by Role, descending.
+/// The sample's Status values repeat and its Role values do not, so the
+/// second key decides an order the first leaves open.
+#[gpui::test]
+fn a_shift_click_on_a_second_sort_button_sorts_by_both_columns(cx: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    const STATUS: usize = 2;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    assert_eq!(
+        table_columns(&mut cx, &showcase),
+        ["name", "role", "status"],
+        "the table's columns are not the ones this test sorts"
+    );
+    let given = table_rows(&mut cx, &showcase);
+    let by_both = sorted(sorted(given.clone(), ROLE, true), STATUS, true);
+    assert_ne!(
+        sorted(given.clone(), STATUS, true),
+        by_both,
+        "the sample's Status alone orders its rows as Status and Role do, so this proves nothing"
+    );
+    click_sort(&mut cx, STATUS);
+    assert_eq!(
+        table_rows(&mut cx, &showcase),
+        sorted(given, STATUS, true),
+        "a click on Status's sort button did not sort the rows by Status, descending"
+    );
+    shift_click_sort(&mut cx, ROLE);
+    assert_eq!(
+        table_rows(&mut cx, &showcase),
+        by_both,
+        "a Shift+click on Role's sort button did not add Role as the second key"
+    );
+}
+
+/// A sorted column's sort button shows the column's place among the sort
+/// keys, one glyph in the header cell's own text colour, `table_head_foreground`
+/// (gpui-component 0.13.0 table/state.rs, `render_sort_icon`): after a click
+/// on Status's button and a Shift+click on Role's, each of the two header
+/// cells holds one glyph more than at rest, its name's and the number, all in
+/// that colour. Read in the GPUI Fast form, which paints glyphs under
+/// [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_sort_keys_place_is_one_glyph_in_the_header_text_colour(base: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    const STATUS: usize = 2;
+    const COLUMNS: [(usize, &str); 2] = [(ROLE, "Role"), (STATUS, "Status")];
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let names = read(&mut cx, &showcase, |this, cx| {
+        this.table_state
+            .read(cx)
+            .delegate()
+            .columns
+            .iter()
+            .map(|column| column.name.to_string())
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        COLUMNS
+            .iter()
+            .all(|(ix, name)| names.get(*ix).map(String::as_str) == Some(*name)),
+        "the table's columns are not the ones this test sorts: {names:?}"
+    );
+    let text = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).table_head_foreground
+    });
+    let cell_glyphs = |cx: &mut VisualTestContext, ix: usize| {
+        let cell = table_part(cx, ("col-header", ix));
+        cx.update(|window, _| {
+            let cell = cell.scale(window.scale_factor());
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(b, _)| cell.contains(&b.origin))
+                .map(|(_, colour)| colour)
+                .collect::<Vec<_>>()
+        })
+    };
+    let at_rest = COLUMNS.map(|(ix, _)| cell_glyphs(&mut cx, ix));
+    click_sort(&mut cx, STATUS);
+    shift_click_sort(&mut cx, ROLE);
+    let sorted = COLUMNS.map(|(ix, _)| cell_glyphs(&mut cx, ix));
+    for (((_, name), at_rest), sorted) in COLUMNS.iter().zip(&at_rest).zip(&sorted) {
+        let glyphs = name.chars().count();
+        assert_eq!(
+            (at_rest.clone(), sorted.clone()),
+            (vec![text; glyphs], vec![text; glyphs + 1]),
+            "{name}'s header cell does not gain one glyph in table_head_foreground {text:?} \
+             once its column is a sort key"
+        );
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// A sort button is a Tab stop while the table sorts by several keys, and
+/// takes `secondary_active` while it has the keyboard focus (gpui-component
+/// 0.13.0 table/state.rs, `render_sort_icon`): after a click on Role's
+/// button neither button is so filled, the click's focus being the
+/// pointer's; after Tab Status's is; after a pointer move neither is.
+#[gpui::test]
+fn a_sort_button_is_filled_while_it_has_the_keyboard_focus(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let fill = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).secondary_active
+    });
+    let filled = |cx: &mut VisualTestContext| {
+        [1, 2].map(|ix| {
+            let control = table_part(cx, ("icon-sort", ix));
+            cx.update(|window, _| {
+                let control = control.scale(window.scale_factor());
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        q.background.as_solid() == Some(fill)
+                            && q.bounds.left() >= control.left()
+                            && q.bounds.top() >= control.top()
+                            && q.bounds.right() <= control.right()
+                            && q.bounds.bottom() <= control.bottom()
+                    })
+                    .count()
+            })
+        })
+    };
+    click_sort(&mut cx, 1);
+    assert_eq!(
+        filled(&mut cx),
+        [0, 0],
+        "a sort button is filled secondary_active {fill:?} after a click"
+    );
+    press(&mut cx, "tab");
+    assert_eq!(
+        filled(&mut cx),
+        [0, 1],
+        "Tab from Role's sort button does not fill Status's with secondary_active {fill:?}"
+    );
+    let away = bounds_of(&mut cx, "data-heading-description-list").center();
+    hover(&mut cx, away);
+    draw(&mut cx);
+    assert_eq!(
+        filled(&mut cx),
+        [0, 0],
+        "a sort button stays filled secondary_active {fill:?} after a pointer move"
     );
 }
 
@@ -11670,6 +11861,39 @@ fn the_token_input_holds_its_token(cx: &mut TestAppContext) {
     );
 }
 
+/// The Inputs page's selected `InputToken::label` paints the fill and the
+/// edge its info claims: `selection`, and `selection` made opaque
+/// (gpui-component 0.13.0 input/token.rs, `InputToken::render`), over one
+/// box: a core may record its fill and its edge as two quads of the same
+/// bounds.
+#[gpui::test]
+fn the_token_label_paints_its_claimed_fill_and_edge(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Inputs);
+    let fill = settled_claim(&mut cx, &showcase, crate::INPUTS_TOKEN_LABEL, "bg");
+    let edge = settled_claim(&mut cx, &showcase, crate::INPUTS_TOKEN_LABEL, "border");
+    assert!(
+        fill.is_some() && edge.is_some(),
+        "the token label's info claims no `bg` or no `border`: {fill:?}, {edge:?}"
+    );
+    let quads = quads_inside(&mut cx, crate::INPUTS_TOKEN_LABEL);
+    let filled: Vec<_> = quads
+        .iter()
+        .filter(|q| q.background.as_solid() == fill)
+        .map(|q| q.bounds)
+        .collect();
+    let edged: Vec<_> = quads
+        .iter()
+        .filter(|q| q.border_widths.top.0 > 0. && Some(q.border_color) == edge)
+        .map(|q| q.bounds)
+        .collect();
+    assert!(
+        filled.iter().any(|b| edged.contains(b)),
+        "no box inside the token label is filled {fill:?} and edged {edge:?}: filled \
+         {filled:?}, edged {edged:?}"
+    );
+}
+
 /// The quads of the window's last frame filled `fill` whose top lies below
 /// the bottom of `field` (in logical pixels) by less than its height and
 /// which overlap it across: those directly under the field.
@@ -12343,6 +12567,157 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
     app.run_until_parked();
 }
 
+/// The Typography page's code editor letters its first inlay hint, `: Theme`
+/// after `let theme` (`demo::SAMPLE_INLAY_HINTS`), in the colour its info
+/// claims for an inlay hint (gpui-base input/base/element.rs:3317-3321):
+/// once the editor's fetch has waited its 100 ms on the test clock (gpui-base
+/// input/editor/lsp/inlay_hints.rs, `update_inlay_hints`), the first glyphs
+/// right of `let theme` on its line are in that colour, one for each of the
+/// label's characters, and the code after them is in another. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`]: its layout
+/// gives every character a glyph, a space too (gpui-fast platform.rs,
+/// `NoopTextSystem::layout_line`), so the label's space is painted as well.
+/// The line's glyphs stand on its baseline, which that text system's
+/// metrics put at the line's bottom edge (`NoopTextSystem::font_metrics`,
+/// an ascent of 1.025 em), not inside the bounds the editor gives the code:
+/// the line is the row of glyphs nearest that edge. A glyph starts at its
+/// origin quantized to the device pixel grid (gpui-fast fast/glyphs.rs,
+/// `quantize_origin`), so the hint's first glyph is told from the code's
+/// last by half a character's width.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_first_inlay_hint_is_lettered_in_its_claimed_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    draw(&mut cx);
+    let (code, _, label, _) = crate::demo::SAMPLE_INLAY_HINTS[0];
+    let claimed = read(&mut cx, &showcase, |_, cx| {
+        crate::info::typography::editor(Theme::global(cx))
+            .colors
+            .iter()
+            .find(|c| c.role == "inlay hint")
+            .map(|c| c.value)
+    });
+    assert!(
+        claimed.is_some(),
+        "the editor's info claims no inlay hint colour"
+    );
+    let (bounds, right_of_code) = cx.update(|window, cx| {
+        let state = showcase.read(cx).editor_state.read(cx);
+        let bounds = state
+            .value()
+            .find(code)
+            .and_then(|at| state.range_to_bounds(&(at..at + code.len())))
+            .map(|b| b.scale(window.scale_factor()));
+        let Some(code_bounds) = bounds else {
+            return (bounds, Vec::new());
+        };
+        let glyphs = scene_glyphs(window);
+        let baseline = glyphs.iter().map(|(b, _)| b.origin.y.0).min_by(|a, b| {
+            (a - code_bounds.bottom().0)
+                .abs()
+                .total_cmp(&(b - code_bounds.bottom().0).abs())
+        });
+        let half_char = code_bounds.size.width.0 / code.chars().count() as f32 / 2.;
+        let mut line: Vec<_> = glyphs
+            .into_iter()
+            .filter(|(b, _)| {
+                Some(b.origin.y.0) == baseline && b.origin.x.0 >= code_bounds.right().0 - half_char
+            })
+            .collect();
+        line.sort_by(|a, b| a.0.origin.x.0.total_cmp(&b.0.origin.x.0));
+        (bounds, line.into_iter().map(|(_, c)| c).collect::<Vec<_>>())
+    });
+    assert!(bounds.is_some(), "`{code}` is not laid out in the editor");
+    let lettered = label.chars().count();
+    assert_eq!(
+        right_of_code
+            .iter()
+            .take(lettered)
+            .map(|c| Some(*c))
+            .collect::<Vec<_>>(),
+        vec![claimed; lettered],
+        "the first {lettered} glyphs right of `{code}` are not the hint {label:?} in its \
+         claimed colour {claimed:?}: {right_of_code:?}"
+    );
+    let after = right_of_code.get(lettered).copied();
+    assert!(
+        after.is_some() && after != claimed,
+        "the code after the hint {label:?} is not lettered in another colour than the hint's \
+         {claimed:?}: {right_of_code:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The code editor's inlay provider (`demo::SampleInlayHints`) answers both
+/// hints for `EDITOR_SAMPLE`, each at the code it belongs to: `: Theme`, a
+/// type hint, right after the name in `let theme`, and `r:`, a parameter
+/// hint followed by a space, right before `&resolved` in
+/// `apply(&resolved, cx)`; a text without that code gets none.
+#[test]
+fn the_sample_inlay_hints_sit_at_their_code() {
+    use gpui_component::input::{Position, Rope};
+    use lsp_types::{InlayHintKind, InlayHintLabel};
+    let sample = crate::support::EDITOR_SAMPLE;
+    // The place in `sample` right after `before` where `before` and `after`
+    // stand together, as a line and a count of characters.
+    let between = |before: &str, after: &str| {
+        let code = format!("{before}{after}");
+        sample.lines().enumerate().find_map(|(line, text)| {
+            let at = text.find(&code)? + before.len();
+            Some(Position::new(
+                u32::try_from(line).ok()?,
+                u32::try_from(text.get(..at)?.chars().count()).ok()?,
+            ))
+        })
+    };
+    let answered: Vec<_> = crate::demo::SampleInlayHints
+        .hints(&Rope::from(sample))
+        .into_iter()
+        .map(|hint| {
+            let label = match hint.label {
+                InlayHintLabel::String(label) => Some(label),
+                InlayHintLabel::LabelParts(_) => None,
+            };
+            (Some(hint.position), label, hint.kind, hint.padding_right)
+        })
+        .collect();
+    assert_eq!(
+        answered,
+        vec![
+            (
+                between("let theme", " = Theme::from_system()?"),
+                Some(": Theme".to_owned()),
+                Some(InlayHintKind::TYPE),
+                None,
+            ),
+            (
+                between("apply(", "&resolved, cx)"),
+                Some("r:".to_owned()),
+                Some(InlayHintKind::PARAMETER),
+                Some(true),
+            ),
+        ],
+        "the sample's inlay hints are not at their code"
+    );
+    assert!(
+        crate::demo::SampleInlayHints
+            .hints(&Rope::from("fn main() {}"))
+            .is_empty(),
+        "a text without the hints' code gets a hint"
+    );
+}
+
 /// The Typography page's Markdown letters its link, "project README", in
 /// `link` at rest and in `link_hover` while the pointer is over it
 /// (gpui-component text/mod.rs:54; gpui-base text/inline.rs,
@@ -12352,12 +12727,17 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
 /// whose `link_hover` differs from its `link`, else it would prove nothing:
 /// windows-11 in its light variant states its hovered link's colour apart;
 /// its dark variant and the other presets state the rest colour for it or
-/// none, so no patch of the theme is needed. The link is the only text the
-/// Markdown letters in either colour. Read in the GPUI Fast form, which
-/// paints glyphs under [`PaintedGlyphs`].
+/// none, so no patch of the theme is needed. The Markdown holds two more
+/// links, each one glyph: the footnote reference's number and the footnote's
+/// back arrow. So at rest the README link's glyphs and those two are in
+/// `link`; under the pointer the README link's are in `link_hover` and the
+/// two alone in `link`. The README link is the topmost; no other text is
+/// lettered in either colour. Read in the GPUI Fast form, which paints glyphs
+/// under [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut TestAppContext) {
+    const OTHER_LINKS: usize = 2;
     const MARKDOWN: &str = "typography-markdown";
     let mut app = TestAppContext::build_with_text_system(
         base.dispatcher.clone(),
@@ -12393,15 +12773,15 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
             .into_iter()
             .filter(|(b, _)| bounds.contains(&b.origin))
             .collect();
-        // A point inside the link's first glyph: its sprite lies at the
-        // glyph's origin on the baseline, so a little right of it and above.
+        // A point inside the README link's first glyph, the topmost and
+        // leftmost of the glyphs in link: its sprite lies at the glyph's
+        // origin on the baseline, so a little right of it and above.
         let first = glyphs
             .iter()
             .filter(|(_, colour)| *colour == link)
-            .map(|(b, _)| {
-                point(px(b.origin.x.0 / scale), px(b.origin.y.0 / scale)) + point(px(2.), -px(2.))
-            })
-            .next();
+            .map(|(b, _)| b.origin)
+            .min_by(|a, b| a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0)))
+            .map(|o| point(px(o.x.0 / scale), px(o.y.0 / scale)) + point(px(2.), -px(2.)));
         (
             glyphs
                 .into_iter()
@@ -12412,9 +12792,10 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
     });
     let lettered = count(&at_rest, link);
     assert!(
-        lettered > 0 && count(&at_rest, link_hover) == 0,
-        "at rest the Markdown letters its link in no glyph of link {link:?}, or in some of \
-         link_hover {link_hover:?} under {apart:?}: {at_rest:?}"
+        lettered > OTHER_LINKS && count(&at_rest, link_hover) == 0,
+        "at rest the Markdown does not letter the README link and {OTHER_LINKS} more glyphs \
+         in link {link:?}, or letters some in link_hover {link_hover:?} under {apart:?}: \
+         {at_rest:?}"
     );
     assert!(
         first.is_some(),
@@ -12424,10 +12805,12 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
     hover(&mut cx, over);
     draw(&mut cx);
     let hovered = glyph_colours_in(&mut cx, MARKDOWN);
+    let readme = lettered - OTHER_LINKS;
     assert!(
-        count(&hovered, link_hover) == lettered && count(&hovered, link) == 0,
-        "with the pointer over the link at {over:?}, the Markdown does not letter its \
-         {lettered} link glyphs in link_hover {link_hover:?} under {apart:?}: {hovered:?}"
+        count(&hovered, link_hover) == readme && count(&hovered, link) == OTHER_LINKS,
+        "with the pointer over the README link at {over:?}, the Markdown does not letter its \
+         {readme} glyphs in link_hover {link_hover:?} and {OTHER_LINKS} in link {link:?} under \
+         {apart:?}: {hovered:?}"
     );
     hover(&mut cx, point(markdown.left() - px(40.), markdown.top()));
     draw(&mut cx);
@@ -12436,6 +12819,68 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
         count(&left, link) == lettered && count(&left, link_hover) == 0,
         "with the pointer off the link, the Markdown does not letter its {lettered} link \
          glyphs in link {link:?} again: {left:?}"
+    );
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// The Markdown's footnote reference, the number its paragraph between the
+/// code block and the table ends with, is lettered in `link`, the colour of
+/// the link it is (gpui-base text/format/markdown.rs, the footnote reference's
+/// `LinkMark`): of the glyphs below the code block's fill (`muted`) and above
+/// the table head's (`table_head`), exactly one is in `link`. Read in the
+/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext) {
+    const MARKDOWN: &str = "typography-markdown";
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let (link, code, head) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (t.link, t.muted, t.table_head)
+    });
+    let code_block = quads_filled_in(&mut cx, MARKDOWN, code)
+        .into_iter()
+        .min_by(|a, b| a.top().0.total_cmp(&b.top().0));
+    let table_head = code_block.and_then(|code_block| {
+        quads_filled_in(&mut cx, MARKDOWN, head)
+            .into_iter()
+            .filter(|b| b.top() >= code_block.bottom())
+            .min_by(|a, b| a.top().0.total_cmp(&b.top().0))
+    });
+    assert!(
+        code_block.is_some() && table_head.is_some(),
+        "the Markdown paints no code block in muted {code:?} or no table head below it in \
+         table_head {head:?}: {code_block:?}, {table_head:?}"
+    );
+    let (Some(code_block), Some(table_head)) = (code_block, table_head) else {
+        return;
+    };
+    let markdown = bounds_of(&mut cx, MARKDOWN);
+    let between: Vec<_> = cx.update(|window, _| {
+        let bounds = markdown.scale(window.scale_factor());
+        scene_glyphs(window)
+            .into_iter()
+            .filter(|(b, _)| {
+                bounds.contains(&b.origin)
+                    && b.origin.y > code_block.bottom()
+                    && b.origin.y < table_head.top()
+            })
+            .collect()
+    });
+    let lettered = between.iter().filter(|(_, colour)| *colour == link).count();
+    assert_eq!(
+        lettered, 1,
+        "between the Markdown's code block and its table not exactly one glyph, the footnote \
+         reference's, is in link {link:?}: {between:?}"
     );
     drop(cx);
     app.run_until_parked();
@@ -16394,8 +16839,8 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
 }
 
 /// The showcase's copy of gpui's fallback stack (`inspector::GPUI_FALLBACK_STACK`) is each
-/// core's, at the lines its doc cites: gpui-pre 0.3.15 `src/text_system.rs:262-273`, gpui-fast
-/// 0.1.20 `:263-274`, read from the sources `cargo metadata` names. The field is private in
+/// core's, at the lines its doc cites: gpui-pre 0.3.16 `src/text_system.rs:264-275`, gpui-fast
+/// 0.1.22 `:265-276`, read from the sources `cargo metadata` names. The field is private in
 /// both, so the source is the only place to read it whole. Each core is found by its name,
 /// at whatever version the lockfile holds: the cited lines are read there, so a compatibility
 /// run on a newer release (`scripts/update_compatibility.sh run`) checks the copy against the
@@ -16419,8 +16864,8 @@ fn the_fallback_stack_copy_is_gpuis() {
         .as_array()
         .expect("cargo metadata lists packages");
     for (core, version, first, last) in [
-        ("gpui-pre", "0.3.15", 262, 273),
-        ("gpui-fast", "0.1.20", 263, 274),
+        ("gpui-pre", "0.3.16", 264, 275),
+        ("gpui-fast", "0.1.22", 265, 276),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()
@@ -23252,10 +23697,11 @@ fn a_refined_buttons_info_claims_an_edge_only_where_one_is_drawn() {
 
 /// A Ghost Button's info reports the flat button's keyboard focus stroke,
 /// `button.body(FOCUS_VISIBLE; variant=Flat).stroke.color`, not mapped only
-/// where gpui-component's own focus treatment, `ring` on any focus (or, with
-/// no border width and the band off, a line in the variant's text colour),
-/// draws another colour or on another trigger; on kde-breeze light patched
-/// with flat focus rules, its `ring` and band set by hand.
+/// where gpui-component's own focus treatment, `ring` after a key press only
+/// (or, with no border width and the band off, a line in the variant's text
+/// colour), draws another colour, or where a focus that did not follow a key
+/// is given a visible stroke, which upstream does not draw; on kde-breeze
+/// light patched with flat focus rules, its `ring` and band set by hand.
 #[test]
 fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     use crate::demo::{ButtonKind, ButtonState};
@@ -23315,30 +23761,73 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     for band in [false, true] {
         t.focus_ring = band;
         t.ring = stated(GREEN);
-        assert_eq!(
-            note(&r, &t),
-            None,
-            "band {band}: a stated focus stroke ring draws on any focus is reported"
+        let text = note(&r, &t);
+        assert!(
+            text.as_deref()
+                .is_some_and(|text| text.contains("did not follow a key")
+                    && !text.contains("is drawn nowhere")),
+            "band {band}: a stated focus stroke ring draws after a key only is not reported by its trigger alone: {text:?}"
         );
         t.ring = stated(RED);
         let text = note(&r, &t);
         assert!(
             text.as_deref()
                 .is_some_and(|text| text.contains("is drawn nowhere")
-                    && !text.contains("did not follow a key")),
-            "band {band}: a focus stroke ring does not draw is not reported by its colour alone: {text:?}"
+                    && text.contains("did not follow a key")),
+            "band {band}: a focus stroke ring does not draw, on any focus, is not reported by its colour and its trigger: {text:?}"
         );
     }
     let Some((r, mut t)) = patched(WidgetState::FOCUS_VISIBLE, false) else {
         return;
     };
     t.ring = stated(GREEN);
-    let text = note(&r, &t);
+    assert_eq!(
+        note(&r, &t),
+        None,
+        "a keyboard-only focus stroke ring draws after a key only is reported"
+    );
+    // A focus that did not follow a key stated with no stroke gives no visible
+    // one: the keyed stroke ring draws is not reported.
+    let mut r = NtTheme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+    r.apply_patch(
+        &ThemePatch::new()
+            .button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Flat)
+                    .states(WidgetState::FOCUSED)
+                    .body(PartPatch::new().stroke(Stroke::None)),
+            )
+            .button(
+                ButtonRule::new()
+                    .variant(ButtonVariant::Flat)
+                    .states(WidgetState::FOCUS_VISIBLE)
+                    .body(PartPatch::new().stroke(Stroke::uniform(1.0, GREEN))),
+            ),
+    );
+    let t = native_theme_gpui::to_theme(&r);
     assert!(
-        text.as_deref().is_some_and(
-            |text| text.contains("did not follow a key") && !text.contains("is drawn nowhere")
+        t.is_ok(),
+        "kde-breeze light patched with a strokeless focus does not map: {t:?}"
+    );
+    let Ok(mut t) = t else { return };
+    let flat = |state| {
+        r.button
+            .body(native_theme::ButtonQuery::flat().state(state))
+    };
+    assert_eq!(
+        (
+            crate::info::state_stroke_color_of(&flat(WidgetState::FOCUSED)),
+            crate::info::state_stroke_color_of(&flat(WidgetState::FOCUS_VISIBLE)),
         ),
-        "a keyboard-only focus stroke, drawn on any focus, is not reported by its trigger alone: {text:?}"
+        (Some(stated(Color::TRANSPARENT)), Some(stated(GREEN))),
+        "the patch does not state no stroke for a focus that did not follow a key and the green one for a keyed focus"
+    );
+    t.ring = stated(GREEN);
+    assert_eq!(
+        note(&r, &t),
+        None,
+        "a focus that did not follow a key stated with no stroke is reported as a visible stroke upstream does not draw"
     );
     let Some((r, mut t)) = patched(WidgetState::FOCUSED, true) else {
         return;
@@ -23353,14 +23842,18 @@ fn a_ghost_buttons_info_reports_a_focus_stroke_ring_does_not_draw() {
     let text = note(&r, &t);
     assert!(
         text.as_deref()
-            .is_some_and(|text| text.contains("1 px line") && text.contains("is drawn nowhere")),
-        "a focus stroke an unbordered Button with the band off draws as its inside line is not reported: {text:?}"
+            .is_some_and(|text| text.contains("1 px line")
+                && text.contains("is drawn nowhere")
+                && text.contains("did not follow a key")),
+        "a focus stroke an unbordered Button with the band off draws as its inside line is not reported with its trigger: {text:?}"
     );
     t.focus_ring = true;
-    assert_eq!(
-        note(&r, &t),
-        None,
-        "a stated focus stroke the band's ring draws is reported on an unbordered Button"
+    let text = note(&r, &t);
+    assert!(
+        text.as_deref().is_some_and(
+            |text| text.contains("did not follow a key") && !text.contains("is drawn nowhere")
+        ),
+        "a stated focus stroke the band's ring draws after a key only is not reported by its trigger alone on an unbordered Button: {text:?}"
     );
     let unpatched = NtTheme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
@@ -23622,22 +24115,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:713",
+                "native-theme-gpui/widgets/checkbox.rs:714",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:715",
+                "native-theme-gpui/widgets/checkbox.rs:716",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:712",
+                "native-theme-gpui/widgets/checkbox.rs:713",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:714",
+                "native-theme-gpui/widgets/checkbox.rs:715",
             ),
         )
     } else {
@@ -23748,7 +24241,7 @@ fn checkbox_homes(
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:692",
+            "native-theme-gpui/widgets/checkbox.rs:693",
         )
     };
     let mark_ruled = two_queries(
@@ -23770,7 +24263,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:655",
+                "native-theme-gpui/widgets/checkbox.rs:656",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -24197,6 +24690,53 @@ fn ring_findings(
     wrong
 }
 
+/// What is wrong with the trigger `info`'s focus ring line states, if
+/// anything, and the trigger of the ring the widget draws round `part` (read
+/// as `ring_findings` reads it), where it draws one: the line says the ring
+/// shows for a focus that followed a key press only, at the ring's trigger
+/// home, where the trigger says keyboard only, and `unstated`, the rule of
+/// gpui-component's own control, where the theme states no trigger.
+#[cfg(feature = "widgets")]
+fn trigger_findings(
+    whose: &str,
+    info: &WidgetInfo,
+    r: &native_theme::ResolvedTheme,
+    part: &native_theme::PartStyle,
+    homes: native_theme_gpui::widgets::RingHomes,
+    unstated: &str,
+) -> (Vec<String>, Option<Option<native_theme::FocusTrigger>>) {
+    use native_theme::FocusTrigger;
+    use native_theme_gpui::widgets::{part_focus, part_ring_unmapped};
+    let drawn = part_focus(r, part, homes)
+        .filter(|_| part_ring_unmapped(r, part, homes).is_none())
+        .filter(|(f, _)| {
+            matches!(&f.stroke, native_theme::Stroke::Uniform { width, .. }
+                if width.is_finite() && f.offset.is_finite() && *width > 0.0)
+        })
+        .map(|(f, _)| f.trigger);
+    let Some(trigger) = drawn else {
+        return (Vec::new(), None);
+    };
+    let lines: Vec<&str> = info
+        .config
+        .iter()
+        .filter(|note| note.what == "focus ring")
+        .map(|note| note.text.as_str())
+        .collect();
+    let says = |part: &str| lines.iter().any(|text| text.contains(part));
+    let keyed = says(".trigger (native-theme-gpui/widgets/mod.rs, ThemeSource::ring)");
+    let wrong = match trigger {
+        Some(FocusTrigger::KeyboardOnly) if !keyed => vec![format!(
+            "{whose}: the ring shows for keyboard focus only, at its trigger home, and no focus ring line says so: {lines:?}"
+        )],
+        None if !says(unstated) => vec![format!(
+            "{whose}: the theme states no trigger, and no focus ring line says {unstated:?}: {lines:?}"
+        )],
+        _ => Vec::new(),
+    };
+    (wrong, Some(trigger))
+}
+
 /// A theme-drawn Checkbox's, Radio's and Switch's info prints what the
 /// widget draws (M9-050, M9-051, M9-052, M9-053): each size it prints and
 /// each colour it claims is the field of the connector's Look the widget
@@ -24503,11 +25043,65 @@ fn a_theme_drawn_controls_info_prints_its_look() {
             }
         }
     }
+    // The trigger's wording, under each preset with the global ring's
+    // trigger unstated and said keyboard only: gpui-component's own check
+    // box, radio and switch ring a keyboard focus only.
+    let mut triggers = [[false; 2]; 3];
+    for (name, r, _) in every_next_variant() {
+        for (ix, trigger) in [None, Some(native_theme::FocusTrigger::KeyboardOnly)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut r = r.clone();
+            r.focus_ring.trigger = trigger;
+            for (control, (what, info, part, homes)) in [
+                (
+                    "check box",
+                    inputs::native_checkbox(&r, "label", false, false),
+                    r.checkbox.indicator(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::CHECKBOX,
+                ),
+                (
+                    "radio",
+                    inputs::native_radio_column(&r, &["A", "B"], None),
+                    r.radio.indicator(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::RADIO,
+                ),
+                (
+                    "switch",
+                    inputs::native_switch(&r, "label", false, false),
+                    r.switch.track(WidgetState::FOCUSED),
+                    native_theme_gpui::widgets::RingHomes::SWITCH,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (found, seen) = trigger_findings(
+                    &format!("{name}, focus_ring.trigger {trigger:?}: the {what}"),
+                    &info,
+                    &r,
+                    &part,
+                    homes,
+                    &format!(
+                        "for a focus that followed a key press only: the theme states no trigger, and gpui-component's own {what} rings a keyboard focus only"
+                    ),
+                );
+                wrong.extend(found);
+                triggers[control][ix] |= seen == Some(trigger);
+            }
+        }
+    }
     assert!(
         wrong.is_empty(),
         "{} of the theme-drawn controls' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert_eq!(
+        triggers, [[true; 2]; 3],
+        "no bundled preset drew the check box's, the radio's or the switch's global ring (in that \
+         order) with its trigger unstated and said keyboard only, so a wording went unread"
     );
     assert_eq!(
         reached, [true; 4],
@@ -24625,6 +25219,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
     let len = |length: Pixels| format!("{}px", px_text(f32::from(length)));
     let says = |text: Option<&str>, part: &str| text.is_some_and(|text| text.contains(part));
     let mut wrong = Vec::new();
+    let mut triggers = [false; 2];
     for (name, r, _) in every_next_variant() {
         let Some(ground) = r.colors.window.background.map(stated) else {
             wrong.push(format!("{name} states no colors.window.background"));
@@ -24733,12 +25328,36 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                 ));
             }
         }
+        // The trigger's wording, with the global ring's trigger unstated and
+        // said keyboard only: gpui-component's own slider rings on any focus.
+        for (ix, trigger) in [None, Some(native_theme::FocusTrigger::KeyboardOnly)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut r = r.clone();
+            r.focus_ring.trigger = trigger;
+            let (found, seen) = trigger_findings(
+                &format!("{name}, focus_ring.trigger {trigger:?}: the Slider"),
+                &inputs::native_slider(&r, false, false),
+                &r,
+                &r.slider.thumb(WidgetState::FOCUSED),
+                native_theme_gpui::widgets::RingHomes::SLIDER,
+                "on any focus: the theme states no trigger, and gpui-component's own slider rings its end thumb on any focus",
+            );
+            wrong.extend(found);
+            triggers[ix] |= seen == Some(trigger);
+        }
     }
     assert!(
         wrong.is_empty(),
         "{} of the theme-drawn sliders' infos print another value than the Look the widget draws from:\n  {}",
         wrong.len(),
         wrong.join("\n  ")
+    );
+    assert_eq!(
+        triggers, [true; 2],
+        "no bundled preset drew the slider's global ring with its trigger unstated and said \
+         keyboard only (in that order), so a wording went unread"
     );
 }
 
@@ -30442,4 +31061,425 @@ fn a_hovered_menu_row_takes_a_hover_only_a_rule_for_the_state_states() -> Result
         "a stated fill, its label unstated: the Overlays rows"
     );
     Ok(())
+}
+
+/// gpui-component's keyboard focus look (gpui-component 0.13.0
+/// `src/styled.rs`, `focus_style`): the band `FOCUS_RING_WIDTH` wide
+/// outside the control in `ring` with its alpha set to `FOCUS_RING_OPACITY`
+/// (`:11-12`), else a line `border_1` wide in `ring`.
+const UPSTREAM_BAND_WIDTH: f32 = 3.;
+const UPSTREAM_BAND_ALPHA: f32 = 0.5;
+const UPSTREAM_LINE_WIDTH: f32 = 1.;
+
+/// The keyboard focus marks of the last frame round `bounds`, in scaled
+/// pixels: the quads wholly inside `bounds` grown by a pixel more than the
+/// band's width, edged in `ring` at `UPSTREAM_BAND_ALPHA`,
+/// `UPSTREAM_BAND_WIDTH` wide (the band), and those edged in `ring`,
+/// `UPSTREAM_LINE_WIDTH` wide (the line).
+fn focus_marks(
+    cx: &mut VisualTestContext,
+    bounds: Bounds<Pixels>,
+) -> (
+    Vec<Bounds<gpui::ScaledPixels>>,
+    Vec<Bounds<gpui::ScaledPixels>>,
+) {
+    cx.update(|window, cx| {
+        let ring = Theme::global(cx).ring;
+        let scale = window.scale_factor();
+        let reach = px(UPSTREAM_BAND_WIDTH + 1.);
+        let grown = Bounds {
+            origin: point(bounds.left() - reach, bounds.top() - reach),
+            size: size(
+                bounds.size.width + reach * 2.,
+                bounds.size.height + reach * 2.,
+            ),
+        }
+        .scale(scale);
+        let quads: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.bounds.left() >= grown.left()
+                    && q.bounds.top() >= grown.top()
+                    && q.bounds.right() <= grown.right()
+                    && q.bounds.bottom() <= grown.bottom()
+            })
+            .collect();
+        let edged = |colour: gpui::Hsla, width: f32| {
+            quads
+                .iter()
+                .filter(|q| {
+                    q.border_color == colour
+                        && [
+                            q.border_widths.top,
+                            q.border_widths.right,
+                            q.border_widths.bottom,
+                            q.border_widths.left,
+                        ]
+                        .iter()
+                        .all(|w| (w.0 - width * scale).abs() < 0.01)
+                })
+                .map(|q| q.bounds)
+                .collect::<Vec<_>>()
+        };
+        (
+            edged(ring.alpha(UPSTREAM_BAND_ALPHA), UPSTREAM_BAND_WIDTH),
+            edged(ring, UPSTREAM_LINE_WIDTH),
+        )
+    })
+}
+
+/// An upstream Toggle marks its focus only while the last input was the
+/// keyboard (gpui-component/styled.rs, `is_focus_visible`): on the Buttons
+/// page, under kde-breeze and adwaita, a clicked Toggle is painted no mark;
+/// after a key that moves no focus it is painted the one the installed
+/// theme's `Theme::focus_ring` names, read after the key, since the
+/// connector's `Root` plugin sets it as the focus moves -- the band where it
+/// is on, the line where it is off ([`focus_marks`]); after a pointer move
+/// none. The two presets give both: the focus arrived by a click, so
+/// kde-breeze, which shows its ring for keyboard focus only, has the band
+/// off, and adwaita has it on.
+#[gpui::test]
+fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    let mut marked = [false; 2];
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Buttons);
+        click(&mut cx, BUTTONS_TOGGLE_STAR);
+        let toggle = bounds_of(&mut cx, BUTTONS_TOGGLE_STAR);
+        let clicked = focus_marks(&mut cx, toggle);
+        press(&mut cx, "f13");
+        let band = cx.update(|_, cx| Theme::global(cx).focus_ring);
+        let keyed = focus_marks(&mut cx, toggle);
+        hover(
+            &mut cx,
+            point(toggle.right() + px(400.), toggle.bottom() + px(200.)),
+        );
+        draw(&mut cx);
+        let moved = focus_marks(&mut cx, toggle);
+        let count = |(band, line): &(Vec<_>, Vec<_>)| (band.len(), line.len());
+        assert_eq!(
+            (count(&clicked), count(&keyed), count(&moved)),
+            ((0, 0), if band { (1, 0) } else { (0, 1) }, (0, 0)),
+            "{preset}: the (band, line) marks after a click, after a key and after a pointer \
+             move, Theme::focus_ring {band} after the key: {keyed:?}"
+        );
+        marked[usize::from(band)] = true;
+    }
+    assert_eq!(
+        marked, [true; 2],
+        "kde-breeze and adwaita did not give the line and the band (in that order), so a mark \
+         went unread"
+    );
+}
+
+/// The `Settings`' sidebar takes the keyboard focus by Tab alone: under
+/// kde-breeze, on the Layout page, Tab pressed from the window's first focus
+/// marks the sidebar's search box (the mark round the text input in the
+/// sidebar), then a row of the sidebar's menu, with the
+/// mark the shared `settings` info states -- the band where
+/// `Theme::focus_ring` is on, else the line ([`focus_marks`]); Down moves the
+/// mark a row down; a pointer move leaves no mark. No count of Tabs is
+/// written: the Tab stops before the `Settings` are the page's.
+#[gpui::test]
+fn the_settings_sidebar_is_reached_by_tab_and_marks_its_focused_row(cx: &mut TestAppContext) {
+    // Tab presses before the test gives up: more than the Layout page has
+    // Tab stops before the `Settings`.
+    const TAB_PRESSES: usize = 400;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let frame = bounds_of(&mut cx, "settings-frame");
+    let row = bounds_of(&mut cx, PROBE_SETTINGS_ROW);
+    let sidebar = Bounds {
+        origin: frame.origin,
+        size: size(row.left() - frame.left(), frame.size.height),
+    };
+    let mark = |cx: &mut VisualTestContext| {
+        let band = cx.update(|_, cx| Theme::global(cx).focus_ring);
+        let (bands, lines) = focus_marks(cx, sidebar);
+        if band { bands } else { lines }
+    };
+    // The first mark in the sidebar is the search box's; the next, a row's.
+    let mut search = None;
+    let mut focused = None;
+    for _ in 0..TAB_PRESSES {
+        press(&mut cx, "tab");
+        match (mark(&mut cx).first().copied(), search) {
+            (Some(at), None) => search = Some(at),
+            (Some(at), Some(box_at)) if at != box_at => {
+                focused = Some(at);
+                break;
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        search.is_some() && focused.is_some(),
+        "{TAB_PRESSES} presses of Tab marked the sidebar's search box ({search:?}) and then no \
+         row of its menu"
+    );
+    // The search box is the text input whose centre lies in the sidebar; the
+    // first mark is round it.
+    let search_box = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::TextInput)
+            .into_iter()
+            .map(|input| input.bounds())
+            .find(|bounds| sidebar.contains(&bounds.center()))
+    });
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert!(
+        search_box
+            .zip(search)
+            .is_some_and(|(input, at)| at.contains(&input.center().scale(scale))),
+        "the first mark in the sidebar, {search:?}, is not round its search box, {search_box:?}"
+    );
+    press(&mut cx, "down");
+    let down = mark(&mut cx);
+    assert!(
+        focused.map(|b| b.top()) < down.first().map(|b| b.top()),
+        "Down does not move the mark down a row: {focused:?} -> {down:?}"
+    );
+    hover(
+        &mut cx,
+        point(frame.right() + px(40.), frame.bottom() + px(200.)),
+    );
+    draw(&mut cx);
+    let (bands, lines) = focus_marks(&mut cx, sidebar);
+    assert_eq!(
+        (bands.len(), lines.len()),
+        (0, 0),
+        "a row stays marked after a pointer move: {bands:?}, {lines:?}"
+    );
+}
+
+/// The Layout page's "Reveal Word Wrap" button has the `Settings` tint the
+/// item Word Wrap in the colour the `settings` info claims for a revealed
+/// item (gpui-component setting/reveal.rs:209): under kde-breeze, after a
+/// click on the button, the `Settings` frame holds one quad filled in that
+/// colour that encloses another so filled (Word Wrap's checked box), and at
+/// rest none. Other quads of the `Settings` are filled `selection` at rest
+/// (the sidebar's marked row and the checked box), so the tint is told from
+/// them by what it encloses. The clock runs on in quarters of
+/// `duration_normal`, the fade-in (setting/reveal.rs, `fade_in`), until the
+/// tint is drawn whole, three times `duration_normal` at most: GPUI Fast
+/// draws no frame of the fade in a test window, and its tint shows whole
+/// some quarters after `duration_normal`.
+#[gpui::test]
+fn the_reveal_button_tints_word_wrap_in_selection(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    let (claimed, fade_in) = read(&mut cx, &showcase, |_, cx| {
+        let theme = Theme::global(cx);
+        let claimed = crate::info::layout::settings(theme)
+            .colors
+            .iter()
+            .find(|c| c.role == "revealed item tint")
+            .map(|c| c.value);
+        (claimed, theme.motion.duration_normal)
+    });
+    assert!(
+        claimed.is_some(),
+        "the settings info claims no revealed item tint"
+    );
+    // The quads filled `claimed` inside the `Settings` frame that enclose
+    // another so filled.
+    let tints = |cx: &mut VisualTestContext| {
+        let filled: Vec<_> = quads_inside(cx, "settings-frame")
+            .into_iter()
+            .filter(|q| q.background.as_solid() == claimed)
+            .map(|q| q.bounds)
+            .collect();
+        filled
+            .iter()
+            .filter(|a| {
+                filled.iter().any(|b| {
+                    a != &b
+                        && a.left() <= b.left()
+                        && a.right() >= b.right()
+                        && a.top() <= b.top()
+                        && a.bottom() >= b.bottom()
+                })
+            })
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let at_rest = tints(&mut cx);
+    assert_eq!(at_rest, Vec::new(), "the Settings are tinted at rest");
+    click(&mut cx, LAYOUT_SETTINGS_REVEAL);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let mut elapsed = Duration::ZERO;
+    let mut tinted = tints(&mut cx);
+    while tinted.is_empty() && elapsed < fade_in * 3 {
+        cx.executor().advance_clock(fade_in / 4);
+        elapsed += fade_in / 4;
+        cx.run_until_parked();
+        draw(&mut cx);
+        tinted = tints(&mut cx);
+    }
+    assert_eq!(
+        tinted.len(),
+        1,
+        "a click on the Reveal Word Wrap button does not tint one item {claimed:?} within \
+         {elapsed:?}: {tinted:?}"
+    );
+}
+
+/// The Preferences sheet's text scale field steps up only from its bound
+/// and disables its minus button there: under kde-breeze, at a requested
+/// text scale of `TEXT_SCALE_MIN` the field's minus button is disabled
+/// (gpui-base number_input.rs, `is_number_step_at_bound`); a click on its
+/// plus button raises the scale by `TEXT_SCALE_STEP` and enables the minus
+/// button, a click on which brings the scale back to `TEXT_SCALE_MIN` (so the
+/// click lands on the minus button), where it is disabled again and a further
+/// click leaves the scale there.
+#[gpui::test]
+fn the_text_scale_field_steps_from_its_bound_up_only(cx: &mut TestAppContext) {
+    use crate::demo::{TEXT_SCALE_MIN, TEXT_SCALE_STEP};
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    cx.update(|_window, cx| {
+        showcase.update(cx, |this, _| {
+            this.os_preferences_for_test =
+                Some(native_theme_gpui::AccessibilityPreferences::DEFAULT.clone())
+        })
+    });
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    // The sheet is opened over a page that holds no number input: a page's
+    // own step buttons, under the sheet, would otherwise be found inside its
+    // bounds too (the Basic page's are, once the raised scale moves them).
+    show(&mut cx, &showcase, Page::Charts);
+    let page_steps = cx.update(|window, _| {
+        gpui_kit::test::TestWindowExt::find_all(window, "decrement").len()
+            + gpui_kit::test::TestWindowExt::find_all(window, "increment").len()
+    });
+    assert_eq!(
+        page_steps, 0,
+        "the page behind the Preferences sheet holds step buttons"
+    );
+    // The sheet slides in; without motion it stands where its buttons are
+    // clicked.
+    without_motion(&mut cx);
+    press(&mut cx, "secondary-,");
+    let sheet = cx.debug_bounds(OVERLAY_PREFERENCES);
+    assert!(sheet.is_some(), "Ctrl+, did not open the Preferences sheet");
+    let Some(sheet) = sheet else { return };
+    let scale = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |_this, cx| {
+            crate::support::requested_preferences(cx).map(|p| f64::from(p.text_scaling_factor))
+        })
+    };
+    // The step buttons are gpui-base's `NumberInput`'s, named by their ids;
+    // the visible one inside the sheet is the text scale field's: its bounds, and whether it is disabled (`ElementSnapshot::disabled`
+    // gives `Some(true)` for a disabled one, `None` for one that is not).
+    let step = |cx: &mut VisualTestContext, id: &'static str| {
+        cx.update(|window, _| {
+            gpui_kit::test::TestWindowExt::find_all(window, id)
+                .into_iter()
+                .filter(|button| button.visible())
+                .map(|button| (button.bounds(), button.disabled() == Some(true)))
+                .find(|(bounds, _)| sheet.contains(&bounds.center()))
+        })
+    };
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "the text scale is not at its bound"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert_eq!(
+        minus.map(|(_, disabled)| disabled),
+        Some(true),
+        "the text scale field's minus button is missing or not disabled at its bound"
+    );
+    let plus = step(&mut cx, "increment");
+    assert_eq!(
+        plus.map(|(_, disabled)| disabled),
+        Some(false),
+        "the text scale field's plus button is missing or disabled at its lower bound"
+    );
+    let Some((plus, _)) = plus else { return };
+    click_at(&mut cx, plus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN + TEXT_SCALE_STEP),
+        "a click on the plus button did not raise the text scale by its step"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert_eq!(
+        minus.map(|(_, disabled)| disabled),
+        Some(false),
+        "the text scale field's minus button is missing or still disabled above its bound"
+    );
+    let Some((minus, _)) = minus else { return };
+    click_at(&mut cx, minus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "a click on the minus button did not bring the text scale back down by its step"
+    );
+    let minus = step(&mut cx, "decrement");
+    assert_eq!(
+        minus.map(|(_, disabled)| disabled),
+        Some(true),
+        "the text scale field's minus button is missing or not disabled back at its bound"
+    );
+    let Some((minus, _)) = minus else { return };
+    click_at(&mut cx, minus.center());
+    assert_eq!(
+        scale(&mut cx),
+        Some(TEXT_SCALE_MIN),
+        "a click on the minus button moved the text scale below its bound"
+    );
+}
+
+/// The Data page's `DescriptionList` label cell is less tall than its row
+/// (the `label height` line of its info): under kde-breeze, the first row's
+/// quad filled `description_list_label` ends short of the row, the distance
+/// from its top to the next row's label quad's top less the row's 1px
+/// divider (`border_b_1`, gpui-component/description_list.rs,
+/// DescriptionList). It states upstream's defect, since GPUI Kit 0.13.0: once
+/// a label fills its row again, this fails, and the line and this test are
+/// taken out.
+#[gpui::test]
+fn the_description_label_cell_is_less_tall_than_its_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let fill = read(&mut cx, &showcase, |_, cx| {
+        Theme::global(cx).tokens.description_list_label.color
+    });
+    let top = bounds_of(&mut cx, "data-heading-description-list");
+    let end = bounds_of(&mut cx, "data-heading-table");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let (from, to) = (top.bottom().scale(scale), end.top().scale(scale));
+    let mut labels: Vec<_> = quads_filled(&mut cx, fill)
+        .into_iter()
+        .filter(|b| b.top() >= from && b.bottom() <= to)
+        .collect();
+    labels.sort_by(|a, b| {
+        a.top()
+            .0
+            .total_cmp(&b.top().0)
+            .then(a.left().0.total_cmp(&b.left().0))
+    });
+    let first = labels.first().copied();
+    let next = labels
+        .iter()
+        .find(|b| first.is_some_and(|f| b.top() > f.top()))
+        .copied();
+    assert!(
+        first.is_some() && next.is_some(),
+        "no two rows of label cells filled {fill:?}: {labels:?}"
+    );
+    let (Some(first), Some(next)) = (first, next) else {
+        return;
+    };
+    let label = first.size.height.0 / scale;
+    let row = (next.top().0 - first.top().0) / scale - 1.;
+    assert!(
+        label < row,
+        "the first label cell ({label}px) is as tall as its row ({row}px)"
+    );
 }

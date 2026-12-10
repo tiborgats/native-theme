@@ -265,7 +265,7 @@ The upstream versions each connector has been verified against, recorded in
   `mapping.toml` and the egui widgets crate's `Cargo.toml` and `src` — have
   uncommitted changes, then runs `cargo update` on the connector's upstream
   family (gpui-base, gpui-component, gpui-fast, gpui-fast-apple,
-  gpui-fast-linux, gpui-fast-macos, gpui-fast-macros, gpui-fast-platform,
+  gpui-fast-d3d11, gpui-fast-linux, gpui-fast-macos, gpui-fast-macros, gpui-fast-platform,
   gpui-fast-scheduler, gpui-fast-web, gpui-fast-wgpu, gpui-fast-windows,
   gpui-kit, gpui-kit-assets, gpui-pre; or iced, iced_aw, iced_core,
   iced_futures, iced_test, iced_widget; or the egui release train — ecolor,
@@ -737,7 +737,7 @@ normal --prefix none` with `--target` `x86_64-unknown-linux-gnu`,
 together, which fails where it lists one of upstream GPUI's engine crates
 (`gpui-pre`, `gpui-pre-platform`, `gpui-pre-linux`, `gpui-pre-macos`,
 `gpui-pre-windows`, `gpui-pre-wgpu`, `gpui-pre-scheduler`; the helper crates
-such as `gpui-pre-collections` stay, GPUI Fast depends on them). The claim
+such as `gpui-pre-util` stay, GPUI Fast depends on them). The claim
 is made for Linux, macOS and Windows: `--target all` joins every target's
 conditions and shows `gpui-pre` through `gpui-fast-platform`'s iOS
 dependency, a path the connector's tree has on no single target, and an iOS

@@ -953,7 +953,7 @@ pub fn tooltip(
         (false, _) => info,
     };
     let info = if built.is_some() {
-        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui-pre/window.rs, prepaint_tooltip)")
+        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui-pre/window.rs, prepaint_tooltip), in the window on both engines")
             .instance("why built", "Button::tooltip takes a string and builds the tooltip itself (button/button.rs, Button::tooltip), so the only way to a refined one is to build it with Tooltip::element: the one place the platform's tooltip padding, radius and text colour reach the popup. The width is the content element's, geometry::tooltip_content's: for a tooltip without a key binding, as this one, Tooltip::new with the theme's tooltip.panel.max_size[0] on the popup is the same bubble, since gpui-component 0.10.0 gives the text's box no minimum width and clips it (gpui-component/tooltip.rs, Tooltip::render); with a key binding the two differ: the content's width counts the text alone, so the popup grows past tooltip.panel.max_size[0] by the key and the gap before it, where the width on the popup keeps it within tooltip.panel.max_size[0] and wraps the text beside the key, which is why the chrome's tooltips, which show a key binding, are Tooltip::new with the width on the popup")
     } else {
         let (show, grace) = (
@@ -965,7 +965,7 @@ pub fn tooltip(
             None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 424). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
         };
         info
-            .not_themeable("position", "beside its trigger, flipping to stay in the window, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner)")
+            .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
             .not_themeable("size change", "moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui-pre/elements/animation.rs, AnimationExt)")
     };
     let trigger = match built {

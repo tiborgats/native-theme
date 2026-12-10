@@ -142,8 +142,8 @@ self_test() {
             failed=1
         fi
     }
-    # The refusal measured on 2026-12-01: the msrv job's first check on Rust
-    # 1.88.0 against the lock gpui-component 0.12.0 forces.
+    # The refusal measured on 2026-12-09: the msrv job's first check on Rust
+    # 1.88.0 against the lock gpui-component 0.13.0 forces.
     local measured
     measured=$(
         cat <<'EOF'

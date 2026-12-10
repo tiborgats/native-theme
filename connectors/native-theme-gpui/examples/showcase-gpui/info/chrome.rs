@@ -41,11 +41,11 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
     .instance(
         "window controls",
         if cfg!(target_os = "windows") {
-            "the OS hit-tests these buttons and upstream discards the close handler (title_bar.rs, TitleBar::on_close_window), so the X closes the window itself instead of dispatching Quit"
+            "the OS hit-tests these buttons and upstream discards the close handler (title_bar.rs, TitleBar::on_close_window), so the X closes the window itself instead of dispatching Quit. TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         } else if cfg!(target_os = "macos") {
             "none of upstream's: the system draws the traffic lights, which the bar leaves room for (title_bar.rs, TITLE_BAR_LEFT_PADDING)"
         } else {
-            "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout)"
+            "the close button dispatches Quit, which quits the application (title_bar.rs, TitleBar::on_close_window); dragging the bar moves the window and a double click zooms it. They are drawn only while the window is client-decorated: under server-side decorations the window manager draws its own (title_bar.rs, WindowControls). Upstream reads the desktop's button layout with cx.button_layout(), else WindowButtonLayout::linux_default() -- Minimize, Maximize and Close at the right --, follows its changes, and renders the controls at the start of the bar (window-controls-start), at its end (window-controls) or both (gpui-component/title_bar.rs, window_button_layout). TitleBar::window_controls(false) hides them, on Windows and Linux (gpui-component/title_bar.rs, window_controls)"
         },
     )
     .instance(
@@ -146,14 +146,14 @@ fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
             "bg",
             "title_bar",
             t.title_bar,
-            "gpui-component/title_bar.rs:478",
+            "gpui-component/title_bar.rs:505",
         ))
     };
     let info = info.color(claim(
         "border",
         "title_bar_border",
         t.title_bar_border,
-        "gpui-component/title_bar.rs:476",
+        "gpui-component/title_bar.rs:503",
     ));
     if !controls {
         return info;
@@ -162,43 +162,43 @@ fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
         "window control text",
         "foreground",
         t.foreground,
-        "gpui-component/title_bar.rs:271",
+        "gpui-component/title_bar.rs:285",
     ))
     .color(claim(
         "control hover",
         "secondary_hover",
         t.secondary_hover,
-        "gpui-component/title_bar.rs:221",
+        "gpui-component/title_bar.rs:235",
     ))
     .color(claim(
         "control hover icon",
         "secondary_foreground",
         t.secondary_foreground,
-        "gpui-component/title_bar.rs:212",
+        "gpui-component/title_bar.rs:226",
     ))
     .color(claim(
         "control pressed",
         "secondary_active",
         t.secondary_active,
-        "gpui-component/title_bar.rs:230",
+        "gpui-component/title_bar.rs:244",
     ))
     .color(claim(
         "close hover",
         "danger",
         t.danger,
-        "gpui-component/title_bar.rs:219",
+        "gpui-component/title_bar.rs:233",
     ))
     .color(claim(
         "close hover icon",
         "danger_foreground",
         t.danger_foreground,
-        "gpui-component/title_bar.rs:210",
+        "gpui-component/title_bar.rs:224",
     ))
     .color(claim(
         "close pressed",
         "danger_active",
         t.danger_active,
-        "gpui-component/title_bar.rs:228",
+        "gpui-component/title_bar.rs:242",
     ))
     .not_themeable(
         "control corners",
@@ -803,7 +803,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "menu separator",
         "border",
         t.border,
-        "gpui-component/menu/popup_menu.rs:1445",
+        "gpui-component/menu/popup_menu.rs:1412",
     ))
     .config(
         "menu border-radius",
@@ -1434,7 +1434,7 @@ pub fn preset_combobox(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/combobox.rs:1044",
+            "gpui-component/combobox.rs:1046",
         ))
         .not_themeable(
             "font colour",
@@ -2051,7 +2051,7 @@ pub fn command_palette(t: &Theme, set: &str) -> WidgetInfo {
             "search icon",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/command/state.rs:984",
+            "gpui-component/command/state.rs:987",
         ))
         .color(claim(
             "group label",
@@ -2236,25 +2236,25 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
             "page item",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:328",
+            "gpui-component/sidebar/menu.rs:614",
         ))
         .color(claim(
             "header rule",
             "border",
             t.border,
-            "gpui-component/setting/page.rs:249",
+            "gpui-component/setting/page.rs:311",
         ))
         .color(claim(
             "page description",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/setting/page.rs:285",
+            "gpui-component/setting/page.rs:347",
         ))
         .color(claim(
             "item description",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/setting/item.rs:306",
+            "gpui-component/setting/item.rs:380",
         ))
         .not_themeable(
             "group",
@@ -2267,6 +2267,14 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
         .not_themeable(
             "divider",
             "gpui-component's own renderer, a border hairline with a muted_foreground pill, installed inside Settings (setting/settings.rs, Settings; resizable.rs, resize_handle_appearance), which no caller can replace, so splitter.* does not reach it",
+        )
+        .instance(
+            "keyboard",
+            "the sidebar's search box is a Tab stop, and after it the rows of each section are one, a SidebarMenu per section (gpui-component/setting/settings.rs, Settings); Up, Down, Home and End move the focused row, and Enter and Space choose it (gpui-component/sidebar/menu.rs, navigate_menu)",
+        )
+        .not_themeable(
+            "focused row",
+            "marked as a focused control is (gpui-component/sidebar/menu.rs:703-704, focus_ring_style): the 3px band in ring at alpha 0.5 round it while Theme::focus_ring is on, else a 1px line at its edge in ring (gpui-component/styled.rs, focus_style), only while the last input was the keyboard, so after a key press and until the next pointer move or press",
         )
 }
 
@@ -2289,6 +2297,16 @@ pub fn preferences_settings(t: &Theme) -> WidgetInfo {
         .instance(
             "text scale",
             "1.0 to 2.25 in steps of 0.25: Windows' TextScaleFactor range (platform-facts §1.2.7) in the showcase's own steps; the model states no range",
+        )
+        .color(claim(
+            "step glyph at a bound, at 50%",
+            "muted_foreground",
+            t.muted_foreground.opacity(0.5),
+            "gpui-component/input/number_input.rs:150",
+        ))
+        .instance(
+            "text scale bounds",
+            "the field's bounds are 1.0 and 2.25, and a step button at its bound is disabled (gpui-base/number_input.rs, is_number_step_at_bound), so at a text scale of 1 the minus button is disabled",
         )
 }
 

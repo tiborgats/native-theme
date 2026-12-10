@@ -1042,9 +1042,14 @@ pub fn dialog_button_order(r: &ResolvedTheme) -> Mapped<DialogButtonOrder> {
 }
 
 /// `list.header(NONE).min_size[1]`, the height of a table's header row in
-/// logical pixels, for `TableBuilder::header(height, ..)`
-/// (`egui_extras/src/table.rs:452`), which no `Style` field reaches; `None`
-/// where the theme states none.
+/// logical pixels, which no `Style` field reaches; `None` where the theme
+/// states none.
+///
+/// `TableBuilder::header(height, ..)` takes an inner height, without the
+/// cell's margins and the lines (`egui_extras-0.38.0/src/table.rs:252-254`),
+/// so pass it this height less the top and bottom of the list scope's
+/// `visuals.table.cell_margin` and less its
+/// `visuals.table.header_stroke.width`, never below the title's line.
 #[must_use]
 pub fn list_header_height(r: &ResolvedTheme) -> Option<f32> {
     r.list.header(WidgetState::NONE).min_size[1]

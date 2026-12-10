@@ -158,7 +158,7 @@ pub fn separator(
         ),
         SeparatorKind::Vertical => info.not_themeable(
             "length",
-            "the height of the row it stands in: a vertical Separator is h_full (gpui-component/separator.rs, Separator::vertical)",
+            "the height of the row it stands in, because the sample's box stretches to the row (demo::separator, self_stretch): a vertical Separator is h_full (gpui-component/separator.rs, Separator::vertical), which alone takes no height in a row as tall as its content",
         ),
     }
 }
@@ -880,10 +880,11 @@ pub fn native_expander(
         .filter(|(_, open)| *open)
         .map(|(title, _)| *title)
         .collect();
-    let info = super::own_ring_not_drawn(
+    let info = super::own_focus_not_drawn(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
+        "which gpui cannot hand to gpui-component: upstream's Accordion gives its title rows no focus handle and draws no focus look of its own (gpui-component 0.13.0 accordion.rs:98-158, RenderOnce for Accordion; :280-390, RenderOnce for AccordionItem)",
     );
     let fill = stated_claim(
         "fill",
@@ -1625,10 +1626,11 @@ pub fn segmented(
             .not_themeable("font", "text_sm, the Tab's own: no native theme is installed (tab/tab.rs, RenderOnce for Tab)"),
     };
     let info = match native {
-        Some(r) => super::own_ring_not_drawn(
+        Some(r) => super::own_focus_not_drawn(
             info,
             &r.segmented_control.segment(WidgetState::FOCUSED),
             "segmented_control.segment(FOCUSED).focus",
+            "the showcase draws the segments itself, as boxes that take no keyboard focus, and draws no focus look on them (demo::segmented)",
         ),
         None => info,
     };
@@ -1696,13 +1698,13 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:259",
+            "gpui-component/styled.rs:270",
         ))
         .color(claim(
             "focus ring, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:261",
+            "gpui-component/styled.rs:272",
         ))
     } else {
         info.color(claim(
@@ -1931,7 +1933,7 @@ pub fn stepper(
             "separator",
             "border",
             t.border,
-            "gpui-component/stepper/item.rs:265",
+            "gpui-component/stepper/item.rs:266",
         ))
     } else {
         info
@@ -1941,7 +1943,7 @@ pub fn stepper(
             "passed separator",
             "primary",
             t.primary,
-            "gpui-component/stepper/item.rs:266",
+            "gpui-component/stepper/item.rs:267",
         ))
     } else {
         info
@@ -2115,14 +2117,31 @@ pub fn settings(t: &Theme) -> WidgetInfo {
             "section heading",
             "sidebar_foreground",
             t.sidebar_foreground.opacity(0.7),
-            "gpui-component/sidebar/group.rs:97",
+            "gpui-component/sidebar/group.rs:98",
         ))
+        .color(claim(
+            "revealed item tint",
+            "selection",
+            t.selection,
+            "gpui-component/setting/reveal.rs:209",
+        ))
+        .config(
+            "revealed item tint radius",
+            format!("radius: {}px (setting/reveal.rs, ItemMark)", t.radius.as_f32()),
+        )
+        .not_themeable("revealed item tint", "0.5 rem beyond the item on every side (setting/reveal.rs, ItemMark); it fades in over Theme::motion's duration_normal (setting/reveal.rs, fade_in) and out over its duration_slow (setting/reveal.rs, fade_out), also under reduced motion, and holds until a key (setting/settings.rs, Settings: capture_key_down, fade_highlight), a press or a scroll (setting/reveal.rs, interaction_listener) in the settings, at most 10 s counted while the window is active (setting/reveal.rs, HIGHLIGHT_MAX_HOLD; setting/settings.rs, hold_highlight)")
         .not_themeable("fill", "none of its own: nothing under setting/ sets a background, so a Settings page shows the window's (gpui-component setting/)")
         .not_themeable("sidebar width", "250px, upstream's default (setting/settings.rs, Settings::sidebar_width), kept between 160px and 360px (setting/settings.rs, sidebar_size_range), the range a drag of its handle stays in and a width set outside it is clamped to (gpui-base/resizable/panel.rs, ResizablePanel). px literals, and native-theme states no settings page")
         .not_themeable("layout", "the label above the field wherever the page is at most 480px wide, and beside it where it is wider (setting/settings.rs, STACKED_LAYOUT_MAX_WIDTH)")
         .instance("pages", "Appearance, open, with the groups Theme and Editor, and Keyboard, with Shortcuts; the sidebar lists the pages, each in a section of its own: Appearance under the heading General, Keyboard under Input")
         .instance("section headings", "a SidebarGroup label row, text_xs at 70% of sidebar_foreground, with no fill, edge or hover of its own; a heading hides while the search leaves none of its pages (gpui-component/setting/settings.rs, Settings::section)")
         .instance("fields", "switch, checkbox, input, number input, dropdown, or an element of the application's own (setting/fields/mod.rs, SettingFieldType). This sample shows the first three and a dropdown, which upstream builds inside each SettingItem, so they report through the Settings. The Theme group also holds a whole-row item of the showcase's own, a 1px strip built with SettingItem::render (setting/item.rs, SettingItem::render), whose right edge is where a row ends: the self-tests measure it against the page's scrollbar")
+        .instance("revealed item", "Word Wrap, whose id the Reveal Word Wrap button above the frame asks the showcase's own SettingsState to reveal: the Settings select its page, scroll it into view and tint it (setting/settings.rs, SettingsState::reveal_item)")
+}
+
+/// `info`, a Button's, for the Layout page's "Reveal Word Wrap" button.
+pub fn reveal_word_wrap(info: WidgetInfo) -> WidgetInfo {
+    info.instance("click", "asks the Settings below, through the showcase's own SettingsState, to reveal its item Word Wrap (setting/settings.rs, SettingsState::reveal_item)")
 }
 
 /// The Layout page's `GridLayout`, gpui-component's `grid_layout` over the
@@ -2274,13 +2293,13 @@ pub fn sidebar_item(
             "bg",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:328",
+            "gpui-component/sidebar/menu.rs:614",
         ))
         .color(claim(
             "text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:329",
+            "gpui-component/sidebar/menu.rs:615",
         ))
     } else {
         info.color(claim(
@@ -2293,13 +2312,13 @@ pub fn sidebar_item(
             "hover bg, at 80%",
             "sidebar_accent",
             t.sidebar_accent.opacity(0.8),
-            "gpui-component/sidebar/menu.rs:322",
+            "gpui-component/sidebar/menu.rs:608",
         ))
         .color(claim(
             "hover text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:323",
+            "gpui-component/sidebar/menu.rs:609",
         ))
     };
     let info = info
@@ -2315,6 +2334,10 @@ pub fn sidebar_item(
         .not_themeable(
             "height",
             "h_7 while expanded, set after the caller's refinement, so nothing reaches it -- rems, so the platform's font. sidebar.item(NONE).min_size[1] is read nowhere (sidebar/menu.rs, SidebarMenuItem)",
+        )
+        .not_themeable(
+            "label overflow",
+            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:637, truncate)",
         )
         .instance(
             "icon",

@@ -465,6 +465,10 @@ pub(crate) const INPUTS_SELECT_HIGHLIGHT: &str = "inputs-select-highlight";
 /// The id and debug selector of the Buttons page's loading Button without an
 /// icon, whose spinner sits where an icon would.
 pub(crate) const BUTTONS_LOADING_NO_ICON: &str = "buttons-loading-no-icon";
+/// The id and debug selector of the Buttons page's first Toggle, the Star,
+/// whose keyboard focus mark `a_toggle_marks_its_focus_after_a_key_only`
+/// reads.
+pub(crate) const BUTTONS_TOGGLE_STAR: &str = "buttons-toggle-star";
 
 /// The ids and debug selectors of the Inputs page's first two Checkboxes,
 /// one checked and one not when the showcase starts, which
@@ -495,6 +499,9 @@ pub(crate) const INPUTS_LIST_INPUT: &str = "inputs-list-input";
 /// The id and debug selector of the Inputs page's spell-checked Input, whose
 /// underlines `the_spelling_input_underlines_its_two_misspellings` reads.
 pub(crate) const INPUTS_SPELLING_INPUT: &str = "inputs-spelling-input";
+/// The id and debug selector of the Inputs page's `InputToken::label`, whose
+/// fill and edge `the_token_label_paints_its_claimed_fill_and_edge` reads.
+pub(crate) const INPUTS_TOKEN_LABEL: &str = "inputs-token-label";
 
 /// The debug selectors the List and the Tree demo boxes carry, so
 /// `a_nested_scroller_keeps_the_wheel_to_itself` can put a wheel event inside
@@ -575,6 +582,12 @@ pub(crate) const LAYOUT_FOLDER_TAB_DISABLED: usize = 3;
 /// The id and debug selector of the Layout page's TitleBar sample, drawn
 /// while the window manager draws the window's own frame (showcase-layout S8).
 pub(crate) const LAYOUT_TITLE_BAR: &str = "layout-title-bar";
+/// The id and debug selector of the Layout page's "Reveal Word Wrap" button.
+pub(crate) const LAYOUT_SETTINGS_REVEAL: &str = "layout-settings-reveal";
+/// The id of the `Settings` item "Word Wrap" that the reveal button's click
+/// reveals (`SettingsState::reveal_item`), whose tint
+/// `the_reveal_button_tints_word_wrap_in_selection` finds.
+pub(crate) const LAYOUT_SETTINGS_WORD_WRAP: &str = "layout-settings-word-wrap";
 /// The ids and debug selectors of the Layout page's two Sidebar samples,
 /// expanded and collapsed, and of their items, as `(label, icon, id in the
 /// expanded sample, id in the collapsed one)`, which
@@ -1183,69 +1196,110 @@ fn main() {
             // gpui-kit's one window entry point: the showcase is the content
             // of a gpui-base `Root` (gpui-kit lib.rs, `open_window`), whose
             // plugins host the overlays and the showcase's actions (host.rs).
-            let opened = gpui_kit::open_window(options, cx, |window, cx| {
+            // The builder is `'static` (gpui-kit 0.13.0 src/lib.rs,
+            // `open_window`), so it holds its own copy of the arguments.
+            let build_args = cli_args.clone();
+            let opening = gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     let mut s = Showcase::new(window, cx);
-                    apply_cli_args(&mut s, &cli_args, window, cx);
+                    apply_cli_args(&mut s, &build_args, window, cx);
                     s
                 })
             });
-            let (window_handle, showcase_entity) = match opened {
-                Ok(opened) => opened,
-                Err(error) => cli::refuse(&format!("the main window did not open: {error}")),
-            };
-            window_handle
-                .update(cx, |_, window, _| name_window(window))
-                .ok();
-            let outputs = Rc::new(Cell::new(Outputs::new(&cli_args)));
-            if let Some(path) = &cli_args.dump_layout {
-                dump_layout(
-                    cx,
-                    window_handle,
-                    showcase_entity.clone(),
-                    path.clone(),
-                    outputs.clone(),
-                );
-            }
-            if let Some(at) = cli_args.pointer {
-                hold_pointer(cx, window_handle, at, cli_args.press);
-            }
+            // The window opens asynchronously (gpui-kit 0.13.0 src/lib.rs,
+            // `open_window`): what needs it runs once the task resolves.
+            cx.spawn(async move |cx| {
+                let (window_handle, showcase_entity) = match opening.await {
+                    Ok(opened) => opened,
+                    Err(error) => cli::refuse(&format!("the main window did not open: {error}")),
+                };
+                let outputs = cx.update(|cx| {
+                    set_up_main_window(cx, window_handle, &showcase_entity, &cli_args)
+                });
 
-            // Force Metal drawable to adopt the Retina scale factor by
-            // nudging the content size synchronously.  Must happen outside
-            // update() to avoid deadlocking the window-state mutex.
-            #[cfg(target_os = "macos")]
-            {
-                capture::nudge_content_size(-1.0, 0.0);
-                capture::nudge_content_size(1.0, 0.0);
-            }
-            cx.activate(true);
-
-            if let Some(path) = &cli_args.screenshot {
-                // Whether gpui's font names hold the stated monospace family,
-                // "SF Mono" under macos-monterey: UNVERIFIED (egui spec §15),
-                // and the family gpui draws it in, as the Theme tab and Widget
-                // Info name it (`inspector::DrawnFamilies`). Printed for the
-                // capture's log, never asserted (M9-167). In the
-                // application because a `#[gpui::test]` cannot ask:
-                // `TestAppContext::build` gives gpui's `NoopTextSystem`
-                // (gpui-pre 0.3.12 src/app/test_context.rs:136,
-                // src/platform/test/platform.rs:136-142).
+                // Force Metal drawable to adopt the Retina scale factor by
+                // nudging the content size synchronously, once the window is
+                // open and between its two updates.  Must happen outside
+                // update() to avoid deadlocking the window-state mutex.
                 #[cfg(target_os = "macos")]
                 {
-                    let mono = showcase_entity.read(cx).original_mono_font.family.clone();
-                    let names = cx.text_system().all_font_names();
-                    let held = names.iter().any(|name| name.as_str() == mono.as_ref());
-                    let asked = gpui_component::ActiveTheme::theme(cx).mono_font_family.clone();
-                    let drawn = crate::inspector::DrawnFamilies::of([asked.clone()], cx)
-                        .label(&mono, &asked);
-                    println!(
-                        "font-names: stated mono family {mono:?} in gpui's font names: {held}; drawn: {drawn}"
-                    );
+                    capture::nudge_content_size(-1.0, 0.0);
+                    capture::nudge_content_size(1.0, 0.0);
                 }
-                screenshot(cx, window_handle, path.clone(), outputs);
-            }
+
+                cx.update(|cx| {
+                    show_main_window(cx, window_handle, &showcase_entity, &cli_args, outputs);
+                });
+            })
+            .detach();
         });
+}
+
+/// The opened main window's first update: its name, the layout dump and the
+/// held pointer, as the command line asks. Returns the run's outputs.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn set_up_main_window(
+    cx: &mut App,
+    window_handle: AnyWindowHandle,
+    showcase_entity: &gpui::Entity<Showcase>,
+    cli_args: &CliArgs,
+) -> RunOutputs {
+    window_handle
+        .update(cx, |_, window, _| name_window(window))
+        .ok();
+    let outputs = Rc::new(Cell::new(Outputs::new(cli_args)));
+    if let Some(path) = &cli_args.dump_layout {
+        dump_layout(
+            cx,
+            window_handle,
+            showcase_entity.clone(),
+            path.clone(),
+            outputs.clone(),
+        );
+    }
+    if let Some(at) = cli_args.pointer {
+        hold_pointer(cx, window_handle, at, cli_args.press);
+    }
+    outputs
+}
+
+/// The opened main window's second update: the activation, and the
+/// screenshot where the command line asks for one.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn show_main_window(
+    cx: &mut App,
+    window_handle: AnyWindowHandle,
+    showcase_entity: &gpui::Entity<Showcase>,
+    cli_args: &CliArgs,
+    outputs: RunOutputs,
+) {
+    cx.activate(true);
+
+    if let Some(path) = &cli_args.screenshot {
+        // Whether gpui's font names hold the stated monospace family,
+        // "SF Mono" under macos-monterey: UNVERIFIED (egui spec §15),
+        // and the family gpui draws it in, as the Theme tab and Widget
+        // Info name it (`inspector::DrawnFamilies`). Printed for the
+        // capture's log, never asserted (M9-167). In the
+        // application because a `#[gpui::test]` cannot ask:
+        // `TestAppContext::build` gives gpui's `NoopTextSystem`
+        // (gpui-pre 0.3.12 src/app/test_context.rs:136,
+        // src/platform/test/platform.rs:136-142).
+        if cfg!(target_os = "macos") {
+            let mono = showcase_entity.read(cx).original_mono_font.family.clone();
+            let names = cx.text_system().all_font_names();
+            let held = names.iter().any(|name| name.as_str() == mono.as_ref());
+            let asked = gpui_component::ActiveTheme::theme(cx)
+                .mono_font_family
+                .clone();
+            let drawn =
+                crate::inspector::DrawnFamilies::of([asked.clone()], cx).label(&mono, &asked);
+            println!(
+                "font-names: stated mono family {mono:?} in gpui's font names: {held}; drawn: {drawn}"
+            );
+        }
+        screenshot(cx, window_handle, path.clone(), outputs);
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]

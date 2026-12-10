@@ -2470,12 +2470,18 @@ fn the_painted_widgets_are_still_needed() {
     // The radio button's per-instance change: egui's dot is a third of `icon_width_inner`.
     let radio = std::fs::read_to_string(widgets.join("radio_button.rs")).unwrap();
     assert!(radio.contains("radius: small_icon_rect.width() / 3.0,"));
-    // The expander: egui's header puts its title and its arrow by one `indent`, the arrow
-    // always first and three quarters of its box; its body is `indent` in.
+    // The expander: egui's header puts its title and its arrow by one `indent` (the title after
+    // a spacer atom of `indent` less the gap, the gap and no left margin,
+    // egui-0.38.0/src/containers/collapsing_header.rs:565-574), the arrow always first and
+    // three quarters of its box; its body is `indent` in.
     let collapsing =
         std::fs::read_to_string(egui_src().join("containers").join("collapsing_header.rs"))
             .unwrap_or_default();
-    assert!(collapsing.contains("let text_pos = available.min + vec2(ui.spacing().indent, 0.0);"));
+    assert!(collapsing.contains("let gap = spacing.icon_spacing;"));
+    assert!(collapsing.contains("margin.left = 0;"));
+    assert!(collapsing.contains(
+        "atoms.push_left(Atom::default().atom_size(vec2((spacing.indent - gap).at_least(0.0), 0.0)));"
+    ));
     assert!(collapsing.contains("header_response.rect.left() + ui.spacing().indent / 2.0,"));
     assert!(collapsing.contains(&format!(
         "vec2(rect.width(), rect.height()) * {});",
@@ -4148,19 +4154,26 @@ const PROVED_BY_TEST: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Whether the crate's sources define the test `name`: a `#[test]` before `fn name(`.
+/// Whether the crate's sources define the test `name`: a `#[test]` line right before the line
+/// that begins `fn name(`.
 fn defines_test(name: &str) -> std::io::Result<bool> {
     let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
-    let defined = format!("#[test]\nfn {name}(");
+    let defined = format!("fn {name}(");
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir)? {
             let path = entry?.path();
             if path.is_dir() {
                 dirs.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs")
-                && std::fs::read_to_string(&path)?.contains(&defined)
-            {
-                return Ok(true);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let source = std::fs::read_to_string(&path)?;
+                let lines = source.lines();
+                if lines
+                    .clone()
+                    .zip(lines.skip(1))
+                    .any(|(line, next)| line == "#[test]" && next.starts_with(&defined))
+                {
+                    return Ok(true);
+                }
             }
         }
     }

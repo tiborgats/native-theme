@@ -71,9 +71,13 @@
 //! alternative, `ImageSource::Image`, hands gpui encoded bytes and is decoded
 //! in the background, so an element holding one paints nothing the first time
 //! it comes up (gpui-pre `src/elements/img.rs:530-549`) -- an animation
-//! flickers its way through its first pass, one blank frame at a time. A
-//! [`gpui::RenderImage`] the caller keeps holds a tile in the window's sprite
-//! atlas until it is handed to `App::drop_image`; see
+//! flickers its way through its first pass, one blank frame at a time. Since
+//! gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees a [`gpui::RenderImage`]'s
+//! tiles in the window's sprite atlas once its last handle is dropped and no
+//! frame paints it (`src/window.rs`, `WindowImageAtlasCache`); one the caller
+//! keeps holds them until it is handed to `App::drop_image`, or until gpui
+//! evicts them once the window's tiles that no frame paints pass 64 MiB
+//! (`MAX_INACTIVE_IMAGE_ATLAS_BYTES`); see
 //! [`to_image_source`] for what that asks of an application that rebuilds its
 //! icons.
 //!
@@ -759,14 +763,16 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 ///
 /// With `svg-rasterize`, and for RGBA icons always, the returned source
 /// carries a decoded [`gpui::RenderImage`], which takes a tile in each
-/// window's sprite atlas from the first frame that draws it and
-/// keeps it until the image is handed to `App::drop_image` /
-/// `Window::drop_image` (gpui-pre `src/app.rs:3217-3227`,
-/// `src/window.rs:5425-5436`); nothing releases it on its own. An application
-/// that rebuilds its icons -- on an icon-theme change, or a colour change that
-/// re-colorizes them -- should drop each replaced source through `drop_image`
-/// before it lets go of it. Without `svg-rasterize`, an SVG icon's source is
-/// an `ImageSource::Image`, which gpui decodes through its own asset cache
+/// window's sprite atlas from the first frame that draws it. Since gpui-pre
+/// 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once its last
+/// handle is dropped and no frame paints it (`src/window.rs`,
+/// `WindowImageAtlasCache`). Where a handle is kept, `App::drop_image` /
+/// `Window::drop_image` frees them: at once where no frame paints the image,
+/// else once frames stop painting it. An application that rebuilds its icons
+/// -- on an icon-theme change, or a colour change that re-colorizes them --
+/// and keeps a replaced source should hand it to `drop_image`. Without
+/// `svg-rasterize`, an SVG icon's source is an `ImageSource::Image`, which
+/// gpui decodes through its own asset cache
 /// (`window.use_asset`, gpui-pre `src/elements/img.rs:546`): the caller holds
 /// no `RenderImage` to hand to `drop_image`.
 ///
@@ -1183,15 +1189,16 @@ fn svg_to_render_source(svg_bytes: &[u8], _size: u32) -> Option<ImageSource> {
 /// Returns `None` for zero dimensions, for a buffer whose length is not
 /// `width × height × 4`, and for dimensions whose product overflows.
 ///
-/// A [`RenderImage`] the caller keeps holds a tile in each window's sprite
-/// atlas from the first frame that draws it, and nothing releases that tile on
-/// its own: gpui frees one only through `App::drop_image` /
-/// `Window::drop_image` (gpui-pre `src/app.rs:3217-3227`,
-/// `src/window.rs:5425-5436`), which its own image cache calls when it evicts
-/// an entry (`src/elements/image_cache.rs:240, 269, 280`). An application that
-/// rebuilds its icons -- on an icon-theme change, or a colour change that
-/// re-colorizes them -- should hand each replaced source to `App::drop_image`
-/// before dropping it, or the old tiles stay for the life of the window.
+/// A [`RenderImage`] takes a tile in each window's sprite atlas from the first
+/// frame that draws it. Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees
+/// an image's tiles once its last handle is dropped and no frame paints it
+/// (`src/window.rs`, `WindowImageAtlasCache`). Where a handle is kept,
+/// `App::drop_image` / `Window::drop_image` frees them, as gpui's own image
+/// cache does when it evicts an entry (gpui-pre 0.3.16 and GPUI Fast 0.1.22
+/// `src/elements/image_cache.rs:233, 262, 273`): at once where no frame paints the image, else once frames stop
+/// painting it. An application that rebuilds its icons -- on an icon-theme
+/// change, or a colour change that re-colorizes them -- and keeps a replaced
+/// source should hand it to `App::drop_image`.
 fn rgba_to_render_source(width: u32, height: u32, mut pixels: Vec<u8>) -> Option<ImageSource> {
     if width == 0 || height == 0 {
         return None;

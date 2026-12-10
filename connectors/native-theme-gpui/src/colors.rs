@@ -205,8 +205,10 @@ pub(crate) struct SliceColors {
     /// The focus ring's colour as the theme states it; `ring` is
     /// [`ring_colour`] of it.
     pub(crate) focus_ring: Hsla,
-    /// Whether gpui-component's focus band is on for any focus
-    /// ([`focus_band`]).
+    /// Whether gpui-component's focus band is on ([`focus_band`]): on any
+    /// focus round a text field, a `Select` and a `Combobox`, and since 0.13.0
+    /// round a `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` only while
+    /// the last input was the keyboard.
     pub(crate) focus_band: bool,
     pub(crate) list_bg: Hsla,
     // The line between rows and columns, which the model states separately
@@ -749,29 +751,26 @@ pub(crate) fn channel_byte(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// The alpha gpui-component caps `selection` at whenever it applies a
-/// `ThemeConfig` (gpui-component 0.9.1 `src/theme/schema.rs:1065-1070`).
-pub(crate) const SELECTION_ALPHA_CAP: f32 = 0.3;
-
 /// The alpha gpui-component caps `list_active` and `table_active` at whenever
 /// it applies a `ThemeConfig` (gpui-component 0.9.1
 /// `src/theme/schema.rs:1053-1064`).
 pub(crate) const ROW_SELECTION_ALPHA_CAP: f32 = 0.2;
 
-/// The native colours of the three `ThemeColor` fields gpui-component caps, as
-/// [`theme_color_of`] assigns them: `selection` from the text selection's
-/// fill, `list_active` and `table_active` from the selected row's.
+/// The native colours of the two `ThemeColor` fields gpui-component caps, as
+/// [`theme_color_of`] assigns them: `list_active` and `table_active`, both from
+/// the selected row's fill. gpui-component caps them at 0.2 whenever it applies
+/// a `ThemeConfig`, a colour the config states included (gpui-component 0.13.0
+/// `src/theme/schema.rs:1057-1067`); since 0.13.0 it keeps a `selection` the
+/// config states as given (`:1069-1079`), so `selection` is not among them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CappedNatives {
-    selection: Hsla,
     list_active: Hsla,
     table_active: Hsla,
 }
 
-/// [`CappedNatives`] of the text selection's fill and the selected row's.
-pub(crate) fn capped_natives_of(selection: Hsla, row: Hsla) -> CappedNatives {
+/// [`CappedNatives`] of the selected row's fill.
+pub(crate) fn capped_natives_of(row: Hsla) -> CappedNatives {
     CappedNatives {
-        selection,
         list_active: row,
         table_active: row,
     }
@@ -788,9 +787,10 @@ fn holds_upstream_cap(color: Hsla, token: ThemeToken, native: Hsla, cap: f32) ->
     color == capped && token == ThemeToken::from(capped)
 }
 
-/// Write the native colour, and its token, into each of the three fields of
-/// `to` that holds gpui-component's cap of it ([`holds_upstream_cap`]); any
-/// other value is left alone. `true` when any field was written.
+/// Write the native colour, and its token, into each of the two fields of
+/// `to`, `list_active` and `table_active`, that holds gpui-component's cap of
+/// it ([`holds_upstream_cap`]); any other value is left alone. `true` when any
+/// field was written.
 pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
     let mut restored = false;
     macro_rules! restore {
@@ -803,20 +803,21 @@ pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
         )*};
     }
     restore!(
-        selection: SELECTION_ALPHA_CAP,
         list_active: ROW_SELECTION_ALPHA_CAP,
         table_active: ROW_SELECTION_ALPHA_CAP
     );
     restored
 }
 
-/// Whether gpui-component's focus band is drawn on any focus, the value `to_theme` gives
+/// Whether gpui-component's focus band is on from the start, the value `to_theme` gives
 /// `Theme::focus_ring`, for a ring `width` wide that the platform shows for keyboard focus
 /// only where `keyboard_only`: where the ring has a width, and the platform does not show
-/// it for keyboard focus only. gpui-component draws its band on a click as
-/// well (into a text field, a select or a switch) and offers no way to turn that off, so
-/// where the platform shows its ring for keyboard focus only the band starts off, and
-/// the connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
+/// it for keyboard focus only. While it is on, gpui-component draws the band on any focus
+/// round a text field, a `Select` and a `Combobox`, and since 0.13.0 round a `Button`,
+/// `Checkbox`, `Radio`, `Switch` and `Toggle` only while the last input was the keyboard;
+/// it offers no way to keep the first three without a band after a click, so where the
+/// platform shows its ring for keyboard focus only the band starts off, and the
+/// connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
 /// (docs/issues/0004_kde-open-items-rationale.md D4).
 pub(crate) fn focus_band(width: f32, keyboard_only: bool) -> bool {
     width > 0.0 && !keyboard_only
@@ -2017,16 +2018,12 @@ mod tests {
         Ok(())
     }
 
-    /// [`CappedNatives`] of `r`, from the text selection's fill and the
-    /// selected row's.
+    /// [`CappedNatives`] of `r`, from the selected row's fill.
     fn capped_natives(r: &ResolvedTheme) -> Mapped<CappedNatives> {
-        Ok(capped_natives_of(
-            hsla(r.colors.text_selection.background),
-            fill(
-                &r.list.highlight(WidgetState::SELECTED),
-                "list.highlight(SELECTED).fill",
-            )?,
-        ))
+        Ok(capped_natives_of(fill(
+            &r.list.highlight(WidgetState::SELECTED),
+            "list.highlight(SELECTED).fill",
+        )?))
     }
 
     #[test]
@@ -2036,7 +2033,6 @@ mod tests {
             assert_eq!(
                 capped_natives(&r)?,
                 CappedNatives {
-                    selection: tc.selection,
                     list_active: tc.list_active,
                     table_active: tc.table_active,
                 },
@@ -2052,25 +2048,16 @@ mod tests {
         let n = capped_natives(&tahoe)?;
         let fresh = || crate::to_theme(&tahoe);
 
-        // Each field and its token at the cap: all three restored, once.
+        // Each field and its token at the cap: both restored, once.
         let mut theme = fresh()?;
-        let selection = n.selection.alpha(SELECTION_ALPHA_CAP);
         let list_active = n.list_active.alpha(ROW_SELECTION_ALPHA_CAP);
         let table_active = n.table_active.alpha(ROW_SELECTION_ALPHA_CAP);
-        theme.colors.selection = selection;
-        theme.tokens.selection = ThemeToken::from(selection);
         theme.colors.list_active = list_active;
         theme.tokens.list_active = ThemeToken::from(list_active);
         theme.colors.table_active = table_active;
         theme.tokens.table_active = ThemeToken::from(table_active);
-        assert!(restore_capped(&n, &mut theme), "the three hold the cap");
+        assert!(restore_capped(&n, &mut theme), "the two hold the cap");
         for (name, color, token, native) in [
-            (
-                "selection",
-                theme.colors.selection,
-                theme.tokens.selection,
-                n.selection,
-            ),
             (
                 "list_active",
                 theme.colors.list_active,
@@ -2107,11 +2094,11 @@ mod tests {
 
         // The field at the cap with a token that is not: both must hold it.
         let mut theme = fresh()?;
-        theme.colors.selection = selection;
-        theme.tokens.selection = ThemeToken::from(n.selection);
+        theme.colors.list_active = list_active;
+        theme.tokens.list_active = ThemeToken::from(n.list_active);
         assert!(!restore_capped(&n, &mut theme));
-        assert_eq!(theme.colors.selection, selection);
-        assert_eq!(theme.tokens.selection, ThemeToken::from(n.selection));
+        assert_eq!(theme.colors.list_active, list_active);
+        assert_eq!(theme.tokens.list_active, ThemeToken::from(n.list_active));
 
         // A native colour at or below the cap has no cap to undo.
         let windows = resolved(Preset::Windows11, false);

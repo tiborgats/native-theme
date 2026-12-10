@@ -18,7 +18,7 @@ role and per appearance variant (resting, selected, disabled) and applies them t
 egui's own seams (`UiBuilder::style`, `Ui::set_style`, `StyleModifier`, `Frame`), so
 per-widget geometry survives the contested-field collisions. Coverage is `mapping.toml`,
 one row per theme value, which the crate's tests hold to `ResolvedTheme` and to every
-published `Style`. It shipped on egui 0.36.2; since v0.7.2 the connector targets egui 0.37.0.
+published `Style`. It shipped on egui 0.36.2; since v0.8.2 the connector targets egui 0.38.0.
 
 Detailed design: [`docs/archive/todo_v0.6.0_egui-connector-spec.md`](docs/archive/todo_v0.6.0_egui-connector-spec.md),
 [`docs/archive/todo_v0.6.0_egui-connector-rationale.md`](docs/archive/todo_v0.6.0_egui-connector-rationale.md)
@@ -290,6 +290,33 @@ Breeze 6.8.3 run (`docs/evidence/breeze-offscreen/2026-12-01/`), kde-breeze
 derives the focused view's scroll-bar handle from the colour scheme and states
 a menu's shortcut text, which the egui connector and the gpui and iced
 showcases draw.
+
+## v0.8.2 — egui 0.38 and GPUI Kit 0.13.0
+
+**Delivered:** the egui connector and the egui widgets crate require egui
+0.38.0, with skrifa 0.49.0; an application on egui 0.37 stays on the
+connector's 0.8.1. An `egui_extras` table in a `Role::List` scope is themed by
+itself where the theme states the value: the header's fill and the line under
+it, the column and resize lines, the hovered, selected and striped rows, and
+the cell margin. The frame round the table stays the application's. The egui
+showcase's Data and Theme Map tables draw from that style, and the showcase
+has a sample of egui's `EmbeddedView`.
+
+**Also delivered:** the gpui connector builds against GPUI Kit 0.13.0 and
+requires gpui-component, gpui-base and gpui-kit 0.13.0 on gpui-pre 0.3.16 (on
+the `gpui-fast` feature, GPUI Fast 0.1.22); an application on GPUI Kit 0.12
+stays on the connector's 0.8.1. 0.13.0's `open_window` returns a task, which
+the quick start awaits. The theme-drawn check box, radio and switch ring a
+focus that followed a key press where the theme states no trigger, as
+gpui-component's own now do, and the connector restores `list_active` and
+`table_active` after a rebuild, since 0.13.0 keeps a stated `selection`.
+gpui-component's own `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show
+their focus look only after a key press and until the pointer moves, a limit
+the README states. The showcase shows 0.13.0's new parts (the Data table's
+sort priority, a token outside an input, inlay hints, a footnote, a subscript
+and a superscript in Markdown, a revealed setting, a tooltip that names each
+icon-only toggle), its Widget Info read again at 0.13.0, and its Sankey chart
+draws its links in the chart.
 
 ## Model completeness: what native-theme does not carry
 

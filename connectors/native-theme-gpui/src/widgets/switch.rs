@@ -628,9 +628,10 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
 /// state. The thumb travels on gpui-component's spring (switch.rs:216-225).
 /// While focused, the track draws the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width and `focus_ring.offset`,
-/// as the other theme-drawn controls draw it; where the theme says keyboard
-/// only, for a focus that followed a key press), where gpui-component's switch
-/// draws its own (switch.rs:280-283).
+/// as the other theme-drawn controls draw it): for a focus that followed a
+/// key press where the theme says keyboard only or states no trigger, on any
+/// focus where it says always; where gpui-component's switch draws its own
+/// (switch.rs:280-283).
 ///
 /// It is laid out from the start edge of the layout direction
 /// (`LayoutDirection::global`), the right in a right-to-left layout, as
@@ -844,7 +845,7 @@ impl Switch {
                 // Read again: the keyed states took `cx` mutably.
                 ThemeSource::of(cx)?.ring(
                     by_key,
-                    super::OwnTrigger::AnyFocus,
+                    super::OwnTrigger::KeyboardOnly,
                     move |r, focus| r.switch.track(focus | at),
                     super::RingHomes::SWITCH,
                 )

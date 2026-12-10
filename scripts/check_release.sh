@@ -790,14 +790,14 @@ CACHE_TRUSTED_BUILD_CODE="native-theme"
 CACHE_REVIEWED_REGISTRY_CODE=(
     # Build scripts.
     "ahash v0.8.15" "async-io v2.6.0" "crc32fast v1.5.6" "crossbeam-utils v0.8.23"
-    "getrandom v0.4.3" "inotify-sys v0.1.8" "libc v0.2.191" "libm v0.2.16"
+    "getrandom v0.4.4" "inotify-sys v0.1.8" "libc v0.2.191" "libm v0.2.16"
     "num-traits v0.2.19" "parking_lot_core v0.9.12" "proc-macro2 v1.0.107" "quote v1.0.47"
-    "rustix v1.1.6" "rustversion v1.0.23" "serde_core v1.0.229" "serde_json v1.0.154"
-    "serde v1.0.229" "slotmap v1.1.1" "thiserror v1.0.69" "thiserror v2.0.21"
+    "rustix v1.1.6" "rustversion v1.0.23" "serde_core v1.0.230" "serde_json v1.0.157"
+    "serde v1.0.230" "slotmap v1.1.1" "thiserror v1.0.69" "thiserror v2.0.21"
     "unicode-general-category v1.1.0" "zerocopy v0.8.66" "zmij v1.0.23"
     # Procedural macros (rustversion, above, has both).
     "async-recursion v1.2.0" "async-trait v0.1.92" "bytemuck_derive v1.12.1" "darling_macro v0.23.0"
-    "enumflags2_derive v0.7.12" "futures-macro v0.3.34" "serde_derive v1.0.229" "serde_repr v0.1.21"
+    "enumflags2_derive v0.7.12" "futures-macro v0.3.34" "serde_derive v1.0.230" "serde_repr v0.1.21"
     "serde_with_macros v3.22.0" "thiserror-impl v1.0.69" "thiserror-impl v2.0.21"
     "tracing-attributes v0.1.31" "zbus_macros v5.19.0" "zvariant_derive v5.15.1"
 )
@@ -1858,7 +1858,7 @@ else
     # the exclusion visible. Remove both with the move to zbus 6.
     #
     # --exclude gpui (native-theme-gpui's name for gpui-pre): gpui-kit,
-    # gpui-base and gpui-component 0.12.0 each require gpui-pre `=0.3.15`
+    # gpui-base and gpui-component 0.13.0 each require gpui-pre `=0.3.16`
     # (their Cargo.toml), so raising the connector's requirement to a newer
     # gpui-pre, as cargo outdated does, has no resolution, and the run failed
     # and listed nothing (gpui-pre 0.3.13, 2026-11-19). gpui-pre moves with
@@ -1868,7 +1868,7 @@ else
     OUTDATED_STATUS=$?
     set -e
     printf "${DIM}   zbus is not compared: it stays at 5, see docs/todo.md (Dependencies: zbus 6)${NC}\n"
-    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.12.0 requires it at =0.3.15${NC}\n"
+    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.13.0 requires it at =0.3.16${NC}\n"
     # A row is outdated when Latest ($4) is a version other than Project ($2).
     # Compat ($3) is `---` when every newer release is semver-incompatible, as
     # each 0.x minor bump is, so it is not the column to read. `--workspace`

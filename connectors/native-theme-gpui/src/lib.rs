@@ -130,8 +130,10 @@ pub(crate) struct ThemeScalars {
     pub(crate) radius: f32,
     pub(crate) radius_lg: f32,
     pub(crate) shadow: bool,
-    /// Whether gpui-component's focus band is on for any focus
-    /// (`colors::focus_band`).
+    /// Whether gpui-component's focus band is on (`colors::focus_band`): on
+    /// any focus round a text field, a `Select` and a `Combobox`, and since
+    /// 0.13.0 round a `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` only
+    /// while the last input was the keyboard.
     pub(crate) focus_band: bool,
     /// Whether the platform draws overlay scrollbars.
     pub(crate) overlay_scrollbars: bool,
@@ -741,10 +743,11 @@ fn handles_hold_native_values(cx: &App) -> bool {
 /// application sets on them does not stay (its own `Theme::update` causes such a
 /// notification).
 ///
-/// The three colours gpui-component caps (`selection`, `list_active`,
-/// `table_active`) are restored beside this repair by [`restore_capped_colors`],
-/// which, unlike it, writes through `Theme::update`: gpui-base keeps copies of
-/// `selection` that only `sync_base` refreshes.
+/// The two colours gpui-component caps (`list_active`, `table_active`) are
+/// restored beside this repair by [`restore_capped_colors`], which, unlike it,
+/// writes through `Theme::update`, which keeps the tokens in step and ends in
+/// `sync_base`. Since gpui-component 0.13.0 a `selection` the config states is
+/// kept as given (`src/theme/schema.rs:1069-1079`), so it is not restored.
 fn repair_base_palette(cx: &mut App) {
     let Some(nt) = cx.try_global::<NativeTheme>() else {
         return;
@@ -764,29 +767,27 @@ fn repair_base_palette(cx: &mut App) {
     }
 }
 
-/// Restore `selection`, `list_active` and `table_active` of the styled theme,
-/// with their tokens, from the stored variant for the current mode, where
-/// each holds what gpui-component's alpha cap made of it; `true` when any was
-/// restored.
+/// Restore `list_active` and `table_active` of the styled theme, with their
+/// tokens, from the stored variant for the current mode, where each holds what
+/// gpui-component's alpha cap made of it; `true` when any was restored.
 ///
-/// gpui-component caps their alpha at 0.3, 0.2 and 0.2 whenever it applies a
-/// `ThemeConfig` (gpui-component 0.10.0 `src/theme/schema.rs:1043-1074`, a
-/// colour the config states included, `src/theme/color.rs:777-791`), so after
-/// every `Theme::change`, `sync_system_appearance` or registry reload they
-/// differ from what [`apply`] installed. A field is restored only when it holds
-/// exactly that cap of the native colour (`colors::restore_capped`); any other
-/// value is the application's and stays. A value the application sets to
-/// exactly the capped native colour cannot be told from the cap and is
+/// gpui-component caps their alpha at 0.2 whenever it applies a `ThemeConfig`,
+/// a colour the config states included (gpui-component 0.13.0
+/// `src/theme/schema.rs:1057-1067`), so after every `Theme::change`,
+/// `sync_system_appearance` or registry reload they differ from what [`apply`]
+/// installed. Since 0.13.0 it keeps a `selection` the config states as given
+/// (`:1069-1079`), so `selection` is not restored. A field is restored only when
+/// it holds exactly that cap of the native colour (`colors::restore_capped`);
+/// any other value is the application's and stays. A value the application
+/// sets to exactly the capped native colour cannot be told from the cap and is
 /// replaced too.
 ///
 /// The write goes through `Theme::update`, which keeps the tokens in step and
-/// ends in `sync_base`: gpui-base keeps copies of `selection` in its colour
-/// tokens (gpui-component `src/theme/mod.rs:547`) and in the text view's
-/// defaults (`src/text/mod.rs:54`), and paints selected text from the first
-/// (gpui-base 0.9.1 `src/selectable_text.rs:221-223`). `sync_base` resets the
-/// base overrides, so a caller writes them after a restore. A copy is probed
-/// first, as in [`repair_base_palette`], because `Theme::update` notifies the
-/// base theme's observers even when nothing changed.
+/// ends in `sync_base` (gpui-component 0.13.0 `src/theme/mod.rs:308-367`).
+/// `sync_base` resets the base overrides, so a caller writes them after a
+/// restore. A copy is probed first, as in [`repair_base_palette`], because
+/// `Theme::update` notifies the base theme's observers even when nothing
+/// changed.
 fn restore_capped_colors(cx: &mut App) -> bool {
     let Some(nt) = cx.try_global::<NativeTheme>() else {
         return false;
@@ -808,7 +809,7 @@ fn restore_capped_colors(cx: &mut App) -> bool {
 
 /// Observe `gpui_base::Theme` (§3.3). On every delivery it repairs the base
 /// palette ([`repair_base_palette`]), installs the current mode's tooltip delay,
-/// and restores the three colours gpui-component caps ([`restore_capped_colors`]);
+/// and restores the two colours gpui-component caps ([`restore_capped_colors`]);
 /// a restore ends in `sync_base`, which resets the base overrides, so it is
 /// followed by a marked write of them and the delivery ends there. Otherwise the
 /// delivery that carries the observer's own write is absorbed by `reapplying`,
@@ -824,7 +825,7 @@ fn restore_capped_colors(cx: &mut App) -> bool {
 /// `Theme::sync_system_appearance` right after it) would stand until the next
 /// rebuild. One deferred re-write, queued after the activation, closes that gap
 /// (D38): its write is the first notification the active observer receives, and
-/// that delivery repairs the palette and restores the three as any other does.
+/// that delivery repairs the palette and restores the two as any other does.
 fn install_observer_once(cx: &mut App) {
     if cx
         .try_global::<NativeTheme>()
@@ -843,7 +844,7 @@ fn install_observer_once(cx: &mut App) {
         // watch.
         install_variant_tooltip_delay(cx);
         // Before the branch below: a rebuild merged into the notification of
-        // this observer's own write caps the three too, and the flag alone
+        // this observer's own write caps the two too, and the flag alone
         // would swallow it (v0.5.8 spec §3.3, limit). The restore ended in
         // `sync_base`, which reset the base overrides; this write's
         // notification, merged with the sync's, is the one further delivery,
@@ -885,9 +886,13 @@ fn install_observer_once(cx: &mut App) {
 /// in every window under gpui-base's `Root`: a plugin of `Root`, which [`apply`] registers.
 ///
 /// Where the theme says the platform shows its ring for keyboard focus only
-/// (`focus_ring.trigger`), `apply` leaves the band off, since gpui-component
-/// draws it on a click as well. Before a window's `Root` builds its content, this sets
-/// `Theme::focus_ring` for that window: on while its focus is one that followed a key press
+/// (`focus_ring.trigger`), `apply` leaves the band off: while it is on,
+/// gpui-component draws it on any focus round a text field, a `Select` and a
+/// `Combobox`, a click's included, and since 0.13.0 round a `Button`, `Checkbox`,
+/// `Radio`, `Switch` and `Toggle` only while the last input was the keyboard, so
+/// this is what keeps the first three without a band after a click. Before a
+/// window's `Root` builds its content, this sets `Theme::focus_ring` for that window:
+/// on while its focus is one that followed a key press
 /// (`Window::last_input_was_keyboard` when the focus arrived, kept until it moves), off
 /// otherwise. On any other theme it writes nothing.
 ///

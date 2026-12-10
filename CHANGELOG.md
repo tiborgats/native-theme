@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2] - unreleased
+
+### Added
+
+- **Showcases (egui)**: a sample of egui's `EmbeddedView`.
+- **Showcases (gpui)**: GPUI Kit 0.13.0's new parts: the Data table's sort priority (it sorts by several keys); a token outside an input; inlay hints in the code editor; a footnote, a subscript and a superscript in the Markdown sample; a revealed setting; a tooltip that names each icon-only toggle.
+
+### Changed
+
+- **native-theme-egui**, **native-theme-egui-widgets** (**breaking**): require egui 0.38.0, with `skrifa` 0.49.0. An application on egui 0.37 stays on `native-theme-egui = "=0.8.1"`.
+- **native-theme-egui**: an `egui_extras` table in a `Role::List` scope is themed by itself.
+  - The scope writes `visuals.table` where the theme states the value: the header's fill, the line under the header, the column and resize lines, the hovered, the selected and the striped rows' fills, and the cell margin. A value the theme does not state stays egui's own.
+  - `TableBuilder` in egui_extras 0.38 takes inner heights: a row's height less the cell margin above and below it. The line under the header takes its own room below the header's cells.
+  - The frame round the table stays the application's: the connector writes no `outer_stroke` and no `corner_radius` in `visuals.table`.
+  - To leave a part out, an application changes that part's field of `ui.visuals_mut().table` inside the scope (for the column lines, `column_stroke` and `resize_stroke`).
+  - egui 0.38 stripes tables by default, and the connector leaves that switch alone; `TableBuilder::striped(false)` turns the stripes off.
+- **native-theme-gpui** (**breaking**): requires GPUI Kit 0.13.0 (`gpui-component`, `gpui-base` and `gpui-kit` 0.13.0, `gpui-pre` 0.3.16; with the `gpui-fast` feature, GPUI Fast 0.1.22). An application on GPUI Kit 0.12 stays on `native-theme-gpui = "=0.8.1"`. `gpui_kit::open_window` returns a task in 0.13.0, which the README's quick start awaits.
+- **native-theme-gpui**: the theme-drawn `Checkbox`, `Radio` and `Switch` show the theme's focus ring for a focus that followed a key press where the theme states no trigger (adwaita and the macOS presets), as gpui-component's own now do; the `Slider` still rings on any focus there.
+- **native-theme-gpui**: the connector restores `list_active` and `table_active` after a theme rebuild; gpui-component 0.13.0 keeps `selection` by itself.
+- **native-theme-gpui**: a limit a user can meet: gpui-component's own `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look only after a key press and until the pointer moves, also under a theme whose ring shows on any focus. The README's *Limits* say so.
+- **Showcases (egui)**: the Data and the Theme Map tables draw from the connector's table style.
+- **Showcases (egui)**: the Basic list's scroll bar and the Theme Map's scrolled table no longer cover the corners of their rounded frames.
+- **Showcases (gpui)**: the Charts page's Sankey chart draws its links in the chart; under GPUI Kit 0.12.0 they were drawn at the top of the page (gpui-component 0.13.0 builds them at the chart's own origin).
+- **Development**: `Cargo.lock` refreshed by a full `cargo update` before the release (patch and compatible releases, no toolkit's version moving); `.cargo/audit.toml`'s `chrono` entry removed, `chrono` no longer being in the lock; the gpui connector's panic lint list (`connectors/native-theme-gpui/clippy.toml`) adds `SettingsState::reveal_item`, whose next render debug-asserts where two items carry the revealed id.
+
 ## [0.8.1] - 2026-12-02
 
 ### Added
@@ -2040,6 +2065,7 @@ let busy = load_icon(IconRole::StatusBusy, "material");
 - `impl_merge!` macro for recursive Option-based theme merging
 - Deep merge support across all theme types
 
+[0.8.2]: https://github.com/tiborgats/native-theme/compare/v0.8.1...HEAD
 [0.8.1]: https://github.com/tiborgats/native-theme/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/tiborgats/native-theme/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/tiborgats/native-theme/compare/v0.7.1...v0.7.2

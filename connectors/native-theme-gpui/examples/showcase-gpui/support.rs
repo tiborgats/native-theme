@@ -231,6 +231,10 @@ apply(&Theme::from_system_or_default().resolve_current(), cx)?;
 > A preset is never mixed with another platform's: a Linux desktop gets a
 > Linux preset, with the matching icon set.
 
+The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>2</sup>.[^1]
+
+[^1]: A footnote: its number links here, and the arrow links back.
+
 | ResolvedTheme | gpui-component Theme |
 | --- | --- |
 | `layout.corner_radius` | `radius` |
@@ -546,14 +550,17 @@ pub(crate) fn demo_border_width(cx: &App) -> Pixels {
 /// Hand the images a cache is about to replace back to gpui.
 ///
 /// The connector returns decoded icons (`ImageSource::Render`), which is what
-/// keeps an animated icon from blinking through its first pass; the price is
-/// that each one holds a tile in the window's sprite atlas until it is dropped
-/// there, and nothing releases it on its own (`App::drop_image`, gpui-pre
-/// `src/app.rs:3217-3227`). The showcase rebuilds these caches on every
-/// icon-set change and on every colour change that re-colorizes the icons, so
-/// without this the atlas would grow for the life of the window. The other
-/// `ImageSource` variants are released through their own `remove_asset`, so a
-/// future source shape is handled too.
+/// keeps an animated icon from blinking through its first pass; each one takes
+/// a tile in the window's sprite atlas from the first frame that draws it.
+/// Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once
+/// its last handle is dropped and no frame paints it (`src/window.rs`,
+/// `WindowImageAtlasCache`); where a handle is kept, `App::drop_image` frees
+/// them: at once where no frame paints the image, else once frames stop
+/// painting it. The showcase rebuilds these caches on every icon-set change
+/// and on every colour change that re-colorizes the icons, and hands each
+/// replaced source to `drop_image` here. The other `ImageSource` variants are
+/// released through their own `remove_asset`, so a future source shape is
+/// handled too.
 pub(crate) fn release_sources(
     sources: impl IntoIterator<Item = ImageSource>,
     window: &mut Window,
@@ -1284,21 +1291,37 @@ impl TableDelegate for SampleTableDelegate {
         demo::data_table_header(&self.ui, cx, &names.join(", "))
     }
 
-    /// Sort the rows as the sort button of column `col_ix` asks; upstream
-    /// only cycles the button's state (table/state.rs,
-    /// `TableState::perform_sort`).
-    fn perform_sort(
+    /// Sort the rows by the sort keys the table holds, first key first:
+    /// upstream only keeps the keys, and with `multi_sort` on asks for this
+    /// alone (table/state.rs, `TableState::perform_sort`). No key restores
+    /// the rows as given; each key is found among `columns` by its key, and
+    /// one no column holds is skipped.
+    fn perform_multi_sort(
         &mut self,
-        col_ix: usize,
-        sort: ColumnSort,
+        keys: &[(SharedString, ColumnSort)],
         _window: &mut Window,
         _cx: &mut Context<TableState<Self>>,
     ) {
-        match sort {
-            ColumnSort::Ascending => self.rows.sort_by(|a, b| a.get(col_ix).cmp(&b.get(col_ix))),
-            ColumnSort::Descending => self.rows.sort_by(|a, b| b.get(col_ix).cmp(&a.get(col_ix))),
-            ColumnSort::Default => self.rows.clone_from(&self.unsorted),
-        }
+        let keys: Vec<(usize, ColumnSort)> = keys
+            .iter()
+            .filter_map(|(key, sort)| {
+                self.columns
+                    .iter()
+                    .position(|column| &column.key == key)
+                    .map(|ix| (ix, *sort))
+            })
+            .collect();
+        self.rows.clone_from(&self.unsorted);
+        self.rows.sort_by(|a, b| {
+            keys.iter()
+                .map(|&(ix, sort)| match sort {
+                    ColumnSort::Ascending => a.get(ix).cmp(&b.get(ix)),
+                    ColumnSort::Descending => b.get(ix).cmp(&a.get(ix)),
+                    ColumnSort::Default => std::cmp::Ordering::Equal,
+                })
+                .find(|order| order.is_ne())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
     }
 
     /// Move column `col_ix` to `to_ix` with its cells, in `rows` and in

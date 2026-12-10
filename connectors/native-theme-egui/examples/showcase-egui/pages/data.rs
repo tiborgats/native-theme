@@ -5,16 +5,113 @@ use egui_extras::{Column, Size, StripBuilder, TableBuilder};
 use native_theme::{ListVariant, ResolvedTheme, TextStated, WidgetState};
 use native_theme_egui::{Role, RoleVariant};
 
+use super::basic::{inner_corners, list_frame};
 use super::{DemoState, caption};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
+/// The table's header: a datum.
+pub(crate) const TITLES: [&str; 2] = ["Theme", "Platform"];
+
 /// The rows the table and the grids show: a datum.
-const ROWS: [(&str, &str); 4] = [
+pub(crate) const ROWS: [(&str, &str); 4] = [
     ("kde-breeze", "KDE"),
     ("adwaita", "GNOME"),
     ("macos-monterey", "macOS"),
     ("windows-11", "Windows"),
+];
+
+/// What the table's Widget Info says egui_extras' table cannot draw from the theme, and where it
+/// differs from the Basic page's painted table.
+const TABLE_NOTES: [(&str, &str); 8] = [
+    (
+        "the header's titles",
+        "egui's table style has no text colour: each title is drawn per call in \
+         list.header_label(NONE).color (egui-0.38.0 src/style/table_style.rs, TableStyle; \
+         pages::data::TableHeader)",
+    ),
+    (
+        "the header's sections",
+        "a hovered or pressed section keeps the header's fill: egui_extras' header row has no such \
+         state (egui_extras-0.38.0 src/table.rs, TableBuilder::header, hovered: false), so \
+         list.header(HOVER).fill and list.header(PRESSED).fill are not drawn here; the column line \
+         over the header is the body's, not list.header_separator(NONE).fill, since egui_extras \
+         paints one column_stroke through both (src/layout.rs, StripLayout::add)",
+    ),
+    (
+        "the rows",
+        "egui_extras fills a row in its stripe and then in its selected or its hovered colour, the \
+         selected one first, across the whole row (egui_extras-0.38.0 src/layout.rs, \
+         StripLayout::add): it draws no pressed row's fill, no hovered row's outline, no fill of \
+         a hovered selected row, no list.highlight(NONE) margin or corners, and no unfocused \
+         view's selection",
+    ),
+    (
+        "the frame",
+        "list.container(NONE)'s fill, outline and corners, drawn per call (pages::basic::list_frame), \
+         and the table's corner radius set per call from it: egui_extras' own outline leaves the \
+         table's scroll bar outside it (egui_extras-0.38.0 src/table.rs, Table::body, \
+         paint_table_outline)",
+    ),
+    (
+        "the line under the header",
+        "it lies in a gap the row fills do not cover (egui-0.38.0 src/style/table_style.rs:71-73), \
+         so a translucent list.header_separator(NONE).fill is laid over what is behind the table",
+    ),
+    (
+        "the resize line",
+        "at rest the column line's stroke (visuals.table.resize_stroke); under the pointer it fades \
+         to the hovered widget's fg_stroke, the base style's, in button.label(HOVER).color where \
+         stated; dragged it is the active widget's fg_stroke, which the list scope colours in \
+         list.header_label(NONE).color where stated (egui-0.38.0 src/ui.rs:1052-1062, \
+         Ui::resize_line_stroke)",
+    ),
+    (
+        "the lines' places",
+        "the lines lie between the cells and take their width as space (egui-0.38.0 \
+         src/style/table_style.rs, TableStyle), where the Basic table draws them inside the cell \
+         they close",
+    ),
+    (
+        "the header's height",
+        "a header sized to its content, its top and bottom padding the row's, is the line's width \
+         taller than the Basic table's, the line lying below its content (egui_extras-0.38.0 \
+         src/layout.rs, StripLayout::add_row_line; pages::data::TableRows)",
+    ),
+];
+
+/// Where the theme states a header side smaller than the row's, the Data and the Theme Map
+/// table's Widget Info alike.
+pub(crate) const HEADER_SIDE_NOTE: (&str, &str) = (
+    "the header's padding",
+    "a left or right side list.header(NONE).padding states smaller than the row's shows the row's: \
+     egui_extras lays one cell_margin round the header's and the body's cells (egui_extras-0.38.0 \
+     src/table.rs, new_table_ui)",
+);
+
+/// Where the theme states no header height and a header padding smaller, above and below
+/// together, than the row's, the Data and the Theme Map table's Widget Info alike.
+pub(crate) const HEADER_LOW_NOTE: (&str, &str) = (
+    "the header's top and bottom padding",
+    "list.header(NONE).padding's top and bottom, together smaller than the row's, show the row's: \
+     egui_extras lays one cell_margin round the header's and the body's cells (egui_extras-0.38.0 \
+     src/table.rs, new_table_ui), so the header, sized to its content, is the difference and the \
+     line's width taller than the Basic table's (pages::data::TableRows)",
+);
+
+/// What the grids' Widget Info says of egui's own `Grid` in the list scope.
+const GRID_NOTES: [(&str, &str); 2] = [
+    (
+        "the stripes",
+        "visuals.grid.stripe_fill, which the connector leaves unwritten, so \
+         visuals.faint_bg_color (egui-0.38.0 src/style/visuals.rs:218-220): \
+         list.row(NONE; alternate=true).fill where the theme states it",
+    ),
+    (
+        "the cells' padding",
+        "half of item_spacing on each side (egui-0.38.0 src/grid.rs:23, :514-515, \
+         cell_margin_from_spacing)",
+    ),
 ];
 
 pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
@@ -27,14 +124,22 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         ui,
         "TableBuilder: striped, resizable columns, a selected row (Role::List)",
     );
+    let mut header_notes = [None; 2];
     demo::scoped_container(reg, ui, Role::List, normal, "Table", |ui, list, reg| {
         // A table's row and header heights are call arguments no `Style` field reaches (§5.4
         // `list.row(NONE).min_size[1]`); a header the theme gives no height is a row.
         let heights = TableRows::of(ui, r, &head.font);
+        header_notes = heights.header_notes();
+        // The first column is clipped, so its cells do not grow their rows ([`one_line_cells`]),
+        // and never narrower than its widest text, so none of it is cut short.
+        let theme_column =
+            heights.widest(ui, &head, TITLES[0], ROWS.iter().map(|(theme, _)| *theme));
+        let (frame, inner_radius) = list_frame(r, ListVariant::Table);
         // the table's body a scroll area nested in the page's (`demo::nested_scroll_in`)
         let table = |ui: &mut egui::Ui| {
             ui.scope(|ui| {
-                heights.lay_out(ui);
+                one_line_cells(ui);
+                ui.visuals_mut().table.corner_radius = inner_corners(inner_radius, [true; 4]);
                 TableBuilder::new(ui)
                     .id_salt("data/table")
                     .striped(true)
@@ -42,10 +147,15 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .vscroll(false)
                     .sense(egui::Sense::click())
                     .cell_layout(centred_cells())
-                    .column(Column::auto().resizable(true))
+                    .column(
+                        Column::auto()
+                            .resizable(true)
+                            .clip(true)
+                            .at_least(theme_column),
+                    )
                     .column(Column::remainder().clip(true))
                     .header(heights.header, |mut header| {
-                        for title in ["Theme", "Platform"] {
+                        for title in TITLES {
                             header.col(|ui| {
                                 heights.header_cell(ui, |ui| {
                                     list.add(reg, ui, "table header", |ui| {
@@ -55,29 +165,42 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                             });
                         }
                     })
-                    .body(|mut body| {
-                        for (i, (theme, platform)) in ROWS.into_iter().enumerate() {
-                            body.row(heights.body, |mut row| {
-                                row.set_selected(state.table_selected == Some(i));
-                                for text in [theme, platform] {
-                                    row.col(|ui| {
-                                        heights.body_cell(ui, |ui| {
-                                            list.add(reg, ui, "table cell", |ui| {
-                                                ui.label(heights.cell(text))
-                                            })
-                                        });
+                    .body(|body| {
+                        body.rows(heights.body, ROWS.len(), |mut row| {
+                            let i = row.index();
+                            let Some(&(theme, platform)) = ROWS.get(i) else {
+                                return;
+                            };
+                            row.set_selected(state.table_selected == Some(i));
+                            for text in [theme, platform] {
+                                row.col(|ui| {
+                                    heights.body_cell(ui, |ui| {
+                                        list.add(reg, ui, "table cell", |ui| {
+                                            ui.label(heights.cell(text))
+                                        })
                                     });
-                                }
-                                if row.response().clicked() {
-                                    state.table_selected = Some(i);
-                                }
-                            });
-                        }
+                                });
+                            }
+                            if row.response().clicked() {
+                                state.table_selected = Some(i);
+                            }
+                        });
                     });
             })
         };
-        demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response
+        // the list's frame round the table, whose fills are rounded inside it
+        frame
+            .show(ui, |ui| {
+                demo::nested_scroll_in(ui, table, |inner| inner.response.rect)
+            })
+            .response
     });
+    for (what, note) in TABLE_NOTES {
+        reg.note_last(what, note);
+    }
+    for (what, note) in header_notes.into_iter().flatten() {
+        reg.note_last(what, note);
+    }
 
     caption(
         reg,
@@ -98,6 +221,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .response
             },
         );
+        for (what, note) in GRID_NOTES {
+            reg.note_last(what, note);
+        }
         demo::scoped_container(
             reg,
             ui,
@@ -112,6 +238,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                     .response
             },
         );
+        for (what, note) in GRID_NOTES {
+            reg.note_last(what, note);
+        }
     });
 
     caption(reg, ui, "StripBuilder (the base style)");
@@ -182,28 +311,36 @@ impl TableHeader {
 /// its padding, as gpui's table rows grow (`demo::grown`); where the theme states neither,
 /// one line box of the font as drawn, in `list.item_label(NONE)` and `list.header_label(NONE)`
 /// (`demo::line_box`), and the part's padding above and below it, a side the theme leaves
-/// unstated egui_extras' own cell inset (`super::basic::table_cell_inset`, half the scope's
-/// `item_spacing.y`, taken before [`one_line_cells`] zeroes it). Each cell is one line in its
-/// line box, of its font's drawn size ([`one_line_cells`]), so a row is these heights tall,
-/// except a stated one shorter than its line box at a text scale of 1 or less, which grows to
-/// hold its line (egui_extras `layout.rs:160-168`); in a row taller than its line the text is
-/// centred ([`centred_cells`]), its padding the room above and below it; across, each cell's
-/// content between its sides (`super::basic::CellSides`, the table laid out through
-/// [`Self::lay_out`], each cell through [`Self::header_cell`] or [`Self::body_cell`]). Without
-/// an installed 0.8.0 theme, egui's own rows, the text's own line and egui_extras' own cells.
+/// unstated the cell margin's (`super::basic::cell_margin`). A `TableBuilder` takes inner heights,
+/// a row's less the margin above and below it (egui_extras-0.38.0 `src/table.rs`, `TableBuilder`,
+/// "Sizes and coordinates"), and draws the line under the header below the header's cells, in a
+/// gap as tall as the line (`src/layout.rs`, `StripLayout::add_row_line`): the two fields are a
+/// row's height less the margin, and the header's less the margin and the line, so a stated
+/// header height with room for its line holds the line, as the Basic table's does; each at least
+/// the part's line box, so a header sized to its content, or stated too small for it, is its
+/// content's height with the line below it. A header sized to its content whose top and bottom
+/// padding the theme states smaller, together, than the margin's cannot be drawn so: it is as tall
+/// as with the margin's, which a note on the table says ([`Self::header_notes`]). Each cell is one
+/// line in its line box, of its font's drawn size ([`one_line_cells`]); in a row taller than its
+/// line the text is centred ([`centred_cells`]); across, each cell's content between its sides
+/// (`super::basic::CellSides`, each cell through [`Self::header_cell`] or [`Self::body_cell`]).
+/// Without an installed 0.8.0 theme, egui's own rows, the text's own line and egui_extras' own
+/// cells.
 pub(crate) struct TableRows {
     pub(crate) body: f32,
     pub(crate) header: f32,
     pub(crate) body_line: Option<f32>,
     pub(crate) header_line: Option<f32>,
     pub(crate) sides: super::basic::CellSides,
+    /// Whether the header, sized to its content, states less above and below it than the margin.
+    header_low: bool,
 }
 
 impl TableRows {
-    /// The heights in `ui`, the table's `Role::List` scope before [`one_line_cells`], whose
-    /// `TextStyle::Body` is the cells' font, whose `item_spacing` egui_extras' own cell inset is
-    /// half of, and whose `interact_size.y` egui's own row without an installed 0.8.0 theme; the
-    /// header drawn in `header_font`.
+    /// The inner heights in `ui`, the table's `Role::List` scope, whose `TextStyle::Body` is the
+    /// cells' font, whose `visuals.table` holds the cells' margin and the line under the header,
+    /// and whose `interact_size.y` is egui's own row without an installed 0.8.0 theme; the header
+    /// drawn in `header_font`.
     pub(crate) fn of(ui: &egui::Ui, r: Option<&ResolvedTheme>, header_font: &egui::FontId) -> Self {
         let sides = super::basic::CellSides::of(ui, r);
         let Some(r) = r else {
@@ -214,37 +351,50 @@ impl TableRows {
                 body_line: None,
                 header_line: None,
                 sides,
+                header_low: false,
             };
         };
-        let own = super::basic::table_cell_inset(ui);
+        let own = super::basic::cell_margin(ui);
+        let [margin_top, _, margin_bottom, _] = own;
         let body_font = egui::TextStyle::Body.resolve(ui.style());
-        let metrics = |header: bool, font: &egui::FontId| {
+        let metrics = |header: bool, font: &egui::FontId, rule: f32| {
             let (height, _, line) = super::basic::row_metrics(
                 ui,
                 Some(r),
                 (ListVariant::Table, header),
                 font,
                 own,
-                0.0,
+                rule,
             );
-            (height, line)
+            ((height - margin_top - margin_bottom - rule).max(line), line)
         };
-        let (body, body_line) = metrics(false, &body_font);
-        let (header, header_line) = metrics(true, header_font);
+        let none = egui::Stroke::NONE.width;
+        let (body, body_line) = metrics(false, &body_font, none);
+        let (header, header_line) =
+            metrics(true, header_font, ui.visuals().table.header_stroke.width);
+        let q = super::basic::list_query(ListVariant::Table, WidgetState::NONE);
+        let part = r.list.header(q);
+        let sized = part.min_size[1].or(r.list.row(q).min_size[1]).is_none();
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
+        let padding = top.unwrap_or(margin_top) + bottom.unwrap_or(margin_bottom);
         Self {
             body,
             header,
             body_line: Some(body_line),
             header_line: Some(header_line),
             sides,
+            header_low: sized && padding < margin_top + margin_bottom,
         }
     }
 
-    /// `ui`, the scope the table is about to be laid out in, after [`one_line_cells`]: its
-    /// cells' spacing as their sides need it (`CellSides::lay_out`).
-    pub(crate) fn lay_out(&self, ui: &mut egui::Ui) {
-        one_line_cells(ui);
-        self.sides.lay_out(ui);
+    /// What the table's Widget Info says of a header padding the theme states that an egui_extras
+    /// table cannot draw: a left or right side smaller than the row's, and a top and bottom
+    /// together smaller than the row's round a header sized to its content.
+    pub(crate) fn header_notes(&self) -> [Option<(&'static str, &'static str)>; 2] {
+        [
+            self.sides.header_cut().then_some(HEADER_SIDE_NOTE),
+            self.header_low.then_some(HEADER_LOW_NOTE),
+        ]
     }
 
     /// A header cell's content, `add`, between the header's sides.
@@ -265,6 +415,30 @@ impl TableRows {
         self.sides.cell(ui, false, add)
     }
 
+    /// The inner width a column's header cell takes in `ui`, the table's scope: `title` as drawn
+    /// in `header`'s font, its width rounded up to a whole point, and the sides a header cell
+    /// takes inside its column (`CellSides::inside`).
+    pub(crate) fn title_width(&self, ui: &egui::Ui, header: &TableHeader, title: &str) -> f32 {
+        drawn_width(ui, &header.font, header.color, title) + self.sides.inside(true)
+    }
+
+    /// The inner width of a column that cuts none of its texts short, in `ui`, the table's scope:
+    /// the widest of [`Self::title_width`] and the body cells' `texts`, each as drawn in the font
+    /// a label takes in the scope (`FontSelection::Default`), its width rounded up to a whole
+    /// point, with the sides a body cell takes inside its column.
+    pub(crate) fn widest<'t>(
+        &self,
+        ui: &egui::Ui,
+        header: &TableHeader,
+        title: &str,
+        texts: impl Iterator<Item = &'t str>,
+    ) -> f32 {
+        let font = egui::FontSelection::Default.resolve(ui.style());
+        texts
+            .map(|text| drawn_width(ui, &font, header.color, text) + self.sides.inside(false))
+            .fold(self.title_width(ui, header, title), f32::max)
+    }
+
     /// A body cell's text, in its line box.
     pub(crate) fn cell(&self, text: impl Into<String>) -> egui::RichText {
         egui::RichText::new(text).line_height(self.body_line)
@@ -279,26 +453,37 @@ impl TableRows {
     }
 }
 
-/// The cells of the table `ui` is about to lay out, each one line: text is not wrapped, so an
-/// auto-sized column takes its text's width (egui_extras `table.rs:836-846`, the width its
-/// cells used) and a clipped column (`Column::clip`: the Data table's last, the Theme Map's
-/// Leaf, Value and Sinks) cuts a text too long for it short with egui's ellipsis
-/// (`layout.rs:218-224`) in a cell no taller than its row (`:160-168`), the whole text on
-/// hover as egui's truncated `Label` shows it (`egui/src/widgets/label.rs:285-294`); and the
-/// rows lie with no spacing between them, as the Basic table's, so each is its height apart
-/// (egui_extras `layout.rs:178-183`, `table.rs:1033-1034`).
+/// `text` as drawn on one line in `font`, its width rounded up to a whole point; `color` takes
+/// no room.
+fn drawn_width(ui: &egui::Ui, font: &egui::FontId, color: egui::Color32, text: &str) -> f32 {
+    ui.fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), color))
+        .size()
+        .x
+        .ceil()
+}
+
+/// The cells of the table `ui` is about to lay out, each one line: text is not wrapped, so a
+/// cell's widest text is its own width, and a clipped column (`Column::clip`, or an exact one:
+/// all of both tables') cuts a text too long for it short with egui's ellipsis
+/// (egui_extras-0.38.0 `src/layout.rs`, `StripLayout::cell`), the whole text on hover as egui's
+/// truncated `Label` shows it (`egui/src/widgets/label.rs:285-294`). A clipped cell is no taller
+/// than its row (`StripLayout::add`), where one that is not clipped grows the row to the text's
+/// galley, a whole number of pixels tall, so a row of a fractional line box would be taller
+/// than its height. Between two rows lies the row line alone, none in the «list» cell
+/// (`TableBody::rows`), so the rows are their height apart.
 pub(crate) fn one_line_cells(ui: &mut egui::Ui) {
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-    ui.spacing_mut().item_spacing.y = 0.0;
 }
 
 /// The layout of a table's cells, the header's and the body's: left to right, each cell's
-/// content centred down the row's height, as the gpui showcase's table centres each cell's text
-/// in its row (`showcase-gpui/demo.rs`, `files_table`'s cells, `.h_full().flex().items_center()`)
-/// and the Basic table's painted cells are (`pages/basic.rs`, `paint_cell_text`). A horizontal
-/// layout centred on its cross axis gives each widget the cell's whole height and centres it
-/// there (egui `src/layout.rs:604-623`), where the table's default, the enclosing top-down
-/// layout (egui_extras `table.rs:260`), put the text at the row's top and left a stated
+/// content centred down the cell's inner rect, the row less the margin above and below it (the
+/// row's own centre where the two are equal, every bundled preset's), as the gpui showcase's table
+/// centres each cell's text in its row (`showcase-gpui/demo.rs`, `files_table`'s cells,
+/// `.h_full().flex().items_center()`) and the Basic table's painted cells are (`pages/basic.rs`,
+/// `paint_cell_text`). A horizontal layout centred on its cross axis gives each widget the inner
+/// rect's whole height and centres it there (egui `src/layout.rs:604-623`), where the table's
+/// default, the enclosing top-down layout (egui_extras-0.38.0 `src/table.rs`,
+/// `TableBuilder::new`), puts the text at its top and leaves a stated
 /// `list.header(NONE).min_size[1]` or `list.row(NONE).min_size[1]` taller than the line blank
 /// below it.
 pub(crate) fn centred_cells() -> egui::Layout {

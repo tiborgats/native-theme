@@ -110,10 +110,11 @@ time_picker = "native-theme models no time picker (spec §3a); the feature is no
 typed_input = "a wrapper with no visual surface: it is a `TextInput` that parses its value into a type and delegates its whole `draw` to that input, which `styles::text_input` already covers (widget/typed_input.rs:39-47, :341-361). The connector does not enable the feature itself; `number_input` does (Cargo.toml.orig:29), and the showcase's `NumberInput` draws its field through one (widget/number_input.rs:80, :134)"
 wrap = "native-theme models no wrapping layout (spec §3a); the feature is not enabled"
 
-# The containers and `Ui` layout methods of egui 0.37.0 no page of the egui
+# The containers and `Ui` layout methods of egui 0.38.0 no page of the egui
 # showcase calls (the connector spec §10.4: "each places other widgets and
 # paints nothing of its own"): the container `Aligned`. Every other name the
-# three universes discover is shown.
+# three universes discover is shown. An egui-family line cited without a
+# version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 [egui]
 Aligned = "a layout wrapper with no visual surface: it places its contents within the parent's available space and draws nothing of its own (egui 0.37.0 src/containers/aligned.rs:40)"
 
@@ -899,12 +900,18 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "theme silence: the theme states no distance between the Basic list's scrollbar and the frame's inside or the rows. On material-3, whose bar is not floating (scrollbar.overlay_mode false), the inside's corner radius (12 - 1 = 11) is 5 more than half the groove (scrollbar.groove_width_px 12), and iced holds the bar those 5 px off both its sides so that its parts fit the rounded corners (list_bar_margin, (inner - max(groove, thumb) / 2).max(0), connectors/native-theme-iced/examples/showcase-iced.rs, M9-158, the controller's ruling on the M9c T9b review's Minor 3, 9ff54ea6), which leaves its rows 168 - 12 - 2 x 5 = 146 wide (iced_widget 0.14.2 src/scrollable.rs:482-491, padding = width + margin * 2 + spacing); egui and gpui lay the bar flush in the inside's right-hand corner, where it reaches past the arcs (docs/todo.md, egui showcase: the Basic list's contents paint over its frame by fractions of a point, its items (1) and (4), ruled no code now), so their rows are 156 and egui's bar starts 5 px further right. On every other bundled preset the margin is 0, or the bar is hidden at rest"
+reason = "theme silence: the theme states no distance between the Basic list's scrollbar and the frame's inside or the rows. On material-3, whose bar is not floating (scrollbar.overlay_mode false), the inside's corner radius (12 - 1 = 11) is 5 more than half the groove (scrollbar.groove_width_px 12), and iced holds the bar those 5 px off both its sides so that its parts fit the rounded corners (list_bar_margin, (inner - max(groove, thumb) / 2).max(0), connectors/native-theme-iced/examples/showcase-iced.rs, M9-158, the controller's ruling on the M9c T9b review's Minor 3, 9ff54ea6), which leaves its rows 168 - 12 - 2 x 5 = 146 wide (iced_widget 0.14.2 src/scrollable.rs:482-491, padding = width + margin * 2 + spacing); egui and gpui lay the bar flush with the inside's right edge: gpui's reaches past the arcs (docs/todo.md, egui showcase: the Basic list's contents paint over its frame by fractions of a point, its item (4), ruled no code now), and egui's ends where its outer side meets them (ScrollArea::scroll_bar_rect, pages/basic.rs, fn list), so their rows are 156 and egui's bar starts 5 px further right. On every other bundled preset the margin is 0, or the bar is hidden at rest"
 keys = [
     "material-3:basic.list.row_1.w",
     "material-3:basic.list.row_2.w",
     "material-3:basic.list.row_3.w",
     "material-3:basic.list.scrollbar.x",
+]
+
+[[parity.group]]
+reason = "egui's showcase ends the Basic list's scroll bar where the bar's outer side meets the rounded inside of the list's frame, since egui paints the bar over the frame without clipping it to the arcs (connectors/native-theme-egui/examples/showcase-egui/pages/basic.rs, fn list and arc_inset; ScrollArea::scroll_bar_rect, egui 0.38.0; 0.8.2, ed9f24b0d). On material-3 the inside's corner radius is 12 - 1 = 11 and the bar's outer side lies 4 in from the inside's right edge (scrollbar.groove_width_px 12 and scrollbar.thumb_width_px 4: the connector's bar_outer_margin (12 - 4) / 2), so the track starts 11 - sqrt(4 x (2 x 11 - 4)) = 2.51 below the inside's top and ends as far above its bottom; gpui's bar reaches past the arcs (docs/todo.md, egui showcase: the Basic list's contents paint over its frame by fractions of a point), and iced holds its bar 5 px off both sides of the inside (list_bar_margin, connectors/native-theme-iced/examples/showcase-iced.rs)"
+keys = [
+    "material-3:basic.list.scrollbar.y",
 ]
 
 [[parity.group]]
@@ -975,7 +982,7 @@ keys = [
 ]
 
 [[parity.group]]
-reason = "theme silence: material-3 states no list.row(NONE).padding above or below and no list.row(NONE).min_size[1] (only the left and right sides, 16), so a table row is its line box and each toolkit's own cell padding above and below it: gpui-component's table cell padding at the default size, 4 (gpui-component 0.10.0 src/sizing.rs:89-94; demo::files_table), half the scope's item_spacing.y in egui, as egui_extras lays its cells item_spacing apart (egui_extras 0.37.0 src/layout.rs:98-104; 3 on material-3, whose layout.widget_gap is 6), and none in iced, whose Basic table is built of containers, which pad nothing (iced_widget 0.14.2 src/container.rs:95); the frame and the rows below follow"
+reason = "theme silence: material-3 states no list.row(NONE).padding above or below and no list.row(NONE).min_size[1] (only the left and right sides, 16), so a table row is its line box and each toolkit's own cell padding above and below it: gpui-component's table cell padding at the default size, 4 (gpui-component 0.10.0 src/sizing.rs:89-94; demo::files_table), the cell margin in egui, which egui_extras lays round each cell's content (visuals.table.cell_margin, egui's own 2 above and below where the theme states no side, egui 0.38.0 src/style/table_style.rs, TableStyle::default), and none in iced, whose Basic table is built of containers, which pad nothing (iced_widget 0.14.2 src/container.rs:95); the frame and the rows below follow"
 keys = [
     "material-3:basic.table.frame.h",
     "material-3:basic.table.row_1.h",

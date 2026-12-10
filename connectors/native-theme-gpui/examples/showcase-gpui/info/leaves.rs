@@ -6,7 +6,7 @@
 //! that sets it -- or says "not reachable" with the upstream line that keeps
 //! it out. Where the showcase could apply a home and does not, the line says
 //! so and names what is drawn instead. Upstream citations are to
-//! gpui-component 0.12.0, gpui-base 0.12.0 and gpui-pre 0.3.15, but where one
+//! gpui-component 0.13.0, gpui-base 0.13.0 and gpui-pre 0.3.16, but where one
 //! names its version.
 
 /// Each line as (element-id prefix, homes, line). The first entry whose
@@ -89,7 +89,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
         ],
-        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so the focused default button, a Primary Button or one on the default button's own custom variant, is bordered in ThemeColor ring where it has a border width, and where it has none in a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.12.0 button/button.rs:957-959, focus_style; styled.rs:250-298, focus_style; native-theme-gpui README, Limits)",
+        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so the focused default button, a Primary Button or one on the default button's own custom variant, is bordered in ThemeColor ring where it has a border width, and where it has none in a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.13.0 button/button.rs:957-959, focus_style; styled.rs:261-309, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     (
         "basic.buttons.dialog_default",
@@ -195,7 +195,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
         ],
-        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so a focused Primary Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.12.0 button/button.rs:957-959, focus_style; styled.rs:250-298, focus_style; native-theme-gpui README, Limits)",
+        "not drawn: gpui-component styles a focused Button after the caller's style and gives no hook for it, so a focused Primary Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line inside it in its text colour at 60 %, with the band round it where the band is on (gpui-component 0.13.0 button/button.rs:957-959, focus_style; styled.rs:261-309, focus_style; native-theme-gpui README, Limits), and only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     // --- button: Widget Info's Copy, native_theme_gpui::variants::ghost_button ---------------
     (
@@ -526,7 +526,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
             "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
         ],
-        "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style)",
+        "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style), drawn only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     (
         "chrome.status_bar.toggle",
@@ -997,7 +997,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["button.body(FOCUS_VISIBLE).stroke.color"],
-        "not reachable: with gpui-component's band off, a focused Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line: inside it in its text colour at 60 %, but just outside it in ring on a link or a text Button and on its edge in ring on an upstream ghost Button; with the band on, its border is ring and the band is drawn round it (styled.rs, focus_style)",
+        "not reachable: with gpui-component's band off, a focused Button's border is ThemeColor ring where it has a border width, and where it has none a 1 px line: inside it in its text colour at 60 %, but just outside it in ring on a link or a text Button and on its edge in ring on an upstream ghost Button; with the band on, its border is ring and the band is drawn round it (styled.rs, focus_style); either only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)",
     ),
     (
         "",
@@ -1261,7 +1261,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.side_panel.settings.theme",
         &["combo_box.label(NONE).color"],
-        "not reachable: the Combobox's disabled colour lands before the caller's style (gpui-component/combobox.rs:1035-1042, refine_style)",
+        "not reachable: the Combobox's disabled colour lands before the caller's style (gpui-component/combobox.rs:1037-1044, refine_style)",
     ),
     (
         "chrome.side_panel.settings.theme",
@@ -1391,7 +1391,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "combo_box.field(OPEN).fill",
             "combo_box.field(OPEN|HOVER).fill",
         ],
-        "not reachable: an open Select draws ring and exposes no open state to style its fill by (gpui-component 0.10.0 select.rs:559, outline_visible; gpui-component 0.10.0 select.rs:596-598, ring)",
+        "not reachable: an open Select draws ring and exposes no open state to style its fill by (gpui-component 0.13.0 select.rs:560, outline_visible; gpui-component 0.13.0 select.rs:597-599, ring)",
     ),
     (
         "basic.drop_down.trigger",
@@ -1399,7 +1399,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "combo_box.field(OPEN).stroke.color",
             "combo_box.field(OPEN|HOVER).stroke.color",
         ],
-        "not reachable: an open Select edges itself in ring and exposes no open state to style (gpui-component 0.10.0 select.rs:559, outline_visible; gpui-component 0.10.0 select.rs:596-598, ring)",
+        "not reachable: an open Select edges itself in ring and exposes no open state to style (gpui-component 0.13.0 select.rs:560, outline_visible; gpui-component 0.13.0 select.rs:597-599, ring)",
     ),
     (
         "",
@@ -1465,7 +1465,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.trigger"],
-        "gpui: when gpui-component's band is drawn (Theme::focus_ring off where true, native-theme-gpui/colors.rs, focus_band; on there for a focus that followed a key press in a window under Root, native-theme-gpui/lib.rs, FocusBand), and whether the theme-drawn Checkbox, Radio, Slider and Switch (widgets/mod.rs, focus_seen, ThemeSource::ring) and the TabBar's focused tab (widgets/mod.rs, focus_followed_key, ThemeSource::ring) ring a focus that did not follow a key; a part's own ring by its own trigger (widgets/mod.rs, part_focus)",
+        "gpui: when gpui-component's band is drawn (Theme::focus_ring off where true, native-theme-gpui/colors.rs, focus_band; on there for a focus that followed a key press in a window under Root, native-theme-gpui/lib.rs, FocusBand), and whether the theme-drawn Checkbox, Radio, Slider and Switch (widgets/mod.rs, focus_seen, ThemeSource::ring) and the TabBar's focused tab (widgets/mod.rs, focus_followed_key, ThemeSource::ring) ring a focus that did not follow a key; a part's own ring by its own trigger (widgets/mod.rs, part_focus). gpui-component's own Button, Toggle, Checkbox, Radio and Switch draw their focus look, band or line, only while the last input was the keyboard, so after a key press and until the next pointer move or press, whatever the band's flag (gpui-component/styled.rs, is_focus_visible)",
     ),
     (
         "",
@@ -1480,7 +1480,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body"],
-        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:770, font_size; :780, font_family)",
+        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:879, font_size; :889, font_family)",
     ),
     (
         "basic.typography",
@@ -1500,7 +1500,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body.family"],
-        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:780, font_family)",
+        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:889, font_family)",
     ),
     (
         "basic.icons.large",
@@ -1902,7 +1902,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["input.text(DISABLED).color"],
-        "gpui: native_theme_gpui::geometry::input_fill's text colour for a disabled field, which gpui-base draws at half its alpha (gpui-base/input/base/element.rs:3792, opacity)",
+        "gpui: native_theme_gpui::geometry::input_fill's text colour for a disabled field, which gpui-base draws at half its alpha (gpui-base/input/base/element.rs:3930, opacity)",
     ),
     (
         "",
@@ -2183,12 +2183,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table.",
         &["list.header(HOVER).fill"],
-        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:2183-2226, render_th; demo::SectionFills)",
+        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:2340-2386, render_th; demo::SectionFills)",
     ),
     (
         "basic.table.",
         &["list.header(PRESSED).fill"],
-        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:2183-2226, render_th; demo::SectionFills)",
+        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:2340-2386, render_th; demo::SectionFills)",
     ),
     (
         "basic.table",
@@ -3579,7 +3579,7 @@ const COPY_OWN_PADDING: &str = "not drawn: the Copy button is a Size::Small Butt
 const FLAT_TOOL_BOX_CORNERS: &str = "not drawn: the Button is rounded by the push button's corners, button.body(NONE).corners, where stated, else the Theme's radius (demo::tool_button_box)";
 
 /// Why [`FLAT_FOCUS_HOMES`] are not drawn.
-const FLAT_FOCUS_RING: &str = "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style)";
+const FLAT_FOCUS_RING: &str = "not reachable: a focused Button's border is gpui-component's own focus style, ThemeColor ring, not a stroke the theme states for the state (styled.rs, focus_style), drawn only while the last input was the keyboard, so after a key press and until the next pointer move or press (gpui-component/styled.rs, is_focus_visible)";
 
 /// A flat button's label under the pointer, the Pages menu button's and the
 /// side-panel toggle's.

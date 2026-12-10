@@ -1,6 +1,7 @@
-//! egui toolkit connector for native-theme (target: **egui 0.37.0**). In this crate's
+//! egui toolkit connector for native-theme (target: **egui 0.38.0**). In this crate's
 //! documentation and comments, an egui-family line cited without a version, written before
-//! 0.7.2, is egui 0.36.2's.
+//! 0.7.2, is egui 0.36.2's. An egui-family line cited without a version, written from 0.7.2
+//! to 0.8.1, is egui 0.37.0's.
 //!
 //! `native-theme-egui` themes an egui application from a [`native_theme`] theme: the OS's
 //! own, read at run time, or one of native-theme's bundled presets. One call,

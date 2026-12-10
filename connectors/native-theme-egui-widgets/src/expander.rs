@@ -55,10 +55,12 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 /// Where the theme states none of those four fields, or with no atlas
 /// installed, it is egui's own `CollapsingHeader` (in the expander scope with
 /// [`native_theme_egui::expander_icon`] where an atlas is installed): one line
-/// of title, never wrapped, and no frame. Either way the open state lives in
-/// egui's `CollapsingState` under the header's id, so it animates and persists
-/// as egui's does, and the body is drawn in the style the expander is shown
-/// in, not in the header's `Role::Expander` cell.
+/// of title, never wrapped, and no frame. egui 0.38 builds that stock header
+/// from atoms with the same geometry, which the source test
+/// `the_painted_widgets_are_still_needed` checks. Either way the open state
+/// lives in egui's `CollapsingState` under the header's id, so it animates and
+/// persists as egui's does, and the body is drawn in the style the expander is
+/// shown in, not in the header's `Role::Expander` cell.
 #[must_use = "You should call .show()"]
 pub struct Expander {
     title: egui::WidgetText,

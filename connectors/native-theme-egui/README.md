@@ -68,14 +68,14 @@ or the API reference on docs.rs):
 
 | Crate | Required |
 |---|---|
-| `egui` | 0.37.0 |
-| `skrifa` | 0.44.0 |
-| `eframe` (dev-dependency: the showcase) | 0.37.0 |
-| `egui_extras` (dev-dependency: the showcase) | 0.37.0 |
-| `egui_kittest` (dev-dependency: the showcase's tests) | 0.37.0 |
+| `egui` | 0.38.0 |
+| `skrifa` | 0.49.0 |
+| `eframe` (dev-dependency: the showcase) | 0.38.0 |
+| `egui_extras` (dev-dependency: the showcase) | 0.38.0 |
+| `egui_kittest` (dev-dependency: the showcase's tests) | 0.38.0 |
 | `rust-version` | 1.95 |
 
-`egui = "0.37.0"` accepts 0.37 patch updates (`>=0.37.0, <0.38.0`). Because
+`egui = "0.38.0"` accepts 0.38 patch updates (`>=0.38.0, <0.39.0`). Because
 Cargo cannot unify two semver-incompatible `egui` versions, each minor of
 `egui` corresponds to a breaking release line of `native-theme-egui`.
 
@@ -84,14 +84,14 @@ and ran this connector's tests (in all three feature configurations), clippy
 and docs against; the script writes the line:
 
 <!-- compat:begin -->
-Verified against ecolor 0.37.0, eframe 0.37.0, egui 0.37.0, egui-wgpu 0.37.0, egui-winit 0.37.0, egui_extras 0.37.0, egui_kittest 0.37.0, emath 0.37.0, epaint 0.37.0, epaint_default_fonts 0.37.0 and kittest 0.5.0 on 2026-12-02.
+Verified against ecolor 0.38.0, eframe 0.38.0, egui 0.38.0, egui-wgpu 0.38.0, egui-winit 0.38.0, egui_extras 0.38.0, egui_kittest 0.38.0, emath 0.38.0, epaint 0.38.0, epaint_default_fonts 0.38.0 and kittest 0.5.0 on 2026-12-10.
 <!-- compat:end -->
 
 ## Quick start
 
 ```toml
 [dependencies]
-eframe = "0.37.0"
+eframe = "0.38.0"
 native-theme-egui = { version = "0.8", features = ["native"] }
 ```
 
@@ -494,7 +494,7 @@ fn spinner(ui: &mut egui::Ui, anim: &AnimatedIcon) {
 
 ## Limits
 
-egui 0.37.0 cannot show everything a platform theme states: some values have
+egui 0.38.0 cannot show everything a platform theme states: some values have
 no `Style` field (an accent colour, a text colour per role), and some parts
 egui draws in a way no style changes (a `Window` or `Modal` only fades in; a
 `Slider` draws no tick marks). Each such value is a [`mapping.toml`](mapping.toml)
@@ -564,11 +564,52 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   and a submenu's arrow end `menu.item(NONE).padding.left` from the right
   edge. A submenu opens egui's 2.0 points from its menu (`MenuConfig`, no
   theme value).
-- **Tables:** `TableBuilder` fills a hovered row cell by cell and draws no
-  outline round it, and its column line runs through header and body alike;
-  a hovered row's outline (`list.highlight(HOVER).stroke.color`) and the
-  header's section line are drawn where the application paints them, as the
-  showcase does.
+- **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
+  `egui_table` table, which reads the same style) draws the header's fill, the
+  line under it, the column lines and the row's padding from the theme. To
+  leave a part out, set its field of `ui.visuals_mut().table` inside the scope.
+  - *Heights:* egui 0.38 takes inner heights. A row of the theme's height,
+    `list.row(NONE).min_size[1]`, is that height less the top and bottom of
+    `visuals.table.cell_margin`; a header's, `list_header_height`, is also less
+    the width of the line under it, and never below the title's line.
+  - *Frame:* the list's frame stays the application's, since egui_extras' own
+    outline leaves the table's scroll bar outside it. Put one `Frame` round the
+    table with `list.container(NONE)`'s fill, stroke and corners (`fill_of`,
+    `stroke_width_of`, `stroke_color_of`, `radius_of`), which encloses the
+    scroll bar. Set `visuals.table.corner_radius` to the frame's inner radius
+    on the corners the cells touch: all four, or the left two where the scroll
+    bar takes room. Add the rows with `TableBody::rows`, which rounds the last
+    row's fill.
+  - *Stripes:* tables are striped by default in egui 0.38;
+    `TableBuilder::striped(false)` turns it off.
+  - *Not drawn from the theme:*
+    - the titles' colour and font: set each title's own;
+    - a hovered or pressed header section's fill;
+    - a colour of its own for the line between two header sections: one column
+      line runs through header and body;
+    - a pressed row's fill, a hovered row's outline and the fill of a hovered
+      selected row;
+    - the margin and corners of a row's highlight, and an unfocused view's
+      selection;
+    - a header side padded less than the row's, which shows the row's padding.
+  - *Drawn differently:*
+    - the lines take their width as space, so a header sized to its content is
+      taller by the line under it;
+    - no row fill covers that line, so a translucent one shows what is behind
+      the table;
+    - a column's resize line fades to the hovered widget's stroke under the
+      pointer, and takes the active widget's while it is dragged;
+    - a scrolled table in a rounded frame leaves a band below it, the frame's
+      inner radius rounded up: egui clips a scroll area to a rectangle, rounds
+      only the header's and the last row's fills, and `TableBuilder` has no
+      `scroll_bar_rect`, so without it a cut row and the scroll bar cover the
+      frame's bottom corners. An application with a rounded frame does the same:
+      the frame's `inner_margin.bottom`, and square bottom corners in
+      `visuals.table.corner_radius`, while the rows do not fit.
+  - The date picker's calendar keeps egui's look: the list's style does not
+    reach it.
+- **Embedded views:** around an `EmbeddedView` native-theme themes egui and the
+  view's focus ring, not the view.
 - **Buttons:** egui fills and letters a selected `Button` from
   `visuals.selection` in every state, so a checked tool button's hovered and
   pressed looks come from `toolbar_button_checked`, for `Button::fill` and

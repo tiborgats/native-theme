@@ -1883,6 +1883,26 @@ model, the platform presets and the three connectors
       egui 0.38 is a connector upgrade with its own rationale, as 0.37's was (the
       first sub-entry above), and is not part of 0.8.1.
 
+      *0.8.2 (2026-12-03, d548f188c):* egui, eframe, egui_extras, egui_kittest and
+      epaint_default_fonts 0.38.0 are taken, and jiff 1.0 with them (1.0.3 in
+      `Cargo.lock`; egui_extras 0.38.0 takes jiff 1.0, the copy the egui connector's
+      tests share). skrifa moved to 0.49.0, epaint 0.38.0's own requirement, and stays
+      listed, 0.50.0 its newest. windows, windows-version, notify, ashpd and fontdb
+      are as they were.
+
+      *GPUI Kit 0.13.0 (2026-12-09):* `taffy` 0.16.1 (was 0.15.1) and `tree-sitter`
+      0.27.2 (was 0.26.13) came with GPUI Kit 0.13.0: gpui-pre 0.3.16 and gpui-fast
+      0.1.22 take taffy, gpui-component 0.13.0 takes tree-sitter. jiff 0.2 (0.2.46 in
+      `Cargo.lock`) beside 1.0 is gpui-pre 0.3.16's; gpui-base, gpui-component and
+      gpui-fast take jiff 1.0.
+
+      *0.8.2 K (2026-12-09, the full check at e9abab44a):* seven listed: ashpd 0.14.3,
+      fontdb 0.24.0, notify 9.0.0, skrifa 0.50.0, windows 0.101.0 and windows-version
+      0.101.0 as above, and resvg 0.51.0, new: a release outside native-theme's `0.50`
+      requirement that also declares Rust 1.89, above the workspace's 1.88
+      (`cargo update --dry-run --verbose`), so it waits for a raised floor, as notify 9
+      does. jiff is no longer listed: the release's refresh took 1.1.1.
+
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
 - [ ] [v0.7.x] From M4's final review (P2-2, 2026-10-13):
@@ -2493,6 +2513,35 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 
 ---
 
+### Model: a hover's timing (2026-12-03)
+
+- [ ] [0.8.x] Breeze animates a scroll bar's hover
+      (`kstyle/animations/breezescrollbarengine.cpp`, KDE/breeze; its duration was not
+      read), and no preset states a hover transition. Once one does, egui 0.38's
+      `Style::hover_highlight` is the route in the egui connector, which leaves it
+      unwritten today (`connectors/native-theme-egui/mapping.toml`, `[unwritten]`).
+      Splitters were not checked. Found in the egui 0.38 move (0.8.2).
+
+### Model: whether a table shows a grid or stripes by default (2026-12-03)
+
+- [ ] [0.8.x] The model states a grid colour (`list.grid_color`) and an alternate row's
+      fill (`list.row(NONE; alternate=true).fill`), but not whether a platform's tables
+      show a grid or stripes by default. The egui 0.38 move (0.8.2) read this on no
+      platform. `docs/platform-facts.md` (§2.15) already answers two parts: Qt's
+      `QTableView` shows its grid by default (`grid_color`, KDE), and Material 3 has no
+      row striping (`alternate_row_background`). Gather the rest, then decide whether the
+      model states it.
+
+### Model: a tooltip that moves between neighbours (2026-12-09)
+
+- [ ] [0.8.x] gpui-base 0.13.0 adds `TooltipDefaults::with_move_transition`
+      (`src/tooltip.rs`), for a tooltip that moves between neighbouring controls. The
+      model states no rule for such a move, and no platform fact was read for it; the
+      gpui connector installs the tooltip's show delay and leaves this setting to the
+      application. Gather what each platform does, then decide whether the model
+      states it; once it does, `with_move_transition` is the gpui connector's route.
+      Found in the GPUI Kit 0.13.0 move (0.8.2).
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
@@ -2587,6 +2636,27 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       > which needs the `experimental` feature. Could the cap be made optional,
       > for example a `Style` or `Visuals` switch, so a style's stated radius is
       > drawn as stated?
+
+- [ ] [0.8.x] **The table row's padding is skipped on kde-breeze.** The four
+      `list.row(NONE).padding` rows of `connectors/native-theme-egui/mapping.toml` carry
+      `not_on = ["kde-breeze"]`, where the 0.7.2 leaf (`list.border.padding`) was placed.
+      0.8.0's kde-breeze preset states that padding, so Widget Info and T10 skip it there.
+      The drawn value is tested
+      (`the_list_cells_table_margin_is_the_table_rows_padding`). Found in the egui 0.38
+      move (0.8.2).
+- [ ] [upstream] **egui_extras' table outline leaves the scroll bar outside.**
+      egui_extras 0.38 draws a table's outline round the cells and leaves the table's own
+      scroll bar outside it (the `visuals.table.outer_stroke.width` line of
+      `connectors/native-theme-egui/mapping.toml`), so the list's frame stays the
+      application's. Read it again at the next egui.
+- [ ] [upstream] **A scrolled table in a rounded frame needs a band below it.**
+      egui_extras 0.38's `TableBuilder` has no `scroll_bar_rect`, and egui rounds the
+      header's and the last row's fills alone (egui-0.38.0 `src/style/table_style.rs`,
+      `corner_radius`), so a row the view cuts is square. The showcase's Theme Map
+      therefore ends its view where the frame's bottom arcs begin
+      (`pages/theme_map.rs`, `show`). The row needs the rounding and the bar the
+      `scroll_bar_rect`, so the band goes when both have landed. Read it again at the next
+      egui.
 
 ### native-theme-gpui connector
 
@@ -2903,6 +2973,15 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       > Cargo's version-aware resolution keeping 0.1.19. Could gpui-fast-macros
       > declare its `rust-version`, or keep such a change out of a patch release?
 
+      *GPUI Kit 0.13.0 (2026-12-09):* gpui-fast-macros 0.1.22 calls
+      `line.strip_prefix(' ').unwrap_or(&line)` in its place (gpui-fast-macros 0.1.22
+      `src/derive_inspector_reflection.rs:170`) and still declares no `rust-version`;
+      gpui-fast 0.1.22 requires `^0.1.22` of it. gpui-pre-macros 0.3.16 still calls
+      `line.trim_prefix(' ')` (`src/derive_inspector_reflection.rs:169`). The 0.13.0
+      release notes say "Rust 1.100 is the minimum" (#4332). Whether 0.1.22's closure
+      builds below Rust 1.100 was not measured. The draft above is about 0.1.20 and
+      the resolve of an earlier GPUI Kit, and is unchanged.
+
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
 - [ ] [upstream] a `ghost_hover` / `ghost_hover_foreground` token pair separate from
@@ -3072,6 +3151,14 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       button's size (gpui-component 0.9.1 `src/button/button_icon.rs:116-131`), a
       `TitleBar`'s window controls are hit-tested by the OS on Windows
       (`src/title_bar.rs:222-224`) and `on_close_window` is Linux-only (`:100-102`).
+      *GPUI Kit 0.13.0 (2026-12-09):* the `Button::icon` part is still so (gpui-component
+      0.13.0 `src/button/button_icon.rs`, `ButtonIcon`'s render, `:116-131`, the file
+      unchanged). The `TitleBar` part changed: the new `TitleBar::window_controls(false)`
+      hides the built-in minimize, maximize and close buttons on Windows and Linux
+      (`src/title_bar.rs:64-75`), so a title bar shown inside a window can leave them
+      out; the controls it does draw are still hit-tested by the OS on Windows
+      (`:288-290`), and `on_close_window` is still Linux-only (`:112-123`). The gpui
+      showcase's `TitleBar` info names `window_controls(false)`.
 - [ ] [upstream] `Checkbox` and `Radio` draw their unchecked border with `theme.input`
       (`checkbox.rs:238`, `radio.rs:188`), the *text input's* border colour.
       native-theme records `checkbox.unchecked_border_color` separately and the
@@ -3082,6 +3169,14 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       a checkbox border token.
       *GPUI Kit 0.9.1 (2026-11-17):* still so; gpui-component 0.9.1 draws the unchecked
       border with `theme.input` (`src/checkbox.rs:249`, `src/radio.rs:196`).
+      *GPUI Kit 0.13.0 (2026-12-09):* changed: the unchecked border is now
+      `muted_foreground`, no longer the input's border token (gpui-component 0.13.0
+      `src/checkbox.rs`, `unchecked_border_color`, `:260-262`, which the check box and
+      the radio both call, `src/checkbox.rs:294`, `src/radio.rs:202`; release notes:
+      "raise the contrast of unchecked `Checkbox` and `Radio` borders", #4384). There
+      is still no check box border token, so gpui-component's own check box and radio
+      still cannot take `checkbox.unchecked_border_color`; the gpui showcase's Widget
+      Info claims their border at `muted_foreground`.
 - [ ] [1.0] Whether any platform scales a control's corner radius with its control
       size. platform-facts records one `border.corner_radius` per widget on all
       four platforms (§2.3 and the per-widget tables), and records size classes
@@ -3450,6 +3545,19 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       fills, the titles' padding), `ListItem` and `DataTable` (the row's outline, the
       header's separators), `Slider` (the handle's outline) and `Select` (the open
       fill). Drafted when the maintainer sends them.
+      *GPUI Kit 0.13.0 (2026-12-09):* request (3) is met for `selection` and open for
+      `list_active` and `table_active`: a stated `selection.background` is used as
+      given, only the fallback derived from `primary` is capped at 0.3, and
+      `list_active` and `table_active` are still capped at 0.2 (gpui-component 0.13.0
+      `src/theme/schema.rs`, `:1056-1067` and `:1068-1078`). The connector writes back
+      only those two since 0.8.2 (`connectors/native-theme-gpui/src/colors.rs`,
+      `CappedNatives`). Request (4) is met for five controls: `Button`, `Toggle`,
+      `Checkbox`, `Radio` and `Switch` draw their focus look only while the focus is
+      theirs and the last input was the keyboard (`is_focus_visible`, `pub(crate)`,
+      `src/styled.rs:248-257`); text fields, `Select` and `Combobox` still ring on any
+      focus (`src/select.rs:600-603`, `src/combobox.rs:1048-1051`), so `FocusBand`
+      stays. For those five it is replaced by the request in *gpui: the focus look of
+      upstream's five controls* below.
 - [ ] [upstream] gpui-component: a hover style, fill and border, for the
       trigger of `Select` and `Combobox` (0.10.0 `select.rs:578-597`,
       `combobox.rs:1025-1042`); until then `combo_box.hover_background` and
@@ -4709,6 +4817,12 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       `overflow_*_scroll` listener (`src/elements/div.rs:3385`, the bubble-phase
       listener `:3400-3401`) still moves every scroller under the pointer and stops none
       (`HitboxId::should_handle_scroll`, `src/window.rs:822`).
+      *GPUI Kit 0.13.0 (2026-12-09):* changed in part: gpui-base 0.13.0's `ScrollBounce`
+      records a `ScrollKey` for a `VirtualListScrollHandle`, so the area that scrolls a
+      virtual list keeps the wheel inside a scrolling page
+      (`src/scroll_bounce.rs:146-167`, `:262-289`; release notes #4363). No scroll chaining was found: upstream's test
+      `the_innermost_area_takes_the_whole_gesture` is still there (`:1023`). gpui-pre
+      0.3.16's `HitboxId::should_handle_scroll` is `src/window.rs:838`.
 - [ ] [upstream] Additional PRs as gaps are discovered during connector implementation
 - [ ] [1.0] Left open by the v0.5.9 showcase-layout work
       ([archive](archive/todo_v0.5.9_showcase-layout.md)):
@@ -5139,6 +5253,16 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       one (`:3362-3369`; *platform-facts: a misspelled word's mark* above). The scheme
       states no `error`, so it is the theme's `red` (`src/highlighter/registry.rs:360-362`),
       which the gpui showcase's spell-checked Input shows (`info::inputs::with_spelling`).
+      *GPUI Kit 0.13.0 (2026-12-09):* still so: the scheme's status colours are unchanged
+      (gpui-component 0.13.0 `src/theme/default-theme.json` changed only in the
+      selection, `:65` and `:273`), and so are the fallbacks
+      (`src/highlighter/registry.rs` changed only in its `singleton`, `:546-575`). The
+      underline's colours are `src/input/input.rs:713-717`. New in gpui-base 0.13.0,
+      diagnostic tags: a `Hint` tagged unnecessary or deprecated gets no underline,
+      deprecated code is struck through and unnecessary code faded (gpui-base 0.13.0
+      `src/input/base/element.rs`, `diagnostic_highlight_style`, `:45-71`; release
+      notes #4239). The underline is still 1 px and wavy (`:60-64`), and a misspelled
+      word still takes it as an error with no tags (`:3486-3491`).
 
 ### gpui: the widgets' own icons under SF Symbols and Segoe Fluent
 
@@ -5191,6 +5315,10 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       slider to upstream's keys and actions: about half a day by estimate. The page
       step of ten is a toolkit's literal with no desktop's fact behind it
       (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T5).
+      *GPUI Kit 0.13.0 (2026-12-09):* still so; upstream's keys and `SetValue` run on
+      `gpui_base::Slider` alone (gpui-base 0.13.0 `src/slider.rs`: the `"pageup"` key
+      `:609`, `SetValue` `:815`, the `Release` after a key `:552`). New in 0.13.0:
+      `SliderState::set_min`, `set_max` and `set_step` (`:313-345`).
 
 ### gpui showcase: a layout-direction switch
 
@@ -5232,6 +5360,97 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       them at 1.04 or less. The test was removed, and no repository tool recomputes
       the figures, so a preset or mapping change can make them false unseen. A kept
       check that recomputes them is open work.
+
+### gpui: the focus look of upstream's five controls
+
+- [ ] [upstream] From GPUI Kit 0.13.0 gpui-component's `Button`, `Toggle`, `Checkbox`,
+      `Radio` and `Switch` show their focus look only while they have the focus and the
+      last input was the keyboard (gpui-component 0.13.0 `src/styled.rs`,
+      `is_focus_visible`). The connector cannot reach that rule: `is_focus_visible` is
+      `pub(crate)` and reads the window's input kind, and no setting, style or plugin
+      reaches it. So under a theme whose ring shows on any focus (`Always`) those five
+      draw no focus look after a click, and their look ends at the next pointer move
+      while the focus stays, where Breeze and WinUI keep the ring until the focus moves
+      (`docs/platform-facts.md`, `focus_ring_keyboard_only`). The connector's README
+      states it (*Limits*, *Focus look*). The request to upstream, not sent without the
+      maintainer's approval: let the application decide whether a focused control shows
+      its focus look, so that a theme's rule (any focus; a key's focus kept until it
+      moves) can be followed. For these five it replaces request (4) of *GPUI Kit, from
+      issue #4* above. Found in the GPUI Kit 0.13.0 move (0.8.2).
+
+### gpui showcase: the menu-bar popup stays in the window on GPUI Fast
+
+- [ ] [0.8.x] With GPUI Fast, upstream's `AppMenu` popup extends beyond the window
+      (gpui-component 0.13.0 `src/menu/app_menu_bar.rs:312`), and the gpui showcase's
+      own menu-bar popup stays in it, a plain layer
+      (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs`,
+      `MENU_POPUP_WINDOW_MARGIN`). Opting it in would need the closing listener inside
+      the layer (gpui-fast 0.1.22 `src/fast/beyond_window/mod.rs:191-193`) and a second
+      code path; at the showcase's 1280 × 720 its menus fit in the window, so the
+      difference shows only in a window made too small for them. The work left: the
+      popup on GPUI Fast as upstream's is. Seen on this desktop on 2026-12-09 (KDE
+      Plasma 6, Wayland): a capture of a GPUI Fast window leaves out the popups that are
+      on a surface of their own (gpui-component's popover, hover card and
+      `Button::tooltip`'s tooltip), so `scripts/capture_window.sh`, which captures the
+      active window, cannot capture them. Found in the GPUI Kit 0.13.0 move (0.8.2).
+
+### gpui: the description list's label cells end short of their rows
+
+- [ ] [upstream] Since GPUI Kit 0.13.0 a label cell of gpui-component's
+      `DescriptionList` is as tall as its own text, so its fill and its divider end
+      short of a row that a taller value makes: the label and its item are `h_full` in
+      a centred row (gpui-component 0.13.0 `src/description_list.rs`,
+      `DescriptionList`), and taffy 0.16.1 no longer resolves a percentage against a
+      height that comes from the box's own content (taffy 0.16.1
+      `src/compute/flexbox.rs`, `known_cross_size_is_definite`). Measured on
+      2026-12-09: 3 px short on the screen at scale 1 under kde-breeze, 2.5 px in a test
+      window at scale 2 under five presets. The gpui showcase's Widget Info states it
+      (`connectors/native-theme-gpui/examples/showcase-gpui/info/data.rs`,
+      `description_list`, "label height"), and a test holds it
+      (`the_description_label_cell_is_less_tall_than_its_row`), so that it fails when
+      upstream repairs the list. The report for upstream, not sent without the
+      maintainer's approval: the label and its item need a height that does not rest on
+      a percentage (a stretched item). Found in the GPUI Kit 0.13.0 move (0.8.2).
+
+### gpui: the theme-drawn vertical separator takes no height in a row as tall as its content
+
+- [ ] [0.8.x] `widgets::Separator::vertical` is a line as tall as its container
+      (`h_full`). Measured on GPUI Kit 0.12.0 and 0.13.0 alike (a probe test beside a
+      40 px box, not committed, 2026-12-09): 0 px tall in a row whose height comes from
+      its content, the row's height in a row of stated height or inside a
+      `self_stretch` box. gpui-component's own vertical separator is `h_full` too
+      (gpui-component 0.13.0 `src/separator.rs`). Since 0.8.2 the widget's doc says so
+      (`connectors/native-theme-gpui/src/widgets/separator.rs`, `Separator::vertical`).
+      The work left: whether the line should stretch by itself, which a row wants and a
+      column does not. Found in the GPUI Kit 0.13.0 move (0.8.2), older than it.
+
+### gpui showcase: a number sample with bounds
+
+- [ ] [0.8.x] From GPUI Kit 0.13.0 a number field with bounds disables its step button
+      at `min` or `max` (gpui-base 0.13.0 `src/number_input.rs`, `NumberInput`,
+      `is_number_step_at_bound`), its glyph `muted_foreground` at half (gpui-component
+      0.13.0 `src/input/number_input.rs`). The gpui showcase draws it only in the
+      Preferences sheet (the text scale, bounds 1.0 and 2.25), whose Widget Info states
+      it; the showcase's two number samples state no bounds
+      (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs`, `number_input`).
+      The work: a
+      bounded number sample whose disabled step button is drawn in the theme's disabled
+      colours. Found in the GPUI Kit 0.13.0 move (0.8.2).
+
+### gpui showcase: what `0.13.0` draws that no sample shows
+
+- [ ] [0.8.x] GPUI Kit 0.13.0 draws parts that no sample of the gpui showcase shows,
+      recorded in the move since each is opt-in, takes the caller's values or reuses a
+      look a sample shows: a `DataTable`'s frozen rows (drawn as body rows) and `th_bg`
+      (a header fill the caller gives; gpui-component 0.13.0 `src/table/delegate.rs`,
+      `TableDelegate::th_bg`); diagnostic tags (gpui-base 0.13.0
+      `src/input/base/element.rs`, `diagnostic_highlight_style`); the Markdown inline
+      tags (`<code>`, `<kbd>`, `<samp>`, `<ins>`, `<var>`, `<a href>`), `align`, `<dt>`
+      and `<dd>` (gpui-base 0.13.0 `src/text/format/markdown.rs`); the broken image, an
+      icon and the alt text (`src/text/inline_flow.rs`); a submenu (gpui-component 0.13.0
+      `src/menu/popup_menu.rs`); an avatar's picture, cropped to fill
+      (`src/avatar/avatar.rs`). The work: show each where a sample can, with its Widget
+      Info. Found in the GPUI Kit 0.13.0 move (0.8.2).
 
 ---
 
@@ -5423,6 +5642,10 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       (4) gpui on gpui-pre (from code and arithmetic, M9c T9b round 1; the iced showcase's bar keeps inside its frame since then, ledger M9-158): the Basic list is a `geometry::list` box, rounded and `overflow_hidden` (`connectors/native-theme-gpui/src/geometry.rs:699-706`), whose `List` fills it (`size_full`, gpui-component 0.8.0 `src/list/list.rs:544-549`) and lays gpui-base's `Scrollbar` over itself (`:612-614`; absolute and full size, gpui-base 0.8.0 `src/scrollbar.rs:1281-1285`). gpui-base paints the track as a square quad `scrollbar.groove_width` wide at the right edge, the full height (`:1422-1446`, painted at `:1625`). gpui-pre's content mask is the box's inside as a rectangle (gpui-pre 0.3.9 `src/style.rs:638-678`), so the track's square corners lie in the inside's corners, `ri·√2` from the inner arc's centre (`ri` = `list.border.corner_radius` − `line_width`). gpui-pre paints a box's border after its children (`src/style.rs:742-755`), so the line stays whole; what shows is a nub past the frame's outer edge `r`. Shown at rest (`ScrollbarMode::Always`, `connectors/native-theme-gpui/src/lib.rs:337-341`): material-3 15.56 against 12 (+3.56), the ten r 8 / w 1 presets 9.90 against 8 (+1.90), kde-breeze 5.66 against 5 (+0.66), windows-11 4.24 against 4 (+0.24, a transparent track). While scrolling only (`Scrolling`): adwaita 11.31 against 9 (+2.31), ios-13 13.44 against 10 (+3.44), macos-tahoe 7.78 against 6 and macos-monterey 6.36 against 5 (transparent tracks). The thumb, inset `(groove − thumb) / 2` from the right and the top and rounded by `defaults.border.corner_radius` clamped to half its width (`connectors/native-theme-gpui/src/base_layer.rs`, `scrollbar_geometry`; gpui-base `:1209-1240`, `:1603-1607`), crosses only on ios-13, while shown: 10.69 against 10. GPUI Fast clips the box's children to its curved padding edge, so none of this shows there. It is the List case of the [upstream] entry "File the gpui-kit issue: gpui-pre clips a rounded box's children to a rectangle"; no gpui code changes for it.
       *Issue #4 (0.7.1):* kde-breeze's track is transparent now, as windows-11's is: its
       +0.66 nub no longer shows.
+      *Fixed (0.8.2, 2026-12-03):* items (1) and (2): the list's scroll bar ends where its
+      outer side meets the frame's arcs (`ScrollArea::scroll_bar_rect`, `pages/basic.rs`,
+      `fn list`, `arc_inset`), held under material-3 and kde-breeze by
+      `the_basic_lists_scroll_bar_keeps_inside_the_frames_corners`. Items (3) and (4) stay.
 
 ### egui: the font plan reads the light variant's families only
 - [ ] [1.0] Latent: `from_preset`, `SystemThemeExt::to_egui_atlas` and the builders' documented route build the font plan from the light variant alone, `FontPlan::from_system(&light)` (`connectors/native-theme-egui/src/ext.rs:274`, `:420`), and the atlas draws both schemes in those two faces, so a dark variant whose `defaults.font.family` or `defaults.mono_font.family` is another family is drawn in the light variant's, and no `Note` says so. No bundled preset or OS reader gives the variants other families: every preset states the same two families in both, and the KDE, GNOME, Windows and macOS readers fill both variants from one source (the M9c T10 review, item 3c). The egui showcase names the face drawn in that case (`demo::DrawnFamilies::drawn_at`, M9c T10 fix round 1). Decide before 1.0 whether the plan loads the dark variant's families too, which the never-`Name` invariant (`docs/archive/todo_v0.6.0_egui-connector-spec.md` §8.1) leaves to egui's two families, so their faces would change with the scheme, or records a `Note` for a dark family it does not load.
@@ -5598,6 +5821,11 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       accent differs from AppKit's pale variant (a fit on two accents is not built: a probe pass over the other six
       `AppleAccentColor` values would settle it); a palette accent's alpha is replaced in the focus ring and the
       disabled switch track (no source); 19 reader colours are checked only by the live CI run.
+- [ ] [0.8.x] **material-3**'s list frame: `docs/platform-facts.md` §2.15 gives Material's list no outline
+      (`border.color` none, `border.line_width` 0) and no rounded corners (`border.corner_radius` 0), while the
+      preset's `fn list` (`native-theme/src/presets/material.rs`) gives the list's container the default border, a
+      1 px line (`BORDER_WIDTH`) and a radius of 12 (`CORNER_RADIUS`), from 0.7.2's `resolve_border_inheritance`. To
+      settle: which is right.
 - [ ] [0.8.x] **material-3**: about 110 0.7.2 keys are carried `(uncited)` in `material.rs`; five state colours (expander
       hover; link hover, pressed and disabled; scroll bar pressed handle) have no source for what they become under a
       seed; whether `surface_bg` reaches the menu panel (the popover's token in Material) is not settled; many fields are

@@ -9,29 +9,29 @@
 [advisories]
 ignore = [
     # instant 0.1.13, unmaintained, no patched release; reached through
-    # gpui-base and gpui-component 0.12.0 (native-theme-gpui's GPUI Kit).
+    # gpui-base and gpui-component 0.13.0 (native-theme-gpui's GPUI Kit).
     "RUSTSEC-2024-0384",
     # paste 1.0.15, unmaintained, no patched release; reached through
-    # gpui-component 0.12.0 (native-theme-gpui's GPUI Kit), rav1e 0.8.1
+    # gpui-component 0.13.0 (native-theme-gpui's GPUI Kit), rav1e 0.8.1
     # (ravif 0.13.0, image 0.25.10's) and, on Apple targets, metal 0.32.0
     # (wgpu-hal 27.0.4, native-theme-iced's wgpu).
     "RUSTSEC-2024-0436",
     # rustls-pemfile 2.2.0, unmaintained, no patched release; reached through
-    # gpui-pre-reqwest 0.12.15, which gpui-kit-assets 0.12.0 (native-theme-gpui's
+    # gpui-pre-reqwest 0.12.15, which gpui-kit-assets 0.13.0 (native-theme-gpui's
     # GPUI Kit) depends on only under `cfg(target_family = "wasm")`, so no
     # target the workspace builds compiles it.
     "RUSTSEC-2025-0134",
     # rustybuzz 0.20.1, unmaintained, no patched release; reached only through
     # usvg 0.45.1, of resvg 0.45.1, which iced_tiny_skia 0.14.1 and iced_wgpu
-    # 0.14.0 (native-theme-iced's iced) and egui_extras 0.37.0 (a
-    # dev-dependency of native-theme-egui) depend on. GPUI's usvg 0.49.0 does
-    # not depend on it.
+    # 0.14.0 (native-theme-iced's iced) depend on. GPUI's usvg 0.49.0 and
+    # egui_extras 0.38.0's usvg 0.50.0 do not depend on it.
     "RUSTSEC-2026-0206",
     # ttf-parser 0.25.1, unmaintained, no patched release; reached through
     # fontdb 0.23.0 (cosmic-text 0.15.0 and 0.19.0, native-theme, usvg
-    # 0.45.1), gpui-pre 0.3.15, gpui-fast 0.1.20, rustybuzz 0.20.1,
-    # owned_ttf_parser 0.25.1 (ab_glyph 0.2.32, sctk-adwaita 0.10.1) and
-    # iced_fonts_macros 0.3.0 (iced_aw 0.14.1). fontdb 0.24.0 no
+    # 0.45.1), gpui-pre 0.3.16, gpui-pre-wgpu 0.3.16, gpui-fast 0.1.22,
+    # gpui-fast-wgpu 0.1.22, rustybuzz 0.20.1, owned_ttf_parser 0.25.1
+    # (ab_glyph 0.2.32, sctk-adwaita 0.10.1) and iced_fonts_macros 0.3.0
+    # (iced_aw 0.14.1). fontdb 0.24.0 no
     # longer depends on it, but cosmic-text 0.15 and 0.19 (iced's and GPUI's
     # text stacks) require fontdb 0.23, and native-theme stays on 0.23 by its
     # own choice (native-theme/Cargo.toml, `fontdb`) to share their copy.
@@ -49,13 +49,6 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    # chrono 0.4.45, unmaintained, no patched release (every version is
-    # affected); reached only through native-theme-gpui's GPUI Kit: gpui-pre
-    # 0.3.15 and gpui-pre-scheduler 0.3.15 (gpui-base, gpui-component and
-    # gpui-fast use jiff 1.0), so on Linux, macOS and Windows a build without
-    # the connector's and gpui-kit's `gpui-pre` feature holds none. No
-    # workspace crate depends on it.
-    "RUSTSEC-2026-0543",
 ]
 
 [output]

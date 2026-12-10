@@ -66,9 +66,10 @@ use gpui_component::{
     h_flex,
     hover_card::HoverCard,
     input::{
-        Editor, EditorState, Input, InputGroup, InputGroupAddon, InputGroupAddonAlignment,
-        InputGroupButton, InputGroupText, InputGroupTextarea, InputState, InputToken, NumberInput,
-        OtpInput, OtpState, SpellChecker, Textarea, TextareaState,
+        Editor, EditorState, InlayHintProvider, Input, InputGroup, InputGroupAddon,
+        InputGroupAddonAlignment, InputGroupButton, InputGroupText, InputGroupTextarea, InputState,
+        InputToken, NumberInput, OtpInput, OtpState, Rope, RopeExt as _, SpellChecker, Textarea,
+        TextareaState,
     },
     kbd::Kbd,
     label::Label,
@@ -91,7 +92,7 @@ use gpui_component::{
     separator::Separator,
     setting::{
         NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, SettingSection,
-        Settings,
+        Settings, SettingsState,
     },
     sheet::Sheet,
     shimmer::ShimmerText,
@@ -113,6 +114,7 @@ use gpui_component::{
     tree::{Tree, TreeState},
     v_flex,
 };
+use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
 use native_theme::WidgetState;
 use native_theme::icons::IconSet;
 use native_theme_gpui::icons::with_spin_animation;
@@ -134,11 +136,12 @@ use crate::support::{
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
     CHROME_SPLITTER_LINE, CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON,
-    FEEDBACK_LIVE_REGION, INPUTS_GROUP_COPY, OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME,
-    OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE,
-    OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER, PREF_HIGH_CONTRAST,
-    PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page,
-    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
+    FEEDBACK_LIVE_REGION, INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
+    OVERLAYS_DIALOG_FOOTER, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY,
+    PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
+    STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -1242,6 +1245,10 @@ impl Render for MenuBar {
                             this.open(ix, window, cx);
                         }
                     }))
+                    // Placed as upstream's `AppMenu` popup on the default
+                    // engine; with GPUI Fast upstream's extends beyond the
+                    // window (gpui-component/menu/app_menu_bar.rs:312) and
+                    // this one stays in it.
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
                         menu.child(deferred(
                             anchored()
@@ -1256,7 +1263,9 @@ impl Render for MenuBar {
 
 /// How near the window's edge a menu's popup may come: upstream's
 /// `AppMenu` popup's (menu/app_menu_bar.rs, `AppMenu::render`,
-/// `snap_to_window_with_margin(px(8.))`).
+/// `snap_to_window_with_margin(px(8.))`). On the default engine the popup is
+/// placed as upstream's; with GPUI Fast upstream's extends beyond the window
+/// (gpui-component/menu/app_menu_bar.rs:312) and the showcase's stays in it.
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
 /// The application's menus, `menus`, reporting themselves as the menus of
@@ -3760,11 +3769,11 @@ pub(crate) fn change_preferences(
 /// The smallest and largest text scale the Preferences sheet offers:
 /// Windows' `UISettings.TextScaleFactor` range (platform-facts §1.2.7), the
 /// one range the platform facts state. The model states none.
-const TEXT_SCALE_MIN: f64 = 1.0;
+pub(crate) const TEXT_SCALE_MIN: f64 = 1.0;
 const TEXT_SCALE_MAX: f64 = 2.25;
 /// The step the text scale field moves by: the showcase's own choice, which
 /// divides the range above evenly. The model states no step.
-const TEXT_SCALE_STEP: f64 = 0.25;
+pub(crate) const TEXT_SCALE_STEP: f64 = 0.25;
 
 /// The Reduce motion row's description in the Preferences sheet.
 pub(crate) const REDUCE_MOTION_DESCRIPTION: &str = "reduce_motion: forwarded to gpui's own reduce-motion flag; off is no request, so an OS request keeps motion reduced whatever the switch shows";
@@ -4563,10 +4572,11 @@ pub(crate) fn dropdown_button(
     )
 }
 
-/// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not; a
-/// click hands `on_click` the state it asks for. Where the icon theme has
-/// no such icon the Toggle shows `icon_name` as its label instead. `id` is
-/// its info's id and its debug selector.
+/// A `Toggle` showing `icon`, of the chosen icon theme, `checked` or not,
+/// named by its tooltip, `icon_name`; a click hands `on_click` the state it
+/// asks for. Where the icon theme has no such icon the Toggle shows
+/// `icon_name` as its label instead. `id` is its info's id and its debug
+/// selector.
 pub(crate) fn toggle(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -4582,10 +4592,11 @@ pub(crate) fn toggle(
         cx.theme(),
         icon.shown(),
         icon.note("the Toggle shows the icon's name as its label instead"),
+        icon_name,
         checked,
     );
     let toggle = match icon.icon() {
-        Some(drawn) => Toggle::new(id).icon(drawn),
+        Some(drawn) => Toggle::new(id).icon(drawn).tooltip(icon_name),
         None => Toggle::new(id).label(icon_name),
     };
     let style = info::native_value(
@@ -4697,6 +4708,20 @@ enum FieldSample<'a> {
     List(&'a Entity<ListState<SuggestionListDelegate>>),
     /// The state's spell checking, reported in the info.
     Spelling,
+}
+
+/// The chip an input draws for a token, outside an input
+/// (`InputToken::label`): `label`, selected.
+pub(crate) fn token_label(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+) -> Stateful<Div> {
+    InputToken::label(label)
+        .selected(true)
+        .info(ui, id, info::inputs::token_label(cx.theme(), label))
+        .debug_selector(move || id.into())
 }
 
 /// The Inputs page's `Input` holding an inline token (GPUI Kit 0.7 spec §8.3):
@@ -4934,6 +4959,70 @@ impl SpellChecker for SampleSpellChecker {
         if let Ok(mut learned) = self.learned.try_borrow_mut() {
             learned.push(word.to_owned());
         }
+    }
+}
+
+/// The hints of the Typography page's code editor ([`SampleInlayHints`]), as
+/// `(before, after, label, kind)`: each sits between the code `before` and
+/// the code `after`, where the two stand together. `: Theme` follows the
+/// name in `let theme`, the type `Theme::from_system()?` gives it; `r:`
+/// precedes `&resolved` in `apply(&resolved, cx)`, the parameter's name in
+/// `native_theme_gpui::apply`.
+pub(crate) const SAMPLE_INLAY_HINTS: [(&str, &str, &str, InlayHintKind); 2] = [
+    (
+        "let theme",
+        " = Theme::from_system()?",
+        ": Theme",
+        InlayHintKind::TYPE,
+    ),
+    ("apply(", "&resolved", "r:", InlayHintKind::PARAMETER),
+];
+
+/// The code editor's `InlayHintProvider`: a fixed list,
+/// [`SAMPLE_INLAY_HINTS`], each hint at the code it belongs to in the text
+/// it is given.
+pub(crate) struct SampleInlayHints;
+
+impl SampleInlayHints {
+    /// The hints of [`SAMPLE_INLAY_HINTS`] whose code `text` holds, each
+    /// where that code first stands; a hint whose code `text` does not hold
+    /// is left out. A parameter hint is followed by a space
+    /// (`padding_right`), since the argument it names starts right after it.
+    pub(crate) fn hints(&self, text: &Rope) -> Vec<InlayHint> {
+        let source = text.to_string();
+        SAMPLE_INLAY_HINTS
+            .iter()
+            .filter_map(|&(before, after, label, kind)| {
+                let at = source
+                    .find(&format!("{before}{after}"))?
+                    .checked_add(before.len())?;
+                Some(InlayHint {
+                    position: text.offset_to_position(at),
+                    label: InlayHintLabel::String(label.to_owned()),
+                    kind: Some(kind),
+                    text_edits: None,
+                    tooltip: None,
+                    padding_left: None,
+                    padding_right: (kind == InlayHintKind::PARAMETER).then_some(true),
+                    data: None,
+                })
+            })
+            .collect()
+    }
+}
+
+impl InlayHintProvider for SampleInlayHints {
+    /// [`SampleInlayHints::hints`] of the whole `text`, ready at once; the
+    /// editor asks for the whole document (gpui-base
+    /// input/editor/lsp/inlay_hints.rs, `update_inlay_hints`).
+    fn inlay_hints(
+        &self,
+        text: &Rope,
+        _range: Range<usize>,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Task<gpui::Result<Vec<InlayHint>>> {
+        Task::ready(Ok(self.hints(text)))
     }
 }
 
@@ -5563,6 +5652,10 @@ pub(crate) struct StepIcons {
 /// height (`info::inputs::StepGlyph`), or none where that theme has none.
 /// Without such a theme, upstream's `NumberInput`, which draws its own
 /// Minus and Plus.
+///
+/// Either way a field with bounds disables its step button at the bound
+/// (gpui-base's `NumberInput`, `is_number_step_at_bound`); the showcase's two
+/// number samples state no bounds.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn number_input(
     ui: &Entity<InfoRegistry>,
@@ -10184,8 +10277,15 @@ pub(crate) fn form(
 /// their pages of fields upstream builds, each group kept clear of the page's
 /// scrollbar by `geometry::scrollbar_gutter`, and a whole-row item carrying
 /// `PROBE_SETTINGS_ROW`. A `SettingGroup` is not an element the showcase can
-/// wrap, so the Settings reports for them.
-pub(crate) fn settings(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) -> Stateful<Div> {
+/// wrap, so the Settings reports for them. `state` is the showcase's, which
+/// [`reveal_word_wrap`] asks to reveal the item "Word Wrap", whose id is
+/// `LAYOUT_SETTINGS_WORD_WRAP`.
+pub(crate) fn settings(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    state: &Entity<SettingsState>,
+) -> Stateful<Div> {
     let mut settings_info = info::layout::settings(cx.theme());
     // One refinement for the three groups, so its line is recorded once.
     let gutter = native_info(
@@ -10237,10 +10337,13 @@ pub(crate) fn settings(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) ->
                     "Font Size",
                     SettingField::input(|_cx| "14".into(), |_val, _cx| {}),
                 ))
-                .item(SettingItem::new(
-                    "Word Wrap",
-                    SettingField::checkbox(|_cx| true, |_val, _cx| {}),
-                )),
+                .item(
+                    SettingItem::new(
+                        "Word Wrap",
+                        SettingField::checkbox(|_cx| true, |_val, _cx| {}),
+                    )
+                    .id(LAYOUT_SETTINGS_WORD_WRAP),
+                ),
         );
     let keyboard = SettingPage::new("Keyboard")
         .description("Keyboard shortcuts and input")
@@ -10249,11 +10352,61 @@ pub(crate) fn settings(ui: &Entity<InfoRegistry>, cx: &App, id: &'static str) ->
             SettingField::switch(|_cx| false, |_val, _cx| {}),
         )));
     Settings::new(id)
+        .state(state)
         .section(SettingSection::new("General").page(appearance))
         .section(SettingSection::new("Input").page(keyboard))
         .info(ui, id, settings_info)
         .size_full()
         .debug_selector(move || id.into())
+}
+
+/// The Layout page's Secondary Button reading "Reveal Word Wrap", refined by
+/// `geometry::button`, whose click asks `state`, the [`settings`]' own, to
+/// reveal the item "Word Wrap" (`SettingsState::reveal_item`), which
+/// notifies the state itself.
+pub(crate) fn reveal_word_wrap(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    state: &Entity<SettingsState>,
+) -> Stateful<Div> {
+    let kind = ButtonKind::Secondary;
+    let mut button_info = info::layout::reveal_word_wrap(info::buttons::button(
+        cx.theme(),
+        kind,
+        ButtonState::Idle,
+        false,
+        false,
+        None,
+        button_theme(cx),
+    ));
+    let state = state.clone();
+    let button = labelled(
+        ui,
+        cx,
+        native_info(
+            kind.apply(Button::new(LAYOUT_SETTINGS_REVEAL), cx),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut button_info,
+        ),
+        LAYOUT_SETTINGS_REVEAL,
+        "Reveal Word Wrap",
+    )
+    .on_click(move |_ev, _window, cx| {
+        state.update(cx, |state, cx| {
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "reveal_item's panic is a debug_assert! in the Settings' next render \
+                          where two items carry the id (gpui-component 0.13.0 \
+                          src/setting/reveal.rs:50-53), and the sample gives \
+                          LAYOUT_SETTINGS_WORD_WRAP to one item, Word Wrap"
+            )]
+            state.reveal_item(LAYOUT_SETTINGS_WORD_WRAP, cx);
+        });
+    });
+    InfoExt::info(button, ui, LAYOUT_SETTINGS_REVEAL, button_info)
+        .debug_selector(|| LAYOUT_SETTINGS_REVEAL.into())
 }
 
 /// The Layout page's `GridLayout` over `state`, `width` wide: gpui-component's

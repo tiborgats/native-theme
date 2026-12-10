@@ -13,7 +13,7 @@ name: Dependency canary
 # committed lockfile stays green until Cargo.lock is refreshed.
 #
 # egui releases reach consumers the same way: the egui connector's caret
-# requirement, `egui = "0.37.0"`, takes every 0.37.x patch release, and the
+# requirement, `egui = "0.38.0"`, takes every 0.38.x patch release, and the
 # egui widget crate reaches egui through the connector's re-exports, so the
 # same releases reach it.
 #
@@ -73,7 +73,7 @@ jobs:
             echo "## Resolved GPUI stack"
             echo
             echo '```'
-            for c in gpui-pre gpui-fast gpui-fast-apple gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-base gpui-component gpui-kit gpui-kit-assets; do
+            for c in gpui-pre gpui-fast gpui-fast-apple gpui-fast-d3d11 gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-base gpui-component gpui-kit gpui-kit-assets; do
               cargo pkgid "$c" 2>/dev/null | sed -E 's|.*#||; s|@| |'
             done
             echo '```'

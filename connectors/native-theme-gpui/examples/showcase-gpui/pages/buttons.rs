@@ -9,7 +9,7 @@ use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_LOADING_NO_ICON,
-    BUTTONS_PRIMARY, BUTTONS_TEXT, PROBE_CLIPBOARD, probe,
+    BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, PROBE_CLIPBOARD, probe,
 };
 
 /// The variant row: one Button per variant the showcase builds, as `(id,
@@ -232,7 +232,7 @@ impl Showcase {
                     .child(demo::toggle(
                         ui,
                         cx,
-                        "buttons-toggle-star",
+                        BUTTONS_TOGGLE_STAR,
                         &self.sample_icon(IconName::Star),
                         "Star",
                         self.toggle_bold,
