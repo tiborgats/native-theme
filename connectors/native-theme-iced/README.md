@@ -53,7 +53,7 @@ helper widgets and `theme_changes` (with `watch`) are at the crate root.
 **Verified** — last versions verified by `scripts/update_compatibility.sh run`:
 
 <!-- compat:begin -->
-Verified against iced 0.14.0, iced_aw 0.14.1, iced_core 0.14.0, iced_futures 0.14.0, iced_test 0.14.0 and iced_widget 0.14.2 on 2026-12-09.
+Verified against iced 0.14.0, iced_aw 0.14.1, iced_core 0.14.0, iced_futures 0.14.0, iced_test 0.14.0 and iced_widget 0.14.2 on 2026-12-10.
 <!-- compat:end -->
 
 Newer upstream releases are tested nightly by `.github/workflows/dependency-canary.yml`.

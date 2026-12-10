@@ -660,6 +660,17 @@ share to the same steps. [G13]
    exception yet, and the `.h` keys' reasons do not name this cause: to be added by hand from
    the asset run's dumps. The Theme Map, scrolled, now ends its view a band above its frame's
    bottom.
+   *As built (the asset run, 2026-12-10):* the first run stopped at the parity step on
+   `material-3:basic.list.scrollbar.y` alone (gpui 1, egui 3.51; `.thumb.y` did not differ):
+   the track ends 11 - sqrt(4 x 18) = 2.51 in (the inside's radius 12 - 1, the bar's outer side
+   (12 - 4) / 2 in). Its exception was added by hand (`37dd771d9`) and the second run passed.
+   Beside the places above, the comparison with 0.8.1's captures found the window title's
+   version, the spinner's phase, the caret's blink and, on Windows, the window's one-pixel edge in all three
+   showcases, and one egui move no unit made: the Typography sample's link underline is a pixel
+   higher on windows-11. epaint 0.38.0 draws an underline at the bottom of the glyph's font box
+   (`text_layout.rs`, `tessellate_row`: `glyph.font_rect().bottom()`), 0.37.0 at the bottom of
+   its line box (`logical_rect().bottom()`), so it rises where the theme's line box is taller
+   than the font's; on the Linux presets it falls on the same pixel.
 6. The trial branch `trial/egui-0.38` deleted; `~/.claude/scripts/sweep-target.sh`.
 
 ## Recorded, nothing to build
