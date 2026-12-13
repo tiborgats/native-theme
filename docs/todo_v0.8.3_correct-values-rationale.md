@@ -44,7 +44,7 @@ Four causes, and each needs its own remedy (C7):
 2. **`(uncited)` was an accepted kind of citation.** `scripts/check_preset_citations.py` counts
    it and passes.
 3. **Values taken from a shared default carry no comment at all**, so no count shows them. Many of
-   the 83 rows that were on no list (§1.2) are of this kind:
+   the 86 rows that were on no list (§1.2) are of this kind:
    a list got the window's border, a progress track the secondary text's colour.
 4. **A value the builder leaves out is seen by nobody.** A toolkit then draws its own look where
    the platform has one: the corners of a highlighted menu item, the caret's blink.
@@ -57,8 +57,9 @@ Each file opened the upstream source at a named version, or the evidence in `doc
 on the parked branches. New measurements: Breeze 6.8.4 offscreen (KDE M1, M2); fits of corner
 radii, the caret's blink and the tooltip's delay from recordings that had never been read (macOS).
 A sample of the rows was checked again at the source by the author of this document: 11 of
-Material, 11 of GNOME, 8 of Windows, 8 of KDE, and all held. The macOS and iOS rows were not
-sampled.
+Material, 11 of GNOME, 8 of Windows, 8 of KDE, and all held. The review of this document then recomputed 27 macOS and
+27 iOS rows at their evidence and compared at least eight values per platform with the snapshots:
+all held.
 
 ### 1.2 The result
 
@@ -67,13 +68,13 @@ gives its verdict in words: 10 of its 11 rows are counted):
 
 | preset | wrong | of these, neither in the backlog nor marked `(uncited)` |
 |---|---|---|
-| `kde-breeze` | 58 | 20 |
+| `kde-breeze` | 57 | 18 |
 | `adwaita` | 67 | 24 |
 | `windows-11` | 38 | 11 |
 | `material-3` | 27 | 10 |
-| `macos-monterey`, `macos-tahoe` | 43 | 10 |
-| `ios-13` | 45 | 8 |
-| all | 278 | 83 |
+| `macos-monterey`, `macos-tahoe` | 43 | 13 |
+| `ios-13` | 45 | 10 |
+| all | 277 | 86 |
 
 "Wrong" holds two cases: the preset states a value the source contradicts, or it states none where
 the source has one, so the toolkit draws its own. A row may cover several single values (both
@@ -102,7 +103,7 @@ What a user sees most, per platform:
 
 - No connector was built or drawn with a new value. "Visible effect" is read from the values.
 - A cited value that nobody disputed was not read again as a rule, so errors may be left among the
-  values that do carry a citation. A count over the six builders finds 526 uses of a shared default
+  values that do carry a citation. A count over the six builders finds some 530 uses of a shared default
   in their functions, 324 of them without a comment in the six lines above (a rough count, by
   text). C7 covers these 324; it does not cover a wrong citation.
 - macOS 12 and 13 have no machine in CI, and every iOS number is from iOS 18.6.
@@ -162,7 +163,7 @@ The choices that change the look most:
 | row | taken | why |
 |---|---|---|
 | GNOME 1.6 | selected rows: the accent at 25 %, text unchanged | what every libadwaita list draws; the solid colour is a compatibility name no widget reads |
-| Windows V1–V4 | 14 px and Segoe UI Variable | C3 |
+| Windows V1–V4 | controls and menus 14 px; captions, tooltips, tabs and the title bar 12; the family by WinUI's rule | C3 |
 | Windows X2 | the dialog's panel is #ffffff / #2b2b2b | the model has one panel fill; this is the larger of the dialog's two areas (§5) |
 | Material 1 | body text 16 px, line height 1.5; the parts that draw 14 state 14 | the only default Google states |
 | Material 9 | the default border is `outline-variant`; fields, selects and the segmented control state `outline` | the role of a container's border |
@@ -289,12 +290,18 @@ comments that say the same. The snapshots already show a changed value in review
 
 Windows' contrast themes and GNOME's high contrast are in the release (Windows D33–D35, GNOME
 1.37): for a user who needs them, a missing outline is worse than a wrong grey, and both tables
-are complete. Apple's Increase Contrast was not looked up and is named in §5.
+are complete.
+
+Apple's Increase Contrast is in it too. It was measured on macOS 14, 15 and 26 (run 40348854007,
+`increase-contrast-on/`; on macOS 15 143 values differ from the normal ones, the separator's
+colour among them) and for iOS 18.6's colours (run 45230061151), but nobody has turned the
+readings into rows. That is the first task after approval; it needs no new run. The reader already
+brings the colours it reads live; the preset's own constants do not follow.
 
 ### C9 — The untrue sentence
 
-0.8.0's release page and its CHANGELOG entry say that each value is cited. The CHANGELOG is
-corrected with a note in 0.8.3's entry; the sentence on the GitHub page is corrected when this
+0.8.0's release page and its CHANGELOG entry say that each value is cited; the CHANGELOG
+says it of the values per state. A note in 0.8.3's entry corrects it; the sentence on the GitHub page is corrected when this
 document is approved. 0.8.3's own text says how many values have no platform source.
 
 ### C10 — The connectors must accept what the presets now say
@@ -334,7 +341,7 @@ then do not look nearer to Breeze, the fault is in the connectors or the model, 
 before five more presets are changed. GNOME is second: its translucent colours are the hardest for
 the toolkits that take only opaque ones, and libadwaita can be drawn here too.
 
-1. The measuring runs (C5) beside the KDE slice.
+1. The measuring runs (C5) and the rows for Increase Contrast (C8), beside the KDE slice.
 2. KDE, then its comparison with Breeze.
 3. GNOME and Windows, then macOS, iOS and Material, at most two builds at a time, each platform in
    files of its own.
@@ -364,7 +371,7 @@ This list is the disclosure §0 was missing. Approving this document accepts it.
 | parts the model lacks: the accent dot in Windows' slider handle, the second area of its dialog, the grip of macOS's splitter, the blue square behind the arrow of macOS's pop-up button (macOS 112), the faint ring under GNOME's spinner (GNOME 3.10) | new parts and new drawing in three connectors | 0.8.4, with the shadows |
 | Material as Compose 1.5.0 draws it (stable since 2026-11-18) | another look, not a correction. Each value taken from Compose here is already the new look's | a release of its own |
 | KDE's own segmented control | it replaces the whole widget's look | with the next change of that widget |
-| macOS under Increase Contrast; macOS 12 and 13; iOS other than 18.6 | not measured | when there is a source |
+| macOS 12 and 13; iOS 13 to 17 | no machine or simulator for them in the runs | when there is a source |
 | a required field with no platform source | needs a changed type (C5) | 0.9.0 |
 
 ## 6. Approval
