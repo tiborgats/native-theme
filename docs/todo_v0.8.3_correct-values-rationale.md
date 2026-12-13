@@ -1,12 +1,12 @@
 # v0.8.3 (every known error fixed): rationale
 
 Status: written 2026-12-13 against `main` at `41ce9e823`, from six fact files made that day by
-opening the platforms' own sources (§1.1). Reviewed that day in two parts (`doc-review`: the
-facts, the decisions) and then checked as a whole (`design`), the findings applied. Checked
-again against the code at the maintainer's request. Then widened at the maintainer's order, "all
-errors fixed in the next release": nothing known to be wrong is left for a later release (C1), and
-the whole backlog was sorted for errors (§1.4). The widened parts (C1, C5 to C7, C10 to C14, §4 to
-§6) are not reviewed yet. Not approved. No specification, plan or code exists.
+opening the platforms' own sources (§1.1). Reviewed in two parts (`doc-review`) and checked as a
+whole (`design`), then checked again against the code at the maintainer's request. Widened at the
+maintainer's order, "all errors fixed in the next release": nothing known to be wrong is left for
+a later release (C1), and the backlog, the exceptions and the admitted limits were sorted for
+errors (§1.4). The widened parts were checked once more (`design`) and the findings applied. Not
+approved. No specification, plan or code exists.
 
 The values themselves are in the fact files, not here: every row has the value today, the value
 the source gives, the source's line and the visible effect. This document says what went wrong,
@@ -22,6 +22,7 @@ which rule settles the rows that are not plain, what the release holds and what 
 | [ios.md](todo_v0.8.3_correct-values-facts/ios.md) | `ios-13` |
 | [backlog.md](todo_v0.8.3_correct-values-facts/backlog.md) | all 323 open entries of the backlog, sorted |
 | [exceptions.md](todo_v0.8.3_correct-values-facts/exceptions.md) | the 138 listed exceptions of the showcases, sorted |
+| [limits.md](todo_v0.8.3_correct-values-facts/limits.md) | the 183 limits the READMEs, the roadmap and the code's comments admit, sorted |
 
 A row is named by its file and number: KDE D17, GNOME 3.6, Windows X11, macOS 100, iOS 41.
 
@@ -117,23 +118,25 @@ What a user sees most, per platform:
 
 ### 1.4 The errors that are not values
 
-The fact files hold wrong values. The backlog, `docs/todo.md`, holds other known errors as well:
-wrong drawing, wrong behaviour, untrue texts, checks that pass when they must fail. Its 323 open
-entries were therefore read whole and compared with today's code (backlog.md), and so were the 138
-exceptions listed for the showcases (exceptions.md):
+The fact files hold wrong values. Other known errors (wrong drawing, wrong behaviour, untrue texts,
+checks that pass when they must fail) stood in three more places: the backlog, `docs/todo.md`; the
+exceptions listed for the showcases; and the "Limits" of the READMEs, the roadmap and the code's
+comments. All were read whole and compared with today's code, then sorted once more by the strict
+rule of C13:
 
-| class | backlog | exceptions |
-|---|---|---|
-| an error in what we ship | 128 | 49, from 23 causes |
-| a value the fact files already cover | 51 | 8 |
-| the toolkit's doing, with no way round it in our code | 36 | 31 |
-| not known without a measurement | 17 | 0 |
-| already fixed, or no longer true | 36 | 2 |
-| a wish: nothing is wrong without it | 55 | 48 |
+| class | backlog | exceptions | limits (not in the two others) |
+|---|---|---|---|
+| an error in what we ship | 171 | 88 | 115 (65) |
+| a value the fact files already cover | 33 | 6 | 5 |
+| the toolkit's doing (C13) | 3 | 14 | 3 |
+| not known without a measurement | 34 | 0 | 23 (17) |
+| already fixed, or no longer true | 37 | 0 | 10 |
+| a wish: nothing is wrong without it | 45 | 30 | 27 |
 
-By size the 128 are 45 of under an hour, 48 of under half a day and 35 larger ones. These are
-estimates made by reading; some errors stand in both lists or share a cause. The larger ones a
-user meets most:
+So 236 errors beside the wrong values: 171 of the backlog and 65 more from the limits. The
+exceptions mostly show the same errors in a picture, or widgets the showcases do not show. By size
+the 236 are 83 of under an hour, 95 of under half a day and 58 larger ones. These are estimates
+made by reading, and some errors share a cause. The larger ones a user meets most:
 
 - **All platforms:** each has its own check mark, and we draw the toolkit's; animations run at the
   toolkit's speed, since no preset states one; the focus ring goes round the wrong part of check
@@ -154,7 +157,7 @@ user meets most:
 | option | for | against |
 |---|---|---|
 | **a. One release, 0.8.3, with every known error fixed: the values, the backlog's errors, the exceptions' causes** | no release ships an error we know of; one asset run, one set of release checks | it takes weeks, and until it is out users keep 0.8.2 with its errors |
-| b. The values first, the other errors in 0.8.4 | the most visible corrections are out sooner | 0.8.3 would ship with 128 known errors. That is the mistake of §0 again, only written down |
+| b. The values first, the other errors in 0.8.4 | the most visible corrections are out sooner | 0.8.3 would ship with more than 200 known errors. That is the mistake of §0 again, only written down |
 | c. One release per platform | KDE's fixes are out first | each ships the others' known errors, and the costly close-out comes six times |
 | d. Call it 0.9.0 | applications get the changed layouts only when they ask for them; types may change | every user of 0.8 keeps the errors; and no type has to change (C6) |
 | e. Withdraw (yank) 0.8.0 to 0.8.2 as well | nobody new takes the errors | 0.7.2, the version before, has the same values but for a few, so nothing correct is left to fall back to until 0.8.3 is out; after that Cargo picks 0.8.3 by itself |
@@ -174,19 +177,28 @@ changes nothing that is wrong (§5).
    (Windows D2: this document overrules the fact file, which prefers the page); the four
    text-scale steps follow it. The macOS line is 16 pt (macOS 53, 54).
 2. **One generation and one toolkit per preset.** `windows-11` is WinUI 3, `ios-13` is UIKit,
-   `material-3` is the `v0_192` token set, `adwaita` is libadwaita, `kde-breeze` is Breeze as Qt
-   Widgets draws it and, where Widgets has no such control, Kirigami.
+   `material-3` is Material 3 as Compose 1.5.0 draws it (below), `adwaita` is libadwaita,
+   `kde-breeze` is Breeze as Qt Widgets draws it and, where Widgets has no such control, Kirigami.
 3. **Another source only where that toolkit has no such control or states nothing:** WebKit for
    iOS's check box and radio button, the Windows Community Toolkit for the segmented control, the
-   splitter and the card, Compose for Material's body text, scroll bar, link and text selection,
-   Qt Quick for the KDE tooltip's greatest width (U43) and Kirigami for the link (D10, D11: Qt
-   Widgets has link text inside a label, not a link control with states).
+   splitter and the card, kirigami-addons for KDE's segmented control (C12), Qt Quick for the KDE
+   tooltip's greatest width (U43) and Kirigami for the link (D10, D11: Qt Widgets has link text
+   inside a label, not a link control with states).
 4. **The user's setting beats the preset** where the platform's own controls follow that setting.
 5. A toolkit that is not the platform's (Firefox) is no source (C5).
 6. **A control the platform does not have** (Material's expander) is composed from one named
    control of the same platform, whole: Material's is a full-width list row, so its hover fill,
    its height 56 and its arrow 24 are all the row's (Material 29, 30, 89, 90). Its citation says
    so. Where no such control fits (iOS's tooltip), nothing is stated.
+
+**Material moves to Compose 1.5.0.** Today's preset follows Google's web components and their
+`v0_192` tokens. Android applications are drawn by Compose, whose Material 3 of this generation is
+stable since 2026-11-18, and an application on Android gets our preset. So where the two differ,
+Compose is right: the backlog had planned this step and waited only for the stable release. The
+fact file knows some 50 differing values, the slider's shape the largest; they are read once more
+at the stable version and become rows like the others. Two steps, the old tokens first and then
+Compose, would correct some values twice. The livelier look Compose offers beside its default
+(`MaterialExpressiveTheme`) is another theme and stays a wish.
 
 Every CHOICE row is settled by these rules; where they leave a row open, the fact file's "better"
 reading is taken. These rows depart from one or the other:
@@ -200,6 +212,10 @@ reading is taken. These rows depart from one or the other:
 | macOS 29 | the colour AppKit gives, against rule 1 | the drawn one changes with the user's wallpaper, and the reader reads the same colour |
 | iOS 36, the fill in 112 | the opaque colour, against rule 1 | iOS blurs what lies behind; without a blur the translucent colour lets text show through |
 | GNOME 4.2 | the user's accent as given | rule 4, C4 |
+| macOS 40 | the colour drawn, worked out from the user's accent (the file: the accent as read) | rules 1 and 4: AppKit paints its switch, slider and check box a little off the accent; six accents are measured and the relation taken from them |
+| macOS 35, and a pressed check box and radio button | the gradient AppKit draws (the file: unstated) | measured already; the model holds gradients |
+| KDE D8, U22, U84 | `SegmentedButton` (the file: the tab bar) | rule 3, C12 |
+| Material 28 | Compose's 0.38 | the paragraph above |
 
 Some rows name two numbers. Taken: iOS 2 the fade of 0.5 over the enabled colours; iOS 74 a line
 of 1/3; iOS 85 a gap of 3; iOS 86 a box of 16; macOS 49 a radius of 17, the circle that fits,
@@ -246,11 +262,11 @@ those the reader makes already they need no `unsafe` of ours, only one more feat
 language is not verified, and where they do not, the family is one of two that both exist. Without
 the upgrade every text has other letter shapes than the windows beside it.
 
-The name is taken only if all three toolkits find the font under it. That is not known yet: the
-font answers to one name in Windows' older font list and to another in the newer, and egui would
-fall back to its own built-in font, not to Segoe UI. The Windows run settles it (C5); a toolkit
-that does not find it makes the family stay "Segoe UI" for all. The size changes in every case.
-The builder's own constant stays "Segoe UI", which both Windows versions have; only the reader
+The reader states the family WinUI uses. Whether a toolkit finds the font under that name is a
+matter of the toolkit: the font answers to one name in Windows' older font list and to another in
+the newer. The Windows run gives the name each one needs (C5), and a connector whose toolkit needs
+another name, or the file itself, hands it that, as it does today for Apple's "SF Pro". The
+builder's own constant stays "Segoe UI", which both Windows versions have; only the reader
 upgrades it.
 
 Only the reader changes: the builder still follows a font size it is given. So an application that
@@ -287,7 +303,7 @@ GNOME; on another desktop it would replace the user's colour.
 |---|---|---|
 | a. Keep today's number | nothing moves | it is nobody's value, which is how this began |
 | b. Take the nearest thing (Firefox's tooltip colour, a list row for a menu) | looks plausible | a guess with a citation is still a guess |
-| **c. Measure it; what a run does not give is left unstated** | the project's own rule | four measuring tasks |
+| **c. Measure it; what a run does not give is left unstated** | the project's own rule | more runs |
 
 **c.** "State nothing" has an exact meaning, because the connectors treat the two cases
 differently:
@@ -301,28 +317,34 @@ differently:
 
 This replaces "leave unstated" and "keep" in the fact files' NO SOURCE rows wherever they differ.
 
-Four runs, all with tools the repository has, before the values they touch are built:
+The runs, before the values they touch are built. The tools exist; they get new specimens:
 
 | run | gives |
 |---|---|
-| `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look, a tool bar below a title bar; the shadows of button, pop-up button, selected segment, menu and popover (C11) |
-| `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections |
-| `tools/os-probe`, Windows | the font name each of the three toolkits finds (C3); the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); the title bar with the accent option on |
+| `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look, a tool bar below a title bar; the shadows of button, pop-up button, selected segment, menu and popover (C11); the controls under six accents, under bold text, button shapes and differentiate without colour; small and mini controls; the text area's padding; macOS 27 |
+| `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections, a pressed and a selected bar button; iOS 26 |
+| `tools/os-probe`, Windows | the font name each of the three toolkits finds (C3); the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); the title bar with the accent option on; whether a text box shows a focus ring |
 | this machine, offscreen | GNOME's dark hovered link and greatest tooltip width (GTK 4.24.2 and libadwaita 1.10.0 are installed) |
 
 The probe code stays inside the grant for read-only AppKit calls in `tools/os-probe`. The KDE
 title bar is read from KWin's source and checked by one window capture on the desktop, which is
-announced first. The errors of §1.4 need further readings and runs (C14). A run is repeated until
-it gives the value or shows why it cannot. A value that cannot be had at all is left unstated, and
-the maintainer is told before the release, with the evidence: it is then not a known error but
-something unknown.
+announced first. Whether GitHub offers a machine with macOS 27 and a simulator with iOS 26 is
+looked up first. Four questions need a computer that is in use or has a sharp display (does a
+change of the accent reach a running application on a Mac; are the system's icons sharp at 150 and
+200 %); no CI machine answers them.
+
+A run is repeated until it gives the value or shows why it cannot. What cannot be had at all is
+left unstated and becomes `[unknown]` in the backlog, with the evidence (C7); the maintainer is
+told before the release. It is then not a known error but something unknown.
 
 Where the model requires a number and no source has one (the spinner's ring on KDE, macOS and iOS,
 Material's warning and success colours, its monospace family and the gap between a check box and
 its label, a few sizes), the type stays, since Cargo hands 0.8.3 to every user of 0.8.2 as
 compatible. The widget gets a new field beside the number that says which of its numbers the
-theme states, as every part has already (`stated`). Where it is not set, the connector draws the
-toolkit's own, and nobody's value is drawn as the platform's.
+theme states, as every part has already (`stated`); the colour roles and the typography get the
+same. Where it is not set, the number is the type's default, the connector draws the toolkit's
+own, and nobody's value is drawn as the platform's. An application that draws from such a number
+itself has to ask the new field first; the CHANGELOG says so.
 
 ### C6 — Additions to the model, no change of a type
 
@@ -340,9 +362,15 @@ patch release it has to fail. What is added for the values:
 | the grip of a splitter | macOS 77, Windows U28 |
 | which of a widget's plain numbers are stated | C5 |
 
-The errors of §1.4 add a few more, such as the part a check box's focus ring goes round and the
-lines of a tab bar. The specification lists them all before anything is built, so that each
-structure is extended once.
+The errors of §1.4 add more, such as the part a check box's focus ring goes round and the lines of
+a tab bar. The specification lists them all before any structure is extended, so that each is
+extended once.
+
+Three limits keep it compatible: a public constructor keeps its parameters, so new fields are set
+by methods of their own; the closed types (`ShadowLayer`, `Stroke`, `Paint` and the like) get no
+new field or variant; and theme files written for 0.8.2 still load. Core and connectors have to be
+updated together, because 0.8.2's gpui connector stops at a value it does not know (C10): the
+connectors of 0.8.3 ask for 0.8.3's core, and the CHANGELOG says to update both.
 
 The other way, to change the types now and call the release 0.9.0, would be cleaner in a few
 places (an optional number instead of a number and a mark), but then no user of 0.8 gets the
@@ -350,7 +378,7 @@ corrections without asking.
 
 ### C7 — What stops this from happening again
 
-Four mechanical checks, one per cause (§0). None of them can be passed by a promise:
+Four mechanical checks, one per cause (§0):
 
 1. **A list of values the release check reads**, `docs/value-findings.toml`. An entry names its
    fact row, the preset, the scheme, the part with its state and kind, the context where it is not
@@ -360,8 +388,8 @@ Four mechanical checks, one per cause (§0). None of them can be passed by a pro
    - *Nobody marks an entry as done.* A test resolves the preset as an application does and
      compares; the entry is open until the two agree. A few values only Windows itself can give
      (C3, V8): there the entry names its own test, and the check prints how many do.
-   - *No row is forgotten:* the check counts the wrong rows per preset against §1.2; the CHOICE
-     rows C2 settles are on the list too.
+   - *No row is forgotten:* the check counts the wrong rows of the fact files, the new ones
+     included, and the CHOICE rows C2 settles, and finds each on the list.
    - *The release check fails while an entry is open*, and there is no way past it: no acceptance,
      no exception for one version. The quick check, which runs after every task, only reads the
      file's form.
@@ -369,9 +397,13 @@ Four mechanical checks, one per cause (§0). None of them can be passed by a pro
      their values from then on; nobody deletes one by hand. A difference found later goes into this
      file, not into `docs/todo.md`; the entries there that list values move here.
    - *The errors that are not values* stay in `docs/todo.md`. Every open entry there carries its
-     class from now on: `[error]`, `[toolkit]`, `[measure]` or `[wish]`. The full release check
-     fails while one `[error]` or `[measure]` is open, or while an entry has no class. An entry
-     closes with the test or the picture that shows the fix.
+     class from now on: `[error]`, `[measure]`, `[toolkit]` (with what stopped the attempt),
+     `[unknown]` (with the run that failed) or `[wish]`. The full release check fails while one
+     `[error]` or `[measure]` is open or an entry has no class. An entry closes with a test; where
+     only an eye can judge, with the two pictures, committed and named in it.
+   - *A new label is no way out.* The check prints every entry that became `[toolkit]`,
+     `[unknown]` or `[wish]` since the last release, and the request to release shows that list to
+     the maintainer.
 2. **`(uncited)` is refused.** A citation names a source, or says `no platform source` with a
    reason. 0.8.3's CHANGELOG entry states how many say the second (C9), and the check compares the
    two numbers, since C9's untrue sentence was one nobody compared. This rewrites the 661
@@ -459,10 +491,10 @@ a shape.
 | **b. Measure Windows' and macOS's in C5's runs, state all, draw all** | right everywhere; macOS 12-15's buttons lose the line the platform does not draw (macOS 43) | new drawing in three connectors |
 | c. Approximate the last two without a measurement | no run | invented values |
 
-**b.** A measured shadow need not have the shape a blur gives. Several layers are then fitted to
-the recording, as the platforms themselves do it, and the fit is as good as it has to be when no
-pixel differs from the recording by more than the recording's own noise. If no fit is that good,
-the best one is taken and its remaining error is named in the citation.
+**b.** The model's shadow is that of CSS: a blur of 10 is a Gaussian with a sigma of 5. A measured
+shadow is fitted with at most four such layers, drawn over the recording's background and compared
+with it. The fit is good when no pixel differs by more than one step of 255. A shadow no four
+layers reach is shown to the maintainer before the release, with the pictures.
 
 What the connectors draw today, and what they have to learn:
 
@@ -472,9 +504,17 @@ What the connectors draw today, and what they have to learn:
 | iced | menu, the segmented control's track, expander (one layer, no spread) | the same, and window, dialog, popover, tooltip, card |
 | gpui | nothing | all; its toolkit draws lists of layers, inner ones too |
 
-Where a toolkit has one layer or no spread, the connector paints the others itself under the part,
-as the egui expander does already. 0.8.0's rule that such a toolkit takes the first layer alone is
-dropped.
+Each connector draws all layers, its own drawing beside the toolkit's where the toolkit has one
+layer or no spread. 0.8.0's rule that such a toolkit takes the first layer alone is dropped. Three
+things it must get right:
+
+- *The blur means something else in each toolkit:* gpui takes it as the Gaussian's sigma, egui
+  draws a straight ramp, iced a smooth step. Each connector converts, and its picture is compared
+  with the model's definition.
+- *A layer without blur is drawn as a ring* round the box, not as a filled shape under it.
+- *No outer shadow shows through the part.* Many fills are translucent (libadwaita's buttons,
+  Windows' card), and gpui and egui paint the whole shape under them. There the connector cuts the
+  box out of the shadow.
 
 **KDE** needs one look at the source before the specification. Its menu and tooltip are Qt
 Widgets' (C2, rule 2), so they take the shadow of Breeze's own helper, which the fact file names
@@ -490,10 +530,11 @@ stays as the platform has it, and the line lies where the platform draws it.
 ### C12 — KDE's segmented control
 
 The preset takes Breeze's tab bar in its place (KDE D8, U22, U84). But KDE has a control of its
-own, `SegmentedButton` of kirigami-addons, and C2's first two rules say that the platform's own
-control decides. Keeping the tab bar would save the work, and the two look alike at rest; hovered
-they do not, and a difference we know of is an error. So the widget follows `SegmentedButton`
-whole: its fills, its hovered line, its padding of 6.
+own, `SegmentedButton` of kirigami-addons. Neither Qt Widgets nor Kirigami has one, so C2's third
+rule allows this source, and a real control beats a stand-in. Keeping the tab bar would save the
+work, but the two differ under the pointer, and a difference we know of is an error. So the widget
+follows `SegmentedButton` whole. The fact file holds only part of it: its QML file is read once
+more before the specification, and its colours are derived from the user's scheme, as C4 does.
 
 ### C13 — Errors whose cause lies in a toolkit
 
@@ -506,15 +547,20 @@ Many errors are drawn by the toolkit's own widget and not by our code. Three way
 | c. A changed copy of the toolkit | everything is possible | applications would have to use the copy, and each upgrade is a merge |
 
 **b,** by the smallest means that gives the right picture: a setting before a layer, a layer before
-a widget. The connectors do this already for gpui's check box, switch, slider and tab bar. The one
-large new widget is gpui's menu: its rows take nothing from a theme (six entries of the backlog
-meet there). An upstream request is written beside it where the toolkit should change, and sent
-only with the maintainer's word.
+a widget. The connectors do this already for gpui's check box, switch, slider and tab bar. More
+widgets of our own will be needed: gpui's menu and segmented control, iced's tab bar and sidebar
+are the large ones known today. An upstream request is written beside each where the toolkit
+should change, and sent only with the maintainer's word.
 
-An entry is put down as the toolkit's doing only after somebody has *tried* to go round it and
-written down what stopped it. The 36 and 31 entries of §1.4 were sorted by reading alone, so each
-is tried before the release. One already matters: gpui draws bold Adwaita Sans at normal weight on
-Linux, so GNOME's bold button labels (GNOME 3.1) would not show in gpui.
+When is an error the toolkit's doing? Only where its cause lies *below* the widget (how the
+toolkit shapes text, rounds to pixels, renders, or talks to the window system), or where the fix
+needs something this project forbids (new `unsafe`, a changed copy of the toolkit). The work it
+takes is no reason. And it counts only after somebody has tried and written down what stopped it.
+One candidate already matters: gpui draws bold Adwaita Sans at normal weight on Linux, so GNOME's
+bold button labels (GNOME 3.1) would not show in gpui.
+
+A widget the showcases do not show counts as an error as well, since nobody has seen whether it is
+drawn rightly.
 
 One needs more than work: on Windows the native title bar stays in the system's mode when an
 application shows a theme of the other one. gpui offers no call for it; a way round it needs one
@@ -522,10 +568,10 @@ new `unsafe` call to Windows' window manager, which only the maintainer can allo
 
 ### C14 — What has to be measured or read first
 
-The 17 entries that nobody could judge by reading are measured or read at their source before the
-specification, with the runs of C5: an entry then becomes an error, and is fixed, or is closed.
-The large errors need facts too: the check marks, the durations of animations, a dialog's place,
-the half-checked mark, a search match and the submenu's arrow, on every platform.
+The entries that nobody could judge by reading are measured or read at their source, with the runs
+of C5, before the part of the specification that uses them: an entry then becomes an error, and is
+fixed, or is closed. The large errors need facts too: the check marks, the durations of animations,
+a dialog's place, the half-checked mark, a search match and the submenu's arrow, on every platform.
 
 macOS 27 and iOS 26 belong here. A Mac with macOS 27 gets the look of macOS 26 today, and
 applications on iOS 26 that of iOS 13 to 18. One can call each a new platform and so a wish; but
@@ -539,7 +585,7 @@ become presets of their own.
 | builders and readers, their tests | tests that state an old value are changed with the value, its source named; a test that fails otherwise is a finding |
 | golden snapshots of every preset and reader fixture | made again per platform; the difference is compared with the fact file's rows, and a changed property no row names is a fault |
 | connectors | no value is written there. A connector that reads another role than the part's own (a track from the muted text, a menu from the popover) is corrected to read the part; the ones that demand a value learn to do without it (C10) |
-| connector contract tables, Widget Info, `docs/showcase-exceptions.toml` (79 entries) | follow the values; an exception the corrected values end is removed. A value left out makes the three showcases differ, each in its toolkit's own look, so each value the platform has is stated, and what is left gets its reason. The 49 exceptions that are errors end with their 23 causes |
+| connector contract tables, Widget Info, `docs/showcase-exceptions.toml` (79 entries) | follow the values; an exception the corrected values end is removed. A value left out makes the three showcases differ, each in its toolkit's own look, so each value the platform has is stated, and what is left gets its reason. The 88 exceptions that are errors end with their causes |
 | `docs/platform-facts.md` | the cells the fact files list as wrong; iOS has no column, and gets its values by citation, not a new column |
 | screenshots and stamps | one full asset run at the end |
 
@@ -551,28 +597,35 @@ showcases then do not look nearer to Breeze, the fault is in the connectors or t
 is found before five more presets are changed. GNOME is second: its translucent colours are the
 hardest for the toolkits that take only opaque ones, and libadwaita can be drawn here too.
 
-1. The readings and measuring runs (C5, C11, C14) and the rows for Increase Contrast (C8), beside
-   the KDE slice.
-2. The list of values and the classes in the backlog with their check (C7, 1), then KDE: its
-   values, its errors of §1.4, through all three connectors, and the comparison with Breeze.
-3. The model's additions (C6), once for all platforms, before the second one.
-4. GNOME and Windows, then macOS, iOS and Material, at most two builds at a time, each platform in
-   files of its own. Beside them the connectors' errors, one connector at a time.
-5. The readers' and the showcases' errors, the other checks of C7, documents, one asset run.
+1. KDE's values, and those of its errors that need no new field, through all three connectors, and
+   the comparison with Breeze. Before them the list of values and the classes in the backlog with
+   their check (C7, 1). Beside them the readings and runs (C5, C11, C14) and the rows for Increase
+   Contrast (C8) and Compose (C2).
+2. The model's additions (C6), once for all platforms, when the facts are in.
+3. KDE's other errors, GNOME and Windows, then macOS, iOS and Material, at most two builds at a
+   time, each platform in files of its own, with its reader's errors. Beside them the connectors'
+   errors, one connector at a time.
+4. The showcases' errors, the other checks of C7, documents, one asset run.
+
+The specification and the plan are written in the same two parts: the KDE part first, the rest
+when the KDE part has shown its result and the facts are in. The maintainer approves each plan. The
+new specimens in the probes are no product code and are built right after this approval.
 
 **Every platform's part ends with pictures:** the three showcases under that preset before and
 after, compared with what the rows promise. A layout nobody looked at is the most likely way for
 this release to go wrong.
 
-**Cost:** estimates, not measurements, and they are rough. The values were put at six to eight
-working days. The sizes of §1.4 add up to at most 6 days for the 45 small errors, at most 24 for
-the 48 middle ones, and at least 17 for the 35 large ones, some of which need several days each.
-That is some 50 to 60 days of work before shared causes are taken off and the large ones' real
-size is added; with two builders beside each other, about six weeks. The KDE slice gives the first
-real figure, and the plan is corrected by it.
+**Cost:** no total can be given yet. By the sizes of §1.4 the small errors take at most 10 working
+days, the middle ones at most 48 and the 58 large ones at least 29; the values were put at six to
+eight. With two builders beside each other that would be some nine weeks. Not counted are the move
+to Compose, the presets for macOS 27 and iOS 26, the shadows in three connectors, the 661 and
+about 300 citations, the measuring runs and the widgets the showcases do not show. On the other
+hand, shared causes take something off, and such estimates have been too high before: 0.8.0, a new
+model with three connectors, took nine days from its plan to its release. The KDE part gives the
+first real figure, and the maintainer gets it with the second plan.
 
 **If it takes longer, the date moves, not the list.** Nothing is cut and nothing is put off. The
-order above puts what users see most first, so that a delay falls on the small things.
+order above puts what users see most first.
 
 **Risks.**
 
@@ -588,7 +641,9 @@ order above puts what users see most first, so that a delay falls on the small t
   toolkit's pointer area is checked in the showcase and kept as wide as today.
 - *A long branch drifts from `main` and from new toolkit versions.* Each finished part is merged
   into `main`, which is not released; a toolkit's new version waits until 0.8.3 is out, unless it
-  fixes one of the errors.
+  fixes one of the errors. If something from outside forces a release before (an advisory, a
+  toolkit's patch that breaks 0.8.2), it would ship known errors: only the maintainer can decide
+  that.
 - *So many changes hide a new error.* Every part ends with its pictures and the snapshot
   comparison, and the audit before the asset run reads the whole difference once more.
 
@@ -598,9 +653,9 @@ No known error. What is left out is not one:
 
 | left out | why it is not a known error |
 |---|---|
-| the 55 wishes of the backlog, and the 48 widgets the showcases do not show | nothing that ships is wrong without them |
-| Material as Compose 1.5.0 draws it (stable since 2026-11-18) | `material-3` states one named generation of Material, and states it rightly; the newer look is a preset to be added |
-| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | no machine or simulator has them, so no difference is known |
+| the entries sorted as wishes (45 of the backlog, 30 exceptions, 27 limits) | nothing that ships is wrong or unseen without them; layout helpers that paint nothing are among them |
+| the user's KDE Union style (issue #4) | a new capability: it waits until KDE makes Union its default and a style exists that does not look like Breeze, as the reporter was told |
+| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | none of the runs so far had such a machine or simulator, so no difference is known; whether one can be had is looked up with the runs of C5 |
 | what a toolkit draws and our code was shown unable to change (C13) | not ours to fix; the list, with what was tried, is given to the maintainer before the release, and the README names each |
 
 ## 6. Approval
@@ -608,5 +663,5 @@ No known error. What is left out is not one:
 Approval covers the decisions C1 to C14 and the correction of 0.8.0's release page. It does not
 cover the one new `unsafe` call of C13 (Windows' dark or light title bar): that needs a word of its
 own. Without it this error cannot be fixed in our code, and it goes to the toolkit's list. The
-specification, with each row's final value, and the plan follow; code starts after the
-plan is approved.
+specification, with each row's final value, and the plan follow in two parts (§4); code starts
+after a plan is approved.

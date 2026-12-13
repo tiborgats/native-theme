@@ -1,0 +1,250 @@
+# What the documents call a limit, sorted (2026-12-13)
+
+Every sentence that says a connector, a widget, a preset or a reader does not do, cannot do or leaves out something, in
+the READMEs of the workspace, the crates' first pages, ROADMAP.md and the comments of the presets and the readers, read at
+commit `3f2859885`; nothing was built or drawn. The classes are those of backlog.md: E an error, what a toolkit's own widget
+draws wrongly and what nobody has seen included; M cannot be judged without the measurement or source the last column
+names; V a fact row ends in the right value; U the cause lies below the widget, or the fix is forbidden; D fixed; F nothing
+is wrong. Sizes: S under an hour, M under half a day, L more. A row that stands in backlog.md (by the entry's line there),
+exceptions.md or a fact file is counted there; `NEW` stands in none of them. "As in gpui" names the same limit in another
+connector, each with work of its own. A way round marked "not tried" is an idea.
+
+
+## connectors/native-theme-gpui/README.md
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| gpui README, Limits | Upstream's check box, radio, switch, slider and separator draw their own parts | D | - | gpui | - | backlog.md 3165, 3307, 4718 | `widgets::{Checkbox, Radio, Switch, Slider, Separator}` draw the theme's |
+| gpui README, Limits | Splitter width is out of reach | E | Untrue: the renderer is public and the showcase uses it; an application gets a 1 px divider | gpui | M | backlog.md 5573 | the entry |
+| gpui README, Limits | A button's icon gap is out of reach | E | The gap is the toolkit's although the theme states one | gpui | S | backlog.md 4734 | the entry |
+| gpui README, Limits and Native button variants | The flat buttons upstream builds itself hover in `accent` and cannot be reached | E | Close, search and navigation buttons hover in the menu's highlight | gpui | L | backlog.md 2990 | `.ghost()` in gpui-component 0.13.0's own files |
+| gpui README, Limits | A `Tab`'s height, radius and text size are out of reach | D | - | gpui | - | backlog.md 3284 | widgets/tab_bar.rs |
+| gpui README, Limits | `PopupMenu` rows: outline, pressed look, inset, gap, padding, height, shortcut colour | E | Menus keep the kit's look | gpui | L | backlog.md 3008, 3370, 3499, 4718 | README; menu/popup_menu.rs |
+| gpui README, Limits | `AppMenuBar`'s bar and titles | E | The menu bar's fills and the titles' padding are the toolkit's | gpui | L | backlog.md 3499, 4718 | entry 3499, last part |
+| gpui README, Limits | A hovered `ListItem` or `DataTable` row's outline, the header's separators, an open `Select`'s fill and frame | E | Breeze's outline and lines and the open drop-down's look are not drawn in upstream's widgets | gpui | M | backlog.md 3499, 3564 | entry 3499, last part |
+| gpui README, Limits | `DataTable`'s scroll bar box is 16 px; a selected cell hides its text | E | KDE's 21 px bar is cut; the text of a selected cell vanishes | gpui | M | backlog.md 3499 | the entry |
+| gpui README, Limits | A translucent outline laid outside or across the edge shows the fill under it | E | Windows' 1 px outlines lie outside the fill; in gpui the fill runs under them, so the edge has another tone | gpui | M | NEW | snapshot windows-11 button.body: `align: outside`, #0000000f. Way round, not tried: the fill in an inset box of its own, or the colour mixed beforehand as egui does |
+| gpui README, Limits | One border colour per box: of a per-side stroke the fourth side's colour is dropped | E | Windows' darker lower edge of buttons, fields and drop-downs is missing, and macos-monterey's darker lower edge of a field will be | gpui | M | NEW | snapshot windows-11 (bottom #00000029); macos.md 103; the rationale's C10 asks for a thin box on that edge, no backlog entry does |
+| gpui README, Limits | Any other per-side stroke is `Unmapped` | E | A line on one side only (KDE's status bar, GNOME's side pane, Windows' focused field) is not drawn once the presets state it | gpui | M | NEW | rationale C10, first bullets; goes with the row above |
+| gpui README, Limits | Continuous corners are drawn as circles | E | macOS 26's and iOS's corners have another curve than ours | gpui | L | NEW | macos.md 2, 49, ios.md 72, 73 (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The rationale's C2 takes the circle that fits for macOS 49 |
+| gpui README, Limits | Corners that differ, or follow their container, are `Unmapped` | F | No bundled preset states such a part: the builders say so for adwaita, KDE, Windows, Material and iOS, and Windows' tab has its own field | gpui | - | - | module texts of presets/*.rs |
+| gpui README, Limits | A layered fill is drawn in its fallback colour, a gradient is `Unmapped` | E | As soon as macos-monterey states the gradient of its checked controls, gpui cannot draw it | gpui | M | NEW | backlog.md 5863 is the preset's part. GPUI has a linear gradient of two stops as a background (gpui-pre 0.3.16 color.rs `linear_gradient`) |
+| gpui README, Limits, Buttons | A `.primary()` Button has no border | E | Windows' accent button lacks its edge (light above, dark below) | gpui | S | NEW | snapshot windows-11 button.body, primary: per-side stroke. Goes with the button below |
+| gpui README, Limits, Buttons | A selected Button has no hover or press style | E | A toggle that is on does not answer the pointer, though GNOME, Windows, Material and macOS 26 state those looks | gpui | L | NEW | snapshots button.body HOVER, PRESSED with CHECKED. Way round: a Button of our own on gpui-base, which also ends the three rows that name it, 5369, 4734, 3148 and 3108's button part |
+| gpui README, Limits, Buttons | A checked edge stated at another width leaves fill and label unapplied too | F | No preset states a checked button with another width than its rest edge | gpui | - | - | snapshots button.body CHECKED, light; dark not compared |
+| gpui README, Limits, Buttons | One border colour for hover and press; a pressed label apart from the rest one is not drawn | E | On Windows the pressed button's flat edge and paler label, on macos-monterey the pressed label, do not show | gpui | S | NEW | snapshots button.body and button.label PRESSED; goes with the button above |
+| gpui README, Limits, Buttons | A hovered label without a stroke or fill that builds the variant is not drawn | F | No preset was found that states one | gpui | - | - | snapshots button.label HOVER: no colour apart from the rest one |
+| gpui README, Limits, Buttons | A tinted icon keeps one colour under the pointer and pressed | E | A toolbar button's icon does not change with its state, where macOS and Windows state other colours | gpui | S | NEW | macos.rs `toolbar_icon`, `toolbar_checked_icon`; goes with the button above |
+| gpui README, Limits, Focus look | Upstream's ring is 3 px at half strength, or a 1 px line | E | Not the theme's ring | gpui | L | backlog.md 3108; exceptions.md 775 | the entry |
+| gpui README, Limits, Focus look | Upstream's five controls show the focus only after a key and until the pointer moves | E | Breeze and WinUI keep the ring | gpui | L | backlog.md 5369 | the entry |
+| gpui README, Limits | `geometry::accordion` gives no width of the edge | E | The line is 1 px where ios-13 states a third of a pixel, and the same width where a theme file states another | gpui | M | NEW | README; ios.md 74; macos.md 41 becomes 1, so macOS ends right. Way round: an accordion of our own, as 4718's arrow and 5634's header ask |
+| gpui README, Limits | A match is drawn in the row's own text colour | E | Marked letters do not show | gpui, native-theme | L | backlog.md 2461, 4986 | the entries |
+| gpui README, Limits | `widgets::Slider` lacks Page Up, Page Down, `SetValue`, `Release` | E | - | gpui | M | backlog.md 5309 | the entry |
+| gpui README, Limits | Scroll bounce is the toolkit's, by build target | M | Whether Windows and GNOME stretch or light up at the end of a scrolled area was never read | gpui, docs | S | NEW | Sources to read: WinUI `ScrollPresenter` overpan, GTK `GtkScrolledWindow` overshoot, Qt's `QScroller`; no machine needed. egui's half is backlog.md 2589 |
+| gpui README, Limits | `ThemeRegistry` with the same name replaces our colours | F | An application's own act; documented | gpui | - | - | README |
+| gpui README, Widget icons | SF Symbols and Segoe Fluent are not served | E | Lucide icons beside native ones | gpui | L | backlog.md 5272; exceptions.md 52, 53 | the entry |
+| gpui README, Widget icons | An icon the set has only in several colours is drawn empty | E | A hole where the platform shows a coloured icon | gpui | M | backlog.md 4911 | the entry: an `Icon` that draws an image |
+| gpui README, Widget icons | An icon the set lacks is drawn empty; `StarFill` under Lucide keeps the kit's glyph | F | The project's rule: nothing is substituted across sets; the kit's glyph is Lucide's too | gpui | - | - | README |
+| gpui README, Widget icons | A freedesktop icon is looked up at 16 px | E | An icon drawn larger than 16 px, or on a scaled display, is the 16 px drawing enlarged, where the theme has one of its own for that size | gpui | M | NEW | icons.rs `WIDGET_ICON_SIZE` = 16. gpui hands the asset source a path without a size; way round, not tried: the size the widget draws at in the path |
+| gpui README, Widget icons | The Markdown task box's mark does not go through the resolver | E | The mark is the toolkit's under every set | gpui | M | NEW | README. Goes with the check mark of every platform, backlog.md 191 |
+| gpui README, Widget icons | The handle keeps its drawings until the set changes | E | Old icons after the theme's files changed | gpui | M | backlog.md 4626 | the entry |
+| gpui README, Features | On desktops but KDE, GNOME, Budgie, macOS and Windows nothing is watched | E | A change of the desktop's settings is not reported | native-theme | M | backlog.md 1155 | the entry |
+| gpui README, Native button variants | The label's side of upstream's Switch is the application's to set | D | - | gpui | - | - | `widgets::Switch` does it itself |
+
+## connectors/native-theme-egui/README.md and the crate's mapping document
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| egui README, Limits | `Style` slots shared between widgets: an unscoped slider, check box or progress bar takes the scroll bar's colours | D | - | egui | - | - | `Role` scopes (style/roles.rs) give each its own; the README says so |
+| egui README, Limits | A menu's shortcut keeps one colour hovered, pressed and disabled; other weak text in the menu takes it too | E | On a highlighted or disabled row the shortcut has the wrong colour | egui | M | NEW | mapping.toml; backlog.md 2074 holds the missing values only. Way round: a menu item of our own, with the pressed look and the paddings below |
+| egui README, Limits | One stroke per box: the fourth side's colour is dropped | E | As in gpui: Windows' darker edge is missing | egui | M | NEW | README *Strokes & borders*. Way round: the edge painted as a line of its own |
+| egui README, Limits | Any other per-side stroke keeps egui's own | E | A line on one side only is drawn round the whole box, in egui's look | egui | M | NEW | as above; rationale C10 |
+| egui README, Limits | Continuous corners are drawn as circles | E | As in gpui | egui | L | NEW | A shape of our own with the curve's points (not tried) |
+| egui README, Limits | Corners that differ keep egui's own | F | No bundled preset states such a part | egui | - | - | as in gpui |
+| egui README, Limits; egui-widgets README, Rendering notes | A gradient is drawn in its fallback colour, or egui's own | E | As in gpui: macos-monterey's checked controls | egui, egui-widgets | L | NEW | egui has no gradient fill; a mesh of our own can (not tried) |
+| egui README, Limits; egui-widgets README, Rendering notes | At most one outset shadow on a frame; no inner one, none on a widget | E | - | egui, egui-widgets | L | backlog.md 5936 | rationale C11 |
+| egui README, Limits | A ring of the kind underline or fill is not drawn (a global one makes `to_theme` fail) | E | Windows' focused field is marked by a 2 px line at its lower edge; egui cannot take that mark from the theme | egui | M | NEW | windows.md D22 is the value. The plugin paints the ring itself, so it can paint a line |
+| egui README, Limits | A radio button takes the check box's ring | E | - | egui | S | backlog.md 5875 | the entry; `radio.indicator`'s own ring is reported as a note |
+| egui README, Limits | An open menu-bar title is filled only where the application swaps the colour | E | A title does not look open while its menu shows | egui | S | NEW | the showcase does it (`menu_bar_modifier`, its own swap); a menu-bar button of our own |
+| egui README, Limits | A pressed menu item keeps the hover look | E | Breeze's opaque pressed item does not show | egui | M | NEW | mapping.toml `menu.item(PRESSED).fill`. Way round: an item of our own that paints from the pointer, not from the focus |
+| egui README, Limits | A menu item has one padding for both sides | E | Shortcuts and submenu arrows end at the left side's distance from the right edge | egui | S | NEW | README *Menus*; goes with the item above |
+| egui README, Limits | A submenu opens 2 points from its menu | M | - | egui, docs | M | backlog.md 2600 | the entry |
+| egui README, Key base-style mappings | Every `Window`, `Modal`, tooltip and `ComboBox` list is filled in the menu's colour unless the application frames it | E | A plain `on_hover_text` tooltip has the menu's colour, outline and shadow, not the tooltip's | egui | M | NEW | README table, row `menu.panel(NONE).fill`; style/roles.rs has `Surface::Tooltip`, which an application must hand over itself. Way round: a tooltip call of our own in the extension trait |
+| egui README, Limits | `Window` and `Modal` only fade in | E | The stated entrance (`scale_fade` on GNOME, Windows and Material, `fade_rise` on KDE) is not played | egui | M | NEW | snapshots dialog.entrance; mapping.toml. The speeds are backlog.md 3815. Way round, not tried: the area moved or scaled by a transform of its layer |
+| egui README, Limits; egui-widgets README, Limits | A slider draws no tick marks | E | Every preset but none states the marks' length, and no connector draws a mark | egui-widgets, gpui, iced | M | NEW | snapshots slider.tick_length in all seven; no reader of it in the three connectors. A setting of our own sliders |
+| egui README, Limits, Tables | The frame is the application's | E | - | egui | M | backlog.md 2650 | the entry |
+| egui README, Limits, Tables | Tables are striped unless told not to | E | - | egui, native-theme | L | backlog.md 2530 | the entry |
+| egui README, Limits, Tables | Titles' colour and font, a hovered or pressed header's fill, the line between two titles, a narrower side padding | E | A table header is lettered and filled in the body's look unless the application draws each title | egui | L | NEW | README *Not drawn from the theme*. A header and a row of our own (the showcase draws both), shared with the row below |
+| egui README, Limits, Tables | A pressed row, a hovered row's outline, a hovered selected row, the highlight's margin and corners, an unfocused view's selection | E | Breeze's outline and the paler selection of a background view do not show, and highlights run square to the edge | egui | M | NEW | the same; kde.md D38, macos.md 110 and gnome.md 1.7 give values that will not be seen |
+| egui README, Limits, Tables | The line under the header shows what is behind the table; a resize line takes the widgets' stroke | E | A dragged or hovered column line has a button's colour | egui | S | NEW | README *Drawn differently*; goes with the header above |
+| egui README, Limits, Tables | A scrolled table leaves a band below it | E | - | egui | M | backlog.md 2655 | the entry |
+| egui README, Limits | The date picker's calendar keeps egui's look | E | The showcase shows it unthemed | egui | M | NEW | showcase pages/inputs.rs, `DatePickerButton (the base style)`. Way round: the list's style set inside its popup, or a calendar of our own |
+| egui README, Limits | An `EmbeddedView` is not themed | F | A foreign view; its ring is themed | egui | - | - | README |
+| egui README, Limits | A selected `Button` has one fill and label in every state | E | A push button that is on does not answer the pointer; for a tool button the application has to ask per frame | egui | M | NEW | README *Buttons*; as gpui's selected Button. Way round: a button of our own in the widgets crate |
+| egui README, Limits | A button's image has the label's colour; the application loads the icon per state | E | Icons do not follow the stated colour by themselves | egui | S | NEW | README *Buttons*; goes with the button above |
+| egui README, Limits | A disabled primary button takes the push button's outline | E | On Windows it should have none | egui | S | NEW | snapshot windows-11 button.body DISABLED, primary: `none`; goes with the button above |
+| egui README, Limits | A flat button with a narrower hover edge grows | F | No bundled preset states one | egui | - | - | README |
+| egui README, Limits | `Slider` strokes its handle in the text's colour | D | - | egui | - | - | `native-theme-egui-widgets` `Slider` |
+| egui README, Fonts & icons | No substitute for a missing family on macOS and Windows | E | - | native-theme, egui | M | backlog.md 3845 | the entry |
+| egui mapping document, `unmappable` rows (174) | `defined_size` of 25 fonts, `font_whole_pixels`, `border_opacity` | F | The size drawn is the scaled one; the other two are worked into other values | egui | - | - | mapping.toml |
+| egui mapping document | The family of a widget's own font | E | - | egui | L | backlog.md 2577 | the entry |
+| egui mapping document | One length for least and greatest size and both sides; text areas from the field's colours; a hovered open drop-down as the open one; a progress bar's padding | F | The pairs are equal in all seven presets | egui | - | - | snapshots, light: field and text area differ in paddings and height alone, which `text_area_frame` carries; not compared in dark |
+| egui mapping document | A caret that stops blinking after a time | E | GNOME's stops after 10 s, Windows' after about 4 (windows.md D37); egui's blinks on | egui | S | NEW | snapshot adwaita caret.blink_timeout_ms 10000; mapping.toml. Way round, not tried: the plugin switches the blink off after the time |
+| egui mapping document | A checked tool button's hovered outline | E | Breeze's blue outline does not show on a tool button that is on | egui | S | NEW | snapshot kde-breeze toolbar.button HOVER, CHECKED: #3daee9; goes with the button above |
+| egui mapping document | The focused view's scroll handle | E | - | egui | M | backlog.md 1999 | the entry |
+| egui mapping document | 73 rows only the widgets crate draws | D | - | egui-widgets | - | - | radio_button.rs, segmented_control.rs, expander.rs, links.rs, progress_bar.rs, slider.rs |
+| egui mapping document, `[unwritten]` | The fade at a scrolled area's edges | M | egui draws it on every platform; no platform fact records one | egui, docs | S | NEW | mapping.toml: "no platform fact records a scroll-edge fade". Sources to read: libadwaita `_scrolling.scss` (undershoot), WinUI, Kirigami; macOS 26 needs a capture (`tools/os-probe`, CI) |
+| egui mapping document, `[unwritten]` | The underline of text being composed (input methods) | M | egui's own colour and width; what the platforms draw was never read | egui, docs | S | NEW | mapping.toml; matters for Chinese, Japanese and Korean input. Sources to read: Qt, GTK, WinUI; AppKit needs a Mac with an input method in use, which CI cannot give |
+| egui mapping document, `[unwritten]` | Caret width, hover fade, text hinting | E | - | egui | L | backlog.md 1649, 2521, 2552 | the entries |
+| egui src/lib.rs, Limits | Points to the mapping document | D | - | egui | - | - | the rows above |
+
+## connectors/native-theme-egui-widgets/README.md
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| egui-widgets README, Rendering notes | `switch.show_state_glyphs` is not drawn | M | No preset states it. macOS, iOS and GNOME have a setting that puts marks on switches; what each draws was not read | egui-widgets, gpui, iced, native-theme | M | NEW | snapshots: empty in all seven. Sources to read: libadwaita `_switch.scss` and the desktop's setting for it; `tools/os-probe` and `tools/ios-host` with the setting on (CI) |
+| egui-widgets README, Rendering notes | A switch label's family, weight and slant are not drawn | E | - | egui | L | backlog.md 2577 | the entry |
+| egui-widgets README, Rendering notes | An expander's inset shadow is not drawn | E | - | egui-widgets | L | backlog.md 5936 | the entry |
+| egui-widgets README, Limits | A bare link has no visited colour | F | It has no address to have visited; `hyperlink` draws it | egui-widgets | - | - | links.rs |
+| egui-widgets README, Limits | egui underlines a link on hover or focus whatever the theme states | E | A platform whose links have no line shows one under the pointer | egui-widgets | S | NEW | egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can be painted by our own widget |
+| egui-widgets README, Limits | On macOS the spinner is an arc, not fins | E | - | native-theme, all connectors | L | backlog.md 385 | the entry |
+| egui-widgets README, Limits | egui's own widgets and other crates' widgets are unchanged | F | The design: an application opts in | egui-widgets | - | - | README |
+
+## connectors/native-theme-iced/README.md and the connector's contract
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| iced README, Limits | iced has no popover and no status bar | E | The connector has style functions for the dialog and the tool bar an application builds, and none for these two, so their stated look reaches nobody | iced | S | NEW | contract/homes.rs (`popover.*`, `status_bar.*`: no row reads them) |
+| iced README, Limits | No entrance animation of a dialog | E | As in egui | iced | M | NEW | snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales its content |
+| iced README, Limits | No colour of the window's title bar, only light or dark | U | The window system: winit hands iced a flag, and the system draws the bar | iced | - | - | iced_core 0.14.0 window/settings.rs, per contract/homes.rs |
+| iced README, Limits | One colour and width per border; any other per-side stroke is `Unmapped` | E | As in gpui: Windows' darker edge is missing, a line on one side is not drawn | iced | M | NEW | README. Way round: lines of our own over the widget |
+| iced README, Limits | Continuous corners are drawn as circles | E | As in gpui | iced | L | NEW | iced's canvas can draw the curve (not tried) |
+| iced README, Limits | A gradient falls back or is `Unmapped` | E | As in gpui | iced | M | NEW | iced's `Background` has a linear gradient, which the connector does not use (iced_core 0.14.0 background.rs) |
+| iced README, Limits | Corners that follow their container are `Unmapped` | F | No bundled preset states one | iced | - | - | as in gpui |
+| iced README, Limits | One outset shadow without spread; none on a card | E | - | iced | L | backlog.md 5936 | rationale C11 |
+| iced README, Limits | On tiny-skia a translucent outline may show the fill under it | U | The renderer: the two of iced clip a fill differently, and a style does not know which one draws | iced | - | - | README; not seen |
+| iced README, Limits | Buttons and sliders take no keyboard focus | E | An iced application's buttons cannot be reached or seen focused by the keyboard, though every platform's can | iced | L | NEW | iced_widget 0.14.2 button.rs (no `Focusable`), per contract/homes.rs. Way round: a focusable wrapper of our own that draws the theme's ring |
+| iced README, Limits | `ComboBox` shows no ring | E | The ring of a field does not appear on it | iced | M | NEW | README; goes with the field below |
+| iced README, Limits | The caret blinks 500 ms on and off and never stops | E | The user's blink time, and macOS's own, have no effect | iced | L | NEW | iced_widget 0.14.2 text_input.rs:1693. Way round: a text field of our own |
+| iced contract, `UNREAD_COLOURS` | The caret has the text's colour, selected text keeps it, and no selection shows in a field without the focus | E | macOS's blue caret and Windows' white selected text are missing | iced | S | NEW | contract/homes.rs (`colors.caret`, `colors.text_selection.foreground`, `colors.selection.unfocused_background`); goes with the field above |
+| iced README, Limits | `focus_ring` draws rings only | E | Windows' line under a focused field is not drawn | iced | M | NEW | windows.md D22; `focus_ring.rs` is ours and can draw a line |
+| iced README, Limits | A scroll rail has no line on one edge and no look of its own under the pointer | E | - | iced | M | backlog.md 1999 | the entry |
+| iced README, Limits | `Sidebar` and `SelectionList` have square corners, rows no frame | E | - | iced | L | backlog.md 3606 | the entry |
+| iced README, Limits | A menu has one radius for panel and row | E | - | iced | M | backlog.md 5693 | the entry |
+| iced README, Limits | `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop` | D | - | iced | - | - | a setting of `iced_aw`; `styles::aw::menu`'s doc names it. Which one the showcase uses was not followed |
+| iced README, Limits | No shortcut colour in a menu's style | F | The shortcut is the application's own text, and the README gives its colour | iced | - | - | README |
+| iced README, Limits | A button does not pass its state to an icon inside | E | Icons keep one colour hovered, pressed and disabled | iced | M | NEW | contract/homes.rs `TOOL_ICON`. Way round: an icon button of our own |
+| iced README, Limits | `PickList` and `ProgressBar` have no least width | E | A drop-down is narrower than WinUI's 64, a progress bar than GNOME's 150 | iced | S | NEW | windows.md U41; GNOME's 150 is the entry at 2295. The connector's `at_least` does it for a button |
+| iced README, Limits | `reduced_transparency` and `contrast` have no receiver | F | `resolve` applies the contrast; the styles are opaque where the presets are | iced | - | - | README *Accessibility* |
+| iced README, iced_aw support | `Card::on_close` ignores the style | E | - | iced | S | backlog.md 3635 | the entry |
+| iced README, Fonts | A weight the family has no face of is drawn in another family: on macOS bold text in Menlo | E | Bold titles of an application appear in a monospace font on a Mac unless it copies two functions from the showcase | iced | M | NEW | README *Fonts*; showcase `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in gpui. backlog.md 5511 is their removal |
+| iced README, Quick start; ROADMAP, What remains | A text given no size or font is drawn in iced's default, whatever the theme | E | Every text the application does not set itself is in iced's font at 16 px | iced | S | NEW | README: "iced draws a text given no size at its own default"; `iced::Settings` takes both at start, the connector offers no call that fills them |
+| iced contract, `UNREAD_HOMES` | No disabled look of a radio button, slider and drop-down | E | Disabled, the three look enabled | iced | M | NEW | iced_widget 0.14.2 `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need one |
+| iced contract, `UNREAD_HOMES` | No style function for a flat button | E | An application's flat button has iced's look; the showcase draws the right one in code of its own | iced | S | NEW | contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button` |
+| iced contract | Link: no visited colour; table: no header, stripes, grid; menu bar titles; splitter at rest | E | - | iced | L | backlog.md 3606; the link: application's state | contract/homes.rs |
+
+## README.md, native-theme/README.md, native-theme-build and the crates' first pages
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| native-theme README, Platform readers | `macos-monterey` "verified on 12 to 15" | E | Untrue: it was verified on 14 and 15; no run had a Mac with 12 or 13 | docs | S | NEW | detect/generation.rs: "verified on 14.8.9 and 15.7.9"; rationale §1.3 |
+| native-theme README, Platform readers | KDE's colours apply to the scheme in use and to normal contrast only; the other scheme is Breeze's | M | An application that switches by itself gets Breeze's colours in the other scheme. Whether Plasma names the user's scheme for the other time of day was not read | native-theme | M | NEW | Source to read: plasma-workspace's settings for the automatic light and dark theme |
+| native-theme README, Platform readers | Windows 10 gets `windows-11`, with a diagnostic | M | Whether WinUI 3 draws the same on Windows 10 was not read | native-theme | S | NEW | Source to read: Windows App SDK's notes on Windows 10 (corners, fonts). CI has no Windows 10 machine |
+| native-theme README, Platform readers; README | Other Linux desktops get `adwaita` without the user's settings | E | Larger text and high contrast are ignored there | native-theme | M | backlog.md 1155 | the entry |
+| native-theme README, Preset | `material-3` and `ios-13` have no reader; SF Symbols load on macOS alone | F | Readers for platforms that do not exist yet | native-theme | - | backlog.md 5463, 5464 | the entries |
+| native-theme README, Feature flags | The reader needs macOS 11 | E | Below it the reader panics | native-theme | S | backlog.md 1025 | the entry |
+| README; native-theme README; src/lib.rs | "every value the theme states and nothing invented" | E | Untrue while numbers without a source are stated | native-theme, docs | S | rationale C5, C7, C9 | the sentence becomes true with them |
+| native-theme-build README and src/lib.rs | A bundled set takes no per-desktop names; every role needs an icon in every set | F | The generator's rules | native-theme-build | - | - | - |
+
+## ROADMAP.md
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| Full theme geometry in the iced connector | iced's secondary, success, warning and danger classes of check box and progress bar, seven container classes and `button::background` still paint from the palette | E | They have iced's corners and lines, beside widgets with the platform's | iced | M | NEW | ROADMAP *What remains*, first point |
+| Full theme geometry in the iced connector | Sizes are read by the application; no helpers | F | The values reach it through `ResolvedTheme` | iced | - | - | ROADMAP |
+| Full theme geometry in the iced connector | Most styles keep iced's own shadow | E | - | iced | L | backlog.md 5936 | the entry |
+| Upstream receivers | Scroll-bar style honoured by `base_theme()`; base-palette fields; `IconName::ALL`; `DataTable` as `Styled` | F | Our own ways round work | gpui | - | backlog.md 3260, 3383, 2666, 4873 | the entries |
+| Upstream receivers | `Tab`, `Size::Size`, button label size | D | - | gpui | - | backlog.md 3284, 3307, 3375 | the entries |
+| Upstream receivers | `Theme.shadow` and the dialog's shadow | E | - | gpui | M | backlog.md 3290, 5936 | the entries |
+| Upstream receivers | Inner geometry: menu items, select and accordion arrow, resize handle, icon gap | E | - | gpui | L | backlog.md 4718, 4562, 5573, 4734 | the entries |
+| Upstream receivers | Style hooks for a menu item and a button's tooltip; `ColorSelect` | E | - | gpui | L | backlog.md 3370, 4867 | the entries |
+| Upstream receivers | `Diff`'s code size is the monospace size times the UI font over 16 | E | Code in a Diff is smaller than the theme's monospace size under every preset whose UI font is not 16 px (on KDE, 13 px, by a fifth) | gpui | S | NEW | gpui-component 0.13.0 diff/mod.rs:595. Way round, not tried: the size corrected in the connector for the Diff, or a wrapper with another base size |
+| Upstream receivers | A TextView's rule takes the border's colour | E | The line in Markdown text is drawn in the window border's colour where the theme has one for separators | gpui | S | NEW | ROADMAP (read at 0.10.0, not re-read at 0.13.0); windows.md X4: the two differ in the dark scheme |
+| Upstream receivers | No scaling dialog entrance | E | `scale_fade` (GNOME, Windows, Material) is played as a plain fade | gpui | M | NEW | gpui-component 0.13.0 dialog/entrance.rs: SlideDown, Fade, FadeSlide, None. Way round: our own animation round the dialog's content |
+| Upstream receivers | GPUI's own `.tooltip()` waits 500 ms | D | - | gpui | - | - | gpui mapping.rs `tooltip_show_delay` gives the platform's time for the setter each element has (gpui-pre 0.3.16 elements/div.rs `tooltip_show_delay`) |
+| Upstream receivers | One grace time keeps a tooltip visible and shows the next at once | M | What the platforms do between two tooltips was never read; the model has fields for both times, no preset was looked up | gpui, native-theme, docs | S | NEW | gpui-base 0.13.0 tooltip.rs (`grace_period` 300 ms). Sources to read: Qt `QToolTip`, GTK, WinUI `ToolTipService`; AppKit by a recording (`tools/os-probe`). Beside backlog.md 2540 |
+| Model completeness | No motion tokens, no shadow geometry | E | - | native-theme | L | backlog.md 3815, 5858, 5936 | the entries |
+| Model completeness | No control beyond the 27 widgets | M | - | native-theme | L | backlog.md 4148 | the entry: five of them; the gap map lists over a hundred kinds no toolkit of ours draws, which are wishes |
+| Model completeness | No flavour and no density axis | F | New axes | native-theme | - | backlog.md 5929 | the entry |
+| In the 0.8.x releases | `ios-26`; reads the readers do not make; accessibility flags; focus rings round box and label; the generation without the `macos` feature | E | - | native-theme | L | backlog.md 944, 5892, 5923, 5784, 5947 | the entries |
+| In the 0.8.x releases | Extended-sRGB colours on macOS | E | A colour outside sRGB (a wide-gamut accent) is clipped | native-theme | M | backlog.md 5892 | entry text: "0.7.2 clamps to sRGB" |
+| In the 0.8.x releases | The double-click time and the drag distance on Windows need new `unsafe` | U | For the drag distance: `GetSystemMetrics` is an `unsafe fn`, which the project forbids without the maintainer's word. The double-click time has a safe call | native-theme | - | backlog.md 5892 (the double-click half, E) | entry 5892 |
+| In the 0.8.x releases | The text says errors are work of later releases | E | Untrue with 0.8.3 | docs | S | NEW | ROADMAP *In the 0.8.x releases*, *Model completeness*; to be rewritten at the release |
+| Beyond v0.8 | Other toolkits, more icon sets | F | - | - | - | - | ROADMAP |
+
+## Comments of the presets
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| presets/macos.rs, `button_checked_mix_with` | macos-monterey: the checked toggle is a gradient, unstated | E | - | native-theme, connectors | M | backlog.md 5863 | the entry |
+| presets/macos.rs, `checkbox_checked_pressed`; radio | macos-monterey: the pressed checked box and circle are gradients, unstated | E | Pressed, a checked box keeps its rest fill | native-theme | S | NEW | the comment gives the edges (#0072eb, dark #2277ed), not the stops; run 45198750893. Goes with 5863 |
+| presets/macos.rs, `checkbox_unchecked` (dark) | macos-monterey dark: the empty box's gradient is stated as its middle | E | The box is flat where the Mac's goes from 40 to 71 of 255 | native-theme | S | NEW | the comment, run 40348854007. Goes with 5863 |
+| presets/macos.rs, `checkbox_unchecked_border`, `checkbox_pressed_border`, `checkbox_disabled_border` | macos-monterey: the box's edge is darker at the top, "which one colour cannot carry" | E | Outdated: the model has a stroke per side. The top edge (#c3c3c3, pressed #b3b3b3) is drawn as light as the sides | native-theme | S | NEW | the comments; `Stroke::sides` as windows.rs uses it. Seen only with the per-side drawing above |
+| presets/macos.rs, `slider_fill_pressed` | macOS 12 to 15: a pressed slider's filled part, "not read on macOS 15" | M | - | native-theme | S | NEW | Run: `tools/os-probe`, macOS 15, the slider pressed (CI) |
+| presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners` | macos-monterey: the 1 px ring of a titled toolbar button at rest (#dfdfdf / #414141) is not stated | E | Titled toolbar buttons have no outline where the Mac draws one; a button with an icon alone has none | native-theme | S | NEW | the comment, run 45634379188. Not verified there: whether "Show toolbar button shapes" draws it |
+| presets/macos.rs, `toolbar_button_rest` (macos-tahoe) | macOS 26: the 1 px rim of a toolbar button (#3e3e3e at rest, dark) is not stated | M | - | native-theme | S | NEW | "not settled as one fixed layer". Run: the toolbar sheet over two backgrounds (`tools/os-probe`, macOS 26, CI) |
+| presets/macos.rs, `checkbox_unchecked_border` (dark) | macos-monterey dark: the faint rim outside the box is left out | E | - | native-theme | S | NEW | macos.md 27: "a shadow of at most 41/255, one flag cannot say it"; a shadow layer can |
+| presets/macos.rs, `scrollbar` | The resting overlay handle is not stated | M | - | native-theme | S | macos.md 21; rationale C5 | a run is planned |
+| presets/macos.rs, `scrollbar_min_thumb_length` | The least handle length of an overlay bar is the other style's 40 | M | - | native-theme | S | NEW | "no source for the overlay mode". Run: `tools/os-probe`, a long document in the overlay style (CI) |
+| presets/macos.rs, `segment_edge` | macos-monterey: a pressed segment's edge, "whose sides were not read" | M | - | native-theme | S | NEW | Run: the pressed segment's sides in `tools/os-probe`, macOS 15 (CI) |
+| presets/macos.rs, `expander` | The pressed chevron is not stated | V | - | native-theme | - | macos.md 17 | WRONG, with a value |
+| presets/macos.rs, `drop_accent_measurements`; module text | Under another accent than blue the measured colours are dropped; selection, text selection and ring differ from AppKit's | E | - | native-theme, os-probe | L | backlog.md 5821 | the entry |
+| presets/macos.rs, `combo_arrow_size` | A chevron of 6 x 10 as a square icon | V | - | native-theme | - | macos.md 113 | settled: the glyph's height |
+| presets/windows.rs, `shadow` | One shadow colour, no layer | M | - | native-theme | M | backlog.md 1717, 5936 | the entries |
+| presets/windows.rs, `control_fill` | The selected segment's accent pill "has no field" | E | The short accent line under the selected segment, its most visible mark, is missing | native-theme, gpui, egui-widgets, iced | M | NEW | the comment, SegmentedItem.xaml:130-131 (Windows Community Toolkit); windows.md has no row for it |
+| presets/windows.rs, `SCROLLBAR_OVERLAY` | Which scroll bars hide "has no source" | V | - | native-theme | - | windows.md D16, V8 | WRONG, with a value |
+| presets/windows.rs, `SEGMENT_HEIGHT` | 28 "no source, kept" | V | - | native-theme | - | windows.md D31 | WRONG: 30 |
+| presets/windows.rs, module text | No source gives another control's `BackgroundSizing` | M | - | native-theme | S | backlog.md 5806 | the entry |
+| presets/windows.rs, `radio` | What the runtime draws from the disabled dot's colour "is not measured" | M | The source names a colour where a brush is asked for | native-theme | S | NEW | Run: a disabled checked radio button in the Windows host of `tools/os-probe` (CI) |
+| presets/material.rs, `indicator`, `slider`, `switch` | The hover and press layer round a handle is filled into the box or left out | E | Material lays a circle round the check box (40 px) and the slider's handle; we tint the box itself, or draw nothing. Radio button and switch were not looked up | native-theme, gpui, egui, iced | L | NEW | material.rs:2483 ("its pressed state layer is drawn around the handle"); platform-facts §2.5 (the 40 dp halo). Needs a part in the model; material.md has no row |
+| presets/material.rs, `splitter` | The pressed handle's size (12 x 52) and corners "are not stated" | E | The handle does not change its size when dragged | native-theme, connectors | S | NEW | the comment; the handle's part is the divider's. Goes with the grip the rationale's C6 adds |
+| presets/ios.rs, `menu` | The menu's corners have no source | M | - | native-theme | S | rationale C5 (an open menu in `tools/ios-host`) | ios.md 46, 98 |
+| presets/ios.rs, `indicator` | The pressed box's gradient is dropped | F | iOS has no check box; WebKit's web control is the stand-in | native-theme | - | - | ios.md, *Which source* |
+| presets/ios.rs, `indicator` | Hovered, no fill is stated, "a connector draws its toolkit's own hovered fill" | E | iOS changes nothing there, and ios.md states the rest fill for every other control (17, 18) but not for this one (29, marked as fixed) | native-theme | S | NEW | the comment; ios.md 17, 18, 29 |
+| All builders, module text | A maximized or full-screen window is drawn as a normal one | M | A window frame of our own would keep round corners and an outline when maximized | native-theme, gpui | M | NEW | Sources to read: libadwaita `_window.scss` (maximized, tiled), KWin's Breeze decoration, WinUI. The model asks for the state (`WindowState`), no preset answers |
+| All builders, module text | No control size has data | M | Small, mini and large controls get the normal one's look | native-theme | L | NEW | The probe renders small and mini controls on macOS; the Windows compact sizes and GNOME's classes are in their sources. backlog.md 3183 is the radius alone |
+| All builders but Windows and GNOME | One contrast level | E | - | native-theme | L | rationale C8; backlog.md 5892 | macOS and iOS; KDE has none of its own |
+| presets/material.rs, module text | The seed runs at the standard contrast level | M | Android lets the user raise the contrast; the medium and high schemes of Material were not read | native-theme | S | NEW | Source to read: Material's colour utilities (`contrastLevel`) and Compose; no machine needed |
+| All builders, module text | Reduced motion changes nothing | M | What each platform does with "reduce" was not read | native-theme, connectors | S | NEW | Sources to read: libadwaita, WinUI, Apple's guideline. Goes with the motion tokens, backlog.md 3815 |
+| presets/kde.rs, `Z2` | The dialog's size limits are unstated | F | KDE has none; unstated says so | native-theme | - | - | the comment |
+| presets/adwaita.rs, `High` | Two values at high contrast | V | - | native-theme | - | gnome.md 1.37 | WRONG, with values |
+
+## Comments of the readers, watchers and icon code
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how |
+|---|---|---|---|---|---|---|---|
+| windows.rs, Sources not watched | Fonts, high contrast, its colours, the caret | E | - | native-theme | L | backlog.md 277 | the entry |
+| macos.rs, Sources not watched | Fonts | F | System Settings has no setting for them | native-theme | - | - | the comment |
+| kde/mod.rs, Sources not watched | The system's `kdeglobals` and the icon theme's index | F | Not the user's settings; they change with a package | native-theme | - | - | the comment |
+| detect.rs, `accessibility_preferences` | A change of high contrast on Windows is not reported, nor of motion before Windows 10 2004 | E | - | native-theme | L | backlog.md 277 | the older Windows versions: F |
+| macos.rs, colours | A pattern colour cannot be converted | F | No such colour among the ones read | native-theme | - | - | the comment; not run |
+| icons.rs, `load_custom_icon` | Breeze's stylesheet is not yet rewritten | E | - | native-theme | L | backlog.md 493 | the entry |
+| freedesktop.rs | An icon a theme has only as XPM is not found | M | Whether a theme in use has such icons was not counted | native-theme | S | NEW | Run: count them in the icon themes installed here (Breeze, Adwaita, Papirus and others); outside this task's reading permission |
+| icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched |
+| fonts.rs, `substitute_family` | None on macOS and Windows | E | - | native-theme | M | backlog.md 3845 | the entry |
+
+## Counts
+
+| class | rows | NEW | NEW, S | NEW, M | NEW, L |
+|---|---|---|---|---|---|
+| E | 115 | 65 | 27 | 29 | 9 |
+| M | 23 | 17 | 13 | 3 | 1 |
+| V | 5 | 0 | 0 | 0 | 0 |
+| U | 3 | 0 | 0 | 0 | 0 |
+| D | 10 | 0 | 0 | 0 | 0 |
+| F | 27 | 0 | 0 | 0 | 0 |
+| all | 183 | 82 | 40 | 32 | 10 |
+
+Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
+and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
+(two rows in gpui and egui, one in iced).

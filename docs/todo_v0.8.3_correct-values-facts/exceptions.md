@@ -1,8 +1,13 @@
 # Triage: docs/showcase-exceptions.toml
 
-Read 2026-12-13 at c8af26f91, read-only. The classes are the brief's. No showcase was run, so whether a key still meets a difference is not known; "not tried" marks a workaround nobody built.
+Read 2026-12-13 at c8af26f91, read-only, and sorted again the same day under the stricter rule of the release (every
+known error is fixed in 0.8.3). No showcase was run, so whether a key still meets a difference is not known; "not tried"
+marks a way round nobody built.
 
-For a widget that is only not shown, F means: nothing is drawn wrong, a sample is missing. U means the toolkit prevents it, with the evidence; where a reason was only read and its upstream lines were not opened again, the last column says so.
+E also holds a part of a toolkit no sample shows (supported means themed and shown) and a place where the check is blind
+or an exception's reason is untrue. U means the cause lies below the widget (a text engine's or a renderer's rounding or
+antialiasing). F means nothing is wrong or unseen: a wrapper that draws nothing, or a part drawn inside a widget the
+showcase shows. Where a reason was only read and its upstream lines were not opened again, the last column says so.
 
 ## The 79 parity groups
 
@@ -40,15 +45,15 @@ The line is the group's `[[parity.group]]` line. "As N" points to the group with
 | 560 | `adwaita:basic.column_2.h` and 3 more | E | gpui's text area pads its text 10 and 8 px where Breeze states 5 and Adwaita 0, and the column follows. Upstream, workaround possible: `Size::XSmall` pads 4 and 0, the rest from the root (not tried). The reason's part on the switch label gap is out of date (711) | M | gpui-component 0.13.0 sizing.rs `input_px`, `input_py`; textarea.rs `Sizable` |
 | 569 | `adwaita:basic.column_4.h` and 2 more | E | no defect of its own: goes when 560, the list rows (material.md C9) and the expander (937) agree; its reason speaks of material-3 only, while two of the three keys are adwaita's and kde-breeze's | S | keys read |
 | 577 | `adwaita:basic.column_5.h` | E | no defect of its own: goes when the tabs (993) agree; the reason speaks of material-3, the key is adwaita's | S | keys read |
-| 583 | `adwaita:basic.buttons.heading.w` and 11 more | U | bold text in Adwaita Sans, one variable font file, is drawn at normal weight by gpui on Linux: its text system asks for every face at the normal weight. It will also hide gnome.md 3.1 (bold button labels) in gpui | - | gpui-pre-wgpu 0.3.16 cosmic_text_system.rs:411, :578, `glyph_metrics(&[])` :242, :449; the same in gpui-fast-wgpu 0.1.22 |
+| 583 | `adwaita:basic.buttons.heading.w` and 11 more | U | bold text in Adwaita Sans, one variable font file, is drawn at normal weight by gpui on Linux. The cause is gpui's text system, which asks for every face at the normal weight. It will also hide gnome.md 3.1 (bold button labels) in gpui | - | gpui-pre-wgpu 0.3.16 cosmic_text_system.rs:411, :578, `glyph_metrics(&[])` :242, :449; the same in gpui-fast-wgpu 0.1.22. Not tried: giving gpui's text system a bold copy of the face made from the variable file; if that draws, this is an error of size L |
 | 600 | `adwaita:basic.buttons.default.w` and 3 more | U | as 493 | - | as 493 |
-| 609 | `hover@basic.buttons.default.border` | D | all seven presets state the hovered button's line now (two as none), so the Basic button is always drawn by our own variant and the limit is not reached; the key is probably no longer needed (no run made) | - | snapshots button.body HOVER; mapping/builders.rs `hover_border`; demo.rs `bordered` |
+| 609 | `hover@basic.buttons.default.border` | E | the reason is out of date: all seven presets state the hovered button's line, so our own variant always draws the Basic button and the limit is not reached; the key hides a difference that should fail the check | S | snapshots button.body HOVER; mapping/builders.rs `hover_border`; demo.rs `bordered`; no run made |
 | 615 | `adwaita:basic.buttons.default.label.y` and 23 more | U | as 267: labels centred on a fractional line | - | as 267 |
 | 644 | `kde-breeze:basic.buttons.disabled.label.x` and 1 more | E | the reason gives no cause and names adwaita and material-3, while one of the two keys is kde-breeze's | S | keys read |
 | 651 | `material-3:basic.buttons.tooltip.x` and 5 more | U | each toolkit's text shaper gives a word a slightly different width | - | reason read, not looked up upstream |
 | 662 | `kde-breeze:basic.checkboxes.unchecked.w` and 2 more | U | as 493 and 651 | - | as 493 |
 | 670 | `kde-breeze:basic.checkboxes.checked.mark.x` and 15 more | E | no preset states a check mark's size, and each toolkit draws its own (iced draws egui's tick); platform-facts §2.5 says the mark fills the box on three platforms. The values are to be collected; no fact row names them | M | snapshots checkbox.checkmark: colour and stroke only; platform-facts.md §2.5 |
-| 691 | `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more | D | the limit is gone: our gpui check box fades fill, mark and border as one over the page's colour; the reason says the widget does not know that colour, which is untrue. The keys are probably no longer needed (no run made) | - | gpui widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30) |
+| 691 | `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more | E | the reason is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark and border as one over it; the keys hide a difference that should fail the check | S | gpui widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30); no run made |
 | 698 | `basic.radios.option_a.indicator.border` and 1 more | U | antialiasing of a 1 px ring, each renderer its own | - | reason read, not looked up upstream |
 | 705 | `material-3:basic.radios.option_a.indicator.fill` | U | as 698, on the radio's inner edge | - | as 698 |
 | 711 | `kde-breeze:basic.switches.off.w` | E | the reason is untrue: it says the model has no switch label gap; it has `switch.label_gap`, kde-breeze states 4, and all three showcases draw it. What is left is rounding (as 723), or a difference nobody looked at | S | snapshots switch.label_gap; gpui switch.rs, iced `switch_row`, egui-widgets switch.rs |
@@ -56,30 +61,30 @@ The line is the group's `[[parity.group]]` line. "As N" points to the group with
 | 723 | `adwaita:basic.switches.off.label.y` and 9 more | U | as 267: edges rounded apart by a pixel | - | as 267 |
 | 738 | `kde-breeze:basic.switches.disabled.w` | E | as 711 | S | as 711 |
 | 744 | `adwaita:basic.text_inputs.heading.w` and 3 more | U | as 583 and 651: the width of bold headings | - | as 583; the half on iced's widths not looked up |
-| 753 | `basic.text_inputs.placeholder.text.present` | U | gpui draws the placeholder but reports no place for it, so the check cannot compare it; nothing is drawn wrong | - | reason read, not re-read at 0.13.0 |
-| 759 | `adwaita:basic.text_inputs.placeholder.text.y` and 4 more | U | as 753 and 267 | - | as 753 |
+| 753 | `basic.text_inputs.placeholder.text.present` | E | the check is blind here: gpui draws the placeholder but reports no place for it, so its colour, wrong wherever the platform's placeholder is not its secondary text (docs/todo.md, line 3089), is compared with nothing | M | reason read, not re-read at 0.13.0. Way round: the text field of our own that line 3089 needs, or a place read from the painted frame |
+| 759 | `adwaita:basic.text_inputs.placeholder.text.y` and 4 more | E | as 753; the places left over are rounding (267) | S | as 753 |
 | 769 | `basic.text_inputs.disabled.text.text` | E | gpui draws a disabled field's text at half the stated strength, so paler than the platform's, under every preset. Upstream, workaround possible: hand it a colour that gives the stated one once halved over the field (possible wherever that colour is in range; not tried) | M | gpui-base 0.13.0 input/base/element.rs:3930: `color.opacity(0.5)` |
 | 775 | `rest@adwaita:basic.text_inputs.focused.border` and 1 more | E | gpui draws its own border and 3 px ring round a focused field, not the theme's inset ring. Upstream, workaround possible: `Input::focus_bordered(false)` and our own ring, as our other widgets draw it (not tried) | M | gpui-component 0.13.0 input/input.rs:458 `pub fn focus_bordered` |
 | 782 | `adwaita:basic.text_inputs.focused.text.text` and 2 more | E | the check is blind here: since a blinking caret may be caught on or off, the focused field's text colour is compared under no preset. A caret held still for a capture would end it | S | reason and keys read |
 | 790 | `menu@basic.text_inputs.focused.border` and 1 more | E | two things under one reason: in gpui a field looks unfocused while a menu is open (the showcase's own menu bar takes the focus; keys could be routed without it, not tried); and the key `rest@material-3` is no menu capture, so its reason is wrong. Its cause may be material.md C1, the 2 px line of a focused field | M | keys read; demo.rs `MenuBar` tracks its own focus; material.md C1 |
 | 797 | `adwaita:basic.text_area.field.h` and 1 more | E | as 560: the text area's height | S | as 560 |
 | 804 | `adwaita:basic.text_area.field.text.x` and 3 more | E | as 560: the text's place in it | S | as 560 |
-| 813 | `basic.drop_down.trigger.text.present` | U | gpui's Select draws its value but reports no place for it; nothing is drawn wrong, the check cannot compare it | - | reason read, not re-read at 0.13.0 |
-| 819 | `basic.drop_down.trigger.arrow.present` | U | as 813, the arrow | - | as 813 |
+| 813 | `basic.drop_down.trigger.text.present` | E | as 753: gpui's Select draws its value but reports no place for it, so the check cannot compare it | S | reason read, not re-read at 0.13.0. Goes with the trigger of our own (docs/todo.md, lines 3055 and 3564) |
+| 819 | `basic.drop_down.trigger.arrow.present` | E | as 813, the arrow | S | as 813 |
 | 825 | `material-3:basic.drop_down.trigger.arrow.x` | E | material-3 leaves the arrow's column out, so each toolkit places the arrow its own way | S | reason; material.md 87 gives the padding behind it only |
-| 831 | `kde-breeze:basic.drop_down.trigger.arrow.mark` | U | as 813, the arrow's colour | - | as 813 |
-| 837 | `material-3:basic.number_input.field.text.h` | U | egui's number field has its own line height; the text stays centred, so nothing visible differs | - | reason read; egui 0.38.0 not re-read |
-| 843 | `basic.segmented.control.w` and 13 more | E | kde-breeze states no padding of a segment and material-3 none above and below, so the control is of three widths | M | reason; the rationale's §5 leaves KDE's own segmented control for later |
+| 831 | `kde-breeze:basic.drop_down.trigger.arrow.mark` | E | as 813, the arrow's colour, which is the muted one whatever the theme states | S | as 813; docs/todo.md, line 3055 |
+| 837 | `material-3:basic.number_input.field.text.h` | F | egui's number field has its own line height; the text stays centred, so nothing visible differs | - | reason read; egui 0.38.0 not re-read |
+| 843 | `basic.segmented.control.w` and 13 more | E | kde-breeze states no padding of a segment and material-3 none above and below, so the control is of three widths. KDE's control becomes kirigami-addons' `SegmentedButton` whole, with its padding of 6 | M | reason; kde.md U84; the rationale's C12 |
 | 862 | `kde-breeze:basic.segmented.day.x` and 1 more | E | gpui insets the segments by 4 px in a track where KDE and Material state none: the showcase's constant, or a 0 the presets should state | S | demo.rs `SEGMENTED_TRACK_PADDING`; snapshots segmented_control.track |
 | 869 | `kde-breeze:basic.typography.caption.text` | E | as 174 | S | as 174 |
 | 876 | `basic.list.frame.h` and 2 more | V | material.md C9: a list row is 56 high, unstated today | - | facts row C9; adwaita's key is rounding (as 267) |
 | 884 | `basic.list.row_1.h` and 6 more | V | as 876 | - | as 876 |
-| 896 | `basic.list.scrollbar.present` | U | gpui's List draws its scroll bar but reports no place for it | - | reason read, not re-read at 0.13.0 |
+| 896 | `basic.list.scrollbar.present` | E | as 753: gpui's List draws its scroll bar but reports no place for it | S | reason read, not re-read at 0.13.0. Way round, not tried: the place computed from the list's scroll state, or a bar of our own |
 | 902 | `material-3:basic.list.row_1.w` and 3 more | V | material.md 14 and 17: the bar is 4 px wide and lies over the content, so the rows no longer make room for it | - | facts rows 14, 17 (WRONG) |
 | 911 | `material-3:basic.list.scrollbar.y` | V | as 902; that gpui's bar reaches past the rounded corners is docs/todo.md, line 5640 (E) | - | as 902 |
-| 917 | `kde-breeze:basic.list.scrollbar.h` and 1 more | V | as 902 and 876; gpui's bar has no reported place (U, as 896) | - | as 902 |
-| 924 | `basic.list.scrollbar.thumb.present` | U | as 896, the bar's handle | - | as 896 |
-| 930 | `adwaita:basic.list.scrollbar.thumb.h` and 1 more | V | as 917 | - | as 902 |
+| 917 | `kde-breeze:basic.list.scrollbar.h` and 1 more | E | the kde-breeze key is the missing place of gpui's bar (896); the material-3 key goes when material.md 14, 17 and C9 are built | S | as 902 and 896 |
+| 924 | `basic.list.scrollbar.thumb.present` | E | as 896, the bar's handle | S | as 896 |
+| 930 | `adwaita:basic.list.scrollbar.thumb.h` and 1 more | E | as 917 | S | as 917 |
 | 937 | `material-3:basic.expander.details.h` and 8 more | E | material-3 leaves out whether an expander has a frame, its arrow's side, gap and indent: gpui draws a frame, iced and egui none. Partly covered (material.md 29, 30, 89, 90, C7); side, gap and indent in no row | S | snapshots expander; material.md |
 | 951 | `kde-breeze:basic.expander.details.arrow.x` and 8 more | E | as 937; for kde-breeze the header's padding is kde.md D24 | S | as 937 |
 | 965 | `kde-breeze:basic.expander.details.arrow.mark` and 1 more | E | iced and egui draw the expander's arrow as a filled triangle where Breeze, libadwaita and WinUI draw a chevron (macOS's is a triangle by platform-facts §2.27, a chevron by macos.md 98) | M | egui-widgets expander.rs `triangle`; showcase-iced.rs "a filled triangle"; platform-facts.md §2.27 |
@@ -92,96 +97,102 @@ The line is the group's `[[parity.group]]` line. "As N" points to the group with
 
 ## [gpui] (40 entries)
 
-| line | widget | class | what is wrong, in one sentence | checked how |
-|---|---|---|---|---|
-| 30 | AttachmentActions | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 31 | AttachmentGroup | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 32 | BubbleContent | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 33 | BubbleGroup | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 34 | BubbleReactions | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 35 | ButtonIcon | F | a hidden wrapper inside every Button; nothing is drawn wrong | gpui-component 0.13.0 button/button_icon.rs: `#[doc(hidden)]` |
-| 36 | CrossLine | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | reason read, not looked up upstream |
-| 37 | DialogAction | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 38 | DialogContent | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 39 | DialogHeader | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 40 | Dot | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | reason read, not looked up upstream |
-| 41 | DropdownMenuPopover | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | reason read, not looked up upstream |
-| 42 | ListSeparatorItem | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 43 | Loading | F | a List's or Table's skeleton rows, which an application shows through its delegate; no sample reports loading, so the look is unseen | gpui-component 0.13.0 list/mod.rs:5, table/mod.rs:6: private modules |
-| 44 | MessageAvatar | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 45 | MessageFooter | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 46 | MessageGroup | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 47 | MessageHeader | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 48 | QuestionnaireChoiceDescription | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 49 | SearchableListItemElement | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 50 | SidebarFooter | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 51 | SidebarHeader | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 52 | SidebarToggleButton | E | left out since under SF Symbols and Segoe Fluent it would draw Lucide: our `WidgetIcons` serves neither set, so on macOS and Windows every icon gpui-component draws itself is Lucide beside the native ones. The same error as docs/todo.md, line 5270; size L, once for both | docs/todo.md *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*; code not re-read |
-| 53 | SpeechButton | E | left out since under SF Symbols and Segoe Fluent it would draw Lucide: our `WidgetIcons` serves neither set, so on macOS and Windows every icon gpui-component draws itself is Lucide beside the native ones. The same error as docs/todo.md, line 5270; size L, once for both | docs/todo.md *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*; code not re-read |
-| 54 | TableCaption | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 55 | TableFooter | F | a part of a widget the showcase shows or could show with its parent; it has no sample of its own, nothing is drawn wrong | reason read, not looked up upstream |
-| 56 | WindowBorder | F | drawn by upstream's root plugin round the showcase's window, so it is on screen; only the check does not count it | reason read |
-| 60 | Questionnaire | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 61 | QuestionnaireActions | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 62 | QuestionnaireChoice | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 63 | QuestionnaireChoices | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 64 | QuestionnaireError | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 65 | QuestionnaireInput | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 66 | QuestionnaireItem | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 67 | QuestionnaireProgress | U | no sample: its state is built through a `Result`, and gpui's entity closure may not fail. Nothing is drawn wrong, but the widget's look is unseen | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor the reason names, still a `Result` |
-| 74 | PlotAppearScope | F | a wrapper that paints nothing | reason read, not looked up upstream |
-| 75 | PlotElement | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | reason read, not looked up upstream |
-| 76 | ResizeHandle | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | reason read, not looked up upstream |
-| 77 | ScrollableMask | F | a wrapper that paints nothing | reason read, not looked up upstream |
-| 78 | VirtualList | F | a wrapper that paints nothing | reason read, not looked up upstream |
+| line | widget | class | what is wrong, in one sentence | size | checked how |
+|---|---|---|---|---|---|
+| 30 | AttachmentActions | E | no sample shows it: the action buttons of an `Attachment`. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Attachment::actions`), gpui-component 0.13.0 |
+| 31 | AttachmentGroup | E | no sample shows it: the scrollable row attachments stand in. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`AttachmentGroup::new`), gpui-component 0.13.0 |
+| 32 | BubbleContent | F | built inside every Bubble, which the showcase shows | - | gpui-component 0.13.0 bubble.rs:61 |
+| 33 | BubbleGroup | E | no sample shows it: the group of one sender's bubbles. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`BubbleGroup::new`), gpui-component 0.13.0 |
+| 34 | BubbleReactions | E | no sample shows it: the reactions on a bubble's edge. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Bubble::reactions`), gpui-component 0.13.0 |
+| 35 | ButtonIcon | F | a hidden wrapper inside every Button; nothing is drawn wrong | - | gpui-component 0.13.0 button/button_icon.rs: `#[doc(hidden)]` |
+| 36 | CrossLine | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | - | reason read, not looked up upstream |
+| 37 | DialogAction | F | draws nothing of its own: a bare box round the dialog's button that passes the click on | - | reason read (dialog/footer.rs), not looked up upstream |
+| 38 | DialogContent | F | built inside every Dialog, which the showcase shows | - | gpui-component 0.13.0 dialog/dialog.rs:878 |
+| 39 | DialogHeader | F | built inside every AlertDialog, which the showcase shows | - | gpui-component 0.13.0 dialog/alert_dialog.rs:341 |
+| 40 | Dot | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | - | reason read, not looked up upstream |
+| 41 | DropdownMenuPopover | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | - | reason read, not looked up upstream |
+| 42 | ListSeparatorItem | E | no sample shows it: the separator row of a List. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`ListSeparatorItem`), gpui-component 0.13.0 |
+| 43 | Loading | E | no sample shows it: the skeleton rows of a List or Table that loads, in the toolkit's own colours and sizes | S | gpui-component 0.13.0 list/delegate.rs, table/delegate.rs: drawn while the delegate reports loading; no sample's delegate does |
+| 44 | MessageAvatar | F | built inside every Message with an avatar, which the showcase shows | - | gpui-component 0.13.0 message.rs:138; demo.rs `.avatar(..)` |
+| 45 | MessageFooter | E | no sample shows it: the line under a Message. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Message::footer`), gpui-component 0.13.0 |
+| 46 | MessageGroup | E | no sample shows it: the group of one sender's messages. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`MessageGroup::new`), gpui-component 0.13.0 |
+| 47 | MessageHeader | E | no sample shows it: the line over a Message. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Message::header`), gpui-component 0.13.0 |
+| 48 | QuestionnaireChoiceDescription | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 49 | SearchableListItemElement | F | the rows of every Select and Combobox, which the showcase shows | - | gpui-component 0.13.0 searchable_list/adapter.rs:129 |
+| 50 | SidebarFooter | E | no sample shows it: the footer of a Sidebar. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Sidebar::footer`), gpui-component 0.13.0 |
+| 51 | SidebarHeader | E | no sample shows it: the header of a Sidebar, where the showcase passes a plain box. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`Sidebar::header`), gpui-component 0.13.0 |
+| 52 | SidebarToggleButton | E | left out since under SF Symbols and Segoe Fluent it would draw Lucide: our `WidgetIcons` serves neither set, so on macOS and Windows every icon gpui-component draws itself is Lucide beside the native ones. The same error as docs/todo.md, line 5270; size L, once for both | L | docs/todo.md *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*; code not re-read |
+| 53 | SpeechButton | E | left out since under SF Symbols and Segoe Fluent it would draw Lucide: our `WidgetIcons` serves neither set, so on macOS and Windows every icon gpui-component draws itself is Lucide beside the native ones. The same error as docs/todo.md, line 5270; size L, once for both | L | docs/todo.md *gpui: the widgets' own icons under SF Symbols and Segoe Fluent*; code not re-read |
+| 54 | TableCaption | E | no sample shows it: the caption under a Table. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`TableCaption`), gpui-component 0.13.0 |
+| 55 | TableFooter | E | no sample shows it: the footer section of a Table. Supported means themed and shown | S | not named in the gpui showcase; built by the application (`TableFooter`), gpui-component 0.13.0 |
+| 56 | WindowBorder | F | drawn by upstream's root plugin round the showcase's window, so it is on screen; only the check does not count it. Its shadow is wrong: docs/todo.md, line 3077 | - | reason read |
+| 60 | Questionnaire | E | no sample, so nobody has seen it under a native theme: its state is built through a `Result`, and gpui's entity closure may not fail | M | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result`. The same entry as docs/todo.md, line 5587 |
+| 61 | QuestionnaireActions | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 62 | QuestionnaireChoice | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 63 | QuestionnaireChoices | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 64 | QuestionnaireError | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 65 | QuestionnaireInput | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 66 | QuestionnaireItem | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 67 | QuestionnaireProgress | E | no sample, so its look under a native theme was never seen; one piece of work with `Questionnaire`, docs/todo.md, line 5587 | S | gpui-base 0.13.0 questionnaire/state.rs:48-51: `new` is the only constructor, still a `Result` |
+| 74 | PlotAppearScope | F | a wrapper that paints nothing | - | reason read, not looked up upstream |
+| 75 | PlotElement | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | - | reason read, not looked up upstream |
+| 76 | ResizeHandle | F | built by upstream's own widgets, which the showcase shows; nothing is drawn wrong | - | reason read, not looked up upstream |
+| 77 | ScrollableMask | F | a wrapper that paints nothing | - | reason read, not looked up upstream |
+| 78 | VirtualList | F | a wrapper that paints nothing | - | reason read, not looked up upstream |
 
 ## [iced_widget] (7 entries)
 
-| line | widget | class | what is wrong, in one sentence | checked how |
-|---|---|---|---|---|
-| 84 | float | F | paints nothing of its own | reason read, not looked up upstream |
-| 85 | keyed | F | paints nothing of its own | reason read, not looked up upstream |
-| 86 | lazy | F | paints nothing of its own | reason read, not looked up upstream |
-| 87 | pin | F | paints nothing of its own | reason read, not looked up upstream |
-| 88 | sensor | F | paints nothing of its own | reason read, not looked up upstream |
-| 89 | shader | F | needs a drawing pipeline of the application's | reason read, not looked up upstream |
-| 90 | themer | F | paints nothing of its own | reason read, not looked up upstream |
+| line | widget | class | what is wrong, in one sentence | size | checked how |
+|---|---|---|---|---|---|
+| 84 | float | F | paints nothing of its own | - | reason read, not looked up upstream |
+| 85 | keyed | F | paints nothing of its own | - | reason read, not looked up upstream |
+| 86 | lazy | F | paints nothing of its own | - | reason read, not looked up upstream |
+| 87 | pin | F | paints nothing of its own | - | reason read, not looked up upstream |
+| 88 | sensor | F | paints nothing of its own | - | reason read, not looked up upstream |
+| 89 | shader | F | needs a drawing pipeline of the application's | - | reason read, not looked up upstream |
+| 90 | themer | F | paints nothing of its own | - | reason read, not looked up upstream |
 
 ## [iced_aw] (11 entries)
 
-| line | widget | class | what is wrong, in one sentence | checked how |
-|---|---|---|---|---|
-| 101 | badge | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 102 | custom_layout | F | a wrapper or a bare primitive; no platform control stands behind it | reason read |
-| 103 | color_picker | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 104 | date_picker | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 105 | drop_down | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 106 | labeled_frame | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 107 | quad | F | a wrapper or a bare primitive; no platform control stands behind it | reason read |
-| 108 | slide_bar | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 109 | time_picker | F | the model has no such widget and the connector does not build it; a new widget, nothing drawn wrong | reason read; `iced_aw` features not re-read |
-| 110 | typed_input | F | a wrapper or a bare primitive; no platform control stands behind it | reason read |
-| 111 | wrap | F | a wrapper or a bare primitive; no platform control stands behind it | reason read |
+| line | widget | class | what is wrong, in one sentence | size | checked how |
+|---|---|---|---|---|---|
+| 101 | badge | E | iced_aw offers a badge; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 102 | custom_layout | F | a wrapper or a bare primitive; no platform control stands behind it | - | reason read |
+| 103 | color_picker | E | iced_aw offers a colour picker; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 104 | date_picker | E | iced_aw offers a date picker; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 105 | drop_down | F | a positioner: it lays the application's own element over the page and draws nothing | - | iced_aw 0.14.1 widget/drop_down.rs: no `fill_quad`, no `Catalog` |
+| 106 | labeled_frame | E | iced_aw offers a frame with a title; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 107 | quad | F | a wrapper or a bare primitive; no platform control stands behind it | - | reason read |
+| 108 | slide_bar | E | iced_aw offers a slide bar; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 109 | time_picker | E | iced_aw offers a time picker; the connector gives it no style and no sample shows it, so an application gets iced_aw's own look beside ours | M | reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each platform's control looks like has to be read first |
+| 110 | typed_input | F | a wrapper or a bare primitive; no platform control stands behind it | - | reason read |
+| 111 | wrap | F | a wrapper or a bare primitive; no platform control stands behind it | - | reason read |
 
 ## [egui] (1 entries)
 
-| line | widget | class | what is wrong, in one sentence | checked how |
-|---|---|---|---|---|
-| 119 | Aligned | F | a layout wrapper that draws nothing | reason read, not looked up upstream |
+| line | widget | class | what is wrong, in one sentence | size | checked how |
+|---|---|---|---|---|---|
+| 119 | Aligned | F | a layout wrapper that draws nothing | - | reason read, not looked up upstream |
 
 `[egui_ui]` and `[egui_extras]` are empty.
 
 ## Counts
 
+Before the second sorting in brackets.
+
 | list | E | V | U | D | F | M | all |
 |---|---|---|---|---|---|---|---|
-| parity groups | 47 | 8 | 22 | 2 | 0 | 0 | 79 |
-| [gpui] | 2 | 0 | 9 | 0 | 29 | 0 | 40 |
+| parity groups | 58 (47) | 6 (8) | 14 (22) | 0 (2) | 1 (0) | 0 | 79 |
+| [gpui] | 24 (2) | 0 | 0 (9) | 0 | 16 (29) | 0 | 40 |
 | [iced_widget] | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
-| [iced_aw] | 0 | 0 | 0 | 0 | 11 | 0 | 11 |
+| [iced_aw] | 6 (0) | 0 | 0 | 0 | 5 (11) | 0 | 11 |
 | [egui] | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
-| all | 49 | 8 | 31 | 2 | 48 | 0 | 138 |
+| all | 88 (49) | 6 (8) | 14 (31) | 0 (2) | 30 (48) | 0 | 138 |
 
-Of the 47 E groups, 23 name a cause of their own; the others follow from one of them.
+The errors by size: S 66, M 20, L 2; of them in the parity groups S 45, M 13 (before: S 35, M 12).
 
-Reasons in the file that are untrue or explain nothing, to be rewritten whatever the values become: 148 (kde-breeze keys), 482, 510, 517, 560, 569, 577, 644, 691, 711, 717, 738, 790, 972.
+Of the 47 E groups of the first sorting, 23 name a cause of their own and the others follow from one of them. Of the 11
+added, four name a cause of their own (609, 691, 753 and 813, the last two one cause with the text field and the
+drop-down trigger in backlog.md) and one more is the list's bar (896); the other six follow from these.
+
+Reasons in the file that are untrue or explain nothing, to be rewritten whatever the values become: 148 (kde-breeze keys), 482, 510, 517, 560, 569, 577, 609, 644, 691, 711, 717, 738, 790, 972.
