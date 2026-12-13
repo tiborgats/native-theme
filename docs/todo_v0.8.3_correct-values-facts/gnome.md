@@ -1,0 +1,276 @@
+# 0.8.3 facts: gnome (preset `adwaita`)
+
+Written 2026-12-13. Builder read: `native-theme/src/presets/adwaita.rs`; reader: `native-theme/src/gnome/mod.rs`.
+
+Sources, all opened at these tags: **libadwaita 1.10.0** (files named `_x.scss` are `src/stylesheet/_x.scss` or
+`src/stylesheet/widgets/_x.scss`; `adw-*` are `src/`), **GTK 4.24.1** (`gtk/`), **gsettings-desktop-schemas 51.0**
+(`schemas/`), adwaita-fonts 51.0, xdg-desktop-portal-gnome 51.0, mutter 51.0, the GNOME HIG at 97028eac. There is
+no GNOME measurement in `docs/evidence/`.
+
+**Colours and alpha.** The model keeps a source colour's alpha (text and fills: `windows.rs` states its text as
+#000000e4 "as the resource gives it"; `adwaita.rs` states `row_foreground` #000006cc), except `defaults.border.color`,
+which `docs/platform-facts.md` defines as the final line colour over the window. So light text is **#000006cc**, not
+the flat #323237. A connector then blends it with what lies behind: #323237 on the window, #333338 on white, #2f2f34
+on the sidebar; where a toolkit takes only an opaque colour (a recoloured icon) it must composite first.
+`color-mix(currentColor p%, transparent)` is the text with alpha x p. All mixes, OKLab and HSL values were computed by
+a script from the formulas in adw-color-utils.c, gdkhsla.c and gtkcsscolor.c, and rounded to 8 bits half up; the
+standalone accents of all nine colours match doc/css-variables.md. "Drawn" colours are over the window unless named.
+
+L = light, D = dark. "Reader: no" means the live GNOME desktop shows the preset's value.
+
+## 1. Disputed values
+
+| # | home (widget.part.property, scheme, state) | builder constant/function | value today | value the source gives | source (file, line, quote) | verdict | does the system reader replace it on a live desktop? | visible effect of the change |
+|---|---|---|---|---|---|---|---|---|
+| 1.1 | L: `defaults.text_color` (`colors.window.foreground`), `button.label` NONE/HOVER/PRESSED/CHECKED, `input.text`, `list.item_label(HOVER)`, `menu.item_label(HOVER)`, `popover.text`, `sidebar.item_label`, `tab.tab_label(HOVER,SELECTED)`, `window.title`. The caret and the disabled text follow. | `LIGHT.window_foreground` | #2e3436 | **#000006cc**, alpha kept | _colors.scss:33 `@define-color window_fg_color RGB(0 0 6 / 80%);`; the same for view :37, headerbar :41, sidebar :49, card :62, popover :71. A hover or pressed rule sets no text colour: _buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129 | WRONG | no | all light text a shade neutral-darker: drawn #323237 on the window, #333338 on white, #2f2f34 on the sidebar, instead of #2e3436 everywhere. It becomes equal to `row_foreground`, so the second field can go. |
+| 1.2 | L, D: `defaults.muted_color` (`colors.window.foreground_muted`) | `window_foreground_muted` | #929292 / #929292 | **#00000670 / #ffffff8c** (text at 55 %: 0.8 x 0.55 = 0.44) | _labels.scss:13-15 `.dimmed { opacity: var(--dim-opacity); }`; _colors.scss:319 `--dim-opacity: 55%` | WRONG | no | secondary text: L #8c8c8f, D #9c9c9d on the window. Slider and progress tracks and the scroll bar handle read this role too and must get their own values first (rows below). |
+| 1.3 | L, D: `defaults.link_color` (`colors.link`), `link.label(PRESSED)` | `link` | #1b6acb / #5b9bf8 | **#0461be / #81d0ff**; `:active` is the rest colour | _colors.scss:265 `$link_color: var(--accent-color);`, :146, :151, :168-170; _links.scss:3, :15-17. Computed and equal to doc/css-variables.md:137-140 | WRONG | no. The reader sends the accent, but `lay_accent_over` leaves `link`; libadwaita derives it: set `c.link` to the standalone colour there, as for the ring | links deeper blue in light, pale sky blue in dark; with another accent the links follow it (they stay blue today). |
+| 1.4 | L, D: `link.hover_text_color` | `roles.link` in `link` | = rest | **#006adb** / **#ccedff** (dark: see note) | _links.scss:11-13 `color: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1));`. GTK converts without clamping (gtkcsscolor.c:465-600, gdkhsla.c). Dark starts from an out-of-gamut colour: unclamped #ccedff, clipped first it would be #a3e0ff | WRONG | no | a hovered link lightens. Dark value is computed from the code, not seen on a render: a GTK 4.24 render of a hovered link settles it. |
+| 1.5 | L, D: `link.disabled_text_color` | `roles.link` in `link` | = rest, opaque | **#0461be80 / #81d0ff80** | _links.scss:19 `&:disabled { color: color-mix(in srgb, currentColor var(--disabled-opacity), transparent); }` | WRONG | no | a disabled link fades to half. `LinkWidget` has no `disabled_opacity`, so nothing states the fade today. (Inside a disabled GtkLabel `label:disabled`, _labels.scss:8-10, fades it once more.) |
+| 1.6 | L, D: `defaults.selection_background`, `defaults.selection_text_color` (`colors.selection`, used by `list.highlight(SELECTED)`, `sidebar.item(SELECTED)`) | `accent`, `accent_foreground` through `roles()` | #3584e4 solid, white text | (a) widgets: **#3584e440**, text unchanged **#000006cc / #ffffff**; (b) `theme_selected_bg_color` #3584e4 with white | (a) _views.scss:11-13, _lists.scss:92-94 `background-color: $view_selected_color;`, _colors.scss:276 `... var(--accent-bg-color) 25%, transparent`; no `color` is set. (b) _compat-colors.scss:9-10, "Public colors from Default"; no libadwaita widget reads it | CHOICE | yes: `lay_accent_over` puts the solid accent here; the 25 % must be applied after it | **(a) is better**: it is what every list and view draws. Selected rows turn from solid blue with white text to a pale blue tint (L #cde0f8 on white, D #233751) with normal text. The sidebar needs its own value (part 3). |
+| 1.7 | L, D: `defaults.text_selection_background` / `selection_inactive_background` for text (`colors.text_selection`) | `roles()` | #3584e4 solid, white; unfocused unstated | focused **#3584e44d** (30 %); unfocused **#00000614 / #ffffff1a** (view text at 10 %); text colour unchanged | _common.scss:64-71 `selection { background-color: ... var(--view-fg-color) 10% ...; color: transparent; &:focus-within { ... var(--accent-bg-color) 30% ... } }`; gtktextlayout.c:4078 `draw_selection_text = !gdk_color_is_clear (&text_color);` so transparent means "keep the text colour" | WRONG | yes, as the selection | selected text keeps its colour on a pale blue; grey in an unfocused field. Gap map GNOME (10) is right for text; a view row has no unfocused rule, so `selection.unfocused_*` equal to the focused pair stays right. |
+| 1.8 | D: `defaults.info_color`, `info_text_color` | `accent`, `accent_foreground` | #3584e4, #ffffff | (a) the accent, from the deprecated info bar; (b) nothing: no info colour exists | (a) _deprecated.scss:174 `(info, var(--accent-bg-color))`, no dark variant, adw-style-manager.c:161; (b) _colors.scss:1-329 | CHOICE | yes (accent) | **(a) is better**: the only place libadwaita draws "info", the light scheme cites it already, and `StatusColors::fill` is required. No visible change. |
+| 1.9 | L, D: `defaults.shadow_color` | `shadow` | #00000018 / #00000040 | no single shadow colour. `shade_color` (RGB(0 0 6 / 7%), 25 %) fills shades, not shadows | _colors.scss:79, :141; the shadows are per part: _window.scss:3-5, _popovers.scss:19-21, _misc.scss:206-208, _scale.scss:51, _switch.scss:29 | NO SOURCE | no | `ColorRoles::shadow` is not optional. Right fix: state each part's `shadows` (geometry known, part 3), then this is only a fallback; no measurement needed. |
+| 1.10 | L, D: `defaults.warning_text_color` | `warning_foreground` | #2e3436 / #ffffff | **#000000cc** in both | _colors.scss:20 `@define-color warning_fg_color RGB(0 0 0 / 80%);`; the dark block :82-143 does not redefine it | WRONG | no | dark: text on the amber warning fill turns from white to near-black (#291d02 drawn); light: #2e2102 drawn. |
+| 1.11 | `defaults.line_height` (`line_height_multiplier`, `body.line_height`) | `LINE_HEIGHT` | 1.21 | (a) **1.21**: the font's own box, (1984 + 494 + 0) / 2048 = 1.20996; (b) 1.4, `.body` only | (a) AdwaitaSans-Regular.ttf at adwaita-fonts 51.0, read with fontTools, USE_TYPO_METRICS set; GTK sets no line height without CSS (gtkcssstyle.c:763-773). (b) _labels.scss:59-62 `line-height: 140%`, of the font size (gtkcsslineheightvalue.c:50-58) | CHOICE | no (the size is) | **(a) is better**: the multiplier makes every widget label's line box, and no widget label has the `.body` class. 1.4 belongs to paragraphs: it could go on the `body` and `caption` slots alone (part 3). |
+| 1.12 | `text_scale.caption.size`, `text_scale.dialog_title.size`, `dialog.title_font.size`, `text_scale.display.size` | `CAPTION_SIZE_PT`, `TITLE1_SIZE_PT`, `DIALOG_TITLE_SIZE_PT`, `DISPLAY_SIZE_PT` | 9, 15, 15, 20 pt | **9.02, 14.96, 14.96, 19.91 pt** | _labels.scss:71 `font-size: 82%`, :42 `136%`, :37 `181%`; adw-alert-dialog.ui:46; x 11 pt | WRONG | yes: with a UI font given the builder already computes these, so preset and live differ today | not visible (at most 0.12 px); the preset then equals the live desktop. State them as the factor times `FONT_SIZE_PT`. |
+| 1.13 | `defaults.icon_sizes.dialog`, `.panel` | `ICON_DIALOG`, `ICON_PANEL` | 22, 20 | none | gtkenums.h:216-238: INHERIT, NORMAL, LARGE only; _common.scss:34-41 gives 16 and 32 | NO SOURCE | no | both are `Option`: leave unstated. An AdwAlertDialog has no icon, GNOME's panel is not an application widget. |
+| 1.14 | `button.min_width` | `BUTTON_MIN_WIDTH` | 64 | **50** (16 + 17 + 17), the whole box; an icon button 34 | _buttons.scss:21 `min-width: 16px`, :72-75; GTK adds padding to the CSS minimum, gtksizerequest.c:297-298 | WRONG | no | short-label buttons ("OK") up to 14 px narrower. |
+| 1.15 | `button.icon_text_gap` | `BUTTON_ICON_TEXT_GAP` | 8 | **6** | _buttons.scss:626-628 `buttoncontent > box { border-spacing: 6px; }`; the other form is 4 + the label's 2 = 6 (:83-89) | WRONG | no | icon and label 2 px closer. |
+| 1.16 | L, D: `checkbox.unchecked_background` (`checkbox.indicator`, `radio.indicator`, also HOVER and DISABLED) | `checkbox_background` | #ffffff / #303034 | **no fill** (`Paint::None`) | _checks.scss:20-40 sets only `box-shadow`; `background-color` appears under :active (:43) and :checked (:54) | WRONG | no | the empty box shows what lies behind it: no white square on the light window, no lighter square in dark. |
+| 1.17 | L, D: `checkbox.unchecked_border_color` | `frame` | #d5d5d5 / #4a4a4e | **#0000061f / #ffffff26** | _checks.scss:27 `box-shadow: inset 0 0 0 2px $trough_color;`, _colors.scss:280 (15 %) | WRONG | no | drawn L #dcdcde, D #434347: lighter, but twice as wide (next row). |
+| 1.18 | `checkbox.border.line_width` at rest and hovered, box and radio | `layout.border_width` in `indicator()` | 1 | **2** | _checks.scss:27, :35 `inset 0 0 0 2px` | WRONG | no | the unchecked ring is 2 px, the most visible change of a check box. The builder's own comment quotes the 2px and draws 1. |
+| 1.19 | L, D: `scrollbar.thumb_color` | `roles.window.foreground_muted` in `scrollbar()` | #929292 | **#00000629 / #ffffff33** | _scrolling.scss:19 `background-color: color-mix(in srgb, currentColor 20%, transparent);` | WRONG | no | a much fainter handle: L #d2d2d4, D #4e4e51 on the window. |
+| 1.20 | L, D: `scrollbar.thumb_active_color` | `scrollbar_thumb_pressed` | #4e4e4e / #c0c0c0 | **#0000067a / #ffffff99** | _scrolling.scss:23 (60 %) | WRONG | no | dragged handle drawn L #828285, D #a7a7a8. |
+| 1.21 | L, D: `expander.hover_background` (`expander.header(HOVER)`) | `row_hover` | #ebebed / #303034 opaque | **#00000606 / #ffffff08** | _lists.scss:352-355 `currentColor 3%`, for the header by :524-526 | WRONG | no | hovered header drawn L #f9f9f9, D #3a3a3d on the card; today's dark fill is darker than the card (#343437), so hover dims the row instead of lighting it. |
+| 1.22 | L, D: `expander.arrow_color` | `c.window_foreground` in `expander()` | #2e3436 / #ffffff | **#00000670 / #ffffff8c**; expanded: `--accent-color` #0461be / #81d0ff at full opacity | _lists.scss:389-390 `image.expander-row-arrow { @extend .dimmed; }`, :408-415 `&:checked ... opacity: 1; ... color: var(--accent-color);` | WRONG | no (the expanded one follows the accent) | collapsed arrow grey; expanded arrow blue, for which the arrow needs a rule on the expanded state. |
+| 1.23 | L, D: `separator.line_color` | `frame` | #d5d5d5 / #4a4a4e | **#0000061f / #ffffff26**, the builder's `splitter_line` | _misc.scss:21-22 `separator { background: $border_color;`; _colors.scss:263 | WRONG | no | lines a little fainter (L #dcdcde, D #434347 on the window) and right on every surface. |
+| 1.24 | `list.border` (line, radius, shadow) | `list()` | 1 px #dcdcde / #434347, radius 9, shadow unstated | **no line, radius 0, no shadow** | _lists.scss:5-38: `border-color` alone, no width, style or radius; the boxed list (_lists.scss:520-521) is the card's look | WRONG | no | a plain list or table loses its frame. |
+| 1.25 | `tooltip.border.shadow_enabled` (`tooltip.panel.shadows`) | unstated in `tooltip()` | unstated, so gpui draws its own shadow | **none** (`SHADOWS` stated, `None`) | _tooltip.scss:15 `box-shadow: none;` | WRONG | no | the tooltip loses its shadow. |
+| 1.26 | `menu.border.corner_radius` (`menu.item.corners`) | unstated in `menu()` | unstated | **9** | _menus.scss:138 `border-radius: $menu_radius;`, _common.scss:10 `$menu_radius: 9px;` | WRONG | no | the highlighted menu item is a rounded box, with the 6 px panel padding of part 3. |
+| 1.27 | L, D: `list.alternate_row_background` | `list_alternate_row` | #f5f5f5 / #2a2a2e | none | no `even`, `odd` or `nth-child` rule for rows in _lists.scss or _column-view.scss; GTK has no such setting | NO SOURCE | no | leave unstated: GNOME tables have no stripes. Check that the connectors then draw none of their own. |
+| 1.28 | `checkbox.label_gap` (box and radio) | `CHECKBOX_LABEL_GAP` | 8 | **4** | _checks.scss:4 `border-spacing: 4px;`; GtkCheckButton lays out with GtkBoxLayout (gtkcheckbutton.c:772) and neither child has a margin | WRONG | no | label 4 px closer to its box. |
+| 1.29 | `tab.item_gap` | `TAB_ITEM_GAP` | 0 | **8** (4 + 4) | _notebook.scss:181-184 `> tab { margin-left: 4px; margin-right: 4px; }`; the allocation placed end to end (gtknotebook.c:5094, :5236) includes the CSS margin (gtksizerequest.c:194, :297) | WRONG | no | tabs stand 8 px apart instead of touching (and 4 px padding + 4 px margin in from the strip's end, :170, :182). |
+| 1.30 | `slider.tick_mark_length` | `SLIDER_TICK_LENGTH` | 4 | **6** | _scale.scss:21 `$_marks_length: 6px;`, :119-121; marks 6 px from the trough (:22), colour the text at 55 % (:115) | WRONG | no | ticks 2 px longer, where an application shows ticks. |
+| 1.31 | `progress_bar.border.corner_radius` | `layout.corner_radius` in `progress_bar()` | 9 | **99** (pill), track and fill | _scale.scss:3, :14; _progress-bar.scss:33-35 | WRONG | no | none on an 8 px bar (9 is already over half its height); the fill part states no corners today. |
+| 1.32 | `progress_bar.min_width` | `PROGRESS_BAR_MIN_WIDTH` | 80 | **150** | _progress-bar.scss:3-5 `&.horizontal { > trough { min-width: 150px;`; 80 is the vertical bar's `min-height` (:10-12) | WRONG | no | a bar in a narrow place keeps 150 px. |
+| 1.33 | `progress_bar.border.shadow_enabled` | unstated | unstated | **none** (stated) | _scale.scss:1-17: `box-shadow` only under `prefers-contrast: more` | WRONG | no | no shadow under the bar where a toolkit draws one. |
+| 1.34 | `spinner.min_diameter`, `spinner.stroke_width` | `SPINNER_MIN_DIAMETER`, `SPINNER_STROKE_WIDTH` | 16, 2 | 16 and 2 at 16 px (diameter / 8) | adw-spinner.c:14 `#define MIN_SIZE 16`, :79; adw-spinner-paintable.c:318 `double stroke = radius / 8.0; /* 2px for 16px */`, called with the diameter (:344 `calculate_line_width (radius * 2, weight)`) | RIGHT | no | none. The backlog's "no source" looked at GtkSpinner, which plays an SVG (gtkspinner.c:158-161); AdwSpinner is an arc. A spinner of another size has a stroke of diameter / 8, up to 64 px. |
+| 1.35 | L, D: `input.placeholder_color` | `placeholder` | #929595 / #8b8b8b | **#00000670 / #ffffff8c** | _entries.scss:20-22 `> placeholder { @extend .dimmed; }` | WRONG | no | drawn on the field L #818184 (darker), D #a5a5a7 (lighter): easier to read in both. |
+| 1.36 | L, D: `toolbar.button(CHECKED+HOVER)`, `(CHECKED+PRESSED)` | `toolbar()` | the checked fill stays, text at 10 % | **#0000061b / #ffffff21** (13 %), **#00000627 / #ffffff30** (19 %) | _buttons.scss:262-269, _colors.scss:271-272; the builder has both for the flat button (`FLAT_CHECKED_*_ALPHA`) | WRONG | no | a checked toolbar button reacts to the pointer. |
+| 1.37 | `Contrast::High`: every value but the focus ring and the disabled opacity | `roles()`, `CONTRAST_LEVELS` | `Normal`'s | border 50 %, dim 90 %; inset 1 px $border_color on button, entry, drop-down, toggle group, scale trough; check ring 2 px at 50 %, hovered 60 %, pressed 60 %; trough 30/40/50 %; scroll handle 40/60/100 %; popover and card outline $border_color; window and dialog outline black 80 % with white 30 %; slider edge RGB(0 0 6 / 35%); column title 60 % | _colors.scss:284-286, :304, :310, :323-328; _buttons.scss:31-33; _entries.scss:13-15; _checks.scss:29-48; _scrolling.scss:25-31; _scale.scss:6-9, :33-35; _popovers.scss:23-27; _misc.scss:210-214; _window.scss:12-17; _toggle-group.scss:20-21; _column-view.scss:32-34 | WRONG | the reader sets `High`; the values come from the preset | a user with high contrast on gets visible control outlines, as in GNOME. |
+| 1.38 | L, D: `button.active_background` | `BUTTON_PRESSED_ALPHA` | text at 30 % | the same | _buttons.scss:3, :39-42 | FIXED ALREADY | no | none |
+| 1.39 | L, D: `button.background_color` | `BUTTON_ALPHA` | text at 10 % | the same | _buttons.scss:1, :28-29 | FIXED ALREADY | no | none |
+| 1.40 | L, D: `button.hover_background` | `BUTTON_HOVER_ALPHA` | text at 15 % | the same | _buttons.scss:2, :35-37 | FIXED ALREADY | no | none |
+| 1.41 | L, D: `combo_box.hover_background` | `BUTTON_HOVER_ALPHA` | text at 15 % | the same | _buttons.scss:2, :35-37 | FIXED ALREADY | no | none |
+| 1.42 | L, D: `segmented_control.hover_background` | `TOOLBAR_BUTTON_HOVER_ALPHA` | text at 7 % | the same | _toggle-group.scss:65-67 | FIXED ALREADY | no | none |
+| 1.43 | L, D: `checkbox.hover_background`, unchecked and checked | `trough_hover`, `checked_layers` | ring at 20 %; 10 % layer over the accent | the same | _checks.scss:33-36, :58 | FIXED ALREADY | no | none |
+| 1.44 | L, D: `checkbox.hover_border_color` of a checked box (*hover outlines not stated yet*) | `CHECKED` rule, `Stroke::None` | none | the same | _checks.scss:52-59: `box-shadow: none`, :hover adds only an image | FIXED ALREADY | no | none |
+| 1.45 | L, D: `slider.thumb_hover_color` | `slider_thumb_hover` | #ffffff | the same | _scale.scss:74-76, _colors.scss:289 | FIXED ALREADY | no | none |
+| 1.46 | L, D: `tab.hover_background` | `hover_layer` | #0000060e / #ffffff12 | the same | _notebook.scss:127-129 | FIXED ALREADY | no | none |
+| 1.47 | L, D: `splitter.hover_color` | `splitter_line` | #0000061f / #ffffff26 | the same | _paned.scss:1-36 | FIXED ALREADY | no | none |
+| 1.48 | L, D: `switch.hover_checked_background`, `hover_unchecked_background` | `checked_layers`, `TROUGH_HOVER_ALPHA` | 10 % layer; text at 20 % | the same | _switch.scss:8, :45 | FIXED ALREADY | no | none |
+| 1.49 | L, D: `input.hover_border_color`, `focus_border_color` | `input()` | no line; the ring colour | the same | _entries.scss:9-17 | FIXED ALREADY | no | none |
+| 1.50 | rest borders of button, entry, drop-down, toggle group | `*_BORDER_WIDTH`, `Stroke::None` | none | the same | _buttons.scss:28-33, _entries.scss:9-15, _toggle-group.scss:9-27 | FIXED ALREADY | no | none |
+| 1.51 | L, D: `defaults.focus_ring_color` | `focus_ring` | #0461be80 / #81d0ff80 | the same | _colors.scss:307 | FIXED ALREADY | yes (accent) | none |
+| 1.52 | L, D: `defaults.border.color` | `window_border` | #dcdcde / #434347 | the same | _colors.scss:263; final line colour over the window by the model's rule | FIXED ALREADY | no | none |
+| 1.53 | `toolbar.border`, `progress_bar` padding, `sidebar` padding | `TOOLBAR_BORDER_WIDTH`, `PROGRESS_BAR_PADDING_*`, `SIDEBAR_PADDING_*` | 0; 0; 6 / 6 / 4 | the same | _toolbars.scss:99-110; _progress-bar.scss:27-31; _sidebars.scss:149-150, :193 | FIXED ALREADY | no | none |
+| 1.54 | `checkbox.border.corner_radius`, `segmented_control.separator_width` | `CHECKBOX_CORNER_RADIUS`, `SEGMENT_SEPARATOR_WIDTH` | 6; 1 | the same | _checks.scss:1, :67-68; _misc.scss:21-24 | FIXED ALREADY | no | none |
+| 1.55 | `expander.border` (radius, line, shadow) | `EXPANDER_CORNER_RADIUS`, `EXPANDER_BORDER`, `EXPANDER_SHADOWS` | 12; 1 px #00000608; the card's two shadows | the same | _misc.scss:201-208, _lists.scss:520-553 | FIXED ALREADY | no | none |
+
+## 2. Remaining `(uncited)` values
+
+| # | home (widget.part.property, scheme, state) | builder constant/function | value today | value the source gives | source (file, line, quote) | verdict | does the system reader replace it on a live desktop? | visible effect of the change |
+|---|---|---|---|---|---|---|---|---|
+| 2.1 | D: `input.font.color`, `list.hover_text_color`, `menu.hover_text_color`, `tab.active_text_color`, `tab.hover_text_color` | `DARK.window_foreground` | #ffffff | #ffffff | _colors.scss:96, :100, :133 `white`; no rule sets another: _entries.scss:1-60, _lists.scss:75-76, _menus.scss:141-148, _notebook.scss:127-129 | RIGHT | no | none |
+| 2.2 | L, D: `tab.active_background` (`tab.tab(SELECTED).fill`) | `window_background` | #fafafb / #222226 | **no fill** (`Paint::None`); hovered or pressed, the 7 % layer | _notebook.scss:19 a checked tab sets only `box-shadow: inset 0 -4px var(--accent-bg-color)`; :127 `&:hover, &:active` applies to it too | WRONG | no | none at rest on the window; under the pointer the selected tab now gets the hover layer, which today's later SELECTED fill covers. |
+| 2.3 | L, D: `list.hover_background` | `row_hover` | #ebebed / #303034 | **#00000608 / #ffffff0a** (4 %) | _lists.scss:75-76 `&.activatable { &:hover { background-color: $view_hover_color; }`, _colors.scss:274 | WRONG | no | fainter: L #f7f7f7 on white, D #262629 on #1d1d20. |
+| 2.4 | L, D: `menu.hover_background` | `menu_hover` | #e8e8e8 / #3a3a3e | **#00000614 / #ffffff1a** (10 %) | _menus.scss:141-144 `&:hover, &:selected { background-color: $selected_color; }`; a drop-down's row the same, :199-203; _colors.scss:270 | WRONG | no | L #ebebeb on the white popover; D #4a4a4e on #36363a. Being a layer, it is right on the popover's fill too (backlog *iced: a drop-down on the popover's fill*, whose missing value this is). |
+| 2.5 | L, D: `scrollbar.thumb_hover_color` | `scrollbar_thumb_hover` | #6e6e6e / #a0a0a0 | **#00000652 / #ffffff66** (40 %) | _scrolling.scss:21 | WRONG | no | L #aaaaad, D #7a7a7d on the window. |
+| 2.6 | L, D: `segmented_control.active_text_color` | `segment_selected_foreground` | #333338 / #ffffff | rgb(0 0 6 / 80%) / #ffffff | _toggle-group.scss:81, _colors.scss:239, :248. #333338 is #000006cc over the #ffffff toggle (computed): another convention, not an error | RIGHT | no | none. State it as #000006cc with the other texts, for one convention. |
+| 2.7 | L, D: `sidebar.hover_background` | `sidebar_hover` | #e0e0e2 / #36363a | **#0000060e / #ffffff12** (7 %) | _sidebars.scss:126-127 `&:hover { background-color: $hover_color; }` | WRONG | no | L #dedee0, D #3d3d40 on the sidebar. |
+| 2.8 | L, D: `switch.thumb_background` (on) | `switch_thumb` | #ffffff | #ffffff | _switch.scss:48-50 `background-color: $slider_hover_color;`, _colors.scss:289 | RIGHT | no | none |
+| 2.9 | L, D: `tooltip.background_color` | `tooltip_background` | #2e3436 / #3a3a3e | **#000006cc** in both | _tooltip.scss:5 `background-color: RGB(0 0 6 / 80%);` | WRONG | no | a near-black translucent bubble: L #323237, D #07070c over the window. In dark the change from grey to almost black is plain. A toolkit whose tooltip window cannot be translucent needs the composite. |
+| 2.10 | L, D: `tooltip.font.color` | `tooltip_foreground` | #ffffff | #ffffff | _tooltip.scss:10 `color: white;` | RIGHT | no | none |
+| 2.11 | `link.background_color` | `LINK_BACKGROUND` | transparent | none | _links.scss:1-32 sets none; a link button `transparent` (:38-44) | RIGHT | no | none |
+| 2.12 | `defaults.border.corner_radius`, `corner_radius_lg`, `line_width` | `CORNER_RADIUS`, `CORNER_RADIUS_LG`, `BORDER_WIDTH` | 9, 15, 1 | 9, 15, 1 | _common.scss:8, :13 (`$menu_radius + 6`), :17 (`--window-radius`); _misc.scss:6 `border: 1px solid $border_color;` | RIGHT | no | none |
+| 2.13 | `defaults.border.shadow_enabled` | `SHADOW_ENABLED` | true | yes, on windows, popovers, dialogs and cards | _window.scss:3-5, _popovers.scss:19-21, _dialogs.scss:78-80, _misc.scss:206-208 | RIGHT | no | none |
+| 2.14 | `layout.widget_gap` | `WIDGET_GAP` | 6 | (a) **6**; (b) none | (a) _preferences.scss:7-9 `preferencesgroup > box { border-spacing: 6px; }`, _toolbars.scss:101, _dialogs.scss:3; (b) no spacing scale in libadwaita, no spacing number in the HIG (searched at 97028eac) | CHOICE | no | (a): 6 is the commonest `border-spacing` of the stylesheet (30 uses). No change. |
+| 2.15 | `layout.container_margin`, `layout.window_margin` | `CONTAINER_MARGIN`, `WINDOW_MARGIN` | 12, 12 | (a) **12**; (b) none | (a) _preferences.scss:1-3 `margin: 24px 12px;`, 12 at the sides and 24 above and below; _misc.scss:91 `margin: 12px`; (b) as above | CHOICE | no | (a): 12 is the side margin of a preferences page. No change. |
+| 2.16 | `layout.section_gap` | `SECTION_GAP` | 18 | (a) **24**; (b) 18 | (a) _preferences.scss:1-3 `border-spacing: 24px;` between AdwPreferencesGroups; (b) _misc.scss:110-112, the about window's subpages | CHOICE | no | **(a) is better**: the preset's section heading is already the preferences group's title (`HEADLINE_WEIGHT`), so the gap should be that page's. Sections 6 px further apart. |
+| 2.17 | `checkbox.border.padding.top`, `.bottom` | `CHECKBOX_PADDING_VERTICAL` | 3 | 3 | _checks.scss:26 `padding: 3px;` | RIGHT | no | none |
+| 2.18 | `list.border.padding.top`, `.bottom` | `LIST_ROW_PADDING_VERTICAL` | 2 | 2 (a plain list; `.rich-list` 8, a table cell 8) | _lists.scss:16-17 `> row { padding: 2px;`; :105; _column-view.scss:86 | RIGHT | no | none |
+| 2.19 | `scrollbar.groove_width` | `SCROLLBAR_GROOVE_WIDTH` | 12 | **24** (handle 8 + margins 8 + 8), hovered or not overlaid; a resting overlay bar 11 (3 + 4 + 4) | _scrolling.scss:12-15, :42-45, :66-68, :108-111; gtkrange.c `gtk_range_measure`, `gtk_range_measure_trough`. PF defines the field as "track area + margins" | WRONG | no | a bar that takes layout space is 24 px wide. The visible trough is 8 px. A connector that fills the whole groove must first stop filling it (part 3, track fill). |
+| 2.20 | `scrollbar.thumb_width`, `min_thumb_length` | `SCROLLBAR_THUMB_WIDTH`, `SCROLLBAR_MIN_THUMB_LENGTH` | 8, 40 | 8, 40 (3 wide while a resting overlay) | _scrolling.scss:2-3, :12-13, :115-116 | RIGHT | no | none |
+| 2.21 | `tooltip.border.padding.top`, `.bottom` | `TOOLTIP_PADDING_VERTICAL` | 6 | 6 | _tooltip.scss:13 `padding: 6px 10px;` | RIGHT | no | none |
+| 2.22 | `tooltip.max_width` | `TOOLTIP_MAX_WIDTH` | 360 | 50 characters, no pixel width | ui/gtktooltipwindow.ui:17-18 `max-width-chars` 50; gtklabel.c:1107-1120, :1155: 50 x the larger of the average character and digit width | NO SOURCE | no | From the font's widest digit (0.646 em x 14.667 px x 50) about 474 px of text, about 496 with padding and border: computed without Pango's rounding. A GTK 4.24 probe measuring a long tooltip settles it; until then 360 is unsupported and looks too small. |
+| 2.23 | `input.min_height`, `input.border.padding.top`, `.bottom` | `INPUT_MIN_HEIGHT`, `INPUT_PADDING_VERTICAL` | 34, 0 | 34, 0 | _entries.scss:4-6 `min-height: 34px;`, side paddings only | RIGHT | no | none |
+| 2.24 | `text_area.border.padding.top`, `.bottom` | `TEXT_AREA_PADDING_VERTICAL` | 0 | 0 | _views.scss:20-45 sets none; gtktextview.c:1083-1100 `top-margin`, `bottom-margin` default 0 | RIGHT | no | none |
+| 2.25 | `link.underline_enabled` | `LINK_DECORATION` | underline | underline | _links.scss:4 `text-decoration: underline;` | RIGHT | no | none |
+| 2.26 | `slider.track_height`, `thumb_diameter` | `SLIDER_TRACK_HEIGHT`, `SLIDER_THUMB_DIAMETER` | 10, 20 | 10, 20 | _scale.scss:25-26, :56-57 | RIGHT | no | none |
+| 2.27 | `progress_bar.track_height`, padding top, bottom | `PROGRESS_BAR_TRACK_HEIGHT`, `PROGRESS_BAR_PADDING_VERTICAL` | 8, 0 | 8, 0 | _progress-bar.scss:6 `&, > progress { min-height: 8px; }`, :27-31 | RIGHT | no | none |
+| 2.28 | `splitter.divider_width` | `SPLITTER_DIVIDER_WIDTH` | 1 | 1 (`wide-handle` 5, off by default) | _paned.scss:3-11 | RIGHT | no | none |
+| 2.29 | `spinner.diameter` | `SPINNER_DIAMETER` | 16 | 16 | adw-spinner.c:14, :81; gtkspinner.c:122 | RIGHT | no | none |
+| 2.30 | `menu.row_height` | `MENU_ROW_HEIGHT` | 32 | 32 | _menus.scss:135 `min-height: 32px;` (a minimum; the preset states it exact) | RIGHT | no | none. A larger UI font should grow the row: GTK's value is only a floor. |
+| 2.31 | `menu.icon_text_gap` | `MENU_ICON_TEXT_GAP` | 8 | (a) **6**; (b) none | (a) _menus.scss:225-227 `> box { border-spacing: 6px; }`, the check and radio mark :123-131 `margin-right: 6px`; (b) GtkModelButton hides the icon of an item that has text, gtkmodelbutton.c:663 | CHOICE | no | **(a) is better**: the field is needed by toolkits that do show icons, and 6 is the menu's one gap. 2 px closer. |
+| 2.32 | `menu.border.padding.top`, `.bottom` | `MENU_ITEM_PADDING_VERTICAL` | 0 | 0 | _menus.scss:137 `padding: 0 $menu_padding;` | RIGHT | no | none |
+| 2.33 | `tab.min_width` | `TAB_MIN_WIDTH` | 64 | **54** (30 + 12 + 12) | _notebook.scss:122-123 | WRONG | no | short tabs up to 10 px narrower. |
+| 2.34 | `tab.min_height` | `TAB_MIN_HEIGHT` | 30 | **37** (30 + 3 + 4), the whole box | _notebook.scss:121, :123, :209; min sizes measure the whole box (spec §2), as the button's 24 + 10 = 34 does | WRONG | no | the tab strip 7 px taller. |
+| 2.35 | `tab.border.padding.top` | `TAB_PADDING_VERTICAL` | 3 | 3 | _notebook.scss:123 | RIGHT | no | none |
+| 2.36 | `tab.border.padding.bottom` | `TAB_PADDING_VERTICAL` | 3 | **4** | _notebook.scss:209 `&.top > tabs > tab { padding-bottom: 4px; }` | WRONG | no | 1 px, inside the new height. |
+| 2.37 | `tab.active_indicator_width`, `active_indicator_side` | `TAB_INDICATOR_WIDTH`, `TAB_INDICATOR_SIDE` | 4, bottom | 4, bottom | _notebook.scss:19 | RIGHT | no | none |
+| 2.38 | `toolbar.border.padding.top`, `.bottom`, `toolbar.border.shadow_enabled` | `TOOLBAR_PADDING_VERTICAL`, `toolbar()` | 6, none | 6, none | _toolbars.scss:99-103 | RIGHT | no | none |
+| 2.39 | `status_bar.border.padding.top`, `.bottom` | `STATUS_BAR_PADDING_VERTICAL` | 6 | 6 | _deprecated.scss:197-199 | RIGHT | no | none |
+| 2.40 | `sidebar.border.padding.bottom` | `SIDEBAR_PADDING_BOTTOM` | 4 | 4 | _sidebars.scss:150 | RIGHT | no | none |
+| 2.41 | `popover.border.padding.top`, `.bottom` | `POPOVER_PADDING_VERTICAL` | 8 | 8 | _popovers.scss:14 | RIGHT | no | none |
+| 2.42 | `switch.track_width`, `track_height`, `track_radius`, `thumb_diameter` | `SWITCH_TRACK_*`, `SWITCH_THUMB_DIAMETER` | 46, 26, 14, 20 | 46 (2 x 20 + 2 x 3), 26 (20 + 2 x 3), 14, 20 | _switch.scss:3-4, :25-26; gtkswitch.c:350 `*minimum = 2 * MAX (slider_minimum, text_width);` | RIGHT | no | none |
+| 2.43 | `dialog.min_width`, `max_width` | `DIALOG_MIN_WIDTH`, `DIALOG_MAX_WIDTH` | 300, 372 | 300 px; 372 sp, 600 sp in the wide layout | adw-alert-dialog.c:175-178, :704, :731 | RIGHT | no | none at text scale 1. `sp` grows with the text scale; the constant does not. |
+| 2.44 | `dialog.min_height`, `max_height` | `DIALOG_MIN_HEIGHT`, `DIALOG_MAX_HEIGHT` | 140, 600 | none: sized to its content, at most the window less 20 to 120 px above and below | adw-alert-dialog.c:763-765 `max_size = G_MAXINT;`; adw-floating-sheet.c:29-32, :201-216 | NO SOURCE | no | leave both unstated. A one-line dialog becomes as low as its content. |
+| 2.45 | `dialog.button_gap` | `DIALOG_BUTTON_GAP` | 12 | 12 | _message-dialog.scss:117 `border-spacing: 12px;` | RIGHT | no | none |
+| 2.46 | `dialog.icon_size` | `DIALOG_ICON_SIZE` | 32 | none | adw-alert-dialog.ui:13-99 has no image | NO SOURCE | no | leave unstated. |
+| 2.47 | `dialog.button_order` | `DIALOG_BUTTON_ORDER` | primary right | primary right | GNOME HIG source/patterns/feedback/dialogs.rst:63 "Always ensure that the cancel button appears first, before the affirmative button." | RIGHT | no | none |
+| 2.48 | `dialog.border.padding.top`, `.bottom`, `dialog.border.corner_radius` | `DIALOG_PADDING_TOP`, `DIALOG_PADDING_BOTTOM`, `DIALOG_CORNER_RADIUS` | 32, 24, 18 | 32, 24, 18 | _message-dialog.scss:96, :115, :1, :61 (`.short`: 24, 18) | RIGHT | no | none |
+| 2.49 | `window.title_bar_font.weight` | `WINDOW_TITLE_WEIGHT` | 700 | 700 | _header-bar.scss:213-218 `font-weight: bold;` | RIGHT | yes (`titlebar-font`; see *Reader values*) | none |
+| 2.50 | `combo_box.min_width` | `COMBO_BOX_MIN_WIDTH` | 120 | **36** (16 + 10 + 10), the button's | _buttons.scss:21-22; _dropdowns.scss:1-18 adds none. 120 is the popup's `min-width`, _menus.scss:1-4 | WRONG | no | a drop-down with short items shrinks to its text. |
+| 2.51 | `combo_box.min_height`, `arrow_icon_size`, padding top, bottom | `COMBO_BOX_MIN_HEIGHT`, `COMBO_BOX_ARROW_SIZE`, `COMBO_BOX_PADDING_VERTICAL` | 34, 16, 5 | 34 (24 + 10), 16, 5 | _buttons.scss:20, :22; _dropdowns.scss:14-18 | RIGHT | no | none |
+| 2.52 | `segmented_control.border.padding.top`, `.bottom` | `SEGMENT_PADDING_VERTICAL` | 0 | 0 | _toggle-group.scss:28-61 pads only the sides | RIGHT | no | none |
+| 2.53 | `card.border.corner_radius` | `CARD_CORNER_RADIUS` | 12 | 12 | _common.scss:9, _misc.scss:205 | RIGHT | no | none |
+| 2.54 | `expander.header_height` | `EXPANDER_HEADER_HEIGHT` | 50 | **54** (50 + the row's 2 + 2), the whole box | _lists.scss:133 `min-height: 50px;` on the box inside the row, :16-17 `> row { padding: 2px;`. The preset's paddings (14, 8) are already counted from the row's edge | WRONG | no | rows 4 px taller (plus a 1 px line between rows, :346). |
+| 2.55 | `expander.arrow_icon_size`, `arrow_gap`, `content_indent`, `frame_enabled`, `border.line_width`, padding top, bottom | `EXPANDER_*` | 16, 9, 0, true, 1, 8 | 16, 9 (6 + 3), 0, yes, 1, 8 (2 + 6) | gtkcssstylepropertyimpl.c:1285-1290; _lists.scss:132, :393; adw-expander-row.ui:74-88; _lists.scss:520-521; _misc.scss:206; _lists.scss:17, :140-141 | RIGHT | no | none |
+
+## 3. Wrong values neither list names
+
+Found on the way: most are values the builder inherits without a comment saying so. Same columns. All verdicts WRONG.
+
+| # | home (widget.part.property, scheme, state) | builder constant/function | value today | value the source gives | source (file, line, quote) | verdict | does the system reader replace it on a live desktop? | visible effect of the change |
+|---|---|---|---|---|---|---|---|---|
+| 3.1 | `button.label` weight; `segmented_control.label` weight (the drop-down's text inherits the button's) | `label()` | 400 | **700** | _buttons.scss:24 and _toggle-group.scss:30 `font-weight: bold;` | WRONG | no | **every button, drop-down and segment label is bold** on GNOME. Check buttons, menus and toolbar icons are not. |
+| 3.2 | D: `dialog.panel.fill` | `dialog()`, the window's | #222226 | **#36363a** (L #fafafb is right) | _message-dialog.scss:53-58 `background-color: var(--dialog-bg-color);`, _colors.scss:128 | WRONG | no | dark dialogs stand out from the window. |
+| 3.3 | L, D: `menu.panel.fill` | `menu()`, the window's | #fafafb / #222226 | **#ffffff / #36363a** | a menu is a popover: _popovers.scss:16, _colors.scss:70, :132 | WRONG | no | dark menus much lighter; light menus white. |
+| 3.4 | `menu.panel.padding`; L, D: `menu.item(PRESSED)`, `menu.separator` | `menu()` | unstated; unstated; #dcdcde / #434347 | **6** on each side; **#00000627 / #ffffff30**; **#0000061f / #ffffff26**, margin 6 above and below | _menus.scss:61-65, :146-148, :68-70 | WRONG | no | items inset and rounded; a separator right on the popover (D #545458). |
+| 3.5 | L, D: `list.container.fill` | `list()`, the window's | #fafafb / #222226 | **#ffffff / #1d1d20** | _lists.scss:5-8 `background-color: var(--view-bg-color);` | WRONG | no | lists and tables on the view's own background, as their header already is. |
+| 3.6 | L, D: `sidebar.item(SELECTED)`, `SELECTED+HOVER`, `SELECTED+PRESSED`; its text | `roles.selection` | #3584e4 solid, white | **#00000614 / #ffffff1a**, 13 % **#0000061b / #ffffff21**, 19 % **#00000627 / #ffffff30**; text unchanged; radius 9, height at least 36 | _sidebars.scss:134-147, :189-193; no accent in any sidebar rule | WRONG | yes today (accent); it must stop | **the selected sidebar row turns from blue to grey.** |
+| 3.7 | L, D: `list.highlight(SELECTED+HOVER)`, `(SELECTED+PRESSED)` | `list()` | the selection | **#3584e452** (32 %), **#3584e463** (39 %) | _lists.scss:83-86, _colors.scss:277-278 | WRONG | yes (accent) | a selected row reacts to the pointer. |
+| 3.8 | L, D: `slider.track`, `progress_bar.track` | `foreground_muted` | #929292 | **#0000061f / #ffffff26**; hovered slider 20 % **#00000629 / #ffffff33** | _scale.scss:4, :62-64, _progress-bar.scss:27-28 | WRONG | no | the empty part of both is pale grey instead of mid grey; radius 99. |
+| 3.9 | L, D: `slider.thumb` edge and shadow | `slider()` | unstated | 1 px **#0000061a** outside, shadow 0 2px 4px **#00000633** | _scale.scss:31, :51 | WRONG | no | without it the white light-mode thumb has no edge on a white view. |
+| 3.10 | L, D: `spinner.fill_color` | `roles.accent.fill` | #3584e4 | **#000006cc / #ffffff**, over a full ring at 15 % of it | adw-spinner-paintable.c:22, :367, :405-407, :432 `gtk_widget_get_color (self->widget, &color);` | WRONG | yes today (accent); it must stop | a text-coloured spinner instead of a blue one. |
+| 3.11 | L, D: `scrollbar.track.fill` | `scrollbar()`, the window's | #fafafb / #222226 | **none** at rest; pointer on the bar, the 8 px trough at 10 % **#00000614 / #ffffff1a**; overlay handle edge 1 px white 60 % / RGB(0 0 12 / 95%) x 60 % | _scrolling.scss:47-63, :76-77, _colors.scss:80, :142 | WRONG | no | no opaque strip over the content beside an overlay bar. |
+| 3.12 | L, D: `tooltip.border.color` | `border()` | #dcdcde / #434347 | **#ffffff1a** in both | _tooltip.scss:7, _colors.scss:299 `RGB(255 255 255 / 10%)` | WRONG | no | no light frame round the dark bubble in light mode. |
+| 3.13 | L, D: `window.frame` and `dialog.panel` outline and shadow | `border()` | 1 px #dcdcde / #434347 | 1 px **#0000000d** outside and 1 px **#ffffff12** inside; window shadows 0 0 14px 5px #00000026, 0 0 5px 2px #0000001a; dialog 0 0 14px 2px #00000608, 0 0 5px 2px #0000061a | _window.scss:3-10, _colors.scss:303, _dialogs.scss:78-82 | WRONG | no | a hairline instead of a grey frame. |
+| 3.14 | L, D: inactive `window.title` colour | `window()` | the active colour | **#00000666 / #ffffff80** (text at 50 %) | _header-bar.scss:41-47 `&:backdrop { > windowhandle { filter: opacity(0.5);` | WRONG | no | the title of an unfocused window fades. |
+| 3.15 | L, D: `list.header_label` colour; its size and weight | `list()` | body | text at 40 % **#00000652 / #ffffff66** (hovered 70 %, pressed 100 %); 82 % of the size, 700 | _column-view.scss:27-48, _labels.scss:64-67 | WRONG | no | small, bold, grey column titles. |
+| 3.16 | L, D: `radio.indicator(PRESSED)` unchecked | missing in `radio()` | rest look | **#00000633 / #ffffff40**, no ring, as the check box | _checks.scss:20-21, :42-44, one rule for both | WRONG | no | a pressed radio button fills. |
+| 3.17 | L, D: `text_area.field.fill` | `input()` | text at 10 %, radius 9, focus ring | **#ffffff / #1d1d20**, no radius, no ring of its own | gtktextview.c:1999 `add_css_class (widget, "view")`; _views.scss:1-4, :20-45 | WRONG | no | a text area looks like a document, not like a large entry. (A model rule ties `text_area` to `input`: spec §5.) |
+| 3.18 | L, D: `colors.link_visited` | `roles()` | none, so the link colour | **#03519ff5 / #9adaff** | _colors.scss:266 `color-mix(in srgb, var(--accent-color) 80%, var(--view-fg-color))`, computed premultiplied as gtkcsscolor.c:957-969 | WRONG | no (must follow the accent) | visited links differ slightly. |
+| 3.19 | D: `switch.thumb(HOVER)` off | `switch()` | #d2d2d2 | **#ffffff**; both thumbs cast 0 2px 4px #00000633 | _switch.scss:29, :36-39 | WRONG | no | the off thumb brightens under the pointer. |
+| 3.20 | `monospace.line_height`; `caption.line_height` | `typography()` | 1.21 x size | **1.25** for Adwaita Mono, (965 + 285) / 1000; **1.4** for `.caption` | AdwaitaMono-Regular.ttf at adwaita-fonts 51.0; _labels.scss:69-73 | WRONG | no | code lines half a pixel taller. |
+| 3.21 | `card` shadows and outline; `popover.panel.shadows` | `card()`, `popover()` | unstated | card: `EXPANDER_SHADOWS` with the 1 px #00000608 outline; popover: 0 1px 5px 1px **#00000017**, 0 2px 14px 3px **#0000000d** | _misc.scss:206-208; _popovers.scss:19-21 | WRONG | no | the platform's soft shadows instead of each toolkit's. |
+| 3.22 | L, D: `sidebar.border`; `status_bar.border` | `sidebar()`, `status_bar()` | 1 px all round | sidebar: only its inner edge, **#00000612 / #0000065c**; status bar: none | _sidebars.scss:21-39, _colors.scss:52, :114; _deprecated.scss:197-199 | WRONG | no | no box round the side pane or the status bar. |
+| 3.23 | `button(Flat)`, `toolbar.button`: disabled opacity | `roles.disabled_opacity` | 0.5 | **0.3** unless checked | _buttons.scss:272-274, _colors.scss:311 `$strong_disabled_opacity: 30%` | WRONG | no | disabled toolbar buttons fainter. The model has one disabled opacity per button widget, so this may need a field. |
+
+## 4. Reader values
+
+| # | home (widget.part.property, scheme, state) | builder constant/function | value today | value the source gives | source (file, line, quote) | verdict | does the system reader replace it on a live desktop? | visible effect of the change |
+|---|---|---|---|---|---|---|---|---|
+| 4.1 | `window.title` font: family, size, weight, style (gap map GNOME (11)) | `gnome::gnome_data` (`titlebar_font`), `reader::portal` `title_bar_font`, laid over by `window()` | `org.gnome.desktop.wm.preferences titlebar-font` | **the UI font (`font-name`) in weight 700**; `titlebar-font` only where `titlebar-uses-system-font` is false | _header-bar.scss:213-218 sets only `font-weight: bold`; org.gnome.desktop.wm.preferences.gschema.xml.in:179-186 `titlebar-uses-system-font`, default true, "If true, ignore the titlebar-font option"; neither libadwaita, the GTK files read nor mutter 51.0 src/core/prefs.c reads `titlebar-font`; mutter's own frames are a GtkHeaderBar (src/frames/meta-frame-header.c:117-118) | WRONG | it is the reader | none at the default fonts (both are Adwaita Sans Bold 11). A user who changes only the interface font sees the title keep the old one today. |
+| 4.2 | `colors.accent.fill` (gap map GNOME (12)) | `GnomePortalData::accent` | the portal's colour as given | (a) the nearest of nine named accents by OKLCh hue, with white text; (b) as given | (a) adw-settings-impl-portal.c:124-141, adw-accent-color.c:159-199, adw-style-manager.c:160-161; (b) GNOME's portal sends exactly those nine: xdg-desktop-portal-gnome 51.0 src/settings.c:206 `adw_accent_color_to_rgba (color, &color_rgba);` | CHOICE | it is the reader | **(a) is better, and changes nothing on GNOME** (checked: each of the nine snaps to itself). It matters only where another portal backend answers, e.g. Breeze's #3daee9 would become blue #3584e4; white text on a free accent has no guaranteed contrast. Low priority. |
+| 4.3 | the accent where the portal gives none | `GnomePortalData::accent` | the preset's blue | gsettings `org.gnome.desktop.interface accent-color`, an enum of the nine | adw-settings-impl-gsettings.c:53-59, :151-154; schema :314-315 | WRONG | it is the reader | a GNOME user whose portal does not answer keeps blue controls. Not in the backlog. |
+| 4.4 | dark mode and `GTK_THEME` | `color_scheme_is_dark` | portal, then gsettings | the same: libadwaita takes the portal's, then the setting's | adw-settings-impl-portal.c:110-122, adw-settings-impl-gsettings.c:39 | RIGHT | it is the reader | none: the reader agrees with libadwaita. That `detect` reads `GTK_THEME` first is the odd one out. Whether libadwaita honours `GTK_THEME` at all was not read. |
+
+## Counts
+
+Rows, and in brackets the single values they cover (one key in one scheme).
+
+| part | WRONG | RIGHT | NO SOURCE | CHOICE | FIXED ALREADY | all |
+|---|---|---|---|---|---|---|
+| (1) disputed | 30 (66) | 1 (2) | 3 (6) | 3 (7) | 18 (42) | 55 (123) |
+| (2) uncited | 12 (18) | 36 (77) | 3 (4) | 4 (5) | 0 (0) | 55 (104) |
+| (3) found on the way | 23 (58) | 0 (0) | 0 (0) | 0 (0) | 0 (0) | 23 (58) |
+| (4) reader | 2 (2) | 1 (1) | 0 (0) | 1 (1) | 0 (0) | 4 (4) |
+
+Every `(uncited)` key is in part 1 or part 2. Keys that are both disputed and uncited are in part 1 only. The five
+comments that repeat a key inside a function (`button`, `list`, `link`, `menu`, `tab`) are covered by the key's row.
+`splitter.hover_color` (two comments at `frame`) and `slider.thumb_hover_color` are still called uncited in comments,
+but the value comes from a cited field: only the comment is stale.
+
+## Backlog questions this answers
+
+- *The focus ring's keyboard rule on GNOME*: a text field shows its ring after a click too: `focus-ring($focus-state:
+  ':focus-within')` (_entries.scss:17) does not ask for `:focus-visible`, which is the mixin's default (_drawing.scss:12).
+- *Dialog: vertical placement*: centred both ways, `sheet_y = round ((height - sheet_height) * 0.5)`
+  (adw-floating-sheet.c, `adw_floating_sheet_size_allocate`).
+- *The check box's and the radio button's ring*: round the box of indicator and label, radius 9, as the backlog says
+  (_checks.scss:3-13); a model question, no value of the preset is wrong. The same holds for the palette entries of
+  *0.8.0's platform units* (pre-mixed fills, status text contrast): they have no libadwaita value to check.
+- *A submenu arrow's size*: 16 px at 30 % opacity (_menus.scss:158-162).
+- *The mixed check box's mark*: a 12 x 4 bar with round ends in the 14 px canvas (assets/dash.svg), in the checked
+  box's fill and colour (_checks.scss:52-60, :79-81).
+- *A drop-down's highlighted row*: the menu's 10 % layer (_menus.scss:199-203).
+- *The gap map's two GNOME bullets*: (1) 1.25, (2) 1.26, (3) 1.27, (4) fixed, (5) 1.28, (6) 1.29, (7) 1.30, (8) 1.31
+  and 1.32, (9) 1.34, (10) 1.7, (11) and (12) part 4; second bullet: spinner 1.34, separator width and segment radius
+  fixed, `:1061`'s reason below.
+
+## Wrong `docs/platform-facts.md` cells (GNOME column)
+
+| § | row | the cell says | the source says |
+|---|---|---|---|
+| 2.1.3 | `background_color` to `selection_text_color`, `shadow_color`, `link_color`, `muted_color` | "(Adwaita CSS)", no value | the values of part 1; `shadow_color`: none |
+| 2.1.3 | `selection_inactive_background`, `_text_color` | none, ":backdrop CSS state handles this" | no `:backdrop` rule touches a selection; a view's stays, a text selection turns to the text at 10 % (_common.scss:64-71) |
+| 2.1.3 | `text_selection_background`, `_color` | <- `selection_background`, `selection_text_color` | accent at 30 %, text colour kept |
+| 2.1.4 | all but `info_*` | no value | part 1 and the builder's cited values |
+| 2.2 | `inactive_title_bar_text_color` | none | the title at 50 % (_header-bar.scss:41-47) |
+| 2.2 | `title_bar_font.*` | `titlebar-font` gsetting | `font-name` at weight 700 |
+| 2.2 | `border.color` | "window border" | black 5 % outside, white 7 % inside |
+| 2.3, 2.24, 2.25 | `font` | <- `defaults.font` | weight 700 |
+| 2.3 | `min_width` | none | 50 (text), 34 (icon) |
+| 2.3 | `icon_text_gap` | 8 | 6 |
+| 2.5 | `label_gap` | 8 | 4 |
+| 2.5 | `border.line_width` | <- default (1) | 2 |
+| 2.6 | `background_color`, `hover_background`, `separator_color` | no value | popover fill; text at 10 %; at 15 % |
+| 2.6 | `border.corner_radius` | "items are rectangular" | 9 |
+| 2.6 | `icon_text_gap` | 8 | 6; GTK shows no icon beside an item's text |
+| 2.7 | `background_color`, `font.color`, `border.color` | no value | #000006cc, white, white 10 % |
+| 2.7 | `border.shadow_enabled` | box-shadow | none |
+| 2.7 | `max_width` | none, preset 360 | 50 characters |
+| 2.8 | `groove_width` | "8 + margins" | 24 |
+| 2.8 | `track_color`, `thumb_color`, `thumb_hover_color` | no value | none; 20 %; 40 % |
+| 2.9, 2.10 | `track_color` | <- `muted_color` | text at 15 % |
+| 2.9 | `tick_mark_length` | none, no ticks | 6 |
+| 2.10 | `min_width` | 80 | 150 (80 is the vertical bar's height) |
+| 2.10 | `border.corner_radius` | <- default | 99 |
+| 2.11 | `item_gap` | 0, "sets no margin" | 8; the margin is at _notebook.scss:181-184 |
+| 2.11 | `min_width`, `min_height` | none; 30 | 54; 37 |
+| 2.11 | `border.padding_vertical` | 3 | 3 above, 4 below |
+| 2.12 | `selection_background`, `_text_color` | <- the selection | text at 10 %; text colour |
+| 2.12 | `hover_background`, `border.*` | no value; default border | 7 %; the inner edge only |
+| 2.14 | `border.color`, `line_width` | <- default | none |
+| 2.15 | `alternate_row_background` | "even row" | none |
+| 2.15 | `hover_background`, `header_font` | no value; default | 4 %; 82 %, 700, text at 40 % |
+| 2.15 | `header_hover_background`, `header_active_background` | not read | none: only the title's colour changes (_column-view.scss:37-48) |
+| 2.18 | `line_color` | no value | text at 15 % |
+| 2.20 | all four | 6, 12, 12, 18 "(measured)" | no measurement is on file; stylesheet values in part 2 |
+| 2.22 | `background_color`, `border.color` | no value | #fafafb / #36363a; as the window's |
+| 2.23 | `min_diameter`, `stroke_width` | none, icon-based | 16; diameter / 8 (AdwSpinner) |
+| 2.25 | `separator_width`, `disabled_opacity` | none | 1; the group's fill at 50 %, its labels at 30 % |
+| 2.27 | `header_height` | 50 | 54 with the row's padding |
+| 2.29 | `border.*` | <- `input.border` | none: a text view is a `.view` |
+| 1.4.5 | spacing | "no abstract spacing scale" | right |
+
+## Other things found
+
+- `lay_accent_over` must also set the link (standalone colour), the visited link, and the selection at 25 % and 30 %,
+  or the fixed values revert or freeze on a live desktop.
+- `row_foreground`'s doc comment splits the window text in two only because of #2e3436; after row 1.1 one field is enough.
+- The "Checked" rule order of `tab` lets the selected fill cover the hover layer (row 2.2).
+- `progress_bar.progress` and `slider.active_track` state no corners; libadwaita's are 99.
+- `SWITCH_TRACK_RADIUS` 14 is more than half the 26 px track; both draw the same pill.
+
+## Not verified
+
+- Dark hovered link #ccedff (1.4): computed through GTK's unclamped conversion; needs a render.
+- `tooltip.max_width` (2.22): about 496 px from the font file; needs a GTK probe.
+- How each connector draws an unstated property (alternate rows, dialog height, icon sizes): not run; "visible effect"
+  is derived from the values, not from screenshots.
+- Whether GNOME apps in other toolkits honour `titlebar-font`; whether libadwaita reads `GTK_THEME`.
+- GNOME's marks for a search match and a misspelled word: not looked up.
+- mutter was read in three files only (`prefs.c`, `frames/main.c`, `frames/meta-frame-header.c`).
