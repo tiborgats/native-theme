@@ -194,12 +194,13 @@ changes nothing that is wrong (§5).
    its height 56 and its arrow 24 are all the row's (Material 29, 30, 89, 90). Its citation says
    so. Where no such control fits (iOS's tooltip), nothing is stated.
 
-**The newest stable version counts.** Some fact files read a version that was no longer the newest:
-WinUI 2.5.1 (2.7.2 is out), the Windows Community Toolkit 8.2 (8.3), KDE Frameworks 6.31 (6.33),
-kirigami-addons 1.10.0 (1.16.2). The files the facts cite were compared between the two versions on
-2026-12-14. One value differs: KDE's `SegmentedButton` now joins its segments, where 1.10.0 left a
-gap between them (C12). Each part of the specification makes this comparison again for its own
-platforms when it is written, and names the versions.
+**The newest stable version counts.** Some fact files read a version that was no longer the newest,
+among them WinUI 3 at its release 2.5.1 (2.7.2 is out), the Windows Community Toolkit 8.2 (8.3), KDE
+Frameworks 6.31 (6.33) and kirigami-addons 1.10.0 (1.16.2). For these four the files the facts cite
+were compared between the two versions on 2026-12-14. One value differs: KDE's `SegmentedButton` now
+joins its segments, where 1.10.0 left a gap between them (C12). Qt 6.12 is still to be compared.
+Each part of the specification makes this comparison again for its own platforms when it is written,
+and names the versions.
 
 **Material moves to Compose 1.5.0.** Today's preset follows Google's web components and their
 `v0_192` tokens. Android applications are drawn by Compose, whose Material 3 of this generation is
@@ -280,10 +281,9 @@ builder's own constant stays "Segoe UI", which both Windows versions have; only 
 upgrades it.
 
 Only the reader changes: the builder still follows a font size it is given. So an application that
-wants the old 12 px hands it over as `ui_font` and `menu_font`
-(`Theme::with_system_overrides`). The sizes of captions, menus, tooltips and the title bar follow
-WinUI's as their rows say. The scroll bar's Win32 width and handle length are likewise no longer
-laid over WinUI's (V5, V6).
+wants the old 12 px hands it over as `ui_font` and `menu_font` (`Theme::with_system_overrides`). The
+sizes of captions, menus, tooltips and the title bar follow WinUI's as their rows say. The scroll
+bar's Win32 width and handle length are likewise no longer laid over WinUI's (V5, V6).
 
 Enlarged text follows WinUI's measured formula instead of a plain multiplication (V11): at 150 % a
 68 px heading becomes 71 px, not 102.
@@ -322,18 +322,22 @@ differently:
   button's shadow on Windows): the builder states "none". Left unstated, the toolkit would draw
   its own stripes.
 - **No source gives the value** (an alert's icon on iOS): the builder leaves it out, and the
-  toolkit's own holds. A least or greatest size the platform does not have is left out too: the
-  model has no other way to say "no limit".
+  toolkit's own holds. A greatest size the platform does not have is left out too: the model has no
+  other way to say "no limit". A least size it does not have is stated as 0.
 
 This replaces "leave unstated" and "keep" in the fact files' NO SOURCE rows wherever they differ.
 
-The runs, before the values they touch are built. The tools exist; they get new specimens:
+The runs, before the values they touch are built. The tools exist and get new
+specimens, but two are not on this branch: the WinUI host (`tools/winui-host` and its job in
+`os-probe.yml`) and `tools/gnome-host` are on the parked branch `v0.8.0-tools-hosts-m1b`. They are
+brought over, not written again, and the WinUI host is built with the newest stable WinUI (C2).
 
 | run | gives |
 |---|---|
 | `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look, a tool bar below a title bar; the shadows of button, pop-up button, selected segment, menu and popover (C11); the controls under six accents, under bold text, button shapes and differentiate without colour; small and mini controls; the text area's padding; macOS 27 |
-| `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections, a pressed and a selected bar button; iOS 26 and 27 (C14) |
-| `tools/os-probe`, Windows | the font name each of the three toolkits finds (C3); the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); the title bar with the accent option on; whether a text box shows a focus ring |
+| `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections, a pressed and a selected bar button; iOS 26 and 27, each also with Increase Contrast on (C8, C14) |
+| `tools/winui-host` | the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); whether a text box shows a focus ring |
+| `tools/os-probe`, Windows | the font name each of the three toolkits finds (C3); the title bar with the accent option on |
 | this machine, offscreen | GNOME's dark hovered link and greatest tooltip width (GTK 4.24.2 and libadwaita 1.10.0 are installed) |
 
 The probe code stays inside the grant for read-only AppKit calls in `tools/os-probe`. The KDE
@@ -355,13 +359,23 @@ Material's warning and success colours, its monospace family and the gap between
 its label, a few sizes), the type stays, since Cargo hands 0.8.3 to every user of 0.8.2 as
 compatible. The widget gets a new field beside the number that says which of its numbers the
 theme states, as every part and every text style has already (`stated`); the colour roles get the
-same. Where it is not set, the number is the type's default, the connector draws the toolkit's
-own, and nobody's value is drawn as the platform's. An application that draws from such a number
-itself has to ask the new field first; the CHANGELOG says so.
+same.
 
-A number somebody else states must not be lost by this. A palette and a theme file set the mark
-together with the number; a transform of an application written for 0.8.2 knows no mark, so a marked
-number it has changed counts as stated. Each of the three gets a test.
+Where the mark is not set, the connector draws the toolkit's own. The number itself is then a
+default the specification names, one for all presets, and its documentation says that no platform
+states it. It is not 0 and not transparent: applications lay out by `layout.section_gap` and colour
+text with the warning colour themselves, and after a patch release their controls would touch and
+their text be gone. Nor is it today's number of each preset, because that is how it came to look
+like the platform's own.
+
+A number somebody else states must not be lost by this. So a number that differs from the named
+default counts as stated whatever the mark says: only a palette, a patch, a transform or the
+application's own code can have put it there. The mark is needed for one case alone, a stated value
+that equals the default; presets, palettes and patches (a theme file is one) set it with the number.
+An application written for 0.8.2 that sets exactly the default cannot be told from one that sets
+nothing; the CHANGELOG names this case. Tests: a palette, a patch, a transform, and a field changed
+after `resolve`. A method gives the answer, mark and comparison in one, and the connectors use it; an
+application that wants only the platform's numbers asks it too.
 
 ### C6 — Additions to the model, no change of a type
 
@@ -379,11 +393,13 @@ patch release it has to fail. What is added for the values:
 | the grip of a splitter | macOS 77, Windows U28 |
 | which of a widget's plain numbers are stated | C5 |
 
-The errors of §1.4 add more, such as the lines of a tab bar. (The part a check box's focus ring goes
-round needs no field: the indicator's own `focus` says it already, and the presets only have to
-state it.) Each part of the specification lists the fields its platforms need, after looking at what
-the fact files ask for on the other ones. Until 0.8.3 is out such a field can still be changed
-freely; afterwards it cannot, so the second part looks at all of them once more.
+The errors of §1.4 add more, such as the lines of a tab bar. Another is the part a focus ring goes
+round. Breeze rings a check box's indicator alone, which the indicator's own `focus` says already;
+libadwaita and WinUI ring the indicator and its label together, with a radius and margins of that
+ring's own (backlog 5784, 5875), and for that the model needs a part for the whole control. Each
+part of the specification lists the fields its platforms need, after looking at what the fact files
+ask for on the other ones. Until 0.8.3 is out such a field can still be changed freely; afterwards
+it cannot, so the second part looks at all of them once more.
 
 Three limits keep it compatible: a public constructor keeps its parameters, so new fields are set
 by methods of their own; the closed types (`ShadowLayer`, `Stroke`, `Paint` and the like) get no
@@ -403,21 +419,22 @@ Four mechanical checks, one per cause (§0):
    fact row, the preset, the scheme, the part with its state and kind, the context where it is not
    the usual one (contrast, an inactive window, a reader's test data), the final value and the
    source. For 0.8.3 this list *is* the specification's table of final values, so nothing is
-   written twice, and it is built first.
+   written twice. It is built first in each of the two parts (§4), with that part's entries.
    - *Nobody marks an entry as done.* A test resolves the preset as an application does and
      compares; the entry is open until the two agree. A few values only Windows itself can give
      (C3, V8): there the entry names its own test, and the check prints how many do. The final
      value may also be "none" or "unstated" (C5), and it may stand outside a widget (the layout, the
      typography, a duration).
    - *No row is forgotten:* until 0.8.3 is out the check counts the wrong rows of the fact files,
-     the new ones included, and the CHOICE rows C2 settles, and finds each on the list.
+     the new ones included, the CHOICE rows C2 settles and the NO SOURCE rows C5 settles, and finds
+     each on the list.
    - *No release with an open entry*, and there is no way past it: no acceptance, no exception for
      one version. One script makes this check, for the values and for the classes below. Today
      nothing would force it: `publish_release.sh` and the gate in `publish.yml` look at the stamps
      and at CI, not at the release check. So all three run the script: the full release check,
-     `publish_release.sh` before the tag, and the gate. While the work goes on, CI and the quick
-     checks read only the form of the two files and print how many entries are open; otherwise every
-     run would be red for weeks.
+     `publish_release.sh` before the tag, and the gate. While the work goes on, CI, `--quick` and
+     `--commit` read only the form of the two files and print how many entries are open; otherwise
+     every run would be red for weeks.
    - *After the release* the list stays as it is. Its entries then guard the values that were wrong
      once, with nothing to clean up. A difference found later goes into this file, not into
      `docs/todo.md`; the entries there that list values move here.
@@ -429,16 +446,21 @@ Four mechanical checks, one per cause (§0):
      open entry there carries its class from now on: `[error]`, `[measure]`, `[toolkit]` (with what
      stopped the attempt), `[unknown]` (with the run that failed) or `[wish]`. An `[error]`, a
      `[measure]` or an entry without a class stops the release.
-   - *An entry does not vanish.* It closes with a test; where only an eye can judge, with the two
-     pictures, committed. The script compares the file with the last release's and fails where an
-     entry is gone without naming an existing test or the pictures.
-   - *A new label is no way out.* The script prints every entry that became `[toolkit]`,
-     `[unknown]` or `[wish]` since the last release, and the request to release shows that list to
-     the maintainer.
+   - *An entry does not vanish.* It leaves `docs/todo.md` in one of three ways, written with it in
+     `docs/archive/todo_closed.md`: *fixed*, with the name of a test that exists or, where only an
+     eye can judge, the two pictures, committed; *moved*, with its entry in
+     `docs/value-findings.toml`; or *no longer true*, with the code or the commit that shows it. The
+     script compares `docs/todo.md` with the last release's and fails for an entry that is gone and
+     has none of the three. From `docs/value-findings.toml` none may go.
+   - *A new label is no way out.* The script prints every entry that became `[toolkit]`, `[unknown]`
+     or `[wish]` or was closed as *no longer true* since the last release, and the request to
+     release shows that list to the maintainer.
 2. **`(uncited)` is refused.** A citation names a source, or says `no platform source` with a
-   reason. 0.8.3's CHANGELOG entry states how many say the second (C9), and the check compares the
-   two numbers, since C9's untrue sentence was one nobody compared. This rewrites the 661
-   citations that say `(uncited)` today; the fact files give the source or its absence for each.
+   reason. The second may stand only beside a value left unstated, beside "none", or beside one made
+   by a rule of C2, never beside a number stated as the platform's. 0.8.3's CHANGELOG entry states
+   how many say the second (C9), and the check compares the two numbers, since C9's untrue sentence
+   was one nobody compared. This rewrites the 661 citations that say `(uncited)` today; the fact
+   files give the source or its absence for each.
 3. **A shared default needs a citation where it is used.** In a widget's function, each property
    that takes a shared default (a colour role, the layout's radius or line) carries a comment that
    names the part's property and its source. Writing the missing ones, about 300, is also how each
@@ -477,18 +499,20 @@ Apple's Increase Contrast is in it too. It was measured on macOS 14, 15 and 26 (
 `increase-contrast-on/`; on macOS 15, 85 of the readings of AppKit's named colours differ from the
 normal ones, light and dark counted apart, the separator's among them) and for iOS 18.6's colours
 (run 45230061151), but nobody has turned the readings into rows. That is the first task after
-approval; it needs no new run. The macOS reader reports the setting already
-(`Contrast::Increased`), but the macOS and iOS presets know only the normal contrast, so their own
-constants do not follow. This adds the level to them, which changes nothing public (C6). It is not
-among the 277 rows. It is in the release, because the readings exist, so the difference is known.
+approval; it needs no new run. The presets C14 adds get the level from their own runs, made with the
+setting and without it. The macOS reader reports the setting already (`Contrast::Increased`), but
+the macOS and iOS presets know only the normal contrast, so their own constants do not follow. This
+adds the level to them, which changes nothing public (C6). It is not among the 277 rows. It is in
+the release, because the readings exist, so the difference is known.
 
 Adding the level alone would do harm: the reader files the user's colours under the normal contrast
 whatever the setting, and the preset asks for exactly the level it resolves. Every Mac user with
 Increase Contrast would lose the accent, the selection and the label colours of their system. So the
-reader files them under the level they were read at, and a preset that finds nothing there takes the
-normal entry, as an application may have given only that one. A reader test with the setting on and
-an accent of the user's own proves it. iOS has no reader (a wish): there the application names the
-contrast, as it names light or dark.
+reader files them under the level they were read at, and a preset that finds nothing there takes
+from the normal entry what the user chose, the accent and the selection, and nothing else: the
+normal label and line colours would undo the level. A reader test with the setting on and an accent
+of the user's own proves it. iOS has no reader (a wish): there the application names the contrast,
+as it names light or dark.
 
 ### C9 — The untrue sentence
 
@@ -540,8 +564,8 @@ a shape.
 **b.** The model's shadow is that of CSS: a blur of 10 is a Gaussian with a sigma of 5. A measured
 shadow is fitted with as few such layers as it takes, drawn over the recording's background and
 compared with it, until no pixel differs by more than one step of 255. A shadow that layers of this
-kind cannot reach is an error like any other: it is drawn in another way (C13), or shown not to be
-possible.
+kind cannot reach is an error like any other: the model gets an addition that can describe it,
+beside the shadows (C6), or it is shown not to be possible.
 
 What the connectors draw today, and what they have to learn:
 
@@ -634,7 +658,9 @@ Their values are read by the probes, on the machines C5 names. macOS 27 gets a p
 trial run on its preview already showed other widths, heights and disabled colours. So does iOS 26.
 iOS 27 gets one only if a value differs from iOS 26's; if none does, the preset covers both and says
 so. The detection has to choose them: for macOS that is one more row, but on iOS it answers `ios-13`
-whatever the version, so there it has to read the version first.
+whatever the version, so there it has to read the version first. That is a safe call to
+Apple's own library, for which the crate has no dependency on iOS yet; it must not hang on a feature
+an application can leave off.
 
 ## 3. What a change touches
 
@@ -658,7 +684,9 @@ hardest for the toolkits that take only opaque ones, and libadwaita can be drawn
 1. KDE's values through all three connectors, and the comparison with Breeze. That takes three
    things the other platforms use later: the mark for stated numbers and the kind of a spinner (C5,
    C6; KDE D21, D22), and the drawing of shadows in the connectors (C11; KDE B20, D31). With them go
-   those of KDE's errors without which the picture would still differ from Breeze's. Before all this
+   those errors of the KDE preset and its reader that show in the compared pictures; the connectors'
+   own errors stay in step 3. The comparison lists every difference that is left and the entry that
+   explains it: a difference no entry explains is what this step is meant to find. Before all this
    the list of values and the classes in the backlog with their check (C7, 1). Beside it the
    readings and runs (C5, C11, C14) and the rows for Increase Contrast (C8) and Compose (C2).
 2. The model's other additions (C6), when the facts are in.
@@ -689,11 +717,12 @@ order above puts what users see most first.
 
 **Risks.**
 
-- *Applications look different after a patch release.* Cargo gives 0.8.3 to every user of 0.8.
-  That is the purpose, and it must not come as a surprise: the CHANGELOG opens with the changes
-  that move layouts, which are Windows' text (12 to 14 px) and floating scroll bars, Material's
-  body text (14 to 16), iOS's control heights (44 to 34) and KDE's check boxes (20 to 16), and
-  says how an application keeps the old text size on Windows (C3).
+- *Applications look different after a patch release.* Cargo gives 0.8.3 to every user of 0.8. That
+  is the purpose, and it must not come as a surprise: the CHANGELOG opens with the changes that move
+  layouts, which are Windows' text (12 to 14 px) and floating scroll bars, Material's body text (14
+  to 16), iOS's control heights (44 to 34) and KDE's check boxes (20 to 16), and says how an
+  application keeps the old text size on Windows (C3). It also names the numbers no platform states,
+  which become the same default under every preset (C5).
 - *A correction in one part spoils another that shared its value* (KDE's border, GNOME's muted
   text, Windows' disabled fill). The fact files name these; parts get their own value before the
   shared one changes, and the snapshot comparison shows the rest.
@@ -718,7 +747,7 @@ No known error. What is left out is not one:
 |---|---|
 | the entries sorted as wishes (45 of the backlog, 30 exceptions, 27 limits) | nothing that ships is wrong or unseen without them; layout helpers that paint nothing are among them |
 | the user's KDE Union style (issue #4) | a new capability: it waits until KDE makes Union its default and a style exists that does not look like Breeze, as the reporter was told |
-| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | none of the runs so far had such a machine or simulator, so no difference is known; whether one can be had is looked up with the runs of C5 |
+| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | none of the runs so far had such a machine or simulator, so no difference is known. Whether one can be had is looked up with the runs of C5: where one can, it is measured, and what differs is an error of 0.8.3; only where none can is it left out, as `[unknown]` with what was tried |
 | what a toolkit draws and our code was shown unable to change (C13) | not ours to fix; the list, with what was tried, is given to the maintainer before the release, and the README names each |
 
 ## 6. Approval
@@ -734,13 +763,14 @@ No decision was turned round. What was wrong, missing or contradictory:
 
 | where | was | is |
 |---|---|---|
-| C2, C12 | nothing said which version of a source counts; KDE's segmented control was read at an old one | the newest stable version; all compared, one value differs |
+| C2, C12 | nothing said which version of a source counts; KDE's segmented control was read at an old one | the newest stable version; the four sources furthest behind compared, one value differs, Qt still to come |
 | C14, C5 | iOS 27 was not named; whether machines exist was open | iOS 27 is in; GitHub has macOS 27 and the simulators of iOS 26 and 27 |
 | C5 | four questions were given up untried | they are tried in CI |
-| C5, C6 | an application's own number could be lost behind the new mark; two additions were not needed | the mark follows the number; the two are gone |
-| C7 | nothing forced the release check to run before a release; the errors of the limits were on no list it reads; a closed entry could vanish unseen | one script in all three places; they come onto the list; a vanished entry stops the release |
+| C5 | numbers no platform states would have become 0 or transparent, so controls would touch and text vanish in applications; an application's own number could be lost behind the new mark | they get a named default; a number that differs from it counts as stated |
+| C5 | two measuring tools are not on this branch | they are brought over from the parked one |
+| C7 | nothing forced the release check to run before a release; the errors of the limits were on no list it reads; a closed entry could vanish unseen; rows without a source were not counted | one script in all three places; they come onto the list; a vanished entry stops the release; they are counted |
 | C7 | a script that takes entries out after a release | the list stays |
-| C8 | the new contrast level would have cost Mac users their own colours | the reader and the preset are changed with it |
+| C8 | the new contrast level would have cost Mac users their own colours | the reader and the preset are changed with it; macOS 27 and the new iOS presets get the level too |
 | C10 | gradients and Material's monospace family were missing from what a connector refuses | named, and a test for all presets |
 | C11 | the line under Breeze's buttons would have vanished; at most four layers, else told to the maintainer | the rule is corrected; as many layers as it takes |
 | §4 | step 1 needed what steps 2 and 3 build; finished parts in `main` would have blocked an urgent fix | KDE's part builds what it needs; the parts join the release branch |
