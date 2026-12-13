@@ -1903,6 +1903,9 @@ model, the platform presets and the three connectors
       (`cargo update --dry-run --verbose`), so it waits for a raised floor, as notify 9
       does. jiff is no longer listed: the release's refresh took 1.1.1.
 
+      *0.8.2's release (2026-12-13, the full check at 0eab8d21f):* eight listed, the
+      seven above and xcap 0.10.1 (0.9.11 in `Cargo.lock`), new and not looked into.
+
 ### detect: `prefers_reduced_motion` and the reader's block are two caches of one read
 
 - [ ] [v0.7.x] From M4's final review (P2-2, 2026-10-13):

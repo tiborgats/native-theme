@@ -212,16 +212,22 @@ section "1. main"
 if [ "$(git rev-parse origin/main)" = "$commit" ]; then
     skip "origin/main is ${commit:0:9} already"
 else
-    git switch --quiet main
-    git merge --quiet --ff-only "$commit"
-    git push origin main
-    ok "main is ${commit:0:9}, on origin too"
+    git push origin "$commit:refs/heads/main"
+    ok "main is ${commit:0:9} on origin"
 fi
+# The local main is moved before it is checked out. Checking out the old main
+# first puts the previous release's Cargo.lock in the tree for a moment, and an
+# editor's background Cargo can then write it back over the new one, as seen on
+# 2026-12-13.
 if [ "$(git rev-parse main)" != "$commit" ]; then
-    git switch --quiet main
-    git merge --quiet --ff-only "$commit"
+    if [ "$(git branch --show-current)" = "main" ]; then
+        git merge --quiet --ff-only "$commit"
+    else
+        git fetch --quiet . "$commit:refs/heads/main"
+    fi
     ok "local main fast-forwarded"
 fi
+git switch --quiet main
 
 # ── 2. tag ──────────────────────────────────────────────────────────────────
 
