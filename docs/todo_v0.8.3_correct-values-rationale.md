@@ -19,6 +19,12 @@ which rule settles the rows that are not plain, what the release holds and what 
 
 A row is named by its file and number: KDE D17, GNOME 3.6, Windows X11, macOS 100, iOS 41.
 
+Words used below. A **builder** is the Rust file that states one preset's values; a **reader** lays
+the user's live desktop settings over them; a **connector** gives the result to one toolkit (gpui,
+egui, iced). A **snapshot** is a file with every value a preset resolves to, compared in the tests.
+The **asset run** makes every published screenshot again. A value is **stated** or **unstated**;
+for an unstated one the toolkit draws its own.
+
 ## 0. Why this release exists
 
 0.8.2 shipped preset values that were on record as disagreeing with their platforms' sources, and
@@ -32,7 +38,7 @@ the maintainer was not told before it shipped. How that came about:
 | 2026-11-30 | 0.8.0's release page says "each value cited to its platform source", while more than 600 citations in its builders say `(uncited)`: the sentence is untrue |
 | 0.8.1, 0.8.2 | the equality rule no longer holds, nothing prevents the corrections, and nobody raises the list |
 
-Three causes, and each needs its own remedy:
+Four causes, and each needs its own remedy (C7):
 
 1. **A backlog line counted as settling a wrong value.** Nothing in the release check looks at it.
 2. **`(uncited)` was an accepted kind of citation.** `scripts/check_preset_citations.py` counts
@@ -40,6 +46,8 @@ Three causes, and each needs its own remedy:
 3. **Values taken from a shared default carry no comment at all**, so no count shows them. Many of
    the 83 rows that were on no list (§1.2) are of this kind:
    a list got the window's border, a progress track the secondary text's colour.
+4. **A value the builder leaves out is seen by nobody.** A toolkit then draws its own look where
+   the platform has one: the corners of a highlighted menu item, the caret's blink.
 
 ## 1. What was read and measured
 
@@ -86,8 +94,8 @@ What a user sees most, per platform:
 - **Material:** lists have a frame (10); links are not underlined (21); the scroll bar is 12 px
   and always there (14, 17).
 - **macOS:** the progress track is the secondary text's grey (100, 101); selected rows are neither
-  rounded nor inset (110); the pop-up button lacks its blue arrow (112).
-- **iOS:** the selected segment and selected rows are blue instead of white and grey (41, 6);
+  rounded nor inset (110); text fields are round where macOS 12-15 draws them square (45).
+- **iOS:** the selected segment and selected rows are blue instead of white and grey (41, 7);
   disabled controls are dimmed twice (1, 2).
 
 ### 1.3 What the readings do not prove
@@ -121,13 +129,35 @@ What a user sees most, per platform:
    Widgets draws it and, where Widgets has no such control, Kirigami.
 3. **Another source only where that toolkit has no such control or states nothing:** WebKit for
    iOS's check box and radio button, the Windows Community Toolkit for the segmented control, the
-   splitter and the card, Compose for Material's scroll bar, link and text selection.
+   splitter and the card, Compose for Material's body text, scroll bar, link and text selection,
+   Qt Quick for the KDE tooltip's greatest width (U43) and Kirigami for the link (D10, D11: Qt
+   Widgets has link text inside a label, not a link control with states).
 4. **The user's setting beats the preset** where the platform's own controls follow that setting.
 5. A toolkit that is not the platform's (Firefox) is no source (C5).
+6. **A control the platform does not have** (Material's expander) is composed from one named control
+   of the same platform, whole: Material's is a full-width list row, so its hover fill, its height
+   56 and its arrow 24 are all the row's (Material 29, 30, 89, 90). Its citation says so. Where no
+   such control fits (iOS's tooltip), nothing is stated.
 
-Every CHOICE row is settled by these rules. Where the fact file names the better reading, that
-reading is taken, except the two rows this document changes: Windows D2 (above) and macOS 69, 70
-(C5). The ones that change the look most:
+Every CHOICE row is settled by these rules; where they leave a row open, the fact file's "better"
+reading is taken. These rows depart from one or the other:
+
+| row | taken | why |
+|---|---|---|
+| Windows D2 | 1.3301 (the file: 1.43) | rule 1 |
+| Windows D14 | a least handle length of 24, as drawn (the file: 30) | rule 1; its width is stated as drawn too |
+| macOS 69, 70 | measured, not Firefox's | rule 5, C5 |
+| macOS 111 | measured: the tool bar's own height below a title bar. 52 counts the title bar in, 38 has no record | C5 |
+| macOS 29 | the colour AppKit gives, against rule 1 | the drawn one changes with the user's wallpaper, and the reader reads the same colour |
+| iOS 36, the fill in 112 | the opaque colour, against rule 1 | iOS blurs what lies behind; without a blur the translucent colour lets text show through |
+| GNOME 4.2 | the user's accent as given | rule 4, C4 |
+
+Some rows name two numbers. Taken: iOS 2 the fade of 0.5 over the enabled colours; iOS 74 a line of
+1/3; iOS 85 a gap of 3; iOS 86 a box of 16; macOS 49 a radius of 17, the circle that fits, since
+the toolkits draw circles; macOS 60 the highlight inset by 10 and the label 8 inside it; macOS 97 a
+height of 24.
+
+The choices that change the look most:
 
 | row | taken | why |
 |---|---|---|
@@ -149,12 +179,14 @@ rows) is made for 14.
 | option | for | against |
 |---|---|---|
 | a. Keep the Win32 font | Win32 dialogs use it; nothing changes for applications | text 2 px too small in every control, against the preset's own source |
-| **b. WinUI's 14 px; the family from the system** | the look of Windows 11's own applications | every text on Windows grows by a sixth, so layouts change |
+| **b. WinUI's 14 px; the family from the system** | the look of Windows 11's own applications | the text of most controls grows by a sixth, so layouts change; captions, tooltips and the title bar stay at 12 px |
 
-**b.** The family is the message font's, so Japanese or Korean Windows keeps its own, except that
-"Segoe UI" becomes "Segoe UI Variable" where that font is installed (Windows 11). Two things
-depend on a test first (C5): under which name GPUI finds the font, and how to tell that it is
-there. If GPUI does not find it, the family stays "Segoe UI" and the size still changes. The sizes
+**b.** The family is the message font's, so Japanese or Korean Windows keeps its own, with one
+exception, WinUI's own rule: "Segoe UI" becomes "Segoe UI Variable" on Windows 11 (the reader knows
+the version; Windows 10 lacks the font) where the default language is written in the Latin script
+alone. The specification names a call that gives the script without new `unsafe`; if there is
+none, the family stays "Segoe UI". The same holds if GPUI does not find the font under that name
+(C5). The size changes in every case. The sizes
 of captions, menus, tooltips and the title bar follow WinUI's as their rows say. The scroll bar's
 Win32 width and handle length are likewise no longer laid over WinUI's (V5, V6).
 
@@ -188,11 +220,21 @@ GNOME; on another desktop it would replace the user's colour.
 | b. Take the nearest thing (Firefox's tooltip colour, a list row for a menu) | looks plausible | a guess with a citation is still a guess |
 | **c. Measure it; what a run does not give is left unstated** | the project's own rule | four measuring tasks |
 
-**c.** Four runs, all with tools the repository has, before the values they touch are built:
+**c.** "State nothing" has an exact meaning, because the connectors treat the two cases differently:
+
+- **The platform draws none** (a table's stripes on GNOME, Windows and iOS; a list's frame; a
+  button's shadow on Windows): the builder states "none". Left unstated, the toolkit would draw its
+  own stripes.
+- **No source gives the value** (the least width of a drop-down on KDE, an alert's icon on iOS):
+  the builder leaves it out, and the toolkit's own holds.
+
+This replaces "leave unstated" and "keep" in the fact files' NO SOURCE rows wherever they differ.
+
+Four runs, all with tools the repository has, before the values they touch are built:
 
 | run | gives |
 |---|---|
-| `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look |
+| `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look, a tool bar below a title bar |
 | `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections |
 | `tools/os-probe`, Windows | which font name GPUI's call finds; the dark menu's fill and shadow; the title bar with the accent option on |
 | this machine, offscreen | GNOME's dark hovered link and greatest tooltip width (GTK 4.24.2 and libadwaita 1.10.0 are installed) |
@@ -203,23 +245,25 @@ announced first. Each run gets two attempts; a value that neither gives is left 
 named in the release report (C7).
 
 Where the model requires a number and no source has one (the spinner's ring on KDE, macOS and iOS,
-Material's warning and success colours, a few gaps and sizes), 0.8.3 keeps the number and its
+Material's warning and success colours, its monospace family and the gap between a check box and its label, a few sizes), 0.8.3 keeps the value and its
 citation says `no platform source`, with the reason. Making such fields optional would change
 their type, and Cargo hands 0.8.3 to every user of 0.8.2 as compatible: that waits for 0.9.0.
 
 ### C6 — No public type changes
 
 0.8.3 changes values and adds rules. No field is removed or changes its type, for the reason just
-given; `cargo semver-checks` against 0.8.2 has to stay clean. A row that needs a new part of the
+given. `check_release.sh` only warns of such a break today; for a patch release it has to fail. A row that needs a new part of the
 model is not in this release (§5).
 
 ### C7 — What stops this from happening again
 
-Three mechanical checks, one per cause (§0), all in the quick gate:
+Four mechanical checks, one per cause (§0):
 
 1. **A list of findings the release check reads**, `docs/value-findings.toml`: preset, part, value
-   today, the source's value, the source, the date. `check_release.sh` fails while an entry is
-   open. An entry leaves the list by a fix, or by the maintainer's written acceptance with its
+   today, the source's value, the source, the date. The full release check fails while an entry is
+   open; the quick check, which runs after every task, only reads the file's form. An entry whose
+   "value today" is no longer what the snapshot holds is reported, and so is one that was deleted
+   while the snapshot still holds its value. An entry leaves the list by a fix, or by the maintainer's written acceptance with its
    date, for that version only. Differences are no longer written into `docs/todo.md`, and the
    entries there that list values move to this file or are closed by it.
 2. **`(uncited)` is refused.** A citation names a source, or says `no platform source` with a
@@ -228,7 +272,13 @@ Three mechanical checks, one per cause (§0), all in the quick gate:
 3. **A shared default needs a citation where it is used.** In a widget's function, each property
    that takes a shared default (a colour role, the layout's radius or line) carries a comment that
    names the part's property and its source. Writing those 324 comments is also how each is
-   checked: the builder of a platform opens the source for each.
+   checked: the builder of a platform opens the source for each. Values that pass
+   through a helper function count too.
+4. **An unstated property needs a reason.** The check lists, from the snapshots, what each widget
+   part leaves out (fill, line, corners, padding, shadow, least size), and each needs a line with
+   its reason, grouped by widget: "no source", "the toolkit's own is right", or a finding. The
+   specification counts them first; if the list is too long to be read, it is limited to the parts
+   the showcases draw.
 
 Considered and not taken: a file beside each preset with every stated property, its value and its
 source (about 630 to 780 per scheme), compared with the snapshots. It would also catch a changed
@@ -247,13 +297,31 @@ are complete. Apple's Increase Contrast was not looked up and is named in §5.
 corrected with a note in 0.8.3's entry; the sentence on the GitHub page is corrected when this
 document is approved. 0.8.3's own text says how many values have no platform source.
 
+### C10 — The connectors must accept what the presets now say
+
+The review found that some correct values would break a connector as it stands:
+
+- **A missing value can cost the whole gpui theme.** Its theme is built only if every value it asks
+  for is there: the stripe's fill, the window's and the status bar's line. Several widgets ask in
+  the same way for a least width, a tooltip's greatest width or an icon size. Each such read gets
+  the toolkit's own value as its way out.
+- **A line on one edge only** (KDE's status bar, GNOME's side pane, the accent under a focused
+  field on Windows, the dark field of macOS 12-15) cannot be given to a toolkit that draws one line
+  round a part. The preset states what the platform draws. A connector that can draw a single edge
+  draws it; one that cannot keeps the frame it draws today, and the difference is listed in
+  `docs/showcase-exceptions.toml`. A focused field never loses its accent.
+- **The look of a window in the background** (KDE B17, D41, GNOME 3.14) reaches the screen only
+  where the connector passes that state on; a search finds that in egui alone.
+
+This is part of 0.8.3: a correct value that no connector can use corrects nothing.
+
 ## 3. What a change touches
 
 | touched | how it is kept right |
 |---|---|
 | builders and readers, their tests | tests that state an old value are changed with the value, its source named; a test that fails otherwise is a finding |
 | golden snapshots of every preset and reader fixture | made again per platform; the difference is compared with the fact file's rows, and a changed property no row names is a fault |
-| connectors | no value is written there. A connector that reads another role than the part's own (a track from the muted text, a menu from the popover) is corrected to read the part |
+| connectors | no value is written there. A connector that reads another role than the part's own (a track from the muted text, a menu from the popover) is corrected to read the part; the ones that demand a value learn to do without it (C10) |
 | connector contract tables, Widget Info, `docs/showcase-exceptions.toml` (79 entries) | follow the values; an exception the corrected values end is removed |
 | `docs/platform-facts.md` | the cells the fact files list as wrong; iOS has no column, and gets its values by citation, not a new column |
 | screenshots and stamps | one full asset run at the end |
@@ -272,7 +340,8 @@ the toolkits that take only opaque ones, and libadwaita can be drawn here too.
    files of its own.
 4. Checks of C7, documents, one asset run, the release report.
 
-**Cost:** an estimate, not a measurement: four to six working days. The KDE slice gives the first
+**Cost:** an estimate, not a measurement: six to eight working days, two of them for the connectors
+(C10) and the checks (C7). The KDE slice gives the first
 real figure, and the plan is corrected by it. Nothing is built twice.
 
 **Risks.**
@@ -291,9 +360,8 @@ This list is the disclosure §0 was missing. Approving this document accepts it.
 
 | left out | why | when |
 |---|---|---|
-| the shape of shadows (known for GNOME, Material and KDE, partly for Windows and macOS) | the toolkits' own shadows are drawn today, and each connector has to learn to draw a given one. Where a platform casts none, 0.8.3 says so | 0.8.4 |
-| parts the model lacks: the accent dot in Windows' slider handle, the second area of its dialog, the grip of macOS's splitter, the list highlight of macOS if no rule can inset it | new parts and new drawing in three connectors | 0.8.4, with the shadows |
-| GNOME's fainter fade of disabled flat buttons (3.23), if the model cannot say it by colour | one fade per button widget | 0.8.4 |
+| the shape of shadows (known for GNOME, Material and KDE, partly for Windows and macOS), with the lines libadwaita and macOS 26 draw outside a part's box (GNOME 3.9, 3.13, macOS 105), which are shadows in the model's terms | egui and iced draw part of a stated shadow, gpui refuses some: each has to draw the same. Where a platform casts none, 0.8.3 says so; a shadow wrongly stated as "none" (KDE D31, macOS 25) is left unstated, as the push button's is | 0.8.4 |
+| parts the model lacks: the accent dot in Windows' slider handle, the second area of its dialog, the grip of macOS's splitter, the blue square behind the arrow of macOS's pop-up button (macOS 112), the faint ring under GNOME's spinner (GNOME 3.10) | new parts and new drawing in three connectors | 0.8.4, with the shadows |
 | Material as Compose 1.5.0 draws it (stable since 2026-11-18) | another look, not a correction. Each value taken from Compose here is already the new look's | a release of its own |
 | KDE's own segmented control | it replaces the whole widget's look | with the next change of that widget |
 | macOS under Increase Contrast; macOS 12 and 13; iOS other than 18.6 | not measured | when there is a source |
@@ -301,6 +369,6 @@ This list is the disclosure §0 was missing. Approving this document accepts it.
 
 ## 6. Approval
 
-Approval covers the decisions C1 to C9, the list in §5 and the correction of 0.8.0's release page.
+Approval covers the decisions C1 to C10, the list in §5 and the correction of 0.8.0's release page.
 The specification, with each row's final value, and the plan follow; code starts after the plan is
 approved.
