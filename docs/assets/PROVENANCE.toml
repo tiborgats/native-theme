@@ -6,16 +6,16 @@
 
 # Workspace version and commit the assets were captured from.
 version = "0.8.2"
-commit = "37dd771d9ee67d5fed3aa856435a9faa0e5e3672"
-generated = "2026-12-10"
+commit = "418971a4fdac3747a552135e18969057ce184f00"
+generated = "2026-12-13"
 
 # OS versions of the CI runners that captured the macOS and Windows
 # screenshots, from the screenshots workflow's sidecars; empty when the run
 # recorded none.
-macos_version = "26.7.2"
+macos_version = "26.7.3"
 windows_version = "10.0.26100.0"
 
 # SHA-256 over the git object ids of every path that feeds the showcases
 # (SOURCE_PATHS in scripts/update_provenance.sh). The gates recompute it at HEAD;
 # a difference means the assets were captured from other sources.
-sources = "a2061199294467306f6ca9425d68388beec415868d4222de2dbcd75d4d6f3347"
+sources = "43ac4954ff05e1ae89f22bb79c6ea5d80a9fdda7aa215a857d1207baab47b2f2"
