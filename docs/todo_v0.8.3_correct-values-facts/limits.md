@@ -88,7 +88,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | egui README, Fonts & icons | No substitute for a missing family on macOS and Windows | E | - | native-theme, egui | M | backlog.md 3845 | the entry |
 | egui mapping document, `unmappable` rows (174) | `defined_size` of 25 fonts, `font_whole_pixels`, `border_opacity` | F | The size drawn is the scaled one; the other two are worked into other values | egui | - | - | mapping.toml |
 | egui mapping document | The family of a widget's own font | E | - | egui | L | backlog.md 2577 | the entry |
-| egui mapping document | One length for least and greatest size and both sides; text areas from the field's colours; a hovered open drop-down as the open one; a progress bar's padding | F | The pairs are equal in all seven presets | egui | - | - | snapshots, light: field and text area differ in paddings and height alone, which `text_area_frame` carries; not compared in dark |
+| egui mapping document | One length for least and greatest size and both sides; text areas from the field's colours; a hovered open drop-down as the open one; a progress bar's padding | E | On macOS a focused text area gets the field's ring (4 px) where the presets keep the general one (3 px). The other pairs are equal in all seven presets | egui | S | NEW | presets/macos.rs `input.field` and the text area; egui `Role::Input` (class corrected 2026-12-14) |
 | egui mapping document | A caret that stops blinking after a time | E | GNOME's stops after 10 s, Windows' after about 4 (windows.md D37); egui's blinks on | egui | S | NEW | snapshot adwaita caret.blink_timeout_ms 10000; mapping.toml. Way round, not tried: the plugin switches the blink off after the time |
 | egui mapping document | A checked tool button's hovered outline | E | Breeze's blue outline does not show on a tool button that is on | egui | S | NEW | snapshot kde-breeze toolbar.button HOVER, CHECKED: #3daee9; goes with the button above |
 | egui mapping document | The focused view's scroll handle | E | - | egui | M | backlog.md 1999 | the entry |
@@ -122,7 +122,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | iced README, Limits | A gradient falls back or is `Unmapped` | E | As in gpui | iced | M | NEW | iced's `Background` has a linear gradient, which the connector does not use (iced_core 0.14.0 background.rs) |
 | iced README, Limits | Corners that follow their container are `Unmapped` | F | No bundled preset states one | iced | - | - | as in gpui |
 | iced README, Limits | One outset shadow without spread; none on a card | E | - | iced | L | backlog.md 5936 | rationale C11 |
-| iced README, Limits | On tiny-skia a translucent outline may show the fill under it | U | The renderer: the two of iced clip a fill differently, and a style does not know which one draws | iced | - | - | README; not seen |
+| iced README, Limits | On tiny-skia a translucent outline may show the fill under it | E | The fill runs under the outline, as in gpui, where the same is an error with two ways round; nothing was tried here | iced | M | NEW | connectors/native-theme-iced/src/mapping.rs, the module text; not seen (class corrected 2026-12-14) |
 | iced README, Limits | Buttons and sliders take no keyboard focus | E | An iced application's buttons cannot be reached or seen focused by the keyboard, though every platform's can | iced | L | NEW | iced_widget 0.14.2 button.rs (no `Focusable`), per contract/homes.rs. Way round: a focusable wrapper of our own that draws the theme's ring |
 | iced README, Limits | `ComboBox` shows no ring | E | The ring of a field does not appear on it | iced | M | NEW | README; goes with the field below |
 | iced README, Limits | The caret blinks 500 ms on and off and never stops | E | The user's blink time, and macOS's own, have no effect | iced | L | NEW | iced_widget 0.14.2 text_input.rs:1693. Way round: a text field of our own |
@@ -131,11 +131,11 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | iced README, Limits | A scroll rail has no line on one edge and no look of its own under the pointer | E | - | iced | M | backlog.md 1999 | the entry |
 | iced README, Limits | `Sidebar` and `SelectionList` have square corners, rows no frame | E | - | iced | L | backlog.md 3606 | the entry |
 | iced README, Limits | A menu has one radius for panel and row | E | - | iced | M | backlog.md 5693 | the entry |
-| iced README, Limits | `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop` | D | - | iced | - | - | a setting of `iced_aw`; `styles::aw::menu`'s doc names it. Which one the showcase uses was not followed |
+| iced README, Limits | `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop` | E | Under `iced_aw`'s default path `styles::aw::menu` draws no highlight, under the other it outlines the open title too. The showcase goes round it with a row of its own, which the connector does not offer to applications | iced | S | NEW | mapping/styles/aw.rs; the showcase's `menu_row` (class corrected 2026-12-14) |
 | iced README, Limits | No shortcut colour in a menu's style | F | The shortcut is the application's own text, and the README gives its colour | iced | - | - | README |
 | iced README, Limits | A button does not pass its state to an icon inside | E | Icons keep one colour hovered, pressed and disabled | iced | M | NEW | contract/homes.rs `TOOL_ICON`. Way round: an icon button of our own |
 | iced README, Limits | `PickList` and `ProgressBar` have no least width | E | A drop-down is narrower than WinUI's 64, a progress bar than GNOME's 150 | iced | S | NEW | windows.md U41; GNOME's 150 is the entry at 2295. The connector's `at_least` does it for a button |
-| iced README, Limits | `reduced_transparency` and `contrast` have no receiver | F | `resolve` applies the contrast; the styles are opaque where the presets are | iced | - | - | README *Accessibility* |
+| iced README, Limits | `reduced_transparency` and `contrast` have no receiver | M | `contrast` is applied by `resolve`. `reduced_transparency` is read by no preset: whether a platform's controls change with it was not measured | iced | S | NEW | Run: `tools/os-probe` on macOS and Windows with the setting on (class corrected 2026-12-14) |
 | iced README, iced_aw support | `Card::on_close` ignores the style | E | - | iced | S | backlog.md 3635 | the entry |
 | iced README, Fonts | A weight the family has no face of is drawn in another family: on macOS bold text in Menlo | E | Bold titles of an application appear in a monospace font on a Mac unless it copies two functions from the showcase | iced | M | NEW | README *Fonts*; showcase `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in gpui. backlog.md 5511 is their removal |
 | iced README, Quick start; ROADMAP, What remains | A text given no size or font is drawn in iced's default, whatever the theme | E | Every text the application does not set itself is in iced's font at 16 px | iced | S | NEW | README: "iced draws a text given no size at its own default"; `iced::Settings` takes both at start, the connector offers no call that fills them |
@@ -151,7 +151,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | native-theme README, Platform readers | KDE's colours apply to the scheme in use and to normal contrast only; the other scheme is Breeze's | M | An application that switches by itself gets Breeze's colours in the other scheme. Whether Plasma names the user's scheme for the other time of day was not read | native-theme | M | NEW | Source to read: plasma-workspace's settings for the automatic light and dark theme |
 | native-theme README, Platform readers | Windows 10 gets `windows-11`, with a diagnostic | M | Whether WinUI 3 draws the same on Windows 10 was not read | native-theme | S | NEW | Source to read: Windows App SDK's notes on Windows 10 (corners, fonts). CI has no Windows 10 machine |
 | native-theme README, Platform readers; README | Other Linux desktops get `adwaita` without the user's settings | E | Larger text and high contrast are ignored there | native-theme | M | backlog.md 1155 | the entry |
-| native-theme README, Preset | `material-3` and `ios-13` have no reader; SF Symbols load on macOS alone | F | Readers for platforms that do not exist yet | native-theme | - | backlog.md 5463, 5464 | the entries |
+| native-theme README, Preset | `material-3` and `ios-13` have no reader; SF Symbols load on macOS alone | E | The README says both "are chosen explicitly", but `Preset::detect` gives them on Android and iOS. And on iOS the detected icon set is SF Symbols, which load on macOS alone, so an application has no system icons there. The settings are backlog.md 5463, 5464 | native-theme | L | NEW | preset.rs `detect`; detect/icon_theme.rs; `SfSymbolsLoader::load`. The icons may need new `unsafe`: look for a safe call first (class corrected 2026-12-14) |
 | native-theme README, Feature flags | The reader needs macOS 11 | E | Below it the reader panics | native-theme | S | backlog.md 1025 | the entry |
 | README; native-theme README; src/lib.rs | "every value the theme states and nothing invented" | E | Untrue while numbers without a source are stated | native-theme, docs | S | rationale C5, C7, C9 | the sentence becomes true with them |
 | native-theme-build README and src/lib.rs | A bundled set takes no per-desktop names; every role needs an icon in every set | F | The generator's rules | native-theme-build | - | - | - |
@@ -178,7 +178,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | Model completeness | No flavour and no density axis | F | New axes | native-theme | - | backlog.md 5929 | the entry |
 | In the 0.8.x releases | `ios-26`; reads the readers do not make; accessibility flags; focus rings round box and label; the generation without the `macos` feature | E | - | native-theme | L | backlog.md 944, 5892, 5923, 5784, 5947 | the entries |
 | In the 0.8.x releases | Extended-sRGB colours on macOS | E | A colour outside sRGB (a wide-gamut accent) is clipped | native-theme | M | backlog.md 5892 | entry text: "0.7.2 clamps to sRGB" |
-| In the 0.8.x releases | The double-click time and the drag distance on Windows need new `unsafe` | U | For the drag distance: `GetSystemMetrics` is an `unsafe fn`, which the project forbids without the maintainer's word. The double-click time has a safe call | native-theme | - | backlog.md 5892 (the double-click half, E) | entry 5892 |
+| In the 0.8.x releases | The double-click time and the drag distance on Windows need new `unsafe` | E | Untrue, and the drag distance is the toolkit's: the reader's own safe wrapper gives it without new `unsafe`. The double-click half is backlog.md 5892 | native-theme | S | NEW | windows.rs `logical_system_metric`; `SM_CXDRAG` through it, not run (class corrected 2026-12-14) |
 | In the 0.8.x releases | The text says errors are work of later releases | E | Untrue with 0.8.3 | docs | S | NEW | ROADMAP *In the 0.8.x releases*, *Model completeness*; to be rewritten at the release |
 | Beyond v0.8 | Other toolkits, more icon sets | F | - | - | - | - | ROADMAP |
 
@@ -209,7 +209,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | presets/material.rs, `indicator`, `slider`, `switch` | The hover and press layer round a handle is filled into the box or left out | E | Material lays a circle round the check box (40 px) and the slider's handle; we tint the box itself, or draw nothing. Radio button and switch were not looked up | native-theme, gpui, egui, iced | L | NEW | material.rs:2483 ("its pressed state layer is drawn around the handle"); platform-facts §2.5 (the 40 dp halo). Needs a part in the model; material.md has no row |
 | presets/material.rs, `splitter` | The pressed handle's size (12 x 52) and corners "are not stated" | E | The handle does not change its size when dragged | native-theme, connectors | S | NEW | the comment; the handle's part is the divider's. Goes with the grip the rationale's C6 adds |
 | presets/ios.rs, `menu` | The menu's corners have no source | M | - | native-theme | S | rationale C5 (an open menu in `tools/ios-host`) | ios.md 46, 98 |
-| presets/ios.rs, `indicator` | The pressed box's gradient is dropped | F | iOS has no check box; WebKit's web control is the stand-in | native-theme | - | - | ios.md, *Which source* |
+| presets/ios.rs, `indicator` | The pressed box's gradient is dropped | E | WebKit's check box stands in for iOS's (C2, rule 3) and draws a gradient when pressed; the value is known and left out | native-theme | S | NEW | presets/ios.rs cites RenderThemeIOS.mm for it (class corrected 2026-12-14) |
 | presets/ios.rs, `indicator` | Hovered, no fill is stated, "a connector draws its toolkit's own hovered fill" | E | iOS changes nothing there, and ios.md states the rest fill for every other control (17, 18) but not for this one (29, marked as fixed) | native-theme | S | NEW | the comment; ios.md 17, 18, 29 |
 | All builders, module text | A maximized or full-screen window is drawn as a normal one | M | A window frame of our own would keep round corners and an outline when maximized | native-theme, gpui | M | NEW | Sources to read: libadwaita `_window.scss` (maximized, tiled), KWin's Breeze decoration, WinUI. The model asks for the state (`WindowState`), no preset answers |
 | All builders, module text | No control size has data | M | Small, mini and large controls get the normal one's look | native-theme | L | NEW | The probe renders small and mini controls on macOS; the Windows compact sizes and GNOME's classes are in their sources. backlog.md 3183 is the radius alone |
@@ -227,7 +227,7 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 | macos.rs, Sources not watched | Fonts | F | System Settings has no setting for them | native-theme | - | - | the comment |
 | kde/mod.rs, Sources not watched | The system's `kdeglobals` and the icon theme's index | F | Not the user's settings; they change with a package | native-theme | - | - | the comment |
 | detect.rs, `accessibility_preferences` | A change of high contrast on Windows is not reported, nor of motion before Windows 10 2004 | E | - | native-theme | L | backlog.md 277 | the older Windows versions: F |
-| macos.rs, colours | A pattern colour cannot be converted | F | No such colour among the ones read | native-theme | - | - | the comment; not run |
+| macos.rs, colours | A pattern colour cannot be converted | M | Whether any colour the reader asks for is one was never run | native-theme | S | NEW | Look: existing `tools/os-probe` output, a colour that failed to convert (class corrected 2026-12-14) |
 | icons.rs, `load_custom_icon` | Breeze's stylesheet is not yet rewritten | E | - | native-theme | L | backlog.md 493 | the entry |
 | freedesktop.rs | An icon a theme has only as XPM is not found | M | Whether a theme in use has such icons was not counted | native-theme | S | NEW | Run: count them in the icon themes installed here (Breeze, Adwaita, Papirus and others); outside this task's reading permission |
 | icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched |
@@ -237,13 +237,13 @@ connector, each with work of its own. A way round marked "not tried" is an idea.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 115 | 65 | 27 | 29 | 9 |
-| M | 23 | 17 | 13 | 3 | 1 |
+| E | 121 | 71 | 31 | 30 | 10 |
+| M | 25 | 19 | 15 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 3 | 0 | 0 | 0 | 0 |
-| D | 10 | 0 | 0 | 0 | 0 |
-| F | 27 | 0 | 0 | 0 | 0 |
-| all | 183 | 82 | 40 | 32 | 10 |
+| U | 1 | 0 | 0 | 0 | 0 |
+| D | 9 | 0 | 0 | 0 | 0 |
+| F | 22 | 0 | 0 | 0 | 0 |
+| all | 183 | 90 | 46 | 33 | 11 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

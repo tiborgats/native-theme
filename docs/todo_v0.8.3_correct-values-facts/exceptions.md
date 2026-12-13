@@ -45,7 +45,7 @@ The line is the group's `[[parity.group]]` line. "As N" points to the group with
 | 560 | `adwaita:basic.column_2.h` and 3 more | E | gpui's text area pads its text 10 and 8 px where Breeze states 5 and Adwaita 0, and the column follows. Upstream, workaround possible: `Size::XSmall` pads 4 and 0, the rest from the root (not tried). The reason's part on the switch label gap is out of date (711) | M | gpui-component 0.13.0 sizing.rs `input_px`, `input_py`; textarea.rs `Sizable` |
 | 569 | `adwaita:basic.column_4.h` and 2 more | E | no defect of its own: goes when 560, the list rows (material.md C9) and the expander (937) agree; its reason speaks of material-3 only, while two of the three keys are adwaita's and kde-breeze's | S | keys read |
 | 577 | `adwaita:basic.column_5.h` | E | no defect of its own: goes when the tabs (993) agree; the reason speaks of material-3, the key is adwaita's | S | keys read |
-| 583 | `adwaita:basic.buttons.heading.w` and 11 more | U | bold text in Adwaita Sans, one variable font file, is drawn at normal weight by gpui on Linux. The cause is gpui's text system, which asks for every face at the normal weight. It will also hide gnome.md 3.1 (bold button labels) in gpui | - | gpui-pre-wgpu 0.3.16 cosmic_text_system.rs:411, :578, `glyph_metrics(&[])` :242, :449; the same in gpui-fast-wgpu 0.1.22. Not tried: giving gpui's text system a bold copy of the face made from the variable file; if that draws, this is an error of size L |
+| 583 | `adwaita:basic.buttons.heading.w` and 11 more | E | bold text in Adwaita Sans, one variable font file, is drawn at normal weight by gpui on Linux. The cause is gpui's text system, which asks for every face at the normal weight. It will also hide gnome.md 3.1 (bold button labels) in gpui | L | gpui-pre-wgpu 0.3.16 cosmic_text_system.rs:411, :578, `glyph_metrics(&[])` :242, :449; the same in gpui-fast-wgpu 0.1.22. Not tried: giving gpui's text system a bold copy of the face made from the variable file; if that draws, this is an error of size L. Untried, so an error until a trial shows otherwise (rationale C13) (class corrected 2026-12-14) |
 | 600 | `adwaita:basic.buttons.default.w` and 3 more | U | as 493 | - | as 493 |
 | 609 | `hover@basic.buttons.default.border` | E | the reason is out of date: all seven presets state the hovered button's line, so our own variant always draws the Basic button and the limit is not reached; the key hides a difference that should fail the check | S | snapshots button.body HOVER; mapping/builders.rs `hover_border`; demo.rs `bordered`; no run made |
 | 615 | `adwaita:basic.buttons.default.label.y` and 23 more | U | as 267: labels centred on a fractional line | - | as 267 |
@@ -60,7 +60,7 @@ The line is the group's `[[parity.group]]` line. "As N" points to the group with
 | 717 | `kde-breeze:basic.switches.on.w` | E | as 711 | S | as 711 |
 | 723 | `adwaita:basic.switches.off.label.y` and 9 more | U | as 267: edges rounded apart by a pixel | - | as 267 |
 | 738 | `kde-breeze:basic.switches.disabled.w` | E | as 711 | S | as 711 |
-| 744 | `adwaita:basic.text_inputs.heading.w` and 3 more | U | as 583 and 651: the width of bold headings | - | as 583; the half on iced's widths not looked up |
+| 744 | `adwaita:basic.text_inputs.heading.w` and 3 more | E | as 583 and 651: the width of bold headings | S | as 583; the half on iced's widths not looked up. Untried, so an error until a trial shows otherwise (rationale C13) (class corrected 2026-12-14) |
 | 753 | `basic.text_inputs.placeholder.text.present` | E | the check is blind here: gpui draws the placeholder but reports no place for it, so its colour, wrong wherever the platform's placeholder is not its secondary text (docs/todo.md, line 3089), is compared with nothing | M | reason read, not re-read at 0.13.0. Way round: the text field of our own that line 3089 needs, or a place read from the painted frame |
 | 759 | `adwaita:basic.text_inputs.placeholder.text.y` and 4 more | E | as 753; the places left over are rounding (267) | S | as 753 |
 | 769 | `basic.text_inputs.disabled.text.text` | E | gpui draws a disabled field's text at half the stated strength, so paler than the platform's, under every preset. Upstream, workaround possible: hand it a colour that gives the stated one once halved over the field (possible wherever that colour is in range; not tried) | M | gpui-base 0.13.0 input/base/element.rs:3930: `color.opacity(0.5)` |
@@ -182,14 +182,14 @@ Before the second sorting in brackets.
 
 | list | E | V | U | D | F | M | all |
 |---|---|---|---|---|---|---|---|
-| parity groups | 58 (47) | 6 (8) | 14 (22) | 0 (2) | 1 (0) | 0 | 79 |
+| parity groups | 60 (47) | 6 (8) | 12 (22) | 0 (2) | 1 (0) | 0 | 79 |
 | [gpui] | 24 (2) | 0 | 0 (9) | 0 | 16 (29) | 0 | 40 |
 | [iced_widget] | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
 | [iced_aw] | 6 (0) | 0 | 0 | 0 | 5 (11) | 0 | 11 |
 | [egui] | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
-| all | 88 (49) | 6 (8) | 14 (31) | 0 (2) | 30 (48) | 0 | 138 |
+| all | 90 (49) | 6 (8) | 12 (31) | 0 (2) | 30 (48) | 0 | 138 |
 
-The errors by size: S 66, M 20, L 2; of them in the parity groups S 45, M 13 (before: S 35, M 12).
+The errors by size: S 67, M 20, L 3; of them in the parity groups S 46, M 13, L 1 (before: S 35, M 12).
 
 Of the 47 E groups of the first sorting, 23 name a cause of their own and the others follow from one of them. Of the 11
 added, four name a cause of their own (609, 691, 753 and 813, the last two one cause with the text field and the
