@@ -211,6 +211,19 @@ kinds, so the flat button, where it is not checked, states its disabled label an
 their colour's alpha, which together is the source's 0.3. The tool bar's button has no fade; its
 disabled colour is the text at 0.3, or at 0.5 where it is checked.
 
+The choices that change the look most:
+
+| row | taken | why |
+|---|---|---|
+| GNOME 1.6 | selected rows: the accent at 25 %, text unchanged | what every libadwaita list draws; the solid colour is a compatibility name no widget reads |
+| Windows V1–V4 | controls and menus 14 px; captions, tooltips, tabs and the title bar 12; the family by WinUI's rule | C3 |
+| Windows X2 | the dialog has its two areas: title and content #ffffff / #2b2b2b, the button row #f3f3f3 / #202020 | what WinUI draws; C6 adds the second area |
+| Material 1 | body text 16 px, line height 1.5; the parts that draw 14 state 14 | the only default Google states |
+| Material 9 | the default border is `outline-variant`; fields, selects and the segmented control state `outline` | the role of a container's border |
+| macOS 43 | no line round push and pop-up buttons, but their shadow | what the platform draws; the shadow is measured and drawn (C11) |
+| iOS 106, 107 | controls as high as UIKit draws them (34), UIKit's field edge | 44 is the size of the touch target, which the application lays out; it was used as the drawn height |
+| KDE D10, D11 | a disabled and a pressed link as Kirigami's `LinkButton` | the preset's link is that control already |
+
 ### C3 — Windows: the reader stops replacing WinUI's text size
 
 The reader lays the message font of the Win32 settings, Segoe UI 12 px, over the preset. WinUI 3
@@ -503,6 +516,10 @@ written down what stopped it. The 36 and 31 entries of §1.4 were sorted by read
 is tried before the release. One already matters: gpui draws bold Adwaita Sans at normal weight on
 Linux, so GNOME's bold button labels (GNOME 3.1) would not show in gpui.
 
+One needs more than work: on Windows the native title bar stays in the system's mode when an
+application shows a theme of the other one. gpui offers no call for it; a way round it needs one
+new `unsafe` call to Windows' window manager, which only the maintainer can allow (§6).
+
 ### C14 — What has to be measured or read first
 
 The 17 entries that nobody could judge by reading are measured or read at their source before the
@@ -588,6 +605,8 @@ No known error. What is left out is not one:
 
 ## 6. Approval
 
-Approval covers the decisions C1 to C14 and the correction of 0.8.0's release page. The
+Approval covers the decisions C1 to C14 and the correction of 0.8.0's release page. It does not
+cover the one new `unsafe` call of C13 (Windows' dark or light title bar): that needs a word of its
+own. Without it this error cannot be fixed in our code, and it goes to the toolkit's list. The
 specification, with each row's final value, and the plan follow; code starts after the
 plan is approved.
