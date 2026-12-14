@@ -158,7 +158,8 @@ it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact BÃ
 The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze
 and Kirigami multiply by it, not the spinner's and the striped bar's (K56, K68), when the theme is
 resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
-`MotionPreference::Reduced` stays as it is: KDE has no such setting. Under `None` the spinner stands still
+`MotionPreference::Reduced` stays as it is in the core, since KDE has no such setting, and each connector keeps its
+own rule for both: whatever the theme states, it animates nothing for a user who asked for less motion. Under `None` the spinner stands still
 (K68). The striped bar does so too, although Breeze's would go on (K56): `None` can also be an application's
 or another system's wish for no motion, and a still striped bar is still understood. The citation says so.
 The connectors take the stated durations where their toolkit lets them (each lane's document says where).
