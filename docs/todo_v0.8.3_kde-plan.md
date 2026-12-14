@@ -2,7 +2,7 @@
 
 Status: written 2026-12-14, not yet approved. It builds [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md)
 (the shared part, "S") and its three lane parts ([gpui](todo_v0.8.3_kde-spec-gpui.md), units G1 to G18;
-[egui](todo_v0.8.3_kde-spec-egui.md), E1 to E21; [iced](todo_v0.8.3_kde-spec-iced.md), I1 to I21). Why and by
+[egui](todo_v0.8.3_kde-spec-egui.md), E1 to E22; [iced](todo_v0.8.3_kde-spec-iced.md), I1 to I21). Why and by
 which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 
 ## 0. The cost check
@@ -59,9 +59,9 @@ not a question to the maintainer unless a decision of the rationale falls.
 
 | lane | order |
 |---|---|
-| core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets, types and values (S §2.7), early enough for G17 and I19 **L** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
+| core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets, types and values (S §2.7), early enough for G17, I19 and E22 **L** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
 | gpui | G1, G5, G6, G11 → G2, G3, G4, G7, G10, G13, G14 → G8, G9, G16 → G12, G17 → G15 → G18 |
-| egui | E1, E8, E5, E4, E3 → E10, E2, E6, E9, E7 → E11, E12, E13, E17, E18, E21 → E14, E15, E16, E19 → E20 |
+| egui | E1, E8, E5, E9, E4 → E12, E3, E6, E2 → E10, E7, E11, E13 → E14, E17, E18, E21, E15 → E16, E19, E22 → E20 |
 | iced | I1, I3, I6, I12, I21 → I4, I5, I7, I13 → I2, I8, I9 → I10, I11, I14, I17 → I15, I16, I18, I19 → I20 |
 
 - Inside a lane a small unit goes with its neighbour in one batch: one brief, one gate, one review.
@@ -114,7 +114,7 @@ take a slot or an agent from 0.8.3.
 
 ## 6. Size and time
 
-N1 to N10, T0 to T3, A1, A2 and the lanes' 60 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
+N1 to N10, T0 to T3, A1, A2 and the lanes' 61 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
 0.38 took about an hour and a half for each unit, with its reviews, checks and CI. Four lanes that share two build slots
 therefore need **about four to seven days**. This is an estimate from one earlier case. The end of step 1 gives a measured
 figure, and the maintainer gets it then.

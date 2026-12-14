@@ -184,6 +184,8 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
+| `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed |
+| `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
 | `LayoutMetrics::scroll_edge_fade` | `Option<bool>` | `Some(false)` (K91) | limits L96 |

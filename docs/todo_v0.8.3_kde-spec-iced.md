@@ -516,7 +516,7 @@ pub struct Tooltip<'a, M, R>;  // new(r, content, tip, tooltip::Position)
 
 - `Dialog` lays its content over `base`: the scrim (`colors.scrim`, K63), the panel by I1 (K135), and its place: `Centered`, or `NearTop` where
   `dialog.placement` says so (K65). It keeps the pointer and the Tab key inside. The showcase's `dialog` goes onto it.
-- **Its three parts** (K136): the title in `dialog.title` with I2's `close_button` at its right where `on_dismiss` is set, inside
+- **Its three parts** (K136): the title in `dialog.title` with I2's `close_button` at its right where `on_dismiss` is set and `dialog.close_button` is not `Some(false)`, inside
   `dialog.header_padding`; the content inside `dialog.panel`'s padding; the footer, right aligned, inside `dialog.footer_padding`. Where the
   theme states no padding for header or footer, the panel's holds for all three, as today. While the content scrolls,
   `dialog.area_line` is drawn under the header and above the footer.
