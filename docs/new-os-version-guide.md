@@ -62,8 +62,18 @@ A new preset is a variant of `Preset` (`native-theme/src/preset.rs`: `ALL`,
 `from_name`, `as_str`, `display_name`, `list_for_platform`), a builder module
 registered in `native-theme/src/presets/mod.rs`, and its arms in
 `preset.rs`'s `build` (the builder's `resolve`) and `contrast_levels` (the
-builder's `CONTRAST_LEVELS`); the compiler asks for each match arm. Its
-snapshot tests and its reader fixtures come with it.
+builder's `CONTRAST_LEVELS`); the compiler asks for each match arm. It does
+not ask in two places, whose last arm answers for every preset they do not
+name:
+
+- `Theme::read_system` in `preset.rs`, which sends a preset to its platform's
+  reader: without an arm there, `Theme::from_system()` fails with
+  `PlatformUnsupported`.
+- `preset_of` in `native-theme/src/reader/macos.rs`, which turns the running
+  macOS version into a preset: without the new one, a Mac of that generation
+  gets `macos-monterey`.
+
+Its snapshot tests and its reader fixtures come with it.
 
 ---
 

@@ -21,27 +21,53 @@ A row belongs to 0.8.4 where its column `release` names 0.8.4, or where it stand
 [gnome.md](todo_v0.8.3_correct-values-facts/gnome.md),
 [windows.md](todo_v0.8.3_correct-values-facts/windows.md) or
 [macos.md](todo_v0.8.3_correct-values-facts/macos.md) with a verdict WRONG, CHOICE (as C2 settles it) or
-NO SOURCE (as C5 settles it). Of a row with several releases only the part of these platforms is
-built.
+NO SOURCE (as C5 settles it). The rows units F1 to F3 add (§2.2) belong to it with these verdicts and
+with UNSTATED. Of a row with several releases only the part of these platforms is built.
+
+A row called RIGHT or FIXED ALREADY belongs to it too where it names a second state, size or part that
+the preset does not have. These are all of them in the three files:
+
+| row | what is left |
+|---|---|
+| GNOME 1.34 | the width of the spinner's arc is an eighth of its diameter; gpui draws its smaller and larger spinners with the width of the 16 px one |
+| GNOME 2.18 | a table's cell has 8 above and below, where the preset gives it the list's 2 |
+| GNOME 2.20 | the handle of a resting overlay bar is 3 wide, not 8 |
+| GNOME 2.30 | 32 is the least height of a menu's row; the preset states it as the exact one, so a larger font does not fit |
+| GNOME 2.43 | a dialog's greatest width, 372, grows with the text scale |
+| Windows D7 | a disabled empty check box and radio button keep having no fill: they need a constant of their own once D5 and D6 correct the one they share |
+| Windows D15 | the scroll bar's handle is 2 wide, and 6 only under the pointer |
+| Windows U33 | a tab's radius of 8 is that of its top corners; the preset rounds all four |
+| Windows U37 | the switch's knob is 14 under the pointer |
+| macOS 27 | the dark check box has a faint shadow round it |
+| macOS 34 | the icon of a pressed toolbar button that is not checked was not read (run RM1) |
+| macOS 48 | popover and dialog take the window's radius of 10 and were not measured (runs RM2, RM3) |
+| macOS 73 | a slider's tick mark is 2 wide; no width is stated |
+| macOS 77 | the splitter's grip, a dot of 6 x 6 |
+| macOS 95 | the line between segments is 12 high on macOS 15 and 14 on 26, shorter than the segment, in a colour of its own |
+
+Not counted is a form beside the one the platform shows by default: GNOME's `.rich-list`, `.short`, wide alert
+and wide splitter handle (2.18, 2.48, 2.43, 2.28), and Windows' menu padding for touch (U32). The release
+check reads past a row called RIGHT, so F1 first gives each of the fifteen a row of its own, with the
+verdict WRONG or UNSTATED, in the file of §2.2.
 
 | file | rows | of these |
 |---|---|---|
-| gnome.md | 81 | 67 WRONG, 8 CHOICE, 6 NO SOURCE |
-| windows.md | 64 | 38 WRONG, 18 CHOICE, 8 NO SOURCE |
-| macos.md | 87 | 47 WRONG, 19 CHOICE, 21 NO SOURCE; six of them (63, 67, 79, 91, 99, 114) only point at another row |
+| gnome.md | 86 | 67 WRONG, 8 CHOICE, 6 NO SOURCE, 5 of the table above |
+| windows.md | 68 | 38 WRONG, 18 CHOICE, 8 NO SOURCE, 4 of the table above |
+| macos.md | 93 | 47 WRONG, 19 CHOICE, 21 NO SOURCE, 6 of the table above; six others (63, 67, 79, 91, 99, 114) only point at another row |
 | backlog.md | 135 | 105 errors, 30 to be measured; 98 belong to 0.8.4 alone |
 | exceptions.md | 74 | 67 errors, 7 a toolkit's rounding; 39 belong to 0.8.4 alone |
 | limits.md | 73 | 52 errors, 21 to be measured; 56 belong to 0.8.4 alone |
-| all | 514 | each has its unit in §10 |
+| all | 529 | each has its unit in §10 |
 
 Two parts have no row yet, because nobody has written their values down: Increase Contrast on macOS
 (C8; the readings exist) and the preset for macOS 27 (C14). Their rows are the first work of units F2 and
 M4.
 
 **Decisions that apply:** C2 (which source wins; its tables of departures settle every CHOICE row), C3
-(Windows' text), C4 (derived from the user's accent), C5 (measure, then state nothing), C6 (additions
-only), C7 (the release check; its check 4 begins here), C8 (contrast), C10, C11 (what connectors must
-accept and draw), C13 (errors below the widget; the Windows title bar), C14 (macOS 27).
+(Windows' text), C4 (derived from the user's accent), C5 (measure, then state nothing; a required value gets
+its named default), C6 (additions only), C7 (the release check; its check 4 begins here), C8 (contrast), C10,
+C11 (what connectors must accept and draw), C13 (errors below the widget; the Windows title bar), C14 (macOS 27).
 
 **Versions** (newest stable, looked up 2026-12-14): WinUI 2.7.2; libadwaita 1.10.0; GTK 4.24.2; macOS
 15, 26 and 27.0.1 on GitHub's machines. Their macOS 14 is gone since 2026-11-02 (`screenshots.yml` names the
@@ -62,7 +88,7 @@ there, so that a file written for 0.8.2 still loads), the snapshots and `docs/pr
 |---|---|---|---|
 | `checkbox.container(query)`, `radio.container(query)` | part rules: the indicator and its label together. Its `focus` is the ring round both, its `padding` the room between them and that box, its `corners` the ring's | GNOME, Windows | backlog 5784 |
 | `slider.thumb_dot(query)` | part rules; its size per state in `min_size` = `max_size` | Windows | X10 |
-| `dialog.button_row` | `PartStyle` | Windows | X2 |
+| `dialog.button_row` | `PartStyle`: its fill and line. Its padding is 0.8.3's `dialog.footer_padding` | Windows | X2 |
 | `combo_box.arrow_area(query)` | part rules: fill, corners, size, margin. `arrow_area_width` stays the width of the column the arrow stands in | macOS 12 to 15 | macOS 112 |
 | `splitter.grip(query)` | part rules | Windows, macOS | Windows D23, U28; macOS 77 |
 | `tab.separator(query)` | part rules. The rule under the bar needs nothing new: it is the bar's stroke on its lower side | Windows | backlog 118 |
@@ -73,7 +99,7 @@ there, so that a file written for 0.8.2 still loads), the snapshots and `docs/pr
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key. Set by its field; `FocusIndicator::new` keeps its parameters | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | macOS (about 120); GNOME, whose caret fades too (to be read) | backlog 1689 |
 | `SystemOverrides::tooltip_show_ms` | `Option<u32>` | Windows' reader | backlog 5467 |
-| variants of `RequiredValue` | one per number the NO SOURCE rows of the three files name | - | C5 |
+| variants of `RequiredValue` | one per required value that the NO SOURCE rows of the three files name and 0.8.3 has no variant for (it has the spinner's two, macOS 19 and 79, and `StatusForeground`). Each has its named default (shared specification, §2.1), the value of a platform that states it; F1 writes down which | - | C5 |
 
 `SpinnerKind` (shared specification, §2.2): GNOME and Windows state `Arc`, macOS `Spokes`.
 
@@ -99,12 +125,14 @@ ring's offset counts from (backlog 5772).
 and picks the number), a popover's arrow (`popover.arrow` exists: its size and fill), small and large
 controls (`ControlSize` exists in every query; only data are missing, L215).
 
-### 2.2 The fields 0.8.3 adds: what is still to be looked up
+### 2.2 The fields and controls 0.8.3 adds: what is still to be looked up
 
 0.8.3 gathers them for KDE alone. Unit F1 reads the sources named here, F2 and F3 make the runs; the
 answers become rows in a fact file `desktops-more.md` beside the others. What stands here as known
 comes from the row named or from the facts of the parked branch `v0.8.0-rc1` (`docs/facts/<platform>/`),
-which the unit checks once more at today's version.
+which the unit checks once more at today's version. Names of files and controls that stand in no fact row
+are general knowledge until F1 has opened them. "Whether" means that the platform may have none; a
+control's parts then stay unstated.
 
 | field | GNOME | Windows | macOS |
 |---|---|---|---|
@@ -114,21 +142,34 @@ which the unit checks once more at today's version.
 | `menu.submenu_arrow` | 16 px at 30 % (gnome.md, *Backlog questions*) | `MenuFlyout_themeresources.xaml`, its sub-item's chevron | run RM2 |
 | `menu.check_style`, `check_column_width` | `_menus.scss`, `gtkmodelbutton.c` | `MenuFlyout_themeresources.xaml`, the toggle item | run RM2, a checked item |
 | `combo_box.list` | `_dropdowns.scss`, `_menus.scss`: a popover | `ComboBox_themeresources.xaml`, its `PopupBorder` and items | a pop-up's list is a menu: run RM2 |
+| `menu.submenu_offset` | `gtkpopovermenu.c` | `MenuFlyout`'s code for its sub-item | run RM2 |
+| `menu.section_label` | `_menus.scss` | whether its menu has one | run RM2, a section's heading |
 | `segmented_control.segment_gap` | `_toggle-group.scss` | the Toolkit's `Segmented` panel | the captures K |
 | `progress_bar.indeterminate_stripes` | `gtkprogressbar.c`, `_progress-bar.scss` | `ProgressBar.xaml` and its code | run RM6 |
 | `spinner.room` | `adw-spinner.c` | `ProgressRing.xaml` | run RM6; stated only where the room is larger than the spinner |
 | `dialog.entrance_distance`, `entrance_transition` | `adw-floating-sheet.c`, `adw-dialog.c`; the parked facts have the spring | `ContentDialog_themeresources.xaml`, the state `DialogShowing` | run RM3 |
+| `dialog.header_padding`, `footer_padding` | `_message-dialog.scss` | `ContentDialog_themeresources.xaml` | run RM3 |
 | `dialog.button_icons` | `adw-alert-dialog.c` and `.ui` | `ContentDialog_themeresources.xaml` | run RM3 |
 | `dialog.placement` | centred (gnome.md, *Backlog questions*) | `ContentDialog`'s template and code | run RM3, the alert's frame in its parent |
 | `layout.overscroll` | `gtkscrolledwindow.c`, `_scrolling.scss` | `ScrollPresenter`, `ScrollViewer` | `NSScrollView`'s elasticity (Apple's page; its default read in run RM5) |
+| `layout.scroll_edge_fade` | `_scrolling.scss`, its undershoot | `ScrollViewer`, `ScrollPresenter` | run RM5, 26 above all |
+| `layout.scroll_chaining` | `gtkscrolledwindow.c` | `ScrollViewer`, its `IsVerticalScrollChainingEnabled` | run RM5, a scrolled area inside another |
 | `transition` of menu, tooltip and popover panels | `gtkpopover.c`, `gtktooltip*.c`, `_popovers.scss` | `MenuFlyoutPresenter`, `ToolTip` and `FlyoutPresenter`: their opening transitions | runs RM2, RM4 |
 | `motion_tokens`, `transition` of parts | the parked facts (buttons, rows, switches 200 ms, ease-out quad) | the parked facts (83, 167, 250 ms, one curve) | the parked facts give 250 ms as the default of a change without its own time; the controls' own times from run RM6 |
 | `toolbar.button_takes_focus` | `gtkheaderbar.c`, `_toolbars.scss` | `AppBarButton`'s style | Apple's page on keyboard navigation; run RM7 |
 | `list.grid_shown`, `alternate_rows` | no stripes (1.27); grid: `gtkcolumnview.c`'s defaults | no stripes (D18), no table of WinUI's own | run RM5, `NSTableView`'s two defaults |
 | `list.ascending_arrow_up` | GTK's column view title and its style in `_column-view.scss` | no table | run RM5, a sorted column |
 | `timings`: tooltip gone, shown again (`tooltip_reshow_ms`, `tooltip_reshow_delay_ms`), submenu | `gtktooltip.c`, `gtkpopovermenu.c` | `ToolTipService_Partial.cpp`, `MenuFlyout`'s code | run RM4; macOS 32 has a first reading (8 and 17 ms, 300 ms after the last tip) |
-| `sidebar.width` (added here if 0.8.3 did not) | `adw-navigation-split-view.c`, `adw-overlay-split-view.c` | `NavigationView`'s open pane length | run RM5, the side bar of `NSSplitViewItem` |
+| `tooltip.glides` | `gtktooltip.c` | `ToolTipService_Partial.cpp` | run RM4 |
+| `sidebar.width` | `adw-navigation-split-view.c`, `adw-overlay-split-view.c` | `NavigationView`'s open pane length | run RM5, the side bar of `NSSplitViewItem` |
 | `colors.find_highlight` | none in libadwaita's colours (parked facts) | none in WinUI's colours (parked facts) | #ffff00 in both schemes (parked facts) |
+| `colors.spelling_error` | GTK checks no spelling itself; what GNOME's text editor draws | WinUI's text box | run RM5, a misspelled word |
+| the status colours' text (`StatusForeground`) | its own, stated; it is the default's source | `InfoBar`, `InfoBadge` | run RM3 (§5) |
+| `group_box` | whether it has one beside the card | whether WinUI or the Toolkit has one | `NSBox` with a title: run RM1 |
+| `message` | its banner | `InfoBar` | whether AppKit has one |
+| `tag` | whether it has one | whether it has one | `NSTokenField`: run RM1 |
+| `badge` | whether it has one | `InfoBadge` | whether AppKit has one |
+| `breadcrumb` | whether it has one | `BreadcrumbBar` | `NSPathControl`: run RM1 |
 | `typography.rendering` | the reader, §3 | none: Windows' own text drawing holds in all three toolkits; F1 checks that | the reader, §5 |
 
 The shadows of a sheet and a toast are the card's and the popover's, as in 0.8.3, unless the source shows
@@ -235,8 +276,13 @@ blink time at all is seen in run RW6; if not, it is read again whenever another 
 `DWMWA_USE_IMMERSIVE_DARK_MODE`, allowed by the maintainer. The connectors forbid `unsafe` as a whole, so
 the call stands in the core's Windows module, as a safe function that takes the window's handle and
 returns an error for a wrong one. First it is looked for a crate that offers it safely: winit does for
-its own windows (`Window::set_theme`), which covers iced and egui; gpui has none. The gpui showcase calls
-it at each change of the scheme.
+its own windows (`Window::set_theme`), which covers iced and egui; gpui has none. gpui sets the same
+attribute itself, to the system's mode: when it creates a window, and again when Windows switches its
+mode (`configure_dwm_dark_mode` in gpui-pre-windows 0.3.16). So the gpui showcase calls ours once the window
+is there, at each change of the scheme, and after each change of the system's mode. The place for the last
+is `Window::observe_window_appearance`: gpui-pre 0.3.16 runs its callbacks in a task of their own, so after
+its handler has set the attribute. Test: under a fixed dark theme the system is switched to light, and the
+title bar stays dark (run RW6).
 
 **The accent on title bars** (V13): run RW5 shows what Windows draws. The reader then reads
 `UISettings`' accent and the switch; if the switch can be read only from the registry, with the safe
@@ -255,7 +301,7 @@ fitting script is committed with its input. Where no such mix exists, the measur
 and an accent of the user's own takes the reported colour. Under a palette, fields, buttons and pop-ups
 take the palette's surfaces, and text on an accent is black or white by contrast. The status colours'
 text becomes white, what the platform letters on such a fill, if run RM3 confirms it on a destructive
-button (backlog 1005).
+button (backlog 1005); if not, it is unstated and holds the named default (`StatusForeground`).
 
 **The contrast level** (M3, C8):
 
@@ -281,7 +327,11 @@ Below macOS 11 the reader returns `Error::PlatformUnsupported` before it asks fo
 **macOS 27** (M4): a preset `macos-golden-gate`, `Preset::MacosGoldenGate`: by `docs/new-os-version-guide.md` a
 generation has Apple's name as its key, and `docs/todo.md` gives that name. It starts as Tahoe's values; each
 value the probes read differently is replaced, and the fact file lists the readings that stayed the same,
-so that "equal" is a finding too. One row is added to `MACOS_GENERATIONS`. Without the `macos` feature
+so that "equal" is a finding too. One row is added to `MACOS_GENERATIONS`. Two places have to learn the preset
+that the compiler does not ask for, since each has an arm for all others: `reader::macos::preset_of`, which
+would answer `MacosMonterey`, and the arm of `Theme::read_system` that calls the macOS reader, without which
+`Theme::from_system` fails on macOS 27. Tests: a snapshot of version 27 resolves to `macos-golden-gate`, and
+`read_system` sends that preset to the macOS reader. Without the `macos` feature
 the version comes from `SystemVersion.plist` (backlog 5947), which run RM9 proves.
 
 ## 6. Parts drawn by the connectors
@@ -321,11 +371,11 @@ All captures are kept as the other evidence is.
 
 | run | specimens | decides |
 |---|---|---|
-| RM1 controls | a disabled pop-up and text field; a mixed check box; small, mini and large controls; a pressed segment's sides; a pressed slider on 15; an image-only toolbar button pressed; a toolbar below a title bar, and its sheet over two backgrounds; the pixels round button, pop-up, selected segment | macOS 12, 13, 25, 26, 43, 111; backlog 1243, 1571, 3183; L193, L195, L199, L215; the shadows' layers |
-| RM2 menus | an open menu with icons, shortcuts, a checked item, a separator, a submenu, one item highlighted; `NSMenu.size` with 3 and 4 items; an `NSPopover` with its arrow | macOS 30, 80, 81; backlog 351, 2074, 2329, 2600, 5549; the two shadows |
-| RM3 alert | `NSAlert.layout()`, the frames of its views, a sheet and a free alert, a destructive button, a recording of its opening | macOS 28, 88 to 91, 93; backlog 1005, 2229, 2342, 4421 |
+| RM1 controls | a disabled pop-up and text field; a mixed check box; small, mini and large controls; a pressed segment's sides; a pressed slider on 15; an image-only toolbar button pressed; a toolbar below a title bar, and its sheet over two backgrounds; the pixels round button, pop-up, check box, selected segment; a titled `NSBox`, an `NSTokenField`, an `NSPathControl` | macOS 12, 13, 25 to 27, 34, 43, 111; backlog 829, 4148, 1243, 1571, 3183; L193, L195, L199, L215; the shadows' layers |
+| RM2 menus | an open menu with icons, shortcuts, a checked item, a separator, a section's heading, a submenu, one item highlighted; `NSMenu.size` with 3 and 4 items; an `NSPopover` with its arrow | macOS 30, 48, 80, 81; backlog 351, 2074, 2329, 2600, 5549; the two shadows |
+| RM3 alert | `NSAlert.layout()`, the frames of its views, a sheet and a free alert, a destructive button, a recording of its opening | macOS 28, 48, 88 to 91, 93; backlog 1005, 2229, 2342, 4421 |
 | RM4 tooltip | the `NSToolTipPanel`'s pixels, a long tip, the pointer going from one control to the next | macOS 47, 68 to 71; backlog 2540; L175 |
-| RM5 reads and scrolling | `NSTextView`'s `linkTextAttributes` and `textContainerInset`; `NSTableView`'s grid, stripes and sort arrow; the side bar's widths; `NSScrollView`'s elasticity; which colours fail to convert; an overlay scroll bar during a posted scroll, with a long document | macOS 21, 23, 64, 116; backlog 812, 2530, 4220; L96, L197, L198, L230 |
+| RM5 reads and scrolling | `NSTextView`'s `linkTextAttributes` and `textContainerInset`; `NSTableView`'s grid, stripes and sort arrow; the side bar's widths; `NSScrollView`'s elasticity; which colours fail to convert; an overlay scroll bar during a posted scroll, with a long document; a misspelled word; a scrolled area inside another at its end | macOS 21, 23, 64, 116; backlog 812, 2502, 2530, 4220, 4741; L96, L197, L198, L230 |
 | RM6 motion | recordings of switch, segment, check box, progress bar of unknown length, spinner | backlog 385, 3815; `SpinnerSpokes`, `Timing` |
 | RM7 accents and focus | the controls and tool bar under each accent of System Settings and under a highlight colour; the ring after a key, a click and a pause | macOS 29 (another wallpaper too), 35, 40; backlog 2122, 5821, 5863 |
 | RM8 settings | the controls with each switch of §5's table on | backlog 5923; L138, L194 |
@@ -342,7 +392,7 @@ WinUI 2.7.2; `tools/os-probe`; image `windows-11-arm`):
 | RW3 text | the line height of "Cascadia Mono" as D2 was measured | Windows D2 for the code font |
 | RW4 fonts | which name gpui, egui and iced each find for "Segoe UI Variable"; a Chinese line drawn by each; `LOCALE_SSCRIPTS` beside `Language::Script` for every locale; `MouseHoverTime` beside `SPI_GETMOUSEHOVERTIME` | Windows D1; backlog 5467, 5961 |
 | RW5 title bar | a window with the accent option on, active and not | Windows V13; backlog 1130 |
-| RW6 live | fonts, contrast theme and caret time changed while the watcher runs; icons at 150 and 200 % | backlog 277, 1041 |
+| RW6 live | fonts, contrast theme and caret time changed while the watcher runs; the gpui showcase under a fixed dark theme while the system is switched to light; icons at 150 and 200 % | backlog 277, 1041, 4946 |
 
 **Here** (GTK 4.24.2 and libadwaita 1.10.0 are installed; `tools/gnome-host` is brought over from the same
 branch): the dark hovered link (GNOME 1.4), a tooltip with a long text (2.22), and a sheet of all widgets in their
@@ -355,17 +405,19 @@ states, light, dark and in high contrast, for the comparison that ends GNOME's p
 | `DwmSetWindowAttribute` (W5) | allowed 2026-12-13, this one use |
 | the watcher's hidden window (W4): `RegisterClassW`, `CreateWindowExW`, `DefWindowProcW` in a window procedure of ours, `DestroyWindow`, `UnregisterClassW` | **to be asked** before W4 is built. Without them the watcher reads again on a timer (§4) |
 | everything else in §3 to §5 | none: the calls named were looked up in `windows` 0.62.2, `objc2-app-kit` 0.3.2 and `objc2-foundation` 0.3.2, where they are safe functions; none was run |
-| `tools/os-probe`, `tools/winui-host` | inside the grant for read-only probe code; nothing of it is published |
+| `tools/os-probe` | inside the grant for read-only probe code; nothing of it is published |
+| `tools/winui-host`, `tools/gnome-host` | C# and C, no Rust; not published |
 
 ## 9. Units
 
 Size: S under an hour, M under half a day, L more. "K" units have a core part first and then a part in
 each connector's lane. Every unit writes its entries in `docs/value-findings.toml` first and ends with them
-closed. Reading and measuring units:
+closed. A row that gets no value, because it only points at another or its field is not taken, gets a
+`[[not_taken]]` with the reason. Reading and measuring units:
 
 | unit | holds | means and test | waits for | size |
 |---|---|---|---|---|
-| F1 readings | §2.2's sources; what is open between platforms; Windows 10, maximized windows, small controls, reduced motion; Alert, Tag, Kbd, Breadcrumb, Badge | `desktops-more.md` with a verdict per row. A row found wrong joins the unit of its widget; one found right is closed with its source. A control a platform has and the model lacks gets a widget in the form 0.8.3 chose for KDE's | - | L |
+| F1 readings | the fifteen rows of §1; §2.2's sources; what is open between platforms; Windows 10, maximized windows, small controls, reduced motion; which of the five controls of the shared specification's §2.7 each platform has, and how they look | `desktops-more.md` with a verdict per row, in the words of the other fact files and UNSTATED. A row found wrong joins the unit of its widget; one found right is closed with its source. A label for a key (`Kbd`) has no widget: if GNOME's shortcut label or another platform's gives it a look, it gets one in the form of those five | - | L |
 | F2 macOS | runs RM1 to RM10; the rows for Increase Contrast; macOS 27's rows | the evidence folder, then rows | - | L |
 | F3 Windows | runs RW1 to RW6, and the runs here for GNOME | the same | - | M |
 
@@ -376,7 +428,8 @@ Core lane:
 | A1 model | §2.1; what a ring's stroke means; one answer for an unknown system | an old theme file loads; every new part can be patched; on an unknown system preset and icon set agree | - | M |
 | A2 fonts | a family that is not there, on macOS and Windows | the fallback through the system's own font; a test per system in CI | - | M |
 | A3 checks | check 4 of C7, now that four presets are corrected; `check_preset_citations.py`'s list grows by each platform; the contrast report of all presets and palettes | the check fails on a property one corrected preset states and another leaves out without a reason; its own cases | units G2, W1, M1 | M |
-| G1, G2 GNOME's values | colours and states; sizes, lines, shadows, text | the rows; snapshots change only where a row says so | A1; for the pictures here | L, L |
+| G1 GNOME's values | colours and states, all in fields the model has | the rows; snapshots change only where a row says so; the pictures beside libadwaita's sheet | the sheet drawn here (§7) | L |
+| G2 GNOME's values | sizes, lines, shadows, text | the rows; the same for snapshots | A1 | L |
 | G3 accent, contrast, reader | §3 | reader with blue equals the preset; nine accents; high contrast; palettes | G1 | L |
 | G4 other desktops | §3 | settings from canned command output; a fake monitor | F1 | M |
 | W1 Windows' values | §4 | the rows | A1; runs RW1 to RW3 for the rows they name | L |
@@ -386,18 +439,18 @@ Core lane:
 | M1 macOS's values | §5 | the rows | A1; runs RM1 to RM6 | L |
 | M2 accent, gradients | §5 | the fit against every measured accent | run RM7 | L |
 | M3 contrast, settings | §5 | §5's test; each flag changes exactly the rows it names | F2; run RM8 | L |
-| M4 macOS 27 | §5 | detection by version; the list of readings that stayed equal | run RM10; units M1, M3 | L |
+| M4 macOS 27 | §5 | detection by version and §5's two tests; the list of readings that stayed equal | run RM10; units M1, M3 | L |
 
 Units through all lanes:
 
 | unit | holds | means and test | waits for | size |
 |---|---|---|---|---|
 | K1 lines and pills | tab lines, segment divider and track, the accent line under a segment | drawn at the stated place in all three | A1, unit W1 | L |
-| K2 marks, spinner, arrow | check, mixed, arrows, spokes, ring, the popover's arrow | each connector's picture against the mark's points | A1, F1, runs RM2, RM6 | L |
+| K2 marks, spinner, arrow | check, mixed, arrows, spokes, ring, the arc's width at other sizes, the popover's arrow | each connector's picture against the mark's points | A1, F1, runs RM2, RM6 | L |
 | K3 rings and caret | the ring round indicator and label, its time-out, the caret's width, fade and end | the ring's box; a clock moved by hand | A1 | L |
 | K4 shadows | the layers of the three platforms | the fit to the captures within 1/255 (C11); the test of the shared specification for each new layer | runs RM1, RM2, RW1 | M |
 | K5 motion | durations and curves; a dialog that scales as it opens | stated numbers arrive in the toolkit; none under reduced motion | F1, run RM6 | M |
-| K6 small values | shortcut text, a dialog's place, focus on tool buttons, grid and stripes, a search match, the handle's radius, the side bar's width, the room round a separator, a group box | a test per property and connector | F1 | M |
+| K6 small values | shortcut text, a dialog's place, focus on tool buttons, grid and stripes, a search match, the handle's radius, the side bar's width, the room round a separator, a submenu's offset, a heading in a menu, the dialog's two paddings, a tooltip that glides, a scrolled area's edge and end, the misspelled word's colour; the five controls of the shared specification's §2.7 | a test per property and connector | F1, runs RM1 to RM5 | L |
 
 Connector lanes:
 
@@ -406,7 +459,7 @@ Connector lanes:
 | P1 | gpui | edges, gradients, curves; the states of buttons and tool buttons; a dialog's greatest height; the flare of an end tab; a button's least height as a floor | L |
 | P2 | gpui | bold text (§3); the text area's padding | L |
 | P3 | gpui | the platform's icons in the kit's own widgets | L |
-| W5 | gpui (with one core function) | the title bar's scheme on Windows | S |
+| W5 | gpui (with one core function) | the title bar's scheme on Windows, with §4's test | S |
 | E1 | egui | edges, gradients, curves, the underline; icons per state; the check box's corner above egui's limit | L |
 | I1 | iced | the same; row and panel of a drop-down apart, from `combo_box.list`; least widths; the menu's place; tab heights; the looks of `iced_aw`'s six controls on these platforms | L |
 
@@ -438,20 +491,20 @@ names every key from a to b.
 | A2 | backlog 3845, 5520; limits L88, L234 |
 | A3 | backlog 3649 |
 | G1 | GNOME 1.1, 1.2, 1.4, 1.5, 1.8, 1.10, 1.16, 1.17, 1.18, 1.19, 1.20, 1.21, 1.22, 1.23, 1.27, 1.35, 1.36, 2.2, 2.3, 2.4, 2.5, 2.7, 2.9, 3.1, 3.2, 3.3, 3.4, 3.5, 3.8, 3.11, 3.12, 3.14, 3.15, 3.16, 3.17, 3.19, 3.23 |
-| G2 | GNOME 1.9, 1.11, 1.12, 1.13, 1.14, 1.15, 1.24, 1.25, 1.26, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 2.14, 2.15, 2.16, 2.19, 2.22, 2.31, 2.33, 2.34, 2.36, 2.44, 2.46, 2.50, 2.54, 3.9, 3.13, 3.20, 3.21, 3.22 |
+| G2 | GNOME 1.9, 1.11, 1.12, 1.13, 1.14, 1.15, 1.24, 1.25, 1.26, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 2.14, 2.15, 2.16, 2.18, 2.19, 2.20, 2.22, 2.30, 2.31, 2.33, 2.34, 2.36, 2.43, 2.44, 2.46, 2.50, 2.54, 3.9, 3.13, 3.20, 3.21, 3.22 |
 | G3 | GNOME 1.3, 1.6, 1.7, 1.37, 3.6, 3.7, 3.10, 3.18, 4.1, 4.2, 4.3; backlog 31, 1671, 2552, 5777; exceptions 174 |
 | G4 | backlog 1155, 5500; limits L51, L153 |
-| W1 | Windows D2-D6, D8-D13, D17, D18, D21-D32, D40, U9, U12, U24, U28, U31, U43, U44, U46, X1-X12; backlog 1555, 1615, 1717, 5798; limits L203, L208 |
+| W1 | Windows D2-D13, D15, D17, D18, D21-D32, D40, U9, U12, U24, U28, U31, U33, U37, U43, U44, U46, X1-X12; backlog 1555, 1615, 1717, 5798; limits L203, L208 |
 | W2 | Windows D33-D35; backlog 1636 |
 | W3 | Windows D1, D14, D16, D37, U19, V1-V6, V8, V9, V11, V13; backlog 1130, 5467, 5961; limits L181 |
 | W4 | backlog 277; limits L226, L229 |
 | W5 | backlog 4946 |
-| M1 | macOS 1-6, 11-19, 21-26, 28, 30-32, 36, 39, 41-43, 45-47, 49, 51, 53-55, 58-60, 63-65, 67-71, 75, 79-83, 85, 86, 88-91, 93, 94, 97-114, 116, 118; backlog 351, 812, 1243, 1571, 2329, 2342, 4421; limits L193, L195, L197-L199 |
+| M1 | macOS 1-6, 11-19, 21-28, 30-32, 34, 36, 39, 41-43, 45-49, 51, 53-55, 58-60, 63-65, 67-71, 73, 75, 77, 79-83, 85, 86, 88-91, 93, 94, 97-114, 116, 118; backlog 351, 812, 1243, 1571, 2329, 2342, 4421; limits L193, L195, L197-L199 |
 | M2 | macOS 29, 35, 40; backlog 877, 1005, 5821, 5863; limits L189-L192, L194, L196, L201 |
 | M3 | macOS 117; backlog 1025, 5892, 5923; limits L138, L155, L180, L216 |
 | M4 | backlog 858, 5947 |
-| K1 | backlog 118, 177, 3737; limits L204 |
-| K2 | backlog 191, 385, 2445, 2478, 5549; limits L110 |
+| K1 | macOS 95; backlog 118, 177, 3737; limits L204 |
+| K2 | GNOME 1.34; backlog 191, 385, 2445, 2478, 5549; limits L110 |
 | K3 | backlog 1649, 1689, 2122, 5784; limits L92, L98 |
 | K4 | backlog 226, 5936; limits L107 |
 | K5 | backlog 3815, 5858; limits L173, L176 |
@@ -469,11 +522,11 @@ names every key from a to b.
 | S6 | backlog 2380, 2704, 4296, 4362, 4382, 5704 |
 | S7 | backlog 5594; exceptions 249, 267, 409, 424, 474, 482, 517, 548, 569, 577, 600, 609, 615, 662, 691, 723, 753, 759, 782, 790, 813, 819, 896, 917, 924, 930 |
 
-Checked by a script against the fact files on 2026-12-14: 514 rows, each once, none missing.
+Checked by a script against the fact files on 2026-12-14: 529 rows, each once, none missing.
 
 ## 11. Done when
 
-- `check_known_errors.py` finds nothing open for 0.8.4 or 0.8.3, and every unit's rows are closed.
+- `check_known_errors.py --version 0.8.4` finds nothing open, and every unit's rows are closed.
 - Each reader with the platform's default settings gives exactly its preset.
 - Every preset, scheme, contrast and window state, macOS 27's included, maps in all three connectors
   without an error.

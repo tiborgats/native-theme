@@ -12,7 +12,7 @@ Read again at the end of each phase.
 | question | answer |
 |---|---|
 | What single result could refute the design, and is it first? | GNOME's translucent colours through all three connectors, set beside libadwaita's own sheet on this machine: text, fills and borders that keep their alpha are the hardest for toolkits that take opaque colours. It is phase 1, with the values that need no new field (G1). If the showcases do not come nearer to the sheet, the fault is in the connectors or the rule "the source's alpha is kept", and it is found before Windows and macOS are touched |
-| What waits for it? | G2 to G4, W1, M1 and every K unit's drawing. The runs, F1, W4, A2, the S units and P3 do not |
+| What waits for it? | A1, G2 to G4, W1, M1 and every K unit's drawing. The runs, F1, W4, A2, the S units and P3 do not |
 | What is built twice? | Nothing planned. The large radius of macOS 26 is stated for circles only while a connector draws circles (specification, §6). Probe specimens for macOS 26 serve 27 unchanged |
 | What runs in parallel? | Four lanes on separate files: core (`native-theme`), gpui, egui, iced; one builder and one worktree each, at most four builders, two cargo slots for all. F1 and S5 need no cargo. At most one Fable agent at a time |
 | What does an agent read? | Its unit's row in §9 and its rows of §10 in the specification, the section of its platform or §6, the shared specification's section it extends, and those rows in the fact files. Not the rationale, not this plan |
@@ -30,8 +30,8 @@ The probes are no product code (rationale, §4). They are built on a branch `v0.
 | R2 | New specimens for RM1 to RM9 and RW1 to RW6; one `review` of the probe code that changes settings or posts events | `implement`, `review` |
 | R3 | The runs, side by side: Windows, macOS 15 and 26, then RM10 on 27 with the same code. A red run is repeated with its cause fixed | orchestrator |
 | R4 | The evidence folders with their READMEs; a row per reading in the fact files: F2, F3 | `worker`, one per platform |
-| R5 | F1, the readings; GNOME's first, since phase 1 needs them | up to three `worker` agents, one per platform |
-| R6 | The sheet of libadwaita's widgets drawn here | `worker` |
+| R5 | F1, the readings, the fifteen rows of the specification's §1 first; GNOME's first, since phase 1 needs them | up to three `worker` agents, one per platform |
+| R6 | The sheet of libadwaita's widgets drawn here; G1 is compared with it | `worker` |
 | R7 | The specification looked through with the results; its open values filled in; one `design` agent for what the results leave to decide, and the confirming check | orchestrator, `design` |
 
 Asked of the maintainer with the approval of this plan: the window calls of W4 (specification, §8).
@@ -86,19 +86,23 @@ expected gets a row and is fixed in this release.
 
 1. The whole difference since 0.8.3 is read once more (`review`, by crate), before any asset is made.
 2. `cargo update` for compatible releases, with its gate; no toolkit moves unless it fixes a row.
-3. The version, 0.8.4. The CHANGELOG entry opens with what moves in layouts: Windows' text from 12 to 14 px,
-   with the way back, and floating scroll bars; then GNOME's bold labels and 24 px scroll bar column, macOS's
-   rows and fields. It states how many values of these presets have no platform source, names what is
-   `[unknown]`, says that core and connectors are updated together, and that `ios-13` and `material-3` are
-   corrected in 0.8.5.
-4. `docs/new-os-version-guide.md`, the READMEs and ROADMAP brought up to date, `macos-golden-gate` included.
-5. The compatibility run, then the asset run, with the desktop untouched.
-6. The full `check_release.sh`, with `check_known_errors.py` finding nothing open; CI green on the same commit.
-7. The request to release: the list of entries that became `[toolkit]`, `[unknown]`, `[wish]` or *no longer
-   true*, and of any that changed its release. **Nothing is tagged or published without the maintainer's
-   word.**
-8. After it: `scripts/publish_release.sh`, docs.rs looked at, the two documents moved to `docs/archive/`,
-   merged branches and worktrees removed with their build folders, `sweep-target.sh`.
+3. Documents: `docs/new-os-version-guide.md`, the READMEs and ROADMAP brought up to date, `macos-golden-gate` included.
+   The CHANGELOG entry opens with what moves in layouts: Windows' text from 12 to 14 px, with the way back, and
+   floating scroll bars; then GNOME's bold labels and 24 px scroll bar column, macOS's rows and fields. It states how
+   many values of these presets have no platform source, names what is `[unknown]`, says that core and connectors are
+   updated together, and that `ios-13` and `material-3` are corrected in 0.8.5.
+4. `check_known_errors.py --version 0.8.4` finds nothing open. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no
+   longer true*, and any entry that changed its release, is listed for the maintainer.
+5. The specification and this plan move to `docs/archive/`, with `gnome.md`, `windows.md`, `macos.md` and
+   `desktops-more.md`; links to them are corrected in the same commit. The check finds them there. The rationale and the
+   other fact files stay until 0.8.5.
+6. The version, 0.8.4, which makes the comparing test strict. The compatibility run, the full check, CI green.
+7. The asset run, with the desktop unlocked and untouched; then the release commit, and on it the full check and CI.
+   Nothing changes the tree after it.
+8. The request to release, with the list of step 4. **Nothing is tagged or published without the maintainer's
+   word.** Only then `scripts/publish_release.sh`.
+9. docs.rs looked at, merged branches and worktrees removed with their build folders, `sweep-target.sh`;
+   `v0.8.5-rc1` from `main`.
 
 ## 5. When to stop and ask
 
