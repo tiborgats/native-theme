@@ -64,8 +64,10 @@ fact file `phones-more.md`. "Parked facts" are those of the branch `v0.8.0-rc1`,
 | `marks.arrow` | `chevron.up.chevron.down` at 12.33 x 14.67 (iOS 89), the disclosure chevron at 14 x 10.33 (96); their shapes from the captures | `ExposedDropdownMenu.kt`, the trailing icon |
 | `menu.submenu_arrow` | run RI2 | `Menu.kt`; whether Material has a submenu there at all |
 | `menu.check_style`, `check_column_width` | run RI2, a chosen item | `Menu.kt`, the items that can be selected |
+| `combo_box.list` | a pop-up's list is a menu: run RI2 | `ExposedDropdownMenu.kt`, `Menu.kt` |
 | `segmented_control.segment_gap` | none to see: one track with a thumb in it (iOS 108) | `SegmentedButton.kt`, how neighbours share a line |
 | `progress_bar.indeterminate_stripes` | run RI2; `UIProgressView` has no such state by Apple's page, so "none" is expected | `ProgressIndicator.kt` |
+| `spinner.room` | the view's 20 x 20 (iOS 102) against the spokes' extent, run RI2 | `ProgressIndicator.kt`: a box of 48 round a ring of 40 (Material C6), if Compose draws it so |
 | `dialog.entrance_distance`, `entrance_transition` | run RI4, a recording of an alert | `AlertDialog.kt` and Android's dialog window |
 | `dialog.button_icons` | none: an alert's action has a title only (ios.md 22) | `AlertDialog.kt` |
 | `dialog.placement` | run RI2: the alert's frame in the screen | `AlertDialog.kt` |
@@ -74,6 +76,8 @@ fact file `phones-more.md`. "Parked facts" are those of the branch `v0.8.0-rc1`,
 | `motion_tokens`, `transition` of parts | the parked facts have the default of a change without its own time; the controls' own from run RI4 | `MotionTokens.kt` and the motion scheme (parked facts) |
 | `toolbar.button_takes_focus` | run RI2 on the iPad with full keyboard access | `IconButton.kt` |
 | `list.grid_shown`, `alternate_rows` | none (iOS 24) | none in Compose; the web components' table has row lines (material.md, *Body size*) |
+| `list.ascending_arrow_up` | none: no sorted header | none in Compose |
+| `timings` of tooltip and submenu | no tooltip (iOS 16); run RI4 for a submenu | `Tooltip.kt`, `Menu.kt` |
 | `sidebar.width` | run RI2, a split view | `NavigationDrawer.kt` |
 | `colors.find_highlight` | #ffdd00 (parked facts) | none among its colours (parked facts) |
 | `typography.rendering` | none: the system draws | none |

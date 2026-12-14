@@ -112,8 +112,10 @@ which the unit checks once more at today's version.
 | `marks.arrow` | `_dropdowns.scss`, `_lists.scss` and the icon they name | `ComboBox_themeresources.xaml`, the animated chevron | macOS 98 (5 x 9), 113; shape from the captures |
 | `menu.submenu_arrow` | 16 px at 30 % (gnome.md, *Backlog questions*) | `MenuFlyout_themeresources.xaml`, its sub-item's chevron | run RM2 |
 | `menu.check_style`, `check_column_width` | `_menus.scss`, `gtkmodelbutton.c` | `MenuFlyout_themeresources.xaml`, the toggle item | run RM2, a checked item |
+| `combo_box.list` | `_dropdowns.scss`, `_menus.scss`: a popover | `ComboBox_themeresources.xaml`, its `PopupBorder` and items | a pop-up's list is a menu: run RM2 |
 | `segmented_control.segment_gap` | `_toggle-group.scss` | the Toolkit's `Segmented` panel | the captures K |
 | `progress_bar.indeterminate_stripes` | `gtkprogressbar.c`, `_progress-bar.scss` | `ProgressBar.xaml` and its code | run RM6 |
+| `spinner.room` | `adw-spinner.c` | `ProgressRing.xaml` | run RM6; stated only where the room is larger than the spinner |
 | `dialog.entrance_distance`, `entrance_transition` | `adw-floating-sheet.c`, `adw-dialog.c`; the parked facts have the spring | `ContentDialog_themeresources.xaml`, the state `DialogShowing` | run RM3 |
 | `dialog.button_icons` | `adw-alert-dialog.c` and `.ui` | `ContentDialog_themeresources.xaml` | run RM3 |
 | `dialog.placement` | centred (gnome.md, *Backlog questions*) | `ContentDialog`'s template and code | run RM3, the alert's frame in its parent |
@@ -122,11 +124,14 @@ which the unit checks once more at today's version.
 | `motion_tokens`, `transition` of parts | the parked facts (buttons, rows, switches 200 ms, ease-out quad) | the parked facts (83, 167, 250 ms, one curve) | the parked facts give 250 ms as the default of a change without its own time; the controls' own times from run RM6 |
 | `toolbar.button_takes_focus` | `gtkheaderbar.c`, `_toolbars.scss` | `AppBarButton`'s style | Apple's page on keyboard navigation; run RM7 |
 | `list.grid_shown`, `alternate_rows` | no stripes (1.27); grid: `gtkcolumnview.c`'s defaults | no stripes (D18), no table of WinUI's own | run RM5, `NSTableView`'s two defaults |
-| `sidebar.width` | `adw-navigation-split-view.c`, `adw-overlay-split-view.c` | `NavigationView`'s open pane length | run RM5, the side bar of `NSSplitViewItem` |
+| `list.ascending_arrow_up` | GTK's column view title and its style in `_column-view.scss` | no table | run RM5, a sorted column |
+| `timings`: tooltip gone, shown again (`tooltip_reshow_ms`, `tooltip_reshow_delay_ms`), submenu | `gtktooltip.c`, `gtkpopovermenu.c` | `ToolTipService_Partial.cpp`, `MenuFlyout`'s code | run RM4; macOS 32 has a first reading (8 and 17 ms, 300 ms after the last tip) |
+| `sidebar.width` (added here if 0.8.3 did not) | `adw-navigation-split-view.c`, `adw-overlay-split-view.c` | `NavigationView`'s open pane length | run RM5, the side bar of `NSSplitViewItem` |
 | `colors.find_highlight` | none in libadwaita's colours (parked facts) | none in WinUI's colours (parked facts) | #ffff00 in both schemes (parked facts) |
 | `typography.rendering` | the reader, §3 | none: Windows' own text drawing holds in all three toolkits; F1 checks that | the reader, §5 |
 
-A field whose fact is "none" is stated as none where the model can say so, and left out otherwise (C5).
+The shadows of a sheet and a toast are the card's and the popover's, as in 0.8.3, unless the source shows
+another. A field whose fact is "none" is stated as none where the model can say so, and left out otherwise (C5).
 
 ## 3. GNOME
 
@@ -319,7 +324,7 @@ All captures are kept as the other evidence is.
 | RM2 menus | an open menu with icons, shortcuts, a checked item, a separator, a submenu, one item highlighted; `NSMenu.size` with 3 and 4 items; an `NSPopover` with its arrow | macOS 30, 80, 81; backlog 351, 2074, 2329, 2600, 5549; the two shadows |
 | RM3 alert | `NSAlert.layout()`, the frames of its views, a sheet and a free alert, a destructive button, a recording of its opening | macOS 28, 88 to 91, 93; backlog 1005, 2229, 2342, 4421 |
 | RM4 tooltip | the `NSToolTipPanel`'s pixels, a long tip, the pointer going from one control to the next | macOS 47, 68 to 71; backlog 2540; L175 |
-| RM5 reads and scrolling | `NSTextView`'s `linkTextAttributes` and `textContainerInset`; `NSTableView`'s grid and stripes; the side bar's widths; `NSScrollView`'s elasticity; which colours fail to convert; an overlay scroll bar during a posted scroll, with a long document | macOS 21, 23, 64, 116; backlog 812, 2530, 4220; L96, L197, L198, L230 |
+| RM5 reads and scrolling | `NSTextView`'s `linkTextAttributes` and `textContainerInset`; `NSTableView`'s grid, stripes and sort arrow; the side bar's widths; `NSScrollView`'s elasticity; which colours fail to convert; an overlay scroll bar during a posted scroll, with a long document | macOS 21, 23, 64, 116; backlog 812, 2530, 4220; L96, L197, L198, L230 |
 | RM6 motion | recordings of switch, segment, check box, progress bar of unknown length, spinner | backlog 385, 3815; `SpinnerSpokes`, `Timing` |
 | RM7 accents and focus | the controls and tool bar under each accent of System Settings and under a highlight colour; the ring after a key, a click and a pause | macOS 29 (another wallpaper too), 35, 40; backlog 2122, 5821, 5863 |
 | RM8 settings | the controls with each switch of §5's table on | backlog 5923; L138, L194 |
@@ -402,7 +407,7 @@ Connector lanes:
 | P3 | gpui | the platform's icons in the kit's own widgets | L |
 | W5 | gpui (with one core function) | the title bar's scheme on Windows | S |
 | E1 | egui | edges, gradients, curves, the underline; icons per state; the check box's corner above egui's limit | L |
-| I1 | iced | the same; one radius per row and panel; least widths; the menu's place; tab heights; the looks of `iced_aw`'s six controls on these platforms | L |
+| I1 | iced | the same; row and panel of a drop-down apart, from `combo_box.list`; least widths; the menu's place; tab heights; the looks of `iced_aw`'s six controls on these platforms | L |
 
 Showcases, documents, scripts (no value of a preset waits for them; the lane is the crate's):
 
