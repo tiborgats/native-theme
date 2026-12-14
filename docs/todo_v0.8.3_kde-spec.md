@@ -73,8 +73,14 @@ all stated, as today), and the answer needs the comparison anyway.
   exactly the default. A transform does too, where it changes the value.
 - The default is one constant per variant, the same for every preset. Its documentation names the
   platform that states it and says that the preset in hand states none.
-- 0.8.3 adds two variants, for the numbers KDE does not state (KDE D21, D22, U59, U60): `SpinnerStrokeWidth`,
-  default 2, and `SpinnerMinDiameter`, default 16, both libadwaita's (its spinner of 16 px has a ring of 2).
+- 0.8.3 adds three variants, for what KDE does not state:
+
+| variant | default | of | KDE's row |
+|---|---|---|---|
+| `SpinnerStrokeWidth` | 2 | libadwaita, whose spinner of 16 px has a ring of 2 | D21, D22, U59, U60 |
+| `SpinnerMinDiameter` | 16 | libadwaita | the same |
+| `StatusForeground`, text on a solid status colour | libadwaita's `error_fg_color`, `warning_fg_color`, `success_fg_color`, and `accent_fg_color` for information, as `presets/adwaita.rs` cites them | libadwaita | K121: KDE writes no text on a solid status colour (backlog 1005) |
+
   0.8.4 and 0.8.5 add theirs.
 - A connector that finds `false` takes the toolkit's own value where the toolkit has one, and the
   default otherwise.
@@ -89,7 +95,7 @@ pub enum SpinnerKind { Arc, Spokes, Icon }
 `SpinnerWidget` gets `kind: Option<SpinnerKind>`, `None` where nothing is stated (drawn as today).
 KDE states `Icon`: the icon theme's cog, `process-working-symbolic`, 32 px, in
 the text colour, one turn in 2000 ms (KDE B9, D21; K68, K69). The role `StatusBusy` loads that name
-first from now on, instead of a still picture of three dots (backlog 544; in C1, so the lanes find it).
+first from now on, instead of a still picture of three dots (backlog 544; in the plan's N1, so the lanes find it).
 The connectors load the role through the icon loader the theme names, and fall back to their arc
 where the theme has none.
 Spokes (macOS, iOS) and the ring under an arc (GNOME) are drawn in 0.8.4 and get their own fields
@@ -172,12 +178,19 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::button_icons` | `Option<bool>` | `Some(true)` (K67) | OK and Cancel carry icons |
 | `ToolbarWidget::button_takes_focus` | `Option<bool>` | `Some(false)` (backlog 2214) | Breeze's tool buttons are no Tab stop |
 | `ListWidget::grid_shown`, `ListWidget::alternate_rows` | `Option<bool>` | `Some(true)` for a table (K75), `Some(false)` (K76) | backlog 2530 |
-| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | K2; its fill and line from kde-more.md, section 8 | backlog 5674: the list is neither the menu nor the popover; where a theme does not state it the connectors read what they read today |
+| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of 0 (K2, K131); its rows are the list's, with the hovered look (K132) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
+| `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
+| `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
+| `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text |
+| `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
+| `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
+| `LayoutMetrics::scroll_edge_fade` | `Option<bool>` | `Some(false)` (K91) | limits L96 |
+| `LayoutMetrics::scroll_chaining` | `Option<bool>`: an inner area at its end hands the wheel to the outer one | `Some(true)`, Qt Widgets' (K127) | backlog 4741 |
 | `SpinnerWidget::room` | `Option<f32>` | 36: the square the 32 px icon stands in (K69) | KDE U58 |
 | `SegmentedControlWidget::segment_gap` | `Option<f32>` | -1: neighbours share one line, the highlighted one on top (K19, K25) | KDE D8 |
 | `ProgressBarWidget::indeterminate_stripes` | `Option<ProgressStripes>`: width and the second colour | 14 px, K56 | KDE's busy bar is striped, not a sliding piece |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
-| `SidebarWidget::width` | `Option<f32>` | not added unless a lane finds KDE's; no source was read | backlog 4220 |
+| `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -191,6 +204,23 @@ which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do 
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
 takes the focus first (K35), behaviour and no look; KWin's own animation of a shadow (K64); the line
 round a found setting (K72), which no toolkit widget draws. K16 and K77 to K79 go to the backlog as wishes.
+
+### 2.7 Controls the model does not have yet
+
+Toolkits draw them, so under a theme they have to look like the platform's (backlog 829, 4148; limits L177):
+
+| new widget of `ResolvedTheme` | parts | KDE |
+|---|---|---|
+| `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`) | K112 to K114 |
+| `message` | `container`, `label`, `icon`, each asked with a `StatusKind` (error, warning, success, information) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
+| `tag` | `container`, `label`, with states | K122 |
+| `badge` | `container`, `label`, with a `StatusKind` | K123 |
+| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one | K125, K126 |
+
+They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
+yet leaves every part unstated, and the connector then draws what it draws today. A label for a key (`Kbd`) has no
+KDE counterpart (K124): the toolkit's stays. Date, time and colour pickers get no widget: they are made of parts the
+model has, put together as K133 says.
 
 ## 3. The core lane: preset, reader, detection
 
@@ -214,13 +244,16 @@ the segments' own lines, the chosen segment pale grey in a blue line with normal
 
 | part | source | so |
 |---|---|---|
-| menu, tooltip, combo box and its list, button, slider, list, sidebar | Qt Widgets | Breeze's helper's shadow for the first three (K1 to K4), not Qt Quick's (K9, K10, KDE B20); the sidebar's line is one edge in the pale selection colour (S2), as its rows are an item view's already (KDE U21) |
-| popover, card, dialog, switch, link | Kirigami and its desktop style | the dialog is the one drawn in the window (K12, K62, K63): a dialog with a window of its own gets its shadow and entrance from KWin, and the application draws neither |
+| menu, tooltip, combo box and its list, button, slider, list, sidebar, group box, breadcrumb | Qt Widgets | Breeze's helper's shadow for the first three (K1 to K4), not Qt Quick's (K9, K10, KDE B20); the sidebar's line is one edge in the pale selection colour (S2), as its rows are an item view's already (KDE U21) |
+| popover, card, dialog, switch, link, message, tag, badge | Kirigami and its desktop style | the dialog is the one drawn in the window, with Kirigami's fill, line, corners, paddings and title (K12, K62, K63, K135, K136), not B16's and U78's: a dialog with a window of its own gets its shadow and entrance from KWin, and the application draws neither |
 | spinner | Kirigami's `BusyIndicator` | Breeze draws none for Qt Widgets; `KBusyIndicatorWidget` (K70) is a widget beside the style |
-| window frame | KWin | K6 |
+| window frame | KWin | K6; maximized no corners, line or shadow; tiled square corners with the line; full screen nothing (K105 to K107, limits L214), by `WindowChrome`'s query |
 
 `colors.shadow` is black at the strongest alpha of the menu's layers, the same in both schemes (K5). No
-part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
+part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). The status colours (backlog 1005): `fill` and `standalone` are the scheme's status colour, `foreground` is unstated
+(§2.1), and what the connectors draw as a message, a tag or a badge reads §2.7's parts instead of putting text
+on the fill. `slider.tick` is K129 and K130, a checked box under the pointer K111, the menu separator's margins K86
+and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
@@ -249,7 +282,17 @@ effects use already; no code is taken from KColorScheme (its licence).
 ### 3.3 Other reader and detection errors
 
 By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 5295 (the window buttons' roles),
-5915 and limits L151, L232. Their missing facts are kde-more.md's section 8. One rule decides dark or light
+5915 and limits L151, L232. Their facts are kde-more.md's section 8. Decided after them:
+
+- **1090:** where the font string has a style name and the feature `system-fonts` finds a face of the family with
+  exactly that name, the reader reports that face's weight, style and width; else the string's, as today (K100, K101).
+- **L151:** the other scheme's colours are read from the day's and the night's global theme only where
+  `AutomaticLookAndFeel` is on, with the user's accent laid in (K102 to K104). With it off the two keys say what would
+  be used, not what the user chose, and the other scheme stays Breeze's.
+- **L232:** closed for Breeze, which has no XPM (K137). An icon theme that has some gets them reported as not found,
+  as today; the README says so.
+
+ One rule decides dark or light
 everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. Backlog 5727 is a unit
 of its own, as it holds several unlike things.
 

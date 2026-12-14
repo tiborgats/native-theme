@@ -9,9 +9,9 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 
 | question | answer |
 |---|---|
-| What single result could refute the design? | Two. *That corrected values bring the showcases nearer to Breeze:* the first comparison, after C3. *That each toolkit can draw a stated shadow within 1/255:* one small test per toolkit, before any widget uses it (T1 to T3). |
-| Are they first? | Yes: T1 to T3 follow the lanes' small T0, C3 is the core's third unit. |
-| What waits for them? | The units that draw shadows wait for T1 to T3. The values that need the model's additions (C4) wait for the first comparison. |
+| What single result could refute the design? | Two. *That corrected values bring the showcases nearer to Breeze:* the first comparison, after N3. *That each toolkit can draw a stated shadow within 1/255:* one small test per toolkit, before any widget uses it (T1 to T3). |
+| Are they first? | Yes: T1 to T3 follow the lanes' small T0, N3 is the core's third unit. |
+| What waits for them? | The units that draw shadows wait for T1 to T3. The values that need the model's additions (N4) wait for the first comparison. |
 | What is built twice? | Nothing on purpose. What the showcases draw by themselves today moves into the crates. |
 | What runs side by side? | Four lanes on separate crates, one builder each; the facts, scripts and documents beside them without a builder. |
 | What does an agent read? | Its unit's section, S by the headings the unit names, the fact rows the unit names, the code. Not the rationale, this plan or the other lanes. |
@@ -36,17 +36,17 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 
 | unit | what (specification) | size | agent, review |
 |---|---|---|---|
-| C1 | all additions of S §2 as types and fields that nobody fills, with patches and theme file keys; `states` with its set, which no snapshot shows; `StatusBusy`'s icon name; in the snapshots only new empty entries appear, no line changes | M | `implement`; `review` (public API) |
-| C2 | `docs/value-findings.toml` for KDE, its generator and the comparing test (S §5, 1) | M | `implement` |
-| T0 | in each connector, before C3's values reach it: a line on one edge, a missing least width and a stated tooltip shadow no longer cost the theme (G1's and I2's part on C10), and the test that maps every preset in every context (E1, I2, G1). A one-edge line may be drawn on that edge later, but never fails | S each | the lanes' builders; the session |
-| C3 | the values that need no addition (S §3.1), each group as the specification keeps them together; the snapshots; **the first comparison with Breeze** (S §6) | L | `implement`; `preset-validator` and `review` |
+| N1 | all additions of S §2, the five widgets of §2.7 among them, as types and fields that nobody fills, with patches and theme file keys; `states` with its set, which no snapshot shows; `StatusBusy`'s icon name; in the snapshots only new empty entries appear, no line changes | L | `implement`; `review` (public API) |
+| N2 | `docs/value-findings.toml` for KDE, its generator and the comparing test (S §5, 1) | M | `implement` |
+| T0 | in each connector, before N3's values reach it: a line on one edge, a missing least width and a stated tooltip shadow no longer cost the theme (G1's and I2's part on C10), and the test that maps every preset in every context (E1, I2, G1). A one-edge line may be drawn on that edge later, but never fails | S each | the lanes' builders; the session |
+| N3 | the values that need no addition (S §3.1), each group as the specification keeps them together; the snapshots; **the first comparison with Breeze** (S §6) | L | `implement`; `preset-validator` and `review` |
 | T1 | gpui: G1's shadow test on both engines | S | `implement` |
 | T2 | egui: O1 and O2 | S | `implement` |
 | T3 | iced: O1 and O2; two ways, plain quads, and four unstretched corner pictures with the straight edges as strips of quads; the cheaper one that meets S §4 on both renderers is taken (a stretched picture is misplaced on tiny-skia) | S | `implement` |
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 2 to 6) | M | `implement`, no cargo but the last |
 | A2 | the layout dump of the three showcases under `kde-breeze`; the exceptions with a `?` settled | S | `worker` |
 
-C1 goes in first, within hours: every lane waits for its names. T0 is each lane's first work, and C3 merges after
+N1 goes in first, within hours: every lane waits for its names. T0 is each lane's first work, and N3 merges after
 it: today a line on one edge makes the whole gpui theme fail. A lane that has finished its test goes on with
 the units of its part that wait for nothing.
 
@@ -58,7 +58,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 
 | lane | order |
 |---|---|
-| core | C4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · C5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · C6 reader and detection errors by their rows (S §3.3) **L** · C9 backlog 5727 **M** · C7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · C8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
+| core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets' values (S §2.7) **M** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
 | gpui | G1, G2, G4, G5, G6 → G3, G7, G10, G11 → G8, G9, G13, G14 → G12, G15, G16 → G17, G18 |
 | egui | E1, E8, E5, E4, E3 → E10, E2, E6, E9, E7 → E11, E12, E13, E17, E18, E21 → E14, E15, E16, E19 → E20 |
 | iced | I1, I3, I6, I7, I12 → I2, I4, I5 → I8, I9, I10, I11 → I13, I14, I17, I16 → I15, I18, I19, I20 |
@@ -83,7 +83,7 @@ presets and palettes (backlog 3649); what is left over, fixed.
    the repository, no sub-agents, no hook worked around, no code from LGPL or GPL sources, report once.
 2. **Test first** where the unit names one; then the code; then the tests the change reaches.
 3. **Review:** the session reads a diff of up to a few hundred lines itself; a larger one gets a `review` agent.
-   `review-hard` gets the theme's resolution (C1's `states`, C5), G1, E10 and I1.
+   `review-hard` gets the theme's resolution (N1's `states`, N5), G1, E10 and I1.
 4. **Gate:** `--quick` per batch. A unit that fails the same gate twice goes to `implement-hard` or is specified again.
 5. **A look:** each lane's merge has pictures of the changed widgets under `kde-breeze`, light and dark, beside
    Breeze's, and one look at `adwaita` and `windows-11`, since the connectors are shared.
@@ -113,7 +113,7 @@ take a slot or an agent from 0.8.3.
 
 ## 6. Size and time
 
-C1 to C9, T0 to T3, A1, A2 and the lanes' 59 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
+N1 to N10, T0 to T3, A1, A2 and the lanes' 59 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
 0.38 took about an hour and a half for each unit, with its reviews, checks and CI. Four lanes that share two build slots
 therefore need **about four to seven days**. This is an estimate from one earlier case. The end of step 1 gives a measured
 figure, and the maintainer gets it then.
