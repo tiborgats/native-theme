@@ -140,7 +140,7 @@ preset fills them. `kde-breeze` states:
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
-| `timings` | tooltip, submenu | K82, K83 |
+| `timings` | tooltip and submenu; `tooltip_reshow_ms` is the window of 2000 ms, and the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it | K82, K83 |
 
 `emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
 it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.
@@ -158,6 +158,8 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::button_icons` | `Option<bool>` | `Some(true)` (K67) | OK and Cancel carry icons |
 | `ToolbarWidget::button_takes_focus` | `Option<bool>` | `Some(false)` (backlog 2214) | Breeze's tool buttons are no Tab stop |
 | `ListWidget::grid_shown`, `ListWidget::alternate_rows` | `Option<bool>` | `Some(true)` for a table (K75), `Some(false)` (K76) | backlog 2530 |
+| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | K2; its fill and line from kde-more.md, section 8 | backlog 5674: the list is neither the menu nor the popover; where a theme does not state it the connectors read what they read today |
+| `SpinnerWidget::room` | `Option<f32>` | 36: the square the 32 px icon stands in (K69) | KDE U58 |
 | `SegmentedControlWidget::segment_gap` | `Option<f32>` | -1: neighbours share one line, the highlighted one on top (K19, K25) | KDE D8 |
 | `ProgressBarWidget::indeterminate_stripes` | `Option<ProgressStripes>`: width and the second colour | 14 px, K56 | KDE's busy bar is striped, not a sliding piece |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |

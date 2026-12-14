@@ -42,6 +42,8 @@ and 27.2 in the simulators C5 names; Android 17 in the emulator of `tools/androi
 | addition | type | filled by | for |
 |---|---|---|---|
 | `checkbox.state_layer(query)`, `radio.state_layer`, `switch.state_layer`, `slider.state_layer` | part rules: the circle round the box or the handle under the pointer, pressed and with the focus; its size in `min_size` = `max_size`, centred on the box or handle, under it | Material | L209 |
+| `slider.track_gap`, `progress_bar.track_gap` | `Option<f32>`: the space left between the filled part, the handle and the rest of the groove | Material | Material 70; the 0.7.0 review noted that the model could not say it |
+| `slider.stop_dot(query)`, `progress_bar.stop_dot(query)` | part rules: the dot at the groove's far end | Material | the same |
 | `Preset::Ios26` (`ios-26`, "iOS 26") | variant, in `ALL` after `Ios13` | - | backlog 944 |
 | `Preset::Ios27` | only if a value differs from iOS 26's (C14) | - | C14 |
 | `IconRole::DropDownArrow` | the caret of a drop-down; each icon set names its own | all sets | backlog 534 |
@@ -119,7 +121,7 @@ other than C14 expected:
 
 **Icons on iOS** (I4; L154). `detect` promises SF Symbols there, and nothing loads them.
 `UIImage::systemImageNamed_withConfiguration` and `UIImage::png_representation` are safe; the PNG is decoded by
-the crate that decodes icons already, and coloured as on macOS. Run RI6 shows whether the picture has the
+the core's own decoder, and coloured as on macOS. Run RI6 shows whether the picture has the
 asked size in pixels.
 
 ## 4. Android
@@ -153,7 +155,9 @@ way b, where the activity's own resources are asked. Which contrast each number 
 **`material-3` is what Compose's `MaterialTheme` draws at 1.5.0** (C2). Order of work in unit T1:
 
 1. F3 reads the 50 differing values at the stable version and writes them as rows beside material.md's. The
-   slider is the largest: a groove of 16 and a handle of 4 x 44 (Material 70).
+   slider is the largest: a groove of 16 and a handle of 4 x 44 (Material 70). The same list notes what the
+   model could not hold: the gaps and the stop dot (§2), and a button that changes its shape when pressed;
+   F3 reads whether the plain `MaterialTheme` draws that last one at all.
 2. Every value the builder cites from the web components' older tokens (`v0_192`) is compared with Compose's;
    where they agree, the citation names Compose, where not, it is a row. What Compose lacks (a table, a
    text button's disabled look) keeps the web components' newest tokens, and its citation says so.
@@ -179,7 +183,7 @@ wide as today in each showcase.
 | subject | gpui | egui | iced |
 |---|---|---|---|
 | the state layer | a circle in our own check box, radio, switch, slider | in the widgets crate, beyond the widget's own box | drawn by our own widgets; where the toolkit's clips, the trial is written down |
-| a handle that is a bar 4 x 44, a groove of 16 with gaps and a stop dot (as F3's rows state them) | our slider | our slider | the slider's style; if it has no such shape, our own |
+| a handle that is a bar 4 x 44, a groove of 16, its gaps and stop dot (numbers: F3's rows) | our slider | our slider | the slider's style; if it has no such shape, our own |
 | a line of a third of a pixel | an accordion with the stated width (L40); one device pixel at least | as stated | as stated |
 | a link without a line | - | the text is painted by our widget (L109) | - |
 | the looks of `iced_aw`'s six controls on the phones' presets | - | - | styles as in 0.8.4 |
