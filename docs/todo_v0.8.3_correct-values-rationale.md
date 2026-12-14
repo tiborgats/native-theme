@@ -674,9 +674,9 @@ CSS's. Kirigami's is another curve, whose width also depends on the element's si
 be fitted to it exactly at one size only; the size and the difference at others are stated.
 
 **Lines outside a box.** libadwaita and macOS 26 draw some outlines just outside a part's box
-(GNOME 1.37, 3.9, 3.13, 3.21, macOS 105). In the model a stroke never leaves the box, but a shadow
-layer does: one with a spread of 1 and no blur *is* that line, and it is how libadwaita's own
-source writes it. GNOME's second, inner line (3.13) is the same as an inner layer. So every size
+(GNOME 1.37, 3.9, 3.13, 3.21, macOS 105). A shadow layer with a spread of 1 and no blur *is* that line,
+and it is how libadwaita's own source writes it. The model also has a stroke that lies outside
+(`StrokeAlign::Outside`), which `windows-11` states and keeps. GNOME's second, inner line (3.13) is the same as an inner layer. So every size
 stays as the platform has it, and the line lies where the platform draws it.
 
 ### C12 — KDE's segmented control
@@ -749,10 +749,10 @@ there, but `Theme::from_system_or_default` then shows a light theme at the norma
 user chose. One can call a reader for a new platform a wish; but these are settings the model holds
 already and fills wrongly, so it is an error. Colours need no reader there: iOS lets the user choose
 none, and Material's from the wallpaper are a wish. The same holds for iOS's own icons, which
-`detect` promises and nothing loads. Both are done by safe calls as far as those exist. Known today:
-on iOS light or dark needs an `unsafe` call (`UITraitCollection::userInterfaceStyle`), and on
-Android every read does, through the Java VM, unless the application hands it over. The maintainer
-is asked with the calls named, before that part is planned. Each read is run before it counts as
+`detect` promises and nothing loads. Both are done by safe calls. The specification of 0.8.5 found some for
+every read, on iOS through the comparison of two trait collections and on Android through `jni` 0.22;
+they were read, not run. If a run shows that one does not work, the maintainer is asked with the
+`unsafe` call named. Each read is run before it counts as
 built: in the iOS simulator job, which has switches for these settings, and on an Android emulator
 if CI can run one; a read that can be run nowhere is `[unknown]` (C5).
 
@@ -869,8 +869,7 @@ No known error that our code can correct:
 The maintainer approved the decisions C1 to C14 and the correction of 0.8.0's release page on
 2026-12-13, and in the same message the one new `unsafe` call of C13 (Windows' dark or light title
 bar), nothing beyond it. The split into three releases is the maintainer's word of 2026-12-14. Code
-for a release starts after its plan is approved. iOS's and Android's settings need `unsafe` calls of
-their own (C14), which are asked for before 0.8.5 is built.
+for a release starts after its plan is approved.
 
 ## 7. What the checks of 2026-12-14 changed
 

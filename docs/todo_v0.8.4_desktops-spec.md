@@ -45,9 +45,10 @@ accept and draw), C13 (errors below the widget; the Windows title bar), C14 (mac
 
 **Versions** (newest stable, looked up 2026-12-14): WinUI 2.7.2; libadwaita 1.10.0; GTK 4.24.2; macOS
 15, 26 and 27.0.1 on GitHub's machines. Their macOS 14 is gone since 2026-11-02 (`screenshots.yml` names the
-notice), so what is known of 14 is what its earlier runs hold. The Windows Community Toolkit is read at v8.2.251219: its
-repository has only previews of 8.3 among its tags, while C2 says that 8.3 is out. Unit F1 looks at
-NuGet and settles it. Compared between 2.5.1 and 2.7.2 for this document: the font code C3 needs and the
+notice), so what is known of 14 is what its earlier runs hold. The Windows Community Toolkit's newest stable
+package is 8.3.261208 (NuGet, looked up 2026-12-14; its repository's tags show only previews of 8.3). The
+rationale's comparison found no difference to 8.2 for a horizontal `Segmented`; unit F1 reads the sizer and the
+card at 8.3 again. Compared between 2.5.1 and 2.7.2 for this document: the font code C3 needs and the
 resource files of check box, combo box, text box and tab; all five are identical.
 
 ## 2. Additions to the model
