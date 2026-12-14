@@ -464,45 +464,52 @@ each, framed as theming flexibility:
 
 Gap analysis with citations: [`docs/todo_gpui-full-theme.md`](docs/todo_gpui-full-theme.md).
 
-## In the 0.8.x releases
+## Next: v0.8.3 to v0.8.5 — every known error fixed
 
-What 0.8.0 left without a source is in [`docs/todo.md`](docs/todo.md), tagged
-`[0.8.x]`: values no source states yet, per preset (material-3's and ios-13's
-unstated fields, adwaita's high-contrast values beyond the focus ring, the
-macOS row hover, which wants a measurement), the values 0.7.2 carried without a
-citation, counted per preset by `scripts/check_preset_citations.py` and still
-to be verified, and the state values 0.7.2 stated without a source. Also there:
+0.8.2 shows wrong values and has drawing errors that are on record. The next three releases fix all of
+them, what most users meet first. Each has its specification and its plan; why, by which
+rules and in which order is in the
+[rationale](docs/todo_v0.8.3_correct-values-rationale.md), and every single error, with its source
+and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 
-- the `ios-26` preset, iOS 26's Liquid Glass look, while the facts leave most of
-  its 38 required fields without an iOS 26 source;
-- the reads 0.7.2 did not make, each a change of its own with what consumes it:
-  on GNOME the font rendering settings, `button-layout`, the cursor's theme and
-  size, `GTK_THEME` and libadwaita's nearest named accent; on macOS the
-  Increased Contrast appearances, extended-sRGB colours, Bold Text, Button
-  Shapes, Differentiate Without Colour and font smoothing; on Windows the
-  double-click time and the drag threshold, which need new `unsafe` and the
-  maintainer's grant;
-- the accessibility flags that change nothing until a source states their
-  platform's rule (`bold_text` among them);
-- the motion tokens, which no preset states and no connector maps yet;
-- the platforms' shadow geometry, which no preset states yet;
-- what the model has no part for: the box of a check box or radio button and
-  its label, which adwaita's and windows-11's focus rings surround, and the
-  gradient of windows-11's elevation borders with the focused text field's
-  accent edge;
-- the macOS generation without the `macos` feature, read from
-  `SystemVersion.plist` once proven on a macOS 26 runner;
-- what the connectors report as `Unmapped`, a value the theme states in a form
-  their toolkit cannot take, each in its README.
+| release | fixes | specification | plan | status |
+|---|---|---|---|---|
+| **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/todo_v0.8.3_kde-plan.md) | planned, next |
+| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned |
+| **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned |
 
-[`docs/todo.md`](docs/todo.md) still tags 76 open items `[v0.7.x]`, follow-ups
-of the v0.7.0 review written for 0.7 patch releases and against 0.7.2's model;
-the 0.8.x releases take them, each checked against 0.8.0's model when it is
-taken up. Among them material-3's rewrite (the code-review plan's
-M2d), after which its display name becomes "Material 3", the theme watchers'
-open questions on Windows and macOS, details of the Linux desktop detection and
-of the KDE reader, and showcase follow-ups. The items tagged `[1.0]` are settled before
-1.0.
+Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0.8.2 has.
+
+### v0.8.3 — KDE
+
+- The preset's values as Breeze, Kirigami and KWin draw them, set beside Breeze's own pixels; the
+  values that depend on the colour scheme follow the user's.
+- Breeze's icons recoloured with the user's scheme, a background window recoloured where the
+  scheme asks for it, the font rendering and the animation speed KDE's user chose.
+- Shadows with their real shape, check marks, arrows, durations: stated by the preset and drawn by the
+  three connectors.
+- In the connectors, what shows under every preset: gpui's buttons, menus and fields, egui's menus and
+  tables, iced's keyboard focus, tabs and drop-downs.
+- A release check that stops a release while an error of its list is open.
+
+### v0.8.4 — the other desktops
+
+- GNOME's selection colours, menus and dialogs; Windows' text size, scroll bars and focused fields;
+  macOS's progress bar, rows and fields; each with its shadows and marks, measured where no source
+  states them.
+- Windows' contrast themes, GNOME's high contrast and macOS's Increase Contrast.
+- The settings of the readers that are not read yet, and the accessibility settings that change nothing
+  today.
+
+### v0.8.5 — iOS and Android
+
+- Both presets corrected; iOS 26's look as a preset of its own.
+- Light or dark, contrast, text size and reduced motion read on both systems.
+
+### After that
+
+Wishes, of which [`docs/todo.md`](docs/todo.md) has the list: nothing that ships is wrong without them.
+Items tagged `[1.0]` there are settled before 1.0.
 
 ## Beyond v0.8
 

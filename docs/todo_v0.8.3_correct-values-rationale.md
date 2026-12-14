@@ -20,6 +20,7 @@ which rule settles the rows that are not plain, what the release holds and what 
 | file | holds |
 |---|---|
 | [kde.md](todo_v0.8.3_correct-values-facts/kde.md) | `kde-breeze` and its reader |
+| [kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md) | KDE again, read on 2026-12-14: shadows, the segmented control, marks, animations, and kde.md's open rows |
 | [gnome.md](todo_v0.8.3_correct-values-facts/gnome.md) | `adwaita` and its reader |
 | [windows.md](todo_v0.8.3_correct-values-facts/windows.md) | `windows-11` and its reader, the contrast themes |
 | [material.md](todo_v0.8.3_correct-values-facts/material.md) | `material-3` |
@@ -667,10 +668,10 @@ things it must get right:
   px; with an offset of 1 px down and no spread it is the one line under Breeze's buttons (KDE B20,
   D31).
 
-**KDE** needs one look at the source before the specification. Its menu and tooltip are Qt
-Widgets' (C2, rule 2), so they take the shadow of Breeze's own helper, which the fact file names
-but does not quote; the popover, card and dialog take Kirigami's. Kirigami's `size` need not be a
-blur radius: its shader is read, and the layers are fitted to it if it is another curve.
+**KDE:** its menu and tooltip are Qt Widgets' (C2, rule 2), so they take the shadow of Breeze's own
+helper; the popover, card and dialog take Kirigami's. Both were read (kde-more.md). Breeze's blur is
+CSS's. Kirigami's is another curve, whose width also depends on the element's size, so layers can
+be fitted to it exactly at one size only; the size and the difference at others are stated.
 
 **Lines outside a box.** libadwaita and macOS 26 draw some outlines just outside a part's box
 (GNOME 1.37, 3.9, 3.13, 3.21, macOS 105). In the model a stroke never leaves the box, but a shadow
