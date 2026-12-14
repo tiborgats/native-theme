@@ -16,7 +16,7 @@ Read again at the end of each phase.
 | What is built twice? | Nothing planned. The large radius of macOS 26 is stated for circles only while a connector draws circles (specification, §6). Probe specimens for macOS 26 serve 27 unchanged |
 | What runs in parallel? | Four lanes on separate files: core (`native-theme`), gpui, egui, iced; one builder and one worktree each, at most four builders, two cargo slots for all. F1 and S5 need no cargo. At most one Fable agent at a time |
 | What does an agent read? | Its unit's row in §9 and its rows of §10 in the specification, the section of its platform or §6, the shared specification's section it extends, and those rows in the fact files. Not the rationale, not this plan |
-| Which tests per round, which once? | A fix: the tests it reaches. A batch: `--quick`. A lane's merge: `--commit`. Once at the end: the full run |
+| Which tests per round, which once? | As in [0.8.3's plan](todo_v0.8.3_kde-plan.md), §3: in a batch the tests of the crate it changes; one gate of the workspace for what all lanes have ready, at the middle (`--quick`) and the end (`--commit`) of each phase; the full run at the close-out. Looked through again with 0.8.3's measured times |
 | Where is the conversation compacted? | After phase 1, after each platform's pictures, before the close-out; and whenever it passes about 300 k tokens. The ledger is brought up to date first |
 
 ## 2. Before 0.8.3 is out: what needs no builder
@@ -73,19 +73,23 @@ LGPL is read for facts only. A decision the specification does not make comes ba
 that fails the same gate twice is taken over, written anew, or sent once as `implement-hard`. Findings of
 a review are fixed before the lane merges.
 
-**Merging.** Lanes merge at each phase's end, and earlier where one lane needs another's part: the branch is
-rebased, `--commit` runs on the result, then it is pushed and CI looked at. Windows and macOS parts count
+**Batches and merging.** As in 0.8.3's plan, §1 and §3: small units go together in one batch; the main checkout is for
+merges, gates and pictures only; a lane takes the core's work from the core's branch without waiting for a gate. Where
+the table above says `--quick`, the batch runs its own crate's tests, and the phase's gate does the rest. After a gate the
+branch is pushed and CI looked at. Windows and macOS parts count
 as built only when their CI jobs are green.
 
 **Pictures.** Every platform's part ends with the Basic page and each changed page of the three showcases,
 light and dark, before and after, looked at beside what the rows promise; GNOME's and Windows' contrast
-themes and macOS's Increase Contrast too. A capture on this desktop is announced first. What nobody
+themes and macOS's Increase Contrast too. They are drawn on the hidden display (0.8.3's plan, §3); a capture on the
+desktop itself is announced first. What nobody
 expected gets a row and is fixed in this release.
 
 ## 4. The close-out
 
-1. The whole difference since 0.8.3 is read once more (`review`, by crate), before any asset is made.
-2. `cargo update` for compatible releases, with its gate; no toolkit moves unless it fixes a row.
+1. The difference of the public API and of the theme file's keys since 0.8.3 is read once more by one `design` agent, since a
+   release cannot take it back. The rest was reviewed batch by batch.
+2. `cargo update` for compatible releases, before the last phase's gate, so that it needs none of its own; no toolkit moves unless it fixes a row.
 3. Documents: `docs/new-os-version-guide.md`, the READMEs and ROADMAP brought up to date, `macos-golden-gate` included.
    The CHANGELOG entry opens with what moves in layouts: Windows' text from 12 to 14 px, with the way back, and
    floating scroll bars; then GNOME's bold labels and 24 px scroll bar column, macOS's rows and fields. It states how

@@ -25,8 +25,9 @@ signatures of the calls that name it were read; each unit is tested on both engi
 - Much of what is needed stands in the showcase already (`examples/showcase-gpui/demo.rs`: `MenuBar`, `MenuLook`,
   `SegmentedLook`, `resize_handles`, `combo_surface`, `ListRow`). It moves into the crate and the showcase uses the
   crate's; no second copy stays.
-- The unit that ends a row also removes its line from the README's *Limits* and ROADMAP's *Upstream receivers*, its
-  exception from `docs/showcase-exceptions.toml`, and corrects the Widget Info that named it.
+- The unit that ends a row also removes its line from the README's *Limits* and corrects the Widget Info that named it. Its
+  report names the row's line in ROADMAP's *Upstream receivers* and its `[parity]` exception in
+  `docs/showcase-exceptions.toml`; the plan's D1 removes both.
 - Not used: a theme token changed only while one widget is built. `App::global_mut` queues the global's observers at
   every write (gpui `app.rs`), so an application that repaints on a theme change would repaint for ever.
 
@@ -51,20 +52,13 @@ signatures of the calls that name it were read; each unit is tested on both engi
 | G15 | durations and the tooltip's timing | M | G3, G9, G12, G13, G14; shared §2.5, `tooltip.glides` |
 | G16 | window and font rendering | M | nothing; the reader's `typography.rendering`; the window's states (K105 to K107) and a trial for 3077 |
 | G17 | group box, message, tag, badge, breadcrumb, the sidebar's width | M | G1, G3, G11; the five widgets of shared §2.7 (the plan's N10), `sidebar.width` |
-| G18 | differences laid to the toolkit | M | G1 to G17; the layout dump |
+| G18 | differences laid to the toolkit | M | G1, G14 |
 
-**The order.** The units of one group lie on files of their own and can run beside each other:
+**The order** is the plan's (§2, batches).
 
-1. G1, G5, G6, G11
-2. G2, G3, G4, G7, G10, G13, G14
-3. G8, G9, G16
-4. G12, G17
-5. G15
-6. G18
-
-Units that are built beside each other still meet in `widgets/mod.rs`, `mapping/builders.rs` and the showcase's
-`demo.rs`, in a few places each; the one merged later adjusts. G16, G12 and G15 all change `apply` in `lib.rs`, so G16
-is merged before G12 starts.
+Where a second builder takes units of this lane (the plan, §2), they still meet in `widgets/mod.rs`, `mapping/builders.rs`
+and the showcase's `demo.rs`, in a few places each; the one merged later adjusts. G16, G12 and G15 all change `apply` in
+`lib.rs`, so they are built in this order.
 
 ### G1. The box of a part
 
@@ -764,19 +758,16 @@ them.
 
 ### G18. Differences laid to the toolkit
 
-Ends 2878, exceptions 148, 167, 267, 493, 548, 569, 615, 644, 662, 698, 711, 717, 723, 738. In this order:
+Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump settles is the plan's D1. In this order:
 
-1. **The layout dump** of the three showcases under kde-breeze, after the units above. 148 and 167 (five KDE keys
-   without a reason), 644, 711, 717 and 738 (untrue reasons) are read off it: equal, off by a rounding, or an error
-   that gets its own unit. 569 is the sum of others and goes with them.
-2. **Rounding** (267, 493, 548, 615, 662, 723): gpui rounds a line's height (`style.rs`, `line_height_in_pixels`) and
+1. **Rounding** (267, 493, 548, 615, 662, 723): gpui rounds a line's height (`style.rs`, `line_height_in_pixels`) and
    each box's edges in device pixels (`taffy.rs`). The trial: the label of one button with a stated `line_height` in
    whole pixels, and one box at fractional places, read back at scale 1 and 1.25. If the text lies where Qt has it,
    the keys' reason is the *other* toolkit's rounding; if not, the connector gives its labels a line height already
    rounded as Qt's font metrics are. What is left is `[toolkit]` with the numbers.
-3. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
+2. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
    `paint_path` is tried against the quad's border.
-4. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
+3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays; `[toolkit]`.
 
 ## How KDE's new properties are drawn here
@@ -836,11 +827,11 @@ Exceptions, 37 rows:
 
 | | | | | | |
 |---|---|---|---|---|---|
-| 148: G18 | 167: G18 | 174: G16 | 189: G9 | 196: G9 | 203: G9 |
+| 148: D1 | 167: D1 | 174: G16 | 189: G9 | 196: G9 | 203: G9 |
 | 209: G9 | 221: G9 | 227: G9 | 236: G9 | 267: G18 | 409: G9 |
-| 424: G16 | 474: G9 | 493: G18 | 548: G18 | 560: G4 | 569: G18 |
-| 615: G18 | 644: G18 | 662: G18 | 670: G14 | 698: G18 | 711: G18 |
-| 717: G18 | 723: G18 | 738: G18 | 769: G4 | 775: G4 | 797: G4 |
+| 424: G16 | 474: G9 | 493: G18 | 548: G18 | 560: G4 | 569: D1 |
+| 615: G18 | 644: D1 | 662: G18 | 670: G14 | 698: G18 | 711: D1 |
+| 717: D1 | 723: G18 | 738: D1 | 769: G4 | 775: G4 | 797: G4 |
 | 804: G4 | 831: G8 | 843: G13 | 862: G13 | 869: G16 | 951: G10 |
 | 972: G10 | | | | | |
 

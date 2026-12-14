@@ -25,8 +25,8 @@ that added this document), exceptions 182.
 [kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md) whose verdict is WRONG, UNSTATED (unless
 §2 says it is not taken into the model), CHOICE (as the rationale's C2 settles it) or NO SOURCE (as C5
 settles it). Of a row with several releases only
-the part KDE needs is built. A row with a `?` is settled first, by the layout dump of the three
-showcases under `kde-breeze`.
+the part KDE needs is built. A row with a `?` is settled by the layout dump of the three
+showcases under `kde-breeze`, made once, when the lanes are through (the plan's D1): their units change what it shows.
 
 Rules for every lane:
 
@@ -243,8 +243,8 @@ model has, put together as K133 says.
 
 ### 3.1 The preset's values
 
-Every row of kde.md and kde-more.md that §1 names, through `docs/value-findings.toml`
-(§5). Three rules from the fact file:
+Every row of kde.md and kde-more.md that §1 names, from the row itself; `docs/value-findings.toml` (§5) only tests the
+result. Three rules from the fact file:
 
 - **Values that belong together change together:** the 16 px check box with its gap of 6 and corners
   of 4.5; the combo box's height, paddings, line and shadow; the slider's groove, fill, pill and 18 px
@@ -362,8 +362,9 @@ all five crates use already; it takes plain numbers and comes with N1's first co
    `scheme`, `at` (the property's path as the snapshots write it, with the state), `context` where it is not the
    usual one, `value` (`"none"` and `"unstated"` are values) and `source`, and `test`, the name of a test, where a
    row is no value of the preset but something another test holds (K102, K138); and one `[[not_taken]]` with `row` and
-   `reason` for each row that gets no value. `scripts/generate_value_findings.py` makes the entries from the
-   fact files' tables once; what it cannot read it prints, and those are written by hand.
+   `reason` for each row that gets no value. The entries are written by hand: the rows name the place of a value in prose, so
+   a script that reads them would leave most to be written anyway. Who writes them does not see the preset's new values, and
+   who writes those does not see the list (the plan's N2), so the test compares two readings of the source.
 2. **The comparing test** in `native-theme` resolves the preset and compares every entry. It prints the open
    ones, and **fails for each open entry whose release is not later than the crate's own version**
    (`CARGO_PKG_VERSION`). So nothing has to carry a list from one program to another: the commit that sets the
@@ -387,7 +388,8 @@ all five crates use already; it takes plain numbers and comes with N1's first co
    with the same numbers, `[toolkit]`, `[unknown]`, `[wish]`, instead of today's tags. The rows of
    limits.md marked NEW and the exceptions that are errors get an entry there first. A script writes
    the classes from the fact files.
-6. **`check_preset_citations.py`**, in a corrected preset (the list stands in the script: `kde-breeze` now):
+6. **`check_preset_citations.py`**, in a corrected preset (the list stands in the script; `kde-breeze` joins it with the
+   commit that ends the last `(uncited)` there, as the check runs in every gate):
    refuses `(uncited)`; refuses a shared default without a citation where it is used; allows `no platform
    source`, with its reason, only beside a value left unstated, beside "none" or beside one made by a rule of the
    rationale's C2.
@@ -399,6 +401,8 @@ A sheet with every widget the preset states, light and dark, is drawn by KDE's o
 `kde-breeze`, and set side by side. For each difference the list says which row explains it and
 whether the row is open. A difference no row explains is a new error of 0.8.3.
 
+- **The showcases** are drawn on a hidden display, with their window focused; the pictures are the ones the desktop gives, but
+  for what KWin adds (tried 2026-12-14, the plan's §3).
 - **KDE's side** is drawn offscreen: Qt Widgets by the recipe in `docs/evidence/breeze-offscreen/`, Kirigami, its desktop
   style and kirigami-addons by a QML sheet. Tried 2026-12-14: message, switch, link, card, tag, spinner, segmented
   control and popup are drawn so, but for their shadows, which Kirigami leaves out under the software renderer.
@@ -409,6 +413,12 @@ whether the row is open. A difference no row explains is a new error of 0.8.3.
 
 It is made twice: with the values that need no addition to the model, right after they are in, and at
 the end. KWin's title bar is compared by one window capture, which is announced first.
+
+**The layout dump** (the plan's D1). Eleven exceptions compare the showcases with each other, so one reading of all three
+settles them, not one in each lane: 148 and 167 (five keys of `kde-breeze` without a reason), 644, 711, 717 and 738 (their
+reasons are untrue, and all three showcases draw `switch.label_gap`), 409, 474 and 569 (sums of others, which should be gone, as
+gpui's G9 ends its part), 951 and 972 (the expander header, which the core's value D24 ends). Each key is equal now and goes,
+is off by a rounding a lane's trial has explained, or is an error for its lane.
 
 ## 7. Done when
 

@@ -58,20 +58,11 @@ whose values come later is built and tested with a patched theme, and looked at 
 | E17 | icons in the user's colours | S | - | N7 |
 | E18 | spinner | S | E17 | N4 for the look |
 | E19 | date picker | L | E2, E4, E5, E7, E12 | - |
-| E20 | settled by the layout dump; trials for `[toolkit]` | M | E3, E7, E10, E12 | N3, N4 |
+| E20 | trials for `[toolkit]` | S | - | - |
 | E21 | the busy progress bar | S | - | N4 for the look |
 | E22 | group box; what egui has no widget for | S | E10 | N10 |
 
-The order that follows, each group after the one before it:
-
-1. E1's first step, then the trials O1 and O2;
-2. E1, E8, E5, E9, E4;
-3. E12, E3, E6, E2;
-4. E10, E7, E11, E13;
-5. E14, E17, E18, E21, E15;
-6. E16, E19, E22;
-7. E20.
-
+The order is the plan's (§2, batches); E1's first step and the trials O1 and O2 come before everything.
 E9 comes before the new widgets, so that each is written with `resolved` from the start.
 
 ## E1 — Every preset maps; text size cap; parts of a nested window
@@ -684,19 +675,15 @@ the selected day keeps the plain text's colour on the selection's fill, and toda
 starts on a Sunday and of a February; the keys; each row of the table in both schemes; no value where the date does not exist.
 *Waits for:* E2, E4, E5, E7's look, E12. **L**
 
-## E20 — Settled by the layout dump; trials for `[toolkit]`
+## E20 — Trials for `[toolkit]`
 
-*Ends:* exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738, 951, 972 by the dump; 267, 548, 615, 698, 723 by a trial each.
+*Ends:* exceptions 267, 548, 615, 698, 723, by a trial each. What the layout dump settles is the plan's D1 (shared part, §6).
 
-- **The dump** of the three showcases under `kde-breeze`, after the values and E3, E7, E10 and E12. 409, 474 and 569 are sums of
-  others and should be gone. 951 (its `kde-breeze` keys) and 972 are the expander header's padding and height: the core's value D24
-  ends them, as our `Expander` reads `expander.header`'s padding already. For 148, 167, 644, 711, 717 and 738 no cause in egui was
-  found by reading: our `Switch` draws `switch.label_gap` already. Each key left over gets its cause, and the fix if it is ours, or goes.
 - **Text rows on whole pixels** (267, 548, 615, 723): the rounding is in epaint's `text_layout` and in `SizedContainerAtom`'s
   placing, below any widget. Trial O6.
 - **A 1 px ring's antialiasing** (698): epaint feathers every edge by 1 px. Trial O6.
 
-*Waits for:* E3, E7, E10, E12. **M**
+*Waits for:* nothing. **S**
 
 ## E21 — The busy progress bar
 
@@ -790,8 +777,9 @@ limits.md, 27 of exceptions.md.
 | backlog 493; limits L231 | E17 |
 | backlog 385 | E18 |
 | limits L81 | E19 |
-| exceptions 951, 972 | the core's value D24; checked in E20's dump |
-| exceptions 148, 167, 267, 409, 474, 548, 569, 615, 644, 698, 711, 717, 723, 738 | E20 |
+| exceptions 951, 972 | the core's value D24; checked in D1's dump |
+| exceptions 267, 548, 615, 698, 723 | E20 |
+| exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738 | the plan's D1 |
 
 **How it was counted.** A script took every table row whose last column holds `0.8.3` (103, 79 and 47) and split them by whether the
 row says "egui": 34, 29 and 6 do. The other 160 were read one by one. Added, since egui draws the part or shows the difference:
@@ -818,4 +806,4 @@ K95 and K96 (a misspelled word) and K105 to K107 (the window's frame).
 | O6 | that whole-pixel rows and the soft edge are out of reach | `TextFormat::line_height` with a fraction; `TessellationOptions::round_text_to_pixels` and `feathering_size_in_pixels` changed |
 | O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree |
 | O8 | whether the fade taken away from a popup shows steps in its first frames, when egui's own opacity is near 0 | a menu's shapes at 60 and 144 frames a second against the stated curve |
-| - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (E20) |
+| - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (D1) |

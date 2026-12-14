@@ -30,8 +30,9 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
   `focus_ring.rs`. Space and Enter press it, as in egui.
 - **Less motion.** Where the theme was resolved with another `MotionPreference` than `Full`, our widgets animate nothing (shared
   part, §2.5). Waiting times of tooltips and submenus are no motion and stay (K110), and so does the caret's blink.
-- Each unit updates `contract/homes.rs` (its `UNREAD_*` entries go), the README's *Limits*, ROADMAP's point, the showcase sample
-  and its Widget Info.
+- Each unit updates `contract/homes.rs` (its `UNREAD_*` entries go), the README's *Limits*, the showcase sample and its Widget
+  Info. Its report names its point in ROADMAP and its `[parity]` exceptions in
+  `docs/showcase-exceptions.toml`; the plan's D1 removes them.
 
 ## Order
 
@@ -57,12 +58,10 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
 | I17 | icons in the user's colours | S | - | §3.4 (N7) |
 | I18 | motion | M | I4, I5, I7, I8, I13, I14, I21 | §2.5 |
 | I19 | group box, badge; pickers, slide bar | M | I1, I4, I13 | §2.7 (N10) |
-| I20 | the layout dump; trials for `[toolkit]` | M | I4, I8, I9, I10, I11, I13 | the values |
+| I20 | trials for `[toolkit]` | M | I13 | - |
 | I21 | `Fade` | S | - | §2.5 |
 
-The order that follows, in which each column waits only for those before it:
-
-T0, I1, I3, I6, I12, I21 → I4, I5, I7, I13 → I2, I8, I9 → I10, I11, I14, I17 → I15, I16, I18, I19 → I20
+The order is the plan's (§2, batches).
 
 "Of the core" names the shared part's section whose types (N1) or values the unit reads. What needs a type can be built
 with test values as soon as N1 is in.
@@ -613,14 +612,11 @@ a breadcrumb the README names the parts, which an application hands to `part_box
 *Tests:* the group box's quads and its title at the three places, with `title_padding`; the badge's style for every kind; every function with
 the parts unstated. *Waits for:* §2.7 (N10); I1, I4, I13. **M**
 
-## I20 — The layout dump; trials for `[toolkit]`
+## I20 — Trials for `[toolkit]`
 
-*Ends:* by the dump exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738; by a trial each exceptions 174, 267, 424, 548, 615, 662, 698,
-723, 869, backlog 31 and limits L119.
+*Ends:* by a trial each exceptions 174, 267, 424, 548, 615, 662, 698, 723, 869, backlog 31 and limits L119. What the layout dump
+settles is the plan's D1 (shared part, §6).
 
-- **The dump** of the three showcases under `kde-breeze` after the values and the units above. 409, 474 and 569 are sums and should
-  be gone. For the others no cause on iced's side was found by reading: `switch.label_gap` is drawn. Each key left over gets its
-  cause, and the fix if it is ours.
 - **Line boxes** (267, 548, 615, 662, 723): iced keeps fractions, as the theme gives them. Trial O9 rounds the line box where
   `typography.font_whole_pixels` says KDE does.
 - **Font rendering** (31; 174, 424, 869): iced builds its text attributes without any flag (`iced_graphics::text::to_attributes`), and
@@ -628,7 +624,7 @@ the parts unstated. *Waits for:* §2.7 (N10); I1, I4, I13. **M**
 - **A 1 px ring's antialiasing** (698): the renderer's own. O9's picture shows it.
 - **The title bar's colour** (L119): O12.
 
-*Waits for:* I4, I8 to I11, I13. **M**
+*Waits for:* I13. **M**
 
 ## I21 — `Fade`
 
@@ -702,7 +698,8 @@ Of the rows whose `release` names 0.8.3, **103** touch iced: 37 of backlog.md, 2
 | backlog 493; limits L231 | I17 |
 | backlog 3815, 5858; limits L218 | I18 |
 | backlog 829, 4148; limits L177; exceptions 101, 103, 104, 106, 108, 109 | I19 |
-| backlog 31; limits L119; exceptions 148, 167, 174, 267, 409, 424, 474, 548, 569, 615, 644, 662, 698, 711, 717, 723, 738, 869 | I20 |
+| backlog 31; limits L119; exceptions 174, 267, 424, 548, 615, 662, 698, 723, 869 | I20 |
+| exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738 | the plan's D1 |
 | backlog 3813, 4562, 5605, 5674 | none: not true for iced under KDE, see below |
 
 **Not true for iced in 0.8.3.** 3813: `styles::scrollable` draws the stated pill; only presets that state no corners show iced's 2 px, and
